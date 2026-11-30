@@ -151,10 +151,14 @@ function keys(event: KeyboardEvent) {
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out),
     background-color var(--atlas-motion-slow) var(--atlas-ease-out);
 }
-.kb-card[data-state="planned"] { border-color: var(--line); }
-.kb-card[data-state="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input, var(--warning, #975a16)); --card-bg: color-mix(in srgb, var(--tone) 13%, var(--surface, var(--bg))); }
-.kb-card[data-state="in_progress"] { --tone: var(--rq-tone-in_progress, var(--accent)); --card-bg: color-mix(in srgb, var(--tone) 12%, var(--surface, var(--bg))); }
-.kb-card[data-state="done"] { --tone: var(--rq-tone-done, var(--success, #2f855a)); --card-bg: color-mix(in srgb, var(--tone) 13%, var(--surface, var(--bg))); }
+.kb-card[data-state="planned"] { border-color: color-mix(in srgb, var(--text) 22%, var(--line)); }
+/* A warm, bright amber for a wait (the theme's --warning is a brown made for text). */
+.kb-card[data-state="waiting_for_input"] { --tone: #e8930c; --card-bg: color-mix(in srgb, var(--tone) 22%, var(--surface, var(--bg)));
+  border-color: color-mix(in srgb, var(--tone) 70%, var(--line)); }
+.kb-card[data-state="in_progress"] { --tone: var(--rq-tone-in_progress, var(--accent)); --card-bg: color-mix(in srgb, var(--tone) 28%, var(--surface, var(--bg)));
+  border-color: color-mix(in srgb, var(--tone) 75%, var(--line)); }
+/* Done is a joy: a fresh, full green with white ink (a green of its own, brighter than the theme's quiet --success; white keeps 4.5:1). */
+.kb-card[data-state="done"] { --tone: #138a44; --card-bg: #138a44; border-color: #0e6e36; color: #fff; }
 .kb-card[data-state="not_applicable"] { --tone: var(--rq-tone-not_applicable, color-mix(in srgb, var(--text) 10%, transparent)); }
 .kb-card[data-state="blocked"] { --tone: var(--rq-tone-blocked, var(--error, #c53030)); --card-bg: var(--tone); border-color: color-mix(in srgb, var(--tone) 80%, #000); color: #fff; }
 /* The dark theme's red is light (for text on dark): the card takes it deep, so the white title keeps its contrast. */
@@ -166,7 +170,7 @@ function keys(event: KeyboardEvent) {
 }
 .kb-card[data-state="in_progress"] .kb-mark { color: var(--accent-ink, var(--accent)); }
 .kb-card[data-state="planned"] .kb-mark { color: var(--text); opacity: .07; }
-.kb-card[data-state="blocked"] .kb-mark { color: #fff; opacity: .24; }
+.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-mark { color: #fff; opacity: .24; }
 .kb-card[draggable="false"] { cursor: default; }
 /* Carried over the board by someone else's change (the AI's stack): its place stays, its copy flies. */
 .kb-card.is-held { visibility: hidden; }
@@ -179,15 +183,15 @@ function keys(event: KeyboardEvent) {
   .kb-card[data-state="planned"]:hover .kb-mark { opacity: .11; }
   .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: -14deg; }
   .kb-title:hover { color: var(--accent-ink, var(--accent)); }
-  .kb-card[data-state="blocked"] .kb-title:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .kb-card:is([data-state="blocked"], [data-state="done"]) .kb-title:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 }
-/* Red card, white ink: the title, the chips and the state chip in white. */
-.kb-card[data-state="blocked"] .kb-title { color: #fff; }
-.kb-card[data-state="blocked"] .rq-chip { --md-chip-bg: rgb(255 255 255 / .18); --md-chip-hover-bg: rgb(255 255 255 / .26); --md-chip-ink: rgb(255 255 255 / .9); }
-.kb-card[data-state="blocked"] .rq-chip :deep(.md-chip-media), .kb-card[data-state="blocked"] .rq-chip .rq-chip-value { color: #fff; }
-.kb-card[data-state="blocked"] .kb-state { border-color: transparent; background: rgb(255 255 255 / .22); color: #fff; }
-.kb-card[data-state="blocked"] .kb-section { color: rgb(255 255 255 / .8); }
-.kb-card[data-state="blocked"] .kb-title:focus-visible, .kb-card[data-state="blocked"] .kb-state:focus-visible { outline-color: #fff; }
+/* Red (blocked) and green (done) cards, white ink: the title, the chips and the state chip in white. */
+.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-title { color: #fff; }
+.kb-card:is([data-state="blocked"], [data-state="done"]) .rq-chip { --md-chip-bg: rgb(255 255 255 / .18); --md-chip-hover-bg: rgb(255 255 255 / .26); --md-chip-ink: rgb(255 255 255 / .9); }
+.kb-card:is([data-state="blocked"], [data-state="done"]) .rq-chip :deep(.md-chip-media), .kb-card:is([data-state="blocked"], [data-state="done"]) .rq-chip .rq-chip-value { color: #fff; }
+.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-state { border-color: transparent; background: rgb(255 255 255 / .22); color: #fff; }
+.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-section { color: rgb(255 255 255 / .8); }
+.kb-card:is([data-state="blocked"], [data-state="done"]) :is(.kb-title, .kb-state):focus-visible { outline-color: #fff; }
 .kb-state {
   display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent;
   color: var(--tone, var(--text-dim)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out);
@@ -202,7 +206,6 @@ function keys(event: KeyboardEvent) {
   min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.3; text-align: left;
   overflow-wrap: anywhere; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
-.kb-card[data-state="done"] .kb-title { color: var(--text-dim, var(--muted)); }
 .kb-state:focus-visible, .kb-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .kb-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .kb-chips .rq-chip { margin: 0; max-width: 100%; min-width: 0; }

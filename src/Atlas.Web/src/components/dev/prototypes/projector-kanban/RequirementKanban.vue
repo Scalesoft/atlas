@@ -259,6 +259,9 @@ function add(lane: string, state: RequirementState) {
 .kb [data-tone="done"] { --tone: var(--rq-tone-done); }
 .kb [data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
 .kb [data-tone="not_applicable"] { --tone: var(--rq-tone-not_applicable); }
+/* The board's own brighter amber and joyful green (the cards' colours, KanbanCard), on their columns too. */
+.kb .kb-col[data-tone="done"] { --tone: #1a9a50; }
+.kb .kb-col[data-tone="waiting_for_input"] { --tone: #e8930c; }
 .kb-lane { display: grid; gap: 6px; }
 /* A rolling number: the old one leaves upwards, the new one comes from below (rise token, so reduced motion only fades). */
 .kb-tick { display: inline-grid; overflow: hidden; vertical-align: bottom; }

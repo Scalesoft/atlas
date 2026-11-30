@@ -51,9 +51,11 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
 - **Karta** = nadpis požadavku, kompaktně: **název přes celou šířku karty**, pod ním řádek čipů, který začíná ikonou stavu (to je čip
   stavu: otevře nabídku stavů) a stranou s druhem na jednom řádku (jméno strany se zkrátí, ikona nikdy nezůstane sama), dál vlastní stav
   bez sloupce, termín (po termínu červeně, „po 27. 11.“), „čeká na N“ nebo „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce
-  stránky. **Karta nese svůj stav:** je podbarvená tónem stavu (Čeká na vstup jantarově, Rozpracováno akcentem, Hotovo zeleně,
-  Neřešeno bez tónu), rámeček je výraznější a **ikona stavu je velká v pozadí karty** (vpravo dole, natočená, průsvitná; po najetí se
-  pootočí a zvětší). **Blokovaná karta je celá červená s bílým nadpisem** a bílými čipy. Ikona v řádku čipů zůstává ovládáním (nabídka
+  stránky. **Karta nese svůj stav:** je výrazně podbarvená tónem stavu (Čeká na vstup jasně jantarová, Rozpracováno akcentem,
+  Neřešeno bez tónu), rámeček je sytý a **ikona stavu je velká v pozadí karty** (vpravo dole, natočená, průsvitná; po najetí se
+  pootočí a zvětší). **Hotová karta je celá svěže zelená** (vlastní zelená #138a44, jasnější než tlumené `--success` motivu, bílá na
+  ní drží kontrast 4,5 : 1), **blokovaná celá červená**, obě s bílým nadpisem a bílými čipy. Jantar (#e8930c) a zelená tabule jsou nové
+  barvy stavů; v produktu je převezme mapa tónů `--rq-tone-*` (requirements.css), aby je měl i přehled a stránka. Ikona v řádku čipů zůstává ovládáním (nabídka
   stavů, klávesnice, dotyk); ta v pozadí je jen obraz. Pořadí ve sloupci = pořadí
   ve stránce (a „Řadit“ přehledu).
 - **Náhled požadavku** po najetí na název karty nebo při fokusu klávesnicí (`ui/tooltip`, prodleva 450 ms, ne na dotyku, ne během
