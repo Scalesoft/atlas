@@ -51,6 +51,18 @@ const en: ReleaseMessages = {
     },
     discussion: { title: "Launch plan", name: "Jana", text: "I added the suppliers' contacts.", reply: "Reply", answer: "Thanks, I'll have a look.", send: "Send", dock: "Discussion" },
     color: { title: "My colour", auto: "Automatic", you: "You", other: "Petr", line: "Launch on Friday" },
+    people: {
+      question: "Who knows Kubernetes?", levels: ["beginner", "advanced", "expert"], write: "Message", topics: "Kubernetes · Linux · Operations",
+      people: [{ name: "Jana Nováková", role: "Operations", level: 3 }, { name: "Petr Svoboda", role: "Development", level: 2 }, { name: "Anna Malá", role: "Support", level: 1 }],
+    },
+    depends: {
+      upstream: "VPN access", downstream: "Server installation", dependsOn: "Depends on", blocks: "Blocks", waitingFor: "waiting for", who: "Network supplier",
+      states: { planned: "Not started", progress: "In progress", blocked: "Blocked", done: "Done" },
+    },
+    kanban: {
+      columns: ["Not started", "Waiting", "In progress", "Done"], cards: ["Training", "Backups", "Access", "Printers", "Licences", "Data migration", "Firewall", "Documentation"], agent: "Assistant", name: "Jana",
+    },
+    cover: { title: "New colleague handbook", picker: "Header image", space: "From the space" },
   },
 };
 export default en;

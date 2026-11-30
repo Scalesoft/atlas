@@ -22,10 +22,29 @@ Po D vlastník chtěl, aby květ byl výraznější a víc jako orchidej, aby od
 - 2,1 barva z místa, kde byl květ, vteče do lusků: měkká fronta a kapky, které víří nahoru každým luskem; za ní vyrostou semínka;
 - 3,05 lusky se vyloupnou (krátké zvětšení, stín, lesk, jemná záře), 3,4 jeden odlesk, pak klid. Zůstane stonek s větévkou a trs tří duhových lusků; duha se rozbíhá od místa květu (fialová) ke koncům (růžová).
 
-V 16 px jsou to dvě barevné čárky; od 24 px se čte, že jsou dvě a rozbíhají se.
+Trs je čitelný i v malých velikostech: od 20 px je poznat, že jde o tři lusky.
 
 ![E, časová osa](prototypes/vanilla-mark/blossom-frames.png)
 ![E, větší snímky: 1,3 · 2,1 · 2,7 · 5 s](prototypes/vanilla-mark/blossom-large.png)
+
+## Splash „Co je nového“ 5.3 (návrh)
+
+Návrh popisu verze je v `src/Atlas.Web/src/components/dev/assets/vanilla-mark/5.3.0.draft.md`, ne v `release-notes/`, dokud obsah 5.3 není hotový. Galerie ho ukazuje skutečným `WhatsNewPage` (`#/gallery/vanilla-mark`, „Na splashi po aktualizaci“). Body vycházejí z prototypů 5.3 v ostatních větvích (kanban a závislosti Projectoru, lidé a znalosti, obrázek v záhlaví) a změní se podle toho, co do verze opravdu půjde.
+
+Jako u 5.2 má každý hlavní bod živou ukázku v kartě (`demos: kanban people depends cover -`, `components/release/demos`, texty v `i18n/components-release`). Ukázky jsou malé smyčky s ukázkovými daty, bez volání serveru; při omezeném pohybu ukazují hotový obrázek bez ukazatelů:
+
+- **Kanban požadavků** (`kanban`, široká karta): čtyři sloupce podle stavu. Asistent přes MCP přenese jednu kartu do Hotovo a druhou do Rozpracováno, Jana přetáhne třetí; počty ve sloupcích se mění s nimi. Ukazatele jsou ty ze společné úpravy (`CollaborationPointer`, AI v duhovém přechodu).
+- **Kdo co umí** (`people`): do hledání se napíše „Kdo umí Kubernetes?“, postupně se objeví tři lidé s úrovní, nejlepší se zvýrazní a vedle se vysune jeho profil.
+- **Závislosti a blokace** (`depends`): u požadavku se objeví „Závisí na“ a čára k požadavku, na kterém závisí, ten naopak ukáže „Blokuje“. Pak je blokovaný s tím, na koho se čeká; jakmile je hotový, závislost se odškrtne a navazující požadavek se rozběhne.
+- **Obrázek v záhlaví** (`cover`): nad titulkem se rozbalí kresba prostoru a stránka se posune dolů. Pak Jana v panelu vzhledu vybere jinou kresbu z katalogu a záhlaví se do ní prolne.
+- **AI zná stav práce**: bez ukázky.
+
+![Splash 5.3](prototypes/vanilla-mark/splash-5.3-light.png)
+![Ukázky v kartách, dva okamžiky](prototypes/vanilla-mark/splash-5.3-demos-a.png)
+![Ukázky v kartách, později](prototypes/vanilla-mark/splash-5.3-demos-b.png)
+![Tmavý motiv](prototypes/vanilla-mark/splash-5.3-demos-dark.png)
+![Omezený pohyb: hotové obrázky](prototypes/vanilla-mark/splash-5.3-demos-reduced.png)
+![Telefon 390 px](prototypes/vanilla-mark/splash-5.3-demos-390.png)
 
 ## Předchozí směr: D · Inkoust z květu (`bloom`)
 
@@ -93,4 +112,4 @@ Omezený pohyb: bez míchání a odlesku, jen prolnutí do hotové duhy za 160 m
 ## Otevřené
 
 - Ikona 20 px: ReleaseMark ořezává okraj (160 %); lusk se do ořezu vejde, ale v 16 px je to už jen barevná čárka. Pro favicon by stálo za zvážení zjednodušení (bez rýh, silnější obrys).
-- Po výběru: popis verze `release-notes/5.3.0.md` s `codename: Vivid Vanilla` a `mark: vanilla`, věta do `assets/brand/README.md` a odstranění nevybraných variant z galerie.
+- Po dokončení 5.3: návrh `5.3.0.draft.md` přepsat podle skutečného obsahu a přesunout do `release-notes/5.3.0.md` (a `5.3.0.en.md`) s `codename: Vivid Vanilla`, `mark: vanilla` a `demos:`, ukázky upravit podle hotových obrazovek, věta do `assets/brand/README.md` a odstranění nevybraných variant z galerie.
