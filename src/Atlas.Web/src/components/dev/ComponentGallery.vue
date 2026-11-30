@@ -140,6 +140,8 @@ import homeSource from "./HomeExample.vue?raw";
 import notificationsSource from "./NotificationsExample.vue?raw";
 import WhatsNewExample from "./WhatsNewExample.vue";
 import whatsNewSource from "./WhatsNewExample.vue?raw";
+import VanillaMarkExample from "./VanillaMarkExample.vue";
+import vanillaMarkSource from "./VanillaMarkExample.vue?raw";
 import boardEditorSource from "./BoardEditorExample.vue?raw";
 import modulesSource from "./ModulesExample.vue?raw";
 import SpaceExample from "./SpaceExample.vue";
@@ -397,6 +399,7 @@ const navigation = [
   { path: "notifications", label: "Oznámení" },
   { path: "home", label: "Domů (přehled)" },
   { path: "whats-new", label: "Co je nového" },
+  { path: "vanilla-mark", label: "Značka 5.3 (prototyp)" },
   { path: "space", label: "Nastavení prostoru" },
   { path: "people", label: "Lidé" },
   { path: "api-tokens", label: "Osobní API a tokeny" },
@@ -923,6 +926,11 @@ const steps: FlowStep[] = [
       <div v-else-if="page === 'whats-new'">
         <WhatsNewExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ whatsNewSource }}</code></pre></details>
+      </div>
+
+      <div v-else-if="page === 'vanilla-mark'">
+        <VanillaMarkExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ vanillaMarkSource }}</code></pre></details>
       </div>
 
       <div v-else-if="page === 'vaults'">
