@@ -9,10 +9,14 @@ describe("Search by knowledge (prototype 5.3)", () => {
     expect(understand("expert na PostgreSQL").minLevel).toBe(4);
   });
 
-  it("ranks by level, confirmations and recency, and lets a named organisation rank its people first", () => {
+  it("ranks by level and recency (no confirmations), and lets a named organisation rank its people first", () => {
     const people = candidates("consent").map(c => c.person.id);
     // A skill in a product counts like any other: Radek Pokorný knows the topic only in Portál ordinace (5, fresh).
-    expect(people.slice(0, 2)).toEqual(["kolar", "pokorny"]);
+    expect(people.slice(0, 3)).toEqual(["kolar", "mala", "pokorny"]);
+    // The same level recorded longer ago ranks lower; a topic recorded without a level counts as 2 and is still found.
+    expect(people.indexOf("pokorny")).toBeLessThan(people.indexOf("kralova"));
+    expect(candidates("consent").find(c => c.person.id === "kucera")?.skill.level).toBeUndefined();
+    expect(candidates("consent", { minLevel: 4 }).some(c => c.person.id === "kucera")).toBe(false);
     expect(candidates("consent", { organization: understand("souhlasy v Orionu").organization })[0]!.person.id).toBe("kralova");
   });
 

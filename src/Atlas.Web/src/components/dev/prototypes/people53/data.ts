@@ -21,10 +21,11 @@ export const CATEGORIES: Record<CategoryId, string> = { tech: "Technologie", dom
 export interface Topic { id: string; name: string; aliases: string[]; category: CategoryId; parent?: string }
 export interface Space { id: string; name: string; color: string; icon: string }
 export interface Page { id: string; title: string; spaceId: string; tags: string[]; authors: string[]; mentions: string[]; changed: string }
-/** One person's skill as the reader may see it: level (5.1 score), colleagues who confirmed it (anonymous ones by band), when it changed.
+/** One person's skill as the reader may see it: the topic someone worked on, its level when one was given (optional: recording a topic
+ *  is enough, plan § 2.2), a note and when it changed. No confirmations by colleagues (owner, round 9).
  *  `context`: the product or system the knowledge is in (a topic of „Produkty a systémy“): „Informované souhlasy v Portálu pacienta“
  *  is its own skill with its own level; the same person may know the topic elsewhere at another level (plan § 2.4). */
-export interface Skill { topicId: string; level: number; peers: number; signed?: string; note?: string; months: number; context?: string }
+export interface Skill { topicId: string; level?: number; note?: string; months: number; context?: string }
 export interface Person { id: string; contact: ContactData; account: boolean; skills: Skill[] }
 
 const t = (id: string, name: string, category: CategoryId, aliases: string[] = [], parent?: string): Topic => ({ id, name, aliases, category, parent });
@@ -91,27 +92,27 @@ const c = (name: string, title: string, organization: string, phone?: string): C
   emails: [`${foldText(name.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "")).replace(/\s+/g, ".")}@example.test`],
   ...(phone ? { phones: [phone] } : {}),
 });
-const s = (topicId: string, level: number, peers: number, months: number, extra: Partial<Skill> = {}): Skill => ({ topicId, level, peers, months, ...extra });
+const s = (topicId: string, level: number | undefined, months: number, extra: Partial<Skill> = {}): Skill => ({ topicId, ...(level ? { level } : {}), months, ...extra });
 export const PEOPLE: Person[] = [
-  { id: "kolar", account: false, contact: c("Tomáš Kolář", "konzultant", "Kolář Consulting", "+420 601 000 101"), skills: [s("consent", 5, 5, 2, { note: "konfiguračně, Orion", signed: "Eva Procházková" }), s("docs", 5, 3, 6), s("training", 4, 3, 9), s("orion", 4, 3, 4), s("analysis", 4, 0, 14), s("portal-ord", 4, 3, 3), s("consent", 5, 3, 3, { context: "portal-ord" })] },
-  { id: "kralova", account: false, contact: c("MUDr. Hana Králová", "garantka zdravotní dokumentace", "Nemocnice Orion", "+420 601 000 102"), skills: [s("consent", 5, 3, 11, { note: "právní garance obsahu" }), s("docs", 5, 3, 11), s("gdpr", 4, 0, 20)] },
-  { id: "horak", account: true, contact: c("Pavel Horák", "vývojář", "Medisoft a.s.", "+420 601 000 103"), skills: [s("module", 5, 5, 1, { note: "hlavní vývojář" }), s("consent", 4, 5, 3, { note: "vývoj modulu 2025", signed: "Martin Šimek" }), s("csharp", 5, 5, 8), s("pg", 4, 3, 22), s("fhir", 3, 3, 10), s("consent", 3, 0, 6, { context: "portal-ord" })] },
-  { id: "mala", account: true, contact: c("Petra Malá", "školitelka", "Medisoft a.s."), skills: [s("training", 5, 5, 3), s("consent", 4, 3, 5, { note: "školení sester" }), s("erecept", 4, 3, 7), s("orion", 4, 3, 5), s("portal-pac", 4, 3, 2), s("consent", 5, 3, 2, { context: "portal-pac", note: "nastavení šablon" })] },
-  { id: "novak", account: true, contact: c("Filip Novák", "produktový vlastník", "Medisoft a.s."), skills: [s("module", 5, 3, 2), s("consent", 4, 0, 2, { note: "produktové vlastnictví" }), s("analysis", 4, 3, 6), s("pm", 3, 3, 12)] },
-  { id: "benesova", account: true, contact: c("Lucie Benešová", "analytička", "Medisoft a.s."), skills: [s("analysis", 5, 5, 4), s("consent", 3, 5, 9, { note: "sběr požadavků" }), s("docs", 4, 3, 9), s("german", 4, 0, 30)] },
-  { id: "vesela", account: true, contact: c("Klára Veselá", "testerka", "Medisoft a.s."), skills: [s("testing", 5, 5, 2), s("consent", 3, 3, 6, { note: "akceptační testy" }), s("erecept", 3, 0, 15), s("portal-pac", 4, 3, 2), s("consent", 4, 3, 2, { context: "portal-pac" })] },
-  { id: "simek", account: true, contact: c("Martin Šimek", "architekt", "Medisoft a.s."), skills: [s("csharp", 5, 5, 3), s("dotnet", 5, 5, 3), s("pg", 5, 5, 3, { note: "výkon a indexy" }), s("fhir", 4, 3, 8), s("k8s", 3, 0, 20)] },
-  { id: "novotny", account: true, contact: c("Jiří Novotný", "DevOps", "Medisoft a.s."), skills: [s("k8s", 5, 5, 1), s("pg", 3, 3, 12)] },
-  { id: "kucera", account: true, contact: c("David Kučera", "vývojář", "Medisoft a.s."), skills: [s("erecept", 4, 3, 2, { note: "integrace SÚKL" }), s("fhir", 3, 3, 5), s("csharp", 4, 3, 5)] },
-  { id: "cerny", account: true, contact: c("Ondřej Černý", "vývojář", "Medisoft a.s."), skills: [s("vue", 5, 5, 1), s("csharp", 3, 0, 9)] },
-  { id: "markova", account: true, contact: c("Tereza Marková", "analytička", "Medisoft a.s."), skills: [s("drg", 5, 3, 4), s("analysis", 4, 3, 4)] },
-  { id: "prochazkova", account: true, contact: c("Eva Procházková", "projektová manažerka", "Medisoft a.s."), skills: [s("pm", 5, 5, 2), s("consent", 2, 0, 18)] },
-  { id: "vlcek", account: true, contact: c("Petr Vlček", "senior vývojář", "Medisoft a.s.", "+420 601 000 115"), skills: [s("dotnet", 5, 5, 2, { note: "runtime a výkon" }), s("aspnet", 4, 3, 4)] },
-  { id: "pokorny", account: true, contact: c("Radek Pokorný", "implementační konzultant", "Medisoft a.s."), skills: [s("portal-ord", 5, 5, 1), s("consent", 5, 3, 1, { context: "portal-ord", note: "nasazení u klientů" })] },
-  { id: "hruba", account: false, contact: c("Mgr. Lenka Hrubá", "pověřenkyně pro ochranu osobních údajů", "Nemocnice Orion", "+420 601 000 116"), skills: [s("gdpr-consent", 5, 3, 3, { note: "souhlasy se zpracováním údajů" }), s("gdpr", 5, 3, 3)] },
-  { id: "sebek", account: false, contact: c("Karel Šebek", "konzultant", "Datavia s.r.o."), skills: [s("consent-mgmt", 4, 3, 5, { note: "consent management platformy" })] },
-  { id: "simova", account: false, contact: c("MUDr. Jitka Šímová", "předsedkyně etické komise", "Nemocnice Orion"), skills: [s("ethics", 5, 3, 6)] },
-  { id: "stastna", account: false, contact: c("JUDr. Alena Šťastná", "advokátka", "AK Šťastná"), skills: [s("gdpr", 5, 3, 7), s("consent", 4, 0, 26, { note: "právní stránka" })] },
+  { id: "kolar", account: false, contact: c("Tomáš Kolář", "konzultant", "Kolář Consulting", "+420 601 000 101"), skills: [s("consent", 5, 2, { note: "konfiguračně, Orion" }), s("docs", 5, 6), s("training", 4, 9), s("orion", 4, 4), s("analysis", 4, 14), s("portal-ord", 4, 3), s("consent", 5, 3, { context: "portal-ord" })] },
+  { id: "kralova", account: false, contact: c("MUDr. Hana Králová", "garantka zdravotní dokumentace", "Nemocnice Orion", "+420 601 000 102"), skills: [s("consent", 5, 11, { note: "právní garance obsahu" }), s("docs", 5, 11), s("gdpr", 4, 20)] },
+  { id: "horak", account: true, contact: c("Pavel Horák", "vývojář", "Medisoft a.s.", "+420 601 000 103"), skills: [s("module", 5, 1, { note: "hlavní vývojář" }), s("consent", 4, 3, { note: "vývoj modulu 2025" }), s("csharp", 5, 8), s("pg", 4, 22), s("fhir", 3, 10), s("consent", 3, 6, { context: "portal-ord" })] },
+  { id: "mala", account: true, contact: c("Petra Malá", "školitelka", "Medisoft a.s."), skills: [s("training", 5, 3), s("consent", 4, 5, { note: "školení sester" }), s("erecept", 4, 7), s("orion", 4, 5), s("portal-pac", 4, 2), s("consent", 5, 2, { context: "portal-pac", note: "nastavení šablon" })] },
+  { id: "novak", account: true, contact: c("Filip Novák", "produktový vlastník", "Medisoft a.s."), skills: [s("module", 5, 2), s("consent", 4, 2, { note: "produktové vlastnictví" }), s("analysis", 4, 6), s("pm", 3, 12)] },
+  { id: "benesova", account: true, contact: c("Lucie Benešová", "analytička", "Medisoft a.s."), skills: [s("analysis", 5, 4), s("consent", 3, 9, { note: "sběr požadavků" }), s("docs", 4, 9), s("german", 4, 30)] },
+  { id: "vesela", account: true, contact: c("Klára Veselá", "testerka", "Medisoft a.s."), skills: [s("testing", 5, 2), s("consent", 3, 6, { note: "akceptační testy" }), s("erecept", 3, 15), s("portal-pac", 4, 2), s("consent", 4, 2, { context: "portal-pac" })] },
+  { id: "simek", account: true, contact: c("Martin Šimek", "architekt", "Medisoft a.s."), skills: [s("csharp", 5, 3), s("dotnet", 5, 3), s("pg", 5, 3, { note: "výkon a indexy" }), s("fhir", 4, 8), s("k8s", 3, 20)] },
+  { id: "novotny", account: true, contact: c("Jiří Novotný", "DevOps", "Medisoft a.s."), skills: [s("k8s", 5, 1), s("pg", 3, 12)] },
+  { id: "kucera", account: true, contact: c("David Kučera", "vývojář", "Medisoft a.s."), skills: [s("erecept", 4, 2, { note: "integrace SÚKL" }), s("fhir", 3, 5), s("csharp", 4, 5), s("consent", undefined, 3, { context: "portal-pac", note: "integrace podpisu" })] },
+  { id: "cerny", account: true, contact: c("Ondřej Černý", "vývojář", "Medisoft a.s."), skills: [s("vue", 5, 1), s("csharp", 3, 9)] },
+  { id: "markova", account: true, contact: c("Tereza Marková", "analytička", "Medisoft a.s."), skills: [s("drg", 5, 4), s("analysis", 4, 4)] },
+  { id: "prochazkova", account: true, contact: c("Eva Procházková", "projektová manažerka", "Medisoft a.s."), skills: [s("pm", 5, 2), s("consent", 2, 18)] },
+  { id: "vlcek", account: true, contact: c("Petr Vlček", "senior vývojář", "Medisoft a.s.", "+420 601 000 115"), skills: [s("dotnet", 5, 2, { note: "runtime a výkon" }), s("aspnet", 4, 4)] },
+  { id: "pokorny", account: true, contact: c("Radek Pokorný", "implementační konzultant", "Medisoft a.s."), skills: [s("portal-ord", 5, 1), s("consent", 5, 1, { context: "portal-ord", note: "nasazení u klientů" })] },
+  { id: "hruba", account: false, contact: c("Mgr. Lenka Hrubá", "pověřenkyně pro ochranu osobních údajů", "Nemocnice Orion", "+420 601 000 116"), skills: [s("gdpr-consent", 5, 3, { note: "souhlasy se zpracováním údajů" }), s("gdpr", 5, 3)] },
+  { id: "sebek", account: false, contact: c("Karel Šebek", "konzultant", "Datavia s.r.o."), skills: [s("consent-mgmt", 4, 5, { note: "consent management platformy" })] },
+  { id: "simova", account: false, contact: c("MUDr. Jitka Šímová", "předsedkyně etické komise", "Nemocnice Orion"), skills: [s("ethics", 5, 6)] },
+  { id: "stastna", account: false, contact: c("JUDr. Alena Šťastná", "advokátka", "AK Šťastná"), skills: [s("gdpr", 5, 7), s("consent", 4, 26, { note: "právní stránka" })] },
 ];
 export const person = (id: string) => PEOPLE.find(x => x.id === id)!;
 /** The signed-in reader of the prototype. */
@@ -157,9 +158,8 @@ export function understand(query: string, embeddings = true): Understood {
   return { topics: meaning ? [meaning.topic] : topics.filter(x => x !== context), minLevel: qs.some(q => EXPERT.has(q)) ? 4 : 1, organization, context, meaning };
 }
 
-/* ---------- Pořadí: úroveň × potvrzení × čerstvost (plan § 4.1) ---------- */
-export const confirmers = (x: Skill) => (x.peers >= 5 ? 5 : x.peers >= 3 ? 3 : 0) + (x.signed ? 1 : 0);
-export const score = (x: Skill) => x.level * (1 + 0.25 * Math.log2(1 + confirmers(x))) * (0.5 + 0.5 * Math.exp(-x.months / 24));
+/* ---------- Pořadí: úroveň × čerstvost (plan § 2.2); a topic without a level counts as 2 („používá v praxi“) ---------- */
+export const score = (x: Skill) => (x.level ?? 2) * (0.5 + 0.5 * Math.exp(-x.months / 24));
 export const ago = (months: number) => (months < 1 ? "tento měsíc" : months < 12 ? plural(months, { one: "před # měsícem", other: "před # měsíci" }) : plural(Math.floor(months / 12), { one: "před # rokem", other: "před # lety" }));
 
 /**
@@ -187,7 +187,7 @@ export function candidates(topicId: string, options: { minLevel?: number; organi
     const skill = own ?? close?.k;
     const tags = [...family, ...(close ? [close.n.topic] : [])];
     const pages = PAGES.filter(pg => pg.tags.some(tag => tags.some(f => f.id === tag)) && (pg.authors.includes(p.id) || pg.mentions.includes(p.id)));
-    if (skill && skill.level < (options.minLevel ?? 1)) return [];
+    if (skill && (skill.level ?? 1) < (options.minLevel ?? 1)) return [];
     if (!skill) return [];
     const via = own && own.topicId !== main.id ? topic(own.topicId) : undefined;
     const weight = (own ? (via ? 0.9 : 1) : close ? close.n.similarity ** 2 : 0) * contextWeight(skill, options.context);
@@ -202,17 +202,14 @@ export function candidates(topicId: string, options: { minLevel?: number; organi
 /** The person's skills in the shape SkillBars draws (grouped by category instead of „je součástí“, plan § 3.6). */
 export function contactSkills(p: Person): ContactSkill[] {
   return [...p.skills].sort((a, b) => score(b) - score(a)).map(k => ({
-    tagId: k.context ? `${k.topicId}@${k.context}` : k.topicId, name: k.context ? `${topic(k.topicId).name} · ${topic(k.context).name}` : topic(k.topicId).name, score: k.level, self: p.account ? k.level : null, selfNote: k.note ?? null, peers: confirmers(k), fewPeers: false,
-    peersAtLeast: k.peers >= 3, raters: k.signed ? [{ name: k.signed, level: k.level, visibility: "signed" as const }] : [], evidence: 0, group: CATEGORIES[topic(k.topicId).category],
+    tagId: k.context ? `${k.topicId}@${k.context}` : k.topicId, name: k.context ? `${topic(k.topicId).name} · ${topic(k.context).name}` : topic(k.topicId).name, score: k.level ?? null, self: p.account ? k.level ?? null : null, selfNote: k.note ?? null, peers: 0, fewPeers: false,
+    peersAtLeast: false, raters: [], evidence: 0, group: CATEGORIES[topic(k.topicId).category],
   }));
 }
 
-/** „Proč on/ona“ in one line: level, confirmations, note, age; the pages and spaces come as links beside it. */
+/** One sober metadata line: facts only, no first or second person, no judgement (owner, round 6), no confirmations (round 9). */
 export function why(x: Candidate) {
-  const k = x.skill;
-  const n = confirmers(k);
-  // One sober metadata line: facts only, no first or second person, no judgement (owner, round 6).
-  return [n ? `Potvrzení: ${n}${k.peers >= 3 ? "+" : ""}` : "Bez potvrzení", k.signed && `Doporučení: ${k.signed}`, `Aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
+  return [!x.skill.level && "Úroveň neuvedena", `Aktualizováno ${ago(x.skill.months)}`].filter(Boolean).join(" · ");
 }
 
 /** Knowledge clusters for the empty Lidé screen: one per category (its colour), topics by the number of people, then by name. */
@@ -221,7 +218,7 @@ export function clusters(): Cluster[] {
   return (Object.keys(CATEGORIES) as CategoryId[]).map(category => {
     const topics = TOPICS.filter(x => x.category === category).map(x => {
       const skills = PEOPLE.map(p => p.skills.find(k => k.topicId === x.id) ?? p.skills.find(k => k.context === x.id)).filter((k): k is Skill => !!k);
-      return { topic: x, people: skills.length, top: Math.max(0, ...skills.map(k => k.level)) };
+      return { topic: x, people: skills.length, top: Math.max(0, ...skills.map(k => k.level ?? 0)) };
     }).filter(x => x.people).sort((a, b) => b.people - a.people || a.topic.name.localeCompare(b.topic.name, "cs"));
     const people = new Set(PEOPLE.filter(p => p.skills.some(k => topic(k.topicId).category === category)).map(p => p.id)).size;
     return { category, people, topics };
