@@ -10,6 +10,7 @@ import SpaceCoverImage from "../../../library/SpaceCoverImage.vue";
  * image, so a slow image changes nothing in the layout. Decorative (aria-hidden), and left out of print.
  *
  * Reuses SpaceCoverImage as it is: duotone in the space's (or page's) two colours, an untinted upload as it is.
+ * `instant`: an image the browser has is there from the first frame; only one that arrives late cross-fades in.
  */
 const props = defineProps<{
   space: Pick<Space, "id" | "icon" | "color">;
@@ -24,7 +25,7 @@ const coverSpace = computed(() => ({ ...props.space, cover: { source: "Upload" a
 
 <template>
   <div class="page-hero" :data-width="width" aria-hidden="true">
-    <SpaceCoverImage class="page-hero-image" :space="coverSpace" :src="src" eager :mark-size="0" />
+    <SpaceCoverImage class="page-hero-image" :space="coverSpace" :src="src" eager instant :mark-size="0" />
   </div>
 </template>
 
@@ -50,7 +51,7 @@ const coverSpace = computed(() => ({ ...props.space, cover: { source: "Upload" a
 /* The workspace, but never wider than a page frame (--atlas-page-max): on 2560 and 3440 px a 32 : 11 drawing would
    otherwise be enlarged into a blurred strip. Where the cap bites, the sides dissolve as in the frame variant. */
 .page-hero[data-width="workspace"] { width: min(var(--atlas-page-max, 1600px), 100%); margin-inline: auto; }
-@container (min-width: 1601px) {
+@container workspace-content (min-width: 1601px) {
   .page-hero[data-width="workspace"] {
     mask-image: var(--page-hero-fade), linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
     mask-composite: intersect;
@@ -59,6 +60,6 @@ const coverSpace = computed(() => ({ ...props.space, cover: { source: "Upload" a
 .page-hero-image { position: absolute; inset: 0; }
 .page-hero-image :deep(.space-cover-image) { object-position: center 35%; }
 /* An untinted photo is dimmed a little in the dark theme, so it does not glare above dark text areas. */
-:global(.atlas[data-mode="dark"] .page-hero .space-cover[data-cover="photo"] .space-cover-image) { filter: brightness(.78) saturate(.9); }
+:global(:is(:root, .atlas)[data-mode="dark"] .page-hero .space-cover[data-cover="photo"] .space-cover-image) { filter: brightness(.78) saturate(.9); }
 @media print { .page-hero { display: none; } }
 </style>

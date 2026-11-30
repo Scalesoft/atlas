@@ -1,4 +1,5 @@
 // Prototype 5.3 (Kanban of a deployment page's requirements): local sample data and the rules of the board. Development only, no backend.
+import { plural } from "../../../../i18n";
 import { uniqueKey } from "../../../../projector/requirementModel";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import { sampleRequirements, type ProtoRequirement } from "../projector53/data";
@@ -49,7 +50,9 @@ const filled: RequirementState[] = ["waiting_for_input", "in_progress", "done", 
 /** The states a palette fills with their colour and white ink (the others are tinted). */
 export const fills: Record<Palette, readonly RequirementState[]> = { jemna: ["blocked"], syta: ["done", "blocked"], plna: filled, lesk: filled, barevna: filled };
 /** „1 karta“, „3 karty“, „12 karet“. */
-export const cardsWord = (count: number) => `${count} ${count === 1 ? "karta" : count >= 2 && count <= 4 ? "karty" : "karet"}`;
+export const cardsWord = (count: number) => plural(count, { one: "# karta", few: "# karty", other: "# karet" });
+/** A state's word as a name („Rozpracováno“): its first letter capital. */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const sections = ["Portál pacienta", "Strukturované dotazníky", "Informované souhlasy"] as const;
 
@@ -121,6 +124,12 @@ export function moveTo(items: readonly KanbanRequirement[], key: string, state: 
     const { blocker: _blocker, previousState: _previous, ...rest } = labelled;
     return { ...rest, state };
   });
+}
+
+/** Takes one requirement back to how `before` had it (Esc after a move that asks, „Zpět“ of a move); others' changes since stay. */
+export function restore(items: readonly KanbanRequirement[], before: readonly KanbanRequirement[], key: string): KanbanRequirement[] {
+  const was = before.find(item => item.key === key);
+  return items.map(item => item.key === key && was ? was : item);
 }
 
 /**

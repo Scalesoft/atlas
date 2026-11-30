@@ -7,10 +7,12 @@ import AtlasIcon from "../../../AtlasIcon.vue";
 import FilterMenu from "../../../settings/FilterMenu.vue";
 import OptionPills from "../../../settings/OptionPills.vue";
 import WorkspaceSidePanel from "../../../WorkspaceSidePanel.vue";
+import { Button } from "../../../ui/button";
 import { Switch } from "../../../ui/switch";
+import EmptyState from "../../../settings/EmptyState.vue";
 import OverviewLevelSlider from "../../../../overview/OverviewLevelSlider.vue";
 import { overviewLevel, registerOverviewKind, setOverviewLevel } from "../../../../overview/overviewKinds";
-import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, travelTiming } from "../../../../motion/aiMotion";
+import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, RISE_IN_ROWS, riseIn, scrollBehavior, travelTiming } from "../../../../motion/aiMotion";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import BoardPresence from "../../../boards/canvas/BoardPresence.vue";
 import ChannelBadge from "../../../ChannelBadge.vue";
@@ -23,7 +25,7 @@ import { userColor } from "../../../../live/collaboratorColors";
 import ProtoRequirementRow from "../projector53/ProtoRequirementRow.vue";
 import RequirementKanban from "./RequirementKanban.vue";
 import {
-  agentMoves, applyMoves, bigAgentMoves, palettes, type Palette, cardsWord, columnStates, DEAL_ONE_BY_ONE, personMove, progressOf, sampleBoard, sceneAgent, scenePerson, sections, type Author, type Grouping, type KanbanRequirement, type Move,
+  agentMoves, applyMoves, bigAgentMoves, capital, palettes, type Palette, cardsWord, columnStates, DEAL_ONE_BY_ONE, personMove, progressOf, sampleBoard, sceneAgent, scenePerson, sections, type Author, type Grouping, type KanbanRequirement, type Move,
 } from "./data";
 import { flyerOf, flyTo, offsetTo, offsetToMiddle, spotIn, type Spot } from "./fly";
 import "../../../settings/settings.css";
@@ -70,7 +72,7 @@ const dockTabs = [{ id: "requirement", label: "Požadavek", icon: "list-checks" 
 function openCard(key: string) { selected.value = key; dockOpen.value = true; dockTab.value = "requirement"; }
 function showInDocument(key: string) {
   setOverviewLevel(kind, scope, "m");
-  void nextTick(() => setTimeout(() => document.getElementById(`proto-rq-${key}`)?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" }), 50));
+  void nextTick(() => setTimeout(() => document.getElementById(`proto-rq-${key}`)?.scrollIntoView({ block: "center", behavior: scrollBehavior(stage.value) }), 50));
 }
 
 // The gallery has no app shell to set the theme on <html> (App.vue does): the prototype sets it itself and gives it back on leaving.
@@ -117,15 +119,12 @@ function play() {
   moves.clear();
   const elements = [...root.querySelectorAll<HTMLElement>("[data-kb-key]")].filter(element => element.offsetParent);
   elements.forEach(element => element.getAnimations().forEach(animation => { if (animation.id === FLIP) animation.cancel(); }));
-  let entering = 0;
+  const entering: HTMLElement[] = [];
   for (const element of elements) {
     // A card the AI's stack carries is not drawn; its copy flies.
     if (held.value.has(element.dataset.kbKey!)) continue;
     const old = was.get(element.dataset.kbKey!), rect = element.getBoundingClientRect();
-    if (!old) {
-      animateAtlas(element, [{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration: motionMs(element, "--atlas-motion-slow"), delay: Math.min(entering++, 8) * 40 });
-      continue;
-    }
+    if (!old) { entering.push(element); continue; }
     const dx = old.left - rect.left, dy = old.top - rect.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
     const timing = travelTiming(element, Math.hypot(dx, dy));
@@ -137,6 +136,8 @@ function play() {
     if (animation) animation.id = FLIP;
     recolour(element, colours?.get(element.dataset.kbKey!), reduced ? { duration: motionMs(element, "--atlas-motion-slow") } : timing);
   }
+  // What is new rises in as list rows do (--atlas-rise, 40 ms apart, the first eight).
+  riseIn(entering, { ms: RISE_IN_ROWS.ms, stagger: RISE_IN_ROWS.stagger, cap: RISE_IN_ROWS.cap });
   if (fades) root.querySelectorAll<HTMLElement>("[data-kb-fade]").forEach(element => animateAtlas(element, [{ opacity: 0 }, { opacity: 1 }], { duration: motionMs(element, "--atlas-motion-slow") }));
 }
 /**
@@ -151,7 +152,8 @@ function recolour(element: HTMLElement, old: Tint | undefined, timing: { duratio
   const title = element.querySelector<HTMLElement>(".kb-title");
   if (title) animateAtlas(title, [{ color: old.color }, { color: now.color }], timing);
   const mark = element.querySelector<HTMLElement>(".kb-mark");
-  if (mark && !prefersReducedMotion(element)) animateAtlas(mark, [{ rotate: "-70deg", scale: .4, opacity: 0 }, { rotate: "-14deg", scale: 1, opacity: .2 }],
+  // It ends where its CSS has it (the palette's and the state's opacity), so nothing jumps when the animation lets go.
+  if (mark && !prefersReducedMotion(element)) animateAtlas(mark, [{ rotate: "-70deg", scale: .4, opacity: 0 }, { rotate: "-14deg", scale: 1, opacity: getComputedStyle(mark).opacity }],
     { duration: motionMs(mark, "--atlas-motion-pop"), delay: timing.duration * .6, fill: "backwards" });
 }
 const reset = () => { stopScene(); items.value = sampleBoard(); selected.value = ""; };
@@ -185,7 +187,8 @@ function stopScene() {
   run++; timers.forEach(clearTimeout); timers.clear();
   remote.value = []; peers.value = []; activity.value = []; held.value = new Set(); flyLayer.value?.replaceChildren(); scene.value = false;
 }
-onBeforeUnmount(() => timers.forEach(clearTimeout));
+// Leaving the page ends the scene: its timers, and every step still awaited returns at its token check.
+onBeforeUnmount(stopScene);
 const person = (author: Author) => author.id.replace(/^ai:/, "");
 const colorOf = (author: Author) => userColor(person(author));
 const peerOf = (author: Author, clientId: number): CollaborationPeer => ({ clientId, id: author.id, name: author.name, color: colorOf(author), cursorAvailable: false, writing: author.agent });
@@ -220,8 +223,8 @@ function working(author: Author, text: string) {
 function at(rect: DOMRect | { left: number; top: number }) { const page = stage.value!.getBoundingClientRect(); return { x: rect.left - page.left + 22, y: rect.top - page.top + 22 }; }
 const shownCard = (key: string) => [...stage.value?.querySelectorAll<HTMLElement>(`[data-kb-key="${key}"]`) ?? []].find(element => element.offsetParent);
 
-/** The list stagger (AGENTS.md: lists stagger 40 ms), the stack's dealing one by one. */
-const STAGGER = 40;
+/** The list stagger (AGENTS.md: lists stagger 40 ms), the stack's dealing one by one; it slows down with the preview. */
+const stagger = () => literalMs(stage.value ?? document.documentElement, RISE_IN_ROWS.stagger);
 /** The agent's bulk change: the stack (see above). */
 async function stackMove(author: Author, moves: readonly Move[], token: number) {
   const root = stage.value!, layer = flyLayer.value!, reduced = prefersReducedMotion(root);
@@ -241,7 +244,7 @@ async function stackMove(author: Author, moves: readonly Move[], token: number) 
     ? { left: spots.reduce((sum, spot) => sum + spot.left, 0) / spots.length, top: spots.reduce((sum, spot) => sum + spot.top, 0) / spots.length }
     : { left: 40, top: 40 };
   const spread = 10, width = flyers[0]?.flyer.from.width ?? 200;
-  const clamp = (spot: Spot) => ({ left: Math.min(Math.max(spot.left, 0), layer.clientWidth - width - spread * flyers.length), top: Math.max(spot.top, 48) });
+  const clamp = (spot: Spot) => ({ left: Math.max(0, Math.min(spot.left, layer.clientWidth - width - spread * flyers.length)), top: Math.max(spot.top, 48) });
   const slotOf = (spot: Spot, index: number) => ({ left: spot.left + index * spread, top: spot.top + index * 8 });
   /** The pointer's place over a spot of the layer (the presence layer and this one both lie over the page). */
   const pointAt = (spot: Spot) => ({ x: spot.left + 22, y: spot.top + 22 });
@@ -256,8 +259,9 @@ async function stackMove(author: Author, moves: readonly Move[], token: number) 
     flyers.forEach(({ flyer }) => flyer.element.remove());
     items.value = applyMoves(items.value, moves);
     await frame();
+    if (token !== run) return;
     held.value = new Set();
-    moves.forEach((move, index) => later(Math.min(index, DEAL_ONE_BY_ONE) * STAGGER, () => {
+    moves.forEach((move, index) => later(Math.min(index, DEAL_ONE_BY_ONE) * stagger(), () => {
       const card = shownCard(move.key);
       if (card) animateAtlas(card, [{ opacity: 0 }, { opacity: 1 }]); else board.value?.bump(move.state);
     }));
@@ -278,7 +282,7 @@ async function stackMove(author: Author, moves: readonly Move[], token: number) 
   void ride(author, pointAt(slotOf(source, flyers.length - 1)), slow * 1.5);
   await Promise.all(flyers.map(({ flyer }, index) => {
     const slot = slotOf(source, index), to = offsetTo(flyer, slot);
-    return flyTo(flyer, to.x, to.y, { ...travelTiming(flyer.element, Math.hypot(to.x, to.y)), delay: index * 40 });
+    return flyTo(flyer, to.x, to.y, { ...travelTiming(flyer.element, Math.hypot(to.x, to.y)), delay: index * stagger() });
   }));
   await sleep(slow);
   if (token !== run) return;
@@ -286,6 +290,7 @@ async function stackMove(author: Author, moves: readonly Move[], token: number) 
   // The change lands: the cards' places in their columns open (held, not drawn), the others make room.
   items.value = applyMoves(items.value, moves);
   await frame();
+  if (token !== run) return;
   const targetOf = (move: Move) => { const rect = shownCard(move.key)?.getBoundingClientRect() ?? board.value?.tabOf(move.state)?.getBoundingClientRect(); return rect && spotIn(layer, rect); };
   const targets = moves.flatMap(move => { const spot = targetOf(move); return spot ? [spot] : []; });
   // Travel: the stack, its count and the pointer on it go to where the cards are going.
@@ -326,7 +331,7 @@ async function stackMove(author: Author, moves: readonly Move[], token: number) 
   };
   // Cards the board does not show (one column at a time) change with the others; their tabs count them.
   moves.filter(move => !flyers.some(entry => entry.move === move)).forEach(move => board.value?.bump(move.state));
-  await Promise.all(units.map((unit, index) => sleep(index * STAGGER).then(() => token === run ? Promise.all(unit.map(land)) : undefined)));
+  await Promise.all(units.map((unit, index) => sleep(index * stagger()).then(() => token === run ? Promise.all(unit.map(land)) : undefined)));
   if (token !== run) return;
   await animateAtlas(count, [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards" })?.finished.catch(() => undefined);
   count.remove();
@@ -346,16 +351,17 @@ async function dragMove(author: Author, move: Move, token: number) {
     await ride(author, at({ left: target.left + 8, top: target.bottom - rect.height - 8 }), slow * 4, box);
     if (token !== run) return;
   }
+  if (token !== run) return;
   items.value = applyMoves(items.value, [move]);
   done();
   await frame();
+  if (token !== run) return;
   const moved = shownCard(move.key);
   pointer(author, moved ? at(moved.getBoundingClientRect()) : where(author));
   await sleep(hold);
-  pointer(author);
+  if (token === run) pointer(author);
 }
 
-const capital = (text: string) => text.replace(/^./, letter => letter.toLocaleUpperCase("cs"));
 /** „2 do Hotovo, 3 do Rozpracováno“. */
 const whereTo = (moves: readonly Move[]) => columnStates.flatMap(state => {
   const count = moves.filter(move => move.state === state).length;
@@ -400,17 +406,18 @@ async function playScene(big = false) {
       <p class="st-muted">Kanban je další krok přepínače Detail v přehledu požadavků: NONE · S · M · K. Požadavky zůstávají nadpisy stránky; Kanban je jen jiný pohled na ně. Sloupce jsou stavy, přesun karty mění stav.</p>
       <div class="kbp-controls">
         <label class="kbp-switch"><Switch v-model="editable" />Úpravy</label>
-        <label class="kbp-switch"><Switch v-model="dockOpen" />Panel stránky</label>
+        <label class="kbp-switch"><Switch v-model="dockOpen" />Boční panel stránky</label>
         <label class="kbp-switch"><Switch v-model="dark" />Tmavý vzhled</label>
         <label class="kbp-switch kbp-palette">Barvy <OptionPills v-model="palette" class="settings-ui" segmented hide-label label="Barvy karet" :options="palettes" /></label>
-        <button type="button" class="md-btn kbp-reset" :disabled="scene" @click="playScene()"><AtlasIcon name="play" :size="14" />Scéna: AI přesouvá požadavky</button>
-        <button type="button" class="md-btn kbp-reset" :disabled="scene" @click="playScene(true)"><AtlasIcon name="play" :size="14" />Velký balíček (10 karet)</button>
-        <button type="button" class="md-btn kbp-reset" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</button>
+        <Button variant="outline" size="sm" :disabled="scene" @click="playScene()"><AiGlyph :size="14" />Scéna: AI přesouvá požadavky</Button>
+        <Button variant="outline" size="sm" :disabled="scene" @click="playScene(true)"><AiGlyph :size="14" />Velký balíček (10 karet)</Button>
+        <Button variant="outline" size="sm" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</Button>
       </div>
     </header>
 
     <div class="kbp-stage">
-      <article ref="stage" class="kbp-paper" aria-label="Ukázková stránka nasazení" :data-level="level">
+      <article ref="stage" class="kbp-paper atlas-requirement-summary-view" aria-label="Ukázková stránka nasazení" :data-level="level">
+        <div class="kbp-page">
         <div class="kbp-title-row">
           <h1 class="kbp-title">Nemocnice Horní Lhota — zakázka 2026</h1>
           <CollaboratorAvatars v-if="peers.length" class="kbp-peers" :peers="peers" />
@@ -444,17 +451,19 @@ async function playScene(big = false) {
             </div>
           </section>
         </template>
+        </div>
         <!-- Others on the page: the board's presence layer (pointers with names, an agent's in the AI look), over the page. -->
         <!-- The AI's stack: copies of the cards it carries, with their count. -->
         <div ref="flyLayer" class="kbp-fly" aria-hidden="true" />
         <BoardPresence class="kbp-presence" :remote="remote" :viewport="{ x: 0, y: 0, zoom: 1 }" />
       </article>
 
-      <WorkspaceSidePanel v-model:open="dockOpen" label="Panel stránky" :tabs="dockTabs" :active-tab="dockTab" :min-width="360" :default-width="400" :auto-focus="false"
+      <WorkspaceSidePanel v-model:open="dockOpen" label="Boční panel stránky" :tabs="dockTabs" :active-tab="dockTab" :min-width="360" :default-width="400" :auto-focus="false"
         @update:active-tab="dockTab = $event">
         <!-- Aktivita: only the work going on now (who moves cards right now); once done it leaves. Who changed what is the page history's. -->
         <div v-if="dockTab === 'activity'" class="kbp-dock">
-          <TransitionGroup v-if="activity.length" tag="ul" name="kbp-activity" class="kbp-activity" aria-live="polite">
+          <!-- Always there, so a screen reader hears what enters it (a live region that appears with its content is not read). -->
+          <TransitionGroup tag="ul" name="kbp-activity" class="kbp-activity" aria-live="polite">
             <li v-for="entry in activity" :key="entry.id" class="kbp-activity-row" :data-ai="entry.author.agent || undefined">
               <SubjectAvatar kind="user" :name="entry.author.name.split(' · ')[0]" :user-id="person(entry.author)" size="sm" />
               <span class="kbp-activity-copy">
@@ -468,7 +477,7 @@ async function playScene(big = false) {
               </span>
             </li>
           </TransitionGroup>
-          <p v-else class="st-muted">Na požadavcích teď nikdo nepracuje. Kdo co kdy změnil, ukazuje historie stránky.</p>
+          <EmptyState v-if="!activity.length" compact icon="activity" title="Na požadavcích teď nikdo nepracuje" text="Kdo co kdy změnil, ukazuje historie stránky." />
         </div>
         <div v-else class="kbp-dock">
           <template v-if="selectedItem">
@@ -476,9 +485,9 @@ async function playScene(big = false) {
             <ProtoRequirementRow :key="selectedItem.key" :item="selectedItem" :items="items" :editable="editable" :today="today" interaction="blocker" variant="line" detail="m"
               @change="items = $event as KanbanRequirement[]" @jump="openCard" />
             <p class="st-muted kbp-dock-note">Totéž, co nadpis požadavku ve stránce: stav, strana, závislosti, blokace a poznámky se upravují tady i tam.</p>
-            <button type="button" class="md-btn kbp-reset" @click="showInDocument(selectedItem.key)"><AtlasIcon name="arrow-up-right" :size="14" />Ukázat ve stránce (M)</button>
+            <Button variant="outline" size="sm" class="kbp-dock-action" @click="showInDocument(selectedItem.key)"><AtlasIcon name="eye" :size="14" />Ukázat ve stránce (M)</Button>
           </template>
-          <p v-else class="st-muted">Klikněte na kartu v Kanbanu: otevře se tady jako nadpis požadavku.</p>
+          <EmptyState v-else compact icon="list-checks" title="Není vybraný žádný požadavek" text="Klikněte na kartu v Kanbanu: otevře se tady jako nadpis požadavku." />
         </div>
       </WorkspaceSidePanel>
     </div>
@@ -492,16 +501,16 @@ async function playScene(big = false) {
           <li>Přetáhněte kartu do Čeká na vstup: zeptá se, na koho čekáme (adresář nebo text).</li>
           <li>Klávesnice: Tab na kartu, šipky mezi kartami, Alt+←/→ přesune kartu do sousedního sloupce; ikona stavu otevře nabídku stavů.</li>
           <li>„+ Požadavek“ dole ve sloupci: napište název a Enter, pole zůstane pro další.</li>
-          <li>Klikněte na název karty: požadavek se otevře v panelu stránky. Zkuste šířku s panelem i bez něj.</li>
+          <li>Klikněte na název karty: požadavek se otevře v bočním panelu stránky. Zkuste šířku s panelem i bez něj.</li>
           <li>Seskupeno je podle sekcí stránky (každý modul je pruh se stejnými sloupci); Seskupit nabízí i podle strany a bez seskupení.</li>
-          <li>Vlastní stav („Vlastní…“ v nabídce stavu, např. „k ověření“): tři nejčastější slova mají sloupec hned za stavem, ke kterému se počítají (dokud se vejdou: s panelem stránky na 1440 px jsou čipy), ostatní jsou čip na kartě („u dodavatele“). Přetažením do sloupce slova se slovo zapíše, do sloupce stavu se smaže.</li>
-          <li>Zapněte Panel stránky nebo zužte okno: Kanban ukáže jeden sloupec a přepínač sloupců s počty. Kartu přesuňte ikonou stavu: odletí do záložky svého sloupce, počet blikne a toast nabídne Zpět.</li>
+          <li>Vlastní stav („Vlastní…“ v nabídce stavu, např. „k ověření“): tři nejčastější slova mají sloupec hned za stavem, ke kterému se počítají (dokud se vejdou: s bočním panelem stránky na 1440 px jsou čipy), ostatní jsou čip na kartě („u dodavatele“). Přetažením do sloupce slova se slovo zapíše, do sloupce stavu se smaže.</li>
+          <li>Zapněte Boční panel stránky nebo zužte okno: Kanban ukáže jeden sloupec a přepínač sloupců s počty. Kartu přesuňte ikonou stavu: odletí do záložky svého sloupce, počet blikne a toast nabídne Zpět.</li>
           <li>„Scéna: AI přesouvá požadavky“: agent jedním voláním označí dva požadavky jako hotové a tři přesune do Rozpracováno. Karty se seberou do balíčku s počtem, balíček s ukazatelem agenta doletí a rozdá je do sloupců. Kolegyně mezitím táhne kartu jako na tabuli (obrys karty pod jejím ukazatelem). Aktivita v panelu ukazuje jen probíhající práci; na kartách po dokončení nic nezůstane, kdo co změnil ukazuje historie stránky. „Velký balíček (10 karet)“ rozdává každému sloupci jeho skupinu naráz. S omezeným pohybem (přepínač nahoře v galerii) karty zmizí a objeví se na nových místech a počet se na chvíli ukáže.</li>
         </ol>
       </section>
       <section>
         <h3>Jak to funguje</h3>
-        <p>Sloupce jsou stavy: Neřešeno → Čeká na vstup → Blokováno → Rozpracováno → Hotovo, za stavem nejvýš tři vlastní stavy (nejčastější, dokud se vejdou). Netýká se je sbalené pod tabulí. Sloupce v jednom pruhu jsou stejně vysoké. Pořadí karet ve sloupci je pořadí ve stránce (a „Řadit“ přehledu). Karta nese čipy nadpisu: strana, termín, na co čeká, kdo blokuje, sekce. Když se vedle sebe nevejde ani pět sloupců stavů (menší okno s panelem stránky, telefon), Kanban se nezalamuje ani nic nesbaluje: ukáže jeden sloupec a přepínač sloupců s počty.</p>
+        <p>Sloupce jsou stavy: Neřešeno → Čeká na vstup → Blokováno → Rozpracováno → Hotovo, za stavem nejvýš tři vlastní stavy (nejčastější, dokud se vejdou). Netýká se je sbalené pod tabulí. Sloupce v jednom pruhu jsou stejně vysoké. Pořadí karet ve sloupci je pořadí ve stránce (a „Řadit“ přehledu). Karta nese čipy nadpisu: strana, termín, na co čeká, kdo blokuje, sekce. Když se vedle sebe nevejde ani pět sloupců stavů (menší okno s bočním panelem stránky, telefon), Kanban se nezalamuje ani nic nesbaluje: ukáže jeden sloupec a přepínač sloupců s počty.</p>
       </section>
       <section>
         <h3>Data a migrace</h3>
@@ -523,15 +532,14 @@ async function playScene(big = false) {
 .kbp-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--accent-ink, var(--accent)); }
 .kbp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 14px; }
 .kbp-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
-.kbp-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; justify-self: start; }
-.kbp-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.kbp-reset:active { scale: var(--atlas-press); }
+.kbp-dock-action { justify-self: start; }
 .kbp-stage { display: flex; min-width: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--paper, var(--bg)); }
 /* Kanban takes the workspace's width, not the reading measure: the stage leaves the gallery's 1168 px column on a wide screen. */
 @media (min-width: 1240px) { .kbp-stage { width: min(100vw - 64px, 1856px); margin-left: calc(50% - min(50vw - 32px, 928px)); } }
 /* The demo dock sits in the box instead of the viewport (in the app it is sticky at 100dvh). */
 .kbp-stage :deep(.workspace-panel:not(.is-overlay)) { position: relative; height: auto; align-self: stretch; }
-.kbp-paper { container: workspace-content / inline-size; position: relative; flex: 1; min-width: 0; padding: 22px 28px 28px; }
+.kbp-paper { container: workspace-content / inline-size; position: relative; flex: 1; min-width: 0; }
+.kbp-page { padding: 22px 28px 28px; }
 .kbp-presence { z-index: 3; }
 .kbp-fly { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .kbp-fly :deep(.kbp-stacked) { box-shadow: var(--refresh-card-shadow-hover, 0 6px 18px rgb(0 0 0 / .14)); }
@@ -541,7 +549,6 @@ async function playScene(big = false) {
   color: #fff; background: var(--ai-gradient); box-shadow: 0 6px 18px rgb(0 0 0 / .2); font-variant-numeric: tabular-nums;
 }
 .kbp-peers { margin-left: auto; }
-.kbp-reset:disabled { opacity: .55; cursor: default; }
 .kbp-activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .kbp-activity-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 6px; border-radius: 8px; font-size: 13px; line-height: 1.4; }
 .kbp-activity-row[data-ai] { background: var(--ai-wash, color-mix(in srgb, var(--accent) 5%, transparent)); }
@@ -560,10 +567,7 @@ async function playScene(big = false) {
   color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kbp-progress-bar { display: flex; gap: 2px; width: 6rem; height: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); }
 .kbp-progress-bar i { flex-basis: 0; background: var(--tone); transition: flex-grow var(--atlas-motion-slow) var(--atlas-ease-out); }
-.kbp-progress-bar i[data-tone="done"] { --tone: var(--rq-tone-done); }
-.kbp-progress-bar i[data-tone="in_progress"] { --tone: var(--rq-tone-in_progress); }
-.kbp-progress-bar i[data-tone="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input); }
-.kbp-progress-bar i[data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
+/* The tones are requirements.css's (by data-tone); what is not started yet is the bar's own empty track. */
 .kbp-progress-bar i[data-tone="planned"] { --tone: transparent; }
 .kbp-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
 .kbp-card-name { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-weight: 650; }
@@ -580,5 +584,5 @@ async function playScene(big = false) {
 .kbp-notes h3 { margin: 0 0 4px; font-size: 13px; }
 .kbp-notes p { margin: 0; }
 .kbp-notes ul, .kbp-notes ol { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
-@media (max-width: 760px) { .kbp-paper { padding: 14px 14px 20px; } }
+@container workspace-content (max-width: 760px) { .kbp-page { padding: 14px 14px 20px; } }
 </style>

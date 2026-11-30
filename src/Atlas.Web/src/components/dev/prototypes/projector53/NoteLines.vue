@@ -44,7 +44,8 @@ function onKeydown(index: number, event: KeyboardEvent) {
     event.preventDefault();
     read();
     rows.value.splice(index, 1);
-    void nextTick(() => { caretToEnd(paragraph(index - 1)); if (index === 0) commit(); });
+    // Back into the note before; the first one hands the keys to the note after it, and with none left the notes are saved.
+    void nextTick(() => { const target = paragraph(index - 1) ?? paragraph(index); if (target) caretToEnd(target); else commit(); });
     return;
   }
   if (event.key === "Escape") { event.preventDefault(); element.blur(); }
@@ -53,7 +54,7 @@ function onKeydown(index: number, event: KeyboardEvent) {
 function onFocusout(event: FocusEvent) {
   if (list.value?.contains(event.relatedTarget as Node | null)) return;
   commit();
-  rows.value = rows.value.filter(row => row.text.trim());
+  rows.value = rows.value.flatMap(row => row.text.trim() ? [{ ...row, text: row.text.trim() }] : []);
 }
 watch(() => props.notes, sync);
 defineExpose({ add: () => insertAt(rows.value.length) });
@@ -63,7 +64,7 @@ defineExpose({ add: () => insertAt(rows.value.length) });
   <div ref="list" class="proto-note-list" @focusout="onFocusout">
     <TransitionGroup name="proto-note">
       <p v-for="(row, index) in rows" :key="row.id" class="proto-note" data-note :contenteditable="editable ? 'plaintext-only' : 'false'" spellcheck="false"
-        :aria-label="`Poznámka ${index + 1}`" :data-placeholder="editable ? 'Poznámka…' : undefined" @keydown="onKeydown(index, $event)">{{ row.text }}</p>
+        :role="editable ? 'textbox' : undefined" :aria-multiline="editable || undefined" :aria-label="editable ? `Poznámka ${index + 1}` : undefined" :data-placeholder="editable ? 'Poznámka…' : undefined" @keydown="onKeydown(index, $event)">{{ row.text }}</p>
     </TransitionGroup>
   </div>
 </template>

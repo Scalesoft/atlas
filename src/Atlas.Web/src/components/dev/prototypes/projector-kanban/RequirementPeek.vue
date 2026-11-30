@@ -1,28 +1,26 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { historyStampText } from "@atlas/markdown/core";
 import AtlasIcon from "../../../AtlasIcon.vue";
+import { formatDay } from "../../../../formatDate";
+import t from "../../../../i18n/projector";
 import { directionIcons, stateIcons } from "../../../../projector/requirementLook";
-import { requirementStateLabel } from "../../../../projector/requirementSummary";
+import { partyLabel, partyName, requirementStateLabel } from "../../../../projector/requirementSummary";
 import { byKey, dependentsOf } from "../projector53/data";
-import type { KanbanRequirement } from "./data";
+import { capital, type KanbanRequirement } from "./data";
 
 /**
  * Prototype 5.3: what a Kanban card holds, at a glance (hover or keyboard focus of its title, `ui/tooltip`). The heading's own texts
  * the compact card leaves out: its notes, the whole party, the deadline with the days left, who blocks and why, what it depends on and
- * what waits for it, each with its state. Read only; a click on the title opens the same in the page dock.
+ * what waits for it, each with its state. Read only; a click on the title opens the same in the page's side panel.
  */
 const props = defineProps<{ item: KanbanRequirement; items: readonly KanbanRequirement[]; today: string }>();
 
-const capital = (text: string) => text.replace(/^./, letter => letter.toLocaleUpperCase("cs"));
-const date = (iso: string) => historyStampText({ date: iso });
 const days = computed(() => props.item.deadline ? Math.round((Date.parse(props.item.deadline) - Date.parse(props.today)) / 86_400_000) : 0);
 const when = computed(() => {
   if (!props.item.deadline || props.item.state === "done") return "";
-  const count = Math.abs(days.value), word = count === 1 ? "den" : count >= 2 && count <= 4 ? "dny" : "dní";
-  return days.value < 0 ? `${count} ${word} po termínu` : days.value === 0 ? "dnes" : `za ${count} ${word}`;
+  const count = t.counts.days(Math.abs(days.value));
+  return days.value < 0 ? `${count} po termínu` : days.value === 0 ? "dnes" : `za ${count}`;
 });
-const party = computed(() => ({ internal: "Interně", inbound: "Dodává", outbound: "Pro" })[props.item.direction]);
 const requires = computed(() => { const keyed = byKey(props.items); return props.item.requires.flatMap(key => keyed.get(key) ?? []) as KanbanRequirement[]; });
 const dependents = computed(() => dependentsOf(props.items, props.item.key) as KanbanRequirement[]);
 </script>
@@ -34,7 +32,7 @@ const dependents = computed(() => dependentsOf(props.items, props.item.key) as K
       <header class="kb-peek-head">
         <span class="kb-peek-state" :data-tone="item.state"><AtlasIcon :name="stateIcons[item.state]" :size="13" />{{ capital(requirementStateLabel(item.state)) }}</span>
         <span v-if="item.stateLabel" class="kb-peek-word"><AtlasIcon name="pencil" :size="11" />{{ item.stateLabel }}</span>
-        <span class="kb-peek-section"><AtlasIcon name="file-text" :size="12" />{{ item.section }}</span>
+        <span class="kb-peek-section" :title="item.section"><AtlasIcon name="file-text" :size="12" />{{ item.section }}</span>
       </header>
       <p class="kb-peek-title">{{ item.title }}</p>
       <div v-if="item.notes?.length" class="kb-peek-notes">
@@ -43,16 +41,16 @@ const dependents = computed(() => dependentsOf(props.items, props.item.key) as K
       <p v-else class="kb-peek-notes is-empty">Bez poznámek.</p>
       <dl class="kb-peek-facts">
         <div v-if="item.party">
-          <dt><AtlasIcon :name="item.direction === 'internal' ? 'users' : directionIcons[item.direction]" :size="12" />{{ party }}</dt>
-          <dd>{{ item.party }}</dd>
+          <dt><AtlasIcon :name="item.direction === 'internal' ? 'users' : directionIcons[item.direction]" :size="12" />{{ partyLabel(item.direction, item.state) }}</dt>
+          <dd>{{ partyName(item.party) }}</dd>
         </div>
         <div v-if="item.deadline">
           <dt><AtlasIcon name="calendar" :size="12" />Termín</dt>
-          <dd>{{ date(item.deadline) }}<span v-if="when" class="kb-peek-when" :data-late="days < 0 || undefined">{{ when }}</span></dd>
+          <dd>{{ formatDay(item.deadline) }}<span v-if="when" class="kb-peek-when" :data-late="days < 0 || undefined">{{ when }}</span></dd>
         </div>
         <div v-if="item.state === 'blocked' && item.blocker">
-          <dt data-tone="blocked"><AtlasIcon name="octagon-x" :size="12" />Blokuje</dt>
-          <dd><strong>{{ item.blocker.who || 'nezadáno' }}</strong><span v-if="item.blocker.since" class="kb-peek-when">od {{ date(item.blocker.since) }}</span>
+          <dt data-tone="blocked"><AtlasIcon name="octagon-x" :size="12" />Blokováno</dt>
+          <dd><strong>{{ item.blocker.who || t.summary.unknownParty }}</strong><span v-if="item.blocker.since" class="kb-peek-when">od {{ formatDay(item.blocker.since) }}</span>
             <span v-if="item.blocker.reason" class="kb-peek-reason">{{ item.blocker.reason }}</span></dd>
         </div>
         <div v-if="requires.length">
@@ -62,13 +60,13 @@ const dependents = computed(() => dependentsOf(props.items, props.item.key) as K
           </ul></dd>
         </div>
         <div v-if="dependents.length">
-          <dt><AtlasIcon name="arrow-right" :size="12" />Čekají na něj</dt>
+          <dt><AtlasIcon name="arrow-right" :size="12" />Blokuje</dt>
           <dd><ul class="kb-peek-links">
             <li v-for="other in dependents" :key="other.key" :data-tone="other.state"><AtlasIcon :name="stateIcons[other.state]" :size="12" />{{ other.title }}</li>
           </ul></dd>
         </div>
       </dl>
-      <p class="kb-peek-hint"><kbd>Enter</kbd> otevře v panelu stránky · <kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd> přesune</p>
+      <p class="kb-peek-hint"><kbd>Enter</kbd> otevře v bočním panelu stránky · <kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd> přesune</p>
     </div>
   </div>
 </template>

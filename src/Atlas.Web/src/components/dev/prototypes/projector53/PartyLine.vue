@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import PartyInput from "../../../../projector/PartyInput.vue";
+import { partyLabel, partyName, unknownParty } from "../../../../projector/requirementSummary";
 import { suggestContacts, type ProtoRequirement } from "./data";
 
 /**
- * Prototype 5.3, „Kdo“ as a line of the requirement: the field's name is drawn („Kdo“, „Od koho“, „Komu“; it cannot be deleted, unlike
+ * Prototype 5.3, „Kdo“ as a line of the requirement: the field's name is drawn („Kdo“, „Od koho“, „Komu“, „Na koho čekáme“; it cannot be deleted, unlike
  * today's note „Kdo: …“), after it the party field (a person or organisation of the directory, or any text). Enter saves and leaves,
  * Esc returns what was there, leaving the line saves it. The same line sits under the heading in Detail M and in the chip's panel in S.
  */
 const props = defineProps<{ item: ProtoRequirement; editable: boolean; autofocus?: boolean }>();
 const emit = defineEmits<{ save: [party: string, contactId: string]; leave: [] }>();
 
-const label = { internal: "Kdo", inbound: "Od koho", outbound: "Komu" } as const;
+// The product's field name: „Kdo“, „Od koho“, „Komu“, and „Na koho čekáme“ while it waits for input.
+const label = computed(() => partyLabel(props.item.direction, props.item.state));
 const party = ref(""), contactId = ref("");
 const form = ref<HTMLFormElement>();
 function load() { party.value = props.item.party; contactId.value = props.item.partyContactId; }
@@ -31,9 +33,9 @@ watch(() => props.autofocus, focus => { if (focus) form.value?.querySelector<HTM
 
 <template>
   <!-- One field: the browser submits on Enter itself (PartyInput takes a highlighted name first). -->
-  <form ref="form" class="proto-party-line" :data-label="label[item.direction]" :aria-label="label[item.direction]" @submit.prevent="save(true)" @keydown="onKeydown" @focusout="onFocusout">
-    <PartyInput v-if="editable" v-model="party" v-model:contact-id="contactId" :suggest="suggestContacts" placeholder="osoba nebo organizace" :label="label[item.direction]" />
-    <strong v-else>{{ party || 'neuvedeno' }}</strong>
+  <form ref="form" class="proto-party-line" :data-label="label" :aria-label="label" @submit.prevent="save(true)" @keydown="onKeydown" @focusout="onFocusout">
+    <PartyInput v-if="editable" v-model="party" v-model:contact-id="contactId" :suggest="suggestContacts" placeholder="osoba nebo organizace" :label="label" />
+    <strong v-else>{{ partyName(party || unknownParty) }}</strong>
   </form>
 </template>
 

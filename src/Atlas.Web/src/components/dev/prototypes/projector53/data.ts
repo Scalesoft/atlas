@@ -1,10 +1,30 @@
 // Prototype 5.3 (dependencies and blockers): local sample data and the rules the prototype's rows follow. Development only, no backend.
+import { foldText as fold } from "../../../../lib/foldText";
+import { historyStamp, historyText } from "../../../../projector/requirementHistory";
 import { dependencyCycle, satisfied, uniqueKey } from "../../../../projector/requirementModel";
 import type { PartyRow, PartySuggest } from "../../../../projector/partySuggestions";
 import type { RequirementDirection, RequirementState } from "../../../../projector/requirementTypes";
 
-/** Who blocks a requirement, as variant A of the blocker stores it: three fields instead of a text under a heading. */
+/**
+ * Who blocks a requirement, as variant A's line reads it. Stored as today (R3): the history line „25. 11. 2026 — Blokováno: kdo — co“
+ * (blockerRecord, readBlocker); the contact is the mention on the name.
+ */
 export interface Blocker { readonly reason: string; readonly who: string; readonly whoContactId: string; readonly since: string }
+
+/** The history line the blocker is (R3): the date is „od“, before the first „ — “ who, after it why; without a who only the reason. */
+export function blockerRecord(blocker: Blocker): string {
+  const body = blocker.who ? `${blocker.who} — ${blocker.reason}`.trimEnd() : blocker.reason;
+  return historyText(body ? `Blokováno: ${body}` : "Blokováno", { date: blocker.since });
+}
+
+/** A history line „<date> — Blokováno: …“ read back; null for any other line. A record without a dash is only the reason. */
+export function readBlocker(record: string, whoContactId = ""): Blocker | null {
+  const stamp = historyStamp(record), rest = stamp ? record.slice(stamp.textStart).trim() : "";
+  if (!stamp || !/^Blokováno\b/.test(rest)) return null;
+  const body = rest.replace(/^Blokováno:?\s*/, ""), dash = body.search(/\s—(\s|$)/);
+  const who = dash < 0 ? "" : body.slice(0, dash).trim();
+  return { who, whoContactId: who ? whoContactId : "", reason: (dash < 0 ? body : body.slice(dash + 2)).trim(), since: stamp.date };
+}
 
 export interface ProtoRequirement {
   readonly key: string;
@@ -39,7 +59,7 @@ export const sampleRequirements = (): ProtoRequirement[] => [
   r("portal.install", "Instalace portálu", "Portál pacienta", "planned", "internal", "Tým nasazení", ["portal.rdp", "portal.ssl"]),
   r("dotazniky.sablony", "Šablony požadavků a dotazníků", "Strukturované dotazníky", "blocked", "inbound", "nemocnice", [], {
     previousState: "planned",
-    blocker: { reason: "Šablony nejsou schválené, schválení vyřizuje dodavatel NIS.", who: "Petr Dvořák", whoContactId: "c-dvorak", since: "2026-11-25" },
+    blocker: readBlocker("25. 11. 2026 — Blokováno: Petr Dvořák — Šablony nejsou schválené, schválení vyřizuje dodavatel NIS.", "c-dvorak")!,
   }),
   r("dotazniky.konektor", "Konektor pro import do NIS", "Strukturované dotazníky", "waiting_for_input", "inbound", "Dodavatel NIS"),
   r("dotazniky", "Strukturované dotazníky", "Strukturované dotazníky", "planned", "internal", "Tým nasazení", ["dotazniky.sablony", "dotazniky.konektor", "portal.install"],
@@ -56,7 +76,6 @@ export const sampleContacts: readonly PartyRow[] = [
   { id: "c-it", value: "IT nemocnice", description: "Organizace · it@example.test", contactId: "c-it" },
 ];
 
-const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("cs");
 /** The party field's suggestions over the sample directory (PartyInput's seam). */
 export const suggestContacts: PartySuggest = Object.assign(
   async (text: string) => sampleContacts.filter(row => fold(`${row.value} ${row.description}`).includes(fold(text.trim()))),
@@ -105,10 +124,14 @@ export function unlink(items: readonly ProtoRequirement[], holder: string, targe
   return items.map(item => item.key === holder ? { ...item, requires: item.requires.filter(key => key !== target) } : item);
 }
 
-/** Variant A: blocked with who, why and since; the state before it is kept for „Odblokovat“. */
+/**
+ * Variant A: blocked with who, why and since; the state before it is kept for „Odblokovat“. The blocker goes through its text record
+ * (R3), so the line shows what the page reads back (a „ — “ typed into the name splits it there).
+ */
 export function block(items: readonly ProtoRequirement[], key: string, blocker: Blocker): ProtoRequirement[] {
+  const stored = readBlocker(blockerRecord(blocker), blocker.whoContactId) ?? blocker;
   return items.map(item => item.key !== key ? item
-    : { ...item, state: "blocked", blocker, previousState: item.state === "blocked" ? item.previousState : item.state });
+    : { ...item, state: "blocked", blocker: stored, previousState: item.state === "blocked" ? item.previousState : item.state });
 }
 
 export function unblock(items: readonly ProtoRequirement[], key: string): ProtoRequirement[] {
@@ -136,7 +159,7 @@ export function addObstacle(items: readonly ProtoRequirement[], key: string, tit
 /** Variant B's blocked state is derived: an unfinished obstacle among its dependencies. */
 export const obstaclesOf = (items: readonly ProtoRequirement[], item: ProtoRequirement) => awaitedOf(items, item).filter(other => other.obstacle);
 
-/** The summary's „Kdo blokuje“: blocked requirements grouped by who blocks them, most first; „Neuvedeno“ last. */
+/** The summary's „Kdo blokuje“: blocked requirements grouped by who blocks them, most first; no one named („Bez určení“) last. */
 export function blockersByWho(items: readonly ProtoRequirement[]): { who: string; items: ProtoRequirement[] }[] {
   const groups = new Map<string, ProtoRequirement[]>();
   for (const item of items) {

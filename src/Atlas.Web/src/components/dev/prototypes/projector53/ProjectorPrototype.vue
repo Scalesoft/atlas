@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { historyStampText } from "@atlas/markdown/core";
 import "@atlas/markdown/styles/base.css";
 import "../../../../projector/requirements.css";
 import "../../../../projector/requirementHeading.css";
 import AtlasIcon from "../../../AtlasIcon.vue";
+import EmptyState from "../../../settings/EmptyState.vue";
 import OptionPills from "../../../settings/OptionPills.vue";
+import { Button } from "../../../ui/button";
 import { Switch } from "../../../ui/switch";
+import t from "../../../../i18n/projector";
+import { FEEDBACK_HOLD_MS, literalMs, scrollBehavior } from "../../../../motion/aiMotion";
+import OverviewLevelSlider from "../../../../overview/OverviewLevelSlider.vue";
+import { overviewLevel, registerOverviewKind } from "../../../../overview/overviewKinds";
+import { partyName, unknownParty } from "../../../../projector/requirementSummary";
 import ProtoRequirementRow from "./ProtoRequirementRow.vue";
 import { blockersByWho, sampleRequirements, type ProtoRequirement } from "./data";
 
@@ -16,12 +24,12 @@ import { blockersByWho, sampleRequirements, type ProtoRequirement } from "./data
  */
 const props = defineProps<{ interaction: "dependencies" | "blocker" | "who" }>();
 
-// The product's Detail levels (requirementViewMode.ts, i18n levels) on every page: one mechanism, two densities (M lines under the
+// The product's Detail (the overview's level slider, its S and M words) on every page: one mechanism, two densities (M lines under the
 // heading, S a chip in the heading with the same line in a panel).
-const details = [
-  { value: "m", label: "M · s poznámkami", icon: "type" },
-  { value: "s", label: "S · jen nadpisy", icon: "panel-right-close" },
-];
+const kind = "proto-requirements-53", scope = "proto-53-page";
+registerOverviewKind({ kind, label: "Požadavky (prototyp 5.3)", collect: () => [], card: {}, readCard: {}, levels: [{ id: "s", label: t.levels.s }, { id: "m", label: t.levels.m }], defaultLevel: "m" });
+const level = overviewLevel(kind, scope);
+const detail = computed(() => level.value === "s" ? "s" : "m");
 // Alternatives where there are some; the dependencies have none any more (owner 2026-11-30: M and S of one mechanism).
 const variants = {
   dependencies: [{ value: "line", label: "Řádky", icon: "type" }],
@@ -54,13 +62,13 @@ const copy = {
     title: "Blokace",
     lead: "Kdo blokuje, co a od kdy. Napsané jako řádek textu pod nadpisem, ale s pevným popiskem, který nejde smazat, a se jménem z adresáře nebo libovolným textem.",
     tasks: ["U „Šablon požadavků a dotazníků“ přepište, kdo blokuje: pište jméno, ↓/Enter vybere z adresáře, jinak zůstane text.", "Tab přejde na důvod a datum, Enter uloží, Esc vrátí původní.",
-      "Zablokujte „SSL certifikát“: stav → Blokováno…, kurzor skočí do řádku Blokováno.", "× na konci řádku odblokuje (vrátí se předchozí stav). Dole je souhrn „Kdo blokuje“."],
+      "Zablokujte „SSL certifikát“: stav → blokováno, kurzor skočí do řádku Blokováno.", "× na konci řádku odblokuje (vrátí se předchozí stav). Dole je souhrn „Kdo blokuje“."],
     variants: {
-      line: { what: "Řádek „Blokováno: kdo — co · od kdy“. „Blokováno“ je kreslený popisek; kdo je pole strany (nabízí lidi a organizace z adresáře, přijme i text), co a od kdy jsou text a datum. Jako u závislostí podle Detailu: v M je řádek pod nadpisem (rozbalí se, když požadavek zablokujete, a sbalí, když ho odblokujete), v S ho nese čip „blokuje Petr Dvořák · od 25. 11.“ a otevře ho v panelu. Stav „blokováno“ řádek založí a dá do něj kurzor (v S otevře panel).",
+      line: { what: "Řádek „Blokováno: kdo — co · od kdy“. „Blokováno“ je kreslený popisek; kdo je pole strany (nabízí lidi a organizace z adresáře, přijme i text), co a od kdy jsou text a datum. Jako u závislostí podle Detailu: v M je řádek pod nadpisem (rozbalí se, když požadavek zablokujete, a sbalí, když ho odblokujete), v S ho nese čip „blokováno: Petr Dvořák · od 25. 11.“ a otevře ho v panelu. Stav „blokováno“ řádek založí a dá do něj kurzor (v S otevře panel).",
         tasks: ["U „Šablon požadavků a dotazníků“ přepište, kdo blokuje: pište jméno, ↓/Enter vybere z adresáře, jinak zůstane text.", "Tab přejde na důvod a datum, Enter uloží, Esc vrátí původní.",
           "Zablokujte „SSL certifikát“: stav → blokováno; řádek se rozbalí a kurzor skočí do „kdo“.", "× na konci řádku odblokuje (vrátí se předchozí stav, řádek se sbalí).", "Přepněte Detail na S: blokace nese čip, klik ho otevře v panelu."],
         data: ["Beze změny dat, jen UI: blokace zůstává dnešním záznamem „25. 11. 2026 — Blokováno: Petr Dvořák — šablony nedodány“. Datum je „od“, před pomlčkou kdo, za ní co.", "Záznam jde dál volně přepsat v textu; záznam bez pomlčky je jen důvod. Souhrn „Kdo blokuje“ čte totéž.", "Migrace: žádná, stávající záznamy se zobrazí rovnou."] },
-      obstacle: { tasks: ["U „Informovaných souhlasů“: stav → Přidat překážku…, napište co a kdo (Tab), Přidat překážku.", "Zaškrtněte překážku: souhlasy přestanou být blokované.", "Souhrn „Kdo blokuje“ bere stranu překážky."],
+      obstacle: { tasks: ["U „Informovaných souhlasů“: stav → blokováno, napište, co je potřeba a kdo to udělá (Tab), Přidat překážku.", "Zaškrtněte překážku: souhlasy přestanou být blokované.", "Souhrn „Kdo blokuje“ bere stranu překážky."],
         what: "Místo stavu „blokováno“ se přidá překážka: vnořený požadavek „čeká na vstup“ s tím, kdo ho má vyřešit. Blokovaný požadavek na něm závisí; zaškrtnutím překážky blokace skončí. Kdo blokuje, je strana překážky.",
         data: ["Beze změny schématu: překážka je požadavek, závislost je dnešní řádek. Stačí příznak překážky.", "Víc nadpisů na stránce; „blokováno“ se odvozuje, ruční přepnutí stavu se ztratí.", "Migrace: žádná."] },
     },
@@ -72,14 +80,13 @@ const copy = {
       "Návrh: smažte jméno, Esc zavře nabídku jmen a Enter uloží: řádek zmizí, popisek „Kdo“ smazat nejde. Vrátí ho „+“ na konci nadpisu.", "Návrh: přepněte Detail na S: stranu nese čip „kdo …“, klik otevře týž řádek v panelu."],
     variants: {
       today: { what: "Čip strany ukazuje u úkolu jen ikonu a jméno, není zřejmé, že jde o pole. Poznámka „Kdo: Tým nasazení.“ je samostatný text, který se se stranou nijak nesvazuje.", data: ["Strana: atribut `party` a `partyContactId` nadpisu.", "„Kdo: …“ je odstavec poznámky (převod katalogu)."] },
-      proposal: { what: "Strana je řádek s kresleným popiskem, stejně jako „Blokováno“ a „Závisí na“: „Kdo“, „Od koho“ nebo „Komu“ a za ním jméno. Popisek smazat nejde, jméno se píše jako text; adresář nabízí, ale přijme se cokoli. Podle Detailu: v M je řádek pod nadpisem (bez strany ho přidá „+“ na konci nadpisu), v S stranu nese čip „kdo …“ a otevře týž řádek v panelu. Poznámka „Kdo: …“ ze stránky zmizí, protože totéž říká řádek.",
+      proposal: { what: "Strana je řádek s kresleným popiskem, stejně jako „Blokováno“ a „Závisí na“: „Kdo“, „Od koho“ nebo „Komu“ (u požadavku, který čeká na vstup, „Na koho čekáme“) a za ním jméno. Popisek smazat nejde, jméno se píše jako text; adresář nabízí, ale přijme se cokoli. Podle Detailu: v M je řádek pod nadpisem (bez strany ho přidá „+“ na konci nadpisu), v S stranu nese čip „kdo …“ a otevře týž řádek v panelu. Stávající poznámky „Kdo: …“ zůstanou jako obyčejný text (R6); nové požadavky je už nedostanou, totéž říká řádek.",
         data: ["Beze změny datového modelu, bez migrace.", "Stávající poznámky „Kdo: …“ zůstanou jako obyčejný text.", "Katalog a předvolby přestanou „Kdo:“ do nových požadavků psát."] },
     },
   },
 } as const;
 
 const today = "2026-11-30";
-const detail = ref<"m" | "s">("m");
 const variant = ref<string>(variants[props.interaction].find(option => "badge" in option)?.value ?? variants[props.interaction][0].value);
 const editable = ref(true);
 // The gallery has no app shell to set the theme on <html> (App.vue does): the prototype sets it itself and gives it back on leaving.
@@ -102,17 +109,16 @@ const sections = computed(() => [...new Set(items.value.map(item => item.section
 const blockers = computed(() => blockersByWho(items.value));
 
 let flashTimer: ReturnType<typeof setTimeout> | undefined;
-function jump(key: string) {
-  document.getElementById(`proto-rq-${key}`)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  flashKey.value = key;
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => { flashKey.value = ""; }, 1400);
-}
-/** A requirement made from a typed name: it rises into its section and glows once, the keys stay where they were typed. */
+/** A requirement jumped to or made from a typed name glows once (the product's glow, as long as a confirmation stays); the keys stay where they were. */
 function flash(key: string) {
   flashKey.value = key;
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => { flashKey.value = ""; }, 1400);
+  flashTimer = setTimeout(() => { flashKey.value = ""; }, literalMs(document.documentElement, FEEDBACK_HOLD_MS));
+}
+function jump(key: string) {
+  const target = document.getElementById(`proto-rq-${key}`);
+  target?.scrollIntoView({ block: "center", behavior: scrollBehavior(target) });
+  flash(key);
 }
 const reset = () => { items.value = sampleRequirements(); };
 </script>
@@ -124,11 +130,11 @@ const reset = () => { items.value = sampleRequirements(); };
       <h2>{{ info.title }}</h2>
       <p class="st-muted">{{ info.lead }}</p>
       <div class="proto-controls">
-        <OptionPills v-model="detail" :options="details" label="Detail" />
+        <span class="settings-ui"><OverviewLevelSlider :kind="kind" :scope="scope" /></span>
         <OptionPills v-if="variants[interaction].length > 1" v-model="variant" :options="[...variants[interaction]]" label="Varianta" />
         <label class="proto-switch"><Switch v-model="editable" />Úpravy</label>
         <label class="proto-switch"><Switch v-model="dark" />Tmavý vzhled</label>
-        <button type="button" class="md-btn proto-reset" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</button>
+        <Button variant="outline" size="sm" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</Button>
       </div>
     </header>
 
@@ -145,12 +151,12 @@ const reset = () => { items.value = sampleRequirements(); };
 
         <section v-if="interaction === 'blocker'" class="proto-summary" aria-label="Souhrn: kdo blokuje">
           <h3><AtlasIcon name="octagon-x" :size="16" />Kdo blokuje <span>{{ blockers.reduce((sum, group) => sum + group.items.length, 0) }}</span></h3>
-          <p v-if="!blockers.length" class="st-muted">Nic není blokováno.</p>
+          <EmptyState v-if="!blockers.length" inline icon="check" title="Nic není blokováno." />
           <ul v-else>
             <li v-for="group in blockers" :key="group.who">
-              <strong>{{ group.who || 'Neuvedeno' }}</strong>
+              <strong>{{ partyName(group.who || unknownParty) }}</strong>
               <span v-for="item in group.items" :key="item.key"><button type="button" class="proto-summary-link" @click="jump(item.key)">{{ item.title }}</button>
-                <small v-if="item.blocker?.since"> od {{ item.blocker.since.split('-').reverse().map(Number).join('. ') }}</small></span>
+                <small v-if="item.blocker?.since"> od {{ historyStampText({ date: item.blocker.since }) }}</small></span>
             </li>
           </ul>
         </section>
@@ -181,9 +187,7 @@ const reset = () => { items.value = sampleRequirements(); };
 .proto-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--accent-ink, var(--accent)); }
 .proto-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-top: 14px; }
 .proto-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
-.proto-reset { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
-.proto-reset:focus-visible, .proto-summary-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.proto-reset:active { scale: var(--atlas-press); }
+.proto-summary-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 20px; align-items: start; }
 .proto-paper { min-width: 0; padding: 20px 28px 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper, var(--bg)); }
 .proto-page-title { margin: 0 0 8px; font-size: 1.5rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
@@ -206,15 +210,3 @@ const reset = () => { items.value = sampleRequirements(); };
 @container proto-page (max-width: 560px) { .proto-paper { padding: 14px 14px 20px; } }
 </style>
 
-<style>
-/* The prototype's popovers are the app's (ui/popover, portaled), with the requirement panels' fields (requirements.css) inside. */
-.proto-popover input.md-input {
-  box-sizing: border-box; width: 100%; min-height: 32px; padding: 0 10px; font: inherit; font-size: 13px;
-  border: 1px solid var(--input-line, var(--line)); border-radius: var(--atlas-radius-md, 8px); background: var(--surface, #fff); color: var(--text); caret-color: var(--text);
-  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out);
-}
-.proto-popover input.md-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.proto-popover .md-btn, .proto-popover .md-btn-primary { min-height: 32px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
-.proto-popover .md-btn:focus-visible, .proto-popover .md-btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.proto-popover .md-btn:active, .proto-popover .md-btn-primary:active { scale: var(--atlas-press); }
-</style>

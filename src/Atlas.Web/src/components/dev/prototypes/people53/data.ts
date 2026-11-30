@@ -2,10 +2,19 @@
 // Nothing here is fetched or stored; the real thing is GET /skills/people on the server (plan § 5). Test data on example.test.
 import type { ContactData } from "../../../../contacts/contactData";
 import type { ContactSkill } from "../../../../contacts/skillApi";
+import { locale, plural } from "../../../../i18n";
+import { foldText } from "../../../../lib/foldText";
 
 /** Plain, neutral steps of one scale: no label names a role or judges the person (owner, round 4). */
 export const LEVELS = ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"] as const;
 export const LEVEL_HINTS = ["zná základy", "používá v praxi", "zvládá běžnou práci samostatně", "řeší i složité případy", "hluboká a široká znalost"] as const;
+/** The one label of the level dots (`title` and `aria-label` alike): „Úroveň 4 z 5: Pokročile (řeší i složité případy)“. */
+export const levelLabel = (level: number) => `Úroveň ${level} z 5: ${LEVELS[level - 1]} (${LEVEL_HINTS[level - 1]})`;
+/** A similarity as the plan writes it, two decimals in the reader's locale („0,90“); formatNumber would drop the trailing zero. */
+const similarities = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const similarityText = (value: number) => similarities.format(value);
+/** „3 osoby“, „5 osob“. */
+export const peopleCount = (count: number) => plural(count, { one: "# osoba", few: "# osoby", other: "# osob" });
 export type CategoryId = "tech" | "domain" | "process" | "product" | "comm";
 export const CATEGORIES: Record<CategoryId, string> = { tech: "Technologie", domain: "Obor a legislativa", process: "Procesy a řízení", product: "Produkty a systémy", comm: "Komunikace a jazyky" };
 
@@ -79,7 +88,7 @@ export const space = (id: string) => SPACES.find(x => x.id === id)!;
 
 const c = (name: string, title: string, organization: string, phone?: string): ContactData => ({
   name, title, organization,
-  emails: [`${name.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, ".")}@example.test`],
+  emails: [`${foldText(name.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "")).replace(/\s+/g, ".")}@example.test`],
   ...(phone ? { phones: [phone] } : {}),
 });
 const s = (topicId: string, level: number, peers: number, months: number, extra: Partial<Skill> = {}): Skill => ({ topicId, level, peers, months, ...extra });
@@ -123,13 +132,12 @@ export const PAGES: Page[] = [
 export const page = (id: string) => PAGES.find(p => p.id === id)!;
 
 /* ---------- Search by knowledge without AI: what the query names (plan § 4.1) ---------- */
-export const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const words = (text: string) => fold(text).split(/[^a-z0-9#+.]+/).map(w => w.replace(/\.+$/, "")).filter(Boolean);
+const words = (text: string) => foldText(text).split(/[^a-z0-9#+.]+/).map(w => w.replace(/\.+$/, "")).filter(Boolean);
 /** Czech endings change: a word matches by its stem (all but the last three letters, at least four). */
 const stem = (w: string) => (w.length <= 4 ? w : w.slice(0, Math.max(4, w.length - 3)));
 const EXPERT = new Set(["expert", "experta", "odbornik", "odbornika", "specialista", "zkuseny", "senior"]);
 /** The folded key of 5.1 (lower case, no diacritics, only letters, digits, # and +), and „sharp“ read as „#“: Csharp = C sharp = C#. */
-export const topicKey = (text: string) => fold(text).replace(/[^a-z0-9#+]+/g, "").replace(/sharp/g, "#");
+export const topicKey = (text: string) => foldText(text).replace(/[^a-z0-9#+]+/g, "").replace(/sharp/g, "#");
 /** A query no topic name or alias contains, matched by its embedding (mocked: the nearest topics of a few phrases). Needs the
  *  embedding provider for the query; without it the search stays with text and relations (plan § 3a.5). */
 const MEANING: [RegExp, string, number][] = [[/souhlas.*(zpracov|udaj)|consent/, "gdpr-consent", 0.86], [/etick|studi/, "ethics", 0.84], [/souhlas/, "consent", 0.87]];
@@ -137,13 +145,13 @@ export interface Understood { topics: Topic[]; minLevel: number; organization?: 
 export function understand(query: string, embeddings = true): Understood {
   const qs = words(query), key = topicKey(query);
   const topics = TOPICS.filter(x => [x.name, ...x.aliases].some(name => {
-    const ws = words(name), whole = fold(name).replace(/[^a-z0-9#+]+/g, "");
+    const ws = words(name), whole = foldText(name).replace(/[^a-z0-9#+]+/g, "");
     return ws.every(w => qs.some(q => q === w || (w.length > 3 && q.startsWith(stem(w))))) || (/[#+.]/.test(name) && whole.length >= 2 && key.includes(topicKey(name)));
   }));
   // A product named beside another topic is where the knowledge is: „souhlasy v Portálu pacienta“ = topic + context.
   const context = topics.find(x => x.category === "product" && topics.some(y => y.category !== "product"));
   const organization = PEOPLE.map(p => p.contact.organization!).find(o => words(o).some(w => w.length >= 5 && qs.some(q => q.startsWith(stem(w)))));
-  const folded = fold(query);
+  const folded = foldText(query);
   const hit = !topics.length && embeddings ? MEANING.find(([pattern]) => pattern.test(folded)) : undefined;
   const meaning = hit ? { topic: topic(hit[1]), similarity: hit[2] } : undefined;
   return { topics: meaning ? [meaning.topic] : topics.filter(x => x !== context), minLevel: qs.some(q => EXPERT.has(q)) ? 4 : 1, organization, context, meaning };
@@ -152,7 +160,7 @@ export function understand(query: string, embeddings = true): Understood {
 /* ---------- Pořadí: úroveň × potvrzení × čerstvost (plan § 4.1) ---------- */
 export const confirmers = (x: Skill) => (x.peers >= 5 ? 5 : x.peers >= 3 ? 3 : 0) + (x.signed ? 1 : 0);
 export const score = (x: Skill) => x.level * (1 + 0.25 * Math.log2(1 + confirmers(x))) * (0.5 + 0.5 * Math.exp(-x.months / 24));
-export const ago = (months: number) => (months < 1 ? "tento měsíc" : months < 12 ? `před ${months} ${months === 1 ? "měsícem" : "měsíci"}` : `před ${Math.floor(months / 12)} ${months < 24 ? "rokem" : "lety"}`);
+export const ago = (months: number) => (months < 1 ? "tento měsíc" : months < 12 ? plural(months, { one: "před # měsícem", other: "před # měsíci" }) : plural(Math.floor(months / 12), { one: "před # rokem", other: "před # lety" }));
 
 /**
  * `tier` 1: the topic itself (name, alias, merge) or a narrower one by hand (`part_of`, „přes …“); 2: a topic related by embedding

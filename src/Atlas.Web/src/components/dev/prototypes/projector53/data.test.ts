@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addObstacle, block, blockersByWho, dependentsOf, link, linkCycle, linkNew, obstaclesOf, sampleRequirements, unblock, unlink } from "./data";
+import { addObstacle, block, blockerRecord, blockersByWho, readBlocker, dependentsOf, link, linkCycle, linkNew, obstaclesOf, sampleRequirements, unblock, unlink } from "./data";
 
 describe("prototype 5.3 rules", () => {
   it("writes both directions into the dependent's line and reads them back from either side", () => {
@@ -29,6 +29,15 @@ describe("prototype 5.3 rules", () => {
     expect(blockersByWho(items).map(group => [group.who, group.items.length])).toEqual([["Jana Nováková", 1], ["Petr Dvořák", 1]]);
     expect(unblock(items, "portal.ssl").find(item => item.key === "portal.ssl")).toMatchObject({ state: "in_progress" });
     expect(unblock(items, "portal.ssl").find(item => item.key === "portal.ssl")).not.toHaveProperty("blocker");
+  });
+
+  it("keeps the blocker as today's text record and reads it back (R3)", () => {
+    const blocker = { who: "Petr Dvořák", whoContactId: "c-dvorak", reason: "Šablony nedodány", since: "2026-11-25" };
+    expect(blockerRecord(blocker)).toBe("25. 11. 2026 — Blokováno: Petr Dvořák — Šablony nedodány");
+    expect(readBlocker(blockerRecord(blocker), "c-dvorak")).toEqual(blocker);
+    expect(readBlocker("25. 11. 2026 — Blokováno: chybí prostup")).toEqual({ who: "", whoContactId: "", reason: "chybí prostup", since: "2026-11-25" });
+    expect(readBlocker(blockerRecord({ ...blocker, reason: "" }))).toMatchObject({ who: "Petr Dvořák", reason: "" });
+    expect(readBlocker("25. 11. 2026 — Vyzváno: IT nemocnice")).toBeNull();
   });
 
   it("variant B: the obstacle is a nested requirement the blocked one depends on", () => {

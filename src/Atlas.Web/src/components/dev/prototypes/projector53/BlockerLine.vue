@@ -4,6 +4,7 @@ import { historyStampText } from "@atlas/markdown/core";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import PartyInput from "../../../../projector/PartyInput.vue";
 import { parseDate } from "../../../../projector/requirementModel";
+import { partyName, unknownParty } from "../../../../projector/requirementSummary";
 import { suggestContacts, type Blocker, type ProtoRequirement } from "./data";
 
 /**
@@ -24,13 +25,14 @@ load();
 watch(() => props.item.blocker, load);
 function save(leave = false) {
   const date = parseDate(since.value, props.today);
-  if (date === null) { sinceError.value = "Datum jako den. měsíc. rok, třeba 25. 11. 2026"; return; }
+  if (date === null) { sinceError.value = "Datum zadejte jako den. měsíc. (letos) nebo den. měsíc. rok, třeba 25. 11. 2026."; return; }
   emit("save", { who: who.value.trim(), whoContactId: whoContactId.value, reason: reason.value.trim(), since: date || props.today });
   if (leave) { (document.activeElement as HTMLElement | null)?.blur(); emit("leave"); }
 }
 function onKeydown(event: KeyboardEvent) {
-  // Several fields and no submit button: the browser does not submit on Enter itself. A pick from the names list handled it already.
-  if (event.key === "Enter" && !event.defaultPrevented) { event.preventDefault(); save(true); return; }
+  // Several fields and no submit button: the browser does not submit on Enter itself. A pick from the names list handled it already;
+  // Enter on the × is the ×.
+  if (event.key === "Enter" && !event.defaultPrevented && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); save(true); return; }
   if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); load(); (document.activeElement as HTMLElement | null)?.blur(); emit("leave"); }
 }
 // Leaving the line by Tab or a click saves it, as text is kept when the caret leaves it.
@@ -39,10 +41,10 @@ onMounted(() => { if (props.autofocus) form.value?.querySelector<HTMLInputElemen
 </script>
 
 <template>
-  <form ref="form" class="proto-blocker-line" :class="{ 'is-readonly': !editable }" aria-label="Blokace" @submit.prevent="save(true)" @keydown="onKeydown" @focusout="onFocusout">
+  <form ref="form" class="proto-blocker-line" :class="{ 'is-readonly': !editable }" aria-label="Kdo a co blokuje" @submit.prevent="save(true)" @keydown="onKeydown" @focusout="onFocusout">
     <span class="proto-blocker-who" title="Kdo blokuje">
       <PartyInput v-if="editable" v-model="who" v-model:contact-id="whoContactId" :suggest="suggestContacts" placeholder="kdo blokuje" label="Kdo blokuje" />
-      <strong v-else>{{ who || 'neuvedeno' }}</strong>
+      <strong v-else>{{ partyName(who || unknownParty) }}</strong>
     </span>
     <span class="proto-blocker-sep is-dash" aria-hidden="true">—</span>
     <input v-if="editable" v-model="reason" class="proto-blocker-reason" maxlength="200" placeholder="co blokuje" aria-label="Co blokuje" />

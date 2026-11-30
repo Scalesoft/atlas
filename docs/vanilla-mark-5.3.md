@@ -22,7 +22,7 @@ Po D vlastník chtěl, aby květ byl výraznější a víc jako orchidej, aby od
 - 2,1 barva z místa, kde byl květ, vteče do lusků: měkká fronta a kapky, které víří nahoru každým luskem; za ní vyrostou semínka;
 - 3,05 lusky se vyloupnou (krátké zvětšení, stín, lesk, jemná záře), 3,4 jeden odlesk, pak klid. Zůstane stonek s větévkou a trs tří duhových lusků; duha se rozbíhá od místa květu (fialová) ke koncům (růžová).
 
-V 16 px jsou to dvě barevné čárky; od 24 px se čte, že jsou dvě a rozbíhají se.
+V 16 px jsou to tři barevné čárky; od 24 px se čte trs tří lusků na stonku.
 
 ![E, časová osa](prototypes/vanilla-mark/blossom-frames.png)
 ![E, větší snímky: 1,3 · 2,1 · 2,7 · 5 s](prototypes/vanilla-mark/blossom-large.png)

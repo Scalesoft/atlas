@@ -9,7 +9,7 @@ import { stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import KanbanCard from "./KanbanCard.vue";
-import { addTo, columnId, columnsOf, flowsInto, lanesOf, moveTo, placeOf, type Column, type Palette, type Grouping, type KanbanRequirement } from "./data";
+import { addTo, capital, columnId, columnsOf, flowsInto, lanesOf, moveTo, placeOf, restore, type Column, type Palette, type Grouping, type KanbanRequirement } from "./data";
 import { flyerOf, flyTo, offsetToMiddle } from "./fly";
 
 /**
@@ -34,7 +34,6 @@ const lanes = computed(() => lanesOf(props.items.filter(item => item.state !== "
 const folds = computed(() => (["not_applicable"] as const).filter(state => props.items.some(item => item.state === state))
   .map(state => ({ state, items: props.items.filter(item => item.state === state) })));
 const unfolded = reactive({ not_applicable: false });
-const capital = (text: string) => text.replace(/^./, letter => letter.toLocaleUpperCase("cs"));
 const label = (state: RequirementState) => capital(requirementStateLabel(state));
 /**
  * The room decides (measured here: the board's own width): 10.5 rem a column and its gap. Five columns of the states fit from 904 px;
@@ -87,38 +86,60 @@ watch(() => props.items, (next, previous) => {
     }
     if (mine && leaving.length === 1) {
       const { item } = leaving[0]!;
-      const where = columns.value.find(each => each.id === placed(item));
-      toaster.success(`„${item.title}“ je ve sloupci ${where ? columnLabel(where) : label(item.state)}.`, { id: "kb-move", undo: () => emit("change", [...mine]) });
+      toaster.success(whereIs(item), { id: "kb-move", undo: () => emit("change", restore(props.items, mine, item.key)) });
     }
   });
 }, { flush: "pre" });
-/** The tab of a column that just got a card: its count pops and stays marked for a moment. */
+/** The tab of a column that just got a card: its count pops and stays marked for a moment (a second card in that moment marks it anew). */
+const bumps = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 function bump(state: string) {
   const tab = tabOf(state);
   if (!tab) return;
   tab.classList.add("is-bumped");
   animateAtlas(tab.querySelector(".option-pill-badge"), [{ scale: 1 }, { scale: 1.35, offset: 0.4 }, { scale: 1 }], { duration: motionMs(tab, "--atlas-motion-pop") });
-  setTimeout(() => tab.classList.remove("is-bumped"), literalMs(tab, FEEDBACK_HOLD_MS));
+  clearTimeout(bumps.get(tab));
+  bumps.set(tab, setTimeout(() => tab.classList.remove("is-bumped"), literalMs(tab, FEEDBACK_HOLD_MS)));
+}
+/** Where a card is now, in words (the toast of one column shown, the live region of the wide board). */
+function whereIs(item: KanbanRequirement) {
+  const where = columns.value.find(each => each.id === placed(item));
+  return `„${item.title}“ je ve sloupci ${where ? columnLabel(where) : label(item.state)}.`;
+}
+/** A move of one's own read out on the wide board (one column shown says it in its toast). */
+const said = ref("");
+function announce(key: string) {
+  void nextTick(() => { const item = props.items.find(each => each.key === key); if (item && !narrow.value) said.value = whereIs(item); });
 }
 defineExpose({ bump, tabOf, narrow });
 
-// A move into „blokováno“ or „čeká na vstup“ asks at the card; until it is answered the document before it is kept for Esc.
-const pending = ref<{ key: string; state: "blocked" | "waiting_for_input"; before: readonly KanbanRequirement[] }>();
-function setState(key: string, state: RequirementState, party?: string, partyContactId?: string, word = "") {
+// A move into „blokováno“ or „čeká na vstup“ asks at the card; until it is answered the document before it (and the column shown) is
+// kept for Esc.
+const pending = ref<{ key: string; state: "blocked" | "waiting_for_input"; before: readonly KanbanRequirement[]; column: string }>();
+function setState(key: string, state: RequirementState, party?: string, partyContactId?: string, word = ""): boolean {
   const before = props.items;
   let next = moveTo(before, key, state, word);
   if (party !== undefined) next = next.map(item => item.key === key ? { ...item, party, partyContactId: partyContactId ?? "" } : item);
-  const asks = !pending.value && (state === "blocked" || (state === "waiting_for_input" && party === undefined));
+  const asks = !pending.value && (state === "blocked" || (state === "waiting_for_input" && party === undefined)), shown = column.value;
   // One column shown: a move that asks takes the reader along to the card's new column, where it asks.
   if (asks && narrow.value) column.value = columnId(state, word);
   change(next);
-  if (asks) pending.value = { key, state: state as "blocked" | "waiting_for_input", before };
+  if (asks) pending.value = { key, state: state as "blocked" | "waiting_for_input", before, column: shown };
+  return asks;
 }
+/** A move by the state menu or the keyboard: read out where the card went. */
+function pickState(key: string, state: RequirementState, party?: string, partyContactId?: string, word = "") {
+  setState(key, state, party, partyContactId, word);
+  announce(key);
+}
+/** Esc at the question: the card goes back where it was (only it: a change of someone else's meanwhile stays), and so does the column shown. */
 function cancel() {
   const was = pending.value;
   pending.value = undefined;
-  if (was) change([...was.before]);
-  void nextTick(() => focusCard(was?.key));
+  if (!was) return;
+  if (narrow.value) column.value = was.column;
+  change(restore(props.items, was.before, was.key));
+  announce(was.key);
+  void nextTick(() => focusCard(was.key));
 }
 /** The card of a requirement that is shown (a folded „hotovo“ hides its column's copy). */
 const cardOf = (key?: string) => [...root.value?.querySelectorAll<HTMLElement>(`[data-kb-key="${key}"]`) ?? []].find(element => element.offsetParent);
@@ -140,6 +161,8 @@ function dragEnd() {
   dragging.value = undefined; over.value = "";
 }
 const cellId = (lane: string, state: string) => `${lane}\u0000${state}`;
+/** The lane a card belongs to (lanesOf): a card of the folded „netýká se“ goes back only into its own lane; „netýká se“ takes any. */
+const laneOf = (item: KanbanRequirement) => props.grouping === "section" ? item.section : props.grouping === "party" ? item.party.trim() : "";
 function dragOver(lane: string, state: string, event: DragEvent) {
   if (!dragging.value || dragging.value.lane !== lane) return;
   event.preventDefault();
@@ -149,7 +172,13 @@ function dragOver(lane: string, state: string, event: DragEvent) {
 function drop(lane: string, target: Column) {
   const key = dragging.value?.key, item = props.items.find(each => each.key === key);
   dragEnd();
-  if (key && item && placed(item) !== target.id) setState(key, target.state, undefined, undefined, target.word);
+  if (!key || !item || placed(item) === target.id) return;
+  // A drag offers „Zpět“ as a move on one column does (a move that asks is taken back by Esc at its question).
+  const before = props.items;
+  if (!setState(key, target.state, undefined, undefined, target.word)) void nextTick(() => {
+    const moved = props.items.find(each => each.key === key);
+    if (moved) toaster.success(whereIs(moved), { id: "kb-move", undo: () => emit("change", restore(props.items, before, key)) });
+  });
 }
 
 // The keyboard: arrows walk the cards (in a column, then to the nearest card of the next non-empty column), Alt+←/→ moves a card.
@@ -172,7 +201,7 @@ function move(key: string, by: -1 | 1) {
   const item = props.items.find(each => each.key === key);
   const at = item ? columns.value.findIndex(each => each.id === placed(item)) : -1, next = columns.value[at + by];
   if (at < 0 || !next) return;
-  setState(key, next.state, undefined, undefined, next.word);
+  pickState(key, next.state, undefined, undefined, next.word);
   // Gone to a column not shown: the keys stay with its tab.
   void nextTick(() => cardOf(key) ? focusCard(key) : tabOf(next.id)?.focus());
 }
@@ -207,13 +236,13 @@ function add(lane: string, state: RequirementState) {
           :data-shown="col.id === column || undefined" :data-target="dragging?.lane === lane.value || undefined" :data-over="over === cellId(lane.value, col.id) || undefined" @dragover="dragOver(lane.value, col.id, $event)"
           @dragleave="over === cellId(lane.value, col.id) && (over = '')" @drop.prevent="drop(lane.value, col)">
           <h4 class="kb-col-title" :class="{ 'is-quiet': grouping && laneIndex > 0 }" :title="col.word ? `Vlastní stav, počítá se jako ${requirementStateLabel(col.state)}` : undefined">
-            <AtlasIcon :name="col.word ? 'pencil' : stateIcons[col.state]" :size="13" /><span class="kb-col-name">{{ columnLabel(col) }}</span>
+            <AtlasIcon :name="col.word ? 'pencil' : stateIcons[col.state]" :size="13" /><span class="kb-col-name" :title="columnLabel(col)">{{ columnLabel(col) }}</span>
             <!-- A count that changes rolls to its new number. -->
             <span class="kb-count kb-tick"><Transition name="kb-tick"><span :key="inColumn(lane.items, col).length">{{ inColumn(lane.items, col).length }}</span></Transition></span>
           </h4>
           <KanbanCard v-for="item in inColumn(lane.items, col)" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today"
             :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :word="chipOf(item)" :palette="palette" :peek="!dragging && !held?.has(item.key)" :asking="pending?.key === item.key ? pending.state : ''"
-            @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)" @label="(word, state) => setState(item.key, state, undefined, undefined, word)" @open="emit('open', item.key)"
+            @change="change" @state="(next, party, contact) => pickState(item.key, next, party, contact)" @label="(word, state) => pickState(item.key, state, undefined, undefined, word)" @open="emit('open', item.key)"
             @answered="pending = undefined" @cancel="cancel" @step="step(item.key, $event)" @move="move(item.key, $event)"
             @dragstart="dragStart(item, lane.value, $event)" @dragend="dragEnd" />
           <p v-if="dragging && dragging.lane === lane.value && !inColumn(lane.items, col).length" class="kb-drop-hint">Sem přetáhnout</p>
@@ -231,19 +260,20 @@ function add(lane: string, state: RequirementState) {
     <!-- Folded under the board: „netýká se“. -->
     <section v-for="fold in folds" :key="fold.state" class="kb-fold" data-kb-cell data-kb-fade :data-fold="fold.state" :data-tone="fold.state"
       :data-over="over === cellId('fold', fold.state) || undefined"
-      @dragover="dragging && !dragging.lane && ($event.preventDefault(), over = cellId('fold', fold.state))" @drop.prevent="drop('', { id: fold.state, state: fold.state, word: '' })">
+      @dragover="dragging && ($event.preventDefault(), over = cellId('fold', fold.state))" @drop.prevent="drop('', { id: fold.state, state: fold.state, word: '' })">
       <button type="button" class="kb-fold-toggle" :aria-expanded="unfolded[fold.state]" @click="unfolded[fold.state] = !unfolded[fold.state]">
         <AtlasIcon name="chevron-down" :size="14" /><AtlasIcon :name="stateIcons[fold.state]" :size="13" />{{ label(fold.state) }} <span class="kb-count">{{ fold.items.length }}</span>
       </button>
       <InlineReveal :open="unfolded[fold.state]">
         <div class="kb-fold-cards">
           <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today" :show-section="true"
-            :selected="selected === item.key" :word="chipOf(item)" :palette="palette" :peek="!dragging" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
-            @label="(word, state) => setState(item.key, state, undefined, undefined, word)"
-            @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, '', $event)" @dragend="dragEnd" />
+            :selected="selected === item.key" :word="chipOf(item)" :palette="palette" :peek="!dragging" asking="" @change="change" @state="(next, party, contact) => pickState(item.key, next, party, contact)"
+            @label="(word, state) => pickState(item.key, state, undefined, undefined, word)"
+            @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, laneOf(item), $event)" @dragend="dragEnd" />
         </div>
       </InlineReveal>
     </section>
+    <p class="st-sr-only" aria-live="polite">{{ said }}</p>
     <!-- Copies of cards on their way to a column that is not shown. -->
     <div ref="layer" class="kb-fly" aria-hidden="true" />
   </div>
@@ -253,15 +283,7 @@ function add(lane: string, state: RequirementState) {
 .kb { container: kb / inline-size; position: relative; display: grid; gap: 14px; min-width: 0; }
 .kb-fly { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .kb-switch { display: none; }
-.kb :is([data-tone="planned"]) { --tone: var(--rq-tone-planned); }
-.kb [data-tone="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input); }
-.kb [data-tone="in_progress"] { --tone: var(--rq-tone-in_progress); }
-.kb [data-tone="done"] { --tone: var(--rq-tone-done); }
-.kb [data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
-.kb [data-tone="not_applicable"] { --tone: var(--rq-tone-not_applicable); }
-/* The board's own brighter amber and joyful green (the cards' colours, KanbanCard), on their columns too. */
-.kb .kb-col[data-tone="done"] { --tone: #1a9a50; }
-.kb .kb-col[data-tone="waiting_for_input"] { --tone: #e8930c; }
+/* The columns' tones are the product's (--rq-tone-* by `data-tone`, requirements.css: .kb is a requirements summary view). */
 .kb-lane { display: grid; gap: 6px; }
 /* A rolling number: the old one leaves upwards, the new one comes from below (rise token, so reduced motion only fades). */
 .kb-tick { display: inline-grid; overflow: hidden; vertical-align: bottom; }
@@ -302,10 +324,10 @@ function add(lane: string, state: RequirementState) {
 .kb-drop-hint { display: grid; place-items: center; min-height: 3rem; margin: 0; border: 1px dashed color-mix(in srgb, var(--tone) 45%, var(--line)); border-radius: 10px;
   color: var(--text-dim, var(--muted)); font-size: 12.5px; animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
 .kb-add { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
-  color: var(--text-dim, var(--muted)); font: inherit; font-size: 13px; cursor: pointer; opacity: .8;
-  transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
-@media (hover: hover) and (pointer: fine) { .kb-add:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); opacity: 1; } }
-.kb-add:focus-visible, .kb-fold-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
+  color: var(--text-dim, var(--muted)); font: inherit; font-size: 13px; cursor: pointer;
+  transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
+@media (hover: hover) and (pointer: fine) { .kb-add:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); } }
+.kb-add:focus-visible, .kb-fold-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kb-add:active, .kb-fold-toggle:active { scale: var(--atlas-press); }
 .kb[data-dragging] .kb-add { visibility: hidden; }
 .kb-add-form { animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }

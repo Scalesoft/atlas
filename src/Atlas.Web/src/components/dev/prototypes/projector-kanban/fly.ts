@@ -16,6 +16,8 @@ export function flyerOf(card: HTMLElement, layer: HTMLElement): Flyer {
   const rect = card.getBoundingClientRect(), from = { ...spotIn(layer, rect), width: rect.width, height: rect.height };
   const element = card.cloneNode(true) as HTMLElement;
   element.removeAttribute("data-kb-key");
+  // A picture only: its buttons take no focus and no click.
+  element.inert = true;
   element.classList.remove("is-held", "is-dragging", "is-changed", "is-selected");
   Object.assign(element.style, { position: "absolute", left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, margin: "0", visibility: "visible" });
   layer.append(element);

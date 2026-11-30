@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addTo, agentMoves, bigAgentMoves, cardsWord, columnsOf, applyMoves, placeOf, lanesOf, moveTo, personMove, progressOf, sampleBoard } from "./data";
+import { addTo, agentMoves, bigAgentMoves, cardsWord, columnsOf, applyMoves, placeOf, lanesOf, moveTo, personMove, progressOf, restore, sampleBoard } from "./data";
 
 describe("prototype 5.3 Kanban rules", () => {
   it("a move changes the state only, keeps the state before „blokováno“ and drops the blocker on the way out", () => {
@@ -9,6 +9,14 @@ describe("prototype 5.3 Kanban rules", () => {
     const out = moveTo(sampleBoard(), "dotazniky.sablony", "in_progress").find(item => item.key === "dotazniky.sablony")!;
     expect(out.state).toBe("in_progress");
     expect(out.blocker).toBeUndefined();
+  });
+
+  it("taking a move back restores that requirement only, someone else's change meanwhile stays", () => {
+    const before = sampleBoard(), moved = moveTo(before, "portal.install", "blocked");
+    const meanwhile = applyMoves(moved, [personMove]);
+    const back = restore(meanwhile, before, "portal.install");
+    expect(back.find(item => item.key === "portal.install")).toEqual(before.find(item => item.key === "portal.install"));
+    expect(back.find(item => item.key === personMove.key)!.state).toBe(personMove.state);
   });
 
   it("the three words of „Vlastní…“ most in use are columns after their states, as many as the room holds; the others stay in their state's column", () => {

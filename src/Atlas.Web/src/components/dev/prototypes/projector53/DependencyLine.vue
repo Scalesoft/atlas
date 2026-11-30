@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import AtlasIcon from "../../../AtlasIcon.vue";
 import { stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
+import { foldText } from "../../../../lib/foldText";
 import { byKey, dependentsOf, linkCycle, type Direction, type ProtoRequirement } from "./data";
 
 /**
@@ -14,7 +15,8 @@ import { byKey, dependentsOf, linkCycle, type Direction, type ProtoRequirement }
  * selected one, Enter on it opens it.
  */
 const props = defineProps<{ item: ProtoRequirement; items: readonly ProtoRequirement[]; direction: Direction; editable: boolean; autofocus?: boolean }>();
-const emit = defineEmits<{ link: [to: string]; create: [title: string]; unlink: [other: string]; jump: [key: string]; leave: [] }>();
+// `leave`: Esc in the empty field; `away`: the keys went elsewhere (a click, Tab).
+const emit = defineEmits<{ link: [to: string]; create: [title: string]; unlink: [other: string]; jump: [key: string]; leave: []; away: [] }>();
 
 const label = computed(() => props.direction === "requires" ? "Závisí na" : "Blokuje");
 const rows = computed(() => props.direction === "requires"
@@ -29,7 +31,7 @@ const host = ref<HTMLElement>();
 const listId = `proto-dep-list-${props.item.key}-${props.direction}`.replace(/[^\w-]/g, "-");
 const active = ref("");
 
-const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("cs").trim();
+const fold = (value: string) => foldText(value).trim();
 const matches = computed(() => {
   // Linked either way is not offered: this direction is there already, the other one would close a circle of two.
   const opposite = props.direction === "requires" ? dependentsOf(props.items, props.item.key).map(item => item.key) : props.item.requires;
@@ -85,7 +87,10 @@ function onKeydown(event: KeyboardEvent) {
 }
 watch([matches, offersNew], show);
 watch(text, value => { open.value = !!value.trim(); refused.value = ""; });
-function onBlur() { setTimeout(() => { if (!host.value?.contains(document.activeElement)) { open.value = false; selected.value = -1; } }, 0); }
+function onBlur(event: FocusEvent) {
+  const line = event.currentTarget as HTMLElement;
+  setTimeout(() => { if (!line.contains(document.activeElement)) { open.value = false; selected.value = -1; emit("away"); } }, 0);
+}
 onMounted(() => { host.value?.append(list.element); show(); if (props.autofocus) input.value?.focus(); });
 onBeforeUnmount(() => list.destroy());
 defineExpose({ focus: () => input.value?.focus() });
@@ -95,7 +100,7 @@ defineExpose({ focus: () => input.value?.focus() });
   <div class="proto-line" :data-label="label" :data-direction="direction" @focusout="onBlur">
     <TransitionGroup name="proto-chip" tag="span" class="proto-line-chips">
     <span v-for="(other, index) in rows" :key="other.key" class="md-chip md-chip--tag proto-dep" :class="{ 'is-selected': index === selected }" :data-tone="other.state">
-      <button type="button" class="proto-dep-open" tabindex="-1" :title="`${other.title} · ${requirementStateLabel(other.state)}${other.created ? ' · nový' : ''}`" @click="emit('jump', other.key)">
+      <button type="button" class="proto-dep-open" :tabindex="editable ? -1 : undefined" :title="`${other.title} · ${requirementStateLabel(other.state)}${other.created ? ' · nový' : ''}`" @click="emit('jump', other.key)">
         <AtlasIcon :name="stateIcons[other.state]" :size="12" /><span>{{ other.title }}</span>
       </button>
       <button v-if="editable" type="button" class="proto-dep-remove" tabindex="-1" :aria-label="`Odebrat: ${other.title}`" title="Odebrat" @click="emit('unlink', other.key)"><AtlasIcon name="x" :size="12" /></button>
@@ -131,20 +136,18 @@ defineExpose({ focus: () => input.value?.focus() });
 .proto-dep[data-tone="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input); }
 .proto-dep[data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
 /* The chips are the line's own flex items (the group adds no box); one that comes rises and fades in, one that goes fades out of the
-   flow and the others glide to their places (FLIP). Motion tokens only: reduced motion keeps a short fade, no rise or glide. */
+   flow and the others glide to their places (FLIP). Motion tokens only: reduced motion has no rise or pop and every step at most 160 ms. */
 .proto-line-chips { display: contents; }
 .proto-chip-enter-active { transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out), translate var(--atlas-motion-slow) var(--atlas-ease-out); }
 .proto-chip-enter-from { opacity: 0; translate: 0 var(--atlas-rise); }
 .proto-chip-leave-active { position: absolute; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), scale var(--atlas-motion-fast) var(--atlas-ease-out); }
-.proto-chip-leave-to { opacity: 0; scale: .92; }
+.proto-chip-leave-to { opacity: 0; scale: max(.92, var(--st-pop-from)); }
 .proto-chip-move { transition: transform var(--atlas-motion-base) var(--atlas-ease-out); }
 /* The suggestions unfold from the field as the search palette from its trigger: in at .98 and 200 ms, out in 160 ms. */
 .proto-list-enter-active { transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out), translate var(--atlas-motion-base) var(--atlas-ease-out); }
 .proto-list-leave-active { transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out), scale var(--atlas-motion-surface) var(--atlas-ease-out); }
-.proto-list-enter-from, .proto-list-leave-to { opacity: 0; scale: .98; translate: 0 calc(var(--atlas-rise) / -2); }
+.proto-list-enter-from, .proto-list-leave-to { opacity: 0; scale: var(--atlas-press); translate: 0 calc(var(--atlas-rise) / -2); }
 .proto-line-list { transform-origin: top left; }
-@media (prefers-reduced-motion: reduce) { .proto-chip-move { transition: none; } }
-[data-atlas-reduced-motion] .proto-chip-move { transition: none; }
 .proto-line-field { position: relative; flex: 1 1 5rem; min-width: 5rem; }
 .proto-line-field.is-empty { flex-basis: 12rem; }
 /* The field reads as text of the line: no box, the caret and a placeholder; the focus ring shows where the keys go. */

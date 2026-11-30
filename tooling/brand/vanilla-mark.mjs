@@ -179,6 +179,9 @@ ${ridges.map((_, i) => `.wm .wm-color .wm-r${i}{animation-delay:${f(1.75 + 0.06 
     // drooping · 1.6 the three pods grow from its heart, plain vanilla · 2.1 colour runs out of the heart into them (drops swirling up
     // each pod, a soft front behind them), the seeds grow · 3.05 the pods pop out with their volume · 3.4 sheen. Stem and pods stay.
     const [cx, cy] = FLOWER, end = [42, 54], g = frameOf(FLOWER, end);
+    // The colour front's solid core (80 % of its radius) must cover the farthest pod tip and its stroke, or the mark rests faded there.
+    const far = Math.max(...PODS.flatMap((pod) => [1, -1].flatMap((u) => range(0, 1).map((s) => Math.hypot(pod.at(s, u)[0] - cx, pod.at(s, u)[1] - cy)))));
+    const front = Math.ceil((far + 1.5) / 0.8);
     // While it blooms the orchid stands large in the middle; as it fades it shrinks back to the top of the stem (its own frame is turned).
     const t = -FLOWER_TURN * Math.PI / 180, [dx, dy] = [32 - cx, 30 - cy], stage = [dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t)];
     geo = { outline: PODS.map((pod) => pod.outline).join(""), lines: PODS.flatMap((pod) => [pod.sideA, pod.sideB, ...pod.ridges]), frame: g.transform, reach: g.reach,
@@ -190,7 +193,7 @@ ${line(`wm-side wm-${paint}-s`, pod.sideA, ink)}${line(`wm-side wm-${paint}-s`, 
     const drops = PODS.flatMap((pod, k) => [0.3, 0.6, 0.9].map((s, j) => ({ pod, k, s, j, color: RAINBOW[Math.min(6, Math.round(s * 6.4))], i: k * 3 + j })));
     defs = `${drops.map(({ color, i }) => `<radialGradient id="wm-drop${i}"><stop stop-color="${color}" stop-opacity=".95"/><stop offset=".5" stop-color="${color}" stop-opacity=".6"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join("\n")}
 <radialGradient id="wm-front"><stop stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<mask id="wm-flow" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><circle class="wm-front" cx="${cx}" cy="${cy}" r="48" fill="url(#wm-front)"/></mask>
+<mask id="wm-flow" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><circle class="wm-front" cx="${cx}" cy="${cy}" r="${front}" fill="url(#wm-front)"/></mask>
 <filter id="wm-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>`;
     const seeds = PODS.flatMap((pod) => pod.seeds).map(({ x, y, r: radius, s: t }) => `<circle class="wm-seed" cx="${f(x)}" cy="${f(y)}" r="${f(radius)}" style="animation-delay:${f(2.3 + t * 0.75)}s"/>`).join("");
     const orchid = `<g class="wm-orchid" transform="translate(${cx} ${cy}) rotate(${FLOWER_TURN})"><g class="wm-stage"><g class="wm-turn">

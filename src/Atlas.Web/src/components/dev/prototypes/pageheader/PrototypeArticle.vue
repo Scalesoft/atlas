@@ -1,11 +1,28 @@
 <script setup lang="ts">
+import { ref, watch } from "vue";
 import type { Space } from "../../../../api";
+import { animateAtlas, motionMs, prefersReducedMotion } from "../../../../motion/aiMotion";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import PageHeaderCover from "./PageHeaderCover.vue";
 
 /** PROTOTYPE: a page as the workspace shows it (bar, header, text), with or without the header image. Local data only. */
 export interface HeroImage { src: string; tinted: boolean; space: Pick<Space, "id" | "icon" | "color"> }
-defineProps<{ title: string; spaceName: string; icon: string | null; color: string | null; hero: HeroImage | null; width: "frame" | "workspace" }>();
+const props = defineProps<{ title: string; spaceName: string; icon: string | null; color: string | null; hero: HeroImage | null; width: "frame" | "workspace" }>();
+
+// The header's room changes at once and the header and text glide from where they were (FLIP on `translate`):
+// animating padding-top would lay out the whole article every frame.
+const header = ref<HTMLElement>(), body = ref<HTMLElement>();
+let before = 0;
+watch(() => !!props.hero, () => { before = header.value?.getBoundingClientRect().top ?? 0; }, { flush: "pre" });
+watch(() => !!props.hero, () => {
+  const el = header.value;
+  if (!el) return;
+  const delta = before - el.getBoundingClientRect().top;
+  if (!delta) return;
+  const reduced = prefersReducedMotion(el);
+  const frames: Keyframe[] = [{ translate: `0 ${delta}px`, ...(reduced ? { opacity: 0.4 } : {}) }, { translate: "0 0", ...(reduced ? { opacity: 1 } : {}) }];
+  for (const part of [el, body.value]) animateAtlas(part, frames, { duration: motionMs(el, "--atlas-motion-slow") });
+}, { flush: "post" });
 </script>
 
 <template>
@@ -15,7 +32,7 @@ defineProps<{ title: string; spaceName: string; icon: string | null; color: stri
       <Transition name="ph-hero">
         <PageHeaderCover v-if="hero" :key="hero.src + hero.tinted + hero.space.color" :space="hero.space" :src="hero.src" :tinted="hero.tinted" :width="width" />
       </Transition>
-      <header class="ph-header">
+      <header ref="header" class="ph-header">
         <h1 class="ph-title"><span v-if="icon" class="ph-title-icon" :data-color="color" aria-hidden="true"><AtlasIcon :name="icon" :size="22" /></span><span class="ph-title-text">{{ title }}</span></h1>
         <div class="ph-meta">
           <span class="ph-badge">Publikováno</span>
@@ -25,7 +42,7 @@ defineProps<{ title: string; spaceName: string; icon: string | null; color: stri
         </div>
         <slot name="panel" />
       </header>
-      <section class="ph-body">
+      <section ref="body" class="ph-body">
         <p class="ph-lead">Postup pro denní a týdenní zálohy aplikačních serverů a databází, obnovení ze zálohy a kontrolu, že zálohy skutečně proběhly.</p>
         <h2>Rozsah</h2>
         <p>Zálohují se všechny produkční servery v síti DC1 a databáze PostgreSQL. Testovací prostředí se zálohuje jen týdně.</p>
@@ -42,7 +59,7 @@ defineProps<{ title: string; spaceName: string; icon: string | null; color: stri
 
 <style scoped>
 /* The workspace: a container like .workspace-content, so the image and the header follow the room, not the screen. */
-.ph-content { position: relative; flex: 1; min-width: 0; height: 100%; overflow: auto; container: ph-workspace / inline-size; background: var(--surface); color: var(--text); }
+.ph-content { position: relative; flex: 1; min-width: 0; height: 100%; overflow: auto; container: workspace-content / inline-size; background: var(--surface); color: var(--text); }
 .ph-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--muted); }
 .ph-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ph-bar-actions { display: flex; gap: 8px; flex: none; }
@@ -56,9 +73,9 @@ defineProps<{ title: string; spaceName: string; icon: string | null; color: stri
   --ph-measure: 720px;
   --ph-gutter: 40px;
 }
-.ph-header { position: relative; z-index: 1; padding-top: 32px; padding-bottom: 8px; transition: padding-top var(--atlas-motion-slow) var(--atlas-ease-out); }
-/* The title sits on the lower, dissolving part of the image. */
-.ph-page.has-hero .ph-header { padding-top: calc(var(--page-hero-height) * .6); }
+.ph-header { position: relative; z-index: 1; padding-top: 32px; padding-bottom: 8px; }
+/* The title sits on the lower, dissolving part of the image. Screen only: in print the image is gone and the header keeps its own room. */
+@media screen { .ph-page.has-hero .ph-header { padding-top: calc(var(--page-hero-height) * .6); } }
 .ph-header > *, .ph-body > * { width: calc(100% - 2 * var(--ph-gutter)); max-width: var(--ph-measure); margin-inline: auto; }
 .ph-title { display: flex; align-items: center; gap: 12px; margin-block: 0 8px; font-size: 34px; line-height: 1.2; letter-spacing: -.02em; font-weight: 700; }
 /* A halo in the page's own colour: lines of a drawing or a busy photo never cut through the letters. */
@@ -70,14 +87,18 @@ defineProps<{ title: string; spaceName: string; icon: string | null; color: stri
 .ph-body h2 { margin-block: 22px 6px; font-size: 20px; }
 .ph-body p, .ph-body ul { margin-block: 0 10px; }
 .ph-lead { color: var(--muted); }
-/* The image enters and leaves as a fade; the header's room glides with it. */
+/* The image enters and leaves as a fade; the header and text glide to their new room (script). */
 .ph-hero-enter-active { transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out); }
 .ph-hero-leave-active { transition: opacity var(--atlas-motion-base) var(--atlas-ease-in); }
 .ph-hero-enter-from, .ph-hero-leave-to { opacity: 0; }
-@container ph-workspace (max-width: 680px) {
-  .ph-page { --page-hero-height: 132px; --ph-gutter: 20px; }
-  .ph-title { font-size: 28px; }
+@container workspace-content (max-width: 680px) {
+  .ph-page { --ph-gutter: 20px; }
   .ph-bar-actions { display: none; }
 }
-@media print { .ph-page.has-hero .ph-header { padding-top: 0; transition: none; } .ph-title-text { text-shadow: none; } }
+/* A phone-sized room (not a desktop with the sidebar and dock open): the lower band and title. */
+@container workspace-content (max-width: 480px) {
+  .ph-page { --page-hero-height: 132px; }
+  .ph-title { font-size: 28px; }
+}
+@media print { .ph-page.has-hero .ph-title-text { text-shadow: none; } }
 </style>

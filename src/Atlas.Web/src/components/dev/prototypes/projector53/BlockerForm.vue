@@ -5,7 +5,7 @@ import { suggestContacts, type ProtoRequirement } from "./data";
 
 /**
  * Prototype 5.3, the blocker's other way (variant B): what has to happen and who does it, which becomes a requirement of its own
- * under this one (data.ts addObstacle). Opened from the state menu's „Přidat překážku…“.
+ * under this one (data.ts addObstacle). Opened from the state menu's „blokováno“.
  */
 defineProps<{ item: ProtoRequirement; today: string }>();
 const emit = defineEmits<{ obstacle: [title: string, who: string, whoContactId: string]; close: [] }>();

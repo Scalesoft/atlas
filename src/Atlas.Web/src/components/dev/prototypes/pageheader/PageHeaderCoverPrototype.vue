@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import type { Space } from "../../../../api";
 import type { SpaceCoverChoice } from "../../../../spaceCover";
 import { findSpaceCovers } from "../../../../spaceCoverCatalog";
@@ -45,7 +45,8 @@ const coverTinted = (cover: Cover) => cover.kind === "drawing" || cover.tinted;
 // ---- The space setting (Nastavení prostoru › Vzhled), saved at once like the space image itself.
 const spaceId = ref("ops");
 const space = computed(() => spaces.find((item) => item.id === spaceId.value)!);
-const spaceSetting = ref<"off" | "cover">("cover");
+// Off by default (spec): an update changes no existing page.
+const spaceSetting = ref<"off" | "cover">("off");
 const spaceSettingOptions = [
   { value: "off", label: "Vypnuto", description: "Stránky nemají obrázek v záhlaví, pokud si ho samy nenastaví." },
   { value: "cover", label: "Obrázek prostoru", description: "Nad názvem každé stránky je obrázek prostoru, který se rozplývá do stránky." },
@@ -53,7 +54,7 @@ const spaceSettingOptions = [
 
 // ---- The page override, in the page's appearance panel next to its icon and colour. Saved on Použít, like the icon.
 type PageMode = "inherit" | "custom" | "none";
-interface PageLook { icon: string | null; color: string | null; mode: PageMode; source: "catalog" | "attachment"; catalogKey: string; attachment: string; tinted: boolean }
+interface PageLook { icon: string; color: string; mode: PageMode; source: "catalog" | "attachment"; catalogKey: string; attachment: string; tinted: boolean }
 const title = "Zálohování serverů";
 const saved = reactive<PageLook>({ icon: "database-backup", color: "teal-2", mode: "inherit", source: "catalog", catalogKey: "it-storage", attachment: "photo", tinted: false });
 const draft = reactive<PageLook>({ ...saved });
@@ -71,8 +72,16 @@ const attachments = [
 ];
 // "Automaticky" of the gallery picks by the page's title, as the space picks by its name.
 const autoKey = findSpaceCovers("zálohy", "")[0]?.id ?? null;
-function chooseDrawing(choice: SpaceCoverChoice) {
-  if (choice.source === "None") draft.mode = "none";
+const modeRow = ref<{ $el: HTMLElement }>();
+// „Bez obrázku“ in the gallery closes it, so arrows only walk over it (they select in a radio group): a click, Enter or
+// Space takes it, and the focus moves to the mode it switched instead of falling out of the collapsed gallery.
+async function chooseNone() {
+  draft.mode = "none";
+  await nextTick();
+  modeRow.value?.$el.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')?.focus();
+}
+function chooseDrawing(choice: SpaceCoverChoice, byKey: boolean) {
+  if (choice.source === "None") { if (!byKey) void chooseNone(); }
   else draft.catalogKey = choice.source === "Auto" ? autoKey ?? draft.catalogKey : choice.catalogKey ?? draft.catalogKey;
 }
 function togglePanel() {
@@ -157,19 +166,20 @@ const previewHero = (s: DemoSpace): HeroImage => ({ src: coverSrc(s.cover), tint
         <div class="atlas settings-ui ph-stage" :data-mode="mode" :style="{ width: `${stageWidth}px`, height: `${stageHeight}px`, transform: `scale(${scale})` }">
           <PrototypeArticle :title="title" :space-name="space.name" :icon="look.icon" :color="look.color" :hero="hero" :width="width">
             <template #meta>
-              <button type="button" class="ph-look" :aria-expanded="panelOpen" @click="togglePanel"><AtlasIcon name="palette" :size="14" />Vzhled</button>
+              <button type="button" class="ph-look" aria-controls="ph-look-panel" :aria-expanded="panelOpen" @click="togglePanel"><AtlasIcon name="palette" :size="14" />Vzhled</button>
             </template>
             <template #panel>
-              <InlineReveal :open="panelOpen">
+              <InlineReveal id="ph-look-panel" :open="panelOpen">
                 <section class="ph-panel" aria-label="Vzhled stránky" @keydown.esc.stop="panelOpen = false" @keydown.ctrl.enter.prevent="apply">
-                  <AppearancePicker v-model:icon="draft.icon as string" v-model:color="draft.color as string" variant="ink" :name="title" description="Vlastní ikona" icons-label="Ikona stránky" />
-                  <SettingsRow label="Obrázek v záhlaví" stacked :label-for="false">
+                  <AppearancePicker v-model:icon="draft.icon" v-model:color="draft.color" variant="ink" :name="title" description="Vlastní ikona" icons-label="Ikona stránky" />
+                  <SettingsRow ref="modeRow" label="Obrázek v záhlaví" stacked :label-for="false">
                     <OptionPills v-model="draft.mode" :options="modeOptions" label="Obrázek v záhlaví" hide-label />
                   </SettingsRow>
                   <InlineReveal :open="draft.mode === 'custom'">
                     <div class="ph-custom">
                       <OptionPills v-model="draft.source" :options="sourceOptions" label="Odkud" hide-label segmented />
-                      <SpaceCoverGallery v-if="draft.source === 'catalog'" :space="{ id: space.id, icon: space.icon, color: space.color }" :cover="{ source: 'Catalog', catalogKey: draft.catalogKey }" :auto-key="autoKey" @choose="chooseDrawing" />
+                      <Transition name="st-fade" mode="out-in">
+                      <SpaceCoverGallery v-if="draft.source === 'catalog'" :space="{ id: space.id, icon: space.icon, color: space.color }" :cover="{ source: 'Catalog', catalogKey: draft.catalogKey }" :auto-key="autoKey" @choose="chooseDrawing" @confirm="(choice) => choice.source === 'None' && chooseNone()" />
                       <div v-else class="ph-attachments">
                         <button v-for="file in attachments" :key="file.id" type="button" class="ph-attachment" :aria-pressed="draft.attachment === file.id" @click="draft.attachment = file.id">
                           <img :src="file.src" alt="" /><span>{{ file.name }}</span>
@@ -177,6 +187,7 @@ const previewHero = (s: DemoSpace): HeroImage => ({ src: coverSrc(s.cover), tint
                         <p class="ph-note">Obrázky, které už jsou přílohou stránky. Nový obrázek přidáte jako přílohu (přetažením do stránky).</p>
                         <label class="ph-switch"><Switch v-model="draft.tinted" />Sladit do barev prostoru</label>
                       </div>
+                      </Transition>
                     </div>
                   </InlineReveal>
                   <div class="ph-actions">
@@ -197,7 +208,7 @@ const previewHero = (s: DemoSpace): HeroImage => ({ src: coverSrc(s.cover), tint
     <SettingsSection title="Vedle sebe" icon="layout-grid" description="Stejná stránka s různými obrázky a v obou motivech, šířka 900 px. Název má vždy barvu textu stránky; pod ním je obrázek viditelný nejvýš z 35 % a kolem písma je jemná záře v barvě stránky.">
       <div class="ph-grid">
         <figure v-for="item in previews" :key="item.note" class="ph-mini">
-          <div class="ph-mini-frame"><div class="atlas settings-ui ph-mini-stage" :data-mode="item.mode">
+          <div class="ph-mini-frame" inert><div class="atlas settings-ui ph-mini-stage" :data-mode="item.mode">
             <PrototypeArticle :title="title" :space-name="item.space.name" icon="database-backup" :color="item.space.color" :hero="previewHero(item.space)" width="workspace" />
           </div></div>
           <figcaption>{{ item.note }}</figcaption>
@@ -220,14 +231,15 @@ const previewHero = (s: DemoSpace): HeroImage => ({ src: coverSrc(s.cover), tint
 .ph-stage { display: flex; transform-origin: 0 0; background: var(--surface); }
 .ph-stage :deep(.workspace-panel:not(.is-overlay)) { position: relative; top: 0; height: auto; align-self: stretch; }
 .ph-stage :deep(.workspace-panel.is-overlay) { position: absolute; }
-.ph-look { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); padding: 2px 4px; font: inherit; font-size: 12px; border-radius: 5px; cursor: pointer; }
+.ph-look { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); padding: 2px 4px; font: inherit; font-size: 12px; border-radius: 5px; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), scale var(--atlas-motion-fast) var(--atlas-ease-out); }
+.ph-look:active, .ph-attachment:active { scale: var(--atlas-press); }
 @media (hover: hover) and (pointer: fine) { .ph-look:hover { color: var(--accent); background: var(--accent-soft); } }
 .ph-look:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ph-panel { display: grid; gap: 14px; margin: 10px auto 6px; padding: 16px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg); background: var(--surface); font-size: 13px; }
 .ph-custom { display: grid; gap: 10px; padding-top: 2px; }
 .ph-attachments { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
 .ph-attachments .ph-note { flex-basis: 100%; margin: 0; }
-.ph-attachment { display: grid; gap: 4px; width: 160px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
+.ph-attachment { display: grid; gap: 4px; width: 160px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), scale var(--atlas-motion-fast) var(--atlas-ease-out); }
 .ph-attachment img { width: 100%; aspect-ratio: 32 / 11; object-fit: cover; border-radius: 7px; }
 .ph-attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px 2px; }
 .ph-attachment[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -235,11 +247,10 @@ const previewHero = (s: DemoSpace): HeroImage => ({ src: coverSrc(s.cover), tint
 .ph-attachment:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ph-actions { display: flex; gap: 8px; }
 .ph-outline { margin: 0; padding: 12px 16px 12px 32px; line-height: 2; font-size: 13px; }
-.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
-.ph-mini { margin: 0; display: grid; gap: 6px; }
+.ph-mini { margin: 0; display: grid; gap: 6px; min-width: 0; }
 .ph-mini figcaption { color: var(--muted); font-size: 12px; }
 /* A 900 px page drawn at half size. */
-.ph-grid { grid-template-columns: repeat(auto-fill, minmax(0, 452px)); }
-.ph-mini-frame { position: relative; width: 452px; max-width: 100%; height: 210px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+.ph-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 452px), 1fr)); }
+.ph-mini-frame { position: relative; width: 100%; max-width: 452px; height: 210px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
 .ph-mini-stage { display: flex; width: 900px; height: 420px; transform: scale(.5); transform-origin: 0 0; pointer-events: none; }
 </style>

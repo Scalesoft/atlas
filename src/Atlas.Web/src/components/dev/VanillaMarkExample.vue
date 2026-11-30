@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { parseReleaseNote, releaseNotes } from "../../whatsNew/releaseNotes";
 import WhatsNewPage from "../WhatsNewPage.vue";
 import ReleaseMark from "../release/ReleaseMark.vue";
@@ -38,6 +38,9 @@ function copy(svg: string) {
 }
 
 const run = ref(0);
+// The copies are made once per replay: a copy made in the template would be a new string on every render (Přehrát splash znovu),
+// and v-html would restart every mark at the normal speed.
+const copies = computed(() => { void run.value; return { variants: variants.map(variant => [copy(variant.svg), copy(variant.svg)]), small: [16, 24, 32, 48, 64, 16].map(() => copy(blossom)) }; });
 // The gallery header's „Zpomalit 3×“ and „Omezený pohyb“: the mark's timeline is its own (seconds, not motion tokens), so slowing it
 // down sets the playback rate of its animations; reduced motion is the [data-still] path of every release mark. Each switch replays.
 const { slow, reduced: still } = useGalleryMotion();
@@ -61,11 +64,11 @@ const dark = document.documentElement.dataset.mode === "dark";
       </div>
       <p class="vanilla-note">Přepínače „Zpomalit 3×“ a „Omezený pohyb“ v záhlaví galerie platí i tady. Omezený pohyb ukazuje, co uvidí čtenář s <code>prefers-reduced-motion</code> nebo s volbou Atlasu: žádné míchání ani odlesk, jen 160 ms prolnutí do hotové duhy.</p>
       <div ref="root" class="vanilla-variants" :data-still="still || undefined">
-        <article v-for="variant in variants" :key="`${variant.id}-${run}`" class="vanilla-variant" :data-variant="variant.id">
+        <article v-for="(variant, i) in variants" :key="`${variant.id}-${run}`" class="vanilla-variant" :data-variant="variant.id">
           <h3>{{ variant.title }}</h3>
           <div class="vanilla-tiles">
-            <div class="vanilla-tile" aria-hidden="true" v-html="copy(variant.svg)" />
-            <div class="vanilla-tile is-dark" data-mode="dark" aria-hidden="true" v-html="copy(variant.svg)" />
+            <div class="vanilla-tile" aria-hidden="true" v-html="copies.variants[i][0]" />
+            <div class="vanilla-tile is-dark" data-mode="dark" aria-hidden="true" v-html="copies.variants[i][1]" />
           </div>
           <p class="vanilla-note">{{ variant.text }}</p>
         </article>
@@ -75,11 +78,11 @@ const dark = document.documentElement.dataset.mode === "dark";
     <SettingsSection title="Malé velikosti" description="Hotový stav v malém. Ikona 20 px je ReleaseMark variant icon v hlášce o nové verzi (whatsNew/notice.ts); 16 px je jako ikona v záložce prohlížeče.">
       <div class="vanilla-sizes">
         <span class="vanilla-size"><ReleaseMark :key="`i${run}`" mark="vanilla" variant="icon" /><small>icon 20 px</small></span>
-        <span v-for="size in [16, 24, 32, 48, 64]" :key="size" class="vanilla-size" data-still>
-          <span class="vanilla-raw" :style="{ width: `${size}px`, height: `${size}px` }" aria-hidden="true" v-html="copy(blossom)" /><small>{{ size }} px</small>
+        <span v-for="(size, i) in [16, 24, 32, 48, 64]" :key="size" class="vanilla-size" data-still>
+          <span class="vanilla-raw" :style="{ width: `${size}px`, height: `${size}px` }" aria-hidden="true" v-html="copies.small[i]" /><small>{{ size }} px</small>
         </span>
         <span class="vanilla-tab" aria-hidden="true">
-          <span class="vanilla-raw" style="width: 16px; height: 16px" data-still v-html="copy(blossom)" />
+          <span class="vanilla-raw" style="width: 16px; height: 16px" data-still v-html="copies.small[5]" />
           <span>Co je nového · Atlas</span>
         </span>
       </div>
