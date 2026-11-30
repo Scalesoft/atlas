@@ -51,11 +51,10 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
 - **Karta** = nadpis požadavku, kompaktně: **název přes celou šířku karty**, pod ním řádek čipů, který začíná ikonou stavu (to je čip
   stavu: otevře nabídku stavů) a stranou s druhem na jednom řádku (jméno strany se zkrátí, ikona nikdy nezůstane sama), dál vlastní stav
   bez sloupce, termín (po termínu červeně, „po 27. 11.“), „čeká na N“ nebo „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce
-  stránky. **Karta nese svůj stav:** je výrazně podbarvená tónem stavu (Čeká na vstup jasně jantarová, Rozpracováno akcentem,
-  Neřešeno bez tónu), rámeček je sytý a **ikona stavu je velká v pozadí karty** (vpravo dole, natočená, průsvitná; po najetí se
-  pootočí a zvětší). **Hotová karta je celá svěže zelená** (vlastní zelená #138a44, jasnější než tlumené `--success` motivu, bílá na
-  ní drží kontrast 4,5 : 1), **blokovaná celá červená**, obě s bílým nadpisem a bílými čipy. Jantar (#e8930c) a zelená tabule jsou nové
-  barvy stavů; v produktu je převezme mapa tónů `--rq-tone-*` (requirements.css), aby je měl i přehled a stránka. Ikona v řádku čipů zůstává ovládáním (nabídka
+  stránky. **Karta nese svůj stav** (rozhodnutí 14, varianta Barevná): Čeká na vstup, Rozpracováno, Hotovo a Blokováno jsou
+  plné karty s přechodem v barvě stavu, světlem v rohu a září pod kartou, s bílým nadpisem a bílými čipy; Hotovo je svěže zelené.
+  Neřešeno zůstává neutrální. **Ikona stavu je velká v pozadí karty** (vpravo dole, natočená, průsvitná; po najetí se pootočí a
+  zvětší). Ikona v řádku čipů zůstává ovládáním (nabídka
   stavů, klávesnice, dotyk); ta v pozadí je jen obraz. Pořadí ve sloupci = pořadí
   ve stránce (a „Řadit“ přehledu).
 - **Náhled požadavku** po najetí na název karty nebo při fokusu klávesnicí (`ui/tooltip`, prodleva 450 ms, ne na dotyku, ne během
@@ -198,13 +197,14 @@ Omezený pohyb: karty zmizí, objeví se na nových místech postupně, počet �
 | Úzká plocha | Zalomit sloupce / sbalit Hotovo / jeden sloupec s přepínačem / vodorovné posouvání | **Jeden sloupec s přepínačem** (vlastník); posouvání zakazuje AGENTS.md |
 | Detail karty | Panel stránky (dok) / rozbalení karty na místě / popover | Panel stránky: jediné místo „vedle stránky“, stejný obsah jako nadpis |
 | Hromadná změna AI | Po jedné kartě / naráz / balíček | **Balíček, který doletí a rozdá**: do osmi karet po jedné, od devíti po skupinách na sloupec (vlastník) |
+| Barvy karet | Jemná / Sytá / Plná / S leskem / Barevná | **Barevná** (vlastník) |
 | Autor změny na kartě | Jméno a barva na chvíli / nic | **Nic**: jen živá přítomnost, kdo co změnil ukazuje historie stránky (vlastník) |
 
 ![Bez seskupení](prototypes/projector-kanban/k7-bez-seskupeni-1920.png)
 
 ## 4. Data, editor, server
 
-Rozhodnutí z 2026-11-30 (1–13) na tom nic nemění: tři sloupce slov, rozdávání po skupinách ani karta bez autora nepotřebují nic v
+Rozhodnutí z 2026-11-30 (1–14) na tom nic nemění: tři sloupce slov, rozdávání po skupinách ani karta bez autora nepotřebují nic v
 datech, editoru ani na serveru.
 
 - **Datový model: beze změny.** Kanban čte nadpisy požadavků (to, co dnes sbírá `collect` přehledu požadavků) a přesun zapíše stav
@@ -253,20 +253,14 @@ datech, editoru ani na serveru.
 13. **Jméno autora na kartě: žádné.** Kanban je jen jiný pohled na stejnou stránku; kdo co kdy změnil, ukazuje historie stránky jako
     u nadpisů a textu. Zůstává jen živá přítomnost jako na tabuli: při tažení jede karta s ukazatelem a jménem toho, kdo táhne, AI
     balíček s ukazatelem agenta. Po dokončení na kartě nic nezůstane. Panel aktivity ukazuje jen probíhající práci, žádný záznam autorů.
+14. **Barvy karet: Barevná** (z pěti variant prototypu, 2026-11-30). Karty Čeká na vstup, Rozpracováno, Hotovo a Blokováno jsou plné
+    s přechodem přes kartu (jantar → oranžová, modrá → fialová, zelená → tyrkysová, červená → purpurová), světlem v rohu, září v barvě
+    pod kartou a bílým písmem (4,5 : 1); Neřešeno zůstává neutrální. V produktu ty barvy převezme mapa tónů `--rq-tone-*`
+    (requirements.css), aby je měl i přehled a stránka. Ostatní varianty zůstávají v prototypu jen pro srovnání.
+    ![Srovnání barev](prototypes/projector-kanban/k17-barvy-srovnani.png)
+    ![Srovnání barev, tmavý vzhled](prototypes/projector-kanban/k17-barvy-srovnani-tmavy.png)
 
-**Otevřené:**
-
-1. **Barvy karet** (dotaz z 2026-11-30): prototyp má přepínač „Barvy“ s pěti variantami od nejméně výrazné, výchozí je S leskem.
-   - **Jemná:** slabé podbarvení, plná jen Blokováno.
-   - **Sytá:** silné podbarvení, plné Hotovo a Blokováno.
-   - **Plná:** všechny stavy kromě Neřešeno plnou barvou s bílým písmem (jantar #b25e00, modrá #2563eb, zelená #138a44, červená #c62835;
-     všechny drží s bílou 4,5 : 1).
-   - **S leskem:** Plná s odleskem shora (skleněný pruh přes horní část, světlá horní hrana, stín v barvě karty).
-   - **Barevná:** přechod přes kartu (jantar → oranžová, modrá → fialová, zelená → tyrkysová, červená → purpurová), světlo v rohu a záře
-     v barvě pod kartou.
-   Vybrat jednu; vybrané barvy pak převezme mapa tónů `--rq-tone-*`.
-   ![Srovnání barev](prototypes/projector-kanban/k17-barvy-srovnani.png)
-   ![Srovnání barev, tmavý vzhled](prototypes/projector-kanban/k17-barvy-srovnani-tmavy.png)
+**Otevřené:** nic.
 
 Mimo rozsah (záměrně): ruční pořadí karet ve sloupci (pořadí je stránka), přesun mezi sekcemi tažením, WIP limity.
 

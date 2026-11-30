@@ -57,7 +57,7 @@ const groupings = [
   { value: "", label: "Bez seskupení", icon: "columns-3" },
 ];
 // How strongly the cards wear their states, to compare (Barvy).
-const palette = ref<Palette>("lesk");
+const palette = ref<Palette>("barevna");
 const progress = computed(() => progressOf(items.value));
 const docSections = computed(() => sections.map(name => ({ name, items: items.value.filter(item => item.section === name) })).filter(section => section.items.length));
 
