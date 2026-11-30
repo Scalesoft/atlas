@@ -68,6 +68,23 @@ export function moveTo(items: readonly KanbanRequirement[], key: string, state: 
 }
 
 /**
+ * Who changed a requirement, as the collaboration layer names them: a person, or an agent writing for a person („ai:<person>“, shown
+ * as „<person> · AI (<source>)“, LivePageWrites), with the channel and the client (its API token) the page history and ChannelBadge show.
+ */
+export interface Author { readonly id: string; readonly name: string; readonly agent: boolean; readonly channel?: "mcp" | "assistant"; readonly client?: string }
+export const sceneAgent: Author = { id: "ai:00000004", name: "Tomáš Svoboda · AI (MCP: Claude)", agent: true, channel: "mcp", client: "Claude" };
+export const scenePerson: Author = { id: "00000002", name: "Jana Nováková", agent: false };
+export interface Move { readonly key: string; readonly state: RequirementState }
+/** The scene „AI přesouvá požadavky“: one bulk call (projector_update_requirements) marks two done and starts three. */
+export const agentMoves: readonly Move[] = [
+  { key: "portal.ssl", state: "done" }, { key: "dotazniky.test", state: "done" },
+  { key: "portal.install", state: "in_progress" }, { key: "dotazniky.skoleni", state: "in_progress" }, { key: "souhlasy.podpis", state: "in_progress" },
+];
+/** …while a person moves one herself, in her own update. */
+export const personMove: Move = { key: "souhlasy.texty", state: "done" };
+export const applyMoves = (items: readonly KanbanRequirement[], moves: readonly Move[]) => moves.reduce((next, move) => moveTo(next, move.key, move.state), [...items]);
+
+/**
  * Quick add at a column's foot: a new heading with that state at the end of its section (the lane's section, else the document's last),
  * the lane's party when grouped by party. Its key is the title's slug, made unique.
  */

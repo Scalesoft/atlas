@@ -6,7 +6,7 @@ import { stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import KanbanCard from "./KanbanCard.vue";
-import { addTo, columnStates, flowsInto, lanesOf, moveTo, type Grouping, type KanbanRequirement } from "./data";
+import { addTo, columnStates, flowsInto, lanesOf, moveTo, type Author, type Grouping, type KanbanRequirement } from "./data";
 
 /**
  * Prototype 5.3: the page's requirements as a Kanban, a view of the document (its headings), not a board of its own. Columns are the
@@ -14,7 +14,7 @@ import { addTo, columnStates, flowsInto, lanesOf, moveTo, type Grouping, type Ka
  * the heading's state only. Into „blokováno“ and „čeká na vstup“ the card asks what the state menu asks; Esc takes the move back.
  * „Netýká se“ folds under the board, „hotovo“ too when the room is short of five columns. Quick add at a column's foot writes a heading at the end of its section.
  */
-const props = defineProps<{ items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string }>();
+const props = defineProps<{ items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string; changedBy?: Readonly<Record<string, Author>> }>();
 const emit = defineEmits<{ change: [items: KanbanRequirement[]]; open: [key: string] }>();
 
 const root = ref<HTMLElement>();
@@ -124,7 +124,7 @@ function add(lane: string, state: RequirementState) {
             <span class="kb-count">{{ lane.items.filter(item => item.state === state).length }}</span>
           </h4>
           <KanbanCard v-for="item in lane.items.filter(item => item.state === state)" :key="item.key" :item="item" :items="items" :editable="editable" :today="today"
-            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key }" :selected="selected === item.key" :asking="pending?.key === item.key ? pending.state : ''"
+            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key }" :selected="selected === item.key" :changed-by="changedBy?.[item.key]" :asking="pending?.key === item.key ? pending.state : ''"
             @change="emit('change', $event)" @state="(next, party, contact) => setState(item.key, next, party, contact)" @open="emit('open', item.key)"
             @answered="pending = undefined" @cancel="cancel" @step="step(item.key, $event)" @move="move(item.key, $event)"
             @dragstart="dragStart(item, lane.value, $event)" @dragend="dragEnd" />
@@ -150,7 +150,7 @@ function add(lane: string, state: RequirementState) {
       <InlineReveal :open="unfolded[fold.state]">
         <div class="kb-fold-cards">
           <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :today="today" :show-section="true"
-            :selected="selected === item.key" asking="" @change="emit('change', $event)" @state="(next, party, contact) => setState(item.key, next, party, contact)"
+            :selected="selected === item.key" :changed-by="changedBy?.[item.key]" asking="" @change="emit('change', $event)" @state="(next, party, contact) => setState(item.key, next, party, contact)"
             @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, '', $event)" @dragend="dragEnd" />
         </div>
       </InlineReveal>

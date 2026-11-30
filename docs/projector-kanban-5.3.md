@@ -72,6 +72,47 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
 
 ![Tmavý vzhled](prototypes/projector-kanban/k8-tmavy-1920.png)
 
+### Změny od AI a od ostatních
+
+Vlastníkův požadavek: změnu, kterou udělá agent (vestavěný asistent nebo klient MCP, např. Claude, Codex), musí být na tabuli vidět
+stejně jako změnu kolegy. Nic se nevymýšlí znovu; Kanban použije značky, které Atlas pro spolupráci a AI už má:
+
+| Co je vidět | Čím (existující) | Ve scéně prototypu |
+|---|---|---|
+| Kdo je na stránce | `CollaboratorAvatars` v záhlaví; agent je uživatel `ai:<osoba>` se jménem „<osoba> · AI (<zdroj>)“ (`LivePageWrites`), vidět jen během zápisu | Avatar Jany Novákové a agenta „Tomáš Svoboda · AI (MCP: Claude)“ vedle názvu |
+| Kde pracuje | Ukazatel se jménem `CollaborationPointer` (u agenta šipka v AI přechodu a hvězdičky ve jménu), vrstva `BoardPresence`, plynulý pohyb `pointerGlide` | Ukazatel agenta jde na kartu a s ní do nového sloupce; Janin ukazatel u její karty |
+| Co se změnilo | Karta na chvíli v barvě autora (`userColor`, tatáž jako jeho kurzor) s jeho jménem; u agenta záře `glow()` jako u textu, který agent píše do stránky, a kanál `ChannelBadge` („přes MCP · Claude“) | Pět karet agenta jedna po druhé, Janina karta mezi nimi |
+| Kde je to zapsané | Historie stránky: verze s `IsAi`, `Channel`, `ApiToken` (`PageHistoryItem`), v seznamu slovo „AI“ a `ChannelBadge` jako v „Co se změnilo“ (`ChangeRow`) | Záložka Historie v panelu stránky: jeden záznam za hromadné volání, jeden za Janin přesun |
+
+![AI přesouvá požadavky](prototypes/projector-kanban/k11-ai-presouva.png)
+![AI a kolegyně současně](prototypes/projector-kanban/k11b-ai-a-kolegyne.png)
+![Po scéně: záznamy v Historii](prototypes/projector-kanban/k13-ai-aktivita.png)
+
+- **Hromadná změna nikdy neskočí naráz.** Volání `projector_update_requirements` přijde jako jedna aktualizace (jeden zápis Yjs, jedna
+  verze v historii), ale Kanban ji vezme do pohledu po jednom požadavku s rozestupem (3 × `--atlas-motion-slow`), stejně jako
+  `live/agentReveal.ts` vpisuje text agenta slovo po slově. Každou kartu je vidět odjet a sloupce rostou a ubývají s ní. Návrh limitu: prvních
+  osm jednotlivě (jako `.atlas-stagger`), zbytek najednou s jedním souhrnem „+ dalších 77“, aby velká změna netrvala minutu.
+- **Souběžná změna člověka** přijde svou cestou a hraje se hned; běžící přesun pokračuje z místa, kde je.
+- **Omezený pohyb:** karty se jen prolnou na novém místě ve stejném pořadí, ukazatele se přemístí bez klouzání (`pointerGlide` to dělá
+  sám), záře zůstane jen jako barva.
+  ![Omezený pohyb](prototypes/projector-kanban/k12-ai-omezeny-pohyb.png)
+
+**Jak to sedí na skutečnou vrstvu spolupráce:**
+
+1. **Zápis agenta.** MCP (`projector_update_requirements`, `projector_update_requirement`, `projector_move_requirement`) i asistent zapisují
+   do živé stránky přes `LivePageWrites`: agent se ukáže v awareness Yjs jako `ai:<osoba>` se jménem „… · AI (MCP: <token>)“ nebo
+   „… · AI (Asistent)“, aktualizace přijde od klienta jeho přítomnosti a po zápisu je jeho kurzor tam, kde psal. Server už to dělá pro
+   každou stránku; Kanban nic nového na serveru nepotřebuje.
+2. **Kdo změnil kterou kartu.** Kanban porovná atributy nadpisů (`state`) před vzdálenou transakcí a po ní (cizí změnu už Projector
+   rozpozná: `isRemote` v `projector/remoteChange.ts`, meta synchronizace Yjs) a autora vezme z awareness podle klienta aktualizace, jak
+   to dělá `live/agentReveal.ts` pro text agenta.
+3. **Ukazatel v Kanbanu.** Ukazatel stránky (`live/collaborationPointer.ts`) posílá souřadnice v rozvržení odesílatele; každý čtenář má
+   ale jinou úroveň a šířku. Na úrovni K se proto ukazatel kotví ke kartě: k nadpisu, ve kterém má člověk nebo agent kurzor, a při tažení
+   ke kartě a cílovému sloupci (malé pole v awareness, např. `kanbanDrag: { heading, state }`). To je jediná nová věc ve vrstvě
+   spolupráce a jen v prohlížeči.
+4. **Historie.** Revize nese autora (osobu za agentem), `IsAi`, kanál a token; záložka Historie panelu stránky a „Co se změnilo“ je už
+   ukazují. Historie požadavku (`requirementHistory.ts`) dál zapisuje řádky změn stavu.
+
 ## 3. Varianty a doporučení
 
 | Otázka | Varianty | Doporučení |
@@ -108,6 +149,9 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
 6. **Rychlé přidání do Čeká na vstup:** ptát se hned na stranu (jako přesun), nebo ne (prototyp: neptá se)?
 7. **Šířka stránky na K:** rozšířit na celou pracovní plochu (doporučeno), nebo zůstat v rámu stránky a sbalovat dřív?
 8. **Tabule nasazení** (napříč stránkami) má vlastní pohled; má i ona dostat K se stejnými sloupci? Navrhujeme až po 5.3.
+9. **Hromadná změna agenta:** po jednom s rozestupem a limitem osmi, zbytek najednou se souhrnem (doporučeno)? Jak dlouho drží jméno
+   na kartě (prototyp: 3,2 s, dvakrát `FEEDBACK_HOLD_MS`)?
+10. **Ukazatel ve stránce na K** kotvit ke kartě přes awareness (doporučeno), nebo na K ukazatele neukazovat, jen avatary a jména na kartách?
 
 Mimo rozsah (záměrně): ruční pořadí karet ve sloupci (pořadí je stránka), přesun mezi sekcemi tažením, WIP limity, vlastní sloupce
 podle vlastních slov stavu (`stateLabel` se počítá do svého stavu).
@@ -116,11 +160,13 @@ podle vlastních slov stavu (`stateLabel` se počítá do svého stavu).
 
 V galerii (`pnpm dev` v `src/Atlas.Web`, pak `/?gallery=1#/gallery/projector53-kanban`, „Prototyp 5.3: Kanban požadavků“). Ukázková
 stránka s 15 požadavky ve třech sekcích (example.test), nic se neukládá, žádné volání serveru. Přepínače Úpravy, Panel stránky, Tmavý
-vzhled a Obnovit ukázku. Kód: `src/Atlas.Web/src/components/dev/prototypes/projector-kanban` (`data.ts` s testem `data.test.ts`,
+vzhled, Obnovit ukázku a **„Scéna: AI přesouvá požadavky“** (agent jedním voláním označí dva požadavky jako hotové a tři přesune do
+Rozpracováno, kolegyně mezitím přesune jeden sama; omezený pohyb přepíná galerie nahoře). Kód: `src/Atlas.Web/src/components/dev/prototypes/projector-kanban` (`data.ts` s testem `data.test.ts`,
 `RequirementKanban.vue`, `KanbanCard.vue`, `KanbanPrototype.vue`); řádek požadavku a řádek Blokováno jsou z `prototypes/projector53`.
 
 Snímky: k1 dokument M 1440 px, k2 Kanban 1920 px, k3 okamžik přechodu M → K, k4/k5 otázky po přesunu, k6 panel stránky při 1440 px,
-k7 pruhy podle sekcí, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání.
+k7 pruhy podle sekcí, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání, k11/k11b scéna AI, k12 scéna s omezeným pohybem,
+k13 po scéně s Historií.
 
 Co prototyp nedělá: V U H B na ikoně stavu, sloupec „Hotovo“ s otázkou na chybějící prerekvizity při tažení (nabídka stavu se ptá),
 tažení na dotyku, postranní panel aplikace (šířky 1440 px jsou bez něj; s ním platí pásmo 521–967 px dřív).

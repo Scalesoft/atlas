@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addTo, lanesOf, moveTo, progressOf, sampleBoard } from "./data";
+import { addTo, agentMoves, applyMoves, lanesOf, moveTo, personMove, progressOf, sampleBoard } from "./data";
 
 describe("prototype 5.3 Kanban rules", () => {
   it("a move changes the state only, keeps the state before „blokováno“ and drops the blocker on the way out", () => {
@@ -18,6 +18,13 @@ describe("prototype 5.3 Kanban rules", () => {
     expect(bySection[at + 1]!.section).toBe("Strukturované dotazníky");
     expect(addTo(sampleBoard(), "Závěrečné předání", "planned", "", "").at(-1)).toMatchObject({ section: "Informované souhlasy" });
     expect(addTo(sampleBoard(), "  ", "planned", "", "")).toHaveLength(15);
+  });
+
+  it("the AI scene starts from the states it moves away from and lands where the scene says", () => {
+    const before = new Map(sampleBoard().map(item => [item.key, item.state]));
+    expect(agentMoves.every(move => before.get(move.key) !== move.state) && before.get(personMove.key) !== personMove.state).toBe(true);
+    const after = applyMoves(sampleBoard(), [...agentMoves, personMove]);
+    expect(progressOf(after)).toMatchObject({ done: 6, counts: { in_progress: 3 } });
   });
 
   it("counts done of all that apply and groups lanes in the document's order", () => {
