@@ -114,6 +114,7 @@ import OverviewExample from "./OverviewExample.vue";
 import RequirementsExample from "./RequirementsExample.vue";
 import RequirementsModelExample from "./RequirementsModelExample.vue";
 import ProjectorPrototype from "./prototypes/projector53/ProjectorPrototype.vue";
+import KanbanPrototype from "./prototypes/projector-kanban/KanbanPrototype.vue";
 import EditorKeyboardExample from "./EditorKeyboardExample.vue";
 import ChipExample from "./ChipExample.vue";
 import chipSource from "./ChipExample.vue?raw";
@@ -392,6 +393,7 @@ const navigation = [
   { path: "projector53-dependencies", label: "Prototyp 5.3: závislosti" },
   { path: "projector53-blocker", label: "Prototyp 5.3: blokace" },
   { path: "projector53-who", label: "Prototyp 5.3: kdo" },
+  { path: "projector53-kanban", label: "Prototyp 5.3: Kanban požadavků" },
   { path: "overview", label: "Přehled na stránce i na tabuli" },
   { path: "editor-keyboard", label: "Editor z klávesnice" },
   { path: "chip", label: "Čip v textu" },
@@ -898,6 +900,7 @@ const steps: FlowStep[] = [
       </div>
 
       <!-- Prototype 5.3 (Projector: dependencies, blockers, who): one interaction per page, for review before anything goes into the product. -->
+      <KanbanPrototype v-else-if="page === 'projector53-kanban'" />
       <ProjectorPrototype v-else-if="page.startsWith('projector53-')" :interaction="page.slice('projector53-'.length) as 'dependencies' | 'blocker' | 'who'" />
 
       <div v-else-if="page === 'overview'">
