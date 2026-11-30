@@ -3,16 +3,35 @@ import { uniqueKey } from "../../../../projector/requirementModel";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import { sampleRequirements, type ProtoRequirement } from "../projector53/data";
 
-/** A requirement of the prototype: the 5.3 dependencies prototype's, with a deadline (today's heading attribute `date`). */
-export interface KanbanRequirement extends ProtoRequirement { readonly deadline?: string }
+/**
+ * A requirement of the prototype: the 5.3 dependencies prototype's, with a deadline (today's heading attribute `date`) and the heading's
+ * own word for its state (`stateLabel`, the state menu's „Vlastní…“: „k ověření“ counts as the state under it).
+ */
+export interface KanbanRequirement extends ProtoRequirement { readonly deadline?: string; readonly stateLabel?: string }
 
 /**
- * The columns: the states, „blokováno“ first (what blocks is said first, as the summary's headline says it), then the flow from not started
- * to done. „Netýká se“ is no column: it folds under the board.
+ * The columns (owner's decision 2026-11-30): the flow from not started to done, „blokováno“ (an unplanned obstacle) between „čeká na
+ * vstup“ (a planned wait) and „rozpracováno“. „Netýká se“ is no column: it folds under the board.
  */
-export const columnStates = ["blocked", "planned", "waiting_for_input", "in_progress", "done"] as const satisfies readonly RequirementState[];
-/** The flow arrows run between these neighbours only (blokováno is an exception, not a step). */
-export const flowsInto = (state: RequirementState) => state !== "blocked" && state !== "done" && state !== "not_applicable";
+export const columnStates = ["planned", "waiting_for_input", "blocked", "in_progress", "done"] as const satisfies readonly RequirementState[];
+/** The arrow after a column, in the columns' order. */
+export const flowsInto = (state: RequirementState) => state !== "done" && state !== "not_applicable";
+/**
+ * A column of the board: a state, or a word of „Vlastní…“ in use on the page, right after the state it counts as (its tone, its
+ * count in the progress). Only words some requirement has get a column; the last card leaving one takes its column away.
+ */
+export interface Column { readonly id: string; readonly state: RequirementState; readonly word: string }
+export const columnId = (state: RequirementState, word = "") => word ? `${state}:${word.trim().toLocaleLowerCase("cs")}` : state;
+export const columnOfItem = (item: KanbanRequirement) => columnId(item.state, item.stateLabel);
+export function columnsOf(items: readonly KanbanRequirement[]): Column[] {
+  return columnStates.flatMap(state => {
+    const words = new Map<string, string>();
+    for (const item of items) if (item.state === state && item.stateLabel?.trim()) words.set(columnOfItem(item), words.get(columnOfItem(item)) ?? item.stateLabel.trim());
+    return [{ id: state, state, word: "" }, ...[...words].map(([id, word]) => ({ id, state, word }))];
+  });
+}
+/** „1 karta“, „3 karty“, „12 karet“. */
+export const cardsWord = (count: number) => `${count} ${count === 1 ? "karta" : count >= 2 && count <= 4 ? "karty" : "karet"}`;
 
 export const sections = ["Portál pacienta", "Strukturované dotazníky", "Informované souhlasy"] as const;
 
@@ -21,7 +40,7 @@ const extra = (key: string, title: string, section: string, state: RequirementSt
 
 const deadlines: Record<string, string> = { "portal.ssl": "2026-12-04", "portal.install": "2026-12-11", "dotazniky.konektor": "2026-11-27", souhlasy: "2027-01-15" };
 
-/** Fifteen requirements in three sections, the 5.3 prototype's eight among them (example.test), in the document's order. */
+/** Seventeen requirements in three sections, the 5.3 prototype's eight among them (example.test), in the document's order. */
 export function sampleBoard(): KanbanRequirement[] {
   const all: KanbanRequirement[] = [
     ...sampleRequirements().map(item => ({ ...item, deadline: deadlines[item.key] })),
@@ -31,6 +50,8 @@ export function sampleBoard(): KanbanRequirement[] {
     extra("dotazniky.test", "Testovací provoz dotazníků", "Strukturované dotazníky", "in_progress", "internal", "Tým nasazení", { requires: ["dotazniky.konektor"] }),
     extra("souhlasy.texty", "Texty souhlasů od právního oddělení", "Informované souhlasy", "waiting_for_input", "inbound", "Právní oddělení"),
     extra("souhlasy.podpis", "Elektronický podpis souhlasů", "Informované souhlasy", "planned", "internal", "Tým nasazení", { requires: ["souhlasy.texty"] }),
+    extra("dotazniky.pilot", "Pilotní provoz na interně", "Strukturované dotazníky", "in_progress", "internal", "Tým nasazení", { stateLabel: "k ověření" }),
+    extra("souhlasy.sablona", "Šablona souhlasu v NIS", "Informované souhlasy", "in_progress", "inbound", "Právní oddělení", { stateLabel: "k ověření" }),
     extra("souhlasy.archiv", "Archivace v NIS", "Informované souhlasy", "not_applicable", "inbound", "Dodavatel NIS"),
   ];
   return sections.flatMap(section => all.filter(item => item.section === section));
@@ -56,13 +77,17 @@ export function progressOf(items: readonly KanbanRequirement[]) {
 
 /**
  * A card dropped into another column: the requirement's state changes, nothing else (the document's order stays; a requirement is a
- * heading of the page). Into „blokováno“ it keeps the state it had for „Odblokovat“; out of it the blocker goes.
+ * heading of the page). Into „blokováno“ it keeps the state it had for „Odblokovat“; out of it the blocker goes. A column of a word
+ * writes the word with its state; a state's own column clears the word (as the state menu does).
  */
-export function moveTo(items: readonly KanbanRequirement[], key: string, state: RequirementState): KanbanRequirement[] {
+export function moveTo(items: readonly KanbanRequirement[], key: string, state: RequirementState, word = ""): KanbanRequirement[] {
   return items.map(item => {
-    if (item.key !== key || item.state === state) return item;
-    if (state === "blocked") return { ...item, state, previousState: item.state };
-    const { blocker: _blocker, previousState: _previous, ...rest } = item;
+    if (item.key !== key || (item.state === state && (item.stateLabel ?? "") === word)) return item;
+    const { stateLabel: _label, ...unlabelled } = item;
+    const labelled = word ? { ...unlabelled, stateLabel: word } : unlabelled;
+    if (state === item.state) return labelled;
+    if (state === "blocked") return { ...labelled, state, previousState: item.state };
+    const { blocker: _blocker, previousState: _previous, ...rest } = labelled;
     return { ...rest, state };
   });
 }

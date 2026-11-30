@@ -23,6 +23,8 @@ import type { Author, KanbanRequirement } from "./data";
  */
 const props = defineProps<{
   item: KanbanRequirement; items: readonly KanbanRequirement[]; editable: boolean; today: string; showSection: boolean; selected: boolean;
+  /** Draggable (the wide board; with one column shown the state menu moves a card). */
+  movable: boolean;
   /** The question a move into the card's column asks, "" none. */
   asking: "" | "blocked" | "waiting_for_input";
   /** Who just changed it (another person or an agent): their name pill and their colour on the card for a moment, the AI glow for an agent. */
@@ -31,6 +33,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   change: [items: KanbanRequirement[]]; state: [state: RequirementState, party?: string, partyContactId?: string]; open: []; answered: []; cancel: [];
   step: [direction: "up" | "down" | "left" | "right"]; move: [direction: -1 | 1]; dragstart: [event: DragEvent]; dragend: [];
+  /** „Vlastní…“ of the state menu: the heading's own word and the state it counts as ("" goes back to the state's name). */
+  label: [word: string, state: RequirementState];
 }>();
 
 const open = ref(false);
@@ -89,7 +93,7 @@ function keys(event: KeyboardEvent) {
 <template>
   <article ref="card" class="kb-card" :data-kb-key="item.key" :data-state="item.state" :class="{ 'is-selected': selected, 'is-created': item.created, 'is-changed': !!changedBy }"
     :style="byColor ? { '--collaboration-color': byColor } : undefined"
-    :draggable="editable" @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
+    :draggable="movable" @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
     <!-- Who changed it, as the pointer's name pill (AI: its stars and the channel with its client, as ChannelBadge names it in history). -->
     <Transition name="kb-by">
       <span v-if="changedBy" class="kb-by" :data-agent="changedBy.agent || undefined" role="status">
@@ -111,7 +115,7 @@ function keys(event: KeyboardEvent) {
           <BlockerLine :item="item" :today="today" :editable="editable" autofocus @save="onBlock" @unblock="unanswer" @leave="setOpen(false)" />
         </div>
         <div v-else class="md-context-menu proto-state-menu kb-state-menu" role="menu" aria-label="Stav požadavku">
-          <RequirementStateMenu :state="item.state" :party="item.party" :party-contact-id="item.partyContactId" :missing="awaited.length" :focus="item.state"
+          <RequirementStateMenu :state="item.state" :state-label="item.stateLabel ?? ''" :label="(word, state) => emit('label', word, state)" :party="item.party" :party-contact-id="item.partyContactId" :missing="awaited.length" :focus="item.state"
             :asking="mode === 'waiting'" :ask="() => { mode = 'waiting'; }" :back="back" :suggest="suggestContacts" :pick="pick" :close="() => setOpen(false)" />
         </div>
       </PopoverContent>
@@ -142,6 +146,8 @@ function keys(event: KeyboardEvent) {
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 .kb-card[draggable="false"] { cursor: default; }
+/* Carried over the board by someone else's change (the AI's stack): its place stays, its copy flies. */
+.kb-card.is-held { visibility: hidden; }
 /* Changed by someone else just now: their colour around the card and their name above it, gone after a moment (motion tokens). */
 .kb-card.is-changed { border-color: var(--collaboration-color); box-shadow: 0 0 0 1px var(--collaboration-color); }
 .kb-by {
@@ -150,6 +156,9 @@ function keys(event: KeyboardEvent) {
   box-shadow: 0 2px 6px rgb(0 0 0 / .18);
 }
 .kb-by-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kb-card { container: kb-card / inline-size; }
+/* A narrow card keeps the person's name and drops the client's name (the channel and „AI“ stay). */
+@container kb-card (max-width: 260px) { .kb-by :deep(.channel-badge-token) { display: none; } }
 .kb-by-ai { padding: 0 4px; border-radius: 4px; background: rgb(255 255 255 / .22); font-size: 10px; font-weight: 700; }
 .kb-by :deep(.channel-badge) { flex: none; gap: 4px; }
 .kb-by :deep(.channel-badge-token) { max-width: none; }

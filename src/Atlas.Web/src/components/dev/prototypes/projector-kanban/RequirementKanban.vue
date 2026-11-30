@@ -1,44 +1,120 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import InlineReveal from "../../../settings/InlineReveal.vue";
+import OptionPills from "../../../settings/OptionPills.vue";
+import { useToast } from "../../../../composables/useToast";
+import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, travelTiming } from "../../../../motion/aiMotion";
 import { stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import KanbanCard from "./KanbanCard.vue";
-import { addTo, columnStates, flowsInto, lanesOf, moveTo, type Author, type Grouping, type KanbanRequirement } from "./data";
+import { addTo, columnId, columnOfItem, columnsOf, flowsInto, lanesOf, moveTo, type Author, type Column, type Grouping, type KanbanRequirement } from "./data";
+import { flyerOf, flyTo, offsetToMiddle } from "./fly";
 
 /**
  * Prototype 5.3: the page's requirements as a Kanban, a view of the document (its headings), not a board of its own. Columns are the
- * states (columnStates), lanes optional (sections or parties). A card moves by a drag, by Alt+←/→ or by its state menu; every way changes
+ * states (columnStates) and the words of „Vlastní…“ in use, each after the state it counts as (columnsOf); lanes optional (sections or parties). A card moves by a drag, by Alt+←/→ or by its state menu; every way changes
  * the heading's state only. Into „blokováno“ and „čeká na vstup“ the card asks what the state menu asks; Esc takes the move back.
- * „Netýká se“ folds under the board, „hotovo“ too when the room is short of five columns. Quick add at a column's foot writes a heading at the end of its section.
+ * „Netýká se“ folds under the board. Quick add at a column's foot writes a heading at the end of its section.
+ * Short of room for five columns (the dock, a small window, a phone) the board shows one column at a time with a switcher of the
+ * columns and their counts; no wrapping, no folding. A card moves there by its state menu, flies to its column's tab and a toast offers
+ * „Zpět“; the drag is the wide board's.
  */
-const props = defineProps<{ items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string; changedBy?: Readonly<Record<string, Author>> }>();
+const props = defineProps<{
+  items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string; changedBy?: Readonly<Record<string, Author>>;
+  /** Cards someone else's change carries over the board right now (the AI's stack): their place is kept, they are not drawn. */
+  held?: ReadonlySet<string>;
+}>();
 const emit = defineEmits<{ change: [items: KanbanRequirement[]]; open: [key: string] }>();
 
 const root = ref<HTMLElement>();
+const layer = ref<HTMLElement>();
 const lanes = computed(() => lanesOf(props.items.filter(item => item.state !== "not_applicable"), props.grouping));
-// „Hotovo“ has a fold too, shown only when the room is short (CSS); its column is hidden then. Its cards render only while it is open.
-const folds = computed(() => (["done", "not_applicable"] as const)
-  .filter(state => state === "not_applicable" ? props.items.some(item => item.state === state) : !props.grouping)
+const folds = computed(() => (["not_applicable"] as const).filter(state => props.items.some(item => item.state === state))
   .map(state => ({ state, items: props.items.filter(item => item.state === state) })));
-const unfolded = reactive({ done: false, not_applicable: false });
-const label = (state: RequirementState) => requirementStateLabel(state).replace(/^./, letter => letter.toUpperCase());
+const unfolded = reactive({ not_applicable: false });
+const capital = (text: string) => text.replace(/^./, letter => letter.toLocaleUpperCase("cs"));
+const label = (state: RequirementState) => capital(requirementStateLabel(state));
+/** The states' columns and a column for every word of „Vlastní…“ in use, after the state it counts as. */
+const columns = computed(() => columnsOf(props.items));
+const columnLabel = (column: Column) => column.word ? capital(column.word) : label(column.state);
+const inColumn = (items: readonly KanbanRequirement[], column: Column) => items.filter(item => columnOfItem(item) === column.id);
+
+/**
+ * One column at a time when the board is narrower than its columns need side by side (10.5 rem each and their gaps, so five fit beside
+ * the page dock on 1440 px; every word column asks for one more). Measured here because the count of columns changes with the words.
+ */
+const width = ref(Infinity);
+const narrow = computed(() => width.value < columns.value.length * 168 + (columns.value.length - 1) * 16);
+let observer: ResizeObserver | undefined;
+onMounted(() => { observer = new ResizeObserver(([entry]) => { width.value = entry?.contentRect.width ?? 0; }); if (root.value) observer.observe(root.value); });
+onBeforeUnmount(() => observer?.disconnect());
+/** The column shown when there is room for one: what is being worked on first. A word column that empties gives way to its state. */
+const column = ref("in_progress");
+watch(columns, list => { if (!list.some(each => each.id === column.value)) column.value = column.value.split(":")[0]!; });
+const shownColumn = computed(() => columns.value.find(each => each.id === column.value));
+const switcher = computed(() => columns.value.map(each => ({
+  value: each.id, label: columnLabel(each), icon: each.word ? "pencil" : stateIcons[each.state], badge: String(inColumn(props.items, each).length),
+})));
+const tabOf = (state: string) => root.value?.querySelector<HTMLElement>(`.kb-switch [data-value="${state}"]`) ?? undefined;
+const toaster = useToast();
+
+/**
+ * One column shown: a card whose state changes to a column not shown flies to that column's tab and is gone (its count bumps), a toast
+ * says where it went and offers „Zpět“ (a move of one's own only: someone else's change has no undo here).
+ */
+let own: readonly KanbanRequirement[] | undefined;
+function change(next: KanbanRequirement[]) { own = props.items; emit("change", next); }
+watch(() => props.items, (next, previous) => {
+  const mine = own; own = undefined;
+  if (!narrow.value || !layer.value) return;
+  const leaving = next.flatMap(item => {
+    const was = previous.find(other => other.key === item.key);
+    const from = was && columnOfItem(was), to = columnOfItem(item);
+    const card = from && from !== to && from === column.value && to !== column.value && !props.held?.has(item.key) ? cardOf(item.key) : undefined;
+    return card ? [{ item, flyer: flyerOf(card, layer.value!) }] : [];
+  });
+  if (!leaving.length) return;
+  void nextTick(() => {
+    for (const { item, flyer } of leaving) {
+      const tab = tabOf(columnOfItem(item))?.getBoundingClientRect(), to = tab ? offsetToMiddle(flyer, layer.value!, tab) : { x: 0, y: -24 };
+      void flyTo(flyer, to.x, to.y, travelTiming(flyer.element, Math.hypot(to.x, to.y), true), { scale: ".35", opacity: 0 }).then(() => flyer.element.remove());
+      bump(columnOfItem(item));
+    }
+    if (mine && leaving.length === 1) {
+      const { item } = leaving[0]!;
+      const where = columns.value.find(each => each.id === columnOfItem(item));
+      toaster.success(`„${item.title}“ je ve sloupci ${where ? columnLabel(where) : label(item.state)}.`, { id: "kb-move", undo: () => emit("change", [...mine]) });
+    }
+  });
+}, { flush: "pre" });
+/** The tab of a column that just got a card: its count pops and stays marked for a moment. */
+function bump(state: string) {
+  const tab = tabOf(state);
+  if (!tab) return;
+  tab.classList.add("is-bumped");
+  animateAtlas(tab.querySelector(".option-pill-badge"), [{ scale: 1 }, { scale: 1.35, offset: 0.4 }, { scale: 1 }], { duration: motionMs(tab, "--atlas-motion-pop") });
+  setTimeout(() => tab.classList.remove("is-bumped"), literalMs(tab, FEEDBACK_HOLD_MS));
+}
+defineExpose({ bump, tabOf, narrow });
 
 // A move into „blokováno“ or „čeká na vstup“ asks at the card; until it is answered the document before it is kept for Esc.
 const pending = ref<{ key: string; state: "blocked" | "waiting_for_input"; before: readonly KanbanRequirement[] }>();
-function setState(key: string, state: RequirementState, party?: string, partyContactId?: string) {
+function setState(key: string, state: RequirementState, party?: string, partyContactId?: string, word = "") {
   const before = props.items;
-  let next = moveTo(before, key, state);
+  let next = moveTo(before, key, state, word);
   if (party !== undefined) next = next.map(item => item.key === key ? { ...item, party, partyContactId: partyContactId ?? "" } : item);
-  emit("change", next);
-  if (!pending.value && (state === "blocked" || (state === "waiting_for_input" && party === undefined))) pending.value = { key, state, before };
+  const asks = !pending.value && (state === "blocked" || (state === "waiting_for_input" && party === undefined));
+  // One column shown: a move that asks takes the reader along to the card's new column, where it asks.
+  if (asks && narrow.value) column.value = columnId(state, word);
+  change(next);
+  if (asks) pending.value = { key, state: state as "blocked" | "waiting_for_input", before };
 }
 function cancel() {
   const was = pending.value;
   pending.value = undefined;
-  if (was) emit("change", [...was.before]);
+  if (was) change([...was.before]);
   void nextTick(() => focusCard(was?.key));
 }
 /** The card of a requirement that is shown (a folded „hotovo“ hides its column's copy). */
@@ -67,10 +143,10 @@ function dragOver(lane: string, state: string, event: DragEvent) {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   over.value = cellId(lane, state);
 }
-function drop(lane: string, state: RequirementState) {
-  const key = dragging.value?.key;
+function drop(lane: string, target: Column) {
+  const key = dragging.value?.key, item = props.items.find(each => each.key === key);
   dragEnd();
-  if (key && props.items.find(item => item.key === key)?.state !== state) setState(key, state);
+  if (key && item && columnOfItem(item) !== target.id) setState(key, target.state, undefined, undefined, target.word);
 }
 
 // The keyboard: arrows walk the cards (in a column, then to the nearest card of the next non-empty column), Alt+←/→ moves a card.
@@ -90,11 +166,12 @@ function step(key: string, direction: "up" | "down" | "left" | "right") {
   target?.querySelector<HTMLElement>(".kb-title")?.focus();
 }
 function move(key: string, by: -1 | 1) {
-  const state = props.items.find(item => item.key === key)?.state as typeof columnStates[number] | undefined;
-  const next = columnStates[columnStates.indexOf(state!) + by];
-  if (!state || !next) return;
-  setState(key, next);
-  void nextTick(() => focusCard(key));
+  const item = props.items.find(each => each.key === key);
+  const at = item ? columns.value.findIndex(each => each.id === columnOfItem(item)) : -1, next = columns.value[at + by];
+  if (at < 0 || !next) return;
+  setState(key, next.state, undefined, undefined, next.word);
+  // Gone to a column not shown: the keys stay with its tab.
+  void nextTick(() => cardOf(key) ? focusCard(key) : tabOf(next.id)?.focus());
 }
 
 // Quick add: Enter writes the heading and keeps the field for the next one; Esc or leaving it empty closes it.
@@ -106,60 +183,72 @@ function startAdd(lane: string, state: string) {
 }
 function add(lane: string, state: RequirementState) {
   if (!title.value.trim()) { adding.value = ""; return; }
-  emit("change", addTo(props.items, title.value, state, props.grouping, lane));
+  change(addTo(props.items, title.value, state, props.grouping, lane));
   title.value = "";
 }
 </script>
 
 <template>
-  <div ref="root" class="kb atlas-requirement-summary-view" :data-grouping="grouping || undefined" :data-dragging="dragging ? '' : undefined">
+  <div ref="root" class="kb atlas-requirement-summary-view" :data-grouping="grouping || undefined" :data-dragging="dragging ? '' : undefined"
+    :data-narrow="narrow || undefined" :style="{ '--kb-cols': columns.length }">
+    <!-- One column at a time when the room is short (CSS shows it then): the columns with their counts, the shown one chosen. -->
+    <OptionPills v-model="column" class="kb-switch settings-ui" segmented hide-label label="Sloupec Kanbanu" :options="switcher" />
+    <p v-if="narrow && shownColumn" class="kb-shown" aria-hidden="true">
+      <AtlasIcon :name="shownColumn.word ? 'pencil' : stateIcons[shownColumn.state]" :size="14" />{{ columnLabel(shownColumn) }}
+      <span v-if="shownColumn.word" class="kb-count">· počítá se jako {{ requirementStateLabel(shownColumn.state) }}</span>
+    </p>
     <section v-for="(lane, laneIndex) in lanes" :key="lane.value" class="kb-lane" :aria-label="lane.label || 'Požadavky podle stavu'">
       <h3 v-if="grouping" class="kb-lane-title" data-kb-fade>{{ lane.label }} <span>{{ lane.items.length }}</span></h3>
       <div class="kb-columns">
-        <div v-for="state in columnStates" :key="state" class="kb-col" data-kb-cell data-kb-fade :data-tone="state" :data-flow="flowsInto(state) || undefined"
-          :data-over="over === cellId(lane.value, state) || undefined" @dragover="dragOver(lane.value, state, $event)"
-          @dragleave="over === cellId(lane.value, state) && (over = '')" @drop.prevent="drop(lane.value, state)">
-          <h4 class="kb-col-title" :class="{ 'is-quiet': grouping && laneIndex > 0 }">
-            <AtlasIcon :name="stateIcons[state]" :size="13" />{{ label(state) }}
-            <span class="kb-count">{{ lane.items.filter(item => item.state === state).length }}</span>
+        <div v-for="col in columns" :key="col.id" class="kb-col" data-kb-cell data-kb-fade :data-tone="col.state" :data-word="col.word || undefined" :data-flow="flowsInto(col.state) || undefined"
+          :data-shown="col.id === column || undefined" :data-over="over === cellId(lane.value, col.id) || undefined" @dragover="dragOver(lane.value, col.id, $event)"
+          @dragleave="over === cellId(lane.value, col.id) && (over = '')" @drop.prevent="drop(lane.value, col)">
+          <h4 class="kb-col-title" :class="{ 'is-quiet': grouping && laneIndex > 0 }" :title="col.word ? `Vlastní stav, počítá se jako ${requirementStateLabel(col.state)}` : undefined">
+            <AtlasIcon :name="col.word ? 'pencil' : stateIcons[col.state]" :size="13" /><span class="kb-col-name">{{ columnLabel(col) }}</span>
+            <span class="kb-count">{{ inColumn(lane.items, col).length }}</span>
           </h4>
-          <KanbanCard v-for="item in lane.items.filter(item => item.state === state)" :key="item.key" :item="item" :items="items" :editable="editable" :today="today"
-            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key }" :selected="selected === item.key" :changed-by="changedBy?.[item.key]" :asking="pending?.key === item.key ? pending.state : ''"
-            @change="emit('change', $event)" @state="(next, party, contact) => setState(item.key, next, party, contact)" @open="emit('open', item.key)"
+          <KanbanCard v-for="item in inColumn(lane.items, col)" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today"
+            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :changed-by="changedBy?.[item.key]" :asking="pending?.key === item.key ? pending.state : ''"
+            @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)" @label="(word, state) => setState(item.key, state, undefined, undefined, word)" @open="emit('open', item.key)"
             @answered="pending = undefined" @cancel="cancel" @step="step(item.key, $event)" @move="move(item.key, $event)"
             @dragstart="dragStart(item, lane.value, $event)" @dragend="dragEnd" />
-          <p v-if="dragging && dragging.lane === lane.value && !lane.items.some(item => item.state === state)" class="kb-drop-hint">Sem přetáhnout</p>
-          <template v-if="editable && state !== 'blocked'">
-            <form v-if="adding === cellId(lane.value, state)" class="kb-add-form" @submit.prevent="add(lane.value, state)">
-              <input v-model="title" class="md-input" data-kb-add-input :aria-label="`Nový požadavek ve sloupci ${label(state)}`" placeholder="Název požadavku, Enter"
+          <p v-if="dragging && dragging.lane === lane.value && !inColumn(lane.items, col).length" class="kb-drop-hint">Sem přetáhnout</p>
+          <template v-if="editable && col.state !== 'blocked' && !col.word">
+            <form v-if="adding === cellId(lane.value, col.id)" class="kb-add-form" @submit.prevent="add(lane.value, col.state)">
+              <input v-model="title" class="md-input" data-kb-add-input :aria-label="`Nový požadavek ve sloupci ${columnLabel(col)}`" placeholder="Název požadavku, Enter"
                 maxlength="200" @keydown.esc.prevent="adding = ''" @blur="!title.trim() && (adding = '')" />
             </form>
-            <button v-else type="button" class="kb-add" @click="startAdd(lane.value, state)"><AtlasIcon name="plus" :size="14" />Požadavek</button>
+            <button v-else type="button" class="kb-add" @click="startAdd(lane.value, col.id)"><AtlasIcon name="plus" :size="14" />Požadavek</button>
           </template>
         </div>
       </div>
     </section>
 
-    <!-- Folded under the board: „netýká se“ always, „hotovo“ when the room is short for five columns (the four that are worked on stay in one row). -->
+    <!-- Folded under the board: „netýká se“. -->
     <section v-for="fold in folds" :key="fold.state" class="kb-fold" data-kb-cell data-kb-fade :data-fold="fold.state" :data-tone="fold.state"
       :data-over="over === cellId('fold', fold.state) || undefined"
-      @dragover="dragging && !dragging.lane && ($event.preventDefault(), over = cellId('fold', fold.state))" @drop.prevent="drop('', fold.state)">
+      @dragover="dragging && !dragging.lane && ($event.preventDefault(), over = cellId('fold', fold.state))" @drop.prevent="drop('', { id: fold.state, state: fold.state, word: '' })">
       <button type="button" class="kb-fold-toggle" :aria-expanded="unfolded[fold.state]" @click="unfolded[fold.state] = !unfolded[fold.state]">
         <AtlasIcon name="chevron-down" :size="14" /><AtlasIcon :name="stateIcons[fold.state]" :size="13" />{{ label(fold.state) }} <span class="kb-count">{{ fold.items.length }}</span>
       </button>
       <InlineReveal :open="unfolded[fold.state]">
         <div class="kb-fold-cards">
-          <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :today="today" :show-section="true"
-            :selected="selected === item.key" :changed-by="changedBy?.[item.key]" asking="" @change="emit('change', $event)" @state="(next, party, contact) => setState(item.key, next, party, contact)"
+          <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today" :show-section="true"
+            :selected="selected === item.key" :changed-by="changedBy?.[item.key]" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
+            @label="(word, state) => setState(item.key, state, undefined, undefined, word)"
             @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, '', $event)" @dragend="dragEnd" />
         </div>
       </InlineReveal>
     </section>
+    <!-- Copies of cards on their way to a column that is not shown. -->
+    <div ref="layer" class="kb-fly" aria-hidden="true" />
   </div>
 </template>
 
 <style scoped>
-.kb { container: kb / inline-size; display: grid; gap: 18px; min-width: 0; }
+.kb { container: kb / inline-size; position: relative; display: grid; gap: 18px; min-width: 0; }
+.kb-fly { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.kb-switch { display: none; }
 .kb :is([data-tone="planned"]) { --tone: var(--rq-tone-planned); }
 .kb [data-tone="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input); }
 .kb [data-tone="in_progress"] { --tone: var(--rq-tone-in_progress); }
@@ -169,8 +258,8 @@ function add(lane: string, state: RequirementState) {
 .kb-lane { display: grid; gap: 8px; }
 .kb-lane-title { margin: 0; font-size: 1rem; font-weight: 650; color: var(--text); }
 .kb-lane-title span, .kb-count { color: var(--text-dim, var(--muted)); font-weight: 500; font-variant-numeric: tabular-nums; }
-/* The columns fill the room and wrap when it is short (the sidebar, the dock), one under another on a phone: never a sideways scroll. */
-.kb-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 14px 22px; align-items: start; }
+/* All columns side by side, equally tall in a lane, or one when the room is short (below): never a wrap, never a sideways scroll. */
+.kb-columns { display: grid; grid-template-columns: repeat(var(--kb-cols, 5), minmax(0, 1fr)); gap: 14px 16px; align-items: stretch; }
 .kb-col {
   position: relative; display: grid; gap: 8px; align-content: start; min-height: 9rem; padding: 8px 8px 6px; border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line)); background: color-mix(in srgb, var(--tone) 5%, transparent);
@@ -184,13 +273,13 @@ function add(lane: string, state: RequirementState) {
 .kb-col-title :deep(svg) { color: var(--tone); flex: none; }
 .kb-col[data-tone="in_progress"] .kb-col-title :deep(svg) { color: var(--accent-ink, var(--accent)); }
 .kb-col-title.is-quiet { font-weight: 500; color: var(--text-dim, var(--muted)); }
-/* The flow's arrow in the gap between neighbours, only where all the columns stand in one row. */
-.kb-col[data-flow]::after { content: none; }
-@container kb (min-width: 968px) {
-  .kb-col[data-flow]::after {
-    content: "⇢"; position: absolute; top: 3.25rem; right: -19px; width: 16px; text-align: center; font-size: 16px; line-height: 1;
-    color: var(--text-dim, var(--muted)); opacity: .7; pointer-events: none;
-  }
+.kb-col-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A word of „Vlastní…“: its state's tone, a dashed edge (the heading's own word, not one of the states). */
+.kb-col[data-word] { border-style: dashed; }
+/* The flow's arrow in the gap between neighbours. */
+.kb-col[data-flow]::after {
+  content: "⇢"; position: absolute; top: 3.25rem; right: -17px; width: 16px; text-align: center; font-size: 15px; line-height: 1;
+  color: var(--text-dim, var(--muted)); opacity: .7; pointer-events: none;
 }
 .kb-drop-hint { display: grid; place-items: center; min-height: 3rem; margin: 0; border: 1px dashed color-mix(in srgb, var(--tone) 45%, var(--line)); border-radius: 10px;
   color: var(--text-dim, var(--muted)); font-size: 12.5px; animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
@@ -213,19 +302,26 @@ function add(lane: string, state: RequirementState) {
 .kb-fold-toggle[aria-expanded="true"] > :first-child { rotate: 0deg; }
 @media (hover: hover) and (pointer: fine) { .kb-fold-toggle:hover { background: color-mix(in srgb, var(--text) 7%, transparent); } }
 .kb-fold-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 8px; padding-top: 8px; }
-/* Short of room for five columns (the dock, the sidebar): „hotovo“ folds under the board, the four worked on stay in one row. A phone
-   keeps it as a column under the others. */
-.kb-fold[data-fold="done"] { display: none; }
-@container kb (min-width: 521px) and (max-width: 967px) {
-  .kb:not([data-grouping]) .kb-col[data-tone="done"] { display: none; }
-  .kb-fold[data-fold="done"] { display: block; }
-  .kb:not([data-grouping]) .kb-col[data-tone="in_progress"]::after { content: none; }
+/* Short of room for all the columns (`narrow`): the switcher and the chosen column, in every lane. */
+.kb[data-narrow] .kb-switch { display: grid; position: sticky; top: 0; z-index: 2; padding-block: 2px; background: var(--paper, var(--bg)); }
+.kb[data-narrow] .kb-switch :deep(.option-pills-group) { width: 100%; }
+.kb[data-narrow] .kb-switch :deep(.option-pill) { flex: 1 1 0; justify-content: center; min-width: 0; }
+.kb[data-narrow] .kb-switch :deep(.option-pill > span:not(.option-pill-badge)) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb[data-narrow] .kb-columns { grid-template-columns: minmax(0, 1fr); }
+.kb[data-narrow] .kb-col:not([data-shown]) { display: none; }
+.kb[data-narrow] .kb-col-title { display: none; }
+.kb[data-narrow] .kb-col { min-height: 3rem; }
+.kb[data-narrow] .kb-col[data-flow]::after { content: none; }
+/* The shown column's name under the switcher (its title in the lanes is hidden then). */
+.kb-shown { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; font-size: 13px; font-weight: 650; color: var(--text); }
+/* Too narrow for all the names: icons and counts; the name stays for a screen reader and shows under the switcher. */
+@container kb (max-width: 760px) {
+  .kb-switch :deep(.option-pill > span:not(.option-pill-badge)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .kb-switch :deep(.option-pill) { gap: 4px; padding-inline: 6px; }
 }
-/* A phone: one column under another; an empty one is only its title (no drag there, the state menu moves a card). */
-@container kb (max-width: 520px) {
-  .kb-col { min-height: 0; }
-  .kb-col:not(:has(.kb-card)) { padding-block: 4px; background: transparent; }
-  .kb-col:not(:has(.kb-card)) .kb-add { display: none; }
-}
+.kb-switch :deep(.option-pill-badge) { transition: background-color var(--atlas-motion-base) var(--atlas-ease-out), color var(--atlas-motion-base) var(--atlas-ease-out); }
+/* The segmented look's chosen pill is light: its count keeps the quiet badge (OptionPills paints it for the accent pill). */
+.kb-switch :deep(.option-pill[data-state="checked"] .option-pill-badge) { background: var(--hover); color: var(--text); }
+.kb-switch :deep(.option-pill.is-bumped .option-pill-badge) { background: var(--accent); color: var(--on-accent); }
 @media (pointer: coarse) { .kb-add, .kb-fold-toggle { min-height: 40px; } }
 </style>

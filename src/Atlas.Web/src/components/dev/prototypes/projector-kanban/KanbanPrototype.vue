@@ -10,19 +10,21 @@ import { Switch } from "../../../ui/switch";
 import OverviewLevelSlider from "../../../../overview/OverviewLevelSlider.vue";
 import { overviewLevel, registerOverviewKind, setOverviewLevel } from "../../../../overview/overviewKinds";
 import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, travelTiming } from "../../../../motion/aiMotion";
+import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import BoardPresence from "../../../boards/canvas/BoardPresence.vue";
 import ChannelBadge from "../../../ChannelBadge.vue";
 import CollaboratorAvatars from "../../../CollaboratorAvatars.vue";
 import RelativeTime from "../../../RelativeTime.vue";
 import SubjectAvatar from "../../../settings/SubjectAvatar.vue";
-import type { RemoteDrag } from "../../../../boards/boardSession";
+import type { DraggedItem, RemoteDrag } from "../../../../boards/boardSession";
 import type { CollaborationPeer } from "../../../../collaborationPresence";
 import { userColor } from "../../../../live/collaboratorColors";
 import ProtoRequirementRow from "../projector53/ProtoRequirementRow.vue";
 import RequirementKanban from "./RequirementKanban.vue";
 import {
-  agentMoves, applyMoves, columnStates, personMove, progressOf, sampleBoard, sceneAgent, scenePerson, sections, type Author, type Grouping, type KanbanRequirement,
+  agentMoves, applyMoves, cardsWord, columnStates, personMove, progressOf, sampleBoard, sceneAgent, scenePerson, sections, type Author, type Grouping, type KanbanRequirement, type Move,
 } from "./data";
+import { flyerOf, flyTo, offsetTo, offsetToMiddle, spotIn, type Spot } from "./fly";
 import "../../../settings/settings.css";
 
 /**
@@ -46,11 +48,12 @@ const level = overviewLevel(kind, scope);
 const today = "2026-11-30";
 const items = ref<KanbanRequirement[]>(sampleBoard());
 const editable = ref(true);
-const grouping = ref<Grouping>("");
+// By the page's sections by default (owner's decision 2026-11-30): a lane per module of the deployment.
+const grouping = ref<Grouping>("section");
 const groupings = [
-  { value: "", label: "Bez seskupení", icon: "columns-3" },
-  { value: "section", label: "Podle sekcí", icon: "list-tree" },
+  { value: "section", label: "Podle sekcí", icon: "layers" },
   { value: "party", label: "Podle strany", icon: "users" },
+  { value: "", label: "Bez seskupení", icon: "columns-3" },
 ];
 const progress = computed(() => progressOf(items.value));
 const docSections = computed(() => sections.map(name => ({ name, items: items.value.filter(item => item.section === name) })).filter(section => section.items.length));
@@ -105,6 +108,8 @@ function play() {
   elements.forEach(element => element.getAnimations().forEach(animation => { if (animation.id === FLIP) animation.cancel(); }));
   let entering = 0;
   for (const element of elements) {
+    // A card the AI's stack carries is not drawn; its copy flies.
+    if (held.value.has(element.dataset.kbKey!)) continue;
     const old = was.get(element.dataset.kbKey!), rect = element.getBoundingClientRect();
     if (!old) {
       animateAtlas(element, [{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration: motionMs(element, "--atlas-motion-slow"), delay: Math.min(entering++, 8) * 40 });
@@ -125,80 +130,215 @@ function play() {
 const reset = () => { stopScene(); items.value = sampleBoard(); selected.value = ""; activity.value = []; };
 
 /**
- * The scene „AI přesouvá požadavky“, played by the collaboration layer's own marks: the agent and a colleague among the page's
- * collaborators (CollaboratorAvatars), their pointers with their names (BoardPresence: an agent's arrow in the AI gradient), each changed
- * card in their colour with their name for a moment (the agent's with the AI glow), and the change in the page dock's Historie. The agent's
- * one bulk call (projector_update_requirements) arrives as one update; the view takes it in requirement by requirement, a step apart (as
- * live/agentReveal.ts types an agent's text in word by word), so each card is seen going and its columns grow and shrink with it. The
- * colleague's own move comes in meanwhile.
+ * The scene „AI přesouvá požadavky“, played by the collaboration layer's own marks, as others show on a board: the agent and a colleague
+ * among the page's collaborators (CollaboratorAvatars), their pointers with their names (BoardPresence: an agent's arrow in the AI
+ * gradient), a card someone drags carried as the board carries an item (its box in their colour with their pointer), each changed card in
+ * their colour with their name for a moment (the agent's with the AI glow), and the change in the page dock's Historie.
+ * The agent's one bulk call (projector_update_requirements) is one change of many cards: they gather into a stack with their count, the
+ * stack travels with the agent's pointer on it and deals the cards out into their columns (it flies apart when they go to several). A
+ * card whose column is not shown (one column at a time) is dealt into its column's tab. Reduced motion: the cards fade out and in at
+ * their new places, the count shows for a moment.
  */
 const remote = ref<RemoteDrag[]>([]);
 const peers = ref<CollaborationPeer[]>([]);
 const changedBy = ref<Record<string, Author>>({});
+/** The cards the stack carries: their places in the columns are kept, the copies fly. */
+const held = ref<ReadonlySet<string>>(new Set());
 const activity = ref<{ id: number; author: Author; text: string; at: string }[]>([]);
 const scene = ref(false);
+const board = ref<InstanceType<typeof RequirementKanban>>();
+const flyLayer = ref<HTMLElement>();
 const timers = new Set<ReturnType<typeof setTimeout>>();
-const later = (ms: number, run: () => void) => { const timer = setTimeout(() => { timers.delete(timer); run(); }, ms); timers.add(timer); };
+let run = 0;
+const later = (ms: number, then: () => void) => { const timer = setTimeout(() => { timers.delete(timer); then(); }, ms); timers.add(timer); };
+const sleep = (ms: number) => new Promise<void>(resolve => later(ms, resolve));
 const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-function stopScene() { timers.forEach(clearTimeout); timers.clear(); remote.value = []; peers.value = []; changedBy.value = {}; scene.value = false; }
+function stopScene() {
+  run++; timers.forEach(clearTimeout); timers.clear();
+  remote.value = []; peers.value = []; changedBy.value = {}; held.value = new Set(); flyLayer.value?.replaceChildren(); scene.value = false;
+}
 onBeforeUnmount(() => timers.forEach(clearTimeout));
 const person = (author: Author) => author.id.replace(/^ai:/, "");
 const colorOf = (author: Author) => userColor(person(author));
 const peerOf = (author: Author, clientId: number): CollaborationPeer => ({ clientId, id: author.id, name: author.name, color: colorOf(author), cursorAvailable: false, writing: author.agent });
-function pointer(author: Author, at?: { x: number; y: number }) {
-  remote.value = [...remote.value.filter(user => user.userId !== author.id), ...(at ? [{ userId: author.id, displayName: author.name, color: colorOf(author), dragging: [], cursor: at }] : [])];
+type Point = { x: number; y: number };
+function pointer(author: Author, place?: Point, dragging: DraggedItem[] = []) {
+  remote.value = [...remote.value.filter(user => user.userId !== author.id), ...(place ? [{ userId: author.id, displayName: author.name, color: colorOf(author), dragging, cursor: place }] : [])];
+}
+const where = (author: Author) => remote.value.find(user => user.userId === author.id)?.cursor;
+/**
+ * A pointer moving as presence reports it, 20 times a second (BoardPresence glides between the reports); with `box`, the card it drags
+ * is carried along as a board carries an item (its box under the pointer).
+ */
+function ride(author: Author, to: Point, ms: number, box?: { width: number; height: number }) {
+  const from = where(author) ?? to, steps = Math.max(1, Math.round(ms / 50));
+  return new Promise<void>(resolve => {
+    for (let index = 1; index <= steps; index++) later(index * 50, () => {
+      const t = index / steps, eased = t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
+      const place = { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
+      pointer(author, place, box ? [{ itemId: "card", x: place.x - 22, y: place.y - 22, ...box }] : []);
+      if (index === steps) resolve();
+    });
+  });
 }
 function mark(author: Author, key: string, ms: number) {
   changedBy.value = { ...changedBy.value, [key]: author };
   later(ms, () => { const { [key]: _gone, ...rest } = changedBy.value; changedBy.value = rest; });
 }
 const log = (author: Author, text: string) => { activity.value = [{ id: activity.value.length + 1, author, text, at: new Date().toISOString() }, ...activity.value]; };
-/** A card's place in the page's coordinates (the presence layer lies over the page), the pointer on its state icon. */
-function at(rect: DOMRect) { const page = stage.value!.getBoundingClientRect(); return { x: rect.left - page.left + 22, y: rect.top - page.top + 22 }; }
+/** A place of the page in the page's coordinates (the presence layer lies over the page), the pointer on a card's state icon. */
+function at(rect: DOMRect | { left: number; top: number }) { const page = stage.value!.getBoundingClientRect(); return { x: rect.left - page.left + 22, y: rect.top - page.top + 22 }; }
 const shownCard = (key: string) => [...stage.value?.querySelectorAll<HTMLElement>(`[data-kb-key="${key}"]`) ?? []].find(element => element.offsetParent);
 
-function playScene() {
+/** The agent's bulk change: the stack (see above). */
+async function stackMove(author: Author, moves: readonly Move[], token: number) {
+  const root = stage.value!, layer = flyLayer.value!, reduced = prefersReducedMotion(root);
+  const hold = literalMs(root, FEEDBACK_HOLD_MS * 2), slow = motionMs(root, "--atlas-motion-slow"), deal = motionMs(root, "--atlas-motion-fast");
+  const flyers = moves.flatMap(move => { const card = shownCard(move.key); return card ? [{ move, flyer: flyerOf(card, layer) }] : []; });
+  held.value = new Set(moves.map(move => move.key));
+  // The count, large, on the stack: what one call changes at once.
+  const count = document.createElement("div");
+  count.className = "kbp-stack-count";
+  layer.append(count);
+  let left = moves.length;
+  const say = () => { count.textContent = cardsWord(left); };
+  say();
+  // Places in the layer's own coordinates: they hold while the page scrolls under the scene.
+  const placeCount = (spot: Spot) => Object.assign(count.style, { left: `${spot.left}px`, top: `${spot.top - 40}px` });
+  const centre = (spots: Spot[]) => spots.length
+    ? { left: spots.reduce((sum, spot) => sum + spot.left, 0) / spots.length, top: spots.reduce((sum, spot) => sum + spot.top, 0) / spots.length }
+    : { left: 40, top: 40 };
+  const spread = 10, width = flyers[0]?.flyer.from.width ?? 200;
+  const clamp = (spot: Spot) => ({ left: Math.min(Math.max(spot.left, 0), layer.clientWidth - width - spread * flyers.length), top: Math.max(spot.top, 48) });
+  const slotOf = (spot: Spot, index: number) => ({ left: spot.left + index * spread, top: spot.top + index * 8 });
+  /** The pointer's place over a spot of the layer (the presence layer and this one both lie over the page). */
+  const pointAt = (spot: Spot) => ({ x: spot.left + 22, y: spot.top + 22 });
+
+  if (reduced) {
+    const source = clamp(centre(flyers.map(({ flyer }) => flyer.from)));
+    placeCount(source);
+    animateAtlas(count, [{ opacity: 0 }, { opacity: 1 }]);
+    pointer(author, pointAt(source));
+    await Promise.all(flyers.map(({ flyer }) => flyTo(flyer, 0, 0, { duration: slow }, { opacity: 0 })));
+    if (token !== run) return;
+    flyers.forEach(({ flyer }) => flyer.element.remove());
+    items.value = applyMoves(items.value, moves);
+    await frame();
+    held.value = new Set();
+    moves.forEach((move, index) => later(index * deal, () => {
+      const card = shownCard(move.key);
+      if (card) animateAtlas(card, [{ opacity: 0 }, { opacity: 1 }]); else board.value?.bump(move.state);
+      mark(author, move.key, hold);
+    }));
+    const last = shownCard(moves.at(-1)!.key);
+    if (last) pointer(author, at(last.getBoundingClientRect()));
+    // The count stays as it was for a moment, then fades.
+    await sleep(moves.length * deal + hold / 2);
+    await animateAtlas(count, [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards" })?.finished.catch(() => undefined);
+    count.remove();
+    return;
+  }
+
+  // Gather: the cards fly together into a cascade (each a little lower and to the right, the last on top), the agent's pointer on it.
+  const source = clamp(centre(flyers.map(({ flyer }) => flyer.from)));
+  flyers.forEach(({ flyer }, index) => { flyer.element.style.zIndex = String(index + 1); flyer.element.classList.add("kbp-stacked"); });
+  placeCount(source);
+  animateAtlas(count, [{ opacity: 0, scale: .8 }, { opacity: 1, scale: 1 }], { duration: slow });
+  void ride(author, pointAt(slotOf(source, flyers.length - 1)), slow * 1.5);
+  await Promise.all(flyers.map(({ flyer }, index) => {
+    const slot = slotOf(source, index), to = offsetTo(flyer, slot);
+    return flyTo(flyer, to.x, to.y, { ...travelTiming(flyer.element, Math.hypot(to.x, to.y)), delay: index * 40 });
+  }));
+  await sleep(slow);
+  if (token !== run) return;
+
+  // The change lands: the cards' places in their columns open (held, not drawn), the others make room.
+  items.value = applyMoves(items.value, moves);
+  await frame();
+  const targetOf = (move: Move) => { const rect = shownCard(move.key)?.getBoundingClientRect() ?? board.value?.tabOf(move.state)?.getBoundingClientRect(); return rect && spotIn(layer, rect); };
+  const targets = moves.flatMap(move => { const spot = targetOf(move); return spot ? [spot] : []; });
+  // Travel: the stack, its count and the pointer on it go to where the cards are going.
+  const destination = clamp(centre(targets.map(rect => ({ left: rect.left, top: rect.top - 24 }))));
+  const travel = slow * 2, easing = travelTiming(root, 0).easing;
+  void ride(author, pointAt(slotOf(destination, flyers.length - 1)), travel);
+  const shift = { x: destination.left - source.left, y: destination.top - source.top };
+  animateAtlas(count, [{ translate: "0 0" }, { translate: `${shift.x}px ${shift.y}px` }], { duration: travel, easing, fill: "forwards" });
+  await Promise.all(flyers.map(({ flyer }, index) => {
+    const slot = slotOf(destination, index), to = offsetTo(flyer, slot);
+    return flyTo(flyer, to.x, to.y, { duration: travel, easing });
+  }));
+  if (token !== run) return;
+
+  // Deal: from the top of the stack, one by one into its place (or its column's tab), the count going down with them.
+  const dealt = [...flyers].reverse();
+  for (const [index, { move, flyer }] of dealt.entries()) {
+    later(index * deal * 2, () => {
+      const card = shownCard(move.key), rect = card?.getBoundingClientRect(), tab = rect ? undefined : board.value?.tabOf(move.state)?.getBoundingClientRect();
+      const to = rect ? offsetTo(flyer, spotIn(layer, rect)) : tab ? offsetToMiddle(flyer, layer, tab) : offsetTo(flyer, flyer.from);
+      if (rect) void ride(author, at(rect), deal * 2);
+      void flyTo(flyer, to.x, to.y, travelTiming(flyer.element, Math.hypot(to.x - flyer.x, to.y - flyer.y)), tab ? { scale: ".35", opacity: 0 } : {}).then(() => {
+        if (token !== run) return;
+        flyer.element.remove();
+        held.value = new Set([...held.value].filter(key => key !== move.key));
+        if (tab) board.value?.bump(move.state); else mark(author, move.key, hold);
+        left--; say();
+        if (!left) animateAtlas(count, [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards" })?.finished.then(() => count.remove(), () => count.remove());
+      });
+    });
+  }
+  // Cards the board does not show (one column at a time) change with the others; their tabs count them.
+  moves.filter(move => !flyers.some(entry => entry.move === move)).forEach(move => board.value?.bump(move.state));
+  await sleep(dealt.length * deal * 2 + slow * 2);
+  held.value = new Set();
+}
+
+/** The colleague's own move, at the same time: her pointer takes the card and drops it into Hotovo, as a board shows a drag. */
+async function dragMove(author: Author, move: Move, token: number) {
+  const hold = literalMs(stage.value!, FEEDBACK_HOLD_MS * 2), slow = motionMs(stage.value!, "--atlas-motion-slow");
+  const card = shownCard(move.key);
+  const cell = card?.closest(".kb-lane")?.querySelector<HTMLElement>(`[data-kb-cell][data-tone="${move.state}"]`);
+  if (card && cell?.offsetParent) {
+    const rect = card.getBoundingClientRect(), box = { width: rect.width, height: rect.height };
+    await ride(author, at(rect), slow * 2);
+    const target = cell.getBoundingClientRect();
+    await ride(author, at({ left: target.left + 8, top: target.bottom - rect.height - 8 }), slow * 4, box);
+    if (token !== run) return;
+  }
+  items.value = applyMoves(items.value, [move]);
+  log(author, `přesunul(a) „${items.value.find(item => item.key === move.key)?.title}“ do ${requirementStateLabel(move.state).replace(/^./, letter => letter.toUpperCase())}`);
+  await frame();
+  const moved = shownCard(move.key);
+  pointer(author, moved ? at(moved.getBoundingClientRect()) : where(author));
+  mark(author, move.key, hold);
+  await sleep(hold);
+  pointer(author);
+}
+
+async function playScene() {
   stopScene();
+  const token = run;
   scene.value = true;
-  items.value = sampleBoard(); grouping.value = ""; selected.value = "";
+  items.value = sampleBoard(); grouping.value = "section"; selected.value = "";
   setOverviewLevel(kind, scope, "kanban");
   dockOpen.value = true; dockTab.value = "activity";
   const root = stage.value!, step = motionMs(root, "--atlas-motion-slow") * 3, hold = literalMs(root, FEEDBACK_HOLD_MS * 2);
-  later(step * 1.5, () => {
-    // Both arrive among the page's collaborators; the agent shows only while it writes (LivePageWrites).
-    peers.value = [peerOf(scenePerson, 2), peerOf(sceneAgent, 4)];
-    const own = shownCard(personMove.key);
-    if (own) { const place = at(own.getBoundingClientRect()); pointer(scenePerson, { x: place.x + 140, y: place.y + 40 }); }
-    pointer(sceneAgent, { x: root.clientWidth - 260, y: 70 });
-    later(step, () => {
-      // The agent's bulk call: one update and one entry of the page's activity, taken in by the view one requirement after another.
-      log(sceneAgent, "označil(a) 2 požadavky jako hotové a 3 přesunul(a) do Rozpracováno (projector_update_requirements)");
-      agentMoves.forEach((move, index) => {
-        later(index * step, () => { const card = shownCard(move.key); if (card) pointer(sceneAgent, at(card.getBoundingClientRect())); });
-        later(index * step + step / 2, async () => {
-          items.value = applyMoves(items.value, [move]);
-          await frame();
-          const travel = moves.get(move.key);
-          if (travel) pointer(sceneAgent, at(travel.to));
-          mark(sceneAgent, move.key, (travel?.duration ?? 0) + hold);
-        });
-      });
-      const last = agentMoves.length * step;
-      // The colleague, in her own update, while the agent is at its second card.
-      later(step * 1.2, () => { const card = shownCard(personMove.key); if (card) pointer(scenePerson, at(card.getBoundingClientRect())); });
-      later(step * 1.8, async () => {
-        items.value = applyMoves(items.value, [personMove]);
-        log(scenePerson, `přesunul(a) „${items.value.find(item => item.key === personMove.key)?.title}“ do Hotovo`);
-        await frame();
-        const travel = moves.get(personMove.key);
-        if (travel) pointer(scenePerson, at(travel.to));
-        mark(scenePerson, personMove.key, (travel?.duration ?? 0) + hold);
-        later(step * 1.5, () => pointer(scenePerson));
-      });
-      later(last + step, () => { pointer(sceneAgent); peers.value = peers.value.filter(peer => peer.id !== sceneAgent.id); });
-      later(last + hold + step, () => { peers.value = []; scene.value = false; });
-    });
-  });
+  await sleep(step * 1.5);
+  // Both arrive among the page's collaborators; the agent shows only while it writes (LivePageWrites).
+  peers.value = [peerOf(scenePerson, 2), peerOf(sceneAgent, 4)];
+  const own = shownCard(personMove.key);
+  if (own) { const place = at(own.getBoundingClientRect()); pointer(scenePerson, { x: place.x + 160, y: place.y + 60 }); }
+  pointer(sceneAgent, { x: root.clientWidth - 260, y: 70 });
+  await sleep(step);
+  if (token !== run) return;
+  // The agent's bulk call: one change and one entry of the page's history; the colleague's own move meanwhile.
+  log(sceneAgent, `označil(a) 2 požadavky jako hotové a 3 přesunul(a) do Rozpracováno (projector_update_requirements, ${cardsWord(agentMoves.length)})`);
+  later(step / 2, () => void dragMove(scenePerson, personMove, token));
+  await stackMove(sceneAgent, agentMoves, token);
+  if (token !== run) return;
+  pointer(sceneAgent); peers.value = peers.value.filter(peer => peer.id !== sceneAgent.id);
+  await sleep(hold);
+  if (token !== run) return;
+  peers.value = []; scene.value = false;
 }
 </script>
 
@@ -239,7 +379,7 @@ function playScene() {
         </div>
 
         <p v-if="level === 'none'" class="st-muted kbp-none">Požadavky jsou skryté (Detail NONE); stránka ukazuje jen přehled.</p>
-        <RequirementKanban v-else-if="level === 'kanban'" :items="items" :editable="editable" :today="today" :grouping="grouping" :selected="dockOpen ? selected : ''"
+        <RequirementKanban v-else-if="level === 'kanban'" ref="board" :held="held" :items="items" :editable="editable" :today="today" :grouping="grouping" :selected="dockOpen ? selected : ''"
           :changed-by="changedBy" @change="items = $event" @open="openCard" />
         <template v-else>
           <section v-for="section in docSections" :key="section.name" class="kbp-section">
@@ -253,6 +393,8 @@ function playScene() {
           </section>
         </template>
         <!-- Others on the page: the board's presence layer (pointers with names, an agent's in the AI look), over the page. -->
+        <!-- The AI's stack: copies of the cards it carries, with their count. -->
+        <div ref="flyLayer" class="kbp-fly" aria-hidden="true" />
         <BoardPresence class="kbp-presence" :remote="remote" :viewport="{ x: 0, y: 0, zoom: 1 }" />
       </article>
 
@@ -298,18 +440,20 @@ function playScene() {
           <li>Klávesnice: Tab na kartu, šipky mezi kartami, Alt+←/→ přesune kartu do sousedního sloupce; ikona stavu otevře nabídku stavů.</li>
           <li>„+ Požadavek“ dole ve sloupci: napište název a Enter, pole zůstane pro další.</li>
           <li>Klikněte na název karty: požadavek se otevře v panelu stránky. Zkuste šířku s panelem i bez něj.</li>
-          <li>Seskupit podle sekcí nebo podle strany: každá sekce (strana) je pruh se stejnými sloupci.</li>
-          <li>„Scéna: AI přesouvá požadavky“: agent jedním voláním označí dva požadavky jako hotové a tři přesune do Rozpracováno, kolegyně mezitím přesune jeden sama. Vidět je ukazatel se jménem, karty jedna po druhé, jméno a kanál na kartě a záznam v Historii panelu stránky. S omezeným pohybem (přepínač nahoře v galerii) se karty jen prolnou.</li>
+          <li>Seskupeno je podle sekcí stránky (každý modul je pruh se stejnými sloupci); Seskupit nabízí i podle strany a bez seskupení.</li>
+          <li>Vlastní stav („Vlastní…“ v nabídce stavu, např. „k ověření“) má vlastní sloupec hned za stavem, ke kterému se počítá; přetažením do něj se slovo zapíše, do sloupce stavu se smaže.</li>
+          <li>Zapněte Panel stránky nebo zužte okno: Kanban ukáže jeden sloupec a přepínač sloupců s počty. Kartu přesuňte ikonou stavu: odletí do záložky svého sloupce, počet blikne a toast nabídne Zpět.</li>
+          <li>„Scéna: AI přesouvá požadavky“: agent jedním voláním označí dva požadavky jako hotové a tři přesune do Rozpracováno. Karty se seberou do balíčku s počtem, balíček s ukazatelem agenta doletí a rozdá je do sloupců. Kolegyně mezitím táhne kartu jako na tabuli (obrys karty pod jejím ukazatelem). S omezeným pohybem (přepínač nahoře v galerii) karty zmizí a objeví se na nových místech a počet se na chvíli ukáže.</li>
         </ol>
       </section>
       <section>
         <h3>Jak to funguje</h3>
-        <p>Sloupce jsou stavy: Blokováno (první, jako v souhrnu), Neřešeno → Čeká na vstup → Rozpracováno → Hotovo. Netýká se je sbalené pod tabulí; když se pět sloupců nevejde (panel stránky, postranní panel), sbalí se tam i Hotovo a čtyři rozpracované sloupce zůstanou v jedné řadě. Pořadí karet ve sloupci je pořadí ve stránce (a „Řadit“ přehledu). Karta nese čipy nadpisu: strana, termín, na co čeká, kdo blokuje, sekce. Sloupce se řadí podle místa, ne podle obrazovky: při užší ploše se zalomí, na telefonu jsou pod sebou.</p>
+        <p>Sloupce jsou stavy: Neřešeno → Čeká na vstup → Blokováno → Rozpracováno → Hotovo, za stavem případné vlastní stavy. Netýká se je sbalené pod tabulí. Sloupce v jednom pruhu jsou stejně vysoké. Pořadí karet ve sloupci je pořadí ve stránce (a „Řadit“ přehledu). Karta nese čipy nadpisu: strana, termín, na co čeká, kdo blokuje, sekce. Když se všechny sloupce vedle sebe nevejdou (panel stránky, menší okno, telefon), Kanban se nezalamuje ani nic nesbaluje: ukáže jeden sloupec a přepínač sloupců s počty.</p>
       </section>
       <section>
         <h3>Data a migrace</h3>
         <ul>
-          <li>Datový model beze změny: Kanban čte nadpisy požadavků, přesun zapíše stav nadpisu (jako čip stavu).</li>
+          <li>Datový model beze změny: Kanban čte nadpisy požadavků, přesun zapíše stav nadpisu (jako čip stavu), do sloupce vlastního stavu i jeho slovo (stateLabel).</li>
           <li>Úroveň „kanban“ přibude do úrovní přehledu požadavků (requirementLevels), ukládá se jako dnešní úroveň.</li>
           <li>Seskupení je volba pohledu v prohlížeči (jako Řadit a Stav).</li>
           <li>Migrace: žádná.</li>
@@ -336,6 +480,13 @@ function playScene() {
 .kbp-stage :deep(.workspace-panel:not(.is-overlay)) { position: relative; height: auto; align-self: stretch; }
 .kbp-paper { container: workspace-content / inline-size; position: relative; flex: 1; min-width: 0; padding: 22px 28px 28px; }
 .kbp-presence { z-index: 3; }
+.kbp-fly { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.kbp-fly :deep(.kbp-stacked) { box-shadow: var(--refresh-card-shadow-hover, 0 6px 18px rgb(0 0 0 / .14)); }
+/* The stack's count: large, in the AI look of the agent's pointer (its gradient), riding on the stack. */
+.kbp-fly :deep(.kbp-stack-count) {
+  position: absolute; z-index: 40; padding: 4px 14px; border-radius: 999px; font-size: 1.25rem; font-weight: 750; line-height: 1.4; white-space: nowrap;
+  color: #fff; background: var(--ai-gradient); box-shadow: 0 6px 18px rgb(0 0 0 / .2); font-variant-numeric: tabular-nums;
+}
 .kbp-peers { margin-left: auto; }
 .kbp-reset:disabled { opacity: .55; cursor: default; }
 .kbp-activity { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
