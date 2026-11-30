@@ -273,7 +273,7 @@ function add(lane: string, state: RequirementState) {
 .kb-col {
   position: relative; display: grid; gap: 6px; align-content: start; min-height: 7rem; padding: 6px 6px 4px; border-radius: 12px;
   outline: 1.5px dashed transparent; outline-offset: -5px;
-  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line)); background: color-mix(in srgb, var(--tone) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line)); background: color-mix(in srgb, var(--tone) 4%, transparent);
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out),
     outline-color var(--atlas-motion-base) var(--atlas-ease-out);
 }

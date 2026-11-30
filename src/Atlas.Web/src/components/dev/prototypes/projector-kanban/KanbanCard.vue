@@ -88,6 +88,8 @@ function keys(event: KeyboardEvent) {
 <template>
   <article class="kb-card" :data-kb-key="item.key" :data-state="item.state" :class="{ 'is-selected': selected, 'is-created': item.created }"
     :draggable="movable" @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
+    <!-- The state's icon, large, as the card's background (decorative; the state chip below is the control). -->
+    <span class="kb-mark" aria-hidden="true"><AtlasIcon :name="stateIcons[item.state]" :size="84" /></span>
     <!-- What the heading holds, at a glance: hover or focus the title (the compact card leaves its texts out). -->
     <Tooltip :delay-duration="450" :disabled="open || !peek">
       <TooltipTrigger as-child>
@@ -140,26 +142,52 @@ function keys(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+/* The card wears its state: a tint of the tone, its icon large in the background; „blokováno“ fills it red with a white title. The tone is
+   the card's own (a flying copy has no column around it). Colours change with the card's travel (KanbanPrototype's play). */
 .kb-card {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; padding: 8px 10px 8px 11px;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--surface, var(--bg)); cursor: grab; overflow: hidden;
-  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out);
+  --tone: var(--rq-tone-planned, color-mix(in srgb, var(--text) 18%, transparent)); --card-bg: var(--surface, var(--bg));
+  position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--line)); border-radius: 10px; background: var(--card-bg); cursor: grab; overflow: hidden;
+  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out),
+    background-color var(--atlas-motion-slow) var(--atlas-ease-out);
 }
+.kb-card[data-state="planned"] { border-color: var(--line); }
+.kb-card[data-state="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input, var(--warning, #975a16)); --card-bg: color-mix(in srgb, var(--tone) 13%, var(--surface, var(--bg))); }
+.kb-card[data-state="in_progress"] { --tone: var(--rq-tone-in_progress, var(--accent)); --card-bg: color-mix(in srgb, var(--tone) 12%, var(--surface, var(--bg))); }
+.kb-card[data-state="done"] { --tone: var(--rq-tone-done, var(--success, #2f855a)); --card-bg: color-mix(in srgb, var(--tone) 13%, var(--surface, var(--bg))); }
+.kb-card[data-state="not_applicable"] { --tone: var(--rq-tone-not_applicable, color-mix(in srgb, var(--text) 10%, transparent)); }
+.kb-card[data-state="blocked"] { --tone: var(--rq-tone-blocked, var(--error, #c53030)); --card-bg: var(--tone); border-color: color-mix(in srgb, var(--tone) 80%, #000); color: #fff; }
+/* The dark theme's red is light (for text on dark): the card takes it deep, so the white title keeps its contrast. */
+:global([data-mode="dark"] .kb-card[data-state="blocked"]) { --card-bg: color-mix(in srgb, var(--tone) 40%, #6b0f1a); border-color: color-mix(in srgb, var(--tone) 55%, #6b0f1a); }
+.kb-card > :not(.kb-mark) { position: relative; z-index: 1; }
+.kb-mark {
+  position: absolute; right: -16px; bottom: -20px; z-index: 0; display: grid; color: var(--tone); opacity: .2; rotate: -14deg; pointer-events: none;
+  transition: rotate var(--atlas-motion-slow) var(--atlas-ease-out), scale var(--atlas-motion-slow) var(--atlas-ease-out), opacity var(--atlas-motion-slow) var(--atlas-ease-out);
+}
+.kb-card[data-state="in_progress"] .kb-mark { color: var(--accent-ink, var(--accent)); }
+.kb-card[data-state="planned"] .kb-mark { color: var(--text); opacity: .07; }
+.kb-card[data-state="blocked"] .kb-mark { color: #fff; opacity: .24; }
 .kb-card[draggable="false"] { cursor: default; }
-/* The column's tone as a thin edge on the left: which state the card is in, even when it flies. */
-.kb-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: color-mix(in srgb, var(--tone, var(--line)) 70%, transparent);
-  transition: background-color var(--atlas-motion-base) var(--atlas-ease-out); }
-.kb-card[data-state="planned"]::before { background: var(--line); }
 /* Carried over the board by someone else's change (the AI's stack): its place stays, its copy flies. */
 .kb-card.is-held { visibility: hidden; }
 .kb-card.is-selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 .kb-card.is-dragging { opacity: .45; }
 @media (hover: hover) and (pointer: fine) {
-  .kb-card:hover { border-color: color-mix(in srgb, var(--tone, var(--text)) 35%, var(--line)); box-shadow: var(--refresh-card-shadow-hover, 0 2px 10px rgb(0 0 0 / .08)); }
-  /* A decorative nudge of the state icon, the card itself never moves. */
+  .kb-card:hover { border-color: color-mix(in srgb, var(--tone, var(--text)) 70%, var(--line)); box-shadow: var(--refresh-card-shadow-hover, 0 2px 10px rgb(0 0 0 / .08)); }
+  /* Decorative nudges: the background icon turns and grows a little, the card itself never moves. */
+  .kb-card:hover .kb-mark { rotate: -4deg; scale: 1.08; opacity: .28; }
+  .kb-card[data-state="planned"]:hover .kb-mark { opacity: .11; }
   .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: -14deg; }
   .kb-title:hover { color: var(--accent-ink, var(--accent)); }
+  .kb-card[data-state="blocked"] .kb-title:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 }
+/* Red card, white ink: the title, the chips and the state chip in white. */
+.kb-card[data-state="blocked"] .kb-title { color: #fff; }
+.kb-card[data-state="blocked"] .rq-chip { --md-chip-bg: rgb(255 255 255 / .18); --md-chip-hover-bg: rgb(255 255 255 / .26); --md-chip-ink: rgb(255 255 255 / .9); }
+.kb-card[data-state="blocked"] .rq-chip :deep(.md-chip-media), .kb-card[data-state="blocked"] .rq-chip .rq-chip-value { color: #fff; }
+.kb-card[data-state="blocked"] .kb-state { border-color: transparent; background: rgb(255 255 255 / .22); color: #fff; }
+.kb-card[data-state="blocked"] .kb-section { color: rgb(255 255 255 / .8); }
+.kb-card[data-state="blocked"] .kb-title:focus-visible, .kb-card[data-state="blocked"] .kb-state:focus-visible { outline-color: #fff; }
 .kb-state {
   display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent;
   color: var(--tone, var(--text-dim)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out);

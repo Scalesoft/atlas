@@ -51,7 +51,10 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
 - **Karta** = nadpis požadavku, kompaktně: **název přes celou šířku karty**, pod ním řádek čipů, který začíná ikonou stavu (to je čip
   stavu: otevře nabídku stavů) a stranou s druhem na jednom řádku (jméno strany se zkrátí, ikona nikdy nezůstane sama), dál vlastní stav
   bez sloupce, termín (po termínu červeně, „po 27. 11.“), „čeká na N“ nebo „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce
-  stránky. Levý okraj karty nese tón jejího stavu. Pořadí ve sloupci = pořadí
+  stránky. **Karta nese svůj stav:** je podbarvená tónem stavu (Čeká na vstup jantarově, Rozpracováno akcentem, Hotovo zeleně,
+  Neřešeno bez tónu), rámeček je výraznější a **ikona stavu je velká v pozadí karty** (vpravo dole, natočená, průsvitná; po najetí se
+  pootočí a zvětší). **Blokovaná karta je celá červená s bílým nadpisem** a bílými čipy. Ikona v řádku čipů zůstává ovládáním (nabídka
+  stavů, klávesnice, dotyk); ta v pozadí je jen obraz. Pořadí ve sloupci = pořadí
   ve stránce (a „Řadit“ přehledu).
 - **Náhled požadavku** po najetí na název karty nebo při fokusu klávesnicí (`ui/tooltip`, prodleva 450 ms, ne na dotyku, ne během
   tažení): stav a vlastní stav, sekce, název, **poznámky pod nadpisem**, strana, termín se zbývajícími dny („za 4 dny“, „3 dny po
@@ -112,6 +115,10 @@ V každém pruhu (sekci) se ukazuje tentýž sloupec.
   ![Okamžik přechodu z M do K](prototypes/projector-kanban/k3-prechod-m-na-k.png)
 - **Změna stavu** (tažení, Alt+šipka, nabídka) posune kartu do nového sloupce stejným pohybem; ostatní karty se plynule srovnají. Nová
   karta (rychlé přidání) vystoupá a rozsvítí se. Pohyb přerušený další změnou pokračuje z místa, kde je.
+- **Přebarvení cestou:** karta, která mění stav, přechází ze staré barvy do nové během své cesty do nového sloupce (pozadí, rámeček i
+  barva nadpisu, do Blokováno tedy zčervená a nadpis zbělá), a ikona v pozadí se po příletu otočí na místo. Karta rozdaná z balíčku AI
+  se přebarví po dopadu. Omezený pohyb: barvy se jen prolnou, ikona se netočí.
+  ![Přebarvení cestou do Blokováno](prototypes/projector-kanban/k16-prebarveni.png)
 - **Drobný pohyb všude, kde něco reaguje:** počty ve sloupcích a u pruhů se při změně přetočí (staré číslo odjede nahoru, nové
   přijede zdola, vzdálenost `--atlas-rise`); během tažení všechny sloupce pruhu, kam karta smí, dostanou čárkovaný obrys v tónu svého
   stavu a ten pod ukazatelem se rozsvítí; najetí na kartu zbarví okraj tónem stavu a ikona stavu se natočí (karta sama se nehýbe), název
@@ -263,7 +270,7 @@ jsou z `prototypes/projector53`.
 Snímky: k1 dokument M 1440 px, k2 Kanban 1920 px (pruhy podle sekcí, sloupec „K ověření“), k3 okamžik přechodu M → K, k4/k5 otázky po
 přesunu, k6 panel stránky při 1440 px (pět sloupců, slova jako čipy), k7 bez seskupení, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání,
 k11/k11b/k11c balíček AI, k11d velký balíček po skupinách, k12 scéna s omezeným pohybem, k13 po scéně (na kartách nic, Aktivita
-prázdná), k14a–c úzká plocha a přesun čipem stavu, k15/k15b náhled požadavku.
+prázdná), k14a–c úzká plocha a přesun čipem stavu, k15/k15b náhled požadavku, k16 přebarvení karty cestou do Blokováno.
 
 Co prototyp nedělá: V U H B na ikoně stavu, sloupec „Hotovo“ s otázkou na chybějící prerekvizity při tažení (nabídka stavu se ptá),
 tažení na dotyku, rychlé přidání do sloupce slova, postranní panel aplikace (šířky 1440 px jsou bez něj; s ním začne jeden sloupec dřív),

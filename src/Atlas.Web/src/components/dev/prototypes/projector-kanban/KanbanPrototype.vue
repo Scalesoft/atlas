@@ -84,6 +84,13 @@ onBeforeUnmount(() => { if (modeBefore === undefined) delete html.dataset.mode; 
  */
 const stage = ref<HTMLElement>();
 let before: Map<string, DOMRect> | undefined;
+/** The colours of each card before the change (its state's tint, border, title): a card that changes state recolours as it travels. */
+let tints: Map<string, Tint> | undefined;
+interface Tint { backgroundColor: string; borderColor: string; color: string }
+const tintOf = (element: HTMLElement): Tint => {
+  const card = getComputedStyle(element), title = element.querySelector<HTMLElement>(".kb-title");
+  return { backgroundColor: card.backgroundColor, borderColor: card.borderTopColor, color: title ? getComputedStyle(title).color : card.color };
+};
 let framesChanged = false;
 /** The travels of this view (other animations of a card, a glow, are not touched). */
 const FLIP = "kb-flip";
@@ -96,11 +103,12 @@ watch([level, items, grouping], ([next], [previous]) => {
   // A hidden copy (the column of a folded „hotovo“) has no box: only what is shown is measured.
   before ??= new Map([...stage.value.querySelectorAll<HTMLElement>("[data-kb-key]")].map(element => [element.dataset.kbKey!, element.getBoundingClientRect()] as const)
     .filter(([, rect]) => rect.width > 0));
+  tints ??= new Map([...stage.value.querySelectorAll<HTMLElement>(".kb-card[data-kb-key]")].filter(element => element.offsetParent).map(element => [element.dataset.kbKey!, tintOf(element)] as const));
   void nextTick(play);
 }, { flush: "pre" });
 function play() {
-  const was = before, root = stage.value, fades = framesChanged;
-  before = undefined; framesChanged = false;
+  const was = before, colours = tints, root = stage.value, fades = framesChanged;
+  before = undefined; tints = undefined; framesChanged = false;
   if (!was || !root) return;
   const reduced = prefersReducedMotion(root);
   moves.clear();
@@ -124,8 +132,24 @@ function play() {
     const animation = reduced ? animateAtlas(element, [{ opacity: 0 }, { opacity: 1 }])
       : animateAtlas(element, [{ translate: `${dx}px ${dy}px`, opacity: resized ? 0.35 : 1 }, { translate: "0 0", opacity: 1 }], timing);
     if (animation) animation.id = FLIP;
+    recolour(element, colours?.get(element.dataset.kbKey!), reduced ? { duration: motionMs(element, "--atlas-motion-slow") } : timing);
   }
   if (fades) root.querySelectorAll<HTMLElement>("[data-kb-fade]").forEach(element => animateAtlas(element, [{ opacity: 0 }, { opacity: 1 }], { duration: motionMs(element, "--atlas-motion-slow") }));
+}
+/**
+ * A card whose state changed takes its new colours on the way (from the old tint to the new, the title's ink too: white on the red of
+ * „blokováno“), and its background icon turns in from the old one's angle. Colours fade under reduced motion as well; the turn does not.
+ */
+function recolour(element: HTMLElement, old: Tint | undefined, timing: { duration: number; easing?: string }) {
+  const now = old && tintOf(element);
+  if (!old || !now || (old.backgroundColor === now.backgroundColor && old.color === now.color)) return;
+  const card = animateAtlas(element, [{ backgroundColor: old.backgroundColor, borderColor: old.borderColor }, { backgroundColor: now.backgroundColor, borderColor: now.borderColor }], timing);
+  if (card) card.id = FLIP;
+  const title = element.querySelector<HTMLElement>(".kb-title");
+  if (title) animateAtlas(title, [{ color: old.color }, { color: now.color }], timing);
+  const mark = element.querySelector<HTMLElement>(".kb-mark");
+  if (mark && !prefersReducedMotion(element)) animateAtlas(mark, [{ rotate: "-70deg", scale: .4, opacity: 0 }, { rotate: "-14deg", scale: 1, opacity: .2 }],
+    { duration: motionMs(mark, "--atlas-motion-pop"), delay: timing.duration * .6, fill: "backwards" });
 }
 const reset = () => { stopScene(); items.value = sampleBoard(); selected.value = ""; };
 
@@ -285,9 +309,12 @@ async function stackMove(author: Author, moves: readonly Move[], token: number) 
   const land = ({ move, flyer }: (typeof dealt)[number]) => {
     const card = shownCard(move.key), rect = card?.getBoundingClientRect(), tab = rect ? undefined : board.value?.tabOf(move.state)?.getBoundingClientRect();
     const to = rect ? offsetTo(flyer, spotIn(layer, rect)) : tab ? offsetToMiddle(flyer, layer, tab) : offsetTo(flyer, flyer.from);
+    // The copy carries the old state's colours; the card it lands on takes the new ones from there.
+    const old = tintOf(flyer.element);
     return flyTo(flyer, to.x, to.y, travelTiming(flyer.element, Math.hypot(to.x - flyer.x, to.y - flyer.y)), tab ? { scale: ".35", opacity: 0 } : {}).then(() => {
       if (token !== run) return;
       flyer.element.remove();
+      if (card) recolour(card, old, { duration: motionMs(card, "--atlas-motion-slow") });
       held.value = new Set([...held.value].filter(key => key !== move.key));
       if (tab) board.value?.bump(move.state);
       // The last card keeps „1 karta“ on the count while it fades.
