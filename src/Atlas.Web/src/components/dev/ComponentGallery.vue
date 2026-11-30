@@ -145,6 +145,7 @@ import modulesSource from "./ModulesExample.vue?raw";
 import SpaceExample from "./SpaceExample.vue";
 import spaceSource from "./SpaceExample.vue?raw";
 import PeopleExample from "./PeopleExample.vue";
+import PeoplePrototype from "./prototypes/people53/PeoplePrototype.vue";
 import ApiTokensExample from "./ApiTokensExample.vue";
 import apiTokensSource from "./ApiTokensExample.vue?raw";
 import BrandMotionExample from "./BrandMotionExample.vue";
@@ -399,6 +400,7 @@ const navigation = [
   { path: "whats-new", label: "Co je nového" },
   { path: "space", label: "Nastavení prostoru" },
   { path: "people", label: "Lidé" },
+  { path: "prototype-people", label: "Prototyp 5.3: Lidé a znalosti" },
   { path: "api-tokens", label: "Osobní API a tokeny" },
   { path: "security-center/people/jana", label: "Bezpečnostní centrum" },
   { path: "catalog", label: "Všechny komponenty" },
@@ -802,6 +804,8 @@ const steps: FlowStep[] = [
 
       <SecurityCenterExample v-else-if="page === 'security-center'" />
 
+      <!-- Prototyp 5.3 (docs/atlas-5.3-plan.md): the whole window, the shell drawn with the application's classes; local data only. -->
+      <PeoplePrototype v-else-if="page === 'prototype-people'" />
       <div v-else-if="page === 'people'">
         <PeopleExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ peopleSource }}</code></pre></details>
