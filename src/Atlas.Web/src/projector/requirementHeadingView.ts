@@ -444,14 +444,17 @@ export function headingIntentions(editor: Editor): MarkdownIntention[] {
 const chipTabIndex = (editable: boolean, first: boolean) => editable || !first ? -1 : 0;
 
 /**
- * A click on a heading's control before the text had the focus (the page just opened, the title field holds it): the caret goes to the
- * title's end first, so Ctrl+Z undoes what the control changed and typing goes on in the text (F3). A caret already in the text stays.
+ * A click on a heading's control before the text had the focus (the page just opened, the title field holds it), or with the caret in
+ * another section: the caret goes to the title's end first, so Ctrl+Z undoes what the control changed and typing goes on in the text (F3).
+ * A caret left far above would scroll the page back to it on the next key. A caret already in this section's text stays. No scrolling:
+ * the control is where the reader looks. `focus: false` for a chip the keys reached, which keeps the focus.
  */
-function caretToTitle(view: EditorView, id: string) {
-  if (view.hasFocus()) return;
-  const section = sectionOf(view.state.doc, id);
-  if (section) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, section.headingPos + view.state.doc.nodeAt(section.headingPos)!.nodeSize - 1)));
-  view.focus();
+function caretToTitle(view: EditorView, id: string, focus = true) {
+  const section = sectionOf(view.state.doc, id), { from, to } = view.state.selection;
+  const unfocused = focus && !view.hasFocus();
+  if (section && (unfocused || from <= section.pos || to >= section.end))
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, section.headingPos + view.state.doc.nodeAt(section.headingPos)!.nodeSize - 1)));
+  if (unfocused) view.focus();
 }
 
 function checkbox(editor: Editor, id: string, title: string, done: boolean) {
@@ -510,7 +513,7 @@ function chips(editor: Editor, section: RequirementSection, open: number, blocke
       });
       if (name === "state") element.addEventListener("keydown", event => {
         const action = !event.ctrlKey && !event.metaKey && !event.altKey && view.editable ? actions.find(item => item.letter === event.key.toLowerCase()) : undefined;
-        if (action) { event.preventDefault(); action.run(editor, id); }
+        if (action) { event.preventDefault(); caretToTitle(view, id, false); action.run(editor, id); }
       });
       box.append(element);
       return element;
