@@ -168,7 +168,8 @@ Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
 - **R1** ~~Závislosti: A, nebo B?~~ Rozhodnuto: obojí podle Detailu (M řádky, S čip s panelem).
 - **R2** „Blokuje“ na požadavek jiné stránky: jen číst (navrhujeme), nebo zapisovat do cizí stránky?
 - **R3** Blokace A: uložit jako řádek dokumentu (textový, čitelný v Markdownu), nebo jako atributy nadpisu, které řádek jen kreslí?
-- **R4** Blokace: je „kdo blokuje“ vždy jedna strana, nebo jich může být víc?
+- **R4** ~~Blokace: jedna strana, nebo víc?~~ Rozhodnuto (2026-11-30): jedno volné pole bez typování. Adresář jen nabízí, napsat jde
+  cokoli („Ministerstvo zdravotnictví“, „MZ a Dodavatel NIS“) a tak to zůstane; vazba na kontakt vznikne, jen když si ho vyberete.
 - **R5** „Nový požadavek“ ze závislosti: zakládat na konci sekce (prototyp), nebo do zvláštní sekce „Chybějící“?
 - **R6** Úklid textů „Kdo:“: smazat automaticky shodné, nebo jen nahlásit?
 - **R7** Co z toho do 5.3 a co později.
