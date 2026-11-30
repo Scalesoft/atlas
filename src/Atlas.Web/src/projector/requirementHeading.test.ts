@@ -315,8 +315,12 @@ describe("the section card (a requirement's section ends at the next heading of 
     caretIn(editor, value => value === "Identita občana");
     control("uzis", '[data-rq-chip="state"]').click();
     expect(editor.state.selection.head).toBe(titleEnd("uzis"));
+    // The menu's pick hands the focus back to the editor: the selection it restores is the picked title (WebKit scrolls to it).
+    await vi.waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset.stateOption).toBe("in_progress"));
+    document.querySelector<HTMLElement>('[data-state-option="planned"]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+    expect([requirementSections(editor.state.doc)[1]!.facts.state, editor.state.selection.head]).toEqual(["planned", titleEnd("uzis")]);
     caretIn(editor, value => value === "Identita občana");
-    editor.view.focus();
     control("nia-cert", ".rq-check").click();
     expect([requirementSections(editor.state.doc)[0]!.facts.state, editor.state.selection.head]).toEqual(["done", titleEnd("nia-cert")]);
     // The keys' path: B, H… on the focused state chip.
