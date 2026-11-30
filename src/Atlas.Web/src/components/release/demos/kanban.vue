@@ -107,8 +107,8 @@ useDemoLoop(root, (at) => {
 }
 .demo-kanban-card.is-done { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); }
 .demo-kanban-card.is-carried { z-index: 1; scale: 1.06; box-shadow: var(--refresh-card-shadow-hover, 0 6px 18px rgb(0 0 0 / .12)); }
-.demo-kanban-card.is-landed { animation: demo-kanban-land var(--atlas-motion-pop) var(--atlas-ease-out); }
-@keyframes demo-kanban-land { from { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); } }
+/* A card that lands glows once, like an accepted AI change (motion.css st-highlight). */
+.demo-kanban-card.is-landed { animation: st-highlight var(--atlas-motion-glow) var(--atlas-ease-out); }
 /* A phone-wide card: smaller type so four columns keep their words. */
 @container (max-width: 480px) {
   .demo-kanban-heads, .demo-kanban-board { font-size: 10px; }
