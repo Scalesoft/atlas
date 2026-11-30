@@ -1,8 +1,8 @@
 # Značka 5.3 „Vivid Vanilla“ (prototyp)
 
-Návrh animované značky vydání Atlas 5.3: drátěný vanilkový lusk ve stylu Bloom, který se vykreslí ve vanilkové barvě, promíchá se do duhy a na konci po něm jednou přejede odlesk. Vybraný směr je D · Inkoust z květu (spojení B a C, níže); A–C zůstávají v galerii pro srovnání. Je to prototyp; do produktu zatím nejde (verze 5.3 ještě nemá popis v `release-notes/`).
+Návrh animované značky vydání Atlas 5.3: drátěný vanilkový lusk ve stylu Bloom, který se vykreslí ve vanilkové barvě, promíchá se do duhy a na konci po něm jednou přejede odlesk. Vybraný směr je E · Orchidej a dva lusky (níže); jeho předchůdce D a první návrhy A–C zůstávají v galerii pro srovnání. Je to prototyp; do produktu zatím nejde (verze 5.3 ještě nemá popis v `release-notes/`).
 
-- Generátor: `tooling/brand/vanilla-mark.mjs` (`node tooling/brand/vanilla-mark.mjs`) zapíše `src/Atlas.Web/src/assets/brand/vanilla.svg` (výchozí varianta D) a všechny čtyři varianty pro galerii do `src/Atlas.Web/src/components/dev/assets/vanilla-mark/`.
+- Generátor: `tooling/brand/vanilla-mark.mjs` (`node tooling/brand/vanilla-mark.mjs`) zapíše `src/Atlas.Web/src/assets/brand/vanilla.svg` (výchozí varianta E) a všechny varianty pro galerii do `src/Atlas.Web/src/components/dev/assets/vanilla-mark/`.
 - Galerie: `/?gallery=1#/gallery/vanilla-mark` (VanillaMarkExample.vue): varianty ve světlém a tmavém motivu, Přehrát znovu, přepínače galerie Zpomalit 3× a Omezený pohyb, malé velikosti a skutečný splash `WhatsNewPage` s vymyšleným popisem 5.3.0 (`mark: vanilla`).
 
 ## Kresba
@@ -11,7 +11,23 @@ Lusk není rotační těleso, proto má generátor vlastní (jako švestka 5.2 n
 
 Duha navazuje na Bloom: od stopky fialová, modrá a tyrkysová z loga, dál zelená, zlatá, korálová a růžová. Vanilkový stav je hnědý obrys s krémovou výplní (ve tmavém motivu krémový obrys), aby začátek opravdu vypadal jako vanilka.
 
-## Vybraný směr: D · Inkoust z květu (`bloom`)
+## Vybraný směr: E · Orchidej a dva lusky (`blossom`)
+
+Po D vlastník chtěl, aby květ byl výraznější a víc jako orchidej, aby odkvetl a lusk z něj vyrostl, a aby tvar nepůsobil falicky: z jednoho dlouhého lusku se zahnutou stopkou a kulatým květem na konci jsou dva štíhlé lusky nestejné délky, které se z jednoho místa rozbíhají jako u rostliny. Časová osa (s, celkem asi 4,4 s):
+
+- 0 uprostřed se vykreslí a otevře velká vanilková orchidej (krémová, lehce se pootočí): horní kališní lístek, dva korunní lístky po stranách, dva postranní kališní lístky dole, každý se žilkou, a trubkovitý pysk s vroubkovaným okrajem a žilkami v hrdle;
+- 0,6 lístky se jeden po druhém zbarví (fialová, modrá, tyrkysová, korálová, růžová, zlatý pysk s korálovými žilkami): květ je paleta;
+- 1,55 květ odkvétá: lístky se sklopí a zeslábnou a celý se stáhne na vršek stonku; stonek se vykreslí;
+- 1,6 z jeho středu vyrostou dva lusky, nejdřív vanilkové;
+- 2,1 barva z místa, kde byl květ, vteče do lusků: měkká fronta a kapky, které víří nahoru každým luskem; za ní vyrostou semínka;
+- 3,05 lusky se vyloupnou (krátké zvětšení, stín, lesk, jemná záře), 3,4 jeden odlesk, pak klid. Zůstane stonek a dva duhové lusky; duha se rozbíhá od místa květu (fialová) ke koncům (růžová).
+
+V 16 px jsou to dvě barevné čárky; od 24 px se čte, že jsou dvě a rozbíhají se.
+
+![E, časová osa](prototypes/vanilla-mark/blossom-frames.png)
+![E, větší snímky: 1,3 · 2,1 · 2,7 · 5 s](prototypes/vanilla-mark/blossom-large.png)
+
+## Předchozí směr: D · Inkoust z květu (`bloom`)
 
 Vlastník vybral inkoust s květem, výraznější, s luskem, který víc vystoupí, a s detailem semínek. Časová osa (s):
 
@@ -47,12 +63,12 @@ Původní doporučení bylo B; vlastníkovi se nejvíc líbilo B s květem z C, 
 ![B · Inkoust v mléce](prototypes/vanilla-mark/swirl-frames.png)
 ![C · Z květu orchideje](prototypes/vanilla-mark/orchid-frames.png)
 
-Galerie, hotový stav všech čtyř:
+Galerie, hotový stav všech variant:
 
 ![Varianty ve světlém motivu](prototypes/vanilla-mark/gallery-variants-light.png)
 ![Varianty v tmavém motivu galerie](prototypes/vanilla-mark/gallery-variants-dark.png)
 
-Splash po aktualizaci (D), uprostřed míchání a hotový:
+Splash po aktualizaci (E), v rozkvětu a hotový:
 
 ![Splash, míchání](prototypes/vanilla-mark/splash-mixing-light.png)
 ![Splash, míchání, tmavý motiv](prototypes/vanilla-mark/splash-mixing-dark.png)
@@ -64,7 +80,7 @@ Malé velikosti (ikona 20 px v hlášce o verzi, 16–64 px, ikona v záložce):
 
 Omezený pohyb: bez míchání a odlesku, jen prolnutí do hotové duhy za 160 ms:
 
-![Omezený pohyb](prototypes/vanilla-mark/bloom-reduced.png)
+![Omezený pohyb](prototypes/vanilla-mark/blossom-reduced.png)
 
 ## Pravidla, která značka drží
 

@@ -7,17 +7,20 @@ import SettingsPage from "../settings/SettingsPage.vue";
 import SettingsSection from "../settings/SettingsSection.vue";
 import { Button } from "../ui/button";
 import { useGalleryMotion } from "./galleryMotion";
+import blossom from "./assets/vanilla-mark/blossom.svg?raw";
 import bloom from "./assets/vanilla-mark/bloom.svg?raw";
 import strands from "./assets/vanilla-mark/strands.svg?raw";
 import swirl from "./assets/vanilla-mark/swirl.svg?raw";
 import orchid from "./assets/vanilla-mark/orchid.svg?raw";
 
-// Prototype of the 5.3 „Vivid Vanilla“ mark (tooling/brand/vanilla-mark.mjs, docs/vanilla-mark-5.3.md): the chosen direction D (ink from
-// the flower, B and C together) and the first three ways the colour gets into the pod, before one goes into assets/brand/vanilla.svg.
+// Prototype of the 5.3 „Vivid Vanilla“ mark (tooling/brand/vanilla-mark.mjs, docs/vanilla-mark-5.3.md): the chosen direction E (the orchid
+// fades and two pods grow from it), its predecessor D (ink from the flower) and the first three ways the colour gets into the pod, before one goes into assets/brand/vanilla.svg.
 // The variants are drawn inline like ReleaseMark draws a mark, so their motion starts on mount; each copy gets its own ids, because the
 // same SVG stands on the page twice (light and dark).
 const variants = [
-  { id: "bloom", title: "D · Inkoust z květu (výchozí)", svg: bloom,
+  { id: "blossom", title: "E · Orchidej a dva lusky (výchozí)", svg: blossom,
+    text: "Uprostřed rozkvete velká vanilková orchidej a její lístky i pysk se jeden po druhém zbarví. Pak odkvete, stáhne se na vršek stonku a vyrostou z ní dva štíhlé lusky. Barva z jejího středu do nich vteče a víří, za ní vyrostou semínka. Lusky se vyloupnou (stín, lesk, záře) a přejede po nich odlesk." },
+  { id: "bloom", title: "D · Inkoust z květu", svg: bloom,
     text: "B a C dohromady: na konci lusku rozkvete orchidej a lístky dostanou barvy; z květu vytékají kapky barvy, víří nahoru lusku a usadí se, za nimi vyrostou semínka. Barva se slije, lusk se „vyloupne“ (krátké zvětšení, stín, lesk, jemná záře) a květ zůstane." },
   { id: "strands", title: "A · Tahy podél rýh", svg: strands,
     text: "Barva steče od stopky po každé rýze a po obou bocích lusku, v čele každého tahu bílý bod. Nejbližší čárovému stylu ostatních značek a nejčitelnější v malé velikosti." },
@@ -52,7 +55,7 @@ const dark = document.documentElement.dataset.mode === "dark";
 
 <template>
   <SettingsPage title="Značka 5.3 Vivid Vanilla (prototyp)" description="Vanilkový lusk ve stylu Bloom se promíchá do duhy a na konci po něm jednou přejede odlesk. Tři varianty míchání se stejným výsledkem; doporučení a snímky jsou v docs/vanilla-mark-5.3.md.">
-    <SettingsSection title="Varianty" description="Výchozí je D. A–C jsou první návrhy pro srovnání a končí stejně: duhový lusk, jehož duha pokračuje z barev loga (fialová, modrá, tyrkysová) přes zelenou a zlatou do korálové a růžové; pak jeden odlesk a klid.">
+    <SettingsSection title="Varianty" description="Výchozí je E, D je jeho předchůdce. A–C jsou první návrhy pro srovnání a končí stejně: duhový lusk, jehož duha pokračuje z barev loga (fialová, modrá, tyrkysová) přes zelenou a zlatou do korálové a růžové; pak jeden odlesk a klid.">
       <div class="vanilla-actions">
         <Button type="button" data-vanilla-replay @click="run++">Přehrát znovu</Button>
       </div>
@@ -73,16 +76,16 @@ const dark = document.documentElement.dataset.mode === "dark";
       <div class="vanilla-sizes">
         <span class="vanilla-size"><ReleaseMark :key="`i${run}`" mark="vanilla" variant="icon" /><small>icon 20 px</small></span>
         <span v-for="size in [16, 24, 32, 48, 64]" :key="size" class="vanilla-size" data-still>
-          <span class="vanilla-raw" :style="{ width: `${size}px`, height: `${size}px` }" aria-hidden="true" v-html="copy(bloom)" /><small>{{ size }} px</small>
+          <span class="vanilla-raw" :style="{ width: `${size}px`, height: `${size}px` }" aria-hidden="true" v-html="copy(blossom)" /><small>{{ size }} px</small>
         </span>
         <span class="vanilla-tab" aria-hidden="true">
-          <span class="vanilla-raw" style="width: 16px; height: 16px" data-still v-html="copy(bloom)" />
+          <span class="vanilla-raw" style="width: 16px; height: 16px" data-still v-html="copy(blossom)" />
           <span>Co je nového · Atlas</span>
         </span>
       </div>
     </SettingsSection>
 
-    <SettingsSection title="Na splashi po aktualizaci" description="Skutečný WhatsNewPage s vymyšleným popisem verze 5.3.0 (mark: vanilla), ukázkové karty. Ukazuje assets/brand/vanilla.svg, tedy výchozí variantu D.">
+    <SettingsSection title="Na splashi po aktualizaci" description="Skutečný WhatsNewPage s vymyšleným popisem verze 5.3.0 (mark: vanilla), ukázkové karty. Ukazuje assets/brand/vanilla.svg, tedy výchozí variantu E.">
       <div class="vanilla-actions"><Button type="button" variant="outline" @click="splash++">Přehrát splash znovu</Button></div>
       <WhatsNewPage :key="`s${splash}`" current="5.3.0" since="5.2.2" :notes="notes" :dark="dark" />
     </SettingsSection>
