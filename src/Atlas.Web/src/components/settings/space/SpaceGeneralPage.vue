@@ -15,6 +15,7 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 import SettingsRow from "../SettingsRow.vue";
 import SettingsSection from "../SettingsSection.vue";
 import type { SpaceCover } from "../../../spaceCover";
+import type { SpacePageHeaderImage } from "../../../pageHeaderImage";
 import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
 import LoadingSkeleton from "../../LoadingSkeleton.vue";
@@ -39,8 +40,8 @@ const loadError = ref("");
 const saveError = ref("");
 const nameError = ref("");
 const conflict = ref("");
-const draft = reactive({ name: "", icon: "book-open", color: "blue", description: "", pinPolicy: "None" as SpacePinPolicy, commentsEnabled: true, publicationMode: "Manual" as PublicationMode, verificationIntervalMonths: null as number | null });
-const fields = ["name", "icon", "color", "description", "pinPolicy", "commentsEnabled", "publicationMode", "verificationIntervalMonths"] as const;
+const draft = reactive({ name: "", icon: "book-open", color: "blue", description: "", pinPolicy: "None" as SpacePinPolicy, commentsEnabled: true, publicationMode: "Manual" as PublicationMode, verificationIntervalMonths: null as number | null, pageHeaderImage: "Off" as SpacePageHeaderImage });
+const fields = ["name", "icon", "color", "description", "pinPolicy", "commentsEnabled", "publicationMode", "verificationIntervalMonths", "pageHeaderImage"] as const;
 // Ověřování obsahu (5.2): Vypnuto (the default) or the interval of the space's pages; the pills carry strings, the draft the months.
 const verificationOptions = [{ value: "0", label: tv.general.off }, ...verificationIntervals.map((months) => ({ value: String(months), label: tv.months(months) }))];
 const verificationChoice = computed({ get: () => String(draft.verificationIntervalMonths ?? 0), set: (value: string) => { draft.verificationIntervalMonths = Number(value) || null; } });
@@ -48,7 +49,7 @@ const verificationChoice = computed({ get: () => String(draft.verificationInterv
 const savedInterval = () => draft.verificationIntervalMonths ?? 0;
 const publicationOptions = (Object.keys(publicationLabels) as PublicationMode[]).map((value) => ({ value, label: publicationLabels[value] }));
 /** An older server leaves the comments switch out: comments are on. */
-const baselineOf = (value: SpaceSettings) => ({ ...value, commentsEnabled: value.commentsEnabled ?? true, publicationMode: value.publicationMode ?? "Manual", verificationIntervalMonths: value.verificationIntervalMonths ?? null });
+const baselineOf = (value: SpaceSettings) => ({ ...value, commentsEnabled: value.commentsEnabled ?? true, publicationMode: value.publicationMode ?? "Manual", verificationIntervalMonths: value.verificationIntervalMonths ?? null, pageHeaderImage: value.pageHeaderImage ?? "Off" });
 const dirty = computed(() => !!baseline.value && fields.some((key) => draft[key] !== baselineOf(baseline.value!)[key]));
 /** The image is no part of the draft: it is saved on its own and only reported to the shell. */
 const cover = ref<SpaceCover>();
@@ -63,7 +64,7 @@ let abort: AbortController | undefined;
 function apply(value: SpaceSettings) {
   baseline.value = value;
   cover.value = value.cover ?? undefined;
-  Object.assign(draft, { name: value.name, icon: value.icon, color: value.color, description: value.description, pinPolicy: value.pinPolicy, commentsEnabled: value.commentsEnabled ?? true, publicationMode: value.publicationMode ?? "Manual", verificationIntervalMonths: value.verificationIntervalMonths ?? null });
+  Object.assign(draft, { name: value.name, icon: value.icon, color: value.color, description: value.description, pinPolicy: value.pinPolicy, commentsEnabled: value.commentsEnabled ?? true, publicationMode: value.publicationMode ?? "Manual", verificationIntervalMonths: value.verificationIntervalMonths ?? null, pageHeaderImage: value.pageHeaderImage ?? "Off" });
   nameError.value = "";
   saveError.value = "";
 }
@@ -172,7 +173,7 @@ onBeforeUnmount(() => {
     <LoadingSkeleton v-if="loading && !baseline" :label="t.general.loading" />
     <form v-if="baseline" class="space-general" :aria-busy="saving" @submit.prevent="save">
       <SpaceProfileFields
-        v-model:name="draft.name" v-model:description="draft.description" v-model:icon="draft.icon" v-model:color="draft.color" v-model:pin-policy="draft.pinPolicy"
+        v-model:name="draft.name" v-model:description="draft.description" v-model:icon="draft.icon" v-model:color="draft.color" v-model:pin-policy="draft.pinPolicy" v-model:page-header-image="draft.pageHeaderImage"
         :space-id="spaceId" :page-count="pageCount" :cover="cover" :disabled="saving" :name-error="nameError" @cover-change="coverChanged"
       />
 

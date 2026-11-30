@@ -2,6 +2,7 @@ import type { LanguageChoice } from "./i18n";
 import t from "./i18n/shell";
 import type { SpaceCover } from "./spaceCover";
 import type { PageDecoration } from './pageDecorations';
+import type { SpacePageHeaderImage } from './pageHeaderImage';
 import { notifyAiUnavailable } from './ai/unavailableBus';
 export interface Appearance {
   layout: "connected" | "islands";
@@ -52,6 +53,8 @@ export interface Space {
   cover?: SpaceCover | null;
   /** Ověřený obsah (5.2): the space verifies its pages; only then do its menu and the palette offer Stav obsahu. */
   verificationOn?: boolean;
+  /** „Obrázek v záhlaví stránek“ (5.3): its pages that inherit show the space's image above their title; an older server leaves it out (Off). */
+  pageHeaderImage?: SpacePageHeaderImage;
 }
 export type SpacePinPolicy = "None" | "Default" | "Required";
 export interface PageSummary {
