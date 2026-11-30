@@ -1,8 +1,8 @@
 # Značka 5.3 „Vivid Vanilla“ (prototyp)
 
-Návrh animované značky vydání Atlas 5.3: drátěný vanilkový lusk ve stylu Bloom, který se vykreslí ve vanilkové barvě, promíchá se do duhy a na konci po něm jednou přejede odlesk. Je to prototyp k výběru varianty; do produktu zatím nejde (verze 5.3 ještě nemá popis v `release-notes/`).
+Návrh animované značky vydání Atlas 5.3: drátěný vanilkový lusk ve stylu Bloom, který se vykreslí ve vanilkové barvě, promíchá se do duhy a na konci po něm jednou přejede odlesk. Vybraný směr je D · Inkoust z květu (spojení B a C, níže); A–C zůstávají v galerii pro srovnání. Je to prototyp; do produktu zatím nejde (verze 5.3 ještě nemá popis v `release-notes/`).
 
-- Generátor: `tooling/brand/vanilla-mark.mjs` (`node tooling/brand/vanilla-mark.mjs`) zapíše `src/Atlas.Web/src/assets/brand/vanilla.svg` (výchozí varianta) a všechny tři varianty pro galerii do `src/Atlas.Web/src/components/dev/assets/vanilla-mark/`.
+- Generátor: `tooling/brand/vanilla-mark.mjs` (`node tooling/brand/vanilla-mark.mjs`) zapíše `src/Atlas.Web/src/assets/brand/vanilla.svg` (výchozí varianta D) a všechny čtyři varianty pro galerii do `src/Atlas.Web/src/components/dev/assets/vanilla-mark/`.
 - Galerie: `/?gallery=1#/gallery/vanilla-mark` (VanillaMarkExample.vue): varianty ve světlém a tmavém motivu, Přehrát znovu, přepínače galerie Zpomalit 3× a Omezený pohyb, malé velikosti a skutečný splash `WhatsNewPage` s vymyšleným popisem 5.3.0 (`mark: vanilla`).
 
 ## Kresba
@@ -11,7 +11,22 @@ Lusk není rotační těleso, proto má generátor vlastní (jako švestka 5.2 n
 
 Duha navazuje na Bloom: od stopky fialová, modrá a tyrkysová z loga, dál zelená, zlatá, korálová a růžová. Vanilkový stav je hnědý obrys s krémovou výplní (ve tmavém motivu krémový obrys), aby začátek opravdu vypadal jako vanilka.
 
-## Varianty
+## Vybraný směr: D · Inkoust z květu (`bloom`)
+
+Vlastník vybral inkoust s květem, výraznější, s luskem, který víc vystoupí, a s detailem semínek. Časová osa (s):
+
+- 0 vanilkový lusk se vykreslí (hnědý obrys, krémová výplň), 0,45 na jeho konci rozkvete krémová orchidej;
+- 0,9 lístky se jeden po druhém zbarví (fialová, tyrkysová, korálová, modrá, růžová, zlatý pysk): květ je paleta;
+- 1,05 z květu vytékají kapky barev, nejbližší barva první, víří nahoru luskem a každá se usadí na své místo duhy; za nimi od konce ke stopce vyrostou semínka (tmavá „vanilková“ zrnka, v tmavém motivu světlá);
+- 2,0 kapky se slijí do čisté duhy, rýhy chytí barvu, lusk se „vyloupne“: krátce se zvětší (1,07) a dostane objem (stín na odvrácené straně, bílý lesk na horní, jemná duhová záře kolem);
+- 2,75 jeden odlesk, pak klid; květ zůstává.
+
+Oproti B je barva sytější (výplň 0,4), drobných prvků je víc (semínka, lesk), takže v 16 px je květ už jen tečka; od 32 px se čte celé.
+
+![D, časová osa](prototypes/vanilla-mark/bloom-frames.png)
+![D, větší snímky: 1,6 · 2,0 · 2,4 · 4 s](prototypes/vanilla-mark/bloom-large.png)
+
+## První varianty A–C
 
 Všechny tři končí stejně: duhový lusk, jeden odlesk (široký pás, který na chvíli sytí barvu, a úzký bílý lesk uprostřed, od stopky ke konci) a klid. Délka 3,3–3,5 s včetně odlesku, samotné promíchání kolem 2 s. Nic dalšího se pak nehýbe (žádná smyčka), takže značka nic nestojí, když stránka zůstane otevřená.
 
@@ -22,7 +37,7 @@ Všechny tři končí stejně: duhový lusk, jeden odlesk (široký pás, který
 | Síla | Nejklidnější, nejbezpečnější, nejlépe sedí k hrušce a švestce. | Nejvíc WOW, přitom měkké a bez efektů navíc. | Nejvíc příběhu. |
 | Slabina | Nejméně překvapivá. | Měkké barevné skvrny jsou jinde v řadě značek nové (dosud jen čáry a tečky). | Nejvíc prvků; květ, který odkvete, může působit jako ztráta; nejblíž kýči. |
 
-**Doporučení: B · Inkoust v mléce.** Nejlépe nese název (Vivid, barva se opravdu míchá), na splashi působí nejsilněji a přitom zůstává tiché: žádné jiskry, žádná smyčka, jeden odlesk. Generátor ji proto zapisuje jako výchozí `vanilla.svg`. Kdyby měla být značka v řadě konzervativnější, je náhradou A; z C lze převzít orchidej jako drobnost, ne jako hlavní pohyb.
+Původní doporučení bylo B; vlastníkovi se nejvíc líbilo B s květem z C, z toho vzniklo D.
 
 ## Snímky
 
@@ -32,12 +47,12 @@ Všechny tři končí stejně: duhový lusk, jeden odlesk (široký pás, který
 ![B · Inkoust v mléce](prototypes/vanilla-mark/swirl-frames.png)
 ![C · Z květu orchideje](prototypes/vanilla-mark/orchid-frames.png)
 
-Galerie, hotový stav:
+Galerie, hotový stav všech čtyř:
 
 ![Varianty ve světlém motivu](prototypes/vanilla-mark/gallery-variants-light.png)
 ![Varianty v tmavém motivu galerie](prototypes/vanilla-mark/gallery-variants-dark.png)
 
-Splash po aktualizaci (B), uprostřed míchání a hotový:
+Splash po aktualizaci (D), uprostřed míchání a hotový:
 
 ![Splash, míchání](prototypes/vanilla-mark/splash-mixing-light.png)
 ![Splash, míchání, tmavý motiv](prototypes/vanilla-mark/splash-mixing-dark.png)
@@ -49,7 +64,7 @@ Malé velikosti (ikona 20 px v hlášce o verzi, 16–64 px, ikona v záložce):
 
 Omezený pohyb: bez míchání a odlesku, jen prolnutí do hotové duhy za 160 ms:
 
-![Omezený pohyb](prototypes/vanilla-mark/swirl-reduced.png)
+![Omezený pohyb](prototypes/vanilla-mark/bloom-reduced.png)
 
 ## Pravidla, která značka drží
 

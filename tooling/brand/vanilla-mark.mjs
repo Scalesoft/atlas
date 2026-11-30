@@ -2,13 +2,16 @@
 // into a rainbow, then one sheen runs along it. Not a body of revolution: a slender, slightly curved pod with longitudinal ridges and a
 // curled stem, so it has a generator of its own. The line style (round ends), the `wm-*` classes, the namespacing by the mark's id and
 // reduced motion follow wireframe-mark.mjs. Regenerate with
-//   node tooling/brand/vanilla-mark.mjs        (assets/brand/vanilla.svg and the three gallery variants in components/dev/assets/vanilla-mark)
+//   node tooling/brand/vanilla-mark.mjs        (assets/brand/vanilla.svg and the gallery variants in components/dev/assets/vanilla-mark)
 //
 // The rainbow is Bloom's own gradient (violet → blue → teal, from the stem) carried on through green, gold and coral to rose at the end.
 // Colour never animates (tooling/release-notes.test.mjs allows only transform, opacity and stroke-dashoffset): the plain pod and the
 // rainbow pod are two layers, and the mixing is done by what reveals the rainbow one. Every rule's resting state is the final rainbow
 // pod, so `prefers-reduced-motion` or a `[data-still]` ancestor stops every animation and only fades the finished mark in (160 ms).
-// Variants (s):
+// Variants (s); `bloom` is the chosen one and the default, the other three are the first proposals kept for comparison:
+//   bloom    0 the plain pod draws itself · 0.45 a vanilla orchid opens at its end · 0.9 its petals take the colours one by one ·
+//            1.05 drops of colour leave the flower and swirl up the pod to their places, the seeds grow behind them · 2.0 the colour
+//            settles, the pod pops out (a short scale, shade, highlight and a soft halo) · 2.75 sheen; the flower stays;
 //   strands  0 the plain pod draws itself · 1.0 colour runs down each ridge from the stem, a white point at its head · 1.7 the plain
 //            pod gives way to the colour · 2.2 sheen;
 //   swirl    0 the plain pod draws itself · 0.7 seven drops of colour fall into it, swirl past each other like ink stirred into milk
@@ -46,6 +49,11 @@ const ridges = RIDGES.map((u) => path(range(0.04, 0.975).map((s) => at(s, u))));
 const STEM_D = "M14 13C12.9 10.8 12.8 8.5 14.1 6.9C15.1 5.7 16.9 5.5 18.1 6.3";
 // The scar the flower leaves at the end of the pod.
 const SCAR = at(1, 0);
+// Volume (bloom): the light comes from the upper right, so the lower-left half of the pod is in shade and a highlight runs along the
+// upper side; the seeds sit in two loose rows between the ridges.
+const SHADE = path([...range(0.02, 0.985).map((s) => at(s, 0.12)), ...range(0.985, 0.02).map((s) => at(s, 1))]) + "Z";
+const HIGHLIGHT = path(range(0.1, 0.62, 30).map((s) => at(s, -0.5)));
+const SEEDS = range(0.15, 0.9, 21).map((s, i) => { const h = (Math.imul(i + 7, 2654435761) >>> 0) / 2 ** 32, [x, y] = at(s, (i % 2 ? 0.3 : -0.26) + (h - 0.5) * 0.12); return { x, y, s, r: 0.42 + 0.18 * h }; });
 
 // The rotated frame along the chord (stem → end): bands and drops move along its x axis.
 const MID = [(STEM[0] + END[0]) / 2, (STEM[1] + END[1]) / 2], ANGLE = Math.atan2(END[1] - STEM[1], END[0] - STEM[0]);
@@ -68,17 +76,17 @@ const PETALS = [[-80, 7, 2], [40, 7, 2], [160, 7, 2], [-20, 5.4, 1.4], [100, 5.4
   .map(([deg, length, w]) => lens(flowerAt[0], flowerAt[1], deg + ANGLE * 180 / Math.PI - 45, length, w));
 // Each petal holds one colour of the spectrum: the flower is the palette the pod is mixed from.
 const PETAL_COLORS = [RAINBOW[0], RAINBOW[2], RAINBOW[5], RAINBOW[1], RAINBOW[6]];
-const LIP = `M${f(flowerAt[0])} ${f(flowerAt[1])}m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0`;
+const LIP = `M${f(flowerAt[0])} ${f(flowerAt[1])}m-1.15 0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0`;
 
 const E_OUT = "var(--atlas-ease-out,cubic-bezier(.22,1,.36,1))", E_INOUT = "var(--atlas-ease-inout,cubic-bezier(.65,0,.35,1))";
 const E_TRAVEL = "var(--atlas-ease-travel,cubic-bezier(.3,.2,.1,1))", E_POP = "cubic-bezier(.34,1.56,.64,1)";
 
 /**
- * @param {{ id?: string, variant?: "strands" | "swirl" | "orchid" }} [options] `id` namespaces classes, keyframes and ids (two marks
+ * @param {{ id?: string, variant?: "bloom" | "strands" | "swirl" | "orchid" }} [options] `id` namespaces classes, keyframes and ids (two marks
  *   inline on one page keep their own); `variant` is the way the colour gets in.
  * @returns {string} the SVG
  */
-export function vanillaMark({ id = "vanilla", variant = "swirl" } = {}) {
+export function vanillaMark({ id = "vanilla", variant = "bloom" } = {}) {
   const line = (cls, d, extra = "") => `<path class="wm-line ${cls}" pathLength="100" d="${d}"${extra}/>`;
   // Gradients are referenced from attributes, never from the stylesheet: the rules of every copy of a mark on a page are one stylesheet,
   // so a url() in a rule would point every copy at the last copy's gradient (ReleaseMark gives each copy its own ids).
@@ -139,6 +147,58 @@ ${ridges.map((_, i) => `.wm .wm-color .wm-r${i}{animation-delay:${f(1.75 + 0.06 
 .wm .wm-color .wm-side,.wm .wm-color .wm-stem{animation-delay:1.7s}
 .wm .wm-color .wm-fill{stroke-dasharray:none}`;
     sheenAt = 2.3;
+  } else if (variant === "bloom") {
+    // The orchid opens at the end of the pod and its petals take the colours; the drops of colour leave the flower and swirl up the pod
+    // to their places like ink stirred into milk, the seeds grow behind them, the colour settles and the pod pops out with its volume
+    // (shade, highlight, a soft halo). The flower stays.
+    const order = [6, 5, 4, 3, 2, 1, 0]; // the nearest colour leaves the flower first
+    const from = local(flowerAt);
+    const drops = RAINBOW.map((color, i) => {
+      const k = order.indexOf(i), end = local(centre(0.06 + 0.88 * i / 6)), start = [from[0] - 5.5, from[1] + (k % 2 ? 0.8 : -0.8)];
+      const via = [start[0] * 0.45 + end[0] * 0.55, (start[1] + end[1]) / 2 + (k % 2 ? 2.6 : -2.6)], turn = (k % 2 ? -1 : 1) * (170 + 25 * (k % 3));
+      return { color, end, start, via, turn, delay: 1.05 + 0.075 * k };
+    });
+    defs = `${drops.map(({ color }, i) => `<radialGradient id="wm-drop${i}"><stop stop-color="${color}" stop-opacity=".95"/><stop offset=".5" stop-color="${color}" stop-opacity=".6"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join("\n")}
+<filter id="wm-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>`;
+    const seeds = SEEDS.map(({ x, y, r, s }) => `<circle class="wm-seed" cx="${f(x)}" cy="${f(y)}" r="${f(r)}" style="animation-delay:${f(1.45 + (1 - s) * 0.8)}s"/>`).join("");
+    const flower = `<g class="wm-flower">${PETALS.map((d, i) => `<g class="wm-petal wm-p${i}">${line("wm-petal-v", d, ` style="stroke:${VN};fill:${VN}"`)}${line("wm-petal-c", d, ` style="stroke:${PETAL_COLORS[i]};fill:${PETAL_COLORS[i]}"`)}</g>`).join("")}${line("wm-petal-v wm-lip", LIP, ` style="stroke:${VN};fill:${VN}"`)}${line("wm-petal-c wm-lip", LIP, ` style="stroke:${RAINBOW[4]};fill:${RAINBOW[4]}"`)}</g>`;
+    body = `<g class="wm-pop">
+<path class="wm-halo" d="${outline}" fill="${RB}" filter="url(#wm-blur)"/>
+<g class="wm-plain">${shape("v")}</g>
+<g clip-path="url(#wm-clip)"><g transform="${frame}">${drops.map((_, i) => `<g class="wm-drop wm-d${i}"><ellipse rx="7.5" ry="4.4" fill="url(#wm-drop${i})"/></g>`).join("")}</g></g>
+<g class="wm-color">${shape("c")}<path class="wm-shade" d="${SHADE}"/>${line("wm-light", HIGHLIGHT)}</g>
+<g class="wm-seeds">${seeds}</g>
+${flower}
+</g>`;
+    const t = ([x, y], r, sx, sy) => `translate(${f(x)}px,${f(y)}px) rotate(${r}deg) scale(${sx},${sy})`;
+    css = `.wm .wm-plain .wm-line{stroke-dasharray:100;animation:kf-ink .9s ${E_OUT} both}
+.wm .wm-plain .wm-ridge{animation-delay:.2s}
+.wm .wm-plain .wm-fill{stroke-dasharray:none;animation:kf-in .5s ${E_OUT} .55s both}
+.wm .wm-plain{opacity:0;animation:kf-out .5s ${E_INOUT} 2.1s both}
+.wm .wm-drop{transform-origin:0 0;opacity:0}
+${drops.map(({ end, start, via, turn, delay }, i) => `.wm .wm-d${i}{transform:${t(end, 0, 2.1, 1.5)};animation:kf-drop${i} ${f(2.45 - delay)}s ${E_INOUT} ${f(delay)}s both}
+@keyframes kf-drop${i}{0%{transform:${t(start, 0, 0.15, 0.15)};opacity:0}12%{transform:${t(start, turn * 0.1, 0.8, 0.7)};opacity:.95}58%{transform:${t(via, turn * 0.7, 1.4, 1)};opacity:.95}84%{transform:${t(end, turn, 1.9, 1.4)};opacity:.9}100%{transform:${t(end, turn, 2.1, 1.5)};opacity:0}}`).join("\n")}
+.wm .wm-color{animation:kf-in .55s ${E_OUT} 2s both}
+.wm .wm-color .wm-c-s{stroke-dasharray:100;animation:kf-ink .7s ${E_OUT} 1.95s both}
+.wm .wm-c-f{fill-opacity:.4}[data-mode="dark"] .wm .wm-c-f{fill-opacity:.42}
+.wm .wm-shade{fill:#1c1440;fill-opacity:.14}[data-mode="dark"] .wm .wm-shade{fill:#000;fill-opacity:.3}
+.wm .wm-light{stroke:#fff;stroke-width:.85;stroke-opacity:.8;stroke-dasharray:100;animation:kf-ink .8s ${E_OUT} 2.25s both}
+.wm .wm-seed{fill:#2a1c4f;fill-opacity:.55;transform-box:fill-box;transform-origin:center;animation:kf-seed .55s ${E_POP} both}
+[data-mode="dark"] .wm .wm-seed{fill:#fff;fill-opacity:.6}
+@keyframes kf-seed{from{transform:scale(0)}to{transform:none}}
+.wm .wm-halo{opacity:.22;animation:kf-halo .9s ${E_OUT} 2.05s both}[data-mode="dark"] .wm .wm-halo{opacity:.42}
+@keyframes kf-halo{from{opacity:0}}
+.wm .wm-pop{transform-origin:${f(MID[0])}px ${f(MID[1])}px;animation:kf-popout .85s ${E_INOUT} 2.05s both}
+@keyframes kf-popout{0%{transform:none}40%{transform:scale(1.07)}100%{transform:none}}
+.wm .wm-flower,.wm .wm-petal{transform-origin:${f(flowerAt[0])}px ${f(flowerAt[1])}px}
+.wm .wm-flower{animation:kf-flower .7s ${E_OUT} .4s both}
+@keyframes kf-flower{from{opacity:0;transform:rotate(-30deg) scale(.4)}}
+.wm .wm-petal{animation:kf-petal .8s ${E_POP} both}
+${PETALS.map((_, i) => `.wm .wm-p${i}{animation-delay:${f(0.45 + 0.06 * i)}s}.wm .wm-flower .wm-p${i} .wm-petal-c{animation-delay:${f(0.9 + 0.07 * i)}s}`).join("\n")}
+@keyframes kf-petal{from{transform:scale(.2)}to{transform:none}}
+.wm .wm-line.wm-petal-v{stroke-width:1.1;fill-opacity:.25}
+.wm .wm-line.wm-petal-c{stroke-width:1.15;fill-opacity:.45;animation:kf-in .4s ${E_OUT} both}`;
+    sheenAt = 2.75;
   } else {
     // The orchid opens at the end of the pod, takes the colour and pours it up to the stem, then withers; the scar stays.
     const pour = `<mask id="wm-pour" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><g transform="${frame}"><rect class="wm-pour" x="0" y="-30" width="90" height="60" fill="url(#wm-edge)"/></g></mask>`;
@@ -207,7 +267,7 @@ ${sheenLayer}
 export const mark = () => vanillaMark();
 
 // Only transform, opacity and stroke-dashoffset animate, and the still rules come first (tooling/release-notes.test.mjs).
-for (const variant of ["strands", "swirl", "orchid"]) {
+for (const variant of ["bloom", "strands", "swirl", "orchid"]) {
   const svg = vanillaMark({ variant });
   for (const [, frames] of svg.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^}]*\})*)\}/g))
     for (const [, property] of frames.matchAll(/([a-z-]+):/g)) assert.ok(["transform", "opacity", "stroke-dashoffset"].includes(property), `${variant} animates ${property}`);
@@ -220,5 +280,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const web = new URL("../../src/Atlas.Web/src/", import.meta.url);
   const write = (url, svg) => { const out = fileURLToPath(url); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, svg); console.log(`${out}: ${svg.length} B`); };
   write(new URL("assets/brand/vanilla.svg", web), mark());
-  for (const variant of ["strands", "swirl", "orchid"]) write(new URL(`components/dev/assets/vanilla-mark/${variant}.svg`, web), vanillaMark({ id: `vanilla-${variant}`, variant }));
+  for (const variant of ["bloom", "strands", "swirl", "orchid"]) write(new URL(`components/dev/assets/vanilla-mark/${variant}.svg`, web), vanillaMark({ id: `vanilla-${variant}`, variant }));
 }
