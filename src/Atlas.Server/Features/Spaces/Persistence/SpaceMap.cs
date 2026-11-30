@@ -27,5 +27,6 @@ public sealed class SpaceMap : ClassMapping<Space>
         Property(x => x.CommentsEnabled);
         Property(x => x.PublicationMode, m => m.Type<EnumStringType<Features.Pages.Domain.PublicationMode>>());
         Property(x => x.VerificationIntervalMonths);
+        Property(x => x.PageHeaderImage, m => m.Type<EnumStringType<SpacePageHeaderImage>>());
     }
 }

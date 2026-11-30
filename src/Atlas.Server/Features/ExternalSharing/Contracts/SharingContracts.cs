@@ -10,5 +10,7 @@ public sealed record ShareLinksDto(IReadOnlyList<ShareLinkDto> Items, bool HasMo
 public sealed record IssuedShareLink(ShareLinkDto Link, string Secret);
 public sealed record CreatedShareLinkDto(ShareLinkDto Link, string Url);
 /// <param name="Live">The link follows a live page (3.6-I Živě): the revision is its latest save, not a publication, dated by that save.</param>
+/// <param name="HeaderImage">5.3: the page's header image when it is public: a drawing, or an attachment the shared revision references
+/// (/api/shared/{token}/attachments/{id}/content), never the space's uploaded image. <paramref name="HeaderColor"/> is the space's colour it is tinted in.</param>
 public sealed record SharedPageDto(string Title, string ContentJson, int RevisionVersion,
-    DateTime PublishedAt, DateTime ExpiresAt, bool Live = false);
+    DateTime PublishedAt, DateTime ExpiresAt, bool Live = false, PageDecorations.PageHeaderImageDto? HeaderImage = null, string? HeaderColor = null);

@@ -120,7 +120,11 @@ internal sealed class InstallationFixture : IAsyncDisposable
             INSERT INTO "BuiltinCredential"("UserId","PasswordHash") VALUES (@writer, 'AQAAAAIAAYagAAAAE-hash-of-the-writer');
             INSERT INTO "Tag"("Id","Name","NormalizedName","CreatedAt","CreatedById") VALUES (@tag, 'Síť', 'sit', now(), @writer);
             INSERT INTO "PageTag"("Id","PageId","TagId","CreatedById","CreatedAt","ActiveFrom") VALUES (gen_random_uuid(), @page, @tag, @writer, now(), now());
-            INSERT INTO "PageDecoration"("PageId","RevisionId","Icon","Color") SELECT @page, "Id", 'server', 'teal' FROM "PageRevision" WHERE "PageId" = @page AND "ActiveTo" IS NULL;
+            INSERT INTO "PageDecoration"("PageId","RevisionId","Icon","Color","HeaderImage","HeaderCatalogKey") SELECT @page, "Id", 'server', 'teal', 'Catalog', 'it-backup' FROM "PageRevision" WHERE "PageId" = @page AND "ActiveTo" IS NULL;
+            -- 5.3 Obrázek v záhlaví stránky: the space's setting travels with the space, the page's choice with its decoration.
+            UPDATE "Space" SET "PageHeaderImage" = 'SpaceCover' WHERE "Id" = @space;
+            INSERT INTO "PageDecoration"("PageId","RevisionId","HeaderImage","HeaderAttachmentId","HeaderTinted")
+              SELECT "Id", gen_random_uuid(), 'Attachment', gen_random_uuid(), true FROM "Page" WHERE "SpaceId" = @space AND "IsTrashed" ORDER BY "Id" LIMIT 1;
             -- 5.2 Ověřený obsah: the space's interval and a verified page with its steward.
             UPDATE "Space" SET "VerificationIntervalMonths" = 6 WHERE "Id" = @space;
             INSERT INTO "PageVerification"("PageId","StewardId","IntervalMonths","VerifiedById","VerifiedAt","VerifiedUntil","VerifiedVersion","VerifiedChannel","NoticeStage")

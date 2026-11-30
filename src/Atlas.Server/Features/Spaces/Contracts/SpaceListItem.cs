@@ -24,6 +24,9 @@ public sealed record SpaceListItem(Guid Id, string Name, string Icon, string Col
     /// <summary>Ověřený obsah (5.2): the space verifies its pages (an interval is set), so its menu offers Stav obsahu; off it looks as before.</summary>
     public bool VerificationOn { get; init; }
 
+    /// <summary>5.3 „Obrázek v záhlaví stránek“ (Off, SpaceCover): its pages that inherit show <see cref="Cover"/> above their title.</summary>
+    public string PageHeaderImage { get; init; } = nameof(SpacePageHeaderImage.Off);
+
     /// <summary>The image of the space, shown to whoever lists it, ItemAccessOnly included; never null. An automatic pick is
     /// computed from what this account sees of the space.</summary>
     public SpaceCoverDto Cover { get; init; } = SpaceCoverDto.Unmatched;

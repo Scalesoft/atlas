@@ -9,6 +9,7 @@ using Atlas.Server.Features.Mcp.Commands;
 using Atlas.Server.Features.Mcp.Contracts;
 using Atlas.Server.Features.Mcp.Queries;
 using Atlas.Server.Features.PageDecorations;
+using Atlas.Server.Features.SpaceCovers.Domain;
 using Atlas.Server.Features.PageTags;
 using Atlas.Server.Features.PageTags.Queries;
 using Atlas.Server.Features.PersonalApi;
@@ -53,6 +54,7 @@ public sealed class McpLabelTools
             var labels = await m_bus.InvokeAsync<McpLabels>(new GetMcpLabels(id), ct);
             var body = new StringBuilder();
             body.Append("ikona: ").Append(labels.Decoration is { Icon: { } icon, Color: { } color } ? $"{icon}, barva {color}" : "žádná").Append('\n');
+            body.Append("obrázek v záhlaví: ").Append(HeaderText(labels.Decoration)).Append('\n');
             body.Append("expectedRevisionId (pro atlas_set_decoration): ").Append(labels.Decoration?.RevisionId.ToString() ?? "(vynechte, stránka ikonu nemá; nejdřív atlas_list_appearance s pageId nabídne vhodné ikony)").Append('\n');
             body.Append("tagy: ").Append(labels.Tags.Count == 0 ? "žádné" : string.Join(", ", labels.Tags.Select(x => McpText.Line(x.Name, 60)))).Append('\n');
             var structured = new JsonObject
@@ -114,13 +116,15 @@ public sealed class McpLabelTools
                 body.Append("ikony (").Append(catalog.Icons.Count).Append(" z ").Append(catalog.IconTotal).Append("): ").Append(string.Join(", ", catalog.Icons)).Append('\n');
             }
             body.Append("barvy: ").Append(string.Join(", ", catalog.Colors.Select(x => x.Id))).Append('\n');
+            body.Append("kresby pro obrázek v záhlaví (headerCatalogKey): ").Append(string.Join(", ", CoverCatalog.Entries.Select(x => $"{x.Id} ({x.Name})"))).Append('\n');
             body.Append("starší barvy (stále platné): ").Append(string.Join(", ", catalog.LegacyColors)).Append('\n');
             var structured = new JsonObject
             {
                 ["icons"] = new JsonArray(catalog.Icons.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()),
                 ["iconTotal"] = catalog.IconTotal,
                 ["colors"] = new JsonArray(catalog.Colors.Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["hue"] = x.Hue, ["tone"] = x.Tone }).ToArray()),
-                ["legacyColors"] = new JsonArray(catalog.LegacyColors.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray())
+                ["legacyColors"] = new JsonArray(catalog.LegacyColors.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()),
+                ["headerDrawings"] = new JsonArray(CoverCatalog.Entries.Select(x => (JsonNode)new JsonObject { ["key"] = x.Id, ["name"] = x.Name }).ToArray())
             };
             if (offset + catalog.Icons.Count < catalog.IconTotal)
             {
@@ -141,7 +145,9 @@ public sealed class McpLabelTools
 
     [McpServerTool(Name = "atlas_set_decoration", Title = "Nastavit ikonu stránky", Destructive = false, Idempotent = true, OpenWorld = false, ReadOnly = false)]
     [McpToolScope(ApiScopes.Write)]
-    [Description("Nastaví ikonu a barvu stránky (obě naráz, identifikátory z atlas_list_appearance), nebo je odstraní (clear: true). Ikona je vlastnost " +
+    [Description("Nastaví ikonu a barvu stránky (obě naráz, identifikátory z atlas_list_appearance), nebo je odstraní (clear: true), a volitelně obrázek " +
+        "v záhlaví stránky (headerImage: Inherit = podle prostoru, Catalog = kresba headerCatalogKey z atlas_list_appearance, Attachment = obrázek z příloh " +
+        "stránky headerAttachmentId z atlas_list_attachments, None = bez obrázku); bez headerImage zůstane obrázek, jak je, a s jen headerImage ikona. Ikona je vlastnost " +
         "stránky: nikdy ji nevkládejte jako emoji do názvu ani textu. expectedRevisionId je revisionId z atlas_get_labels nebo z výsledku atlas_create_draft (nová podstránka často zdědí ikonu po rodiči či šabloně; vynechte jen u stránky, která ikonu opravdu nemá); " +
         "jiná hodnota je chyba decoration_changed s currentRevisionId. " + Immediate)]
     public Task<CallToolResult> SetDecorationAsync(
@@ -150,27 +156,40 @@ public sealed class McpLabelTools
         [Description("Id barvy z atlas_list_appearance, například blue-3. Spolu s icon.")] string? color = null,
         [Description("revisionId ikony z posledního čtení nebo z výsledku atlas_create_draft; vynechte, jen když stránka ikonu opravdu nemá.")] string? expectedRevisionId = null,
         [Description("true odstraní ikonu i barvu (icon a color pak vynechte).")] bool clear = false,
+        [Description("Obrázek v záhlaví: Inherit, Catalog, Attachment nebo None; vynechte, když se nemění.")] string? headerImage = null,
+        [Description("Klíč kresby z atlas_list_appearance (jen s headerImage: Catalog).")] string? headerCatalogKey = null,
+        [Description("id obrázku z příloh této stránky (jen s headerImage: Attachment).")] string? headerAttachmentId = null,
+        [Description("true sladí obrázek z příloh do barev prostoru (jen s headerImage: Attachment); kresby jsou v barvách prostoru vždy.")] bool headerTinted = false,
         CancellationToken ct = default)
         => RunAsync("atlas_set_decoration", async () =>
         {
             var id = McpArguments.RequiredId(pageId, "pageId");
             var expected = McpArguments.OptionalId(expectedRevisionId, "expectedRevisionId");
+            var attachment = McpArguments.OptionalId(headerAttachmentId, "headerAttachmentId");
             if (clear && (!string.IsNullOrEmpty(icon) || !string.IsNullOrEmpty(color)))
             {
                 return McpErrors.InvalidArgument("S clear: true nezadávejte icon ani color.");
             }
-            if (!clear && (string.IsNullOrEmpty(icon) || string.IsNullOrEmpty(color)))
+            var keepIcon = !clear && string.IsNullOrEmpty(icon) && string.IsNullOrEmpty(color) && headerImage is not null;
+            if (!clear && !keepIcon && (string.IsNullOrEmpty(icon) || string.IsNullOrEmpty(color)))
             {
-                return McpErrors.InvalidArgument("Zadejte icon i color (identifikátory z atlas_list_appearance), nebo clear: true.");
+                return McpErrors.InvalidArgument("Zadejte icon i color (identifikátory z atlas_list_appearance), clear: true, nebo jen headerImage.");
             }
-            var state = await m_bus.InvokeAsync<PageDecorationState>(
-                new SetMcpDecoration(id, new SetPageDecorationRequest(clear ? null : icon, clear ? null : color, expected)), ct);
+            if (keepIcon)
+            {
+                // Only the header image changes: the icon goes back as it is. The handler's expectedRevisionId check still guards this read.
+                var current = (await m_bus.InvokeAsync<McpLabels>(new GetMcpLabels(id), ct)).Decoration;
+                (icon, color) = (current?.Icon, current?.Color);
+            }
+            var state = await m_bus.InvokeAsync<PageDecorationState>(new SetMcpDecoration(id, new SetPageDecorationRequest(clear ? null : icon,
+                clear ? null : color, expected, headerImage, headerCatalogKey, attachment, headerTinted)), ct);
             var text = new StringBuilder();
-            text.Append(state.Decoration is { Icon: not null } ? "Ikona stránky nastavena. " : "Ikona stránky odstraněna. ").Append(Immediate).Append('\n');
+            text.Append(keepIcon ? "Obrázek v záhlaví nastaven. " : state.Decoration is { Icon: not null } ? "Ikona stránky nastavena. " : "Ikona stránky odstraněna. ").Append(Immediate).Append('\n');
             text.Append("- pageId: ").Append(id).Append('\n');
             if (state.Decoration is { } decoration)
             {
                 text.Append("- ikona: ").Append(decoration.Icon ?? "žádná").Append(", barva: ").Append(decoration.Color ?? "žádná").Append('\n');
+                text.Append("- obrázek v záhlaví: ").Append(HeaderText(decoration)).Append('\n');
                 text.Append("- expectedRevisionId (pro další zápis): ").Append(decoration.RevisionId).Append('\n');
             }
             return Written(text.ToString(), new JsonObject { ["pageId"] = id, ["decoration"] = DecorationNode(state.Decoration) });
@@ -362,7 +381,19 @@ public sealed class McpLabelTools
 
     private static JsonNode? DecorationNode(PageDecorationDto? decoration) => decoration is null
         ? null
-        : new JsonObject { ["revisionId"] = decoration.RevisionId, ["icon"] = decoration.Icon, ["color"] = decoration.Color };
+        : new JsonObject
+        {
+            ["revisionId"] = decoration.RevisionId, ["icon"] = decoration.Icon, ["color"] = decoration.Color, ["headerImage"] = decoration.HeaderImage,
+            ["headerCatalogKey"] = decoration.HeaderCatalogKey, ["headerAttachmentId"] = decoration.HeaderAttachmentId, ["headerTinted"] = decoration.HeaderTinted
+        };
+
+    private static string HeaderText(PageDecorationDto? decoration) => decoration?.HeaderImage switch
+    {
+        "Catalog" => $"kresba {decoration.HeaderCatalogKey}",
+        "Attachment" => $"příloha {decoration.HeaderAttachmentId}{(decoration.HeaderTinted ? ", v barvách prostoru" : "")}",
+        "None" => "bez obrázku",
+        _ => "podle prostoru"
+    };
 
     private static JsonArray TagNodes(IEnumerable<TagDto> tags)
         => new(tags.Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["name"] = x.Name }).ToArray());

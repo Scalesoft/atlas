@@ -36,4 +36,10 @@ public class Space
     /// <summary>5.2 „Ověřování obsahu“: the interval (3, 6, 12 months) its pages inherit; null = verification is off in the space.</summary>
     [JsonIgnore]
     public virtual short? VerificationIntervalMonths { get; set; }
+    /// <summary>5.3 „Obrázek v záhlaví stránek“: whether its pages that inherit show the space's image above their title (Off by default). A
+    /// setting, not content: the installation backup carries it, the wiki archive does not (as <see cref="PublicationMode"/>).</summary>
+    [JsonIgnore]
+    public virtual SpacePageHeaderImage PageHeaderImage { get; set; } = SpacePageHeaderImage.Off;
 }
+
+public enum SpacePageHeaderImage { Off, SpaceCover }
