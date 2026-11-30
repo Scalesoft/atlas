@@ -121,11 +121,11 @@ objeví malým zvětšením.
 ![A — řádek](prototypes/projector-5.3/p6-blokace-a-radek.png)
 ![A — vyplněno a souhrn](prototypes/projector-5.3/p7-blokace-a-hotovo.png)
 
-*Data:* odstavec s příznakem `blocker` (obdoba dnešního `dependencies`) s kontaktem (inline) nebo textem, důvodem a datem, tedy
-řádek textu v dokumentu, jak ho ukazuje prototyp (rozhodnutí R3). Do historie se dál
-zapisuje „Blokováno: …“. Dotkne se schématu editoru (manifest, Atlas.Markdown.Sync), Markdownu, indexu Projectoru (kdo blokuje pro
-souhrn a filtr) a nástrojů MCP. *Migrace:* schéma a sloupce indexu (FluentMigrator), přeindexování jako úloha na pozadí. Stávající
-blokace zůstanou, důvod se čte jako dnes; vlastní slova „blokováno <firma>“ se automaticky nepřevádějí (nejednoznačné).
+*Data:* beze změny, jen UI (R3). Blokace zůstává dnešním textovým záznamem „25. 11. 2026 — Blokováno: …“, který píše „Blokuje…“
+a Přehled už čte jako důvod. Řádek „Blokováno“ je jen jeho lepší podoba: datum záznamu je „od“, text za „Blokováno:“ je
+„kdo — co“. Kdo je to, co stojí před pomlčkou; záznam bez pomlčky („Blokováno: chybí prostup“) je jen důvod. Text jde dál volně
+přepsat v Markdownu a nic se nerozbije; souhrn „Kdo blokuje“ jen čte totéž. *Migrace:* žádná, stávající záznamy se zobrazí
+rovnou; vlastní slova stavu „blokováno <firma>“ zůstanou, jak jsou.
 
 **A v Detailu S.** Požadavky jsou sbalené na řádek nadpisu, blokaci nese čip „blokuje Petr Dvořák · od 25. 11.“; klik otevře panel se
 stejným řádkem a kurzorem v „kdo“. Stav „blokováno“ v S řádek založí a panel rovnou otevře.
@@ -175,14 +175,14 @@ přestanou do nových požadavků psát.
 2. **Blokace A** — řádek „Blokováno: kdo — co · od“ s kresleným popiskem. Řeší „Kdo:“, které jde smazat, i ztrátu vlastního slova.
 3. **Kdo** — řádek s kresleným popiskem v M, čip, který pojmenuje pole, v S. Beze změny modelu a bez migrace.
 
-Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
+Pořadí implementace: 3 (nejmenší), 1, 2. Žádný z návrhů nemění data ani schéma; mění se jen to, jak se dnešní text ukazuje a píše.
 
 ## 5. Rozhodnutí pro vlastníka
 
 - **R1** ~~Závislosti: A, nebo B?~~ Rozhodnuto: obojí podle Detailu (M řádky, S čip s panelem).
 - **R2** „Blokuje“ na požadavek jiné stránky: jen číst (navrhujeme), nebo zapisovat do cizí stránky?
-- **R3** ~~Blokace A: řádek dokumentu, nebo atributy nadpisu?~~ Rozhodnuto (2026-11-30): řádek dokumentu, jak je v prototypu (textový,
-  čitelný v Markdownu).
+- **R3** ~~Blokace A: jak ukládat?~~ Rozhodnuto (2026-11-30): jako dnes, textový záznam „Blokováno: …“; mění se jen UI. Cíl je, aby
+  vše zůstalo volně upravitelné, jen lépe se to ovládalo.
 - **R4** ~~Blokace: jedna strana, nebo víc?~~ Rozhodnuto (2026-11-30): jedno volné pole bez typování. Adresář jen nabízí, napsat jde
   cokoli („Ministerstvo zdravotnictví“, „MZ a Dodavatel NIS“) a tak to zůstane; vazba na kontakt vznikne, jen když si ho vyberete.
   Enter po začátku známého jména („Petr“) dál doplní kontakt jako všechna pole strany (3.5.1 B9); text nechá Esc a Enter.
