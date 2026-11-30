@@ -73,7 +73,7 @@ const copy = {
     variants: {
       today: { what: "Čip strany ukazuje u úkolu jen ikonu a jméno, není zřejmé, že jde o pole. Poznámka „Kdo: Tým nasazení.“ je samostatný text, který se se stranou nijak nesvazuje.", data: ["Strana: atribut `party` a `partyContactId` nadpisu.", "„Kdo: …“ je odstavec poznámky (převod katalogu)."] },
       proposal: { what: "Strana je řádek s kresleným popiskem, stejně jako „Blokováno“ a „Závisí na“: „Kdo“, „Od koho“ nebo „Komu“ a za ním jméno. Popisek smazat nejde, jméno se píše jako text; adresář nabízí, ale přijme se cokoli. Podle Detailu: v M je řádek pod nadpisem (bez strany jen tichý čip „+ kdo“), v S stranu nese čip „kdo …“ a otevře týž řádek v panelu. Poznámka „Kdo: …“ ze stránky zmizí, protože totéž říká řádek.",
-        data: ["Beze změny datového modelu.", "Úklid: idempotentní úloha na pozadí smaže odstavce „Kdo: X.“, které se shodují se stranou požadavku (jinak je nechá a nahlásí). Spustitelná znovu z Úloh.", "Katalog a předvolby přestanou „Kdo:“ do poznámek psát."] },
+        data: ["Beze změny datového modelu, bez migrace.", "Stávající poznámky „Kdo: …“ zůstanou jako obyčejný text.", "Katalog a předvolby přestanou „Kdo:“ do nových požadavků psát."] },
     },
   },
 } as const;

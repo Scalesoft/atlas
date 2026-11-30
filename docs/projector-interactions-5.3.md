@@ -151,9 +151,9 @@ a vrátí ho tichý čip „+ kdo“ v nadpisu (jako „+ závislost“).
 - *Pohyb:* řádek se objeví a zmizí rozbalením (`InlineReveal`), čip v S se objeví malým zvětšením.
 
 *Data:* beze změny modelu. Strana zůstává atributem nadpisu (`party`, `partyContact`); řádek ho jen vykresluje a zapisuje,
-na rozdíl od blokace (R3) to není odstavec dokumentu, protože strana už pole je a druhé místo by se mohlo rozejít. Odstavce
-„Kdo: X.“ shodné se stranou odstraní idempotentní úloha na pozadí (neshodné nechá a vypíše), spustitelná znovu z Úloh; katalog
-a předvolby je přestanou psát.
+na rozdíl od blokace (R3) to není odstavec dokumentu, protože strana už pole je a druhé místo by se mohlo rozejít. Žádná
+migrace ani úklid: stávající „Kdo: …“ zůstanou jako obyčejné poznámky, kdo chce, smaže je sám. Katalog a předvolby je jen
+přestanou do nových požadavků psát.
 
 *Rozhodnuto (2026-11-30):* v M má řádek „Kdo“ každý požadavek se stranou, i tam, kde dnes „Kdo:“ v poznámkách není.
 
@@ -173,8 +173,7 @@ a předvolby je přestanou psát.
 1. **Závislosti** — psaní v řádku (M) a čip s panelem (S) z jedné komponenty, oba směry vidět, „Nový požadavek“ pro volnost. Bez migrace;
    největší přínos za nejmenší cenu.
 2. **Blokace A** — řádek „Blokováno: kdo — co · od“ s kresleným popiskem. Řeší „Kdo:“, které jde smazat, i ztrátu vlastního slova.
-3. **Kdo** — řádek s kresleným popiskem v M, čip, který pojmenuje pole, v S, a úklid textů „Kdo:“. Beze změny modelu, odstraní
-   zdroj zmatku.
+3. **Kdo** — řádek s kresleným popiskem v M, čip, který pojmenuje pole, v S. Beze změny modelu a bez migrace.
 
 Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
 
@@ -188,7 +187,7 @@ Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
   cokoli („Ministerstvo zdravotnictví“, „MZ a Dodavatel NIS“) a tak to zůstane; vazba na kontakt vznikne, jen když si ho vyberete.
   Enter po začátku známého jména („Petr“) dál doplní kontakt jako všechna pole strany (3.5.1 B9); text nechá Esc a Enter.
 - **R5** „Nový požadavek“ ze závislosti: zakládat na konci sekce (prototyp), nebo do zvláštní sekce „Chybějící“?
-- **R6** Úklid textů „Kdo:“: smazat automaticky shodné, nebo jen nahlásit?
+- **R6** ~~Úklid textů „Kdo:“~~ Odpadá: model se nemění, stávající poznámky zůstanou, jak jsou.
 - **R7** Co z toho do 5.3 a co později.
 
 ## 6. Prototyp
