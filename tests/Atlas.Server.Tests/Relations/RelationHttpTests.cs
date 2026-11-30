@@ -28,6 +28,9 @@ public sealed class RelationHttpTests
         var reference = (await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(f.Admin, HttpMethod.Post, $"/api/spaces/{space}/tree/references",
             new { targetId = outside }), HttpStatusCode.Created))["id"]!.GetValue<string>();
         await f.ExcludeFromAiAsync(hidden);
+        // The site's outbox delivers in memory, after the commit: wait for the page links of both publications (Zdroj › Cíl, Venku › Zdroj and Dál).
+        await Events.OutboxTests.WaitForAsync(f.Site.ConnectionString,
+            $"""SELECT CASE WHEN count(*) = 3 THEN 1 ELSE 0 END FROM "PageLink" WHERE "SourcePageId" IN ('{source}', '{outside}')""");
 
         var contents = await AtlasHttpSite.Json(await reader.GetAsync($"/api/spaces/{space}/contents"), HttpStatusCode.OK);
         Assert.Equal(["items", "summary", "nextCursor"], contents.AsObject().Select(property => property.Key));
