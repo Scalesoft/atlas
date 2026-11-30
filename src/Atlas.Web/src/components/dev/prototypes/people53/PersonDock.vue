@@ -6,7 +6,7 @@ import SkillBars from "../../../contacts/SkillBars.vue";
 import SkillLevelDots from "../../../contacts/SkillLevelDots.vue";
 import { Button } from "../../../ui/button";
 import { useToast } from "../../../../composables/useToast";
-import { LEVELS, ago, candidates, confirmers, contactSkills, person, topic, workplaces } from "./data";
+import { LEVELS, LEVEL_HINTS, ago, candidates, confirmers, contactSkills, person, topic, workplaces } from "./data";
 import { toneOf } from "./tones";
 
 /** A person in the dock (WorkspaceSidePanel): who it is, why they match the question, how to reach them, then what else they know
@@ -42,7 +42,7 @@ function endorse() {
       <h3>Proč právě {{ p.contact.name.split(' ')[0] }}</h3>
       <div class="p53-why-head" :data-tone="toneOf(match.topic.category)">
         <span class="tag-chip" :data-tone="toneOf(match.topic.category)"><AtlasIcon name="hash" :size="12" />{{ match.topic.name }}</span>
-        <template v-if="match.skill"><SkillLevelDots :level="match.skill.level" :size="8" /><strong>{{ match.skill.level }} · {{ LEVELS[match.skill.level - 1] }}</strong></template>
+        <template v-if="match.skill"><SkillLevelDots :level="match.skill.level" :size="8" /><strong>{{ match.skill.level }}/5 · {{ LEVELS[match.skill.level - 1] }}</strong><span class="p53-muted">{{ LEVEL_HINTS[match.skill.level - 1] }}</span></template>
         <span v-else class="p53-muted">bez hodnocení, pracoval/a na tom</span>
       </div>
       <ul class="p53-why-list">

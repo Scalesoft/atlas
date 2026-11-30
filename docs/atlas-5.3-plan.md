@@ -1,6 +1,6 @@
 # Atlas 5.3 — plán a specifikace: Lidé a znalosti
 
-Stav: **rozhodnutí vlastníka 2026-11-30 v § 9; informační architektura (§ 3.0) znovu otevřená, čeká na volbu.** Nic není postavené.
+Stav: **rozhodnutí vlastníka 2026-11-30 v § 9; kolo 4 (situační úloha, neutrální úrovně) zapracováno, otázky v § 9a.** Nic není postavené.
 
 Kódové jméno: **Vivid Vanilla** (vanilka je plod orchideje; „vivid“ = živá, barevná mapa znalostí). Značka: `vanilla`.
 
@@ -10,7 +10,8 @@ Prototypy:
   (`pnpm dev` v `src/Atlas.Web`, bez přihlášení). Skutečný shell (postranní panel, pracovní plocha, dok `WorkspaceSidePanel`,
   paleta `AppDialog`, `ContactCard`, `SkillBars`, `AiAnswer`, `SearchModeSwitch`) nad lokálními daty, nic nevolá ani neukládá.
   Kód je oddělený v `src/Atlas.Web/src/components/dev/prototypes/people53/` (zahodit, nebo z něj vyrůst). Vpravo dole
-  „Prototyp 5.3“: kde jsem (Domů / Stránka / Prostor / Lidé), AI zapnutá/vypnutá, tmavý režim, „Hlavní cesta“.
+  „Prototyp 5.3“: kde jsem (Domů / Stránka / Prostor / Knihovna · Lidé), AI uživatele, index embeddingů, tmavý režim,
+  „Hlavní cesta“ (Ctrl K v režimu Kdo umí) a „C# → .NET“.
 - **Samostatné HTML (Mapa, Matice, zápis):** [prototypes/skills-5.3.html](prototypes/skills-5.3.html) (lišta nahoře přepíná
   světlý/tmavý režim, AI a omezený pohyb; `#map`, `#matrix`, `#dir`, `#entry`, `#ai` otevřou přímo daný stav).
 
@@ -20,25 +21,29 @@ Screenshoty dnešního stavu a obou prototypů jsou v [prototypes/skills-5.3/](p
 ## 0a. Jediný cíl
 
 **Rychle najít a poznat člověka, který o tématu něco ví — a ozvat se mu.** Od otázky („kdo ví něco o informovaných souhlasech?“)
-po „tohle je ten člověk, takhle ho kontaktuju“ na co nejméně kroků, **odkudkoli** v Atlasu (paleta, stránka, prostor, asistent),
-ne jen z jedné obrazovky. Všechno ostatní (Mapa, Matice, zápis znalostí) tomu slouží nebo je druhotné.
+po „tohle je ten člověk, takhle ho kontaktuju“ na co nejméně kroků. Všechno ostatní (Mapa, Matice, zápis znalostí) tomu slouží
+nebo je druhotné.
 
-Kontrola návrhu proti cíli:
+**Je to situační úloha** (vlastník, kolo 4): musí být snadno dosažitelná, **když ji někdo potřebuje**, ale nesmí se ukazovat
+nevyžádaně. Obecné hledání zůstává o obsahu, stránka a prostor nedostávají nové panely ani sekce s lidmi. Do „Kdo umí“ se
+vstupuje **vědomě**:
 
 | Odkud | Kroky do „vím, kdo to je a jak ho oslovit“ | Prototyp |
 |---|---|---|
-| Kdekoli: **Ctrl K** | Ctrl K → napsat téma nebo větu → Enter (první kandidát je předvybraný) → dok osoby s **Napsat e-mail** | [g2](prototypes/skills-5.3/g2-paleta-kdo-umi.png) → [g3](prototypes/skills-5.3/g3-osoba-v-doku.png) |
-| Stránka | klik na štítek tématu nebo **Lidé** v liště → dok Lidé (kdo umí témata stránky, kdo na ní pracoval) → jméno | [g5](prototypes/skills-5.3/g5-stranka-dok-lide.png) → [g6](prototypes/skills-5.3/g6-stranka-osoba.png) |
-| Prostor | záložka **Lidé** prostoru → jméno | [g7](prototypes/skills-5.3/g7-prostor-lide.png) |
-| Asistent (AI) | otázka → odpověď cituje stránky, pod ní **Lidé z odpovědi** → jméno | [g9](prototypes/skills-5.3/g9-asistent.png), v paletě [g4](prototypes/skills-5.3/g4-paleta-zeptat-se.png) |
-| Bez AI | stejná paleta, jen bez „Zeptat se“; věta se rozloží klasicky (téma, kontext, úroveň) | [g10](prototypes/skills-5.3/g10-bez-ai-paleta.png) |
-| Telefon | menu → Hledat → téma → Enter → osoba přes celou obrazovku | [g13](prototypes/skills-5.3/g13-telefon-paleta.png) → [g14](prototypes/skills-5.3/g14-telefon-osoba.png) |
+| Kdekoli: **Ctrl K → režim Kdo umí** | Ctrl K → `@` (nebo klik na režim **Kdo umí** vedle Zeptat se / Příkazy) → téma nebo věta → Enter → dok osoby s **Napsat e-mail** | [g2](prototypes/skills-5.3/g2-paleta-kdo-umi.png) → [g3](prototypes/skills-5.3/g3-osoba-v-doku.png) |
+| Ctrl K, výchozí **Vše** | beze změny: stránky, tabule, kontakty podle jména; lidé podle znalosti se tu **neukazují** | [g10](prototypes/skills-5.3/g10-vse-bez-lidi.png) |
+| Stránka | menu štítku tématu (klik na štítek) → **Kdo to umí** → dok „Kdo umí · téma“ → jméno | [g5](prototypes/skills-5.3/g5-stranka-menu-stitku.png) → [g6](prototypes/skills-5.3/g6-stranka-kdo-to-umi.png) |
+| Prostor | menu prostoru → **Kdo umí témata prostoru** → Knihovna → Lidé s tématy prostoru | [g7](prototypes/skills-5.3/g7-prostor-menu.png) → [g8](prototypes/skills-5.3/g8-knihovna-lide.png) |
+| Knihovna → **Lidé** | hledání Kdo umí…, Mapa, Matice, Adresář | [g8](prototypes/skills-5.3/g8-knihovna-lide.png) |
+| Asistent (AI) | otázka **na člověka** („kdo…“) → odpověď jmenuje lidi a pod ní je **Lidé z odpovědi**; otázka na obsah odpovídá obsahem, bez lidí | [g9](prototypes/skills-5.3/g9-asistent.png), [g4](prototypes/skills-5.3/g4-paleta-zeptat-se.png) |
+| Bez AI / bez indexu embeddingů | stejný režim Kdo umí; bez embeddingu dotazu (§ 3a.5) | [g19](prototypes/skills-5.3/g19-bez-indexu-csharp.png) |
+| Telefon | menu → Hledat → `@` téma → Enter → osoba přes celou obrazovku | [g13](prototypes/skills-5.3/g13-telefon-paleta.png) → [g14](prototypes/skills-5.3/g14-telefon-osoba.png) |
 
-**Poznat člověka** = jeden řádek kandidáta (stejný v paletě, doku, prostoru, na obrazovce Lidé i pod odpovědí AI): kdo to je
-(jméno, funkce, organizace, externí), **proč právě on/ona** (úroveň slovy, kolik kolegů potvrdilo, podepsané doporučení,
-poznámka „jak“, kdy aktualizováno, stránky, které psal/a nebo je na nich zmíněn/a, a jejich prostory) a **jak se ozvat**
-(ikona e-mailu přímo v řádku; v doku osoby Napsat e-mail, Zavolat, Kopírovat e-mail). Dok osoby navíc ukáže „Kde působí“
-(prostory s počtem stránek), celé „Umí“ a **Potvrdit** (§ 4.1).
+**Poznat člověka** = jeden řádek kandidáta (stejný v režimu Kdo umí, v doku tématu, v Knihovně → Lidé i pod odpovědí na otázku
+po člověku): kdo to je (jméno, funkce, organizace, externí), **proč právě on/ona** (úroveň slovy, kolik kolegů potvrdilo, podepsané
+doporučení, poznámka „jak“, kdy aktualizováno, stránky, které psal/a nebo je na nich zmíněn/a, a jejich prostory, u příbuzného
+tématu podobnost) a **jak se ozvat** (ikona e-mailu přímo v řádku; v doku osoby Napsat e-mail, Zavolat, Kopírovat e-mail). Dok
+osoby navíc ukáže „Kde působí“ (prostory s počtem stránek), celé „Umí“ a **Potvrdit** (§ 4.1).
 
 ## 0. Cíl verze
 
@@ -133,62 +138,75 @@ bez tabulky = žádné kategorie. Žádný background job. Sloučení témat B �
 
 **Model, který dává smysl:** *obsah* (prostory → stránky) a *lidé* jsou dvě osy, které se protínají přes **témata** (štítky stránek
 a znalosti lidí) a přes **práci** (kdo stránku psal nebo je na ní zmíněn). Knihovna je rozcestník obsahu a mých seznamů; lidé
-do ní patří jen proto, že tam dnes byl adresář. Každé místo obsahu ukazuje své lidi a každý člověk ukazuje svá místa:
+do ní patří jen proto, že tam dnes byl adresář. Osoba ukazuje svá místa („Kde působí“); místa obsahu ukazují lidi **jen na
+vyžádání** (menu štítku, menu prostoru), protože jde o situační úlohu:
 
 ```mermaid
 flowchart LR
-  P[Paleta Ctrl K<br/>Kdo umí · Stránky · Kontakty] -->|Enter| O
-  A[Asistent<br/>odpověď + Lidé z odpovědi] --> O
+  P[Ctrl K<br/>Vše: obsah a kontakty podle jména] -->|"@ nebo režim Kdo umí"| PK[Režim Kdo umí<br/>přesně, pak příbuzná]
+  PK -->|Enter| O
+  A[Asistent<br/>jen na otázku po člověku] --> O
   subgraph Obsah
-    K[Knihovna<br/>prostory a moje seznamy] --> S[Prostor<br/>Obsah · Lidé · O prostoru]
-    S --> G[Stránka<br/>štítky témat, dok Lidé]
+    K[Knihovna<br/>Prostory · … · Lidé] --> S[Prostor<br/>beze změny + položka menu]
+    S --> G[Stránka<br/>beze změny + menu štítku]
   end
-  subgraph Lide[Lidé]
-    L[Obrazovka Lidé<br/>Kdo umí · Mapa · Matice · Adresář]
-  end
-  S -->|záložka Lidé: kdo umí témata,<br/>kdo sem píše, kontakty| O
-  G -->|dok Lidé: kdo umí témata stránky,<br/>kdo na ní pracoval| O
+  G -.->|"menu štítku: Kdo to umí"| T[Dok: Kdo umí · téma]
+  S -.->|"menu: Kdo umí témata prostoru"| L
+  K --> L[Knihovna → Lidé<br/>Kdo umí · Mapa · Matice · Adresář]
+  T --> O
   L --> O
   O[Osoba v doku<br/>proč právě on/ona · Napsat e-mail ·<br/>Kde působí · Umí · Potvrdit] -->|Kde působí| S
   O -->|stránky, které psal/a| G
-  O -->|téma| L
 ```
 
-**Varianty umístění obrazovky Lidé:**
+Plné šipky = cesty, které uživatel volí sám; čárkované = jediný tichý vstup z obsahu (položka menu, nic se neukazuje samo).
 
-| | A. Záložka Knihovny (rozhodnutí z kola 2) | **B. „Lidé“ vedle Knihovny (doporučeno)** | C. Bez obrazovky, jen hledání a dok |
+**Varianty umístění obrazovky Lidé** (přehodnoceno v kole 4: úloha je situační):
+
+| | **A. Záložka Knihovny „Lidé“ (doporučeno)** | B. „Lidé“ jako položka panelu vedle Knihovny | C. Bez obrazovky, jen hledání a dok |
 |---|---|---|---|
-| Kde | Knihovna → Lidé a znalosti (přejmenované Kontakty) | položka **Lidé** v postranním panelu hned pod Knihovnou; Kontakty z Knihovny odchází (trasa přesměruje) | žádná obrazovka; Ctrl K má skupinu „Kdo umí“, osoba je v doku; adresář zůstane v Knihovně → Kontakty, Mapa a Matice nemají domov |
-| Cesta z panelu | 2 kliky (Knihovna → záložka) | 1 klik | — (jen Ctrl K) |
-| Model | Knihovna dál míchá obsah a lidi | Obsah (Knihovna, prostory) a lidé (Lidé) jsou dvě rovnocenné osy, spojené tématy a prací | lidé jsou jen výsledek hledání |
-| Procházení (Mapa, Matice, adresář) | ano, schované | ano, na očích | ne |
-| Cena | nejmenší | jedna položka panelu, jedna trasa `#/people` | nejmenší, ale bez Mapy a Matice |
+| Kde | Knihovna → **Lidé** (přejmenované Kontakty: adresář + Kdo umí + Mapa + Matice) | položka **Lidé** v postranním panelu pod Knihovnou | žádná obrazovka; režim Kdo umí v Ctrl K a dok osoby; adresář v Knihovně → Kontakty |
+| Viditelnost | na očích jen tomu, kdo jde do Knihovny nebo do režimu Kdo umí | stále na očích v panelu | jen v Ctrl K |
+| Cesta | Ctrl K → `@` (2 kroky) nebo Knihovna → Lidé (2 kliky) | 1 klik | Ctrl K → `@` |
+| Procházení (Mapa, Matice, adresář) | ano | ano | ne |
+| Cena | nejmenší (přejmenovaná záložka, přesměrovaná trasa) | položka panelu, trasa `#/people` | nejmenší, ale bez Mapy a Matice |
 
-**Ve všech variantách stejné (to je to hlavní pro cíl § 0a):** paleta ukazuje skupinu **Kdo umí · téma** nad stránkami, když
-text jmenuje téma; stránka má v doku záložku **Lidé** (a štítek tématu ji otevře); prostor má záložku **Lidé** (nahrazuje
-Kontakty: kdo umí témata prostoru, **Píší sem** podle revizí za posledních 12 měsíců, Kontakty ve stránkách); asistent pod
-odpovědí ukáže klikací **Lidé z odpovědi**; osoba je vždy tentýž **dok** s „Proč“, kontaktem a „Kde působí“.
+**Doporučení: A.** Pro situační úlohu nestojí za trvalé místo v postranním panelu; hlavní cesta je **režim Kdo umí v Ctrl K**
+(kdekoli, dva kroky) a **dok osoby**. Obrazovka pro procházení a celý výsledek je záložka **Knihovna → Lidé** — tam, kde je dnes
+adresář, takže nepřibude žádné nové místo a Knihovna zůstává rozcestníkem i pro lidi. (B z kola 3 je odvolané: položka panelu by
+lidi ukazovala pořád.)
 
-**Doporučení: B.** Cíl je najít člověka odkudkoli — to dělá hlavně paleta a dok, které jsou stejné ve všech variantách. Obrazovka
-je místo pro procházení (Mapa, Matice, adresář) a pro celý výsledek „Všichni (10)“; jako samostatná položka „Lidé“ je o krok
-blíž, je pojmenovaná tím, co hledám, a Knihovna se zúží na obsah. Prototyp v aplikaci ukazuje B.
+**Tiché vstupy z obsahu (jen tyto dva):**
 
-**Členové prostoru:** čtenáři se neukazují přístupy (skupiny jsou správa, ne „kdo to zná“) — místo nich **Píší sem** z revizí.
-Otázka pro vlastníka v § 9a.
+- **Stránka:** klik na štítek tématu pod titulkem dnes vede na stránky se štítkem; nově otevře malé menu (`ActionDisclosure`)
+  **Stránky se štítkem · Kdo to umí**. „Kdo to umí“ otevře v doku „Kdo umí · téma“ (3–5 lidí, příbuzní za nimi, odkaz Všichni do
+  Knihovny → Lidé). Žádná nová záložka doku, žádné tlačítko v liště.
+- **Prostor:** položka **Kdo umí témata prostoru** v menu akcí prostoru otevře Knihovna → Lidé s čipy témat prostoru (lidé podle
+  stránek a hodnocení v tomto prostoru). Záložka Kontakty prostoru zůstává, jak je; žádná záložka „Lidé“.
+
+**Členové prostoru** se čtenáři neukazují (přístupy jsou správa, ne „kdo to zná“).
 
 ### 3.1 Kde žije
 
-Podle volby v § 3.0 (doporučeno B): položka **Lidé** v postranním panelu pod Knihovnou, trasa `#/people?view=…&q=…` (stará
+Podle § 3.0 (doporučeno A): záložka **Knihovna → Lidé** (dnes Kontakty), trasa `#/library/people?view=…&q=…&space=…` (stará
 `#/library/contacts?q=` přesměruje), čtyři pohledy (`OptionPills`): **Kdo umí…** (výchozí) · **Mapa** · **Matice** · **Adresář**.
-„Celá wiki“ (kontakty ze stránek) zůstane jako filtr Adresáře. Kontakty jako entita se nemění. Ve variantě A totéž jako záložka
-Knihovny „Lidé a znalosti“.
+„Celá wiki“ (kontakty ze stránek) zůstane jako filtr Adresáře. Kontakty jako entita se nemění. Žádná položka v postranním panelu.
 
 Detail osoby a tématu je vždy **dok** (`WorkspaceSidePanel`), ne popover a ne nová stránka: klik na člověka kdekoli (výsledek,
 bublina, buňka matice, karta adresáře) otevře týž panel osoby, klik na téma panel tématu.
 
 ### 3.2 Kdo umí… (hledání; [p1](prototypes/skills-5.3/p1-kdo-umi-uvod.png), [p2](prototypes/skills-5.3/p2-kdo-umi-bez-ai.png), [p3](prototypes/skills-5.3/p3-kdo-umi-ai.png), [p4](prototypes/skills-5.3/p4-vice-temat-porovnani.png))
 
-- Jedno velké pole (`SearchField`, `/` do něj skočí) s přepínačem **Hledat / Zeptat se AI** jako ve společném hledání (Ctrl+K).
+- **V Ctrl K jako vlastní režim, ne ve výsledcích Vše.** `SearchModeSwitch` dostane čtvrtý režim **Kdo umí** s prefixem `@`
+  (vedle Vše, Zeptat se `?`, Příkazy `>`); `@` na začátku textu režim přepne a zmizí, stejně jako `?` a `>`. Ve **Vše** se lidé
+  podle znalosti **neukazují** a Enter dál otevírá obsah; člověk podle jména (skupina Kontakty) zůstává jako dnes. V režimu Kdo umí:
+  nejvýš 3 přesní + 2 příbuzní (§ 3a.4), řádek „Včetně příbuzných“, odkaz **Všichni v Knihovna → Lidé**; Enter otevře osobu v doku.
+  Příkazy mají „Kdo umí…“ (přepne režim) a „Otevřít Knihovna → Lidé“.
+  - Proč režim a ne jiné cesty: **skupina ve Vše** (kolo 3) míchá lidi do obsahu a bere Enter — zamítnuto vlastníkem; **věta
+    „kdo umí …“ přepínající sama** je skrytá magie a omylem přepne i hledání stránky „Kdo umí Orion“; **jen příkaz** v Příkazech je
+    dobře schovaný, ale dva kroky navíc. Režim je pasivní (dokud ho nikdo nezvolí, nic nedělá), viditelný a stejný mechanismus
+    jako Zeptat se — jeden koncept, žádný nový (ux-concepts.md).
+- Na obrazovce Knihovna → Lidé jedno velké pole (`SearchField`, `/` do něj skočí) s přepínačem **Hledat / Zeptat se AI**.
   Kdo má AI vypnutou (politika uživatele nebo instalace), má „Zeptat se AI“ zakázané s vysvětlením; klasické hledání funguje stejně.
 - **Bez AI rozumí větě:** z textu vytáhne témata (název, alias, složený klíč a kmen slova: „informovaných souhlasech“ →
   Informované souhlasy), **kontext** (organizace, prostor, štítek — řadí, nefiltruje, jako 5.1 § 5), **roli** (funkce kontaktu)
@@ -202,7 +220,8 @@ bublina, buňka matice, karta adresáře) otevře týž panel osoby, klik na té
   odhad, „potvrdilo nejméně 5 kolegů“ (pásma z 5.1), podepsané doporučení, poznámka „jak“, počet stránek, „aktualizováno před rokem“.
   Řazení: **doporučené** (skóre § 4.1, výchozí), nejčerstvější, jméno. Šipky mezi řádky, Enter otevře dok, první výsledek předvybraný.
 - **Porovnat:** zaškrtnutí řádků (`BulkSelectBar`) → „Porovnat v matici“.
-- **AI odpověď** (Zeptat se, Enter): nad výsledky karta odpovědi — podklady (lidé, stránky) hned, pak 2–3 věty s čísly zdrojů
+- **AI odpověď** (Zeptat se, Enter) **jen na otázku po člověku** („kdo…“, „na koho…“, „komu…“); na otázku po obsahu asistent
+  odpovídá obsahem a žádný blok lidí nepřidává. U otázky po člověku: nad výsledky karta odpovědi — podklady (lidé, stránky) hned, pak 2–3 věty s čísly zdrojů
   („Na Informované souhlasy v kontextu Orion se obraťte hlavně na Tomáše Koláře (konzultant) – konfiguračně, Orion¹ …“). Odpověď
   skládá **existující asistent** se zúženou sadou nástrojů (`atlas_find_experts`, `atlas_get_skills`) a cituje lidi i stránky;
   lidé pod ní jsou tytéž řádky jako bez AI, takže odpověď jde vždy ověřit.
@@ -392,7 +411,7 @@ seznamu (nahrazuje popover `SkillRatePanel`):
   („C# 4, Docker 3, Scrum“, i vložení víc řádků ze schránky), číslo za tématem nastaví úroveň, Enter přidá.
 - **Návrhy jedním klikem:** Z vaší práce (5.1) a **souvisí s tím, co umíte** (vazby).
 - **Řádky po kategoriích**, jeden řádek na téma: název, pět tlačítek úrovně (radiogroup; klávesy **1–5**, ←/→), odebrat.
-  Aktivní řádek rozbalí popis úrovně („Do hloubky – řeším složité případy, ptají se mě“), poznámku „jak“ (inline Markdown) a
+  Aktivní řádek rozbalí popis úrovně („Pokročile – řeší i složité případy“), poznámku „jak“ (inline Markdown) a
   viditelnost (moje: Všichni / Jen já; kolega: Anonymně / S mým jménem / Jen já). Ostatní řádky jsou jednořádkové.
 - **Klávesnice:** ↑/↓ řádky, 1–5 úroveň, Del odebrat (znovu Del vrátí), Ctrl+Enter uložit, Esc zavře (s dotazem při neuložených změnách).
 - **Uložení výslovně** („Uložit 3 změny“, Zahodit) jedním požadavkem; toast se „Zpět“. Řádek bez zvolené úrovně se neuloží
@@ -402,8 +421,12 @@ seznamu (nahrazuje popover `SkillRatePanel`):
   a stačí stisknout číslo. Když úroveň dát nechci, stačí **Potvrdit** v doku osoby.
 - Rychlé zápisy, které už existují, zůstávají: **Umíte to?** v doku tématu (jeden klik), čip osoby ve stránce → Ctrl+. → **Umí…**
   (otevře tentýž editor), MCP `atlas_rate_skill`.
-- **Škála** zůstává 1–5, ale každá úroveň má konkrétní popis (tooltip, rozbalovací „Co znamenají úrovně“): 1 vím, o co jde ·
-  2 používám, občas se ptám · 3 běžnou práci zvládnu sám/sama · 4 řeším složité případy, ptají se mě · 5 učím ostatní, jsem garant.
+- **Škála** zůstává 1–5 s **neutrálními** popisky (vlastník, kolo 4: „Učí ostatní“ zní jako role, „Pracuje s tím“ divně): žádný
+  popisek nesmí znít jako hodnocení člověka ani jako funkce. **1 Základy · 2 Prakticky · 3 Samostatně · 4 Pokročile · 5 Expert**,
+  nápověda (tooltip, „Co znamenají úrovně“): zná základy · používá v praxi · zvládá běžnou práci samostatně · řeší i složité případy ·
+  hluboká a široká znalost. Mění se i dnešní texty 5.1 (`i18n/contacts-ui.ts` `skills.levels`, en: Basics · Practical ·
+  Independent · Advanced · Expert) a MCP popis škály. Věta „proč“ používá jen fakta (úroveň, kolik kolegů potvrdilo, kdo doporučuje,
+  poznámka, stáří, stránky), nic hodnotícího.
 
 ### 4.1 Pořadí: skóre znalosti (úroveň × potvrzení × čerstvost)
 
@@ -444,9 +467,9 @@ nedělají. Proto **Potvrdit** = řádek `SkillRating` s `Level NULL`:
 |---|---|---|
 | Kategorie | `TopicCategory`, `Tag.CategoryId`; `GET/POST/PUT/DELETE /skills/categories` (správa jen WikiAdmin), `PUT /skills/topics/{id}/category` (každý přihlášený; audit `topic.categorize`) | efektivní kategorie v `TopicView`, `TopicRef`, `SkillNode`, `SkillView.Group` → `Category` |
 | Hledání lidí | nový `GET /skills/people?q&topics&match=any|all&minLevel&category&organization&role&context&sort=score|fresh|name&page` | vrací lidi s nalezenými tématy (včetně „přes“), proč, kontext, **skóre a jeho členy** (§ 4.1), **fasety s počty** a **co pochopil** z `q` (témata, kontext, role, úroveň). Rozbor věty běží na serveru (stejný pro web, MCP i API): stop-slova cs/en, kmen, aliasy, `unaccent` + `pg_trgm`. Bez AI. |
-| Lidé v paletě | `GET /skills/people?q&limit=3` volaný vedle hledání (nebo skupina v odpovědi hledání) | jen když `q` jmenuje téma; řádek kandidáta s „proč“ (úroveň, potvrzení, stránky, prostory) a e-mailem |
-| Lidé stránky | `GET /pages/{id}/people` | pro každý štítek stránky 3 nejlepší kandidáti, autoři revizí stránky, kontakty ve stránce; jen čitelné |
-| Lidé prostoru | `GET /spaces/{id}/people` | nejčastější témata stránek prostoru s kandidáty, Píší sem (autoři revizí za 12 měsíců), kontakty ve stránkách (dnešní přehled „Tento prostor“) |
+| Režim Kdo umí v Ctrl K | `GET /skills/people?q&limit=5` jen v režimu Kdo umí (ne ve Vše) | řádek kandidáta s „proč“ (úroveň, potvrzení, stránky, prostory, podobnost) a e-mailem |
+| Kdo to umí ze štítku | týž `GET /skills/people?topic={tagId}&limit=5` | volá se až po volbě v menu štítku |
+| Témata prostoru | `GET /skills/people?space={spaceId}` vrátí i `topics` prostoru (nejčastější štítky jeho stránek) | z menu prostoru; omezí důkazy na stránky prostoru |
 | Kde působí | součást `GET /contacts/{id}/skills` (nebo dok kontaktu) | prostory se stránkami, které osoba psala nebo je na nich zmíněna, za 12 měsíců, jen čitelné |
 | Potvrzení | `PUT /contacts/{id}/skills/{tagId}/endorsement` `{visibility}` / `DELETE` | řádek `SkillRating` s `Level NULL`; odpověď = aktualizovaný `SkillView` |
 | Mapa | `GET /skills/graph` → `GET /skills/map?organization&minLevel&spaceId` | témata se souhrnem: počet lidí, průměr, kategorie; bez hran lidí. Graf kdo–co z 5.1 zůstane pro MCP (`atlas_get_skill_graph`) |
@@ -480,7 +503,9 @@ agregace nad výsledkem. Cíl < 150 ms pro 300 lidí × 1 000 témat (zátěžov
 | Pole Kdo umí…, režim Hledat/Zeptat se | `SearchField`, `useSearchKeys`; přepínač režimu jako ve společném hledání | ne |
 | Fasety | `FilterMenu` (úzké místo), sloupec zaškrtávacích řádků (široké) | malé rozšíření |
 | Řádek člověka | `SettingsList` + `SettingsListRow`, `SubjectAvatar`, `SkillLevelDots` | ne |
-| Řádek kandidáta (kdo, proč, kontakt) | — | **nový `PersonCandidateRow`**: jeden řádek v paletě, doku stránky, prostoru, na obrazovce Lidé a pod odpovědí AI (prototyp `WhoKnowsRow`); `ContactCard` ukazuje kontakt, ne důvod shody |
+| Řádek kandidáta (kdo, proč, kontakt) | — | **nový `PersonCandidateRow`**: jeden řádek v režimu Kdo umí, v doku tématu ze štítku, v Knihovně → Lidé a pod odpovědí na otázku po člověku (prototyp `WhoKnowsRow`); `ContactCard` ukazuje kontakt, ne důvod shody |
+| Režim Kdo umí v Ctrl K | `SearchModeSwitch` | rozšíření: čtvrtý režim s prefixem `@` |
+| Menu štítku | `ActionDisclosure` + `ActionDisclosureItem` na čipu štítku | ne (štítek dostane menu místo přímého odkazu) |
 | Dok osoby | `ContactCard`, `SkillBars`, `WorkspaceSidePanel` | rozšíření dnešního doku kontaktu o „Proč“, kontaktní tlačítka a „Kde působí“ (prototyp `PersonDock`) |
 | Výběr k porovnání | `BulkSelectBar` + `useBulkSelection` | ne |
 | Detail osoby / tématu | `WorkspaceSidePanel` (dok), `SkillBars` po kategoriích | úprava |
@@ -535,26 +560,22 @@ jako faseta a zdroj návrhů. (Podobnost témat přes embeddingy už není „po
 
 **Zamítnuto:** připomínky aktuálnosti hodnocení (v editoru i upozorněním).
 
-## 9a. Otevřené otázky (kolo 3, 2026-11-30)
+## 9a. Otevřené otázky (kolo 4, 2026-11-30)
 
-1. **IA (§ 3.0):** varianta **B** (Lidé jako položka panelu vedle Knihovny, Kontakty z Knihovny odchází), **A** (záložka Knihovny,
-   rozhodnutí z kola 2), nebo **C** (bez obrazovky)? Tím se mění rozhodnutí 1 v § 9.
-2. **Paleta Ctrl K:** smí skupina **Kdo umí** stát nad stránkami, kdykoli text jmenuje téma (Enter pak otevře člověka, ne stránku)?
-   Alternativa: pod stránkami, nebo jen při větě „kdo …“.
-3. **Prostor → Lidé:** nahradit dnešní záložku Kontakty třemi částmi (kdo umí témata prostoru, Píší sem, Kontakty ve stránkách)?
-   Mají se tam ukázat i lidé s přístupem k úpravám (správci prostoru), nebo jen autoři?
-4. **Stránka → dok Lidé:** nová záložka doku (Obsah · Lidé · Asistent · …), a klik na štítek tématu ji otevře místo seznamu
-   stránek se štítkem? (Seznam stránek se štítkem by pak byl v doku tématu.)
-5. **Kontakt jedním klikem:** e-mail (mailto) a telefon (tel) stačí, nebo má být i odkaz do chatu (Teams/Slack) jako volitelné pole
-   kontaktu? (Firemní konkrétnost nesmí do repozitáře — šlo by o obecné pole „chat“ s URL.)
-6. **„Kde působí“ a „Píší sem“** z revizí za 12 měsíců: v pořádku z pohledu soukromí? (Ukazují jen stránky, které čtenář smí číst.)
-7. **Příbuzná témata pro uživatele s vypnutou AI (§ 3a.5):** smí uživatel s vypnutou AI vidět předpočítané sousedy témat
-   (doporučeno: ano, jsou vlastností instalace; jeho dotaz se modelu neposílá), nebo platí dnešní pravidlo „Souvisejících stránek“
-   (skrýt)?
-8. **Vrstvy (§ 3a.4):** přesní vždy nad příbuznými (i junior nad expertem příbuzného tématu), s pevným místem pro 2 příbuzné
-   v paletě — souhlas? A práh 0,80 / „Možná také“ 0,70 s kalibrací na generaci?
-9. **„Píše o tom“** (lidé jen podle stránek blízkých dotazu, bez hodnocení) jako třetí vrstva: chcete je ve výsledku, nebo jen
-   v doku tématu?
+Zapracováno z kola 4: úloha je situační (žádní lidé ve Vše, žádné nové záložky stránky ani prostoru), neutrální úrovně.
+
+1. **IA (§ 3.0):** doporučeno nově **A** — Knihovna → Lidé (přejmenované Kontakty), bez položky v panelu. Souhlas? (Rozhodnutí 1
+   v § 9 tím zůstává v platnosti, jen se záložka jmenuje „Lidé“.)
+2. **Ctrl K:** čtvrtý režim **Kdo umí** s prefixem `@` (§ 3.2) — souhlas s režimem i se znakem `@`? (Alternativy a proč ne: § 3.2.)
+3. **Štítek na stránce:** klik na štítek dnes vede rovnou na stránky se štítkem; nově otevře menu **Stránky se štítkem · Kdo to umí**
+   (jeden klik navíc pro dnešní cestu). Souhlas, nebo nechat klik a „Kdo to umí“ dát jen do menu akcí štítku (Ctrl+. / pravé tlačítko)?
+4. **Úrovně:** 1 Základy · 2 Prakticky · 3 Samostatně · 4 Pokročile · 5 Expert (§ 4) — vyhovují? Mění se i v 5.1 kartě kontaktu.
+5. **Kontakt jedním klikem:** e-mail (mailto) a telefon (tel) stačí, nebo i obecné pole „chat“ (URL) kontaktu?
+6. **„Kde působí“** v doku osoby z revizí za 12 měsíců (jen stránky, které čtenář smí číst) — v pořádku?
+7. **Příbuzná témata pro uživatele s vypnutou AI (§ 3a.5):** ukázat předpočítané sousedy témat (doporučeno), nebo skrýt jako
+   „Související stránky“?
+8. **Vrstvy (§ 3a.4):** přesní vždy nad příbuznými, 3 + 2 v režimu Kdo umí, práh 0,80 / „Možná také“ 0,70 s kalibrací — souhlas?
+9. **„Píše o tom“** (lidé jen podle stránek blízkých dotazu) jako třetí vrstva v režimu Kdo umí, nebo jen v Knihovně → Lidé?
 
 ## 10. Pořadí práce
 
@@ -563,10 +584,9 @@ Pořadí podle cíle § 0a: nejdřív to, co vede k člověku odkudkoli, pak pro
 0. **Index témat (§ 3a):** `TopicEmbedding`, `TopicNeighbor`, job `skills.topic-index`, složený klíč s „sharp/plus/dot“,
    ruční `part_of` i nahoru, vrstvy a `relevance` v SQL souhrnu, kalibrace prahu na generaci. Bez toho hlavní cesta najde jen
    přesně zapsaná témata.
-0b. **Hlavní cesta (po volbě IA):** řádek kandidáta a dok osoby („Proč“, kontakt, Kde působí), skupina **Kdo umí** v paletě
-   (`GET /skills/people?q&limit=3` vedle hledání; bez AI), dok stránky **Lidé** (`GET /pages/{id}/people`), záložka prostoru
-   **Lidé** (`GET /spaces/{id}/people`: témata prostoru, Píší sem, kontakty), **Lidé z odpovědi** u asistenta (výsledek
-   `atlas_find_experts` jako klikací osoby), položka panelu nebo záložka podle § 3.0. Prototyp v galerii se pak smaže nebo
+0b. **Hlavní cesta (situační):** řádek kandidáta a dok osoby („Proč“, kontakt, Kde působí), režim **Kdo umí** v Ctrl K
+   (`SearchModeSwitch`, `@`, `GET /skills/people`), menu štítku **Kdo to umí** a položka menu prostoru, **Lidé z odpovědi** jen
+   na otázku po člověku, záložka Knihovna → Lidé, neutrální úrovně (i v 5.1 textech). Prototyp v galerii se pak smaže nebo
    převede na příklady nových komponent.
 1. Migrace (kategorie, `Tag.CategoryId`, `SkillRating.Level NULL`), efektivní kategorie, tokeny barev, správa kategorií,
    zařazení v doku tématu, záloha.

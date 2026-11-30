@@ -3,7 +3,7 @@ import AtlasIcon from "../../../AtlasIcon.vue";
 import SubjectAvatar from "../../../settings/SubjectAvatar.vue";
 import SkillLevelDots from "../../../contacts/SkillLevelDots.vue";
 import { Button } from "../../../ui/button";
-import { LEVELS, why, type Candidate } from "./data";
+import { LEVELS, LEVEL_HINTS, why, type Candidate } from "./data";
 import { toneOf } from "./tones";
 
 /** One candidate of „Kdo umí…“: who it is, why they match (level, confirmations, pages, spaces) and how to reach them, in one row.
@@ -23,7 +23,7 @@ const email = () => props.candidate.person.contact.emails?.[0];
       <span class="p53-row-skill" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)">
         <span v-if="showTopic || candidate.related" class="tag-chip" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)"><AtlasIcon name="hash" :size="12" />{{ (candidate.related?.topic ?? candidate.topic).name }}</span>
         <span v-if="candidate.related" class="p53-related" :title="`Podobnost témat podle embeddingu: ${candidate.related.similarity.toFixed(2).replace('.', ',')}`">{{ candidate.related.broader ? "širší téma" : `příbuzné · ${candidate.related.similarity.toFixed(2).replace(".", ",")}` }}</span>
-        <template v-if="candidate.skill"><SkillLevelDots :level="candidate.skill.level" :size="7" /><strong>{{ LEVELS[candidate.skill.level - 1] }}</strong></template>
+        <template v-if="candidate.skill"><SkillLevelDots :level="candidate.skill.level" :size="7" /><strong :title="`${candidate.skill.level}/5 · ${LEVEL_HINTS[candidate.skill.level - 1]}`">{{ LEVELS[candidate.skill.level - 1] }}</strong></template>
         <span v-if="candidate.via" class="p53-muted">přes {{ candidate.via.name }}</span>
         <span v-if="candidate.inContext" class="p53-context">v kontextu {{ candidate.person.contact.organization }}</span>
       </span>

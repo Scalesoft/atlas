@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import ActionDisclosure from "../../../ActionDisclosure.vue";
+import ActionDisclosureItem from "../../../ActionDisclosureItem.vue";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import AtlasBrandLogo from "../../../AtlasBrandLogo.vue";
 import AppDialog from "../../../AppDialog.vue";
@@ -7,29 +9,29 @@ import SubjectAvatar from "../../../settings/SubjectAvatar.vue";
 import WorkspaceSidePanel from "../../../WorkspaceSidePanel.vue";
 import AiAnswer from "../../../ai/AiAnswer.vue";
 import AiGlyph from "../../../ai/AiGlyph.vue";
-import SearchModeSwitch from "../../../search/SearchModeSwitch.vue";
 import EmptyState from "../../../settings/EmptyState.vue";
 import OptionPills from "../../../settings/OptionPills.vue";
 import SearchField from "../../../settings/SearchField.vue";
 import SettingsTabs from "../../../settings/SettingsTabs.vue";
 import { Button } from "../../../ui/button";
 import { Switch } from "../../../ui/switch";
+import { useToast } from "../../../../composables/useToast";
 import type { AiSentenceView, AiSourceView } from "../../../../ai/assistantApi";
-import { CATEGORIES, MAYBE, PAGES, PEOPLE, RELATED, SPACES, candidates, neighbours, fold, page as findPage, pagesOf, person, space, topic, understand, type Candidate } from "./data";
+import { CATEGORIES, LEVELS, LEVEL_HINTS, MAYBE, PAGES, PEOPLE, RELATED, SPACES, candidates, fold, neighbours, page as findPage, pagesOf, person, space, topic, understand, type Candidate, type CategoryId } from "./data";
 import { toneOf } from "./tones";
 import PersonDock from "./PersonDock.vue";
 import WhoKnowsRow from "./WhoKnowsRow.vue";
 
 /**
- * Prototyp 5.3 „Lidé a znalosti“ (docs/atlas-5.3-plan.md § 0a, § 3): the one goal — from a question („kdo ví něco o informovaných
- * souhlasech?“) to „tohle je ten člověk, takhle ho kontaktuju“ in as few steps as possible, from anywhere. The shell is drawn with
- * the application's own classes (shell.css: sidebar, workspace bar, workspace body) over the gallery; the dock, the palette dialog,
- * the contact card, the skill bars, the AI answer and the search modes are the real components. Local data only, nothing is fetched
- * or stored. Development only: throw it away or grow it into the real thing (plan § 10).
+ * Prototyp 5.3 „Lidé a znalosti“ (docs/atlas-5.3-plan.md § 0a, § 3): find and reach a person who knows a topic — a situational task.
+ * It is easy to reach on purpose and never shows up uninvited: the palette's own „Kdo umí“ mode (or `@`), a topic tag's menu
+ * „Kdo to umí“, a space's menu, Knihovna → Lidé and the assistant when asked about people. The general search stays about content.
+ * The shell is drawn with the application's classes (shell.css); the dock, the palette dialog, the contact card, the skill bars,
+ * the AI answer and the menus are the real components over local data; nothing is fetched or stored. Development only.
  */
 type Scene = "home" | "page" | "space" | "people";
 const scene = ref<Scene>("home");
-const scenes = [{ value: "home", label: "Domů", icon: "home" }, { value: "page", label: "Stránka", icon: "page" }, { value: "space", label: "Prostor", icon: "book-open" }, { value: "people", label: "Lidé", icon: "users" }];
+const scenes = [{ value: "home", label: "Domů", icon: "home" }, { value: "page", label: "Stránka", icon: "page" }, { value: "space", label: "Prostor", icon: "book-open" }, { value: "people", label: "Knihovna · Lidé", icon: "users" }];
 const ai = ref(true);
 /** The installation's embedding index (plan § 3a): off = no embedding provider configured, text and hand-made relations only. */
 const embeddings = ref(true);
@@ -40,120 +42,136 @@ const sim = (value: number) => value.toFixed(2).replace(".", ",");
 const dark = ref(false);
 const sidebarOpen = ref(false);
 const controlsOpen = ref(true);
+const toaster = useToast();
 
-// ---- the page and the space the reader stands in
+// ---- where the reader stands
 const currentPage = ref("p-consent-config");
 const currentSpace = ref("orion");
 const pg = computed(() => findPage(currentPage.value));
 const sp = computed(() => space(scene.value === "page" ? pg.value.spaceId : currentSpace.value));
-const spaceTab = ref("people");
-const spaceTabs = computed(() => [{ id: "content", label: "Obsah", icon: "page", href: "#", count: pagesOf(sp.value.id).length }, { id: "people", label: "Lidé", icon: "users", href: "#" }, { id: "about", label: "O prostoru", icon: "info", href: "#" }]);
+const spaceTab = ref("content");
+const spaceTabs = computed(() => [{ id: "content", label: "Obsah", icon: "page", href: "#", count: pagesOf(sp.value.id).length }, { id: "contacts", label: "Kontakty", icon: "users", href: "#" }, { id: "about", label: "O prostoru", icon: "info", href: "#" }]);
+const libraryTabs = [{ id: "spaces", label: "Prostory", icon: "book", href: "#" }, { id: "recent", label: "Nedávné", icon: "clock", href: "#" }, { id: "favorites", label: "Oblíbené", icon: "star", href: "#" }, { id: "people", label: "Lidé", icon: "users", href: "#" }];
 
-// ---- the dock: on a page its tabs (Obsah · Lidé · Asistent); a person opens inside the tab it came from, with Zpět
+// ---- the dock: one panel at a time, opened only on request (a person, the people of one topic, the assistant)
+type DockContent = { kind: "person"; personId: string; topicId?: string; back?: DockContent } | { kind: "topic"; topicId: string } | { kind: "assistant" };
 const dockOpen = ref(false);
-const dockTab = ref<"outline" | "people" | "assistant">("people");
-const personId = ref<string | null>(null);
-const personTopic = ref<string | undefined>();
-const dockTabs = computed(() => (scene.value === "page" ? [{ id: "outline", label: "Obsah" }, { id: "people", label: "Lidé" }, { id: "assistant", label: "Asistent", icon: "ai" }] : undefined));
-const dockLabel = computed(() => (personId.value ? "Osoba" : dockTab.value === "assistant" ? "Asistent" : "Lidé"));
-function openPerson(id: string, topicId?: string) {
-  personId.value = id; personTopic.value = topicId; dockOpen.value = true;
-  if (scene.value !== "page" && dockTab.value !== "assistant") dockTab.value = "people";
-}
-function selectTab(id: string) { dockTab.value = id as typeof dockTab.value; personId.value = null; }
-function openDock(tab: "outline" | "people" | "assistant") { dockTab.value = tab; personId.value = null; dockOpen.value = true; }
-const backLabel = computed(() => (dockTab.value === "assistant" ? "Zpět k asistentovi" : scene.value === "page" ? "Zpět na lidi stránky" : ""));
+const dock = ref<DockContent>({ kind: "assistant" });
+const dockLabel = computed(() => (dock.value.kind === "person" ? "Osoba" : dock.value.kind === "topic" ? `Kdo umí · ${topic(dock.value.topicId).name}` : "Asistent"));
+function show(content: DockContent) { dock.value = content; dockOpen.value = true; }
+function openPerson(personId: string, topicId?: string) { show({ kind: "person", personId, topicId, back: dock.value.kind !== "person" && dockOpen.value ? dock.value : undefined }); }
+const backLabel = (content: DockContent) => (content.kind === "assistant" ? "Zpět k asistentovi" : content.kind === "topic" ? `Zpět: kdo umí ${topic(content.topicId).name}` : "Zpět");
 
-// ---- the search palette (Ctrl K): „Kdo umí“ people first when the text names a topic
+// ---- the palette (Ctrl K): Vše stays about content; „Kdo umí“ is its own mode (or `@`), like Zeptat se (?) and Příkazy (>)
+type Mode = "pages" | "people" | "ask" | "commands";
 const paletteOpen = ref(false);
 const query = ref("");
-const paletteMode = ref<"pages" | "ask" | "commands">("pages");
+const mode = ref<Mode>("pages");
 const asked = ref(false);
 const active = ref(0);
+const modes = computed(() => [{ id: "pages" as const, label: "Vše", icon: "search" }, { id: "people" as const, label: "Kdo umí", icon: "users", key: "@" }, ...(ai.value ? [{ id: "ask" as const, label: "Zeptat se", key: "?" }] : []), { id: "commands" as const, label: "Příkazy", icon: "menu", key: ">" }]);
 const found = computed(() => understand(query.value, meaningOn.value));
 const paletteTopic = computed(() => found.value.topics[0]);
-const palettePeople = computed(() => (paletteTopic.value ? candidates(paletteTopic.value.id, { minLevel: found.value.minLevel, organization: found.value.organization, related: embeddings.value }) : []));
-/** The palette's rows: up to three exact people, then up to two through related topics, always labelled (plan § 3a.4). */
+const palettePeople = computed(() => (mode.value === "people" && paletteTopic.value ? candidates(paletteTopic.value.id, { minLevel: found.value.minLevel, organization: found.value.organization, related: embeddings.value }) : []));
+/** Up to three exact people, then up to two through related topics, always labelled (plan § 3a.4). */
 const paletteRows = computed(() => [...palettePeople.value.filter(c => c.tier === 1).slice(0, 3), ...palettePeople.value.filter(c => c.tier === 2).slice(0, 2)]);
 const byName = computed(() => {
   const q = fold(query.value).trim();
-  return q.length < 2 || paletteTopic.value ? [] : PEOPLE.filter(p => fold(`${p.contact.name} ${p.contact.title} ${p.contact.organization}`).split(/\s+/).some(w => w.startsWith(q.split(/\s+/)[0]!)));
+  return mode.value !== "pages" || q.length < 2 ? [] : PEOPLE.filter(p => fold(`${p.contact.name} ${p.contact.organization}`).split(/\s+/).some(w => w.startsWith(q.split(/\s+/)[0]!)));
 });
 const palettePages = computed(() => {
   const q = fold(query.value).trim();
-  if (!q) return [];
-  return PAGES.filter(p => (paletteTopic.value && p.tags.includes(paletteTopic.value.id)) || fold(p.title).includes(q));
+  if (mode.value !== "pages" || !q) return [];
+  const t = paletteTopic.value;
+  return PAGES.filter(p => (t && p.tags.includes(t.id)) || fold(p.title).includes(q));
 });
-const options = computed(() => [...paletteRows.value.map(c => ({ kind: "person" as const, id: c.person.id })), ...byName.value.map(p => ({ kind: "person" as const, id: p.id })), ...palettePages.value.map(p => ({ kind: "page" as const, id: p.id }))]);
-watch(query, () => { active.value = 0; asked.value = false; });
-function openPalette(text = "") { query.value = text; paletteMode.value = "pages"; paletteOpen.value = true; sidebarOpen.value = false; }
+const commands = computed(() => [{ id: "people", label: "Kdo umí… (hledat lidi podle znalosti)", icon: "users" }, { id: "library-people", label: "Otevřít Knihovna → Lidé", icon: "book" }, { id: "mine", label: "Moje znalosti", icon: "user" }]
+  .filter(c => !query.value.trim() || fold(c.label).includes(fold(query.value.trim()))));
+type Option = { kind: "person" | "page" | "command"; id: string };
+const options = computed<Option[]>(() => mode.value === "people" ? paletteRows.value.map(c => ({ kind: "person", id: c.person.id }))
+  : mode.value === "commands" ? commands.value.map(c => ({ kind: "command", id: c.id }))
+  : mode.value === "pages" ? [...byName.value.map(p => ({ kind: "person" as const, id: p.id })), ...palettePages.value.map(p => ({ kind: "page" as const, id: p.id }))] : []);
+watch([query, mode], () => { active.value = 0; asked.value = false; });
+// `@` at the start of the text is the way in from the keyboard; it switches the mode and goes away, like `?` and `>`.
+watch(query, (text) => {
+  const prefix = { "@": "people", "?": "ask", ">": "commands" }[text.charAt(0)] as Mode | undefined;
+  if (prefix && (prefix !== "ask" || ai.value)) { mode.value = prefix; query.value = text.slice(1); }
+});
+function openPalette(text = "", start: Mode = "pages") { query.value = text; mode.value = start; paletteOpen.value = true; sidebarOpen.value = false; }
 function take(index = active.value) {
   const option = options.value[index];
   if (!option) return;
+  if (option.kind === "command") {
+    if (option.id === "people") { mode.value = "people"; query.value = ""; return; }
+    paletteOpen.value = false;
+    if (option.id === "library-people") goPeople();
+    else toaster.success("Moje znalosti: editor v HTML prototypu (docs/prototypes/skills-5.3.html#entry)");
+    return;
+  }
   paletteOpen.value = false;
-  if (option.kind === "person") openPerson(option.id, paletteTopic.value?.id);
+  if (option.kind === "person") openPerson(option.id, mode.value === "people" ? paletteTopic.value?.id : undefined);
   else goPage(option.id);
 }
 function paletteKeys(event: KeyboardEvent) {
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); active.value = (active.value + (event.key === "ArrowDown" ? 1 : -1) + options.value.length) % Math.max(1, options.value.length); }
-  else if (event.key === "Enter") { event.preventDefault(); if (paletteMode.value === "ask") asked.value = true; else take(); }
+  const count = Math.max(1, options.value.length);
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); active.value = (active.value + (event.key === "ArrowDown" ? 1 : -1) + count) % count; }
+  else if (event.key === "Enter") { event.preventDefault(); if (mode.value === "ask") asked.value = true; else take(); }
 }
-const indexOfPerson = (id: string) => options.value.findIndex(o => o.kind === "person" && o.id === id);
-const indexOfPage = (id: string) => options.value.findIndex(o => o.kind === "page" && o.id === id);
+const indexOf = (kind: Option["kind"], id: string) => options.value.findIndex(o => o.kind === kind && o.id === id);
 
-// ---- the AI answer (assistant and the palette's Zeptat se): cites pages, lists the people under it
-const question = ref("Kdo u nás ví něco o informovaných souhlasech?");
+// ---- the AI answer: people only when the question is about people (plan § 3.2)
+const QUESTIONS = ["Kdo u nás ví něco o informovaných souhlasech?", "Jak se v Orionu konfiguruje informovaný souhlas?"];
+const question = ref(QUESTIONS[0]!);
 const assistantAsked = ref(false);
+const aboutPeople = (text: string) => /\b(kdo|komu|koho|na koho|kter[ýá] kolega|expert)/.test(fold(text));
 const aiTopic = computed(() => understand(question.value).topics[0] ?? topic("consent"));
-function answerFor(topicId: string, organization?: string): { sentences: AiSentenceView[]; sources: AiSourceView[]; people: Candidate[] } {
-  const people = candidates(topicId, { organization }).slice(0, 4);
+function answerFor(topicId: string, text: string, organization?: string): { sentences: AiSentenceView[]; sources: AiSourceView[]; people: Candidate[] } {
   const pages = PAGES.filter(p => p.tags.includes(topicId)).slice(0, 3);
   const sources = pages.map((p, i): AiSourceView => ({ number: i + 1, type: "page", pageId: p.id, spaceId: p.spaceId, spaceName: space(p.spaceId).name, title: p.title, cited: true, changed: false, excerpt: `${p.title}: postup a kontakty.` }));
+  if (!aboutPeople(text)) {
+    return { people: [], sources, sentences: [
+      { text: "Šablonu souhlasu vyberete v NIS Orion v nastavení modulu **Souhlasy**; pacient podepisuje na tabletu.", sources: [1] },
+      { text: "Podepsaný souhlas se archivuje do zdravotnické dokumentace; odvolání se zapíše ke stejnému záznamu.", sources: sources.length > 1 ? [2] : [1] },
+    ] };
+  }
+  const people = candidates(topicId, { organization }).slice(0, 4);
   const [a, b, c] = people;
   const sentences: AiSentenceView[] = [
     a && { text: `Na **${topic(topicId).name}** se obraťte hlavně na **${a.person.contact.name}** (${a.person.contact.title}, ${a.person.contact.organization})${a.skill?.note ? ` – ${a.skill.note}` : ""}.`, sources: [1] },
-    b && { text: `Prakticky je umí i **${b.person.contact.name}**${b.skill?.note ? ` (${b.skill.note})` : ""}.`, sources: sources.length > 1 ? [2] : [1] },
-    c && { text: `Dále se na nich podílí **${c.person.contact.name}**; kontakty jsou u lidí níže.`, sources: sources.length > 2 ? [3] : [1] },
+    b && { text: `Prakticky je zná i **${b.person.contact.name}**${b.skill?.note ? ` (${b.skill.note})` : ""}.`, sources: sources.length > 1 ? [2] : [1] },
+    c && { text: `Dále na nich pracuje **${c.person.contact.name}**; kontakty jsou u lidí níže.`, sources: sources.length > 2 ? [3] : [1] },
   ].filter((x): x is AiSentenceView => !!x);
   return { sentences, sources, people };
 }
-const assistantAnswer = computed(() => answerFor(aiTopic.value.id));
-const paletteAnswer = computed(() => (paletteTopic.value ? answerFor(paletteTopic.value.id, found.value.organization) : null));
+const assistantAnswer = computed(() => answerFor(aiTopic.value.id, question.value));
+const paletteAnswer = computed(() => (paletteTopic.value ? answerFor(paletteTopic.value.id, query.value, found.value.organization) : null));
 
-// ---- the people screen (sidebar Lidé): the same search with what it understood, the views of plan § 3
+// ---- Knihovna → Lidé: the dedicated screen
 const peopleQuery = ref("informované souhlasy");
+const peopleSpace = ref<string | null>(null);
 const peopleView = ref("search");
 const peopleViews = [{ value: "search", label: "Kdo umí…", icon: "search" }, { value: "map", label: "Mapa", icon: "network" }, { value: "matrix", label: "Matice", icon: "table" }, { value: "dir", label: "Adresář", icon: "users" }];
 const peopleFound = computed(() => understand(peopleQuery.value, meaningOn.value));
 const peopleResults = computed(() => peopleFound.value.topics.map(x => {
-  const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value });
+  const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value, spaceId: peopleSpace.value ?? undefined });
   return { topic: x, exact: people.filter(c => c.tier !== 2), related: people.filter(c => c.tier === 2), near: near(x.id) };
 }));
-
-// ---- people of a page (dock tab Lidé) and of a space (tab Lidé)
-const pagePeople = computed(() => pg.value.tags.map(tag => ({ topic: topic(tag), people: candidates(tag) })));
-const spaceTopics = computed(() => {
+/** The topics of a space's pages, most pages first: the way in from the space's menu „Kdo umí témata prostoru“. */
+function topicsOf(spaceId: string) {
   const counts = new Map<string, number>();
-  for (const p of pagesOf(sp.value.id)) for (const tag of p.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, pages]) => ({ topic: topic(id), pages, people: candidates(id) }));
-});
-const writers = (pages: typeof PAGES) => {
-  const counts = new Map<string, number>();
-  for (const p of pages) for (const a of p.authors) counts.set(a, (counts.get(a) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ person: person(id), pages: n }));
-};
+  for (const p of pagesOf(spaceId)) for (const tag of p.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => topic(id));
+}
 const mentioned = computed(() => [...new Set(pagesOf(sp.value.id).flatMap(p => p.mentions))].map(person));
 
-function goPage(id: string) { currentPage.value = id; scene.value = "page"; dockOpen.value = true; dockTab.value = "people"; personId.value = null; }
-function goSpace(id: string) { currentSpace.value = id; scene.value = "space"; spaceTab.value = "people"; dockOpen.value = false; }
-function goPeople(text?: string) { if (text) peopleQuery.value = text; scene.value = "people"; peopleView.value = "search"; paletteOpen.value = false; sidebarOpen.value = false; }
-function tabClick(event: MouseEvent) { const tab = (event.target as Element).closest<HTMLElement>("[data-tab]"); if (!tab) return; event.preventDefault(); spaceTab.value = tab.dataset.tab!; }
-// A page opens with its dock on Lidé; elsewhere a people list of the page makes no sense and closes.
-watch(scene, (next) => {
-  personId.value = null; sidebarOpen.value = false;
-  if (next === "page") { dockTab.value = dockTab.value === "assistant" ? "assistant" : "people"; dockOpen.value = true; }
-  else if (dockTab.value !== "assistant") { dockTab.value = "people"; dockOpen.value = false; }
-});
+function goPage(id: string) { currentPage.value = id; scene.value = "page"; }
+function goSpace(id: string) { currentSpace.value = id; scene.value = "space"; spaceTab.value = "content"; }
+function goPeople(text?: string, spaceId: string | null = null) {
+  if (text !== undefined) peopleQuery.value = text;
+  peopleSpace.value = spaceId; scene.value = "people"; peopleView.value = "search"; paletteOpen.value = false; sidebarOpen.value = false;
+}
+function tabClick(event: MouseEvent, select: (id: string) => void) { const tab = (event.target as Element).closest<HTMLElement>("[data-tab]"); if (!tab) return; event.preventDefault(); select(tab.dataset.tab!); }
+watch(scene, () => { sidebarOpen.value = false; if (dock.value.kind !== "assistant") dockOpen.value = false; });
 
 function keys(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); openPalette(); }
@@ -165,7 +183,7 @@ onMounted(() => { window.addEventListener("keydown", keys); if (location.hash.in
 onBeforeUnmount(() => { window.removeEventListener("keydown", keys); if (previousMode) document.documentElement.dataset.mode = previousMode; else delete document.documentElement.dataset.mode; });
 const peopleSearch = ref<HTMLElement>();
 watch(scene, async (next) => { if (next === "people") { await nextTick(); peopleSearch.value?.querySelector("input")?.focus({ preventScroll: true }); } });
-const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
+const categoryName = (id: CategoryId) => CATEGORIES[id];
 </script>
 
 <template>
@@ -179,11 +197,10 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
             <Button variant="ghost" size="icon-sm" class="sidebar-close text-muted-foreground" aria-label="Zavřít menu" @click="sidebarOpen = false"><AtlasIcon name="close" :size="18" /></Button>
           </div>
           <div class="sidebar-search-row">
-            <button class="search-launch" data-p53-search @click="openPalette()"><AtlasIcon name="search" /><span>Hledat ve wiki · kdo umí…</span><kbd>Ctrl K</kbd></button>
+            <button class="search-launch" data-p53-search @click="openPalette()"><AtlasIcon name="search" /><span>Hledat ve wiki</span><kbd>Ctrl K</kbd></button>
           </div>
           <nav class="sidebar-primary" aria-label="Knihovna">
-            <button class="nav-link sidebar-library" @click="scene = 'home'"><AtlasIcon name="book" />Knihovna</button>
-            <button class="nav-link sidebar-library-tab" :class="{ active: scene === 'people' }" :aria-current="scene === 'people' ? 'page' : undefined" data-p53-people @click="goPeople()"><AtlasIcon name="users" />Lidé<span class="p53-new">nové</span></button>
+            <button class="nav-link sidebar-library" :class="{ active: scene === 'people' }" :aria-current="scene === 'people' ? 'page' : undefined" data-p53-library @click="goPeople()"><AtlasIcon name="book" />Knihovna</button>
             <button class="nav-link sidebar-library-tab"><AtlasIcon name="user" />Můj prostor</button>
             <button class="nav-link sidebar-library-tab"><AtlasIcon name="megaphone" />Oznámení</button>
             <button class="nav-link sidebar-library-tab"><AtlasIcon name="clock" />Nedávné</button>
@@ -205,90 +222,90 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
               <Button variant="ghost" size="icon-sm" class="mobile-menu text-muted-foreground" aria-label="Zobrazit menu" aria-controls="p53-navigation" :aria-expanded="sidebarOpen" @click="sidebarOpen = true"><AtlasIcon name="menu" /></Button>
               <nav class="breadcrumb-trail" aria-label="Drobečková navigace"><ol>
                 <li><a class="breadcrumb-space breadcrumb-root" href="#" @click.prevent="scene = 'home'">Atlas ukázka</a></li>
-                <li v-if="scene === 'people'"><span class="breadcrumb-separator" aria-hidden="true">/</span><span class="breadcrumb-title" aria-current="page">Lidé</span></li>
+                <li v-if="scene === 'people'"><span class="breadcrumb-separator" aria-hidden="true">/</span><span class="breadcrumb-title" aria-current="page">Knihovna</span></li>
                 <li v-if="scene === 'space' || scene === 'page'"><span class="breadcrumb-separator" aria-hidden="true">/</span><a class="breadcrumb-space" href="#" @click.prevent="goSpace(sp.id)">{{ sp.name }}</a></li>
                 <li v-if="scene === 'page'"><span class="breadcrumb-separator" aria-hidden="true">/</span><span class="breadcrumb-title" aria-current="page">{{ pg.title }}</span></li>
               </ol></nav>
             </div>
             <div class="p53-bar-actions">
-              <Button v-if="scene === 'page'" variant="ghost" size="sm" :aria-pressed="dockOpen && dockTab === 'people'" data-p53-page-people @click="openDock('people')"><AtlasIcon name="users" :size="16" />Lidé</Button>
-              <Button v-if="ai" variant="ghost" size="sm" :aria-pressed="dockOpen && dockTab === 'assistant'" data-p53-assistant @click="openDock('assistant')"><AiGlyph :size="16" state="ready" />Asistent</Button>
+              <Button v-if="ai" variant="ghost" size="sm" :aria-pressed="dockOpen && dock.kind === 'assistant'" data-p53-assistant @click="show({ kind: 'assistant' })"><AiGlyph :size="16" state="ready" />Asistent</Button>
             </div>
           </header>
 
           <div class="workspace-body">
             <div class="workspace-content p53-content">
-              <!-- Domů -->
+              <!-- Domů: nothing about people unless asked; the card only says where the ways in are -->
               <section v-if="scene === 'home'" class="p53-page">
                 <h1>Domů</h1>
-                <p class="p53-lead">Máte otázku, na kterou zná odpověď kolega? Stiskněte <kbd>Ctrl K</kbd> kdekoli v Atlasu a napište téma nebo celou větu.</p>
-                <div class="p53-try">
-                  <button v-for="text in ['informované souhlasy', 'Csharp', 'souhlas se zpracováním údajů', 'kdo ví něco o eReceptu', 'expert na PostgreSQL', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
-                </div>
-                <div class="p53-cards">
-                  <article class="p53-card"><h2><AtlasIcon name="search" :size="16" />Odkudkoli: Ctrl K</h2><p>Paleta ukáže nejdřív lidi, kteří téma umí, s tím, proč právě oni. Enter otevře člověka v doku vedle práce, kterou máte otevřenou.</p></article>
-                  <article class="p53-card"><h2><AtlasIcon name="page" :size="16" />Ze stránky</h2><p>V doku stránky je záložka Lidé: kdo umí témata stránky a kdo na ní pracoval. <button class="p53-link" @click="goPage('p-consent-config')">Otevřít stránku →</button></p></article>
-                  <article class="p53-card"><h2><AtlasIcon name="book-open" :size="16" />Z prostoru</h2><p>Záložka Lidé prostoru: kdo umí jeho témata, kdo do něj píše a kontakty z jeho stránek. <button class="p53-link" @click="goSpace('orion')">Otevřít prostor →</button></p></article>
-                  <article class="p53-card"><h2><AiGlyph :size="16" state="ready" />Zeptat se asistenta</h2><p v-if="ai">Odpověď cituje stránky a pod ní jsou lidé, ke kterým vede. <button class="p53-link" @click="openDock('assistant')">Otevřít asistenta →</button></p><p v-else>AI je vypnutá: stejnou otázku zodpoví klasické hledání v paletě i na obrazovce Lidé.</p></article>
-                </div>
+                <p class="p53-lead">Co se změnilo ve wiki a kde jste naposledy byli. (Prototyp: obsah domovské stránky se nemění; lidé se tu neukazují.)</p>
+                <article class="p53-card p53-ways">
+                  <h2><AtlasIcon name="users" :size="16" />Když potřebujete člověka, který o tématu něco ví</h2>
+                  <ul>
+                    <li><kbd>Ctrl K</kbd> a režim <strong>Kdo umí</strong> (nebo napište <kbd>@</kbd>) — <button class="p53-link" @click="openPalette('informované souhlasy', 'people')">vyzkoušet</button> · <button class="p53-link" data-p53-csharp @click="openPalette('Csharp', 'people')">Csharp → .NET</button></li>
+                    <li>Na stránce menu štítku tématu → <strong>Kdo to umí</strong> — <button class="p53-link" @click="goPage('p-consent-config')">otevřít stránku</button></li>
+                    <li>V menu prostoru → <strong>Kdo umí témata prostoru</strong> — <button class="p53-link" @click="goSpace('orion')">otevřít prostor</button></li>
+                    <li><strong>Knihovna → Lidé</strong>: hledání, mapa, matice a adresář — <button class="p53-link" @click="goPeople()">otevřít</button></li>
+                    <li v-if="ai">Asistent odpoví i lidmi, když se zeptáte na člověka — <button class="p53-link" @click="show({ kind: 'assistant' })">otevřít</button></li>
+                  </ul>
+                </article>
               </section>
 
-              <!-- Stránka -->
+              <!-- Stránka: one quiet way in, the menu of a topic tag -->
               <article v-else-if="scene === 'page'" class="p53-page p53-article">
                 <h1>{{ pg.title }}</h1>
-                <div class="p53-meta">Upraveno {{ pg.changed }} · <span v-for="tag in pg.tags" :key="tag"><button type="button" class="tag-chip p53-tag" :data-tone="toneOf(topic(tag).category)" :title="`Kdo umí ${topic(tag).name}`" @click="openDock('people')"><AtlasIcon name="hash" :size="12" />{{ topic(tag).name }}</button> </span></div>
+                <div class="p53-meta">Upraveno {{ pg.changed }} ·
+                  <ActionDisclosure v-for="tag in pg.tags" :key="tag" :label="`Štítek ${topic(tag).name}`" variant="ghost" size="sm" :trigger-class="`tag-chip p53-tag tone-${toneOf(topic(tag).category)}`" :data-tone="toneOf(topic(tag).category)" :data-p53-tag="tag">
+                    <template #trigger><span class="p53-tag-label" :data-tone="toneOf(topic(tag).category)"><AtlasIcon name="hash" :size="12" />{{ topic(tag).name }}</span></template>
+                    <ActionDisclosureItem @click="toaster.success(`Stránky se štítkem ${topic(tag).name} (beze změny)`)"><AtlasIcon name="page" />Stránky se štítkem</ActionDisclosureItem>
+                    <ActionDisclosureItem data-p53-who @click="show({ kind: 'topic', topicId: tag })"><AtlasIcon name="users" />Kdo to umí</ActionDisclosureItem>
+                  </ActionDisclosure>
+                </div>
                 <p>Postup nastavení informovaných souhlasů v NIS Orion: šablony souhlasů, podpis pacienta na tabletu, archivace do zdravotnické dokumentace a co dělat, když pacient souhlas odvolá.</p>
-                <h2>Kdy se obrátit na koho</h2>
-                <p>Text stránky říká, co dělat. Kdo to umí, ukazuje dok Lidé vpravo — sestavený z hodnocení, potvrzení kolegů a z toho, kdo stránky k tématu píše.</p>
-                <p class="p53-hint"><AtlasIcon name="info" :size="14" />Klik na štítek tématu otevře dok Lidé; v něm klik na jméno otevře člověka.</p>
+                <h2>Odvolání souhlasu</h2>
+                <p>Odvolání se zapíše ke stejnému záznamu; nový souhlas vzniká jako nová verze. Stránka sama lidi nenabízí — kdo téma zná, je v menu štítku.</p>
               </article>
 
-              <!-- Prostor -->
+              <!-- Prostor: no new tab; one item in the space's menu -->
               <section v-else-if="scene === 'space'" class="p53-page">
-                <header class="p53-space-head"><span class="space-icon" :data-color="sp.color"><AtlasIcon :name="sp.icon" :size="22" /></span><div><h1>{{ sp.name }}</h1><p class="p53-muted">{{ pagesOf(sp.id).length }} stránky · {{ writers(pagesOf(sp.id)).length }} lidí sem píše</p></div></header>
-                <div @click="tabClick"><SettingsTabs :options="spaceTabs" :model-value="spaceTab" label="Části prostoru" /></div>
-                <div v-if="spaceTab === 'people'" class="p53-space-people">
-                  <section>
-                    <h2>Kdo umí témata prostoru</h2>
-                    <div v-for="group in spaceTopics" :key="group.topic.id" class="p53-topic-group">
-                      <h3><span class="tag-chip" :data-tone="toneOf(group.topic.category)"><AtlasIcon name="hash" :size="12" />{{ group.topic.name }}</span><span class="p53-muted">{{ group.pages }} {{ group.pages === 1 ? 'stránka' : 'stránky' }} v prostoru · {{ categoryName(group.topic.category) }}</span>
-                        <button type="button" class="p53-link p53-all" @click="goPeople(group.topic.name)">Všichni ({{ group.people.length }})</button></h3>
-                      <ul class="p53-rows"><WhoKnowsRow v-for="c in group.people.slice(0, 3)" :key="c.person.id" :candidate="c" compact :show-topic="false" @open="openPerson($event, group.topic.id)" @page="goPage" /></ul>
-                    </div>
-                  </section>
-                  <aside>
-                    <h2>Píší sem</h2>
-                    <ul class="p53-plain">
-                      <li v-for="w in writers(pagesOf(sp.id))" :key="w.person.id"><SubjectAvatar kind="user" size="sm" :name="w.person.contact.name" :user-id="w.person.id" /><button type="button" class="p53-link p53-name" @click="openPerson(w.person.id)">{{ w.person.contact.name }}</button><span class="p53-muted">{{ w.pages }} str.</span></li>
-                    </ul>
-                    <h2>Kontakty ve stránkách</h2>
-                    <ul class="p53-plain">
-                      <li v-for="m in mentioned" :key="m.id"><SubjectAvatar kind="user" size="sm" :name="m.contact.name" :user-id="m.id" /><button type="button" class="p53-link p53-name" @click="openPerson(m.id)">{{ m.contact.name }}</button><span class="p53-muted">{{ m.contact.organization }}</span></li>
-                    </ul>
-                  </aside>
-                </div>
-                <ul v-else-if="spaceTab === 'content'" class="p53-plain p53-pages">
+                <header class="p53-space-head">
+                  <span class="space-icon" :data-color="sp.color"><AtlasIcon :name="sp.icon" :size="22" /></span>
+                  <div><h1>{{ sp.name }}</h1><p class="p53-muted">{{ pagesOf(sp.id).length }} stránky</p></div>
+                  <ActionDisclosure label="Akce prostoru" variant="outline" size="icon" trigger-class="p53-space-menu" data-p53-space-menu>
+                    <ActionDisclosureItem><AtlasIcon name="settings" />Nastavení prostoru</ActionDisclosureItem>
+                    <ActionDisclosureItem><AtlasIcon name="pin" />Připnout</ActionDisclosureItem>
+                    <ActionDisclosureItem data-p53-space-who @click="goPeople('', sp.id)"><AtlasIcon name="users" />Kdo umí témata prostoru</ActionDisclosureItem>
+                  </ActionDisclosure>
+                </header>
+                <div @click="tabClick($event, id => (spaceTab = id))"><SettingsTabs :options="spaceTabs" :model-value="spaceTab" label="Části prostoru" /></div>
+                <ul v-if="spaceTab === 'content'" class="p53-plain p53-pages">
                   <li v-for="item in pagesOf(sp.id)" :key="item.id"><AtlasIcon name="page" :size="15" /><button type="button" class="p53-link p53-name" @click="goPage(item.id)">{{ item.title }}</button><span class="p53-muted">{{ item.changed }}</span></li>
+                </ul>
+                <ul v-else-if="spaceTab === 'contacts'" class="p53-plain p53-pages">
+                  <li v-for="m in mentioned" :key="m.id"><SubjectAvatar kind="user" size="sm" :name="m.contact.name" :user-id="m.id" /><button type="button" class="p53-link p53-name" @click="openPerson(m.id)">{{ m.contact.name }}</button><span class="p53-muted">{{ m.contact.organization }}</span></li>
                 </ul>
                 <EmptyState v-else title="O prostoru" text="V prototypu beze změny." icon="info" compact />
               </section>
 
-              <!-- Lidé -->
+              <!-- Knihovna → Lidé -->
               <section v-else class="p53-page">
-                <h1>Lidé</h1>
-                <p class="p53-lead">Kdo co umí, s tím, proč právě on/ona, a jak se mu ozvat. Stejné hledání je v paletě <kbd>Ctrl K</kbd>.</p>
+                <h1>Knihovna</h1>
+                <div @click="tabClick($event, id => { if (id !== 'people') toaster.success('Ostatní záložky Knihovny beze změny') })"><SettingsTabs :options="libraryTabs" model-value="people" label="Knihovna" /></div>
                 <OptionPills v-model="peopleView" :options="peopleViews" label="Pohled" hide-label />
                 <template v-if="peopleView === 'search'">
                   <div ref="peopleSearch" class="p53-people-search"><SearchField v-model="peopleQuery" label="Kdo umí…" placeholder="Kdo umí… téma, věta nebo jméno" wide /></div>
+                  <p v-if="peopleSpace" class="p53-understood"><span class="p53-muted">Témata prostoru {{ space(peopleSpace).name }}:</span>
+                    <button v-for="x in topicsOf(peopleSpace)" :key="x.id" type="button" class="tag-chip" :data-tone="toneOf(x.category)" :aria-pressed="peopleFound.topics.some(t => t.id === x.id)" @click="peopleQuery = x.name"><AtlasIcon name="hash" :size="12" />{{ x.name }}</button>
+                    <button type="button" class="p53-link p53-small" @click="peopleSpace = null">celá wiki</button>
+                  </p>
                   <p class="p53-understood" aria-live="polite"><span class="p53-muted">Rozumím:</span>
                     <span v-for="x in peopleFound.topics" :key="x.id" class="tag-chip" :data-tone="toneOf(x.category)"><AtlasIcon name="hash" :size="12" />{{ x.name }}</span>
                     <span v-if="peopleFound.meaning" class="p53-understood-item" title="Žádný název ani alias neseděl; téma našel embedding dotazu">podle významu <strong>{{ sim(peopleFound.meaning.similarity) }}</strong></span>
                     <span v-if="peopleFound.organization" class="p53-understood-item">kontext <strong>{{ peopleFound.organization }}</strong></span>
                     <span v-if="peopleFound.minLevel > 1" class="p53-understood-item">úroveň <strong>{{ peopleFound.minLevel }}+</strong></span>
-                    <span v-if="!peopleFound.topics.length" class="p53-muted">žádné téma Mapy znalostí</span>
+                    <span v-if="!peopleFound.topics.length" class="p53-muted">{{ peopleSpace ? "vyberte téma prostoru" : "žádné téma Mapy znalostí" }}</span>
                   </p>
                   <section v-for="group in peopleResults" :key="group.topic.id" class="p53-result-group">
-                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.exact.length }} lidí přesně · {{ categoryName(group.topic.category) }}</span></h2>
+                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.exact.length }} lidí přesně · {{ categoryName(group.topic.category) }}<template v-if="peopleSpace"> · stránky jako důkaz jen z prostoru {{ space(peopleSpace).name }}</template></span></h2>
                     <ul v-if="group.exact.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.exact" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id)" @page="goPage" /></ul>
                     <template v-if="group.near.length || group.related.length">
                       <h3 class="p53-related-head">Příbuzná témata <span class="p53-muted">{{ embeddings ? "podle embeddingu a ručních vazeb" : "jen ruční vazby (bez indexu embeddingů)" }}; lidé jsou řazení za přesnými</span></h3>
@@ -299,21 +316,29 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
                     </template>
                     <p v-if="!embeddings" class="p53-muted p53-small">Bez indexu embeddingů: jen názvy, aliasy, složený klíč a ruční vazby (je součástí oběma směry, souvisí); „GDPR souhlasy“ ani „Consent management“ se k tématu nedostanou.</p>
                   </section>
-                  <EmptyState v-if="!peopleResults.length" :text="embeddings && !ai ? 'Bez AI se dotaz neposílá do embeddingu: hledá se podle názvů, aliasů a příbuzných témat. Zkuste název tématu.' : 'Zkuste téma jinými slovy, nebo jméno člověka.'" title="Nikoho jsme nenašli" icon="users" />
+                  <EmptyState v-if="!peopleResults.length && !peopleSpace" title="Nikoho jsme nenašli" :text="embeddings && !ai ? 'Bez AI se dotaz neposílá do embeddingu: hledá se podle názvů, aliasů a příbuzných témat. Zkuste název tématu.' : 'Zkuste téma jinými slovy, nebo jméno člověka.'" icon="users" />
+                  <details class="p53-levels"><summary>Co znamenají úrovně</summary><ol><li v-for="(label, i) in LEVELS" :key="label"><strong>{{ label }}</strong> – {{ LEVEL_HINTS[i] }}</li></ol></details>
                 </template>
                 <EmptyState v-else :title="peopleViews.find(v => v.value === peopleView)!.label" text="Mapa, Matice a Adresář jsou v HTML prototypu (docs/prototypes/skills-5.3.html); tady jde o hlavní cestu: najít a oslovit člověka." icon="info" />
               </section>
             </div>
 
-            <WorkspaceSidePanel v-model:open="dockOpen" :label="dockLabel" :tabs="dockTabs" :active-tab="dockTab" :min-width="340" :default-width="400" @update:active-tab="selectTab">
-              <template v-if="!dockTabs" #header><strong>{{ dockLabel }}</strong></template>
+            <WorkspaceSidePanel v-model:open="dockOpen" :label="dockLabel" :min-width="340" :default-width="400">
+              <template #header><strong>{{ dockLabel }}</strong></template>
               <div class="p53-dock">
-                <template v-if="personId">
-                  <button v-if="backLabel" type="button" class="p53-back" @click="personId = null"><AtlasIcon name="chevron-left" :size="15" />{{ backLabel }}</button>
-                  <PersonDock :key="personId + (personTopic ?? '')" :person-id="personId" :topic-id="personTopic" @page="goPage" @space="goSpace" />
+                <template v-if="dock.kind === 'person'">
+                  <button v-if="dock.back" type="button" class="p53-back" @click="show(dock.back)"><AtlasIcon name="chevron-left" :size="15" />{{ backLabel(dock.back) }}</button>
+                  <PersonDock :key="dock.personId + (dock.topicId ?? '')" :person-id="dock.personId" :topic-id="dock.topicId" @page="goPage" @space="goSpace" />
                 </template>
-                <template v-else-if="dockTab === 'assistant'">
+                <template v-else-if="dock.kind === 'topic'">
+                  <p class="p53-muted p53-small">Kdo zná téma ze štítku stránky — otevřeno z menu štítku, jen na vyžádání.</p>
+                  <ul class="p53-rows"><WhoKnowsRow v-for="c in candidates(dock.topicId).filter(x => x.tier === 1).slice(0, 5)" :key="c.person.id" :candidate="c" compact :show-topic="false" @open="openPerson($event, (dock as { topicId: string }).topicId)" @page="goPage" /></ul>
+                  <ul v-if="embeddings" class="p53-rows"><WhoKnowsRow v-for="c in candidates(dock.topicId).filter(x => x.tier === 2).slice(0, 2)" :key="c.person.id" :candidate="c" compact :show-topic="false" @open="openPerson($event, (dock as { topicId: string }).topicId)" @page="goPage" /></ul>
+                  <button type="button" class="p53-link p53-all" @click="goPeople(topic(dock.topicId).name)">Všichni v Knihovna → Lidé →</button>
+                </template>
+                <template v-else>
                   <div v-if="ai" class="p53-assistant">
+                    <div class="p53-try"><button v-for="text in QUESTIONS" :key="text" type="button" class="p53-chip-button" @click="question = text; assistantAsked = true">{{ text }}</button></div>
                     <form class="p53-ask" @submit.prevent="assistantAsked = true">
                       <label class="sr-only" for="p53-question">Otázka pro asistenta</label>
                       <textarea id="p53-question" v-model="question" rows="2" data-autofocus @keydown.enter.exact.prevent="assistantAsked = true" />
@@ -322,24 +347,15 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
                     <template v-if="assistantAsked">
                       <p class="p53-question">{{ question }}</p>
                       <AiAnswer state="done" :sentences="assistantAnswer.sentences" :sources="assistantAnswer.sources" />
-                      <h3 class="p53-dock-heading">Lidé z odpovědi</h3>
-                      <ul class="p53-rows"><WhoKnowsRow v-for="c in assistantAnswer.people" :key="c.person.id" :candidate="c" compact @open="openPerson($event, aiTopic.id)" @page="goPage" /></ul>
-                      <p class="p53-muted p53-small">Asistent volá atlas_find_experts (zúžené nástroje) a cituje stránky; lidé pod odpovědí jsou tytéž řádky jako bez AI, takže se odpověď dá ověřit.</p>
+                      <!-- Only for a question about people: who, to whom, an expert -->
+                      <template v-if="assistantAnswer.people.length">
+                        <h3 class="p53-dock-heading">Lidé z odpovědi</h3>
+                        <ul class="p53-rows"><WhoKnowsRow v-for="c in assistantAnswer.people" :key="c.person.id" :candidate="c" compact @open="openPerson($event, aiTopic.id)" @page="goPage" /></ul>
+                      </template>
                     </template>
                   </div>
-                  <EmptyState v-else title="Asistent je vypnutý" text="Bez AI odpoví paleta Ctrl K a obrazovka Lidé." icon="lock" />
+                  <EmptyState v-else title="Asistent je vypnutý" text="Bez AI najde lidi režim Kdo umí v Ctrl K a Knihovna → Lidé." icon="lock" />
                 </template>
-                <template v-else-if="dockTab === 'people' && scene === 'page'">
-                  <div v-for="group in pagePeople" :key="group.topic.id" class="p53-topic-group">
-                    <h3><span class="tag-chip" :data-tone="toneOf(group.topic.category)"><AtlasIcon name="hash" :size="12" />{{ group.topic.name }}</span><button type="button" class="p53-link p53-all" @click="goPeople(group.topic.name)">Všichni ({{ group.people.length }})</button></h3>
-                    <ul class="p53-rows"><WhoKnowsRow v-for="c in group.people.slice(0, 3)" :key="c.person.id" :candidate="c" compact :show-topic="false" @open="openPerson($event, group.topic.id)" @page="goPage" /></ul>
-                  </div>
-                  <h3 class="p53-dock-heading">Na stránce pracovali</h3>
-                  <ul class="p53-plain">
-                    <li v-for="w in writers([pg])" :key="w.person.id"><SubjectAvatar kind="user" size="sm" :name="w.person.contact.name" :user-id="w.person.id" /><button type="button" class="p53-link p53-name" @click="openPerson(w.person.id, pg.tags[0])">{{ w.person.contact.name }}</button><span class="p53-muted">{{ w.person.contact.title }}</span></li>
-                  </ul>
-                </template>
-                <EmptyState v-else title="Obsah stránky" text="Osnova a souvislosti beze změny." icon="list" compact />
               </div>
             </WorkspaceSidePanel>
           </div>
@@ -354,60 +370,81 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
           <label class="p53-switch"><Switch v-model="ai" />AI uživatele</label>
           <label class="p53-switch" title="Vypnuto = instalace nemá poskytovatele embeddingů"><Switch v-model="embeddings" />Index embeddingů</label>
           <label class="p53-switch"><Switch v-model="dark" />Tmavý</label>
-          <Button size="sm" variant="outline" @click="openPalette('kdo ví něco o informovaných souhlasech')"><AtlasIcon name="arrow-right" :size="14" />Hlavní cesta</Button>
-          <Button size="sm" variant="outline" @click="openPalette('Csharp')">C# → .NET</Button>
+          <Button size="sm" variant="outline" @click="openPalette('kdo ví něco o informovaných souhlasech', 'people')"><AtlasIcon name="arrow-right" :size="14" />Hlavní cesta</Button>
+          <Button size="sm" variant="outline" @click="openPalette('Csharp', 'people')">C# → .NET</Button>
           <a class="p53-link" href="#/gallery/controls">Zpět do galerie</a>
         </div>
       </aside>
     </div>
   </Teleport>
 
-  <!-- Hledání (Ctrl K): the application's palette dialog; „Kdo umí“ first when the text names a topic -->
+  <!-- Hledání (Ctrl K): the application's palette dialog. Vše is about content (and a person by name, as today); Kdo umí is a mode. -->
   <AppDialog class="search-dialog tags-ui" title="Hledat ve wiki" size="wide" header-class="search-top" :open="paletteOpen" @close="paletteOpen = false">
     <template #header-extra>
       <div class="search-query-controls">
         <div class="omnisearch-input">
-          <AtlasIcon name="search" :size="20" />
-          <input v-model="query" class="p53-palette-input" autofocus :placeholder="paletteMode === 'ask' ? 'Zeptejte se wiki…' : 'Hledat ve wiki · kdo umí…'" aria-label="Hledat ve wiki" role="combobox" aria-controls="p53-results" :aria-expanded="options.length > 0" @keydown="paletteKeys" />
+          <AtlasIcon :name="mode === 'people' ? 'users' : 'search'" :size="20" />
+          <input v-model="query" class="p53-palette-input" autofocus :placeholder="mode === 'people' ? 'Kdo umí… téma nebo věta (např. informované souhlasy, Csharp)' : mode === 'ask' ? 'Zeptejte se wiki…' : mode === 'commands' ? 'Napište příkaz…' : 'Hledat ve wiki'"
+            aria-label="Hledat ve wiki" role="combobox" aria-controls="p53-results" :aria-expanded="options.length > 0" @keydown="paletteKeys" />
         </div>
       </div>
-      <SearchModeSwitch :mode="paletteMode" :answer="ai" :count="options.length ? String(options.length) : null" @change="paletteMode = $event; asked = false" />
+      <!-- The real SearchModeSwitch gets a fourth mode „Kdo umí“ with `@` (plan § 3.2); drawn here with its own classes. -->
+      <div class="search-modes" role="group" aria-label="Režim hledání">
+        <button v-for="m in modes" :key="m.id" type="button" :aria-pressed="mode === m.id" :data-p53-mode="m.id" @click="mode = m.id"><AiGlyph v-if="m.id === 'ask'" :size="15" state="ready" /><AtlasIcon v-else :name="m.icon!" :size="15" />{{ m.label }}<kbd v-if="m.key">{{ m.key }}</kbd></button>
+      </div>
     </template>
     <div id="p53-results" class="p53-palette" role="listbox" aria-label="Výsledky">
-      <template v-if="paletteMode === 'ask'">
+      <template v-if="mode === 'ask'">
         <AiAnswer v-if="asked && paletteAnswer" state="done" :sentences="paletteAnswer.sentences" :sources="paletteAnswer.sources" />
-        <EmptyState v-else-if="asked" title="Bez podkladů" text="Na tohle téma Mapa znalostí nikoho nezná." icon="search" compact />
-        <p v-else class="p53-muted p53-small">Enter položí otázku. Odpověď cituje stránky a pod ní jsou lidé, ke kterým vede.</p>
+        <EmptyState v-else-if="asked" title="Bez podkladů" text="K tomu wiki nic nemá." icon="search" compact />
+        <p v-else class="p53-muted p53-small">Enter položí otázku. Na otázku po člověku („kdo…“) odpověď jmenuje lidi; jinak odpovídá obsahem.</p>
+        <template v-if="asked && paletteAnswer?.people.length">
+          <h3 class="search-group-title">Lidé z odpovědi<span>{{ paletteAnswer.people.length }}</span></h3>
+          <ul class="p53-rows"><WhoKnowsRow v-for="c in paletteAnswer.people.slice(0, 3)" :key="c.person.id" :candidate="c" compact @open="paletteOpen = false; openPerson($event, paletteTopic?.id)" @page="paletteOpen = false; goPage($event)" /></ul>
+        </template>
       </template>
-      <section v-if="palettePeople.length" class="search-group" role="group" :aria-label="`Kdo umí ${paletteTopic!.name}`">
-        <h3 class="search-group-title">Kdo umí · {{ paletteTopic!.name }}<span>{{ palettePeople.length }}</span></h3>
-        <p v-if="found.organization || found.minLevel > 1" class="p53-understood p53-small"><span class="p53-muted">Rozumím:</span><span v-if="found.organization" class="p53-understood-item">kontext <strong>{{ found.organization }}</strong></span><span v-if="found.minLevel > 1" class="p53-understood-item">úroveň <strong>{{ found.minLevel }}+</strong></span></p>
-        <ul class="p53-rows">
-          <WhoKnowsRow v-for="c in paletteRows" :key="c.person.id" :candidate="c" :active="indexOfPerson(c.person.id) === active" role="option" :aria-selected="indexOfPerson(c.person.id) === active" @open="take(indexOfPerson($event))" @page="paletteOpen = false; goPage($event)" />
-        </ul>
-        <p v-if="near(paletteTopic!.id).length" class="p53-understood p53-small"><span class="p53-muted">Včetně příbuzných:</span>
-          <span v-for="n in near(paletteTopic!.id)" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }">{{ n.topic.name }} {{ sim(n.similarity) }}</span></p>
-        <p v-if="found.meaning" class="p53-understood p53-small"><span class="p53-muted">Téma podle významu dotazu:</span><span class="p53-understood-item">{{ found.meaning.topic.name }} <strong>{{ sim(found.meaning.similarity) }}</strong></span></p>
-        <button type="button" class="p53-link p53-all" @click="goPeople(query)">Všichni, kdo umí {{ paletteTopic!.name }} ({{ palettePeople.length }}) na obrazovce Lidé →</button>
-      </section>
-      <section v-if="byName.length" class="search-group" role="group" aria-label="Kontakty">
-        <h3 class="search-group-title">Kontakty<span>{{ byName.length }}</span></h3>
-        <ul class="p53-rows">
-          <li v-for="p in byName" :key="p.id" class="p53-name-row" :class="{ 'is-active': indexOfPerson(p.id) === active }" role="option" :aria-selected="indexOfPerson(p.id) === active">
-            <SubjectAvatar kind="user" size="sm" :name="p.contact.name" :user-id="p.id" /><button type="button" class="p53-link p53-name" @click="take(indexOfPerson(p.id))">{{ p.contact.name }}</button><span class="p53-muted">{{ p.contact.title }} · {{ p.contact.organization }}</span>
-          </li>
-        </ul>
-      </section>
-      <section v-if="palettePages.length && paletteMode === 'pages'" class="search-group" role="group" aria-label="Stránky">
-        <h3 class="search-group-title">Stránky<span>{{ palettePages.length }}</span></h3>
-        <a v-for="item in palettePages" :key="item.id" href="#" class="search-result" :class="{ active: indexOfPage(item.id) === active }" role="option" :aria-selected="indexOfPage(item.id) === active" @click.prevent="take(indexOfPage(item.id))">
-          <span class="space-icon" data-color="slate"><AtlasIcon name="page" :size="18" /></span>
-          <span class="search-result-main"><span class="search-result-head"><strong class="search-result-title">{{ item.title }}</strong><span class="search-result-when">{{ item.changed }}</span></span>
-            <small class="search-result-meta"><span class="search-result-context"><i class="search-space-dot" :data-color="space(item.spaceId).color" aria-hidden="true" />{{ space(item.spaceId).name }}</span></small></span>
-        </a>
-      </section>
-      <EmptyState v-if="query.trim() && !options.length && paletteMode === 'pages'" title="Nic jsme nenašli" text="Zkuste jiné slovo nebo téma." icon="search" compact />
-      <p v-if="!query.trim()" class="p53-muted p53-small">Napište téma („informované souhlasy“), větu („kdo ví něco o eReceptu“) nebo jméno. ↑ ↓ výběr · Enter otevře · Esc zavře.</p>
+
+      <template v-else-if="mode === 'people'">
+        <p v-if="found.organization || found.minLevel > 1 || found.meaning" class="p53-understood p53-small"><span class="p53-muted">Rozumím:</span>
+          <span v-if="found.meaning" class="p53-understood-item">{{ found.meaning.topic.name }} podle významu <strong>{{ sim(found.meaning.similarity) }}</strong></span>
+          <span v-if="found.organization" class="p53-understood-item">kontext <strong>{{ found.organization }}</strong></span><span v-if="found.minLevel > 1" class="p53-understood-item">úroveň <strong>{{ found.minLevel }}+</strong></span></p>
+        <section v-if="paletteRows.length" class="search-group" role="group" :aria-label="`Kdo umí ${paletteTopic!.name}`">
+          <h3 class="search-group-title">Kdo umí · {{ paletteTopic!.name }}<span>{{ palettePeople.length }}</span></h3>
+          <ul class="p53-rows">
+            <WhoKnowsRow v-for="c in paletteRows" :key="c.person.id" :candidate="c" :active="indexOf('person', c.person.id) === active" role="option" :aria-selected="indexOf('person', c.person.id) === active" @open="take(indexOf('person', $event))" @page="paletteOpen = false; goPage($event)" />
+          </ul>
+          <p v-if="near(paletteTopic!.id).length" class="p53-understood p53-small"><span class="p53-muted">Včetně příbuzných:</span>
+            <span v-for="n in near(paletteTopic!.id)" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }">{{ n.topic.name }} {{ sim(n.similarity) }}</span></p>
+          <button type="button" class="p53-link p53-all" @click="goPeople(query)">Všichni ({{ palettePeople.length }}) v Knihovna → Lidé →</button>
+        </section>
+        <EmptyState v-else-if="query.trim()" title="Nikdo neumí téma s tímto názvem" :text="meaningOn ? 'Zkuste jiná slova.' : 'Bez AI se dotaz neposílá do embeddingu; zkuste název tématu.'" icon="users" compact />
+        <p v-else class="p53-muted p53-small">Napište téma („informované souhlasy“) nebo větu („kdo ví něco o eReceptu“). Najde i příbuzná témata. ↑ ↓ výběr · Enter otevře člověka · Esc zavře.</p>
+      </template>
+
+      <template v-else-if="mode === 'commands'">
+        <button v-for="c in commands" :key="c.id" type="button" class="command-result" :class="{ active: indexOf('command', c.id) === active }" role="option" :aria-selected="indexOf('command', c.id) === active" @click="take(indexOf('command', c.id))"><AtlasIcon :name="c.icon" :size="16" />{{ c.label }}</button>
+      </template>
+
+      <template v-else>
+        <section v-if="byName.length" class="search-group" role="group" aria-label="Kontakty">
+          <h3 class="search-group-title">Kontakty<span>{{ byName.length }}</span></h3>
+          <ul class="p53-rows">
+            <li v-for="p in byName" :key="p.id" class="p53-name-row" :class="{ 'is-active': indexOf('person', p.id) === active }" role="option" :aria-selected="indexOf('person', p.id) === active">
+              <SubjectAvatar kind="user" size="sm" :name="p.contact.name" :user-id="p.id" /><button type="button" class="p53-link p53-name" @click="take(indexOf('person', p.id))">{{ p.contact.name }}</button><span class="p53-muted">{{ p.contact.title }} · {{ p.contact.organization }}</span>
+            </li>
+          </ul>
+        </section>
+        <section v-if="palettePages.length" class="search-group" role="group" aria-label="Stránky">
+          <h3 class="search-group-title">Stránky<span>{{ palettePages.length }}</span></h3>
+          <a v-for="item in palettePages" :key="item.id" href="#" class="search-result" :class="{ active: indexOf('page', item.id) === active }" role="option" :aria-selected="indexOf('page', item.id) === active" @click.prevent="take(indexOf('page', item.id))">
+            <span class="space-icon" data-color="slate"><AtlasIcon name="page" :size="18" /></span>
+            <span class="search-result-main"><span class="search-result-head"><strong class="search-result-title">{{ item.title }}</strong><span class="search-result-when">{{ item.changed }}</span></span>
+              <small class="search-result-meta"><span class="search-result-context"><i class="search-space-dot" :data-color="space(item.spaceId).color" aria-hidden="true" />{{ space(item.spaceId).name }}</span></small></span>
+          </a>
+        </section>
+        <EmptyState v-if="query.trim() && !options.length" title="Nic jsme nenašli" text="Zkuste jiné slovo." icon="search" compact />
+        <p v-if="!query.trim()" class="p53-muted p53-small">Hledá stránky, tabule a kontakty podle jména. Lidi podle znalosti hledá režim <strong>Kdo umí</strong> (<kbd>@</kbd>).</p>
+      </template>
     </div>
   </AppDialog>
 </template>
@@ -416,7 +453,6 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
 /* Full window over the gallery, like the application: the shell's own classes do the rest. */
 .p53-root { position: fixed; inset: 0; z-index: 40; overflow: auto; background: var(--canvas); color: var(--text); font-family: "DM Sans", system-ui, sans-serif; font-size: 14px; }
 .p53-shell { min-height: 100dvh; }
-.p53-new { margin-left: auto; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 700; }
 .p53-space-list { display: grid; gap: 2px; margin: 0; padding: 0 0 8px; list-style: none; }
 .p53-space-list .nav-link { width: 100%; justify-content: flex-start; gap: 9px; }
 .p53-bar-actions { display: flex; gap: 4px; margin-left: auto; padding-right: 8px; }
@@ -428,7 +464,6 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
 .p53-try { display: flex; flex-wrap: wrap; gap: 8px; }
 .p53-chip-button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; transition: color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 @media (hover: hover) and (pointer: fine) { .p53-chip-button:hover { color: var(--text); border-color: var(--accent); } }
-.p53-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .p53-card { padding: 16px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg, 14px); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
 .p53-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; }
 .p53-card p { margin: 0; color: var(--muted); font-size: 13.5px; }
@@ -436,17 +471,10 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
 .p53-article p { margin: 0; line-height: 1.7; }
 .p53-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .p53-tag { cursor: pointer; }
-.p53-hint { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--atlas-radius-md); background: var(--accent-soft); color: var(--text); font-size: 13px; }
 .p53-space-head { display: flex; align-items: center; gap: 14px; }
 .p53-space-head .space-icon { width: 48px; height: 48px; border-radius: 12px; }
 .p53-space-head h1 { font-size: 26px; }
 .p53-space-head p { margin: 2px 0 0; }
-.p53-space-people { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
-@container workspace-content (max-width: 820px) { .p53-space-people { grid-template-columns: minmax(0, 1fr); } }
-.p53-space-people aside { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg, 14px); background: var(--surface); }
-.p53-space-people aside h2 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.p53-topic-group { display: grid; gap: 4px; margin-bottom: 14px; }
-.p53-topic-group h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 0; font-size: 13px; font-weight: 500; }
 .p53-all { margin-left: auto; font-size: 13px; }
 .p53-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .p53-card-list { padding: 4px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg, 14px); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
@@ -479,6 +507,13 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
 .p53-palette-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 17px; }
 .p53-name-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--atlas-radius-md); }
 .p53-name-row.is-active { background: var(--state-active-row-bg); box-shadow: var(--state-active-row-mark); }
+.p53-ways ul { display: grid; gap: 8px; margin: 8px 0 0; padding-left: 18px; color: var(--text); font-size: 13.5px; }
+.p53-meta :deep(.p53-tag) { height: auto; padding: 1px 8px 1px 6px; }
+.p53-tag-label { display: inline-flex; align-items: center; gap: 4px; color: var(--tag-ink); font-weight: 600; font-size: 12.5px; }
+.p53-space-head > [data-slot="button"], .p53-space-head > :last-child { margin-left: auto; }
+.p53-levels { font-size: 13px; color: var(--muted); }
+.p53-levels summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.p53-levels ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 2px; }
 .p53-controls { position: fixed; right: 16px; bottom: 16px; z-index: 45; display: grid; gap: 8px; justify-items: end; max-width: calc(100vw - 32px); }
 .p53-controls-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-radius: 999px; background: var(--text); color: var(--canvas); font-size: 12px; font-weight: 700; box-shadow: var(--refresh-card-shadow); }
 .p53-controls-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-modal, var(--refresh-card-shadow)); animation: st-rise-in var(--atlas-motion-base) var(--atlas-ease-out); }

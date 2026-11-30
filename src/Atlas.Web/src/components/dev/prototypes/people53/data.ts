@@ -3,7 +3,9 @@
 import type { ContactData } from "../../../../contacts/contactData";
 import type { ContactSkill } from "../../../../contacts/skillApi";
 
-export const LEVELS = ["Základy", "Pracuje s tím", "Samostatně", "Do hloubky", "Učí ostatní"] as const;
+/** Plain, neutral steps of one scale: no label names a role or judges the person (owner, round 4). */
+export const LEVELS = ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"] as const;
+export const LEVEL_HINTS = ["zná základy", "používá v praxi", "zvládá běžnou práci samostatně", "řeší i složité případy", "hluboká a široká znalost"] as const;
 export type CategoryId = "tech" | "domain" | "process" | "product" | "comm";
 export const CATEGORIES: Record<CategoryId, string> = { tech: "Technologie", domain: "Obor a legislativa", process: "Procesy a řízení", product: "Produkty a systémy", comm: "Komunikace a jazyky" };
 

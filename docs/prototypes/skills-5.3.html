@@ -454,8 +454,8 @@ const PEOPLE = PEOPLE_RAW.map(([name, title, org, , account, skills], i) => ({
 const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
 const ME = PEOPLE[0];
 const TOPIC_BY_ID = Object.fromEntries(TOPICS.map(t => [t.id, t]));
-const LEVELS = ["Základy", "Pracuji s tím", "Samostatně", "Do hloubky", "Učím ostatní"];
-const LEVEL_HELP = ["vím, o co jde; s pomocí něco udělám", "používám to v práci, občas se ptám", "zvládnu běžnou práci sám/sama", "řeším složité případy, ptají se mě", "učím ostatní, rozhoduji, jsem garant"];
+const LEVELS = ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"];
+const LEVEL_HELP = ["zná základy", "používá v praxi", "zvládá běžnou práci samostatně", "řeší i složité případy", "hluboká a široká znalost"];
 const AV = ["#2f6f7e", "#3f6fb5", "#8a4fb8", "#b5546a", "#2f8a5b", "#a8642a", "#5b6b7e", "#4d7d1f"];
 const avatarColor = p => AV[hash(p.name) % AV.length];
 const initials = n => n.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "").split(/\s+/).map(w => w[0]).slice(0, 2).join("");
