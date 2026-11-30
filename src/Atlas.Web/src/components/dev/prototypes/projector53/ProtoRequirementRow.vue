@@ -1,0 +1,265 @@
+<script setup lang="ts">
+import { computed, reactive, ref } from "vue";
+import { historyStampText } from "@atlas/markdown/core";
+import AtlasIcon from "../../../AtlasIcon.vue";
+import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
+import PartyInput from "../../../../projector/PartyInput.vue";
+import { directionIcons, stateIcons } from "../../../../projector/requirementLook";
+import { requirementStateLabel } from "../../../../projector/requirementSummary";
+import { requirementStates, type RequirementState } from "../../../../projector/requirementTypes";
+import BlockerForm from "./BlockerForm.vue";
+import BlockerLine from "./BlockerLine.vue";
+import DependencyLine from "./DependencyLine.vue";
+import DependencyPicker from "./DependencyPicker.vue";
+import {
+  addObstacle, awaitedOf, block, byKey, dependentsOf, link, linkNew, obstaclesOf, suggestContacts, unblock, unlink, type Blocker, type Direction, type ProtoRequirement,
+} from "./data";
+
+/**
+ * Prototype 5.3: a requirement heading as the page shows it (round checkbox, title, the editor's quiet chips, the state pill at the
+ * line's end) with the proposed controls. `interaction` and `variant` pick what is proposed:
+ * - dependencies „line“: under the heading „Závisí na“ and „Blokuje“ written like tags (DependencyLine.vue); „popover“: the line stays as
+ *   today's text, one chip „Závislosti“ opens a panel with both directions.
+ * - blocker „line“: a line „Blokováno“ under the heading written as text (BlockerLine.vue); „fields“: the same fields in a popover of the
+ *   state and a chip; „obstacle“: the obstacle is a nested requirement.
+ * - who „today“: the party chip and a note „Kdo: …“ that is only text; „proposal“: the chip names its field and opens a picker.
+ */
+const props = defineProps<{
+  item: ProtoRequirement; items: readonly ProtoRequirement[]; editable: boolean; today: string;
+  interaction: "dependencies" | "blocker" | "who"; variant: string; flash?: boolean;
+}>();
+const emit = defineEmits<{ change: [items: ProtoRequirement[]]; jump: [key: string] }>();
+
+const open = reactive({ deps: false, depsAdd: false, depsBlocks: false, state: false, blocker: false, party: false });
+const stateStep = ref<"rows" | "blocker">("rows");
+const keyed = computed(() => byKey(props.items));
+const requires = computed(() => props.item.requires.flatMap(key => keyed.value.get(key) ?? []).filter(other => !other.obstacle));
+const dependents = computed(() => dependentsOf(props.items, props.item.key));
+const awaited = computed(() => awaitedOf(props.items, props.item).filter(other => !other.obstacle));
+const blockedAwaited = computed(() => awaited.value.find(other => other.state === "blocked" || obstaclesOf(props.items, other).length));
+const obstacles = computed(() => obstaclesOf(props.items, props.item));
+const done = computed(() => props.item.state === "done");
+const tinted = computed(() => ["blocked", "waiting_for_input", "in_progress"].includes(props.item.state) || obstacles.value.length > 0);
+const shownState = computed<RequirementState>(() => obstacles.value.length ? "blocked" : props.item.state);
+// Dependencies A: an empty line shows once asked for (the quiet chip), and goes again when left empty.
+const showLine = reactive({ requires: false, blocks: false });
+const focusLine = ref<"" | Direction>("");
+function askLine(direction: Direction) { showLine[direction] = true; focusLine.value = direction; }
+function leftLine(direction: Direction) { showLine[direction] = false; focusLine.value = ""; }
+// Blocker A: the line takes the keys when „blokováno“ was just chosen or its chip clicked.
+const blockerFocus = ref(false);
+function focusBlocker() { document.getElementById(`proto-rq-${props.item.key}`)?.querySelector<HTMLInputElement>(".proto-blocker-line input")?.focus(); }
+
+const kindWord = { internal: "kdo", inbound: "od", outbound: "pro" } as const;
+const fieldWord = { internal: "Kdo", inbound: "Od koho", outbound: "Komu" } as const;
+const date = (iso: string) => historyStampText({ date: iso });
+const shortDate = (iso: string) => date(iso).replace(/ \d{4}$/, "");
+
+const change = (next: ProtoRequirement[]) => emit("change", next);
+const onLink = (to: string, direction: Direction) => change(link(props.items, props.item.key, to, direction));
+const onCreate = (title: string, direction: Direction) => change(linkNew(props.items, props.item.key, title, direction));
+const onUnlink = (holder: string, target: string) => change(unlink(props.items, holder, target));
+function toggleDone() {
+  if (!props.editable) return;
+  change(props.items.map(other => other.key === props.item.key ? { ...other, state: done.value ? "planned" : "done" } : other));
+}
+function pickState(state: RequirementState) {
+  if (state === "blocked" && props.interaction === "blocker" && props.variant === "line") {
+    change(block(props.items, props.item.key, props.item.blocker ?? { who: "", whoContactId: "", reason: "", since: props.today }));
+    blockerFocus.value = true; open.state = false; return;
+  }
+  if (state === "blocked" && props.interaction === "blocker") { stateStep.value = "blocker"; return; }
+  change(props.items.map(other => other.key !== props.item.key ? other : state === "blocked" ? other : (({ blocker: _b, ...rest }) => ({ ...rest, state }))(other)));
+  open.state = false;
+}
+const onBlock = (blocker: Blocker) => change(block(props.items, props.item.key, blocker));
+const onUnblock = () => change(unblock(props.items, props.item.key));
+const onObstacle = (title: string, who: string, whoContactId: string) => change(addObstacle(props.items, props.item.key, title, who, whoContactId));
+function openState(value: boolean) { open.state = value; if (value) stateStep.value = "rows"; }
+
+// The party picker of „who / proposal“.
+const party = ref(props.item.party), partyContactId = ref(props.item.partyContactId);
+function openParty(value: boolean) { open.party = value; if (value) { party.value = props.item.party; partyContactId.value = props.item.partyContactId; } }
+function saveParty() {
+  change(props.items.map(other => other.key === props.item.key ? { ...other, party: party.value.trim(), partyContactId: partyContactId.value } : other));
+  open.party = false;
+}
+const stateRows = computed(() => requirementStates.map(state => ({ state, label: requirementStateLabel(state) + (state === "blocked" && props.interaction === "blocker" ? "…" : "") })));
+</script>
+
+<template>
+  <section :id="`proto-rq-${item.key}`" class="proto-rq" :data-state="shownState" :class="{ 'is-tinted': tinted, 'is-obstacle': item.obstacle, 'is-flash': flash, 'is-done': done }">
+    <div class="proto-rq-head">
+      <button type="button" class="proto-check" :class="{ 'is-on': done }" role="checkbox" :aria-checked="done" :aria-disabled="!editable" :aria-label="`Hotovo: ${item.title}`" @click="toggleDone">
+        <AtlasIcon v-if="done" name="check" :size="12" />
+      </button>
+      <span class="proto-rq-title">{{ item.obstacle ? `Překážka: ${item.title}` : item.title }}</span>
+      <span class="rq-chips">
+        <!-- The kind with its party: today's chip, or in the proposal a chip that says which field it is and opens its picker. -->
+        <Popover v-if="interaction === 'who' && variant === 'proposal'" :open="open.party" @update:open="openParty">
+          <PopoverTrigger as-child>
+            <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="kind" :aria-label="`${fieldWord[item.direction]}: ${item.party || 'neuvedeno'}`" :disabled="!editable">
+              <AtlasIcon class="md-chip-media" :name="directionIcons[item.direction]" :size="12" />
+              <span class="md-chip-label">{{ kindWord[item.direction] }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.party || 'neuvedeno' }}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-auto p-3 proto-popover">
+            <form class="md-context-fields" @submit.prevent="saveParty">
+              <label class="md-context-field md-context-field-wide">{{ fieldWord[item.direction] }}
+                <PartyInput v-model="party" v-model:contact-id="partyContactId" :suggest="suggestContacts" placeholder="Osoba nebo organizace" :label="fieldWord[item.direction]" />
+              </label>
+              <div class="md-context-field-wide proto-actions"><button type="button" class="md-btn" @click="open.party = false">Zrušit</button><button type="submit" class="md-btn-primary">Uložit</button></div>
+            </form>
+          </PopoverContent>
+        </Popover>
+        <span v-else-if="item.party" class="md-chip md-chip--tag rq-chip" data-rq-chip="kind">
+          <AtlasIcon class="md-chip-media" :name="item.direction === 'internal' ? 'users' : directionIcons[item.direction]" :size="12" />
+          <span v-if="item.direction !== 'internal'" class="md-chip-label">{{ kindWord[item.direction] }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.party }}</span>
+        </span>
+
+        <span v-if="blockedAwaited" class="md-chip md-chip--tag rq-chip" data-tone="waiting_for_input"><AtlasIcon class="md-chip-media" name="hourglass" :size="12" />
+          <span class="md-chip-label">čeká na blokované:&nbsp;</span><span class="md-chip-label rq-chip-value">{{ blockedAwaited.title }}</span></span>
+        <span v-else-if="awaited.length" class="md-chip md-chip--tag rq-chip" data-tone="waiting_for_input"><AtlasIcon class="md-chip-media" name="hourglass" :size="12" />
+          <span class="md-chip-label">čeká na&nbsp;</span><span class="md-chip-label rq-chip-value">{{ awaited.length }} {{ awaited.length === 1 ? 'prerekvizitu' : awaited.length < 5 ? 'prerekvizity' : 'prerekvizit' }}</span></span>
+
+        <!-- Blocker B: who blocks and since when, a control that opens the same fields. -->
+        <Popover v-if="interaction === 'blocker' && variant === 'fields' && item.state === 'blocked'" :open="open.blocker" @update:open="open.blocker = $event">
+          <PopoverTrigger as-child>
+            <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="blocker" data-tone="blocked" :disabled="!editable" :title="item.blocker?.reason">
+              <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
+              <template v-if="item.blocker?.who"><span class="md-chip-label">blokuje&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.blocker.who }}</span></template>
+              <span v-else class="md-chip-label">kdo blokuje?</span>
+              <span v-if="item.blocker?.since" class="md-chip-label">&nbsp;· od {{ shortDate(item.blocker.since) }}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-auto p-3 proto-popover">
+            <BlockerForm :item="item" variant="fields" :today="today" @save="onBlock" @unblock="onUnblock" @close="open.blocker = false" />
+          </PopoverContent>
+        </Popover>
+        <!-- Blocker A (line): the chip says who blocks; a click puts the keys into the line's „kdo“. -->
+        <button v-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked'" type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="blocker" data-tone="blocked"
+          :disabled="!editable" :title="item.blocker?.reason" @click="focusBlocker">
+          <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
+          <template v-if="item.blocker?.who"><span class="md-chip-label">blokuje&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.blocker.who }}</span></template>
+          <span v-else class="md-chip-label">kdo blokuje?</span>
+        </button>
+        <!-- Blocker C: the obstacle and who resolves it, from the nested requirement. -->
+        <button v-for="obstacle in obstacles" :key="obstacle.key" type="button" class="md-chip md-chip--tag rq-chip" data-tone="blocked" @click="emit('jump', obstacle.key)">
+          <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
+          <span class="md-chip-label">překážka:&nbsp;</span><span class="md-chip-label rq-chip-value">{{ obstacle.party || obstacle.title }}</span>
+        </button>
+
+        <!-- Dependencies B: one chip with both directions; the panel adds and removes. Shown on the section's hover when empty, its room kept. -->
+        <Popover v-if="interaction === 'dependencies' && variant === 'popover' && !item.obstacle" :open="open.deps" @update:open="open.deps = $event">
+          <PopoverTrigger as-child>
+            <button type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip" :class="{ 'is-quiet': !requires.length && !dependents.length }" :disabled="!editable && !requires.length && !dependents.length"
+              :aria-label="`Závislosti: závisí na ${requires.length}, blokuje ${dependents.length}`">
+              <AtlasIcon class="md-chip-media" name="link" :size="12" />
+              <template v-if="requires.length || dependents.length">
+                <span class="md-chip-label">závisí na&nbsp;</span><span class="md-chip-label rq-chip-value">{{ requires.length }}</span>
+                <span class="md-chip-label">&nbsp;· blokuje&nbsp;</span><span class="md-chip-label rq-chip-value">{{ dependents.length }}</span>
+              </template>
+              <span v-else class="md-chip-label">závislost</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-auto p-3 proto-popover">
+            <DependencyPicker :item="item" :items="items" panel @link="onLink" @create="onCreate" @unlink="onUnlink" @close="open.deps = false" />
+          </PopoverContent>
+        </Popover>
+        <!-- Dependencies A: a quiet „+ závislost“ in the chips while there is no line yet, its room kept (shown on hover, focus, touch); the other direction is offered at the end of a line. -->
+        <template v-if="interaction === 'dependencies' && variant === 'line' && !item.obstacle && editable">
+          <button v-if="!requires.length && !dependents.length && !showLine.requires && !showLine.blocks" type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip is-quiet" aria-label="Přidat závislost" @click="askLine('requires')">
+            <AtlasIcon class="md-chip-media" name="plus" :size="12" /><span class="md-chip-label">závislost</span>
+          </button>
+        </template>
+
+        <!-- The state pill. In the blocker prototype „blokováno…“ asks for the blocker at once; variant B offers the obstacle instead. -->
+        <Popover :open="open.state" @update:open="openState">
+          <PopoverTrigger as-child>
+            <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="state" :data-tone="shownState" :disabled="!editable || interaction !== 'blocker'" :aria-label="`Stav: ${requirementStateLabel(shownState)}`">
+              <AtlasIcon class="md-chip-media" :name="stateIcons[shownState]" :size="12" /><span class="md-chip-label">{{ requirementStateLabel(shownState) }}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" class="w-auto p-3 proto-popover">
+            <div v-if="stateStep === 'rows'" class="proto-menu" role="menu" aria-label="Stav požadavku">
+              <button v-for="row in stateRows.filter(row => variant !== 'obstacle' || row.state !== 'blocked')" :key="row.state" type="button" role="menuitem" class="proto-menu-row" :aria-current="row.state === item.state" @click="pickState(row.state)">
+                <AtlasIcon :name="stateIcons[row.state]" :size="14" /><span>{{ row.label }}</span>
+              </button>
+              <button v-if="variant === 'obstacle'" type="button" role="menuitem" class="proto-menu-row" @click="stateStep = 'blocker'">
+                <AtlasIcon name="octagon-x" :size="14" /><span>Přidat překážku…</span>
+              </button>
+            </div>
+            <BlockerForm v-else :item="item" :variant="variant === 'obstacle' ? 'obstacle' : 'fields'" :today="today" @save="onBlock" @obstacle="onObstacle" @close="open.state = false" />
+          </PopoverContent>
+        </Popover>
+      </span>
+    </div>
+
+    <BlockerLine v-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked'" :item="item" :today="today" :editable="editable" :autofocus="blockerFocus"
+      @save="onBlock" @unblock="onUnblock" @leave="blockerFocus = false" />
+    <!-- Blocker B: the reason under the title, a line of its own (not a note that the first paragraph happens to be). -->
+    <p v-if="interaction === 'blocker' && variant === 'fields' && item.state === 'blocked' && item.blocker" class="proto-rq-facts proto-rq-reason">
+      <AtlasIcon name="octagon-x" :size="13" /> Blokováno od {{ date(item.blocker.since) }}<template v-if="item.blocker.who">, blokuje {{ item.blocker.who }}</template><template v-if="item.blocker.reason">: {{ item.blocker.reason }}</template>
+    </p>
+
+    <!-- Dependencies A: both directions written like tags in the document; an empty line shows once asked for. -->
+    <template v-if="interaction === 'dependencies' && variant === 'line' && !item.obstacle">
+      <DependencyLine v-if="requires.length || showLine.requires" :key="'requires'" :item="item" :items="items" direction="requires" :editable="editable" :autofocus="focusLine === 'requires'"
+        :offer-other="!dependents.length && !showLine.blocks" @other="askLine('blocks')"
+        @link="onLink($event, 'requires')" @create="onCreate($event, 'requires')" @unlink="onUnlink(item.key, $event)" @jump="emit('jump', $event)" @leave="leftLine('requires')" />
+      <DependencyLine v-if="dependents.length || showLine.blocks" :key="'blocks'" :item="item" :items="items" direction="blocks" :editable="editable" :autofocus="focusLine === 'blocks'"
+        :offer-other="!requires.length && !showLine.requires" @other="askLine('requires')"
+        @link="onLink($event, 'blocks')" @create="onCreate($event, 'blocks')" @unlink="onUnlink($event, item.key)" @jump="emit('jump', $event)" @leave="leftLine('blocks')" />
+    </template>
+    <!-- Dependencies B: today's line, read-only text links; the chip above edits. -->
+    <p v-if="interaction !== 'dependencies' || variant === 'popover'" v-show="requires.length" class="proto-rq-facts proto-rq-today-deps">
+      <span class="proto-rq-label">Závislosti:</span>
+      <template v-for="(other, index) in requires" :key="other.key"><button type="button" class="proto-link" @click="emit('jump', other.key)">{{ other.title }}</button><template v-if="index < requires.length - 1">, </template></template>
+    </p>
+
+    <!-- „Kdo: …“ of today: a paragraph of the notes, only text. Delete it: nothing brings it back but Ctrl+Z. -->
+    <template v-if="interaction === 'who' && variant === 'today'">
+      <p v-for="(note, index) in item.notes ?? []" :key="index" class="proto-rq-note" :contenteditable="editable ? 'true' : 'false'" spellcheck="false"><strong>{{ note.split(':')[0] }}:</strong>{{ note.slice(note.indexOf(':') + 1) }}</p>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.proto-rq { position: relative; padding: 8px 10px 8px 10px; margin: 0 -10px; border-radius: 8px; transition: background-color var(--atlas-motion-base) var(--atlas-ease-out), box-shadow var(--atlas-motion-base) var(--atlas-ease-out); }
+.proto-rq.is-tinted { background: linear-gradient(to right, color-mix(in srgb, var(--proto-tone) 9%, transparent), transparent 88%); }
+.proto-rq[data-state="blocked"] { --proto-tone: var(--rq-tone-blocked); }
+.proto-rq[data-state="blocked"].is-tinted { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--rq-tone-blocked) 45%, transparent); }
+.proto-rq[data-state="waiting_for_input"] { --proto-tone: var(--rq-tone-waiting_for_input); }
+.proto-rq[data-state="in_progress"] { --proto-tone: var(--rq-tone-in_progress); }
+.proto-rq.is-obstacle { margin-left: 18px; }
+.proto-rq.is-flash { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 34px); font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text); }
+.proto-rq.is-done .proto-rq-title { color: var(--text-dim, var(--muted)); }
+.proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] { right: 0; }
+.proto-check { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: -3px 8px -3px 0; padding: 0; vertical-align: middle; translate: 0 -.08em;
+  border: 1.5px solid color-mix(in srgb, var(--text) 55%, transparent); border-radius: 50%; background: transparent; color: var(--on-accent, #fff); cursor: pointer; }
+.proto-check.is-on { background: var(--success, #2f855a); border-color: var(--success, #2f855a); }
+.proto-check[aria-disabled="true"] { cursor: default; }
+.proto-check:focus-visible, .proto-link:focus-visible, .proto-menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proto-deps-chip.is-quiet { opacity: 0; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
+.proto-rq:is(:hover, :focus-within) .proto-deps-chip.is-quiet, .proto-deps-chip.is-quiet[data-state="open"] { opacity: 1; }
+@media (hover: none) { .proto-deps-chip.is-quiet { opacity: 1; } }
+.proto-rq-facts, .proto-rq-note { margin: 4px 0 0 26px; font-size: .875rem; color: var(--text-dim, var(--muted)); }
+.proto-rq-reason { display: flex; gap: 6px; align-items: baseline; color: color-mix(in srgb, var(--rq-tone-blocked) 80%, var(--text)); }
+.proto-rq-reason :deep(svg) { flex: none; translate: 0 2px; }
+.proto-rq-note { color: var(--text); font-size: .9375rem; border-radius: 4px; }
+.proto-rq-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proto-rq-label { margin-right: 6px; font-size: .8125rem; color: var(--text-dim, var(--muted)); }
+.proto-link { padding: 0; border: 0; background: none; color: var(--accent-ink, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.proto-menu { display: grid; min-width: 12rem; }
+.proto-menu-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.proto-menu-row[aria-current="true"] { font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .proto-menu-row:hover { background: color-mix(in srgb, var(--text) 7%, transparent); } }
+.proto-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (pointer: coarse) { .proto-menu-row { min-height: 44px; } }
+@container proto-page (max-width: 560px) {
+  .proto-rq-head { padding-right: 44px; }
+  .proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] .md-chip-label { display: none; }
+  .proto-rq-facts, .proto-rq-note { margin-left: 0; }
+}
+</style>

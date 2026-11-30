@@ -1,0 +1,165 @@
+# Projector 5.3 — závislosti a blokace: rozbor a prototyp
+
+Stav: **návrh k posouzení s vlastníkem** (2026-11-30). Nic z toho není v produktu; prototyp je jen ve vývojové galerii. Po
+interakcích jedna po druhé se rozhodne, co jde do 5.3 („Vivid Vanilla“).
+
+Vlastníkovy připomínky, ze kterých se vychází:
+
+- Závislost mezi požadavky se zadává těžko, postup není přímočarý.
+- Blokace se zadává těžko. Změnit, **kdo** blokuje, znamená otevřít ji a přepisovat text za nadpisem „Kdo:“. Ten nadpis jde smazat a
+  není jak ho vrátit.
+- Má zůstat rozumná volnost jako u štítků: nabízet, co už existuje, ale přijmout i to, co ještě neexistuje.
+- Ovládání má být velmi dobré i z klávesnice, pěkné a hodně textové.
+
+Rozbor vychází z kódu (`src/Atlas.Web/src/projector`, `src/Atlas.Server/Features/Projector`), z lokální instance s kopií reálné
+stránky nasazení (85 požadavků; jen lokálně, do repozitáře nepatří) a z anonymizované vzorové stránky, ze které jsou snímky „dnes“.
+
+## 1. Jak to funguje dnes (5.2.2)
+
+| Co | Kde je uložené | Jak se zadává |
+|---|---|---|
+| Požadavek | Nadpis se stavem: atributy `state`, `stateLabel`, `kind`, `party`, `partyContact`, `system`, `from` | `/Požadavek`, čipy v nadpisu |
+| Strana („kdo“, „od“, „pro“) | Atribut nadpisu `party` (+ `partyContact` = kontakt adresáře) | Čip druhu → výběr; volný text i „Nový kontakt“ |
+| Závislost | Odstavec pod nadpisem s příznakem `dependencies`, v něm odkazy na sekce (`atlas://pages/<id>?heading=<klíč>`); popisek „Závislosti:“ kreslí CSS | Jen Ctrl+. → „+ závislost“ (výběr existujících požadavků) |
+| Opačný směr („blokuje“) | Neukládá se; index ho zná (API `dependents`) | Nikde se nezobrazuje u požadavku, který blokuje |
+| Blokace | Stav `blocked`, volitelně vlastní slovo `stateLabel` | Čip stavu → „blokováno“ (na nic se neptá) |
+| Důvod blokace | Nejnovější řádek historie „Blokováno: …“, jinak první odstavec poznámky | Ctrl+. → „Blokuje…“ nebo B na čipu stavu, jedno textové pole |
+| Kdo blokuje | **Nikde.** Píše se do vlastního slova stavu nebo do poznámek | Text |
+| „Kdo: …“ v poznámkách | Obyčejný odstavec s tučným „Kdo:“ (zkopírovaný z katalogu převodem) | Text, jde smazat |
+
+## 2. Kde je to těžké a proč
+
+![Sekce dnes](prototypes/projector-5.3/t1-dnes-sekce.png)
+
+1. **Přidání závislosti je schované.** Jediná cesta je Ctrl+. v nadpisu a řádek „+ závislost“, v nabídce až pod Sbalit sekci, Stav,
+   Druh, Službou, Čekáme na a Termínem (na snímku ani není vidět bez posunu). Žádný viditelný ovládací prvek.
+   ![Ctrl+. v nadpisu](prototypes/projector-5.3/t2-dnes-ctrl-tecka.png)
+2. **Výběr nabízí jen existující požadavky a jen jeden směr.** Nelze napsat požadavek, který ještě neexistuje, ani zadat
+   „tohle blokuje tamto“; text dopsaný do řádku „Závislosti:“ zůstane obyčejným textem a nepočítá se.
+   ![Výběr závislosti](prototypes/projector-5.3/t3-dnes-vyber-zavislosti.png)
+3. **Odebrání závislosti je editace textu.** Odkaz v řádku je potřeba vybrat a smazat; klik na něj i při psaní přejde na cílový
+   požadavek, takže se do něj kurzor nedostane klikem.
+4. **Opačný směr není vidět.** U požadavku, který ostatní blokuje, nic nenaznačuje, na co čekají jiné. Na reálné stránce má souhrnný
+   požadavek 23 závislostí v jednom řádku, opačně nevidíte nic.
+5. **„Blokováno“ se na nic nezeptá.** Stav se přepne, důvod je samostatná akce „Blokuje…“ (Ctrl+. nebo B) s jedním polem.
+   ![Stav](prototypes/projector-5.3/t4-dnes-stav.png)
+   ![Blokuje…](prototypes/projector-5.3/t5-dnes-blokuje-duvod.png)
+6. **Kdo blokuje, není pole.** Na reálné stránce je to vyřešené vlastním slovem stavu „blokováno <firma>“ (3 požadavky), protože strana
+   požadavku je někdo jiný („od nemocnice“, ale blokuje dodavatel). Akce „Blokuje…“ to vlastní slovo navíc přepíše na „blokováno“,
+   takže informace o tom, kdo blokuje, zmizí:
+   ![Po Blokuje…](prototypes/projector-5.3/t6-dnes-blokuje-vysledek.png)
+7. **Čip „Blokuje: …“ čte se opačně.** Ukazuje důvod blokace („Blokuje: Stav: Šablony nejsou…“), ale zní jako „tento požadavek
+   blokuje …“. Když důvod chybí, vezme první odstavec poznámky, i když jde o něco jiného.
+8. **„Kdo:“ je text.** Strana už je pole (čip), ale v poznámkách je k tomu ještě „**Kdo:** Tým nasazení.“ (na reálné stránce 7×),
+   zkopírované z katalogu. Smazání nebo poškození („do: Tým nasazení.“) nic nehlídá a nic neopraví; se stranou to nijak nesouvisí.
+   ![Kdo vybrané](prototypes/projector-5.3/t7-dnes-kdo-vybrano.png) ![Kdo smazané](prototypes/projector-5.3/t8-dnes-kdo-smazano.png)
+9. **Čip strany nepojmenuje pole.** U úkolu je jen ikona a jméno („Tým nasazení“), není zřejmé, že jde o pole, které se dá změnit,
+   a proto lidé píšou „Kdo:“ do textu.
+
+## 3. Návrhy
+
+Všechny varianty používají kanonické prvky (ux-concepts): výběr editoru (`createSuggestionList`, pole strany `PartyInput`), čipy
+editoru, kotvený popover, kreslené popisky jako dnešní „Závislosti:“. Žádná nová koncepce; texty věcné a formální.
+
+### 3.1 Závislosti
+
+**A · Psaní v řádku (doporučeno).** Pod nadpisem řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené
+požadavky jako štítky se stavem a pole, do kterého se píše jako do štítků:
+
+- psaní nabízí požadavky stránky (název, sekce, stav; v produktu i jiných stránek prostoru),
+- jméno, které nikdo nemá, nabídne jako poslední řádek **„Nový požadavek „…““**: vznikne neřešený požadavek na konci sekce a hned se
+  na něj odkáže (volnost jako u štítků),
+- klávesnice: ↑/↓ výběr, Enter nebo Tab vezme, Esc vymaže a pak opustí; Backspace v prázdném poli vybere poslední štítek, druhý ho
+  odebere; ←/→ mezi štítky, Delete odebere, Enter otevře,
+- kruh se odmítne s vypsanou cestou („Server → Instalace → RDP → Server“),
+- požadavek bez závislostí má v nadpisu tiché „+ závislost“, druhý směr nabízí „+ blokuje“ na konci řádku (při najetí, s kurzorem,
+  na dotyku vždy; místo je rezervované, nic neposkočí).
+
+![A — přehled](prototypes/projector-5.3/p1-zavislosti-a.png)
+![A — psaní](prototypes/projector-5.3/p2-zavislosti-a-psani.png)
+![A — nový požadavek](prototypes/projector-5.3/p3-zavislosti-a-novy.png)
+![A — vybraný štítek](prototypes/projector-5.3/p4-zavislosti-a-vybrano.png)
+
+*Data:* beze změny modelu. „Závisí na“ zůstává dnešním odstavcem s odkazy na sekce, editor ho jen vykreslí jako štítky s polem.
+„Blokuje“ se počítá z indexu; přidání zapíše odkaz do řádku druhého požadavku (u jiné stránky navrhujeme jen čtení, protože by se
+zapisovalo do cizí stránky). *Migrace:* žádná.
+
+**B · Čip s panelem.** Dnešní řádek „Závislosti:“ zůstane jen ke čtení, v nadpisu je čip „závisí na 2 · blokuje 1“, který otevře panel
+s oběma směry, odebráním a vyhledáváním (i „Nový požadavek“). Méně textové, směr „Blokuje“ je vidět až v panelu. Data a migrace jako A.
+
+![B — panel](prototypes/projector-5.3/p5-zavislosti-b-panel.png)
+
+**C · Seznam závislostí v doku** (nepostaveno): přehled všech vazeb stránky v panelu vedle stránky. Hodí se spíš jako doplněk
+souhrnu než jako místo zadávání.
+
+### 3.2 Blokace
+
+**A · Řádek „Blokováno“ (doporučeno).** Pod nadpisem blokovaného požadavku řádek „Blokováno: *kdo* — *co* · od *datum*“. Popisek je
+kreslený (nejde smazat), *kdo* je pole strany (nabízí lidi a organizace z adresáře, přijme i libovolný text), *co* a *od kdy* jsou text a
+datum. Volba „Blokováno…“ ve stavu řádek založí a dá kurzor do *kdo*; Tab přejde dál, Enter uloží, Esc vrátí původní, × odblokuje
+(vrátí stav, který požadavek měl). V nadpisu čip „blokuje Petr Dvořák“ (správně čtený směr); klik dá kurzor do řádku. Souhrn ukazuje
+„Kdo blokuje“ po osobách.
+
+![A — řádek](prototypes/projector-5.3/p6-blokace-a-radek.png)
+![A — vyplněno a souhrn](prototypes/projector-5.3/p7-blokace-a-hotovo.png)
+
+*Data:* odstavec s příznakem `blocker` (obdoba dnešního `dependencies`) s kontaktem (inline) nebo textem, důvodem a datem; nebo
+atributy nadpisu `blockedBy`, `blockedByContact`, `blockedSince` a řádek je jen vykresluje (rozhodnutí R3). Do historie se dál
+zapisuje „Blokováno: …“. Dotkne se schématu editoru (manifest, Atlas.Markdown.Sync), Markdownu, indexu Projectoru (kdo blokuje pro
+souhrn a filtr) a nástrojů MCP. *Migrace:* schéma a sloupce indexu (FluentMigrator), přeindexování jako úloha na pozadí. Stávající
+blokace zůstanou, důvod se čte jako dnes; vlastní slova „blokováno <firma>“ se automaticky nepřevádějí (nejednoznačné).
+
+**B · Pole v panelu.** Stejná tři pole v popoveru stavu a čipu „blokuje …“, pod nadpisem jen řádek ke čtení. Méně textové než A.
+Data jako A (atributy nadpisu).
+
+![B — panel](prototypes/projector-5.3/p8-blokace-b-panel.png)
+
+**C · Překážka jako požadavek.** Místo stavu se přidá vnořený požadavek „čeká na vstup“ (*Překážka: …*) se stranou, která ho má
+vyřešit; blokovaný na něm závisí a po zaškrtnutí překážky se uvolní. Beze změny schématu (stačí příznak překážky), ale víc nadpisů
+a „blokováno“ už jen odvozené.
+
+![C — překážka](prototypes/projector-5.3/p9-blokace-c-prekazka.png)
+
+### 3.3 Kdo (strana)
+
+**Návrh (doporučeno).** Čip strany vždy pojmenuje pole („kdo“, „od“, „pro“) a otevře výběr osoby nebo organizace (volný text dál
+možný). Odstavce „Kdo: X.“ shodné se stranou odstraní idempotentní úloha na pozadí (neshodné nechá a vypíše), spustitelná znovu
+z Úloh; katalog a předvolby je přestanou psát. Beze změny modelu.
+
+![Dnes](prototypes/projector-5.3/p11-kdo-dnes.png)
+![Návrh](prototypes/projector-5.3/p10-kdo-navrh.png)
+
+### 3.4 Telefon a tmavý vzhled
+
+Řádky se na úzké šířce zalomí pod popisek, štítky zůstávají celé, stav ukazuje jen ikonu; žádný vodorovný posuvník.
+
+![390 px](prototypes/projector-5.3/p12-zavislosti-390.png) ![390 px, tmavý](prototypes/projector-5.3/p13-blokace-390-tmavy.png)
+![Tmavý vzhled](prototypes/projector-5.3/p14-zavislosti-tmavy.png)
+
+## 4. Doporučení
+
+1. **Závislosti A** — psaní v řádku, oba směry vidět, „Nový požadavek“ pro volnost. Bez migrace; největší přínos za nejmenší cenu.
+2. **Blokace A** — řádek „Blokováno: kdo — co · od“ s kresleným popiskem. Řeší „Kdo:“, které jde smazat, i ztrátu vlastního slova.
+3. **Kdo** — čip, který pojmenuje pole, a úklid textů „Kdo:“. Malá změna, odstraní zdroj zmatku.
+
+Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
+
+## 5. Rozhodnutí pro vlastníka
+
+- **R1** Závislosti: A (psaní v řádku), nebo B (čip s panelem)?
+- **R2** „Blokuje“ na požadavek jiné stránky: jen číst (navrhujeme), nebo zapisovat do cizí stránky?
+- **R3** Blokace A: uložit jako řádek dokumentu (textový, čitelný v Markdownu), nebo jako atributy nadpisu, které řádek jen kreslí?
+- **R4** Blokace: je „kdo blokuje“ vždy jedna strana, nebo jich může být víc?
+- **R5** „Nový požadavek“ ze závislosti: zakládat na konci sekce (prototyp), nebo do zvláštní sekce „Chybějící“?
+- **R6** Úklid textů „Kdo:“: smazat automaticky shodné, nebo jen nahlásit?
+- **R7** Co z toho do 5.3 a co později.
+
+## 6. Prototyp
+
+Vývojová galerie (Vite, `pnpm dev` v `src/Atlas.Web`): `/?gallery=1#/gallery/projector53-dependencies`, `…/projector53-blocker`,
+`…/projector53-who`. Každá interakce zvlášť, nahoře přepínač variant, Úpravy/Čtení, Tmavý vzhled a „Obnovit ukázku“; vpravo
+„Jak to funguje“, „Vyzkoušejte“ a „Data a migrace“. Ukázková data jsou lokální (`example.test`), nic se neukládá.
+
+Kód: `src/Atlas.Web/src/components/dev/prototypes/projector53` (`data.ts` s pravidly a testem, `DependencyLine.vue`,
+`BlockerLine.vue`, `DependencyPicker.vue`, `BlockerForm.vue`, `ProtoRequirementRow.vue`, `ProjectorPrototype.vue`). Řádek
+požadavku je napodobenina nadpisu s čipy editoru (`requirementHeading.css`), ne skutečný editor: produktový kód se nemění.
