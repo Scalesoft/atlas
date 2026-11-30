@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidates, understand } from "./data";
+import { candidates, clusters, peopleByName, understand } from "./data";
 
 // The prototype's non-AI „Kdo umí…“ is the behaviour the owner reviews (plan § 3.2, § 4.1); it must keep answering a sentence.
 describe("Search by knowledge (prototype 5.3)", () => {
@@ -34,5 +34,13 @@ describe("Search by knowledge (prototype 5.3)", () => {
     const related = candidates("consent").filter(c => c.tier === 2).map(c => c.related!.topic.id);
     expect(related).toEqual(expect.arrayContaining(["consent-mgmt", "gdpr-consent", "ethics"]));
     expect(candidates("consent", { related: false }).some(c => c.tier === 2)).toBe(false);
+  });
+
+  it("groups topics into category clusters and finds a person by name without a topic", () => {
+    const all = clusters();
+    expect(all.flatMap(c => c.topics).every(x => x.people > 0)).toBe(true);
+    expect(all.find(c => c.category === "domain")!.topics[0]!.topic.id).toBe("consent");
+    expect(peopleByName("Horák").map(c => c.person.id)).toEqual(["horak"]);
+    expect(peopleByName("Horák")[0]!.topic.id).toBe("module");
   });
 });

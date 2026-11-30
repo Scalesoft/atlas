@@ -14,7 +14,7 @@ import { Button } from "../../../ui/button";
 import { Switch } from "../../../ui/switch";
 import { useToast } from "../../../../composables/useToast";
 import { orderSearchGroups } from "../../../../searchGroupOrder";
-import { CATEGORIES, LEVELS, LEVEL_HINTS, MAYBE, PAGES, PEOPLE, RELATED, SPACES, candidates, fold, neighbours, space, understand, type Candidate, type CategoryId } from "./data";
+import { CATEGORIES, LEVELS, LEVEL_HINTS, MAYBE, PAGES, PEOPLE, RELATED, SPACES, candidates, clusters, fold, neighbours, peopleByName, space, understand, type Candidate, type CategoryId } from "./data";
 import { toneOf } from "./tones";
 import PersonDock from "./PersonDock.vue";
 import WhoKnowsRow from "./WhoKnowsRow.vue";
@@ -89,17 +89,20 @@ function paletteKeys(event: KeyboardEvent) {
 const indexOf = (row: Row) => rows.value.indexOf(row);
 
 // ---- Knihovna → Lidé
-const peopleQuery = ref("informované souhlasy");
-const peopleView = ref("search");
-const peopleViews = [{ value: "search", label: "Znalosti", icon: "search" }, { value: "map", label: "Mapa", icon: "network" }, { value: "dir", label: "Adresář", icon: "users" }];
+// One field, no views: empty = knowledge clusters by category (the map), a topic = people who know it, a name = the person (the directory).
+const peopleQuery = ref("");
+const clusterList = clusters();
+const mostPeople = Math.max(...clusterList.flatMap(c => c.topics.map(x => x.people)));
 const peopleFound = computed(() => understand(peopleQuery.value, meaningOn.value));
 const peopleResults = computed(() => peopleFound.value.topics.map(x => {
   const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value });
   return { topic: x, exact: people.filter(c => c.tier === 1), related: people.filter(c => c.tier === 2), near: near(x.id) };
 }));
+const byName = computed(() => (peopleFound.value.topics.length ? [] : peopleByName(peopleQuery.value)));
+const people = (n: number) => `${n} ${n === 1 ? "osoba" : n > 1 && n < 5 ? "osoby" : "osob"}`;
 function goPeople(text?: string) {
   if (text !== undefined) peopleQuery.value = text;
-  scene.value = "people"; peopleView.value = "search"; paletteOpen.value = false; sidebarOpen.value = false;
+  scene.value = "people"; paletteOpen.value = false; sidebarOpen.value = false;
 }
 function tabClick(event: MouseEvent) { const tab = (event.target as Element).closest<HTMLElement>("[data-tab]"); if (!tab) return; event.preventDefault(); if (tab.dataset.tab !== "people") toaster.success("Ostatní záložky Knihovny beze změny"); }
 watch(scene, () => { sidebarOpen.value = false; });
@@ -165,37 +168,45 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
                 <div class="p53-try">
                   <button v-for="text in ['informované souhlasy', 'informované souhlasy v Orionu', 'Csharp', 'souhlas se zpracováním údajů', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
                 </div>
-                <p class="p53-muted p53-small">Úplné výsledky, mapa znalostí a adresář: <button type="button" class="p53-link" @click="goPeople()">Knihovna → Lidé</button>.</p>
+                <p class="p53-muted p53-small">Úplné výsledky, shluky znalostí a adresář: <button type="button" class="p53-link" @click="goPeople()">Knihovna → Lidé</button>.</p>
               </section>
 
               <section v-else class="p53-page">
                 <h1>Knihovna</h1>
                 <div @click="tabClick"><SettingsTabs :options="libraryTabs" model-value="people" label="Knihovna" /></div>
-                <OptionPills v-model="peopleView" :options="peopleViews" label="Pohled" hide-label />
-                <template v-if="peopleView === 'search'">
-                  <div ref="peopleSearch" class="p53-people-search"><SearchField v-model="peopleQuery" label="Hledat podle znalostí" placeholder="Téma, například informované souhlasy" wide /></div>
-                  <p class="p53-understood" aria-live="polite"><span class="p53-muted">Hledané téma:</span>
-                    <span v-for="x in peopleFound.topics" :key="x.id" class="tag-chip" :data-tone="toneOf(x.category)"><AtlasIcon name="hash" :size="12" />{{ x.name }}</span>
+                <div ref="peopleSearch" class="p53-people-search"><SearchField v-model="peopleQuery" label="Hledat podle znalostí" placeholder="Téma, jméno nebo organizace" wide /></div>
+                <div v-if="!peopleQuery.trim()" class="p53-clusters atlas-stagger" aria-label="Znalosti podle kategorií">
+                  <section v-for="c in clusterList" :key="c.category" class="p53-cluster" :data-tone="toneOf(c.category)" :aria-labelledby="`p53-cluster-${c.category}`">
+                    <h2 :id="`p53-cluster-${c.category}`"><span class="p53-cluster-dot" aria-hidden="true" />{{ categoryName(c.category) }}<span class="p53-muted">{{ people(c.people) }}</span></h2>
+                    <ul class="p53-cluster-topics">
+                      <li v-for="x in c.topics" :key="x.topic.id"><button type="button" class="p53-cluster-topic" :style="{ '--share': x.people / mostPeople }" :title="`${x.topic.name}: ${people(x.people)}`" @click="peopleQuery = x.topic.name">{{ x.topic.name }}<span class="p53-cluster-count">{{ x.people }}</span></button></li>
+                    </ul>
+                  </section>
+                </div>
+                <template v-else>
+                  <p v-if="peopleFound.meaning || peopleFound.organization || peopleFound.minLevel > 1" class="p53-understood" aria-live="polite"><span class="p53-muted">Hledané téma:</span>
                     <span v-if="peopleFound.meaning" class="p53-understood-item" title="Žádný název ani alias neodpovídá; téma určeno podle významu dotazu">shoda podle významu <strong>{{ sim(peopleFound.meaning.similarity) }}</strong></span>
                     <span v-if="peopleFound.organization" class="p53-understood-item">Organizace: <strong>{{ peopleFound.organization }}</strong></span>
                     <span v-if="peopleFound.minLevel > 1" class="p53-understood-item">Úroveň: <strong>{{ peopleFound.minLevel }}+</strong></span>
-                    <span v-if="!peopleFound.topics.length" class="p53-muted">téma nenalezeno</span>
                   </p>
                   <section v-for="group in peopleResults" :key="group.topic.id" class="p53-result-group">
-                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.exact.length }} {{ group.exact.length === 1 ? "osoba" : group.exact.length > 1 && group.exact.length < 5 ? "osoby" : "osob" }} · {{ categoryName(group.topic.category) }}</span></h2>
+                    <h2><span class="tag-chip" :data-tone="toneOf(group.topic.category)"><AtlasIcon name="hash" :size="12" />{{ group.topic.name }}</span><span class="p53-muted">{{ people(group.exact.length) }} · {{ categoryName(group.topic.category) }}</span></h2>
                     <ul v-if="group.exact.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.exact" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id)" /></ul>
                     <template v-if="group.near.length || group.related.length">
                       <h3 class="p53-related-head">Příbuzná témata <span class="p53-muted">{{ embeddings ? "Podobnost podle embeddingu a ruční vazby." : "Pouze ruční vazby; index embeddingů není k dispozici." }} Řazeno za přesnou shodou.</span></h3>
                       <p class="p53-understood">
-                        <span v-for="n in group.near" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }"><span class="tag-chip" :data-tone="toneOf(n.topic.category)"><AtlasIcon name="hash" :size="12" />{{ n.topic.name }}</span>{{ sim(n.similarity) }}<template v-if="n.similarity < RELATED"> · pouze návrh tématu</template></span>
+                        <span v-for="n in group.near" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }"><button type="button" class="tag-chip" :data-tone="toneOf(n.topic.category)" @click="peopleQuery = n.topic.name"><AtlasIcon name="hash" :size="12" />{{ n.topic.name }}</button>{{ sim(n.similarity) }}<template v-if="n.similarity < RELATED"> · pouze návrh tématu</template></span>
                       </p>
                       <ul v-if="group.related.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="c in group.related" :key="c.person.id" :candidate="c" :show-topic="false" @open="openPerson($event, group.topic.id)" /></ul>
                     </template>
                   </section>
-                  <EmptyState v-if="!peopleResults.length" title="Žádné výsledky" :text="embeddings && !ai ? 'Bez AI se dotaz nevyhodnocuje podle významu. Zadejte název tématu.' : 'Zadejte jiný název tématu.'" icon="users" />
-                  <p class="p53-muted p53-small">Úroveň 1–5 (popisek teček): {{ LEVELS.map((l, i) => `${i + 1} ${l} – ${LEVEL_HINTS[i]}`).join(" · ") }}.</p>
+                  <section v-if="byName.length" class="p53-result-group">
+                    <h2>Osoby <span class="p53-muted">{{ people(byName.length) }} · podle jména, funkce nebo organizace</span></h2>
+                    <ul class="p53-rows p53-card-list"><WhoKnowsRow v-for="c in byName" :key="c.person.id" :candidate="c" :show-topic="false" @open="openPerson($event)" /></ul>
+                  </section>
+                  <EmptyState v-if="!peopleResults.length && !byName.length" title="Žádné výsledky" :text="embeddings && !ai ? 'Bez AI se dotaz nevyhodnocuje podle významu. Zadejte název tématu nebo jméno.' : 'Zadejte jiný název tématu nebo jméno.'" icon="users" />
                 </template>
-                <EmptyState v-else :title="peopleViews.find(v => v.value === peopleView)!.label" text="Mapa a Adresář: HTML prototyp (docs/prototypes/skills-5.3.html)." icon="info" />
+                <p class="p53-muted p53-small">Úroveň 1–5 (popisek teček): {{ LEVELS.map((l, i) => `${i + 1} ${l} – ${LEVEL_HINTS[i]}`).join(" · ") }}.</p>
               </section>
             </div>
 
@@ -298,7 +309,19 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
 .p53-related-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 8px 0 0; font-size: 14px; }
 .p53-near { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .p53-near.is-maybe { opacity: .7; }
-.p53-result-group h2 { display: flex; align-items: baseline; gap: 10px; }
+.p53-result-group h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* Knowledge clusters: one card per category in its tag tone; a topic's tint deepens with the number of people who know it. */
+.p53-clusters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
+.p53-cluster { display: grid; gap: 10px; padding: 14px 16px 16px; border: 1px solid color-mix(in srgb, var(--tag-ink) 28%, var(--line)); border-top: 3px solid var(--tag-ink); border-radius: var(--atlas-radius-lg, 14px); background: color-mix(in srgb, var(--tag-ink) 5%, var(--surface)); }
+.p53-cluster h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; color: var(--tag-ink); }
+.p53-cluster h2 .p53-muted { margin-left: auto; }
+.p53-cluster-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tag-ink); }
+.p53-cluster-topics { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.p53-cluster-topic { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 10px; border: 1px solid color-mix(in srgb, var(--tag-ink) 30%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--tag-ink) calc(6% + var(--share) * 22%), var(--surface)); color: var(--text); font-size: 13px; font-weight: 550; transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out); }
+.p53-cluster-topic:active { scale: var(--atlas-press); }
+@media (hover: hover) and (pointer: fine) { .p53-cluster-topic:hover { border-color: var(--tag-ink); box-shadow: var(--st-hover-shadow, var(--refresh-card-shadow-hover)); } }
+.p53-cluster-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--tag-ink); color: var(--surface); font-size: 11.5px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.p53-near .tag-chip { border: 0; cursor: pointer; }
 .p53-muted { color: var(--muted); font-size: 12.5px; font-weight: 400; }
 .p53-small { font-size: 12.5px; margin: 0; }
 .p53-link { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }

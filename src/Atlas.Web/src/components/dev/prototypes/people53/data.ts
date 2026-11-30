@@ -192,3 +192,24 @@ export function why(x: Candidate) {
   // One sober metadata line: facts only, no first or second person, no judgement (owner, round 6).
   return [n ? `Potvrzení: ${n}${k.peers >= 3 ? "+" : ""}` : "Bez potvrzení", k.signed && `Doporučení: ${k.signed}`, `Aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
 }
+
+/** Knowledge clusters for the empty Lidé screen: one per category (its colour), topics by the number of people, then by name. */
+export interface Cluster { category: CategoryId; people: number; topics: { topic: Topic; people: number; top: number }[] }
+export function clusters(): Cluster[] {
+  return (Object.keys(CATEGORIES) as CategoryId[]).map(category => {
+    const topics = TOPICS.filter(x => x.category === category).map(x => {
+      const skills = PEOPLE.map(p => p.skills.find(k => k.topicId === x.id)).filter((k): k is Skill => !!k);
+      return { topic: x, people: skills.length, top: Math.max(0, ...skills.map(k => k.level)) };
+    }).filter(x => x.people).sort((a, b) => b.people - a.people || a.topic.name.localeCompare(b.topic.name, "cs"));
+    const people = new Set(PEOPLE.filter(p => p.skills.some(k => topic(k.topicId).category === category)).map(p => p.id)).size;
+    return { category, people, topics };
+  }).filter(x => x.topics.length).sort((a, b) => b.people - a.people);
+}
+
+/** A name, function or organisation instead of a topic: each person once, shown with their best topic. */
+export function peopleByName(query: string): Candidate[] {
+  const qs = words(query);
+  if (!qs.length) return [];
+  return PEOPLE.filter(p => { const ws = words(`${p.contact.name} ${p.contact.title} ${p.contact.organization}`); return qs.every(q => ws.some(w => w.startsWith(q))); })
+    .map(p => { const best = [...p.skills].sort((a, b) => score(b) - score(a))[0]!; return candidates(best.topicId).find(c => c.person.id === p.id)!; });
+}

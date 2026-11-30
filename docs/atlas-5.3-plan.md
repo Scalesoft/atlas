@@ -134,20 +134,29 @@ Kontakty) jako dnes. Prototyp: [g2](prototypes/skills-5.3/g2-paleta-znalosti.png
 ### 4.2 Knihovna → Lidé
 
 Záložka Knihovny **Lidé** (přejmenované Kontakty; trasa `#/library/people`, stará `#/library/contacts?q=` přesměruje), žádná položka
-v postranním panelu. Tři pohledy (`OptionPills`):
+v postranním panelu. **Bez pohledů:** pod záložkami Knihovny je jen pole „Hledat podle znalostí“ (téma, jméno nebo organizace);
+druhá řada záložek ani přepínač pohledů nejsou (vlastník, kolo 7: dvě řady záložek nad sebou plýtvaly místem na výšku).
 
-- **Znalosti** (výchozí; pole „Hledat podle znalostí“): řádek „Hledané téma:“ (téma, organizace, úroveň), filtry Úroveň ·
-  Kategorie · Organizace, výsledek = řádky osob (`SettingsList`) s tečkami a jedním řádkem metadat, pod nimi oddíl **Příbuzná
-  témata** (čipy s podobností, osoby řazené za přesnou shodou). Řazení podle skóre. [g7](prototypes/skills-5.3/g7-knihovna-lide.png), HTML [p2](prototypes/skills-5.3/p2-znalosti-vysledky.png).
-- **Mapa:** shluky bublin místo force grafu — kategorie = barevný ostrov, bublina = téma (velikost = počet lidí, sytost = průměr),
-  nic se nepřekrývá, vejde se do rámečku; klik na kategorii přiblíží, klik na téma otevře dok tématu (lidé, aliasy, kategorie,
-  vazby, „Možný duplikát → Sloučit“). Pod 640 px a z klávesnice Seznam. Vlastní SVG + `d3-hierarchy pack()` nebo ECharts `custom`
-  podle rozpočtu balíčku. HTML [p5](prototypes/skills-5.3/p5-mapa.png), [p7](prototypes/skills-5.3/p7-mapa-tema-detail.png),
-  [p14](prototypes/skills-5.3/p14-mapa-tmavy.png).
-- **Adresář:** karty lidí s pěti nejlepšími tématy a tenkým pruhem kategorií; úpravy kontaktu, Koš a Možné duplicity jako dnes.
+- **Prázdné pole = shluky znalostí:** karta na kategorii v její barvě (horní pruh, tečka, název, počet osob), uvnitř témata jako
+  štítky s počtem osob; sytost štítku roste s počtem osob, pořadí podle počtu. Karty se skládají do mřížky podle místa
+  (`auto-fill`), na telefonu pod sebou. Klik na téma ho vyhledá. Nahrazuje mapu bublin i force graf 5.1: žádné SVG, žádná knihovna,
+  celé z klávesnice a čtečky (seznamy tlačítek). [g14](prototypes/skills-5.3/g14-lide-shluky.png),
+  [g15](prototypes/skills-5.3/g15-lide-shluky-tmavy.png), [g16](prototypes/skills-5.3/g16-telefon-shluky.png).
+- **Téma:** nadpis = štítek tématu v barvě kategorie s počtem osob; řádky osob (`SettingsList`) mají tečky hned za jménem
+  (téma se v řádku neopakuje), pod nimi funkce · organizace a jeden řádek metadat. Pod tím oddíl **Příbuzná témata** (štítky
+  s podobností, klik je vyhledá; osoby řazené za přesnou shodou). Řádek „Hledané téma:“ jen když dotaz nese víc než téma
+  (organizace, úroveň, shoda podle významu). Filtry Úroveň · Kategorie · Organizace v `FilterMenu` vedle pole.
+  [g7](prototypes/skills-5.3/g7-knihovna-lide.png), [g8](prototypes/skills-5.3/g8-lide-csharp-pribuzne.png).
+- **Jméno, funkce nebo organizace = adresář:** skupina „Osoby“, každá osoba jednou se svým nejlepším tématem
+  ([g17](prototypes/skills-5.3/g17-lide-jmeno.png)); úpravy kontaktu, Koš a Možné duplicity zůstávají v menu Knihovny jako dnes.
+- **Správa tématu** (aliasy, kategorie, vazby, „Možný duplikát → Sloučit“): štítek v nadpisu výsledku otevře dok tématu.
+
+Proč kategorie a ne automatické shluky z embeddingů: barva musí být stálá (shluky z vektorů se s každým novým tématem a generací
+indexu přeskupí a barvy by „přeskakovaly“) a pojmenovaná (shluk z vektorů název nemá). Embeddingy shlukům pomáhají jinak: navrhnou
+kategorii nezařazeného tématu (§ 2.1) a příbuzná témata ve výsledku (§ 3).
 
 **Matice nezůstává** (Později): porovnávání lidí a pokrytí expertů je manažerský pohled, ne „najít a oslovit“; najít člověka
-zvládne hledání s filtry a mapa.
+zvládne hledání s filtry a shluky.
 
 ### 4.3 Osoba v doku
 
@@ -211,7 +220,7 @@ v UI: **Znalosti** (kód zůstává `skills`).
 | Osoby podle znalostí | `GET /skills/people?q&category&minLevel&organization`: rozpoznané téma z `q`, osoby ve dvou skupinách (přesná shoda, příbuzná témata) se skóre, metadaty a e-mailem, filtry s počty. Hledání Ctrl K vrací tutéž odpověď (limit 3) jako svou skupinu `skills`, jen když `q` jmenuje téma. |
 | Potvrdit | `PUT/DELETE /contacts/{id}/skills/{tagId}/endorsement` |
 | Zápis | `PUT /contacts/{id}/skills/batch` `[{topic, level|null, note, visibility}]`, jedna transakce |
-| Mapa | `GET /skills/map?organization&minLevel` (témata s počtem lidí, průměrem, kategorií) |
+| Shluky | `GET /skills/map?organization&minLevel` (témata s počtem lidí a kategorií, po kategoriích) |
 | Index témat | `TopicEmbedding`, `TopicNeighbor`, `TopicIndexTask`, job `skills.topic-index` |
 | MCP | `atlas_find_experts`: příbuzná témata, skupina a podobnost, skóre, kategorie; `atlas_rate_skill`: `items[]` a `endorse: true`; nový `atlas_set_topic_category`; `atlas_get_skill_graph` vrací kategorie |
 
@@ -227,8 +236,8 @@ Anonymita 5.1 platí všude (pásma, práh K = 3); potvrzení bez úrovně do pr
 | Dok osoby | `WorkspaceSidePanel`, `ContactCard`, `SkillBars` po kategoriích (rozšíření o „Shoda s dotazem“ a kontaktní tlačítka) |
 | Tečky úrovně | `SkillLevelDots` + popisek (`role="img"`, `aria-label`, `title`) |
 | Editor znalostí | **nový `SkillListEditor`** (nahrazuje `SkillRatePanel`: seznam s klávesnicí a hromadným uložením je jiná odpovědnost) |
-| Mapa | **nový `SkillMap`** (nahrazuje `SkillGraph`) |
-| Pohledy, filtry, hledání | `OptionPills`, `FilterMenu`, `SearchField`, `useSearchKeys` |
+| Shluky znalostí | **nový `SkillClusters`** (nahrazuje `SkillGraph`: karta kategorie se štítky témat; graf ani SVG) |
+| Filtry, hledání | `FilterMenu`, `SearchField`, `useSearchKeys` (žádný přepínač pohledů) |
 
 Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2 px; pohyb tokeny; `@container workspace-content`.
 
@@ -240,15 +249,15 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 - Záloha: `TopicCategory` do `InstallationModules`; embeddingy a sousedé se neukládají, přepočítají se.
 - Testy: rozbor věty (téma + kontext, úroveň slovem, Csharp), skóre (víc potvrzení a čerstvější vyhraje; anonymní nemění čerstvost),
   přesní nad příbuznými a C# → .NET, potvrzení mimo průměr, batch zápis, job témat (druhý běh nic nemění), `SkillListEditor`
-  z klávesnice, `SkillMap` bez překryvu, jeden průchod v prohlížeči: Ctrl K → osoba → E-mail.
+  z klávesnice, `SkillClusters` z klávesnice, jeden průchod v prohlížeči: Ctrl K → osoba → E-mail.
 
 ## 8. Pořadí práce
 
 1. Migrace, kategorie (efektivní, správa, zařazení), Potvrdit, skóre v SQL souhrnu, neutrální úrovně (i texty 5.1).
 2. Index témat: vektory, sousedé, job, složený klíč, `part_of` nahoru, skupiny přesně/příbuzné.
-3. `GET /skills/people` + skupina Znalosti v Ctrl K + Knihovna → Lidé (Znalosti, Adresář) + dok osoby.
+3. `GET /skills/people` + skupina Znalosti v Ctrl K + Knihovna → Lidé (jedno pole: shluky, téma, jméno) + dok osoby.
 4. `SkillListEditor` + batch zápis.
-5. `SkillMap` + dok tématu.
+5. `SkillClusters` + dok tématu.
 6. MCP, galerie (nové komponenty s „kdy použít“, prototyp `people53` smazat nebo převést na příklady).
 7. Vydání **5.3 · Vivid Vanilla**: `tooling/brand/vanilla-mark.mjs` (kopie `pear-mark.mjs` s vlastní geometrií) →
    `src/Atlas.Web/src/assets/brand/vanilla.svg`; `src/Atlas.Web/release-notes/5.3.0.md` a `.en.md` s `codename: Vivid Vanilla`,
@@ -268,9 +277,12 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
    aktuálnosti.
 9. **Barvy štítků stránek** se nemění; barvy kategorií jen v Lidé.
 10. **Kódové jméno** Vivid Vanilla, značka `vanilla`.
-11. **Název a tón:** funkce se v UI jmenuje **Znalosti** (skupina „Znalosti · téma“, pohled „Znalosti“ s polem „Hledat podle
-    znalostí“, sekce osoby „Znalosti“, editor „Moje znalosti“); žádné „Kdo umí“, „Kdo to umí“, „Umí“. Texty formální, věcné,
+11. **Název a tón:** funkce se v UI jmenuje **Znalosti** (skupina „Znalosti · téma“, pole „Hledat podle
+    znalostí“ v Knihovna → Lidé, sekce osoby „Znalosti“, editor „Moje znalosti“); žádné „Kdo umí“, „Kdo to umí“, „Umí“. Texty formální, věcné,
     bez první osoby a bez hodnocení (§ 4.5).
+
+12. **Knihovna → Lidé bez pohledů:** jedno pole pod záložkami Knihovny; prázdné ukáže shluky znalostí po kategoriích v jejich
+    barvách, téma osoby, jméno adresář. Mapa bublin a přepínač Znalosti / Mapa / Adresář odpadají (§ 4.2).
 
 ## 10. Později (ne v 5.3)
 
@@ -278,6 +290,6 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 - Osoby ze stránky a z prostoru: položka „Osoby se znalostí tématu“ v menu štítku, položka menu prostoru, záložka nebo panel.
 - „Kde působí“ (prostory osoby) v doku; „Píše o tom“ (lidé jen podle stránek, bez hodnocení).
 - Kalibrace prahu příbuznosti pro každou generaci embeddingů (zatím pevně 0,80 / 0,70).
-- Shluky na mapě uvnitř kategorie podle embeddingů; „zvýraznit člověka“ na mapě.
+- Mapa bublin (SVG); podshluky uvnitř kategorie podle embeddingů; „zvýraznit člověka“ ve shlucích.
 - Přehledy (nejčastější, nejvíc potvrzené, nově zapsané), víc témat najednou se „všechna/kterákoli“, režim Zeptat se na obrazovce Lidé.
 - „Chci se naučit“, oddělení jako filtr, pole „chat“ kontaktu, barva kategorie u štítků stránek.
