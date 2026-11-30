@@ -26,7 +26,7 @@ Screenshoty v [prototypes/skills-5.3/](prototypes/skills-5.3/): `01–10` a `ia-
 
 Mapa znalostí z 5.1 ([skills-design.md](skills-design.md)) má dobrý základ (téma = štítek, aliasy, sloučení, vazby, hodnocení
 s anonymitou). Chybí: témata, která se nejmenují přesně stejně (C# vs. .NET, „GDPR souhlasy“ vs. „Informované souhlasy“), hledání
-lidí v obyčejném hledání, rychlý zápis, pořadí podle potvrzení kolegů a čitelný přehled.
+lidí v obyčejném hledání, rychlý nepovinný zápis a čitelný přehled.
 
 ## 1. Dnešní stav (lokální instance 5.3.0-dev, 15 lidí, 40 témat, 305 hodnocení)
 
@@ -60,27 +60,30 @@ ALTER TABLE "Tag" ADD COLUMN "CategoryId" uuid NULL REFERENCES "TopicCategory"("
 - Varianty A (kategorie jen z vazeb) a C (víc kategorií na téma) zamítnuty: kořenová témata by se nabízela jako štítky, resp. shluky
   by nebyly jednoznačné.
 
-### 2.2 Hodnocení, Potvrdit a skóre
+### 2.2 Zápis, úroveň a skóre
 
-- Hodnocení z 5.1 beze změny (úroveň 1–5, viditelnost, poznámka „jak“, anonymita: práh K = 3, pásma 3/5/10/20/50).
-- **Potvrdit** = lehké „ano, umí to“ jako doporučení na LinkedInu: řádek `SkillRating` s `Level NULL`
-  (`CHECK ("Level" IS NULL OR "Level" BETWEEN 1 AND 5)`, jen `shared`/`signed`, sebe ne). Počítá se do počtu potvrzení, **ne** do
-  průměru; když už hodnotitel úroveň dal, nic nepřidá.
+Evidence znalostí je **nepovinná**: zaznamenává se, kdo na jakých tématech pracoval, nic víc (vlastník, kolo 9). Potvrzování
+znalostí kolegy („Potvrdit“, doporučení, počty potvrzení) v 5.3 **není**.
+
+- Záznam = osoba, téma, volitelně produkt (§ 2.4), **volitelně úroveň**, poznámka a datum. Stačí zapsat téma; úroveň lze doplnit
+  kdykoli, nebo nikdy. Migrace: `SkillRating.Level NULL` (`CHECK ("Level" IS NULL OR "Level" BETWEEN 1 AND 5)`).
+- Hodnocení z 5.1 zůstávají, jak jsou (úroveň, viditelnost, poznámka, anonymita: práh K = 3); 5.3 k nim nic nepřidává, počty
+  hodnotitelů neukazuje a do pořadí je nepočítá. Záznam bez úrovně do průměru 5.1 nevstupuje.
 - **Skóre znalosti** pro řazení (osoba P, téma T, jak je vidí čtenář):
-  `skóre = L × (1 + 0,25 · log2(1 + C)) × (0,5 + 0,5 · e^(−měsíce / 24))`
-  - L = úroveň (5.1 souhrn: sdílený vlastní odhad a průměr kolegů nad prahem); jen potvrzení bez čísla → L = 2.
-  - C = kolik jiných lidí znalost potvrdilo (hodnocením nebo Potvrdit): podepsaní jmenovitě, anonymní jen po pásmech.
-  - Měsíce = od posledního viditelného data (vlastní odhad, podepsané hodnocení/potvrzení, revize P na stránce s tématem);
-    anonymní potvrzení datum neposouvá (neprozradí, že někdo právě potvrdil).
-  - Žádné připomínky „Platí stále?“; datum zápisu se jen eviduje. Uloží se jen změněné řádky, takže `UpdatedAt` nepřeskočí.
+  `skóre = L × (0,5 + 0,5 · e^(−měsíce / 24))`
+  - L = úroveň (5.1 souhrn: sdílený vlastní odhad a průměr kolegů nad prahem); záznam bez úrovně → L = 2 („používá v praxi“).
+  - Měsíce = od posledního viditelného data (vlastní záznam, podepsané hodnocení, revize P na stránce s tématem).
+- **Žádný tlak na vyplnění:** žádné připomínky („Platí stále?“, „Doplňte své znalosti“), upozornění, procenta vyplněnosti, odznaky
+  ani výzvy na prázdném profilu. Prázdný profil ukáže jen nenápadné tlačítko „Upravit znalosti“. Datum zápisu se jen eviduje;
+  uloží se jen změněné řádky, takže `UpdatedAt` nepřeskočí.
 
 ### 2.3 Úrovně: tečky
 
 Úroveň se ukazuje **jen tečkami** (1–5). Slovo je jen v popisku teček (`title`, `aria-label`) a v nápovědě editoru:
 **1 Základy · 2 Prakticky · 3 Samostatně · 4 Pokročile · 5 Expert** (zná základy · používá v praxi · zvládá běžnou práci samostatně ·
 řeší i složité případy · hluboká a široká znalost). Mění se i texty 5.1 (`i18n/contacts-ui.ts` `skills.levels`, en Basics ·
-Practical · Independent · Advanced · Expert) a popis škály v MCP. Řádek metadat obsahuje jen fakta („Potvrzení: 6+ · Doporučení:
-… · Aktualizováno před 2 měsíci“), viz § 4.5.
+Practical · Independent · Advanced · Expert) a popis škály v MCP. Řádek metadat obsahuje jen fakta („Aktualizováno před 2 měsíci“,
+u záznamu bez úrovně „Úroveň neuvedena · …“ a žádné tečky), viz § 4.5.
 
 ### 2.4 Znalost v produktu (kontext)
 
@@ -89,7 +92,7 @@ tytéž souhlasy v jiném portálu nebo obecně. A produkty se tématy silně p�
 
 - **Model:** hodnocení dostane volitelný **kontext** = téma produktu nebo systému (`SkillRating.ContextTagId NULL`, typicky téma
   z kategorie Produkty a systémy). Jedinečnost `(kontakt, hodnotitel, téma, kontext)`: tatáž osoba může mít téma obecně (bez
-  kontextu) i v několika produktech, každé s vlastní úrovní, potvrzeními a datem. Skóre (§ 2.2) se počítá pro každou dvojici zvlášť.
+  kontextu) i v několika produktech, každé s vlastní úrovní, poznámkou a datem. Skóre (§ 2.2) se počítá pro každou dvojici zvlášť.
 - **Proč ne složená témata** („Informované souhlasy v Portálu pacienta“ jako štítek): téma × produkt by se násobilo, štítky stránek
   by se zaplevelily a obecné téma by své lidi ztratilo. Kontext nechává obě témata čistá.
 - **Hledání:** produkt jmenovaný vedle tématu („souhlasy v Portálu pacienta“) je kontext, ne druhé téma. Pořadí uvnitř přesné shody:
@@ -188,18 +191,19 @@ zvládne hledání s filtry a shluky.
 ### 4.3 Osoba v doku
 
 Klik na osobu kdekoli otevře týž dok (`WorkspaceSidePanel`): karta kontaktu, **E-mail** · **Telefon** · Kopírovat e-mail,
-**Shoda s dotazem** (téma, tečky a produkt, příbuzné téma nebo produkt a podobnost, Potvrzení, Doporučení, Poznámka, Aktualizováno, stránky s autorstvím
-nebo zmínkou), **Potvrdit znalost** (toast „Zpět“), pak **Znalosti** — pruhy po kategoriích, uvnitř podle skóre.
+**Shoda s dotazem** (téma, tečky a produkt, příbuzné téma nebo produkt a podobnost, Poznámka, Aktualizováno, stránky s autorstvím
+nebo zmínkou), pak **Znalosti** — pruhy po kategoriích, uvnitř podle skóre; témata bez úrovně pod nimi jedním řádkem „Bez úrovně: …“.
 [g3](prototypes/skills-5.3/g3-osoba-v-doku.png), [g11](prototypes/skills-5.3/g11-tmavy-osoba.png).
 
 ### 4.4 Zápis znalostí
 
-**Moje znalosti** (v doku osoby a v profilu) a **Hodnotit znalosti** u jiné osoby otevřou v doku jeden editor seznamu místo popoveru
+**Upravit znalosti** (vlastní v doku osoby a v profilu; u jiné osoby, typicky externího kontaktu bez účtu) otevře v doku jeden editor seznamu místo popoveru
 `SkillRatePanel` ([p12](prototypes/skills-5.3/p12-moje-znalosti-hromadne.png), [p18](prototypes/skills-5.3/p18-hodnotit-kolegu.png)):
 
 - Pole „Přidat téma…“ = dnešní `TopicField` (existující téma a alias první, embedding návrh, „Nové téma“ poslední) a **víc najednou**
   („C# 4, Docker 3, Scrum“, i vložení řádků). Návrhy jedním klikem: Témata vlastních stránek (5.1) a Související témata.
-- Řádky po kategoriích: název, volitelně „v produktu…“ (§ 2.4), pět tlačítek úrovně (klávesy 1–5, ←/→; popis úrovně v nápovědě), odebrat; aktivní řádek rozbalí
+- Řádky po kategoriích: název, volitelně „v produktu…“ (§ 2.4), pět tlačítek úrovně, **nepovinných** (klávesy 1–5, ←/→, opětovný
+  klik úroveň zruší; popis úrovně v nápovědě), odebrat. Uložit jde i bez úrovně; validace úroveň nikdy nevyžaduje; aktivní řádek rozbalí
   Poznámku a Viditelnost (Viditelné všem / Soukromé; u jiné osoby Anonymně / Podepsaně / Soukromé). ↑/↓, Del, Ctrl+Enter uložit, Esc zavřít s dotazem při neuložených změnách.
 - Uložit výslovně („Uložit 3 změny“) jedním požadavkem, toast „Zpět“. U jiné osoby je vidět viditelný souhrn.
 
@@ -214,14 +218,11 @@ v UI: **Znalosti** (kód zůstává `skills`).
 | Lidé · Informované souhlasy (skupina Ctrl K) | Znalosti · Informované souhlasy |
 | Umí (sekce osoby) | Znalosti |
 | Proč právě Tomáš | Shoda s dotazem |
-| potvrdilo nejméně 6 kolegů | Potvrzení: 6+ |
-| zatím nikdo nepotvrdil | Bez potvrzení |
-| doporučuje Eva Procházková | Doporučení: Eva Procházková |
+| potvrdilo nejméně 6 kolegů · doporučuje … | (nic: potvrzování v 5.3 není) |
+| — (téma bez úrovně) | Úroveň neuvedena |
 | „konfiguračně, Orion“ | Poznámka: konfiguračně, Orion (jen v doku) |
 | aktualizováno před 3 měsíci | Aktualizováno před 3 měsíci |
 | Napsat e-mail · Zavolat | E-mail · Telefon |
-| Potvrdit, že umí Informované souhlasy | Potvrdit znalost |
-| Potvrdili jste: … umí … | Znalost potvrzena: … – … |
 | Rozumím: | Hledané téma: |
 | kontext Nemocnice Orion · úroveň 4+ | Organizace: Nemocnice Orion · Úroveň: 4+ |
 | Včetně příbuzných: | Příbuzná témata: |
@@ -229,7 +230,7 @@ v UI: **Znalosti** (kód zůstává `skills`).
 | Všichni (12) v Knihovna → Lidé | Zobrazit všechny výsledky (12) |
 | Nikoho jsme nenašli · Zkuste jiné slovo | Žádné výsledky |
 | externí | Externí kontakt |
-| Ohodnotit · Upravit moje znalosti | Hodnotit · Hodnotit znalosti · Upravit znalosti |
+| Ohodnotit · Upravit moje znalosti | Upravit znalosti |
 | Umíte to? · jedno kliknutí zapíše | Vlastní úroveň · nezapsáno |
 | Kdo to umí (dok tématu) | Osoby se znalostí tématu |
 | Z vaší práce · Souvisí s tím, co umíte | Témata vlastních stránek · Související témata |
@@ -245,13 +246,12 @@ v UI: **Znalosti** (kód zůstává `skills`).
 |---|---|
 | Kategorie | `TopicCategory`, `Tag.CategoryId`; `GET/POST/PUT/DELETE /skills/categories` (WikiAdmin), `PUT /skills/topics/{id}/category` (každý, audit) |
 | Osoby podle znalostí | `GET /skills/people?q&category&minLevel&organization&context`: rozpoznané téma a produkt z `q`, osoby ve dvou skupinách (přesná shoda, příbuzná témata) se skóre, metadaty a e-mailem, filtry s počty. Hledání Ctrl K vrací tutéž odpověď (limit 3) jako svou skupinu `skills`, jen když `q` jmenuje téma. |
-| Potvrdit | `PUT/DELETE /contacts/{id}/skills/{tagId}/endorsement` |
 | Zápis | `PUT /contacts/{id}/skills/batch` `[{topic, context?, level|null, note, visibility}]`, jedna transakce |
 | Shluky | `GET /skills/map?organization&minLevel` (témata s počtem lidí a kategorií, po kategoriích) |
 | Index témat | `TopicEmbedding`, `TopicNeighbor`, `TopicIndexTask`, job `skills.topic-index` |
-| MCP | `atlas_find_experts`: příbuzná témata, skupina a podobnost, skóre, kategorie; `atlas_rate_skill`: `items[]` a `endorse: true`; nový `atlas_set_topic_category`; `atlas_get_skill_graph` vrací kategorie |
+| MCP | `atlas_find_experts`: příbuzná témata, skupina a podobnost, skóre, kategorie; `atlas_rate_skill`: `items[]`, úroveň nepovinná; nový `atlas_set_topic_category`; `atlas_get_skill_graph` vrací kategorie |
 
-Anonymita 5.1 platí všude (pásma, práh K = 3); potvrzení bez úrovně do průměru nevstupuje. Výkon: jedno SQL nad `SkillRating`,
+Anonymita 5.1 platí všude (pásma, práh K = 3); záznam bez úrovně do průměru nevstupuje. Výkon: jedno SQL nad `SkillRating`,
 `Tag`, `TopicNeighbor` a CTE kategorií; cíl < 150 ms pro 300 lidí × 1 000 témat.
 
 ## 6. Komponenty
@@ -274,8 +274,8 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
   `TopicNeighbor`, `TopicIndexTask`; po migraci se zařadí všechna témata do fronty (`JobRun` queued). Test nad existujícími štítky
   a hodnoceními: nic se nezmění, stará hodnocení mají úroveň.
 - Záloha: `TopicCategory` do `InstallationModules`; embeddingy a sousedé se neukládají, přepočítají se.
-- Testy: rozbor věty (téma + kontext, úroveň slovem, Csharp), skóre (víc potvrzení a čerstvější vyhraje; anonymní nemění čerstvost),
-  přesní nad příbuznými a C# → .NET, potvrzení mimo průměr, batch zápis, job témat (druhý běh nic nemění), `SkillListEditor`
+- Testy: rozbor věty (téma + kontext, úroveň slovem, Csharp), skóre (vyšší úroveň a čerstvější vyhraje; bez úrovně = 2,
+  filtr „4+“ ho vynechá), přesní nad příbuznými a C# → .NET, záznam bez úrovně mimo průměr, batch zápis, job témat (druhý běh nic nemění), `SkillListEditor`
   z klávesnice, `SkillClusters` z klávesnice, jeden průchod v prohlížeči: Ctrl K → osoba → E-mail.
 
 ## 7a. Obrázek v záhlaví stránky
@@ -315,7 +315,7 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 
 ## 8. Pořadí práce
 
-1. Migrace, kategorie (efektivní, správa, zařazení), Potvrdit, skóre v SQL souhrnu, neutrální úrovně (i texty 5.1).
+1. Migrace, kategorie (efektivní, správa, zařazení), nepovinná úroveň, skóre v SQL souhrnu, neutrální úrovně (i texty 5.1).
 2. Index témat: vektory, sousedé, job, složený klíč, `part_of` nahoru, skupiny přesně/příbuzné.
 3. `GET /skills/people` + skupina Znalosti v Ctrl K + Knihovna → Lidé (jedno pole: shluky, téma, jméno) + dok osoby.
 4. `SkillListEditor` + batch zápis.
@@ -339,8 +339,7 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 5. **Kontakt:** e-mail a telefon, žádné pole „chat“.
 6. **Kategorie:** varianta B, pět výchozích; číselník spravuje správce wiki, zařadit smí každý přihlášený (audit, „Zpět“).
 7. **Embeddingy** jsou jádro 5.3 (C# → .NET); uživatel s vypnutou AI vidí předpočítané sousedy témat.
-8. **Pořadí:** přesní nad příbuznými, prahy 0,80 / 0,70; úroveň × potvrzení × čerstvost; **Potvrdit** bez úrovně. Žádné připomínky
-   aktuálnosti.
+8. **Pořadí:** přesní nad příbuznými, prahy 0,80 / 0,70; úroveň × čerstvost. Žádné připomínky aktuálnosti.
 9. **Barvy štítků stránek** se nemění; barvy kategorií jen v Lidé.
 10. **Kódové jméno** Vivid Vanilla, značka `vanilla`.
 11. **Název a tón:** funkce se v UI jmenuje **Znalosti** (skupina „Znalosti · téma“, pole „Hledat podle
@@ -356,6 +355,9 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 14. **Obrázek v záhlaví stránky** patří do 5.3 (§ 7a): volitelný, v prostoru výchozí Vypnuto, stránka ho může přepsat;
     šířka celé pracovní plochy se stropem `--atlas-page-max`.
 
+15. **Bez potvrzování, bez tlaku (kolo 9):** evidence znalostí je nepovinná a jen zaznamenává, kdo na jakých tématech pracoval.
+    Potvrdit, doporučení a počty potvrzení odpadají; úroveň je nepovinná; žádné připomínky, výzvy ani míry vyplněnosti (§ 2.2).
+
 ## 10. Později (ne v 5.3)
 
 - **Matice** lidé × témata, porovnání lidí, pokrytí „kde chybí experti“.
@@ -363,5 +365,5 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 - „Kde působí“ (prostory osoby) v doku; „Píše o tom“ (lidé jen podle stránek, bez hodnocení).
 - Kalibrace prahu příbuznosti pro každou generaci embeddingů (zatím pevně 0,80 / 0,70).
 - Mapa bublin (SVG); podshluky uvnitř kategorie podle embeddingů; „zvýraznit člověka“ ve shlucích.
-- Přehledy (nejčastější, nejvíc potvrzené, nově zapsané), víc témat najednou se „všechna/kterákoli“, režim Zeptat se na obrazovce Lidé.
+- Přehledy (nejčastější, nově zapsané), víc témat najednou se „všechna/kterákoli“, režim Zeptat se na obrazovce Lidé.
 - „Chci se naučit“, oddělení jako filtr, pole „chat“ kontaktu, barva kategorie u štítků stránek.

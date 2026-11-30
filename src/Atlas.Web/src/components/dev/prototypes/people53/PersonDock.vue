@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import ContactCard from "../../../contacts/ContactCard.vue";
 import SkillBars from "../../../contacts/SkillBars.vue";
 import SkillLevelDots from "../../../contacts/SkillLevelDots.vue";
 import { Button } from "../../../ui/button";
 import { useToast } from "../../../../composables/useToast";
-import { LEVELS, LEVEL_HINTS, ago, candidates, confirmers, contactSkills, person, topic } from "./data";
+import { LEVELS, LEVEL_HINTS, ago, candidates, contactSkills, person, topic } from "./data";
 import { toneOf } from "./tones";
 
 /** A person in the dock (WorkspaceSidePanel): contact, how they match the searched topic, then their knowledge by category. */
@@ -17,14 +17,11 @@ const p = computed(() => person(props.personId));
 const match = computed(() => (props.topicId ? candidates(props.topicId, { context: props.contextId }).find(x => x.person.id === props.personId) : undefined));
 const email = computed(() => p.value.contact.emails?.[0]);
 const phone = computed(() => p.value.contact.phones?.[0]);
-const endorsed = ref(false);
+/** Topics recorded without a level have no bar; they are listed beside the bars, never hidden. */
+const unrated = computed(() => p.value.skills.filter(k => !k.level).map(k => (k.context ? `${topic(k.topicId).name} · ${topic(k.context).name}` : topic(k.topicId).name)));
 function copy() {
   void navigator.clipboard?.writeText(email.value ?? "").catch(() => undefined);
   toaster.success("E-mail zkopírován");
-}
-function endorse() {
-  endorsed.value = !endorsed.value;
-  if (endorsed.value) toaster.success(`Znalost potvrzena: ${p.value.contact.name} – ${topic(props.topicId!).name}${match.value?.context ? ` v produktu ${match.value.context.topic.name}` : ""}`, { undo: () => { endorsed.value = false; } });
 }
 </script>
 
@@ -41,25 +38,25 @@ function endorse() {
       <h3>Shoda s dotazem</h3>
       <div class="p53-why-head" :data-tone="toneOf(match.topic.category)">
         <span class="tag-chip" :data-tone="toneOf(match.topic.category)"><AtlasIcon name="hash" :size="12" />{{ match.topic.name }}</span>
-        <span role="img" :aria-label="`Úroveň ${match.skill.level} z 5: ${LEVELS[match.skill.level - 1]} (${LEVEL_HINTS[match.skill.level - 1]})`" :title="`${LEVELS[match.skill.level - 1]} – ${LEVEL_HINTS[match.skill.level - 1]}`"><SkillLevelDots :level="match.skill.level" :size="8" /></span>
+        <span v-if="match.skill.level" role="img" :aria-label="`Úroveň ${match.skill.level} z 5: ${LEVELS[match.skill.level! - 1]} (${LEVEL_HINTS[match.skill.level! - 1]})`" :title="`${LEVELS[match.skill.level! - 1]} – ${LEVEL_HINTS[match.skill.level! - 1]}`"><SkillLevelDots :level="match.skill.level!" :size="8" /></span>
         <span v-if="match.context" class="tag-chip" :data-tone="toneOf(match.context.topic.category)" :title="`Znalost v produktu: ${match.context.topic.name}`">{{ match.context.topic.name }}</span>
         <span v-if="match.related" class="p53-muted">{{ match.related.broader ? `Širší téma: ${match.related.topic.name}` : `Příbuzné téma: ${match.related.topic.name} (${match.related.similarity.toFixed(2).replace('.', ',')})` }}</span>
       </div>
       <ul class="p53-why-list">
         <li v-if="match.context && match.context.similarity < 1"><AtlasIcon name="git-branch" :size="14" />{{ match.context.similarity >= 0.8 ? `Příbuzný produkt: ${match.context.topic.name} (${match.context.similarity.toFixed(2).replace('.', ',')})` : `Jiný produkt: ${match.context.topic.name}` }}</li>
         <li v-if="match.via"><AtlasIcon name="git-branch" :size="14" />Užší téma: {{ match.via.name }}</li>
-        <li><AtlasIcon name="users" :size="14" />{{ confirmers(match.skill) + (endorsed ? 1 : 0) ? `Potvrzení: ${confirmers(match.skill) + (endorsed ? 1 : 0)}${match.skill.peers >= 3 ? '+' : ''}` : 'Bez potvrzení' }}<template v-if="match.skill.signed"> · Doporučení: {{ match.skill.signed }}</template></li>
+        <li v-if="!match.skill.level"><AtlasIcon name="info" :size="14" />Úroveň neuvedena</li>
         <li v-if="match.skill?.note"><AtlasIcon name="quote" :size="14" />Poznámka: {{ match.skill.note }}</li>
         <li><AtlasIcon name="clock" :size="14" />Aktualizováno {{ ago(match.skill.months) }}</li>
         <li v-for="pg in match.pages" :key="pg.id"><AtlasIcon name="page" :size="14" /><span>{{ pg.authors.includes(personId) ? 'Autor:' : 'Zmínka:' }} <button type="button" class="p53-link" @click="emit('page', pg.id)">{{ pg.title }}</button> <span class="p53-muted">· {{ pg.changed }}</span></span></li>
       </ul>
-      <Button variant="outline" size="sm" :aria-pressed="endorsed" @click="endorse"><AtlasIcon :name="endorsed ? 'check' : 'thumbs-up'" :size="14" />{{ endorsed ? 'Znalost potvrzena' : 'Potvrdit znalost' }}</Button>
     </section>
 
 
     <section class="p53-person-skills" aria-label="Znalosti">
       <h3>Znalosti</h3>
       <SkillBars :skills="contactSkills(p)" :name="p.contact.name" />
+      <p v-if="unrated.length" class="p53-muted p53-unrated">Bez úrovně: {{ unrated.join(" · ") }}</p>
     </section>
   </div>
 </template>
@@ -75,7 +72,7 @@ function endorse() {
 .p53-why-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .p53-why-list li { display: flex; align-items: flex-start; gap: 8px; }
 .p53-why-list li > :first-child { margin-top: 3px; flex: none; color: var(--muted); }
-.p53-person-why > [data-slot="button"] { justify-self: start; }
+.p53-unrated { margin: 8px 0 0; }
 .p53-muted { color: var(--muted); font-size: 12.5px; }
 .p53-link { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
 @media (hover: hover) and (pointer: fine) { .p53-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
