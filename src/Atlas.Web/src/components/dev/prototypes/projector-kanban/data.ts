@@ -37,6 +37,17 @@ export function columnsOf(items: readonly KanbanRequirement[], words = 3): Colum
 }
 /** The column a card is in: its word's when the word has one, else its state's (the word is then a chip on the card). */
 export const placeOf = (columns: readonly Column[], item: KanbanRequirement) => columns.some(column => column.id === columnOfItem(item)) ? columnOfItem(item) : item.state;
+/**
+ * How strongly a card wears its state (the prototype's „Barvy“, to compare): Jemná a light tint, Sytá a strong tint with done and
+ * blocked filled, Plná every state filled, S leskem filled with a sheen, Barevná filled with a gradient and a glow.
+ */
+export type Palette = "jemna" | "syta" | "plna" | "lesk" | "barevna";
+export const palettes: { value: Palette; label: string }[] = [
+  { value: "jemna", label: "Jemná" }, { value: "syta", label: "Sytá" }, { value: "plna", label: "Plná" }, { value: "lesk", label: "S leskem" }, { value: "barevna", label: "Barevná" },
+];
+const filled: RequirementState[] = ["waiting_for_input", "in_progress", "done", "blocked"];
+/** The states a palette fills with their colour and white ink (the others are tinted). */
+export const fills: Record<Palette, readonly RequirementState[]> = { jemna: ["blocked"], syta: ["done", "blocked"], plna: filled, lesk: filled, barevna: filled };
 /** „1 karta“, „3 karty“, „12 karet“. */
 export const cardsWord = (count: number) => `${count} ${count === 1 ? "karta" : count >= 2 && count <= 4 ? "karty" : "karet"}`;
 

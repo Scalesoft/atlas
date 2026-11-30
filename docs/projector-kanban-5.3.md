@@ -254,7 +254,19 @@ datech, editoru ani na serveru.
     u nadpisů a textu. Zůstává jen živá přítomnost jako na tabuli: při tažení jede karta s ukazatelem a jménem toho, kdo táhne, AI
     balíček s ukazatelem agenta. Po dokončení na kartě nic nezůstane. Panel aktivity ukazuje jen probíhající práci, žádný záznam autorů.
 
-**Otevřené:** nic.
+**Otevřené:**
+
+1. **Barvy karet** (dotaz z 2026-11-30): prototyp má přepínač „Barvy“ s pěti variantami od nejméně výrazné, výchozí je S leskem.
+   - **Jemná:** slabé podbarvení, plná jen Blokováno.
+   - **Sytá:** silné podbarvení, plné Hotovo a Blokováno.
+   - **Plná:** všechny stavy kromě Neřešeno plnou barvou s bílým písmem (jantar #b25e00, modrá #2563eb, zelená #138a44, červená #c62835;
+     všechny drží s bílou 4,5 : 1).
+   - **S leskem:** Plná s odleskem shora (skleněný pruh přes horní část, světlá horní hrana, stín v barvě karty).
+   - **Barevná:** přechod přes kartu (jantar → oranžová, modrá → fialová, zelená → tyrkysová, červená → purpurová), světlo v rohu a záře
+     v barvě pod kartou.
+   Vybrat jednu; vybrané barvy pak převezme mapa tónů `--rq-tone-*`.
+   ![Srovnání barev](prototypes/projector-kanban/k17-barvy-srovnani.png)
+   ![Srovnání barev, tmavý vzhled](prototypes/projector-kanban/k17-barvy-srovnani-tmavy.png)
 
 Mimo rozsah (záměrně): ruční pořadí karet ve sloupci (pořadí je stránka), přesun mezi sekcemi tažením, WIP limity.
 
@@ -272,7 +284,7 @@ jsou z `prototypes/projector53`.
 Snímky: k1 dokument M 1440 px, k2 Kanban 1920 px (pruhy podle sekcí, sloupec „K ověření“), k3 okamžik přechodu M → K, k4/k5 otázky po
 přesunu, k6 panel stránky při 1440 px (pět sloupců, slova jako čipy), k7 bez seskupení, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání,
 k11/k11b/k11c balíček AI, k11d velký balíček po skupinách, k12 scéna s omezeným pohybem, k13 po scéně (na kartách nic, Aktivita
-prázdná), k14a–c úzká plocha a přesun čipem stavu, k15/k15b náhled požadavku, k16 přebarvení karty cestou do Blokováno.
+prázdná), k14a–c úzká plocha a přesun čipem stavu, k15/k15b náhled požadavku, k16 přebarvení karty cestou do Blokováno, k17 barevné varianty (každá zvlášť a srovnání).
 
 Co prototyp nedělá: V U H B na ikoně stavu, sloupec „Hotovo“ s otázkou na chybějící prerekvizity při tažení (nabídka stavu se ptá),
 tažení na dotyku, rychlé přidání do sloupce slova, postranní panel aplikace (šířky 1440 px jsou bez něj; s ním začne jeden sloupec dřív),

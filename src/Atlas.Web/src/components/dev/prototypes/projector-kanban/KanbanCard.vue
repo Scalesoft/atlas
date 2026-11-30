@@ -11,7 +11,7 @@ import type { RequirementState } from "../../../../projector/requirementTypes";
 import { motionMs } from "../../../../motion/aiMotion";
 import BlockerLine from "../projector53/BlockerLine.vue";
 import { awaitedOf, block, suggestContacts, type Blocker } from "../projector53/data";
-import type { KanbanRequirement } from "./data";
+import { fills, type KanbanRequirement, type Palette } from "./data";
 import RequirementPeek from "./RequirementPeek.vue";
 
 /**
@@ -26,6 +26,8 @@ const props = defineProps<{
   movable: boolean;
   /** The question a move into the card's column asks, "" none. */
   asking: "" | "blocked" | "waiting_for_input";
+  /** How strongly the card wears its state (the prototype's „Barvy“). */
+  palette: Palette;
   /** The preview on hover or focus of the title (off while a card is carried or dropped). */
   peek: boolean;
   /** Its word of „Vlastní…“ when the word has no column of its own: a chip („eskalováno“). Who changed a card the page history says, not the card. */
@@ -86,7 +88,7 @@ function keys(event: KeyboardEvent) {
 </script>
 
 <template>
-  <article class="kb-card" :data-kb-key="item.key" :data-state="item.state" :class="{ 'is-selected': selected, 'is-created': item.created }"
+  <article class="kb-card" :data-kb-key="item.key" :data-state="item.state" :data-palette="palette" :data-filled="fills[palette].includes(item.state) || undefined" :class="{ 'is-selected': selected, 'is-created': item.created }"
     :draggable="movable" @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
     <!-- The state's icon, large, as the card's background (decorative; the state chip below is the control). -->
     <span class="kb-mark" aria-hidden="true"><AtlasIcon :name="stateIcons[item.state]" :size="84" /></span>
@@ -142,56 +144,75 @@ function keys(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-/* The card wears its state: a tint of the tone, its icon large in the background; „blokováno“ fills it red with a white title. The tone is
-   the card's own (a flying copy has no column around it). Colours change with the card's travel (KanbanPrototype's play). */
+/* The card wears its state: its tone, its icon large in the background. How strongly is the palette's (the prototype's „Barvy“, from Jemná
+   to Barevná): a tint of the tone, or the card filled with the state's colour and white ink (`data-filled`), with a sheen (S leskem) or a
+   gradient and a glow (Barevná). The tone is the card's own (a flying copy has no column around it). Colours change with the card's
+   travel (KanbanPrototype's play). The fills are colours of the board's own, deep enough for white ink (4.5:1). */
 .kb-card {
-  --tone: var(--rq-tone-planned, color-mix(in srgb, var(--text) 18%, transparent)); --card-bg: var(--surface, var(--bg));
+  --tone: var(--rq-tone-planned, color-mix(in srgb, var(--text) 18%, transparent));
+  --card-bg: var(--surface, var(--bg)); --card-image: none; --card-border: color-mix(in srgb, var(--text) 22%, var(--line)); --card-shadow: 0 0 transparent;
+  --card-ink: var(--text); --mark-ink: var(--tone); --mark-opacity: .2;
   position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--line)); border-radius: 10px; background: var(--card-bg); cursor: grab; overflow: hidden;
+  border: 1px solid var(--card-border); border-radius: 10px; background-color: var(--card-bg); background-image: var(--card-image); box-shadow: var(--card-shadow);
+  cursor: grab; overflow: hidden;
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out),
     background-color var(--atlas-motion-slow) var(--atlas-ease-out);
 }
-.kb-card[data-state="planned"] { border-color: color-mix(in srgb, var(--text) 22%, var(--line)); }
-/* A warm, bright amber for a wait (the theme's --warning is a brown made for text). */
-.kb-card[data-state="waiting_for_input"] { --tone: #e8930c; --card-bg: color-mix(in srgb, var(--tone) 22%, var(--surface, var(--bg)));
-  border-color: color-mix(in srgb, var(--tone) 70%, var(--line)); }
-.kb-card[data-state="in_progress"] { --tone: var(--rq-tone-in_progress, var(--accent)); --card-bg: color-mix(in srgb, var(--tone) 28%, var(--surface, var(--bg)));
-  border-color: color-mix(in srgb, var(--tone) 75%, var(--line)); }
-/* Done is a joy: a fresh, full green with white ink (a green of its own, brighter than the theme's quiet --success; white keeps 4.5:1). */
-.kb-card[data-state="done"] { --tone: #138a44; --card-bg: #138a44; border-color: #0e6e36; color: #fff; }
+.kb-card[data-state="waiting_for_input"] { --tone: #e8930c; --solid: #b25e00; --from: #f59e0b; --to: #c2410c; }
+.kb-card[data-state="in_progress"] { --tone: var(--rq-tone-in_progress, var(--accent)); --solid: #2563eb; --from: #3b82f6; --to: #6d28d9; }
+.kb-card[data-state="done"] { --tone: #138a44; --solid: #138a44; --from: #22c55e; --to: #0f766e; }
+.kb-card[data-state="blocked"] { --tone: var(--rq-tone-blocked, var(--error, #c53030)); --solid: #c62835; --from: #ef4444; --to: #be185d; }
 .kb-card[data-state="not_applicable"] { --tone: var(--rq-tone-not_applicable, color-mix(in srgb, var(--text) 10%, transparent)); }
-.kb-card[data-state="blocked"] { --tone: var(--rq-tone-blocked, var(--error, #c53030)); --card-bg: var(--tone); border-color: color-mix(in srgb, var(--tone) 80%, #000); color: #fff; }
-/* The dark theme's red is light (for text on dark): the card takes it deep, so the white title keeps its contrast. */
-:global([data-mode="dark"] .kb-card[data-state="blocked"]) { --card-bg: color-mix(in srgb, var(--tone) 40%, #6b0f1a); border-color: color-mix(in srgb, var(--tone) 55%, #6b0f1a); }
+/* Tinted: Jemná a little, Sytá clearly (work in progress a little more, its accent is quiet). */
+.kb-card:not([data-filled]):is([data-state="waiting_for_input"], [data-state="in_progress"], [data-state="done"]) {
+  --card-bg: color-mix(in srgb, var(--tone) var(--tint, 22%), var(--surface, var(--bg))); --card-border: color-mix(in srgb, var(--tone) var(--edge, 70%), var(--line)); }
+.kb-card[data-palette="jemna"] { --tint: 11%; --edge: 45%; }
+.kb-card[data-palette="syta"][data-state="in_progress"] { --tint: 28%; }
+.kb-card[data-palette="jemna"][data-state="done"] { --tone: #1a9a50; }
+.kb-card:not([data-filled])[data-state="in_progress"] { --mark-ink: var(--accent-ink, var(--accent)); }
+.kb-card[data-state="planned"] { --mark-ink: var(--text); --mark-opacity: .07; }
+/* Filled: the state's colour, white ink. */
+.kb-card[data-filled] { --card-bg: var(--solid); --card-border: color-mix(in srgb, var(--solid) 78%, #000); --card-ink: #fff; --mark-ink: #fff; --mark-opacity: .24; color: #fff; }
+/* S leskem: light falls on the card from above (a glassy band over its upper part, a bright top edge, a soft shadow of its colour). */
+.kb-card[data-filled][data-palette="lesk"] {
+  --card-image: linear-gradient(170deg, rgb(255 255 255 / .42) 0%, rgb(255 255 255 / .12) 46%, transparent 47%, transparent 70%, rgb(0 0 0 / .16) 100%);
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / .55), inset 0 -1px 0 rgb(0 0 0 / .18), 0 8px 18px -10px var(--solid);
+}
+.kb-card[data-palette="lesk"][data-state="planned"] { --card-image: linear-gradient(170deg, color-mix(in srgb, var(--text) 4%, transparent), transparent 60%);
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / .6), 0 4px 12px -8px rgb(0 0 0 / .3); }
+/* Barevná: a gradient across the card (its base colour animates, the gradient lies over it) and a glow of its colour under it. */
+.kb-card[data-filled][data-palette="barevna"] {
+  --card-bg: var(--from); --card-image: radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / .28), transparent 55%), linear-gradient(135deg, transparent 0%, var(--to) 100%);
+  --card-border: transparent; --card-shadow: 0 12px 26px -12px var(--to), inset 0 1px 0 rgb(255 255 255 / .35);
+}
+/* Waiting's bright amber needs the gradient's deep end under the title for white ink: it starts deeper. */
+.kb-card[data-filled][data-palette="barevna"][data-state="waiting_for_input"] { --card-bg: #e07b06; }
 .kb-card > :not(.kb-mark) { position: relative; z-index: 1; }
 .kb-mark {
-  position: absolute; right: -16px; bottom: -20px; z-index: 0; display: grid; color: var(--tone); opacity: .2; rotate: -14deg; pointer-events: none;
+  position: absolute; right: -16px; bottom: -20px; z-index: 0; display: grid; color: var(--mark-ink); opacity: var(--mark-opacity); rotate: -14deg; pointer-events: none;
   transition: rotate var(--atlas-motion-slow) var(--atlas-ease-out), scale var(--atlas-motion-slow) var(--atlas-ease-out), opacity var(--atlas-motion-slow) var(--atlas-ease-out);
 }
-.kb-card[data-state="in_progress"] .kb-mark { color: var(--accent-ink, var(--accent)); }
-.kb-card[data-state="planned"] .kb-mark { color: var(--text); opacity: .07; }
-.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-mark { color: #fff; opacity: .24; }
 .kb-card[draggable="false"] { cursor: default; }
 /* Carried over the board by someone else's change (the AI's stack): its place stays, its copy flies. */
 .kb-card.is-held { visibility: hidden; }
-.kb-card.is-selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.kb-card.is-selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), var(--card-shadow); }
 .kb-card.is-dragging { opacity: .45; }
 @media (hover: hover) and (pointer: fine) {
-  .kb-card:hover { border-color: color-mix(in srgb, var(--tone, var(--text)) 70%, var(--line)); box-shadow: var(--refresh-card-shadow-hover, 0 2px 10px rgb(0 0 0 / .08)); }
+  .kb-card:hover { border-color: color-mix(in srgb, var(--tone, var(--text)) 70%, var(--line)); box-shadow: var(--card-shadow), var(--refresh-card-shadow-hover, 0 2px 10px rgb(0 0 0 / .08)); }
+  .kb-card[data-filled]:hover { border-color: var(--card-border); }
   /* Decorative nudges: the background icon turns and grows a little, the card itself never moves. */
-  .kb-card:hover .kb-mark { rotate: -4deg; scale: 1.08; opacity: .28; }
-  .kb-card[data-state="planned"]:hover .kb-mark { opacity: .11; }
+  .kb-card:hover .kb-mark { rotate: -4deg; scale: 1.08; opacity: calc(var(--mark-opacity) + .06); }
   .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: -14deg; }
   .kb-title:hover { color: var(--accent-ink, var(--accent)); }
-  .kb-card:is([data-state="blocked"], [data-state="done"]) .kb-title:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .kb-card[data-filled] .kb-title:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 }
-/* Red (blocked) and green (done) cards, white ink: the title, the chips and the state chip in white. */
-.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-title { color: #fff; }
-.kb-card:is([data-state="blocked"], [data-state="done"]) .rq-chip { --md-chip-bg: rgb(255 255 255 / .18); --md-chip-hover-bg: rgb(255 255 255 / .26); --md-chip-ink: rgb(255 255 255 / .9); }
-.kb-card:is([data-state="blocked"], [data-state="done"]) .rq-chip :deep(.md-chip-media), .kb-card:is([data-state="blocked"], [data-state="done"]) .rq-chip .rq-chip-value { color: #fff; }
-.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-state { border-color: transparent; background: rgb(255 255 255 / .22); color: #fff; }
-.kb-card:is([data-state="blocked"], [data-state="done"]) .kb-section { color: rgb(255 255 255 / .8); }
-.kb-card:is([data-state="blocked"], [data-state="done"]) :is(.kb-title, .kb-state):focus-visible { outline-color: #fff; }
+/* White ink on a filled card: the title, the chips and the state chip. */
+.kb-card[data-filled] .kb-title { color: #fff; }
+.kb-card[data-filled] .rq-chip { --md-chip-bg: rgb(255 255 255 / .2); --md-chip-hover-bg: rgb(255 255 255 / .28); --md-chip-ink: rgb(255 255 255 / .92); }
+.kb-card[data-filled] .rq-chip :deep(.md-chip-media), .kb-card[data-filled] .rq-chip .rq-chip-value { color: #fff; }
+.kb-card[data-filled] .kb-state { border-color: transparent; background: rgb(255 255 255 / .24); color: #fff; }
+.kb-card[data-filled] .kb-section { color: rgb(255 255 255 / .82); }
+.kb-card[data-filled] :is(.kb-title, .kb-state):focus-visible { outline-color: #fff; }
 .kb-state {
   display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent;
   color: var(--tone, var(--text-dim)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out);

@@ -9,7 +9,7 @@ import { stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import KanbanCard from "./KanbanCard.vue";
-import { addTo, columnId, columnsOf, flowsInto, lanesOf, moveTo, placeOf, type Column, type Grouping, type KanbanRequirement } from "./data";
+import { addTo, columnId, columnsOf, flowsInto, lanesOf, moveTo, placeOf, type Column, type Palette, type Grouping, type KanbanRequirement } from "./data";
 import { flyerOf, flyTo, offsetToMiddle } from "./fly";
 
 /**
@@ -22,7 +22,7 @@ import { flyerOf, flyTo, offsetToMiddle } from "./fly";
  * „Zpět“; the drag is the wide board's.
  */
 const props = defineProps<{
-  items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string;
+  items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string; palette: Palette;
   /** Cards someone else's change carries over the board right now (the AI's stack): their place is kept, they are not drawn. */
   held?: ReadonlySet<string>;
 }>();
@@ -212,7 +212,7 @@ function add(lane: string, state: RequirementState) {
             <span class="kb-count kb-tick"><Transition name="kb-tick"><span :key="inColumn(lane.items, col).length">{{ inColumn(lane.items, col).length }}</span></Transition></span>
           </h4>
           <KanbanCard v-for="item in inColumn(lane.items, col)" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today"
-            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :word="chipOf(item)" :peek="!dragging && !held?.has(item.key)" :asking="pending?.key === item.key ? pending.state : ''"
+            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :word="chipOf(item)" :palette="palette" :peek="!dragging && !held?.has(item.key)" :asking="pending?.key === item.key ? pending.state : ''"
             @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)" @label="(word, state) => setState(item.key, state, undefined, undefined, word)" @open="emit('open', item.key)"
             @answered="pending = undefined" @cancel="cancel" @step="step(item.key, $event)" @move="move(item.key, $event)"
             @dragstart="dragStart(item, lane.value, $event)" @dragend="dragEnd" />
@@ -238,7 +238,7 @@ function add(lane: string, state: RequirementState) {
       <InlineReveal :open="unfolded[fold.state]">
         <div class="kb-fold-cards">
           <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today" :show-section="true"
-            :selected="selected === item.key" :word="chipOf(item)" :peek="!dragging" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
+            :selected="selected === item.key" :word="chipOf(item)" :palette="palette" :peek="!dragging" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
             @label="(word, state) => setState(item.key, state, undefined, undefined, word)"
             @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, '', $event)" @dragend="dragEnd" />
         </div>

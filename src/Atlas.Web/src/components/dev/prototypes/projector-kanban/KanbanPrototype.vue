@@ -5,6 +5,7 @@ import "../../../../projector/requirements.css";
 import "../../../../projector/requirementHeading.css";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import FilterMenu from "../../../settings/FilterMenu.vue";
+import OptionPills from "../../../settings/OptionPills.vue";
 import WorkspaceSidePanel from "../../../WorkspaceSidePanel.vue";
 import { Switch } from "../../../ui/switch";
 import OverviewLevelSlider from "../../../../overview/OverviewLevelSlider.vue";
@@ -22,7 +23,7 @@ import { userColor } from "../../../../live/collaboratorColors";
 import ProtoRequirementRow from "../projector53/ProtoRequirementRow.vue";
 import RequirementKanban from "./RequirementKanban.vue";
 import {
-  agentMoves, applyMoves, bigAgentMoves, cardsWord, columnStates, DEAL_ONE_BY_ONE, personMove, progressOf, sampleBoard, sceneAgent, scenePerson, sections, type Author, type Grouping, type KanbanRequirement, type Move,
+  agentMoves, applyMoves, bigAgentMoves, palettes, type Palette, cardsWord, columnStates, DEAL_ONE_BY_ONE, personMove, progressOf, sampleBoard, sceneAgent, scenePerson, sections, type Author, type Grouping, type KanbanRequirement, type Move,
 } from "./data";
 import { flyerOf, flyTo, offsetTo, offsetToMiddle, spotIn, type Spot } from "./fly";
 import "../../../settings/settings.css";
@@ -55,6 +56,8 @@ const groupings = [
   { value: "party", label: "Podle strany", icon: "users" },
   { value: "", label: "Bez seskupení", icon: "columns-3" },
 ];
+// How strongly the cards wear their states, to compare (Barvy).
+const palette = ref<Palette>("lesk");
 const progress = computed(() => progressOf(items.value));
 const docSections = computed(() => sections.map(name => ({ name, items: items.value.filter(item => item.section === name) })).filter(section => section.items.length));
 
@@ -399,6 +402,7 @@ async function playScene(big = false) {
         <label class="kbp-switch"><Switch v-model="editable" />Úpravy</label>
         <label class="kbp-switch"><Switch v-model="dockOpen" />Panel stránky</label>
         <label class="kbp-switch"><Switch v-model="dark" />Tmavý vzhled</label>
+        <label class="kbp-switch kbp-palette">Barvy <OptionPills v-model="palette" class="settings-ui" segmented hide-label label="Barvy karet" :options="palettes" /></label>
         <button type="button" class="md-btn kbp-reset" :disabled="scene" @click="playScene()"><AtlasIcon name="play" :size="14" />Scéna: AI přesouvá požadavky</button>
         <button type="button" class="md-btn kbp-reset" :disabled="scene" @click="playScene(true)"><AtlasIcon name="play" :size="14" />Velký balíček (10 karet)</button>
         <button type="button" class="md-btn kbp-reset" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</button>
@@ -427,7 +431,7 @@ async function playScene(big = false) {
         </div>
 
         <p v-if="level === 'none'" class="st-muted kbp-none">Požadavky jsou skryté (Detail NONE); stránka ukazuje jen přehled.</p>
-        <RequirementKanban v-else-if="level === 'kanban'" ref="board" :held="held" :items="items" :editable="editable" :today="today" :grouping="grouping" :selected="dockOpen ? selected : ''"
+        <RequirementKanban v-else-if="level === 'kanban'" ref="board" :held="held" :palette="palette" :items="items" :editable="editable" :today="today" :grouping="grouping" :selected="dockOpen ? selected : ''"
           @change="items = $event" @open="openCard" />
         <template v-else>
           <section v-for="section in docSections" :key="section.name" class="kbp-section">
