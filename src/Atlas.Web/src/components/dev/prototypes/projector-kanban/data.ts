@@ -1,0 +1,82 @@
+// Prototype 5.3 (Kanban of a deployment page's requirements): local sample data and the rules of the board. Development only, no backend.
+import { uniqueKey } from "../../../../projector/requirementModel";
+import type { RequirementState } from "../../../../projector/requirementTypes";
+import { sampleRequirements, type ProtoRequirement } from "../projector53/data";
+
+/** A requirement of the prototype: the 5.3 dependencies prototype's, with a deadline (today's heading attribute `date`). */
+export interface KanbanRequirement extends ProtoRequirement { readonly deadline?: string }
+
+/**
+ * The columns: the states, „blokováno“ first (what blocks is said first, as the summary's headline says it), then the flow from not started
+ * to done. „Netýká se“ is no column: it folds under the board.
+ */
+export const columnStates = ["blocked", "planned", "waiting_for_input", "in_progress", "done"] as const satisfies readonly RequirementState[];
+/** The flow arrows run between these neighbours only (blokováno is an exception, not a step). */
+export const flowsInto = (state: RequirementState) => state !== "blocked" && state !== "done" && state !== "not_applicable";
+
+export const sections = ["Portál pacienta", "Strukturované dotazníky", "Informované souhlasy"] as const;
+
+const extra = (key: string, title: string, section: string, state: RequirementState, direction: KanbanRequirement["direction"], party: string,
+  more: Partial<KanbanRequirement> = {}): KanbanRequirement => ({ key, title, section, state, direction, party, partyContactId: "", requires: [], ...more });
+
+const deadlines: Record<string, string> = { "portal.ssl": "2026-12-04", "portal.install": "2026-12-11", "dotazniky.konektor": "2026-11-27", souhlasy: "2027-01-15" };
+
+/** Fifteen requirements in three sections, the 5.3 prototype's eight among them (example.test), in the document's order. */
+export function sampleBoard(): KanbanRequirement[] {
+  const all: KanbanRequirement[] = [
+    ...sampleRequirements().map(item => ({ ...item, deadline: deadlines[item.key] })),
+    extra("portal.dns", "DNS záznamy pro portál", "Portál pacienta", "done", "inbound", "IT nemocnice"),
+    extra("portal.sso", "Přihlášení přes AD nemocnice", "Portál pacienta", "waiting_for_input", "inbound", "IT nemocnice", { deadline: "2026-12-02" }),
+    extra("dotazniky.skoleni", "Školení sester pro dotazníky", "Strukturované dotazníky", "planned", "outbound", "Staniční sestry", { deadline: "2027-01-20" }),
+    extra("dotazniky.test", "Testovací provoz dotazníků", "Strukturované dotazníky", "in_progress", "internal", "Tým nasazení", { requires: ["dotazniky.konektor"] }),
+    extra("souhlasy.texty", "Texty souhlasů od právního oddělení", "Informované souhlasy", "waiting_for_input", "inbound", "Právní oddělení"),
+    extra("souhlasy.podpis", "Elektronický podpis souhlasů", "Informované souhlasy", "planned", "internal", "Tým nasazení", { requires: ["souhlasy.texty"] }),
+    extra("souhlasy.archiv", "Archivace v NIS", "Informované souhlasy", "not_applicable", "inbound", "Dodavatel NIS"),
+  ];
+  return sections.flatMap(section => all.filter(item => item.section === section));
+}
+
+export type Grouping = "" | "section" | "party";
+/** A swimlane: its value (a section or a party as written, "" for none named) and its requirements in the document's order. */
+export interface Lane { readonly value: string; readonly label: string; readonly items: KanbanRequirement[] }
+
+/** The board's lanes: one unnamed lane without grouping, else the sections in the document's order or the parties by first mention. */
+export function lanesOf(items: readonly KanbanRequirement[], grouping: Grouping): Lane[] {
+  if (!grouping) return [{ value: "", label: "", items: [...items] }];
+  const values = [...new Set(items.map(item => grouping === "section" ? item.section : item.party.trim()))];
+  return values.map(value => ({ value, label: value || "Bez určení", items: items.filter(item => (grouping === "section" ? item.section : item.party.trim()) === value) }));
+}
+
+/** Progress as the summary counts it: done of all that apply („netýká se“ counts neither way). */
+export function progressOf(items: readonly KanbanRequirement[]) {
+  const counted = items.filter(item => item.state !== "not_applicable"), done = counted.filter(item => item.state === "done").length;
+  const counts = Object.fromEntries(columnStates.map(state => [state, counted.filter(item => item.state === state).length])) as Record<typeof columnStates[number], number>;
+  return { done, all: counted.length, percent: counted.length ? Math.round(done / counted.length * 100) : 0, counts };
+}
+
+/**
+ * A card dropped into another column: the requirement's state changes, nothing else (the document's order stays; a requirement is a
+ * heading of the page). Into „blokováno“ it keeps the state it had for „Odblokovat“; out of it the blocker goes.
+ */
+export function moveTo(items: readonly KanbanRequirement[], key: string, state: RequirementState): KanbanRequirement[] {
+  return items.map(item => {
+    if (item.key !== key || item.state === state) return item;
+    if (state === "blocked") return { ...item, state, previousState: item.state };
+    const { blocker: _blocker, previousState: _previous, ...rest } = item;
+    return { ...rest, state };
+  });
+}
+
+/**
+ * Quick add at a column's foot: a new heading with that state at the end of its section (the lane's section, else the document's last),
+ * the lane's party when grouped by party. Its key is the title's slug, made unique.
+ */
+export function addTo(items: readonly KanbanRequirement[], title: string, state: RequirementState, grouping: Grouping, lane: string): KanbanRequirement[] {
+  const text = title.trim();
+  if (!text) return [...items];
+  const section = grouping === "section" ? lane : items.at(-1)?.section ?? sections[0];
+  const key = uniqueKey(text, new Set(items.map(item => item.key))) || `novy-${items.length + 1}`;
+  const made = extra(key, text, section, state, "internal", grouping === "party" ? lane : "", { created: true });
+  const last = items.map(item => item.section).lastIndexOf(section);
+  return last < 0 ? [...items, made] : [...items.slice(0, last + 1), made, ...items.slice(last + 1)];
+}
