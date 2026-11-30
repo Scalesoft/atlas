@@ -307,7 +307,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
     <!-- Dependencies B: today's line, read-only text links; the chip above edits. -->
     <p v-if="interaction !== 'dependencies'" v-show="requires.length" class="proto-rq-facts proto-rq-today-deps">
       <span class="proto-rq-label">Závislosti:</span>
-      <template v-for="(other, index) in requires" :key="other.key"><button type="button" class="proto-link" @click="emit('jump', other.key)">{{ other.title }}</button><template v-if="index < requires.length - 1">, </template></template>
+      <template v-for="(other, index) in requires" :key="other.key"><button type="button" class="md-chip md-chip--tag proto-ref" @click="emit('jump', other.key)"><span class="md-chip-label">{{ other.title }}</span></button><template v-if="index < requires.length - 1">, </template></template>
     </p>
 
     <NoteLines v-if="ownNotes" ref="noteLines" :notes="item.notes ?? []" :editable="editable" @change="saveNotes" />
@@ -328,7 +328,8 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-rq[data-state="in_progress"] { --proto-tone: var(--rq-tone-in_progress); }
 .proto-rq.is-obstacle { margin-left: 18px; }
 .proto-rq.is-flash { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
-.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 90px); font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text); }
+/* The editor's requirement heading (h3: 18 px, 650) with its chips; the text under it is the editor's paragraph (16 px, 1.7). */
+.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 90px); font-size: 1.125rem; line-height: 1.35; font-weight: 650; color: var(--text); }
 .proto-rq.is-done .proto-rq-title { color: var(--text-dim, var(--muted)); }
 /* The line's end: the state pill, then „+“ and the fold chevron, the requirement's own controls (the „+“ shown on hover, focus, touch). */
 .proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] { right: 56px; }
@@ -384,18 +385,15 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 @media (pointer: coarse) { .proto-state-menu :deep(.md-context-menu-item) { min-height: 44px; } }
 [data-atlas-reduced-motion] .proto-check[data-toggled], [data-atlas-reduced-motion] .proto-check[data-toggled] :deep(svg) { animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-check[aria-disabled="true"] { cursor: default; }
-.proto-check:focus-visible, .proto-link:focus-visible, .proto-menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proto-check:focus-visible, .proto-ref:focus-visible, .proto-menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-add-chip { --md-chip-padding: 0 4px; --md-chip-bg: transparent; }
 .proto-deps-chip.is-quiet { opacity: 0; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-rq:is(:hover, :focus-within) .proto-deps-chip.is-quiet, .proto-deps-chip.is-quiet[data-state="open"] { opacity: 1; }
 @media (hover: none) { .proto-deps-chip.is-quiet { opacity: 1; } }
-.proto-rq-facts, .proto-rq-note { margin: 4px 0 0 26px; font-size: .875rem; color: var(--text-dim, var(--muted)); }
-.proto-rq-reason { display: flex; gap: 6px; align-items: baseline; color: color-mix(in srgb, var(--rq-tone-blocked) 80%, var(--text)); }
-.proto-rq-reason :deep(svg) { flex: none; translate: 0 2px; }
-.proto-rq-note { color: var(--text); font-size: .9375rem; border-radius: 4px; }
+.proto-rq-facts, .proto-rq-note { margin: 6px 0 0; font-size: 1rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
+.proto-rq-note { color: var(--text); border-radius: 4px; }
 .proto-rq-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.proto-rq-label { margin-right: 6px; font-size: .8125rem; color: var(--text-dim, var(--muted)); }
-.proto-link { padding: 0; border: 0; background: none; color: var(--accent-ink, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.proto-rq-label { padding-right: .375rem; font-size: .8125rem; color: var(--muted, var(--text-dim)); }
 .proto-menu { display: grid; min-width: 12rem; }
 .proto-menu-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .proto-menu-row[aria-current="true"] { font-weight: 600; }
@@ -405,6 +403,5 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 @container proto-page (max-width: 560px) {
   .proto-rq-head { padding-right: 100px; }
   .proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] .md-chip-label { display: none; }
-  .proto-rq-facts, .proto-rq-note { margin-left: 0; }
 }
 </style>

@@ -60,7 +60,7 @@ defineExpose({ add: () => insertAt(rows.value.length) });
 </script>
 
 <template>
-  <div ref="list" class="proto-notes" @focusout="onFocusout">
+  <div ref="list" class="proto-note-list" @focusout="onFocusout">
     <TransitionGroup name="proto-note">
       <p v-for="(row, index) in rows" :key="row.id" class="proto-note" data-note :contenteditable="editable ? 'plaintext-only' : 'false'" spellcheck="false"
         :aria-label="`Poznámka ${index + 1}`" :data-placeholder="editable ? 'Poznámka…' : undefined" @keydown="onKeydown(index, $event)">{{ row.text }}</p>
@@ -69,8 +69,9 @@ defineExpose({ add: () => insertAt(rows.value.length) });
 </template>
 
 <style scoped>
-.proto-notes { margin: 2px 0 0 26px; }
-.proto-note { margin: 4px 0 0; padding: 1px 4px; margin-left: -4px; border-radius: 4px; color: var(--text); font-size: .9375rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.proto-note-list { margin: 0; }
+/* The editor's paragraph (16 px, 1.7): notes are the page's text under the heading. */
+.proto-note { margin: 6px 0 0; padding: 0 4px; margin-left: -4px; border-radius: 4px; color: var(--text); font-size: 1rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .proto-note:empty::before { content: attr(data-placeholder); color: var(--text-dimmer, var(--muted)); pointer-events: none; }
 .proto-note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A new note rises and fades in, a removed one fades (motion tokens; reduced motion keeps the fade). */
@@ -78,5 +79,4 @@ defineExpose({ add: () => insertAt(rows.value.length) });
 .proto-note-leave-active { transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-note-enter-from { opacity: 0; translate: 0 var(--atlas-rise); }
 .proto-note-leave-to { opacity: 0; }
-@container proto-page (max-width: 560px) { .proto-notes { margin-left: 0; } }
 </style>

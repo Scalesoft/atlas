@@ -187,8 +187,8 @@ const reset = () => { items.value = sampleRequirements(); };
 .proto-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 20px; align-items: start; }
 .proto-paper { min-width: 0; padding: 20px 28px 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper, var(--bg)); }
 .proto-page-title { margin: 0 0 8px; font-size: 1.5rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
-.proto-section h3 { margin: 18px 0 6px; font-size: 1.125rem; }
-.proto-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.proto-section h3 { margin: 28px 0 8px; font-size: 1.375rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; }
+.proto-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .proto-notes { display: grid; gap: 14px; position: sticky; top: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2, var(--bg)); font-size: 13.5px; }
 .proto-notes h3 { margin: 0 0 4px; font-size: 13px; }
 .proto-notes p, .proto-notes ul, .proto-notes ol { margin: 0; padding-left: 0; }

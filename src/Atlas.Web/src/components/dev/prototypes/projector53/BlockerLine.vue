@@ -56,34 +56,31 @@ onMounted(() => { if (props.autofocus) form.value?.querySelector<HTMLInputElemen
 </template>
 
 <style scoped>
-.proto-blocker-line { --proto-blocked: color-mix(in srgb, var(--rq-tone-blocked) 82%, var(--text)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 4px 0 0 26px; font-size: .875rem; color: var(--proto-blocked); }
-.proto-blocker-line::before { content: "Blokováno"; flex: 0 0 5.5rem; font-size: .8125rem; font-weight: 600; pointer-events: none; user-select: none; }
-.proto-blocker-who { min-width: 9rem; max-width: 14rem; }
-/* The parts read as text of the line: no boxes; a dotted underline says they can be written, the focus ring where the keys go. */
+.proto-blocker-line { --proto-blocked: color-mix(in srgb, var(--rq-tone-blocked) 82%, var(--text)); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin: 6px 0 0; font-size: 1rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
+/* Drawn as today's „Závislosti:“ (requirementHeading.css): the smaller label before the text, in the blocked tone. */
+.proto-blocker-line::before { content: "Blokováno:"; padding-right: 2px; font-size: .8125rem; color: var(--proto-blocked); pointer-events: none; user-select: none; }
+.proto-blocker-who { min-width: 8rem; max-width: 14rem; }
+/* The parts read as text of the paragraph: no boxes, the placeholder says what goes there, the focus ring where the keys go. */
 .proto-blocker-line input, .proto-blocker-who :deep(input.md-input) {
-  height: 24px; padding: 0 4px; border: 0; border-bottom: 1px dotted color-mix(in srgb, currentColor 35%, transparent); border-radius: 3px; background: transparent;
-  color: var(--text); font: inherit; font-size: 13px; caret-color: var(--text);
+  height: 1.7em; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; caret-color: var(--text);
 }
-.proto-blocker-who :deep(input.md-input) { width: 100%; font-weight: 600; }
-.proto-blocker-line input::placeholder, .proto-blocker-who :deep(input.md-input::placeholder) { color: var(--text-dimmer, var(--muted)); font-weight: 400; }
+.proto-blocker-who :deep(input.md-input) { width: 100%; }
+.proto-blocker-line input::placeholder, .proto-blocker-who :deep(input.md-input::placeholder) { color: var(--text-dimmer, var(--muted)); }
 .proto-blocker-line input:focus-visible, .proto-blocker-who :deep(input.md-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-blocker-who :deep(.party-input) { position: relative; }
 .proto-blocker-who :deep(.party-input-list) { position: absolute; z-index: 5; top: calc(100% + 2px); left: 0; width: 20rem; }
 .proto-blocker-reason { flex: 1 1 12rem; min-width: 10rem; }
 .proto-blocker-since { width: 7.5rem; }
-.proto-blocker-sep { color: var(--text-dim, var(--muted)); }
-.proto-blocker-end { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--text-dim, var(--muted)); cursor: pointer; }
+.proto-blocker-sep { color: var(--muted, var(--text-dim)); }
+.proto-blocker-end { display: inline-grid; place-items: center; align-self: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--text-dim, var(--muted)); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .proto-blocker-end:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); } }
 .proto-blocker-end:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-blocker-end:active { scale: var(--atlas-press); }
-.proto-blocker-error { flex-basis: 100%; padding-left: calc(5.5rem + 6px); font-size: 12px; color: var(--error, #c53030); }
+.proto-blocker-error { flex-basis: 100%; font-size: 13px; color: var(--error, #c53030); }
 @media (pointer: coarse) { .proto-blocker-line input, .proto-blocker-who :deep(input.md-input), .proto-blocker-end { height: 32px; } }
 @container proto-page (max-width: 560px) {
-  .proto-blocker-line { margin-left: 0; }
-  .proto-blocker-line::before { flex-basis: 100%; }
   .proto-blocker-who { max-width: none; flex: 1 1 100%; }
   .proto-blocker-reason { flex-basis: 100%; }
   .proto-blocker-sep.is-dash { display: none; }
-  .proto-blocker-error { padding-left: 0; }
 }
 </style>

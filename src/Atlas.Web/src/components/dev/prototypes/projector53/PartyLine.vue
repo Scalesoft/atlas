@@ -38,16 +38,15 @@ watch(() => props.autofocus, focus => { if (focus) form.value?.querySelector<HTM
 </template>
 
 <style scoped>
-.proto-party-line { display: flex; align-items: center; gap: 6px; margin: 4px 0 0 26px; font-size: .875rem; color: var(--text-dim, var(--muted)); }
-.proto-party-line::before { content: attr(data-label); flex: 0 0 5.5rem; font-size: .8125rem; font-weight: 600; pointer-events: none; user-select: none; }
+/* Drawn as today's „Závislosti:“ (requirementHeading.css): the smaller muted label, then the name as the paragraph's text. */
+.proto-party-line { display: flex; align-items: baseline; gap: 4px; margin: 6px 0 0; font-size: 1rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
+.proto-party-line::before { content: attr(data-label) ":"; padding-right: 2px; font-size: .8125rem; pointer-events: none; user-select: none; }
 .proto-party-line :deep(.party-input) { position: relative; width: min(18rem, 100%); }
 .proto-party-line :deep(input.md-input) {
-  width: 100%; height: 24px; padding: 0 4px; border: 0; border-bottom: 1px dotted color-mix(in srgb, currentColor 35%, transparent); border-radius: 3px; background: transparent;
-  color: var(--text); font: inherit; font-size: 13px; font-weight: 600; caret-color: var(--text);
+  width: 100%; height: 1.7em; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; caret-color: var(--text);
 }
-.proto-party-line :deep(input.md-input::placeholder) { color: var(--text-dimmer, var(--muted)); font-weight: 400; }
+.proto-party-line :deep(input.md-input::placeholder) { color: var(--text-dimmer, var(--muted)); }
 .proto-party-line :deep(input.md-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-party-line :deep(.party-input-list) { position: absolute; z-index: 5; top: calc(100% + 2px); left: 0; width: 20rem; }
 @media (pointer: coarse) { .proto-party-line :deep(input.md-input) { height: 32px; } }
-@container proto-page (max-width: 560px) { .proto-party-line { margin-left: 0; } }
 </style>

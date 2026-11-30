@@ -94,7 +94,7 @@ defineExpose({ focus: () => input.value?.focus() });
 <template>
   <div class="proto-line" :data-label="label" :data-direction="direction" @focusout="onBlur">
     <TransitionGroup name="proto-chip" tag="span" class="proto-line-chips">
-    <span v-for="(other, index) in rows" :key="other.key" class="proto-dep" :class="{ 'is-selected': index === selected }" :data-tone="other.state">
+    <span v-for="(other, index) in rows" :key="other.key" class="md-chip md-chip--tag proto-dep" :class="{ 'is-selected': index === selected }" :data-tone="other.state">
       <button type="button" class="proto-dep-open" tabindex="-1" :title="`${other.title} · ${requirementStateLabel(other.state)}${other.created ? ' · nový' : ''}`" @click="emit('jump', other.key)">
         <AtlasIcon :name="stateIcons[other.state]" :size="12" /><span>{{ other.title }}</span>
       </button>
@@ -113,17 +113,18 @@ defineExpose({ focus: () => input.value?.focus() });
 </template>
 
 <style scoped>
-/* The label is drawn (as today's „Závislosti:“): nothing the caret stands in is hidden, nothing to delete. */
-.proto-line { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 0 26px; font-size: .875rem; color: var(--text-dim, var(--muted)); }
-.proto-line::before { content: attr(data-label); flex: 0 0 5.5rem; font-size: .8125rem; font-weight: 600; color: var(--text-dim, var(--muted)); pointer-events: none; user-select: none; }
-.proto-dep { display: inline-flex; align-items: center; max-width: 100%; border-radius: 6px; background: color-mix(in srgb, var(--text) 6%, transparent); transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out); }
-.proto-dep.is-selected { box-shadow: 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-@media (hover: hover) and (pointer: fine) { .proto-dep:hover { background: color-mix(in srgb, var(--text) 11%, transparent); } }
-.proto-dep button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 24px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+/* The editor's paragraph of today's „Závislosti:“ (requirementHeading.css): muted text, the label drawn in its smaller size before it,
+   the requirements as the editor's page-reference chips (chip.css). Nothing the caret stands in is hidden, nothing to delete. */
+.proto-line { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 6px 0 0; font-size: 1rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
+.proto-line::before { content: attr(data-label) ":"; padding-right: 2px; font-size: .8125rem; pointer-events: none; user-select: none; }
+.proto-dep { --md-chip-padding: 0; --md-chip-gap: 0; align-items: center; cursor: default; }
+.proto-dep.is-selected { --md-chip-border: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.proto-dep button { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 6px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; line-height: inherit; cursor: pointer; }
 .proto-dep-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proto-dep-open :deep(svg) { flex: none; color: var(--tone, var(--muted)); }
-.proto-dep button.proto-dep-remove { padding: 0 5px; color: var(--text-dim, var(--muted)); }
-@media (hover: hover) and (pointer: fine) { .proto-dep button.proto-dep-remove:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); } }
+.proto-dep button.proto-dep-remove { padding: 1px 5px 1px 0; color: var(--text-dim, var(--muted)); }
+@media (hover: hover) and (pointer: fine) { .proto-dep button.proto-dep-remove:hover { color: var(--text); } }
+.proto-dep button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .proto-dep button:active { scale: var(--atlas-press); }
 .proto-dep[data-tone="done"] { --tone: var(--rq-tone-done); }
 .proto-dep[data-tone="in_progress"] { --tone: var(--rq-tone-in_progress); }
@@ -147,12 +148,11 @@ defineExpose({ focus: () => input.value?.focus() });
 .proto-line-field { position: relative; flex: 1 1 5rem; min-width: 5rem; }
 .proto-line-field.is-empty { flex-basis: 12rem; }
 /* The field reads as text of the line: no box, the caret and a placeholder; the focus ring shows where the keys go. */
-.proto-line-input { width: 100%; height: 24px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 13px; caret-color: var(--text); }
+.proto-line-input { width: 100%; height: 1.7em; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; caret-color: var(--text); }
 .proto-line-input::placeholder { color: var(--text-dimmer, var(--muted)); opacity: .8; }
 .proto-line-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-line-list { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; width: min(24rem, calc(100cqi - 16px)); }
 .proto-line-list :deep(.md-suggestion-list) { position: static; width: 100%; max-width: none; }
-.proto-line-refused { flex-basis: 100%; margin: 0; padding-left: calc(5.5rem + 6px); font-size: 12px; color: var(--error, #c53030); }
+.proto-line-refused { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--error, #c53030); }
 @media (pointer: coarse) { .proto-dep button { height: 32px; } .proto-line-input { height: 32px; } }
-@container proto-page (max-width: 560px) { .proto-line { margin-left: 0; } .proto-line::before { min-width: 0; flex-basis: 100%; } .proto-line-refused { padding-left: 0; } }
 </style>
