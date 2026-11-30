@@ -57,7 +57,7 @@ onMounted(() => { if (props.autofocus) form.value?.querySelector<HTMLInputElemen
 
 <style scoped>
 .proto-blocker-line { --proto-blocked: color-mix(in srgb, var(--rq-tone-blocked) 82%, var(--text)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 4px 0 0 26px; font-size: .875rem; color: var(--proto-blocked); }
-.proto-blocker-line::before { content: "Blokováno"; min-width: 4.75rem; font-size: .8125rem; font-weight: 600; pointer-events: none; user-select: none; }
+.proto-blocker-line::before { content: "Blokováno"; flex: 0 0 5.5rem; font-size: .8125rem; font-weight: 600; pointer-events: none; user-select: none; }
 .proto-blocker-who { min-width: 9rem; max-width: 14rem; }
 /* The parts read as text of the line: no boxes; a dotted underline says they can be written, the focus ring where the keys go. */
 .proto-blocker-line input, .proto-blocker-who :deep(input.md-input) {
@@ -76,7 +76,7 @@ onMounted(() => { if (props.autofocus) form.value?.querySelector<HTMLInputElemen
 @media (hover: hover) and (pointer: fine) { .proto-blocker-end:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); } }
 .proto-blocker-end:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-blocker-end:active { scale: var(--atlas-press); }
-.proto-blocker-error { flex-basis: 100%; padding-left: calc(4.75rem + 6px); font-size: 12px; color: var(--error, #c53030); }
+.proto-blocker-error { flex-basis: 100%; padding-left: calc(5.5rem + 6px); font-size: 12px; color: var(--error, #c53030); }
 @media (pointer: coarse) { .proto-blocker-line input, .proto-blocker-who :deep(input.md-input), .proto-blocker-end { height: 32px; } }
 @container proto-page (max-width: 560px) {
   .proto-blocker-line { margin-left: 0; }

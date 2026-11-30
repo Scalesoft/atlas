@@ -33,9 +33,9 @@ const r = (key: string, title: string, section: string, state: RequirementState,
 
 /** An anonymised deployment with the patterns of a real one (example.test): inputs of the hospital, our work, a supplier's blocker. */
 export const sampleRequirements = (): ProtoRequirement[] => [
-  r("portal.server", "Server pro portál", "Portál pacienta", "done", "inbound", "IT nemocnice"),
+  r("portal.server", "Server pro portál", "Portál pacienta", "done", "inbound", "IT nemocnice", [], { notes: ["Virtuální server s Windows Server 2022, 8 vCPU, 16 GB RAM."] }),
   r("portal.rdp", "RDP přístup na server portálu", "Portál pacienta", "done", "inbound", "IT nemocnice", ["portal.server"]),
-  r("portal.ssl", "SSL certifikát pro domény portálu", "Portál pacienta", "in_progress", "inbound", "IT nemocnice", ["portal.server"]),
+  r("portal.ssl", "SSL certifikát pro domény portálu", "Portál pacienta", "in_progress", "inbound", "IT nemocnice", ["portal.server"], { notes: ["Domény portal.example.test a objednavky.example.test."] }),
   r("portal.install", "Instalace portálu", "Portál pacienta", "planned", "internal", "Tým nasazení", ["portal.rdp", "portal.ssl"]),
   r("dotazniky.sablony", "Šablony požadavků a dotazníků", "Strukturované dotazníky", "blocked", "inbound", "nemocnice", [], {
     previousState: "planned",
@@ -43,7 +43,7 @@ export const sampleRequirements = (): ProtoRequirement[] => [
   }),
   r("dotazniky.konektor", "Konektor pro import do NIS", "Strukturované dotazníky", "waiting_for_input", "inbound", "Dodavatel NIS"),
   r("dotazniky", "Strukturované dotazníky", "Strukturované dotazníky", "planned", "internal", "Tým nasazení", ["dotazniky.sablony", "dotazniky.konektor", "portal.install"],
-    { notes: ["Kdo: Tým nasazení."] }),
+    { notes: ["Kdo: Tým nasazení.", "Nastavení šablon a import vyplněných dotazníků do NIS."] }),
   r("souhlasy", "Informované souhlasy", "Informované souhlasy", "planned", "internal", "Tým nasazení", ["portal.install"]),
 ];
 

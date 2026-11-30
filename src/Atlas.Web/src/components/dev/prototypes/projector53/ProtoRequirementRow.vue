@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { historyStampText } from "@atlas/markdown/core";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
@@ -11,6 +11,7 @@ import RequirementStateMenu from "../../../../projector/RequirementStateMenu.vue
 import BlockerForm from "./BlockerForm.vue";
 import BlockerLine from "./BlockerLine.vue";
 import DependencyLine from "./DependencyLine.vue";
+import NoteLines from "./NoteLines.vue";
 import PartyLine from "./PartyLine.vue";
 import InlineReveal from "../../../settings/InlineReveal.vue";
 import {
@@ -18,14 +19,13 @@ import {
 } from "./data";
 
 /**
- * Prototype 5.3: a requirement heading as the page shows it (round checkbox, title, the editor's quiet chips, the state pill at the
- * line's end) with the proposed controls. `interaction` and `variant` pick what is proposed:
- * - dependencies „line“: under the heading „Závisí na“ and „Blokuje“ written like tags (DependencyLine.vue); „popover“: the line stays as
- *   today's text, one chip „Závislosti“ opens a panel with both directions.
- * - blocker „line“: a line „Blokováno“ under the heading written as text (BlockerLine.vue); „fields“: the same fields in a popover of the
- *   state and a chip; „obstacle“: the obstacle is a nested requirement.
- * - who „today“: the party chip and a note „Kdo: …“ that is only text; „proposal“: a line „Kdo“ with a drawn label under the heading
- *   in M (PartyLine.vue), in S a chip that names its field and opens the same line in a panel.
+ * Prototype 5.3: a requirement as the page shows it, a special heading (round checkbox, title, the editor's quiet chips, at the line's
+ * end the state pill, „+“ and the fold chevron) with only what is written under it: lines with a drawn label, then the notes. The page's
+ * Detail decides the density: M shows the lines, S folds every requirement to its heading and its chips open the same lines in a panel.
+ * - dependencies: „Závisí na“ and „Blokuje“ written like tags (DependencyLine.vue).
+ * - blocker „line“: „Blokováno: kdo — co · od“ (BlockerLine.vue); „obstacle“: the obstacle is a nested requirement.
+ * - who „today“: the party chip and a note „Kdo: …“ that is only text; „proposal“: the line „Kdo“ (PartyLine.vue).
+ * Notes are paragraphs written in place (NoteLines.vue); „+“ adds what is not there yet.
  */
 const props = defineProps<{
   item: ProtoRequirement; items: readonly ProtoRequirement[]; editable: boolean; today: string;
@@ -33,7 +33,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [items: ProtoRequirement[]]; jump: [key: string]; created: [key: string] }>();
 
-const open = reactive({ deps: false, depsAdd: false, depsBlocks: false, state: false, blocker: false, party: false });
+const open = reactive({ add: false, deps: false, depsAdd: false, depsBlocks: false, state: false, blocker: false, party: false });
 const stateStep = ref<"rows" | "blocker">("rows");
 const keyed = computed(() => byKey(props.items));
 const requires = computed(() => props.item.requires.flatMap(key => keyed.value.get(key) ?? []).filter(other => !other.obstacle));
@@ -122,6 +122,29 @@ const saveParty = (party: string, partyContactId: string) => change(props.items.
 const showParty = ref(false), partyFocus = ref(false);
 function askParty() { showParty.value = true; partyFocus.value = true; }
 function leftParty() { showParty.value = false; partyFocus.value = false; }
+// Notes, written under the heading. Today's „Kdo:“ of the who page is drawn as it is now (a bold word in plain text) instead.
+const ownNotes = computed(() => !props.item.obstacle && !(props.interaction === "who" && props.variant === "today"));
+const noteLines = ref<InstanceType<typeof NoteLines>>();
+// The „+“ menu: what is not under the heading yet, in the order of the lines.
+const addRows = computed(() => [
+  ...(props.interaction === "who" && props.variant === "proposal" && !props.item.party && !showParty.value
+    ? [{ key: "party", label: fieldWord[props.item.direction], icon: directionIcons[props.item.direction], run: askParty }] : []),
+  ...(props.interaction === "dependencies" && !requires.value.length && !showLine.requires ? [{ key: "requires", label: "Závisí na", icon: "link", run: () => askLine("requires") }] : []),
+  ...(props.interaction === "dependencies" && !dependents.value.length && !showLine.blocks ? [{ key: "blocks", label: "Blokuje", icon: "link", run: () => askLine("blocks") }] : []),
+  ...(ownNotes.value ? [{ key: "note", label: "Poznámka", icon: "type", run: () => { void nextTick(() => noteLines.value?.add()); } }] : []),
+]);
+// ↑/↓ walk the menu's rows (Tab and Enter as buttons do).
+function menuKeys(event: KeyboardEvent) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  const rows = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[role=menuitem]")], at = rows.indexOf(document.activeElement as HTMLElement);
+  rows[(at + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+}
+const saveNotes = (notes: string[]) => change(props.items.map(other => other.key === props.item.key ? { ...other, notes } : other));
+// As the product's (headingFoldPlugin.ts): the chevron only on a heading with something under it to fold.
+const hasBody = computed(() => !!props.item.notes?.length || requires.value.length > 0 || showLine.requires || showLine.blocks
+  || (props.interaction === "dependencies" && dependents.value.length > 0) || (props.interaction === "who" && (!!props.item.party || showParty.value))
+  || (props.interaction === "blocker" && props.variant === "line" && props.item.state === "blocked"));
 const stateRows = computed(() => requirementStates.map(state => ({ state, label: requirementStateLabel(state) + (state === "blocked" && props.interaction === "blocker" ? "…" : "") })));
 </script>
 
@@ -134,7 +157,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
       <span class="proto-rq-title">{{ item.obstacle ? `Překážka: ${item.title}` : item.title }}</span>
       <span class="rq-chips">
         <!-- The kind with its party. Proposal: folded (S) a chip that names its field and opens the line in a panel; open (M) the line under
-             the heading says it, only a quiet „+ kdo“ while there is none. Today: the chip with an icon and the name. -->
+             the heading says it, its „+“ menu adds it while there is none. Today: the chip with an icon and the name. -->
         <template v-if="interaction === 'who' && variant === 'proposal'">
           <Transition name="proto-pop">
           <Popover v-if="folded" :open="open.party" @update:open="open.party = $event">
@@ -148,9 +171,6 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
               <div class="proto-party-panel"><PartyLine :item="item" :editable="editable" autofocus @save="saveParty" @leave="open.party = false" /></div>
             </PopoverContent>
           </Popover>
-          <button v-else-if="!item.party && !showParty && editable" type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip is-quiet" :aria-label="`Přidat: ${fieldWord[item.direction]}`" @click="askParty">
-            <AtlasIcon class="md-chip-media" name="plus" :size="12" /><span class="md-chip-label">{{ kindWord[item.direction] }}</span>
-          </button>
           </Transition>
         </template>
         <span v-else-if="item.party" class="md-chip md-chip--tag rq-chip" data-rq-chip="kind">
@@ -218,12 +238,22 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
           </PopoverContent>
         </Popover>
         </Transition>
-        <!-- Dependencies A: a quiet „+ závislost“ in the chips while there is no line yet, its room kept (shown on hover, focus, touch); the other direction is offered at the end of a line. -->
-        <template v-if="interaction === 'dependencies' && !folded && !item.obstacle && editable">
-          <button v-if="!requires.length && !dependents.length && !showLine.requires && !showLine.blocks" type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip is-quiet" aria-label="Přidat závislost" @click="askLine('requires')">
-            <AtlasIcon class="md-chip-media" name="plus" :size="12" /><span class="md-chip-label">závislost</span>
-          </button>
-        </template>
+        <!-- One quiet „+“ while the requirement is open, its room kept (shown on hover, focus, touch): what can be added under the heading
+             that is not there yet. The lines hold only what is written; nothing reserves an empty row. -->
+        <Popover v-if="addRows.length && !folded && editable && !item.obstacle" :open="open.add" @update:open="open.add = $event">
+          <PopoverTrigger as-child>
+            <button type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip proto-add-chip is-quiet" aria-label="Přidat do požadavku" title="Přidat…">
+              <AtlasIcon class="md-chip-media" name="plus" :size="12" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-auto p-1 proto-popover">
+            <div class="proto-menu" role="menu" aria-label="Přidat do požadavku" @keydown="menuKeys">
+              <button v-for="row in addRows" :key="row.key" type="button" role="menuitem" class="proto-menu-row" @click="open.add = false; row.run()">
+                <AtlasIcon :name="row.icon" :size="14" /><span>{{ row.label }}</span>
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
 
         <!-- The state pill. In the blocker prototype „blokováno…“ asks for the blocker at once; variant B offers the obstacle instead. -->
         <Popover :open="open.state" @update:open="openState">
@@ -249,7 +279,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
           </PopoverContent>
         </Popover>
       </span>
-      <button type="button" class="proto-fold" :aria-expanded="!folded" :aria-label="folded ? `Rozbalit: ${item.title}` : `Sbalit: ${item.title}`" :title="folded ? 'Rozbalit' : 'Sbalit'" @click="folded = !folded">
+      <button v-if="hasBody || folded" type="button" class="proto-fold" :aria-expanded="!folded" :aria-label="folded ? `Rozbalit: ${item.title}` : `Sbalit: ${item.title}`" :title="folded ? 'Rozbalit' : 'Sbalit'" @click="folded = !folded">
         <AtlasIcon name="chevron-down" :size="16" />
       </button>
     </div>
@@ -267,12 +297,10 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
     <template v-if="interaction === 'dependencies' && !item.obstacle">
       <InlineReveal :open="requires.length > 0 || showLine.requires">
       <DependencyLine :key="'requires'" :item="item" :items="items" direction="requires" :editable="editable" :autofocus="focusLine === 'requires'"
-        :offer-other="!dependents.length && !showLine.blocks" @other="askLine('blocks')"
         @link="onLink($event, 'requires')" @create="onCreate($event, 'requires')" @unlink="onUnlink(item.key, $event)" @jump="emit('jump', $event)" @leave="leftLine('requires')" />
       </InlineReveal>
       <InlineReveal :open="dependents.length > 0 || showLine.blocks">
       <DependencyLine :key="'blocks'" :item="item" :items="items" direction="blocks" :editable="editable" :autofocus="focusLine === 'blocks'"
-        :offer-other="!requires.length && !showLine.requires" @other="askLine('requires')"
         @link="onLink($event, 'blocks')" @create="onCreate($event, 'blocks')" @unlink="onUnlink($event, item.key)" @jump="emit('jump', $event)" @leave="leftLine('blocks')" />
       </InlineReveal>
     </template>
@@ -282,6 +310,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
       <template v-for="(other, index) in requires" :key="other.key"><button type="button" class="proto-link" @click="emit('jump', other.key)">{{ other.title }}</button><template v-if="index < requires.length - 1">, </template></template>
     </p>
 
+    <NoteLines v-if="ownNotes" ref="noteLines" :notes="item.notes ?? []" :editable="editable" @change="saveNotes" />
     <!-- „Kdo: …“ of today: a paragraph of the notes, only text. Delete it: nothing brings it back but Ctrl+Z. -->
     <template v-if="interaction === 'who' && variant === 'today'">
       <p v-for="(note, index) in item.notes ?? []" :key="index" class="proto-rq-note" :contenteditable="editable ? 'true' : 'false'" spellcheck="false"><strong>{{ note.split(':')[0] }}:</strong>{{ note.slice(note.indexOf(':') + 1) }}</p>
@@ -299,13 +328,20 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-rq[data-state="in_progress"] { --proto-tone: var(--rq-tone-in_progress); }
 .proto-rq.is-obstacle { margin-left: 18px; }
 .proto-rq.is-flash { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
-.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 62px); font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text); }
+.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 90px); font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text); }
 .proto-rq.is-done .proto-rq-title { color: var(--text-dim, var(--muted)); }
-.proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] { right: 28px; }
+/* The line's end: the state pill, then „+“ and the fold chevron, the requirement's own controls (the „+“ shown on hover, focus, touch). */
+.proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] { right: 56px; }
+.proto-rq-head .rq-chips > .proto-add-chip { position: absolute; top: calc((var(--rq-line) - 22px) / 2); right: 28px; height: 22px; margin: 0; }
 .proto-fold { position: absolute; top: calc((var(--rq-line) - 24px) / 2); right: 0; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--text-dim, var(--muted)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-fold :deep(svg) { transition: rotate var(--atlas-motion-base) var(--atlas-ease-out); }
 .proto-fold[aria-expanded="false"] :deep(svg) { rotate: -90deg; }
+/* Shown on the requirement the pointer is on and from the keyboard; a folded one always shows it; a touch screen always does (headingFold.css). */
+@media (hover: hover) and (pointer: fine) {
+  .proto-fold { opacity: 0; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
+  .proto-rq-head:hover .proto-fold, .proto-fold[aria-expanded="false"], .proto-fold:focus-visible { opacity: 1; }
+}
 @media (hover: hover) and (pointer: fine) { .proto-fold:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); } }
 .proto-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-fold:active { scale: var(--atlas-press); }
@@ -349,6 +385,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 [data-atlas-reduced-motion] .proto-check[data-toggled], [data-atlas-reduced-motion] .proto-check[data-toggled] :deep(svg) { animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-check[aria-disabled="true"] { cursor: default; }
 .proto-check:focus-visible, .proto-link:focus-visible, .proto-menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proto-add-chip { --md-chip-padding: 0 4px; --md-chip-bg: transparent; }
 .proto-deps-chip.is-quiet { opacity: 0; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-rq:is(:hover, :focus-within) .proto-deps-chip.is-quiet, .proto-deps-chip.is-quiet[data-state="open"] { opacity: 1; }
 @media (hover: none) { .proto-deps-chip.is-quiet { opacity: 1; } }
@@ -366,7 +403,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (pointer: coarse) { .proto-menu-row { min-height: 44px; } }
 @container proto-page (max-width: 560px) {
-  .proto-rq-head { padding-right: 72px; }
+  .proto-rq-head { padding-right: 100px; }
   .proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] .md-chip-label { display: none; }
   .proto-rq-facts, .proto-rq-note { margin-left: 0; }
 }

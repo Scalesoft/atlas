@@ -39,7 +39,7 @@ watch(() => props.autofocus, focus => { if (focus) form.value?.querySelector<HTM
 
 <style scoped>
 .proto-party-line { display: flex; align-items: center; gap: 6px; margin: 4px 0 0 26px; font-size: .875rem; color: var(--text-dim, var(--muted)); }
-.proto-party-line::before { content: attr(data-label); min-width: 4.75rem; font-size: .8125rem; font-weight: 600; pointer-events: none; user-select: none; }
+.proto-party-line::before { content: attr(data-label); flex: 0 0 5.5rem; font-size: .8125rem; font-weight: 600; pointer-events: none; user-select: none; }
 .proto-party-line :deep(.party-input) { position: relative; width: min(18rem, 100%); }
 .proto-party-line :deep(input.md-input) {
   width: 100%; height: 24px; padding: 0 4px; border: 0; border-bottom: 1px dotted color-mix(in srgb, currentColor 35%, transparent); border-radius: 3px; background: transparent;
