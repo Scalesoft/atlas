@@ -201,17 +201,18 @@ function add(lane: string, state: RequirementState) {
       <span v-if="shownColumn.word" class="kb-count">· počítá se jako {{ requirementStateLabel(shownColumn.state) }}</span>
     </p>
     <section v-for="(lane, laneIndex) in lanes" :key="lane.value" class="kb-lane" :aria-label="lane.label || 'Požadavky podle stavu'">
-      <h3 v-if="grouping" class="kb-lane-title" data-kb-fade>{{ lane.label }} <span>{{ lane.items.length }}</span></h3>
+      <h3 v-if="grouping" class="kb-lane-title" data-kb-fade>{{ lane.label }} <span class="kb-tick"><Transition name="kb-tick"><span :key="lane.items.length">{{ lane.items.length }}</span></Transition></span></h3>
       <div class="kb-columns">
         <div v-for="col in columns" :key="col.id" class="kb-col" data-kb-cell data-kb-fade :data-tone="col.state" :data-word="col.word || undefined" :data-flow="flowsInto(col.state) || undefined"
-          :data-shown="col.id === column || undefined" :data-over="over === cellId(lane.value, col.id) || undefined" @dragover="dragOver(lane.value, col.id, $event)"
+          :data-shown="col.id === column || undefined" :data-target="dragging?.lane === lane.value || undefined" :data-over="over === cellId(lane.value, col.id) || undefined" @dragover="dragOver(lane.value, col.id, $event)"
           @dragleave="over === cellId(lane.value, col.id) && (over = '')" @drop.prevent="drop(lane.value, col)">
           <h4 class="kb-col-title" :class="{ 'is-quiet': grouping && laneIndex > 0 }" :title="col.word ? `Vlastní stav, počítá se jako ${requirementStateLabel(col.state)}` : undefined">
             <AtlasIcon :name="col.word ? 'pencil' : stateIcons[col.state]" :size="13" /><span class="kb-col-name">{{ columnLabel(col) }}</span>
-            <span class="kb-count">{{ inColumn(lane.items, col).length }}</span>
+            <!-- A count that changes rolls to its new number. -->
+            <span class="kb-count kb-tick"><Transition name="kb-tick"><span :key="inColumn(lane.items, col).length">{{ inColumn(lane.items, col).length }}</span></Transition></span>
           </h4>
           <KanbanCard v-for="item in inColumn(lane.items, col)" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today"
-            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :word="chipOf(item)" :asking="pending?.key === item.key ? pending.state : ''"
+            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :word="chipOf(item)" :peek="!dragging && !held?.has(item.key)" :asking="pending?.key === item.key ? pending.state : ''"
             @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)" @label="(word, state) => setState(item.key, state, undefined, undefined, word)" @open="emit('open', item.key)"
             @answered="pending = undefined" @cancel="cancel" @step="step(item.key, $event)" @move="move(item.key, $event)"
             @dragstart="dragStart(item, lane.value, $event)" @dragend="dragEnd" />
@@ -237,7 +238,7 @@ function add(lane: string, state: RequirementState) {
       <InlineReveal :open="unfolded[fold.state]">
         <div class="kb-fold-cards">
           <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today" :show-section="true"
-            :selected="selected === item.key" :word="chipOf(item)" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
+            :selected="selected === item.key" :word="chipOf(item)" :peek="!dragging" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
             @label="(word, state) => setState(item.key, state, undefined, undefined, word)"
             @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, '', $event)" @dragend="dragEnd" />
         </div>
@@ -249,7 +250,7 @@ function add(lane: string, state: RequirementState) {
 </template>
 
 <style scoped>
-.kb { container: kb / inline-size; position: relative; display: grid; gap: 18px; min-width: 0; }
+.kb { container: kb / inline-size; position: relative; display: grid; gap: 14px; min-width: 0; }
 .kb-fly { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .kb-switch { display: none; }
 .kb :is([data-tone="planned"]) { --tone: var(--rq-tone-planned); }
@@ -258,20 +259,31 @@ function add(lane: string, state: RequirementState) {
 .kb [data-tone="done"] { --tone: var(--rq-tone-done); }
 .kb [data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
 .kb [data-tone="not_applicable"] { --tone: var(--rq-tone-not_applicable); }
-.kb-lane { display: grid; gap: 8px; }
+.kb-lane { display: grid; gap: 6px; }
+/* A rolling number: the old one leaves upwards, the new one comes from below (rise token, so reduced motion only fades). */
+.kb-tick { display: inline-grid; overflow: hidden; vertical-align: bottom; }
+.kb-tick > * { grid-area: 1 / 1; }
+.kb-tick-enter-active, .kb-tick-leave-active { transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), translate var(--atlas-motion-base) var(--atlas-ease-out); }
+.kb-tick-enter-from { opacity: 0; translate: 0 calc(var(--atlas-rise) * 1.25); }
+.kb-tick-leave-to { opacity: 0; translate: 0 calc(var(--atlas-rise) * -1.25); }
 .kb-lane-title { margin: 0; font-size: 1rem; font-weight: 650; color: var(--text); }
 .kb-lane-title span, .kb-count { color: var(--text-dim, var(--muted)); font-weight: 500; font-variant-numeric: tabular-nums; }
 /* All columns side by side, equally tall in a lane, or one when the room is short (below): never a wrap, never a sideways scroll. */
-.kb-columns { display: grid; grid-template-columns: repeat(var(--kb-cols, 5), minmax(0, 1fr)); gap: 14px 16px; align-items: stretch; }
+.kb-columns { display: grid; grid-template-columns: repeat(var(--kb-cols, 5), minmax(0, 1fr)); gap: 12px 16px; align-items: stretch; }
 .kb-col {
-  position: relative; display: grid; gap: 8px; align-content: start; min-height: 9rem; padding: 8px 8px 6px; border-radius: 12px;
+  position: relative; display: grid; gap: 6px; align-content: start; min-height: 7rem; padding: 6px 6px 4px; border-radius: 12px;
+  outline: 1.5px dashed transparent; outline-offset: -5px;
   border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--line)); background: color-mix(in srgb, var(--tone) 5%, transparent);
-  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out);
+  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out),
+    outline-color var(--atlas-motion-base) var(--atlas-ease-out);
 }
+/* While a card is carried: every column of its lane says it takes it (the one under the pointer lights up, below). */
+.kb-col[data-target] { outline-color: color-mix(in srgb, var(--tone) 40%, transparent); }
+.kb-col[data-tone="planned"][data-target] { outline-color: color-mix(in srgb, var(--text) 22%, transparent); }
 .kb-col[data-tone="planned"] { border-color: var(--line); background: color-mix(in srgb, var(--text) 2.5%, transparent); }
 .kb-col[data-over] { border-color: color-mix(in srgb, var(--tone) 70%, var(--line)); background: color-mix(in srgb, var(--tone) 11%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent); }
-.kb[data-grouping] .kb-col { min-height: 5rem; }
+.kb[data-grouping] .kb-col { min-height: 4rem; }
 .kb-col-title { display: flex; align-items: center; gap: 6px; margin: 0; padding: 2px 4px 2px; font-size: 13px; font-weight: 650; color: var(--text); }
 .kb-col-title :deep(svg) { color: var(--tone); flex: none; }
 .kb-col[data-tone="in_progress"] .kb-col-title :deep(svg) { color: var(--accent-ink, var(--accent)); }

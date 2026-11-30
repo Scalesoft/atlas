@@ -43,16 +43,27 @@ export const cardsWord = (count: number) => `${count} ${count === 1 ? "karta" : 
 export const sections = ["Portál pacienta", "Strukturované dotazníky", "Informované souhlasy"] as const;
 
 const extra = (key: string, title: string, section: string, state: RequirementState, direction: KanbanRequirement["direction"], party: string,
-  more: Partial<KanbanRequirement> = {}): KanbanRequirement => ({ key, title, section, state, direction, party, partyContactId: "", requires: [], ...more });
+  more: Partial<KanbanRequirement> = {}): KanbanRequirement => ({ key, title, section, state, direction, party, partyContactId: "", requires: [], ...(notes[key] ? { notes: notes[key] } : {}), ...more });
 
 const deadlines: Record<string, string> = { "portal.ssl": "2026-12-04", "portal.install": "2026-12-11", "dotazniky.konektor": "2026-11-27", souhlasy: "2027-01-15" };
 /** Words of „Vlastní…“: „k ověření“ twice (below), three more once each; the fourth word in use stays a chip. */
 const words: Record<string, string> = { "dotazniky.sablony": "eskalováno", "dotazniky.konektor": "u dodavatele" };
+/** The texts under the headings (what the card's preview shows). */
+const notes: Record<string, readonly string[]> = {
+  "portal.ssl": ["Certifikát pro portal.example.test a www.portal.example.test vystaví IT nemocnice z interní certifikační autority.", "Po dodání ho nahrajeme do reverzní proxy a ověříme celý řetězec."],
+  "portal.install": ["Instalace na připravený server přes RDP, potom kontrola přihlášení a odeslání testovací zprávy."],
+  "dotazniky.konektor": ["Dodavatel NIS pošle specifikaci rozhraní; bez ní nejde namapovat pole dotazníků do záznamu pacienta."],
+  "portal.sso": ["Skupina „Portal-Users“ v AD nemocnice, LDAPS na dc01.example.test."],
+  "dotazniky.pilot": ["Dva týdny na interně: tři lékaři a staniční sestra. Sbíráme připomínky k pořadí otázek."],
+  "dotazniky.skoleni": ["Hodinové školení po směnách, materiály jsou v příloze stránky."],
+  "souhlasy.texty": ["Právní oddělení dodá konečné znění dvanácti souhlasů."],
+  "souhlasy.sablona": ["Šablona v NIS podle textů od právního oddělení; čeká na kontrolu tiskového výstupu."],
+};
 
 /** Seventeen requirements in three sections, the 5.3 prototype's eight among them (example.test), in the document's order. */
 export function sampleBoard(): KanbanRequirement[] {
   const all: KanbanRequirement[] = [
-    ...sampleRequirements().map(item => ({ ...item, deadline: deadlines[item.key], ...(words[item.key] ? { stateLabel: words[item.key] } : {}) })),
+    ...sampleRequirements().map(item => ({ ...item, deadline: deadlines[item.key], ...(words[item.key] ? { stateLabel: words[item.key] } : {}), ...(notes[item.key] ? { notes: notes[item.key] } : {}) })),
     extra("portal.dns", "DNS záznamy pro portál", "Portál pacienta", "done", "inbound", "IT nemocnice", { stateLabel: "předáno" }),
     extra("portal.sso", "Přihlášení přes AD nemocnice", "Portál pacienta", "waiting_for_input", "inbound", "IT nemocnice", { deadline: "2026-12-02" }),
     extra("dotazniky.skoleni", "Školení sester pro dotazníky", "Strukturované dotazníky", "planned", "outbound", "Staniční sestry", { deadline: "2027-01-20" }),

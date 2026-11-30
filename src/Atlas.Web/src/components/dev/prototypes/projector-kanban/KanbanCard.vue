@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { historyStampText } from "@atlas/markdown/core";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../ui/tooltip";
 import RequirementStateMenu from "../../../../projector/RequirementStateMenu.vue";
 import { directionIcons, stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
@@ -11,6 +12,7 @@ import { motionMs } from "../../../../motion/aiMotion";
 import BlockerLine from "../projector53/BlockerLine.vue";
 import { awaitedOf, block, suggestContacts, type Blocker } from "../projector53/data";
 import type { KanbanRequirement } from "./data";
+import RequirementPeek from "./RequirementPeek.vue";
 
 /**
  * Prototype 5.3: a requirement as a Kanban card. The heading's own chips in a compact form (who, deadline, what it waits for, who blocks)
@@ -24,6 +26,8 @@ const props = defineProps<{
   movable: boolean;
   /** The question a move into the card's column asks, "" none. */
   asking: "" | "blocked" | "waiting_for_input";
+  /** The preview on hover or focus of the title (off while a card is carried or dropped). */
+  peek: boolean;
   /** Its word of „Vlastní…“ when the word has no column of its own: a chip („eskalováno“). Who changed a card the page history says, not the card. */
   word: string;
 }>();
@@ -102,9 +106,17 @@ function keys(event: KeyboardEvent) {
         </div>
       </PopoverContent>
     </Popover>
-    <button type="button" class="kb-title" :aria-label="`${item.title}. Otevřít; šipky mezi kartami, Alt+šipka přesune do sousedního sloupce`" @click="emit('open')" @keydown="keys">
-      {{ item.title }}
-    </button>
+    <!-- What the heading holds, at a glance: hover or focus the title (the compact card leaves its texts out). -->
+    <Tooltip :delay-duration="450" :disabled="open || !peek">
+      <TooltipTrigger as-child>
+        <button type="button" class="kb-title" :aria-label="`${item.title}. Otevřít; šipky mezi kartami, Alt+šipka přesune do sousedního sloupce`" @click="emit('open')" @keydown="keys">
+          {{ item.title }}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right" align="start" :side-offset="12" :collision-padding="16" class="kb-peek-root">
+        <RequirementPeek :item="item" :items="items" :today="today" />
+      </TooltipContent>
+    </Tooltip>
     <span class="kb-chips rq-chips">
       <span v-if="word" class="md-chip md-chip--tag rq-chip" :data-tone="item.state" :title="`Vlastní stav, počítá se jako ${requirementStateLabel(item.state)}`">
         <AtlasIcon class="md-chip-media" name="pencil" :size="12" /><span class="md-chip-label rq-chip-value">{{ word }}</span></span>
@@ -125,32 +137,43 @@ function keys(event: KeyboardEvent) {
 
 <style scoped>
 .kb-card {
-  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; align-items: start; padding: 10px 12px 10px 10px;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--surface, var(--bg)); cursor: grab;
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; align-items: start; padding: 8px 10px 8px 11px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface, var(--bg)); cursor: grab; overflow: hidden;
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 .kb-card[draggable="false"] { cursor: default; }
+/* The column's tone as a thin edge on the left: which state the card is in, even when it flies. */
+.kb-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: color-mix(in srgb, var(--tone, var(--line)) 70%, transparent);
+  transition: background-color var(--atlas-motion-base) var(--atlas-ease-out); }
+.kb-card[data-state="planned"]::before { background: var(--line); }
 /* Carried over the board by someone else's change (the AI's stack): its place stays, its copy flies. */
 .kb-card.is-held { visibility: hidden; }
 .kb-card.is-selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 .kb-card.is-dragging { opacity: .45; }
-@media (hover: hover) and (pointer: fine) { .kb-card:hover { border-color: var(--line-2, var(--input-line)); box-shadow: var(--refresh-card-shadow-hover, 0 2px 10px rgb(0 0 0 / .08)); } }
+@media (hover: hover) and (pointer: fine) {
+  .kb-card:hover { border-color: color-mix(in srgb, var(--tone, var(--text)) 35%, var(--line)); box-shadow: var(--refresh-card-shadow-hover, 0 2px 10px rgb(0 0 0 / .08)); }
+  /* A decorative nudge of the state icon, the card itself never moves. */
+  .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: -14deg; }
+  .kb-title:hover { color: var(--accent-ink, var(--accent)); }
+}
 .kb-state {
-  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: transparent;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: transparent;
   color: var(--tone, var(--text-dim)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 .kb-state:is([data-tone="done"], [data-tone="in_progress"], [data-tone="waiting_for_input"], [data-tone="blocked"]) { border-color: transparent; background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .kb-state[data-tone="in_progress"] { color: var(--accent-ink, var(--accent)); }
 @media (hover: hover) and (pointer: fine) { .kb-state:not(:disabled):hover { background: color-mix(in srgb, var(--tone, var(--text)) 22%, transparent); } }
 .kb-state:active:not(:disabled) { scale: var(--atlas-press); }
+.kb-state :deep(svg) { transition: rotate var(--atlas-motion-base) var(--atlas-ease-out); }
 .kb-state:disabled { cursor: default; }
 .kb-title {
-  min-width: 0; padding: 3px 0 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .9375rem; font-weight: 600; line-height: 1.35; text-align: left;
-  overflow-wrap: anywhere; cursor: pointer;
+  min-width: 0; padding: 2px 0 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.3; text-align: left;
+  overflow-wrap: anywhere; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 .kb-card[data-state="done"] .kb-title { color: var(--text-dim, var(--muted)); }
 .kb-state:focus-visible, .kb-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.kb-chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+/* The chips take the card's whole width under the title (no empty column under the state icon). */
+.kb-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .kb-chips > .rq-chip { margin: 0; max-width: 100%; min-width: 0; }
 /* In a narrow card the value gives way („od IT nemoc…“), never the word before it. */
 .kb-chips > .rq-chip > :not(.rq-chip-value) { flex: none; }

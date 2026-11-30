@@ -48,9 +48,18 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
   slov, na 1920 px (1798 px) všechny tři.
 - **Pruhy = sekce stránky** (výchozí): každý modul nasazení je pruh se stejnými sloupci. „Seskupit“ nabízí i podle strany a bez
   seskupení.
-- **Karta** = nadpis požadavku: ikona stavu (to je čip stavu: otevře nabídku stavů), název, pod ním čipy nadpisu: strana s druhem,
-  termín (po termínu červeně), „čeká na N“ nebo „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce stránky. Pořadí ve sloupci =
-  pořadí ve stránce (a „Řadit“ přehledu).
+- **Karta** = nadpis požadavku, kompaktně: ikona stavu (to je čip stavu: otevře nabídku stavů) a vedle ní název; pod nimi přes celou
+  šířku karty čipy nadpisu: vlastní stav bez sloupce, strana s druhem, termín (po termínu červeně, „po 27. 11.“), „čeká na N“ nebo
+  „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce stránky. Levý okraj karty nese tón jejího stavu. Pořadí ve sloupci = pořadí
+  ve stránce (a „Řadit“ přehledu).
+- **Náhled požadavku** po najetí na název karty nebo při fokusu klávesnicí (`ui/tooltip`, prodleva 450 ms, ne na dotyku, ne během
+  tažení): stav a vlastní stav, sekce, název, **poznámky pod nadpisem**, strana, termín se zbývajícími dny („za 4 dny“, „3 dny po
+  termínu“), kdo a proč blokuje a od kdy, na čem závisí a co čeká na něj (každé se stavem) a klávesy. Karta bez šipky s tónem stavu
+  shora, otevře se jako nabídka (`atlas-menu-in` podle strany, `--atlas-motion-surface`) a řádky vystoupají postupně (`.atlas-stagger`).
+  Jen čtení; klik na název otevře totéž v panelu stránky. Jde o nové použití tooltipu (bohatý obsah místo popisku ikony): při
+  zavedení do produktu dostane řádek v `docs/ux-concepts.md`.
+  ![Náhled požadavku](prototypes/projector-kanban/k15-nahled-pozadavku.png)
+  ![Náhled blokovaného požadavku](prototypes/projector-kanban/k15b-nahled-blokovano.png)
 - **Přesun mění jen stav** (a u sloupce slova i slovo). Tažením mezi sloupci, klávesou Alt+←/→, nebo nabídkou stavu na ikoně. Pořadí
   nadpisů ve stránce se nemění, přesun mezi sekcemi Kanban nedělá.
 - **Otázky při přesunu** (stejné jako v nabídce stavu): do **Blokováno** se karta zeptá „Kdo a proč blokuje …?“ (řádek Blokováno z
@@ -102,6 +111,10 @@ V každém pruhu (sekci) se ukazuje tentýž sloupec.
   ![Okamžik přechodu z M do K](prototypes/projector-kanban/k3-prechod-m-na-k.png)
 - **Změna stavu** (tažení, Alt+šipka, nabídka) posune kartu do nového sloupce stejným pohybem; ostatní karty se plynule srovnají. Nová
   karta (rychlé přidání) vystoupá a rozsvítí se. Pohyb přerušený další změnou pokračuje z místa, kde je.
+- **Drobný pohyb všude, kde něco reaguje:** počty ve sloupcích a u pruhů se při změně přetočí (staré číslo odjede nahoru, nové
+  přijede zdola, vzdálenost `--atlas-rise`); během tažení všechny sloupce pruhu, kam karta smí, dostanou čárkovaný obrys v tónu svého
+  stavu a ten pod ukazatelem se rozsvítí; najetí na kartu zbarví okraj tónem stavu a ikona stavu se natočí (karta sama se nehýbe), název
+  zbarví do akcentu. Vše jen tokeny `motion.css`; omezený pohyb nechá jen prolnutí.
 - Žádné vodorovné posouvání, žádné zalomení sloupců (AGENTS.md a rozhodnutí 4).
 
 ![Tmavý vzhled](prototypes/projector-kanban/k8-tmavy-1920.png)
@@ -243,13 +256,13 @@ stránka se 17 požadavky ve třech sekcích (example.test), s vlastními stavy 
 Přepínače Úpravy, Panel stránky (na 1440 px pět sloupců a slova jako čipy, v menším okně jeden sloupec), Tmavý vzhled, Obnovit ukázku a **„Scéna: AI přesouvá požadavky“**
 (agent jedním voláním označí dva požadavky jako hotové a tři přesune do Rozpracováno, kolegyně mezitím přetáhne jeden sama; omezený pohyb
 přepíná galerie nahoře) a **„Velký balíček (10 karet)“** (rozdávání po skupinách). Kód: `src/Atlas.Web/src/components/dev/prototypes/projector-kanban` (`data.ts` s testem `data.test.ts`,
-`RequirementKanban.vue`, `KanbanCard.vue`, `KanbanPrototype.vue`, `fly.ts` pro letící kopie karet); řádek požadavku a řádek Blokováno
+`RequirementKanban.vue`, `KanbanCard.vue`, `KanbanPrototype.vue`, `fly.ts` pro letící kopie karet, `RequirementPeek.vue` náhled požadavku); řádek požadavku a řádek Blokováno
 jsou z `prototypes/projector53`.
 
 Snímky: k1 dokument M 1440 px, k2 Kanban 1920 px (pruhy podle sekcí, sloupec „K ověření“), k3 okamžik přechodu M → K, k4/k5 otázky po
 přesunu, k6 panel stránky při 1440 px (pět sloupců, slova jako čipy), k7 bez seskupení, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání,
 k11/k11b/k11c balíček AI, k11d velký balíček po skupinách, k12 scéna s omezeným pohybem, k13 po scéně (na kartách nic, Aktivita
-prázdná), k14a–c úzká plocha a přesun čipem stavu.
+prázdná), k14a–c úzká plocha a přesun čipem stavu, k15/k15b náhled požadavku.
 
 Co prototyp nedělá: V U H B na ikoně stavu, sloupec „Hotovo“ s otázkou na chybějící prerekvizity při tažení (nabídka stavu se ptá),
 tažení na dotyku, rychlé přidání do sloupce slova, postranní panel aplikace (šířky 1440 px jsou bez něj; s ním začne jeden sloupec dřív),
