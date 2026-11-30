@@ -7,6 +7,8 @@ import PartyInput from "../../../../projector/PartyInput.vue";
 import { directionIcons, stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import { requirementStates, type RequirementState } from "../../../../projector/requirementTypes";
+import { toggleState } from "../../../../projector/requirementModel";
+import RequirementStateMenu from "../../../../projector/RequirementStateMenu.vue";
 import BlockerForm from "./BlockerForm.vue";
 import BlockerLine from "./BlockerLine.vue";
 import DependencyLine from "./DependencyLine.vue";
@@ -59,23 +61,50 @@ const change = (next: ProtoRequirement[]) => emit("change", next);
 const onLink = (to: string, direction: Direction) => change(link(props.items, props.item.key, to, direction));
 const onCreate = (title: string, direction: Direction) => change(linkNew(props.items, props.item.key, title, direction));
 const onUnlink = (holder: string, target: string) => change(unlink(props.items, holder, target));
+// The checkbox as the product's (requirementHeadingView.ts): the round check toggles hotovo ↔ the state it had (toggleState, the same
+// rule), with unfinished prerequisites it asks first in the state menu („Ještě chybí N prerekvizit — označit přesto?“), and it plays
+// the product's tick (motion.css atlas-check-*) once on the redrawn box.
+const previous = ref<{ state: RequirementState; date: string }>();
+const toggled = ref<"" | "done" | "undone">("");
+let toggledTimer: ReturnType<typeof setTimeout> | undefined;
+const missing = computed(() => awaitedOf(props.items, props.item).length);
+const askDone = ref(false);
+function setState(state: RequirementState) {
+  const before = props.item.state;
+  change(props.items.map(other => other.key !== props.item.key ? other : state === "blocked" ? { ...other, state } : (({ blocker: _b, ...rest }) => ({ ...rest, state }))(other)));
+  if ((state === "done") !== (before === "done")) {
+    toggled.value = state === "done" ? "done" : "undone";
+    clearTimeout(toggledTimer);
+    toggledTimer = setTimeout(() => { toggled.value = ""; }, 600);
+  }
+}
 function toggleDone() {
   if (!props.editable) return;
-  change(props.items.map(other => other.key === props.item.key ? { ...other, state: done.value ? "planned" : "done" } : other));
+  if (!done.value && missing.value) { askDone.value = true; stateStep.value = "rows"; open.state = true; return; }
+  const { next, previous: before } = toggleState({ state: props.item.state, date: "" }, "done", props.today, previous.value);
+  previous.value = before;
+  // The blocker stays with a requirement checked off from „blokováno“, so unchecking brings the line back.
+  change(props.items.map(other => other.key === props.item.key ? { ...other, state: next.state } : other));
+  toggled.value = next.state === "done" ? "done" : "undone";
+  clearTimeout(toggledTimer);
+  toggledTimer = setTimeout(() => { toggled.value = ""; }, 600);
 }
 function pickState(state: RequirementState) {
+  if (state === "done" && !done.value) previous.value = { state: props.item.state, date: "" };
   if (state === "blocked" && props.interaction === "blocker" && props.variant === "line") {
     change(block(props.items, props.item.key, props.item.blocker ?? { who: "", whoContactId: "", reason: "", since: props.today }));
     blockerFocus.value = true; open.state = false; return;
   }
   if (state === "blocked" && props.interaction === "blocker") { stateStep.value = "blocker"; return; }
-  change(props.items.map(other => other.key !== props.item.key ? other : state === "blocked" ? other : (({ blocker: _b, ...rest }) => ({ ...rest, state }))(other)));
+  setState(state);
   open.state = false;
 }
+// RequirementStateMenu closes itself after a pick; a pick that went on to the blocker's fields keeps the popover open.
+function closeStateMenu() { if (stateStep.value === "rows") open.state = false; }
 const onBlock = (blocker: Blocker) => change(block(props.items, props.item.key, blocker));
 const onUnblock = () => change(unblock(props.items, props.item.key));
 const onObstacle = (title: string, who: string, whoContactId: string) => change(addObstacle(props.items, props.item.key, title, who, whoContactId));
-function openState(value: boolean) { open.state = value; if (value) stateStep.value = "rows"; }
+function openState(value: boolean) { open.state = value; if (value) stateStep.value = "rows"; else askDone.value = false; }
 
 // The party picker of „who / proposal“.
 const party = ref(props.item.party), partyContactId = ref(props.item.partyContactId);
@@ -90,7 +119,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 <template>
   <section :id="`proto-rq-${item.key}`" class="proto-rq" :data-state="shownState" :class="{ 'is-tinted': tinted, 'is-obstacle': item.obstacle, 'is-flash': flash, 'is-done': done }">
     <div class="proto-rq-head">
-      <button type="button" class="proto-check" :class="{ 'is-on': done }" role="checkbox" :aria-checked="done" :aria-disabled="!editable" :aria-label="`Hotovo: ${item.title}`" @click="toggleDone">
+      <button type="button" class="proto-check" :class="{ 'is-on': done }" :data-toggled="toggled || undefined" role="checkbox" :aria-checked="done" :aria-disabled="!editable" :aria-label="`Hotovo: ${item.title}`" @click="toggleDone">
         <AtlasIcon v-if="done" name="check" :size="12" />
       </button>
       <span class="proto-rq-title">{{ item.obstacle ? `Překážka: ${item.title}` : item.title }}</span>
@@ -176,12 +205,16 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
         <!-- The state pill. In the blocker prototype „blokováno…“ asks for the blocker at once; variant B offers the obstacle instead. -->
         <Popover :open="open.state" @update:open="openState">
           <PopoverTrigger as-child>
-            <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="state" :data-tone="shownState" :disabled="!editable || interaction !== 'blocker'" :aria-label="`Stav: ${requirementStateLabel(shownState)}`">
+            <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="state" :data-tone="shownState" :disabled="!editable" :aria-label="`Stav: ${requirementStateLabel(shownState)}`">
               <AtlasIcon class="md-chip-media" :name="stateIcons[shownState]" :size="12" /><span class="md-chip-label">{{ requirementStateLabel(shownState) }}</span>
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" class="w-auto p-3 proto-popover">
-            <div v-if="stateStep === 'rows'" class="proto-menu" role="menu" aria-label="Stav požadavku">
+            <div v-if="stateStep === 'rows' && variant !== 'obstacle'" class="md-context-menu proto-state-menu" role="menu" aria-label="Stav požadavku">
+              <RequirementStateMenu :key="String(askDone)" :state="item.state" :party="item.party" :missing="missing" :ask-done="askDone" :focus="item.state"
+                :pick="pickState" :close="closeStateMenu" />
+            </div>
+            <div v-else-if="stateStep === 'rows'" class="proto-menu" role="menu" aria-label="Stav požadavku">
               <button v-for="row in stateRows.filter(row => variant !== 'obstacle' || row.state !== 'blocked')" :key="row.state" type="button" role="menuitem" class="proto-menu-row" :aria-current="row.state === item.state" @click="pickState(row.state)">
                 <AtlasIcon :name="stateIcons[row.state]" :size="14" /><span>{{ row.label }}</span>
               </button>
@@ -239,6 +272,23 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-check { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: -3px 8px -3px 0; padding: 0; vertical-align: middle; translate: 0 -.08em;
   border: 1.5px solid color-mix(in srgb, var(--text) 55%, transparent); border-radius: 50%; background: transparent; color: var(--on-accent, #fff); cursor: pointer; }
 .proto-check.is-on { background: var(--success, #2f855a); border-color: var(--success, #2f855a); }
+/* The product's tick (requirementHeading.css, motion.css): the green fills the ring with a halo, the tick is drawn; unticked, it drains. */
+.proto-check { --atlas-check-tone: var(--success, #2f855a); transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
+.proto-check[data-toggled="done"] { animation: atlas-check-fill var(--atlas-motion-pop) var(--atlas-ease-out) backwards; }
+.proto-check[data-toggled="done"] :deep(svg) { animation: atlas-check-draw var(--atlas-motion-base) var(--atlas-ease-out) var(--atlas-motion-fast) backwards; }
+.proto-check[data-toggled="undone"] { animation: atlas-check-drain var(--atlas-motion-fast) var(--atlas-ease-out); }
+@media (hover: hover) and (pointer: fine) { .proto-check:not([aria-disabled="true"]):hover { border-color: var(--success, #2f855a); } }
+@media (prefers-reduced-motion: reduce) { .proto-check[data-toggled], .proto-check[data-toggled] :deep(svg) { animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); } }
+.proto-rq-title { transition: color var(--atlas-motion-base) var(--atlas-ease-out); }
+.proto-state-menu { min-width: 13rem; }
+/* The product's menu rows (RequirementStateMenu) get their look from the editor's popover; here the prototype's rows. */
+.proto-state-menu :deep(.md-context-menu-item) { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.proto-state-menu :deep(.md-context-menu-item[aria-checked="true"]) { font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+@media (hover: hover) and (pointer: fine) { .proto-state-menu :deep(.md-context-menu-item:hover) { background: color-mix(in srgb, var(--text) 7%, transparent); } }
+.proto-state-menu :deep(.md-context-menu-item:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.proto-state-menu :deep(.md-context-menu-item:active) { scale: var(--atlas-press); }
+@media (pointer: coarse) { .proto-state-menu :deep(.md-context-menu-item) { min-height: 44px; } }
+[data-atlas-reduced-motion] .proto-check[data-toggled], [data-atlas-reduced-motion] .proto-check[data-toggled] :deep(svg) { animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
 .proto-check[aria-disabled="true"] { cursor: default; }
 .proto-check:focus-visible, .proto-link:focus-visible, .proto-menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .proto-deps-chip.is-quiet { opacity: 0; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
