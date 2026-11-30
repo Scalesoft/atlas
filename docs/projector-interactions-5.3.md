@@ -155,7 +155,7 @@ na rozdíl od blokace (R3) to není odstavec dokumentu, protože strana už pole
 „Kdo: X.“ shodné se stranou odstraní idempotentní úloha na pozadí (neshodné nechá a vypíše), spustitelná znovu z Úloh; katalog
 a předvolby je přestanou psát.
 
-*Za zvážení:* v M má řádek „Kdo“ každý požadavek se stranou, tedy o řádek víc i tam, kde dnes „Kdo:“ v poznámkách není.
+*Rozhodnuto (2026-11-30):* v M má řádek „Kdo“ každý požadavek se stranou, i tam, kde dnes „Kdo:“ v poznámkách není.
 
 ![Dnes](prototypes/projector-5.3/p11-kdo-dnes.png)
 ![Návrh v M — psaní jména](prototypes/projector-5.3/p10-kdo-navrh.png)
