@@ -140,26 +140,41 @@ a „blokováno“ už jen odvozené.
 
 ### 3.3 Kdo (strana)
 
-**Návrh (doporučeno).** Čip strany vždy pojmenuje pole („kdo“, „od“, „pro“) a otevře výběr osoby nebo organizace (volný text dál
-možný). Odstavce „Kdo: X.“ shodné se stranou odstraní idempotentní úloha na pozadí (neshodné nechá a vypíše), spustitelná znovu
-z Úloh; katalog a předvolby je přestanou psát. Beze změny modelu.
+**Návrh (doporučeno).** Stejný princip jako závislosti a blokace (2026-11-30): strana je **řádek s kresleným popiskem** „Kdo“,
+„Od koho“ nebo „Komu“ a za ním jméno. Popisek smazat nejde, takže se nemůže stát, co se stalo s „Kdo:“ v poznámkách. Jméno se píše
+jako text: adresář nabízí (↓, Enter, Tab), ale přijme se cokoli (R4). Enter uloží, Esc vrátí původní. Smazané jméno řádek skryje
+a vrátí ho tichý čip „+ kdo“ v nadpisu (jako „+ závislost“).
+
+- **Detail M:** řádek je první pod nadpisem; čip strany v nadpisu není, řádek říká totéž.
+- **Detail S:** stranu nese čip, který pojmenuje pole („kdo Tým nasazení“, „od IT nemocnice“); klik nebo Enter otevře týž řádek
+  v panelu s kurzorem ve jméně.
+- *Pohyb:* řádek se objeví a zmizí rozbalením (`InlineReveal`), čip v S se objeví malým zvětšením.
+
+*Data:* beze změny modelu. Strana zůstává atributem nadpisu (`party`, `partyContact`); řádek ho jen vykresluje a zapisuje,
+na rozdíl od blokace (R3) to není odstavec dokumentu, protože strana už pole je a druhé místo by se mohlo rozejít. Odstavce
+„Kdo: X.“ shodné se stranou odstraní idempotentní úloha na pozadí (neshodné nechá a vypíše), spustitelná znovu z Úloh; katalog
+a předvolby je přestanou psát.
+
+*Za zvážení:* v M má řádek „Kdo“ každý požadavek se stranou, tedy o řádek víc i tam, kde dnes „Kdo:“ v poznámkách není.
 
 ![Dnes](prototypes/projector-5.3/p11-kdo-dnes.png)
-![Návrh](prototypes/projector-5.3/p10-kdo-navrh.png)
+![Návrh v M — psaní jména](prototypes/projector-5.3/p10-kdo-navrh.png)
+![Návrh v S — panel](prototypes/projector-5.3/p16-kdo-s-panel.png)
 
 ### 3.4 Telefon a tmavý vzhled
 
 Řádky se na úzké šířce zalomí pod popisek, štítky zůstávají celé, stav ukazuje jen ikonu; žádný vodorovný posuvník.
 
 ![390 px](prototypes/projector-5.3/p12-zavislosti-390.png) ![390 px, tmavý](prototypes/projector-5.3/p13-blokace-390-tmavy.png)
-![Tmavý vzhled](prototypes/projector-5.3/p14-zavislosti-tmavy.png)
+![Tmavý vzhled](prototypes/projector-5.3/p14-zavislosti-tmavy.png) ![Kdo, 390 px, tmavý](prototypes/projector-5.3/p17-kdo-390-tmavy.png)
 
 ## 4. Doporučení
 
 1. **Závislosti** — psaní v řádku (M) a čip s panelem (S) z jedné komponenty, oba směry vidět, „Nový požadavek“ pro volnost. Bez migrace;
    největší přínos za nejmenší cenu.
 2. **Blokace A** — řádek „Blokováno: kdo — co · od“ s kresleným popiskem. Řeší „Kdo:“, které jde smazat, i ztrátu vlastního slova.
-3. **Kdo** — čip, který pojmenuje pole, a úklid textů „Kdo:“. Malá změna, odstraní zdroj zmatku.
+3. **Kdo** — řádek s kresleným popiskem v M, čip, který pojmenuje pole, v S, a úklid textů „Kdo:“. Beze změny modelu, odstraní
+   zdroj zmatku.
 
 Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
 

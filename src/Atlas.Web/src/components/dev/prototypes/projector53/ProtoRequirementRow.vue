@@ -3,7 +3,6 @@ import { computed, reactive, ref, watch } from "vue";
 import { historyStampText } from "@atlas/markdown/core";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
-import PartyInput from "../../../../projector/PartyInput.vue";
 import { directionIcons, stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import { requirementStates, type RequirementState } from "../../../../projector/requirementTypes";
@@ -12,9 +11,10 @@ import RequirementStateMenu from "../../../../projector/RequirementStateMenu.vue
 import BlockerForm from "./BlockerForm.vue";
 import BlockerLine from "./BlockerLine.vue";
 import DependencyLine from "./DependencyLine.vue";
+import PartyLine from "./PartyLine.vue";
 import InlineReveal from "../../../settings/InlineReveal.vue";
 import {
-  addObstacle, awaitedOf, block, byKey, dependentsOf, link, linkNew, obstaclesOf, suggestContacts, unblock, unlink, type Blocker, type Direction, type ProtoRequirement,
+  addObstacle, awaitedOf, block, byKey, dependentsOf, link, linkNew, obstaclesOf, unblock, unlink, type Blocker, type Direction, type ProtoRequirement,
 } from "./data";
 
 /**
@@ -24,7 +24,8 @@ import {
  *   today's text, one chip „Závislosti“ opens a panel with both directions.
  * - blocker „line“: a line „Blokováno“ under the heading written as text (BlockerLine.vue); „fields“: the same fields in a popover of the
  *   state and a chip; „obstacle“: the obstacle is a nested requirement.
- * - who „today“: the party chip and a note „Kdo: …“ that is only text; „proposal“: the chip names its field and opens a picker.
+ * - who „today“: the party chip and a note „Kdo: …“ that is only text; „proposal“: a line „Kdo“ with a drawn label under the heading
+ *   in M (PartyLine.vue), in S a chip that names its field and opens the same line in a panel.
  */
 const props = defineProps<{
   item: ProtoRequirement; items: readonly ProtoRequirement[]; editable: boolean; today: string;
@@ -116,13 +117,11 @@ const onUnblock = () => change(unblock(props.items, props.item.key));
 const onObstacle = (title: string, who: string, whoContactId: string) => change(addObstacle(props.items, props.item.key, title, who, whoContactId));
 function openState(value: boolean) { open.state = value; if (value) stateStep.value = "rows"; else askDone.value = false; }
 
-// The party picker of „who / proposal“.
-const party = ref(props.item.party), partyContactId = ref(props.item.partyContactId);
-function openParty(value: boolean) { open.party = value; if (value) { party.value = props.item.party; partyContactId.value = props.item.partyContactId; } }
-function saveParty() {
-  change(props.items.map(other => other.key === props.item.key ? { ...other, party: party.value.trim(), partyContactId: partyContactId.value } : other));
-  open.party = false;
-}
+// „Kdo“ of the proposal: the line saves the party; an empty line shows once asked for (the quiet chip) and goes again when left empty.
+const saveParty = (party: string, partyContactId: string) => change(props.items.map(other => other.key === props.item.key ? { ...other, party, partyContactId } : other));
+const showParty = ref(false), partyFocus = ref(false);
+function askParty() { showParty.value = true; partyFocus.value = true; }
+function leftParty() { showParty.value = false; partyFocus.value = false; }
 const stateRows = computed(() => requirementStates.map(state => ({ state, label: requirementStateLabel(state) + (state === "blocked" && props.interaction === "blocker" ? "…" : "") })));
 </script>
 
@@ -134,23 +133,26 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
       </button>
       <span class="proto-rq-title">{{ item.obstacle ? `Překážka: ${item.title}` : item.title }}</span>
       <span class="rq-chips">
-        <!-- The kind with its party: today's chip, or in the proposal a chip that says which field it is and opens its picker. -->
-        <Popover v-if="interaction === 'who' && variant === 'proposal'" :open="open.party" @update:open="openParty">
-          <PopoverTrigger as-child>
-            <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="kind" :aria-label="`${fieldWord[item.direction]}: ${item.party || 'neuvedeno'}`" :disabled="!editable">
-              <AtlasIcon class="md-chip-media" :name="directionIcons[item.direction]" :size="12" />
-              <span class="md-chip-label">{{ kindWord[item.direction] }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.party || 'neuvedeno' }}</span>
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="start" class="w-auto p-3 proto-popover">
-            <form class="md-context-fields" @submit.prevent="saveParty">
-              <label class="md-context-field md-context-field-wide">{{ fieldWord[item.direction] }}
-                <PartyInput v-model="party" v-model:contact-id="partyContactId" :suggest="suggestContacts" placeholder="Osoba nebo organizace" :label="fieldWord[item.direction]" />
-              </label>
-              <div class="md-context-field-wide proto-actions"><button type="button" class="md-btn" @click="open.party = false">Zrušit</button><button type="submit" class="md-btn-primary">Uložit</button></div>
-            </form>
-          </PopoverContent>
-        </Popover>
+        <!-- The kind with its party. Proposal: folded (S) a chip that names its field and opens the line in a panel; open (M) the line under
+             the heading says it, only a quiet „+ kdo“ while there is none. Today: the chip with an icon and the name. -->
+        <template v-if="interaction === 'who' && variant === 'proposal'">
+          <Transition name="proto-pop">
+          <Popover v-if="folded" :open="open.party" @update:open="open.party = $event">
+            <PopoverTrigger as-child>
+              <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="kind" :aria-label="`${fieldWord[item.direction]}: ${item.party || 'neuvedeno'}`" :disabled="!editable">
+                <AtlasIcon class="md-chip-media" :name="directionIcons[item.direction]" :size="12" />
+                <span class="md-chip-label">{{ kindWord[item.direction] }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.party || 'neuvedeno' }}</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" class="w-auto p-3 proto-popover">
+              <div class="proto-party-panel"><PartyLine :item="item" :editable="editable" autofocus @save="saveParty" @leave="open.party = false" /></div>
+            </PopoverContent>
+          </Popover>
+          <button v-else-if="!item.party && !showParty && editable" type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip is-quiet" :aria-label="`Přidat: ${fieldWord[item.direction]}`" @click="askParty">
+            <AtlasIcon class="md-chip-media" name="plus" :size="12" /><span class="md-chip-label">{{ kindWord[item.direction] }}</span>
+          </button>
+          </Transition>
+        </template>
         <span v-else-if="item.party" class="md-chip md-chip--tag rq-chip" data-rq-chip="kind">
           <AtlasIcon class="md-chip-media" :name="item.direction === 'internal' ? 'users' : directionIcons[item.direction]" :size="12" />
           <span v-if="item.direction !== 'internal'" class="md-chip-label">{{ kindWord[item.direction] }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.party }}</span>
@@ -253,6 +255,10 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
     </div>
 
     <InlineReveal :open="!folded">
+    <!-- „Kdo“ of the proposal: the line with a drawn label; the note „Kdo: …“ is gone, the line says the same. -->
+    <InlineReveal v-if="interaction === 'who' && variant === 'proposal'" :open="!!item.party || showParty">
+      <PartyLine :item="item" :editable="editable" :autofocus="partyFocus" @save="saveParty" @leave="leftParty" />
+    </InlineReveal>
     <InlineReveal v-if="interaction === 'blocker' && variant === 'line'" :open="item.state === 'blocked'">
       <BlockerLine :item="item" :today="today" :editable="editable" :autofocus="blockerFocus" @save="onBlock" @unblock="onUnblock" @leave="blockerFocus = false" />
     </InlineReveal>
@@ -313,6 +319,9 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-blocker-panel :deep(.proto-blocker-who) { min-width: 8rem; max-width: 10rem; }
 .proto-blocker-panel :deep(.proto-blocker-line) { margin-left: 0; }
 .proto-blocker-panel :deep(.party-input-list) { position: static; width: 100%; }
+.proto-party-panel { width: min(26rem, calc(100vw - 48px)); }
+.proto-party-panel :deep(.proto-party-line) { margin-left: 0; }
+.proto-party-panel :deep(.party-input-list) { position: static; width: 100%; }
 .proto-deps-panel { display: grid; gap: 6px; width: min(28rem, calc(100vw - 48px)); }
 .proto-deps-panel :deep(.proto-line) { margin-left: 0; align-items: flex-start; }
 /* In the panel the field takes its own row under the chips, its suggestions in the flow under it (the popover would clip them). */

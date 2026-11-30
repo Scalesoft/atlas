@@ -68,10 +68,11 @@ const copy = {
   who: {
     title: "Kdo (strana požadavku)",
     lead: "Strana už dnes je pole požadavku, ale v poznámkách bývá i text „Kdo: …“ zkopírovaný z katalogu. Ten jde smazat a nic ho nevrátí.",
-    tasks: ["Dnes: smažte v „Strukturovaných dotaznících“ text „Kdo:“ (v Úpravách je to obyčejný text).", "Návrh: klikněte na čip „kdo …“ (nebo na něj Tab a Enter), pište jméno, Enter."],
+    tasks: ["Dnes: smažte v „Strukturovaných dotaznících“ text „Kdo:“ (v Úpravách je to obyčejný text).", "Návrh: v řádku „Kdo“ přepište jméno: ↓/Enter vybere z adresáře, jinak zůstane napsaný text (třeba „Ministerstvo zdravotnictví“). Esc vrátí původní.",
+      "Návrh: smažte jméno, Esc zavře nabídku jmen a Enter uloží: řádek zmizí, popisek „Kdo“ smazat nejde. Vrátí ho tichý čip „+ kdo“.", "Návrh: přepněte Detail na S: stranu nese čip „kdo …“, klik otevře týž řádek v panelu."],
     variants: {
       today: { what: "Čip strany ukazuje u úkolu jen ikonu a jméno, není zřejmé, že jde o pole. Poznámka „Kdo: Tým nasazení.“ je samostatný text, který se se stranou nijak nesvazuje.", data: ["Strana: atribut `party` a `partyContactId` nadpisu.", "„Kdo: …“ je odstavec poznámky (převod katalogu)."] },
-      proposal: { what: "Čip strany vždy pojmenuje pole („kdo“, „od“, „pro“) a otevře výběr osoby nebo organizace z adresáře, kam jde napsat i libovolný text. Poznámka „Kdo: …“ ze stránky zmizí, protože totéž říká čip.",
+      proposal: { what: "Strana je řádek s kresleným popiskem, stejně jako „Blokováno“ a „Závisí na“: „Kdo“, „Od koho“ nebo „Komu“ a za ním jméno. Popisek smazat nejde, jméno se píše jako text; adresář nabízí, ale přijme se cokoli. Podle Detailu: v M je řádek pod nadpisem (bez strany jen tichý čip „+ kdo“), v S stranu nese čip „kdo …“ a otevře týž řádek v panelu. Poznámka „Kdo: …“ ze stránky zmizí, protože totéž říká řádek.",
         data: ["Beze změny datového modelu.", "Úklid: idempotentní úloha na pozadí smaže odstavce „Kdo: X.“, které se shodují se stranou požadavku (jinak je nechá a nahlásí). Spustitelná znovu z Úloh.", "Katalog a předvolby přestanou „Kdo:“ do poznámek psát."] },
     },
   },
