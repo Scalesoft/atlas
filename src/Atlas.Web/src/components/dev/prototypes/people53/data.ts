@@ -21,8 +21,10 @@ export const TOPICS: Topic[] = [
   t("erecept", "eRecept", "domain", ["e-recept"]),
   t("gdpr", "GDPR", "domain", ["ochrana osobních údajů"]),
   t("drg", "DRG úhrady", "domain", ["cz-drg"]),
-  t("csharp", "C#", "tech", ["c sharp", "csharp"], "dotnet"),
+  // No hand-made alias „csharp“: the folded key reads „sharp“ as „#“, so Csharp, C sharp and C# are one topic (plan § 3a.3).
+  t("csharp", "C#", "tech", [], "dotnet"),
   t("dotnet", ".NET", "tech", ["dotnet"]),
+  t("aspnet", "ASP.NET Core", "tech", [], "dotnet"),
   t("pg", "PostgreSQL", "tech", ["postgres"]),
   t("fhir", "HL7 FHIR", "tech", ["fhir", "hl7"]),
   t("k8s", "Kubernetes", "tech", ["k8s"]),
@@ -34,7 +36,31 @@ export const TOPICS: Topic[] = [
   t("module", "Modul Souhlasy", "product", [], "orion"),
   t("training", "Školení uživatelů", "comm", ["školení"]),
   t("german", "Němčina", "comm", ["deutsch"]),
+  // Written differently by different people; no hand-made relation to „Informované souhlasy“ — only the embeddings link them.
+  t("gdpr-consent", "GDPR souhlasy", "domain", []),
+  t("consent-mgmt", "Consent management", "domain", ["správa souhlasů"]),
+  t("ethics", "Etická komise", "domain", []),
 ];
+
+/**
+ * Cosine similarity of the topic embeddings (plan § 3a), mocked: the installation embeds each topic once (name, aliases, the titles
+ * of pages tagged with it) and keeps the nearest neighbours. Symmetric; only pairs above 0.70 are kept.
+ */
+const NEIGHBOURS: [string, string, number][] = [
+  ["consent", "consent-mgmt", 0.91], ["consent", "gdpr-consent", 0.88], ["consent", "module", 0.84], ["consent", "ethics", 0.81], ["consent", "docs", 0.78], ["consent", "gdpr", 0.74],
+  ["gdpr-consent", "gdpr", 0.89], ["gdpr-consent", "consent-mgmt", 0.86],
+  ["csharp", "dotnet", 0.9], ["csharp", "aspnet", 0.86], ["dotnet", "aspnet", 0.92], ["csharp", "vue", 0.71],
+  ["fhir", "erecept", 0.83], ["k8s", "pg", 0.72], ["analysis", "testing", 0.74], ["pm", "analysis", 0.76],
+];
+export function similarity(a: string, b: string) {
+  if (a === b) return 1;
+  return NEIGHBOURS.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2] ?? 0;
+}
+/** At or above: „příbuzné“ — the topic's people are found too, ranked after the exact ones. Below, down to MAYBE: only „Možná také“. */
+export const RELATED = 0.8, MAYBE = 0.7;
+export function neighbours(topicId: string, from = RELATED) {
+  return TOPICS.filter(x => x.id !== topicId).map(x => ({ topic: x, similarity: similarity(topicId, x.id) })).filter(x => x.similarity >= from).sort((a, b) => b.similarity - a.similarity);
+}
 export const topic = (id: string) => TOPICS.find(x => x.id === id)!;
 
 export const SPACES: Space[] = [
@@ -64,6 +90,10 @@ export const PEOPLE: Person[] = [
   { id: "cerny", account: true, contact: c("Ondřej Černý", "vývojář", "Medisoft a.s."), skills: [s("vue", 5, 5, 1), s("csharp", 3, 0, 9)] },
   { id: "markova", account: true, contact: c("Tereza Marková", "analytička", "Medisoft a.s."), skills: [s("drg", 5, 3, 4), s("analysis", 4, 3, 4)] },
   { id: "prochazkova", account: true, contact: c("Eva Procházková", "projektová manažerka", "Medisoft a.s."), skills: [s("pm", 5, 5, 2), s("consent", 2, 0, 18)] },
+  { id: "vlcek", account: true, contact: c("Petr Vlček", "senior vývojář", "Medisoft a.s.", "+420 601 000 115"), skills: [s("dotnet", 5, 5, 2, { note: "runtime a výkon" }), s("aspnet", 4, 3, 4)] },
+  { id: "hruba", account: false, contact: c("Mgr. Lenka Hrubá", "pověřenkyně pro ochranu osobních údajů", "Nemocnice Orion", "+420 601 000 116"), skills: [s("gdpr-consent", 5, 3, 3, { note: "souhlasy se zpracováním údajů" }), s("gdpr", 5, 3, 3)] },
+  { id: "sebek", account: false, contact: c("Karel Šebek", "konzultant", "Datavia s.r.o."), skills: [s("consent-mgmt", 4, 3, 5, { note: "consent management platformy" })] },
+  { id: "simova", account: false, contact: c("MUDr. Jitka Šímová", "předsedkyně etické komise", "Nemocnice Orion"), skills: [s("ethics", 5, 3, 6)] },
   { id: "stastna", account: false, contact: c("JUDr. Alena Šťastná", "advokátka", "AK Šťastná"), skills: [s("gdpr", 5, 3, 7), s("consent", 4, 0, 26, { note: "právní stránka" })] },
 ];
 export const person = (id: string) => PEOPLE.find(x => x.id === id)!;
@@ -78,6 +108,8 @@ export const PAGES: Page[] = [
   { id: "p-module", title: "Modul Souhlasy – architektura", spaceId: "dev", tags: ["module", "consent", "csharp"], authors: ["horak", "simek"], mentions: ["novak"], changed: "před týdnem" },
   { id: "p-acceptance", title: "Akceptační testy souhlasů", spaceId: "dev", tags: ["consent", "testing"], authors: ["vesela"], mentions: ["horak"], changed: "před 6 měsíci" },
   { id: "p-pg", title: "PostgreSQL – indexy a výkon", spaceId: "dev", tags: ["pg"], authors: ["simek"], mentions: [], changed: "před měsícem" },
+  { id: "p-ethics", title: "Etická komise – schvalování studií", spaceId: "orion", tags: ["ethics"], authors: ["simova"], mentions: ["kralova"], changed: "před 2 měsíci" },
+  { id: "p-gdpr-consent", title: "Souhlasy se zpracováním osobních údajů", spaceId: "orion", tags: ["gdpr-consent"], authors: ["hruba"], mentions: [], changed: "před měsícem" },
   { id: "p-k8s", title: "Nasazení do Kubernetes", spaceId: "ops", tags: ["k8s"], authors: ["novotny"], mentions: ["simek"], changed: "před 3 týdny" },
 ];
 export const pagesOf = (spaceId: string) => PAGES.filter(p => p.spaceId === spaceId);
@@ -89,15 +121,23 @@ const words = (text: string) => fold(text).split(/[^a-z0-9#+.]+/).map(w => w.rep
 /** Czech endings change: a word matches by its stem (all but the last three letters, at least four). */
 const stem = (w: string) => (w.length <= 4 ? w : w.slice(0, Math.max(4, w.length - 3)));
 const EXPERT = new Set(["expert", "experta", "odbornik", "odbornika", "specialista", "zkuseny", "senior"]);
-export interface Understood { topics: Topic[]; minLevel: number; organization?: string }
-export function understand(query: string): Understood {
-  const qs = words(query), key = fold(query).replace(/[^a-z0-9#+]+/g, "");
+/** The folded key of 5.1 (lower case, no diacritics, only letters, digits, # and +), and „sharp“ read as „#“: Csharp = C sharp = C#. */
+export const topicKey = (text: string) => fold(text).replace(/[^a-z0-9#+]+/g, "").replace(/sharp/g, "#");
+/** A query no topic name or alias contains, matched by its embedding (mocked: the nearest topics of a few phrases). Needs the
+ *  embedding provider for the query; without it the search stays with text and relations (plan § 3a.5). */
+const MEANING: [RegExp, string, number][] = [[/souhlas.*(zpracov|udaj)|consent/, "gdpr-consent", 0.86], [/etick|studi/, "ethics", 0.84], [/souhlas/, "consent", 0.87]];
+export interface Understood { topics: Topic[]; minLevel: number; organization?: string; meaning?: { topic: Topic; similarity: number } }
+export function understand(query: string, embeddings = true): Understood {
+  const qs = words(query), key = topicKey(query);
   const topics = TOPICS.filter(x => [x.name, ...x.aliases].some(name => {
     const ws = words(name), whole = fold(name).replace(/[^a-z0-9#+]+/g, "");
-    return ws.every(w => qs.some(q => q === w || (w.length > 3 && q.startsWith(stem(w))))) || (/[#+.]/.test(name) && whole.length >= 2 && key.includes(whole));
+    return ws.every(w => qs.some(q => q === w || (w.length > 3 && q.startsWith(stem(w))))) || (/[#+.]/.test(name) && whole.length >= 2 && key.includes(topicKey(name)));
   }));
   const organization = PEOPLE.map(p => p.contact.organization!).find(o => words(o).some(w => w.length >= 5 && qs.some(q => q.startsWith(stem(w)))));
-  return { topics, minLevel: qs.some(q => EXPERT.has(q)) ? 4 : 1, organization };
+  const folded = fold(query);
+  const hit = !topics.length && embeddings ? MEANING.find(([pattern]) => pattern.test(folded)) : undefined;
+  const meaning = hit ? { topic: topic(hit[1]), similarity: hit[2] } : undefined;
+  return { topics: meaning ? [meaning.topic] : topics, minLevel: qs.some(q => EXPERT.has(q)) ? 4 : 1, organization, meaning };
 }
 
 /* ---------- Pořadí: úroveň × potvrzení × čerstvost (plan § 4.1) ---------- */
@@ -105,20 +145,34 @@ export const confirmers = (x: Skill) => (x.peers >= 5 ? 5 : x.peers >= 3 ? 3 : 0
 export const score = (x: Skill) => x.level * (1 + 0.25 * Math.log2(1 + confirmers(x))) * (0.5 + 0.5 * Math.exp(-x.months / 24));
 export const ago = (months: number) => (months < 1 ? "tento měsíc" : months < 12 ? `před ${months} ${months === 1 ? "měsícem" : "měsíci"}` : `před ${Math.floor(months / 12)} ${months < 24 ? "rokem" : "lety"}`);
 
-export interface Candidate { person: Person; topic: Topic; skill?: Skill; via?: Topic; pages: Page[]; spaces: Space[]; score: number; inContext: boolean }
-/** People for a topic (with its narrower topics, „přes …“), best first; someone who only wrote about it comes last as „pracoval/a na tom“. */
-export function candidates(topicId: string, options: { minLevel?: number; organization?: string; spaceId?: string } = {}): Candidate[] {
+/**
+ * `tier` 1: the topic itself (name, alias, merge) or a narrower one by hand (`part_of`, „přes …“); 2: a topic related by embedding
+ * (`related`, „příbuzné 0,90“); 3: no rating, only pages about it („pracoval/a na tom“). Exact ones always come first (plan § 3a.4).
+ */
+export interface Candidate { person: Person; topic: Topic; skill?: Skill; via?: Topic; related?: { topic: Topic; similarity: number; broader?: boolean }; pages: Page[]; spaces: Space[]; score: number; inContext: boolean; tier: 1 | 2 | 3 }
+/** People for a topic, best first. Relevance weight: 1 exact, 0.9 narrower by hand, similarity² related (0.9 → 0.81, cut-off 0.80 → 0.64). */
+export function candidates(topicId: string, options: { minLevel?: number; organization?: string; spaceId?: string; related?: boolean } = {}): Candidate[] {
   const main = topic(topicId);
   const family = [main, ...TOPICS.filter(x => x.parent === main.id)];
+  // The broader topic by hand (C# „je součástí“ .NET) counts upward too, at 0.8 ≈ similarity 0.9, so C# finds .NET people even without an
+  // embedding provider (5.1 went only downward). With embeddings its similarity is the measured one when that is higher.
+  const parent = main.parent ? topic(main.parent) : undefined;
+  const measured = options.related === false ? [] : neighbours(main.id).filter(n => !family.includes(n.topic));
+  const near = parent && !measured.some(n => n.topic === parent) ? [...measured, { topic: parent, similarity: Math.sqrt(0.8), broader: true }] : measured;
   return PEOPLE.flatMap((p): Candidate[] => {
     const own = family.map(x => p.skills.find(k => k.topicId === x.id)).filter((k): k is Skill => !!k).sort((a, b) => score(b) - score(a))[0];
-    const pages = PAGES.filter(pg => pg.tags.some(tag => family.some(f => f.id === tag)) && (pg.authors.includes(p.id) || pg.mentions.includes(p.id)) && (!options.spaceId || pg.spaceId === options.spaceId));
-    if (own && own.level < (options.minLevel ?? 1)) return [];
-    if (!own && !pages.length) return [];
+    const close = own ? undefined : near.map(n => ({ n, k: p.skills.find(k => k.topicId === n.topic.id) })).filter(x => x.k).sort((a, b) => score(b.k!) * b.n.similarity ** 2 - score(a.k!) * a.n.similarity ** 2)[0];
+    const skill = own ?? close?.k;
+    const tags = [...family, ...(close ? [close.n.topic] : [])];
+    const pages = PAGES.filter(pg => pg.tags.some(tag => tags.some(f => f.id === tag)) && (pg.authors.includes(p.id) || pg.mentions.includes(p.id)) && (!options.spaceId || pg.spaceId === options.spaceId));
+    if (skill && skill.level < (options.minLevel ?? 1)) return [];
+    if (!skill && !pages.length) return [];
     const via = own && own.topicId !== main.id ? topic(own.topicId) : undefined;
+    const weight = own ? (via ? 0.9 : 1) : close ? close.n.similarity ** 2 : 0;
     const inContext = !!options.organization && p.contact.organization === options.organization;
-    return [{ person: p, topic: main, skill: own, via, pages, spaces: [...new Set(pages.map(pg => pg.spaceId))].map(space), score: (own ? score(own) * (via ? 0.8 : 1) : 1) + pages.length * 0.1, inContext }];
-  }).sort((a, b) => Number(b.inContext) - Number(a.inContext) || b.score - a.score);
+    return [{ person: p, topic: main, skill, via, related: close ? { topic: close.n.topic, similarity: close.n.similarity, broader: "broader" in close.n } : undefined, pages, spaces: [...new Set(pages.map(pg => pg.spaceId))].map(space),
+      score: (skill ? score(skill) * weight : 1) + pages.length * 0.1, inContext, tier: own ? 1 : close ? 2 : 3 }];
+  }).sort((a, b) => a.tier - b.tier || Number(b.inContext) - Number(a.inContext) || b.score - a.score);
 }
 
 /** Where a person works: the spaces of the pages they wrote or are mentioned on, most pages first. */
@@ -140,5 +194,5 @@ export function why(x: Candidate) {
   const k = x.skill;
   if (!k) return `pracoval/a na tom · ${x.pages.length} ${x.pages.length === 1 ? "stránka" : x.pages.length < 5 ? "stránky" : "stránek"}`;
   const n = confirmers(k);
-  return [n ? `potvrdilo ${k.peers >= 3 ? "nejméně " : ""}${n} ${n === 1 ? "kolega" : n < 5 ? "kolegové" : "kolegů"}` : "zatím nikdo nepotvrdil", k.signed && `doporučuje ${k.signed}`, k.note && `„${k.note}“`, `aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
+  return [x.related && (x.related.broader ? `širší téma ${x.related.topic.name} (ruční vazba „je součástí“)` : `příbuzné téma ${x.related.topic.name} (podobnost ${x.related.similarity.toFixed(2).replace(".", ",")})`), n ? `potvrdilo ${k.peers >= 3 ? "nejméně " : ""}${n} ${n === 1 ? "kolega" : n < 5 ? "kolegové" : "kolegů"}` : "zatím nikdo nepotvrdil", k.signed && `doporučuje ${k.signed}`, k.note && `„${k.note}“`, `aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
 }

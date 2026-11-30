@@ -19,8 +19,10 @@ const email = () => props.candidate.person.contact.emails?.[0];
     <div class="p53-row-main">
       <button type="button" class="p53-row-name" @click="emit('open', candidate.person.id)">{{ candidate.person.contact.name }}</button>
       <span class="p53-row-meta">{{ candidate.person.contact.title }} · {{ candidate.person.contact.organization }}<template v-if="!candidate.person.account"> · externí</template></span>
-      <span class="p53-row-skill" :data-tone="toneOf(candidate.topic.category)">
-        <span v-if="showTopic" class="tag-chip" :data-tone="toneOf(candidate.topic.category)"><AtlasIcon name="hash" :size="12" />{{ candidate.topic.name }}</span>
+      <!-- A related topic shows the person's own topic and how close it is; it is never shown as the topic that was asked. -->
+      <span class="p53-row-skill" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)">
+        <span v-if="showTopic || candidate.related" class="tag-chip" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)"><AtlasIcon name="hash" :size="12" />{{ (candidate.related?.topic ?? candidate.topic).name }}</span>
+        <span v-if="candidate.related" class="p53-related" :title="`Podobnost témat podle embeddingu: ${candidate.related.similarity.toFixed(2).replace('.', ',')}`">{{ candidate.related.broader ? "širší téma" : `příbuzné · ${candidate.related.similarity.toFixed(2).replace(".", ",")}` }}</span>
         <template v-if="candidate.skill"><SkillLevelDots :level="candidate.skill.level" :size="7" /><strong>{{ LEVELS[candidate.skill.level - 1] }}</strong></template>
         <span v-if="candidate.via" class="p53-muted">přes {{ candidate.via.name }}</span>
         <span v-if="candidate.inContext" class="p53-context">v kontextu {{ candidate.person.contact.organization }}</span>
@@ -53,6 +55,7 @@ const email = () => props.candidate.person.contact.emails?.[0];
 .p53-row-evidence { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12.5px; color: var(--muted); }
 .p53-link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12.5px; text-align: left; }
 @media (hover: hover) and (pointer: fine) { .p53-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.p53-related { padding: 0 7px; border: 1px dashed var(--line); border-radius: 999px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .p53-context { padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 600; }
 .p53-row-mail { color: var(--muted); }
 </style>

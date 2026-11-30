@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { candidates, understand } from "./data";
 
 // The prototype's non-AI „Kdo umí…“ is the behaviour the owner reviews (plan § 3.2, § 4.1); it must keep answering a sentence.
-describe("Kdo umí… without AI (prototype 5.3)", () => {
+describe("Kdo umí… (prototype 5.3)", () => {
   it("finds the topic in an inflected sentence, and an alias", () => {
     expect(understand("kdo ví něco o informovaných souhlasech").topics.map(t => t.id)).toEqual(["consent"]);
     expect(understand("k8s").topics.map(t => t.id)).toEqual(["k8s"]);
@@ -18,5 +18,21 @@ describe("Kdo umí… without AI (prototype 5.3)", () => {
   it("counts a narrower topic as „přes …“", () => {
     const orion = candidates("orion");
     expect(orion.find(c => c.person.id === "horak")!.via?.id).toBe("module");
+  });
+
+  it("C#: exact people first, then .NET people as related, below an exact expert of the same level; Csharp is C#", () => {
+    expect(understand("Csharp").topics.map(t => t.id)).toEqual(["csharp"]);
+    const people = candidates("csharp");
+    const vlcek = people.findIndex(c => c.person.id === "vlcek");
+    expect(people[vlcek]!.related?.topic.id).toBe("dotnet");
+    expect(people.findIndex(c => c.person.id === "simek")).toBeLessThan(vlcek);
+    // Without the embedding index the hand-made „je součástí“ still leads upward to .NET.
+    expect(candidates("csharp", { related: false }).find(c => c.person.id === "vlcek")?.related?.broader).toBe(true);
+  });
+
+  it("finds people rated on topics written differently, through embeddings only", () => {
+    const related = candidates("consent").filter(c => c.tier === 2).map(c => c.related!.topic.id);
+    expect(related).toEqual(expect.arrayContaining(["consent-mgmt", "gdpr-consent", "ethics"]));
+    expect(candidates("consent", { related: false }).some(c => c.tier === 2)).toBe(false);
   });
 });

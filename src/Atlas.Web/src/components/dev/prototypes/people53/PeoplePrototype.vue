@@ -15,7 +15,7 @@ import SettingsTabs from "../../../settings/SettingsTabs.vue";
 import { Button } from "../../../ui/button";
 import { Switch } from "../../../ui/switch";
 import type { AiSentenceView, AiSourceView } from "../../../../ai/assistantApi";
-import { CATEGORIES, PAGES, PEOPLE, SPACES, candidates, fold, page as findPage, pagesOf, person, space, topic, understand, type Candidate } from "./data";
+import { CATEGORIES, MAYBE, PAGES, PEOPLE, RELATED, SPACES, candidates, neighbours, fold, page as findPage, pagesOf, person, space, topic, understand, type Candidate } from "./data";
 import { toneOf } from "./tones";
 import PersonDock from "./PersonDock.vue";
 import WhoKnowsRow from "./WhoKnowsRow.vue";
@@ -31,6 +31,12 @@ type Scene = "home" | "page" | "space" | "people";
 const scene = ref<Scene>("home");
 const scenes = [{ value: "home", label: "Domů", icon: "home" }, { value: "page", label: "Stránka", icon: "page" }, { value: "space", label: "Prostor", icon: "book-open" }, { value: "people", label: "Lidé", icon: "users" }];
 const ai = ref(true);
+/** The installation's embedding index (plan § 3a): off = no embedding provider configured, text and hand-made relations only. */
+const embeddings = ref(true);
+/** The reader's own AI switch does not turn the index off; it only stops embedding the reader's query (§ 3a.5). */
+const meaningOn = computed(() => embeddings.value && ai.value);
+const near = (topicId: string) => (embeddings.value ? neighbours(topicId, MAYBE) : []);
+const sim = (value: number) => value.toFixed(2).replace(".", ",");
 const dark = ref(false);
 const sidebarOpen = ref(false);
 const controlsOpen = ref(true);
@@ -64,9 +70,11 @@ const query = ref("");
 const paletteMode = ref<"pages" | "ask" | "commands">("pages");
 const asked = ref(false);
 const active = ref(0);
-const found = computed(() => understand(query.value));
+const found = computed(() => understand(query.value, meaningOn.value));
 const paletteTopic = computed(() => found.value.topics[0]);
-const palettePeople = computed(() => (paletteTopic.value ? candidates(paletteTopic.value.id, { minLevel: found.value.minLevel, organization: found.value.organization }) : []));
+const palettePeople = computed(() => (paletteTopic.value ? candidates(paletteTopic.value.id, { minLevel: found.value.minLevel, organization: found.value.organization, related: embeddings.value }) : []));
+/** The palette's rows: up to three exact people, then up to two through related topics, always labelled (plan § 3a.4). */
+const paletteRows = computed(() => [...palettePeople.value.filter(c => c.tier === 1).slice(0, 3), ...palettePeople.value.filter(c => c.tier === 2).slice(0, 2)]);
 const byName = computed(() => {
   const q = fold(query.value).trim();
   return q.length < 2 || paletteTopic.value ? [] : PEOPLE.filter(p => fold(`${p.contact.name} ${p.contact.title} ${p.contact.organization}`).split(/\s+/).some(w => w.startsWith(q.split(/\s+/)[0]!)));
@@ -76,7 +84,7 @@ const palettePages = computed(() => {
   if (!q) return [];
   return PAGES.filter(p => (paletteTopic.value && p.tags.includes(paletteTopic.value.id)) || fold(p.title).includes(q));
 });
-const options = computed(() => [...palettePeople.value.slice(0, 3).map(c => ({ kind: "person" as const, id: c.person.id })), ...byName.value.map(p => ({ kind: "person" as const, id: p.id })), ...palettePages.value.map(p => ({ kind: "page" as const, id: p.id }))]);
+const options = computed(() => [...paletteRows.value.map(c => ({ kind: "person" as const, id: c.person.id })), ...byName.value.map(p => ({ kind: "person" as const, id: p.id })), ...palettePages.value.map(p => ({ kind: "page" as const, id: p.id }))]);
 watch(query, () => { active.value = 0; asked.value = false; });
 function openPalette(text = "") { query.value = text; paletteMode.value = "pages"; paletteOpen.value = true; sidebarOpen.value = false; }
 function take(index = active.value) {
@@ -116,8 +124,11 @@ const paletteAnswer = computed(() => (paletteTopic.value ? answerFor(paletteTopi
 const peopleQuery = ref("informované souhlasy");
 const peopleView = ref("search");
 const peopleViews = [{ value: "search", label: "Kdo umí…", icon: "search" }, { value: "map", label: "Mapa", icon: "network" }, { value: "matrix", label: "Matice", icon: "table" }, { value: "dir", label: "Adresář", icon: "users" }];
-const peopleFound = computed(() => understand(peopleQuery.value));
-const peopleResults = computed(() => peopleFound.value.topics.map(x => ({ topic: x, people: candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization }) })));
+const peopleFound = computed(() => understand(peopleQuery.value, meaningOn.value));
+const peopleResults = computed(() => peopleFound.value.topics.map(x => {
+  const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value });
+  return { topic: x, exact: people.filter(c => c.tier !== 2), related: people.filter(c => c.tier === 2), near: near(x.id) };
+}));
 
 // ---- people of a page (dock tab Lidé) and of a space (tab Lidé)
 const pagePeople = computed(() => pg.value.tags.map(tag => ({ topic: topic(tag), people: candidates(tag) })));
@@ -212,7 +223,7 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
                 <h1>Domů</h1>
                 <p class="p53-lead">Máte otázku, na kterou zná odpověď kolega? Stiskněte <kbd>Ctrl K</kbd> kdekoli v Atlasu a napište téma nebo celou větu.</p>
                 <div class="p53-try">
-                  <button v-for="text in ['informované souhlasy', 'kdo ví něco o eReceptu', 'expert na PostgreSQL', 'k8s', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
+                  <button v-for="text in ['informované souhlasy', 'Csharp', 'souhlas se zpracováním údajů', 'kdo ví něco o eReceptu', 'expert na PostgreSQL', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
                 </div>
                 <div class="p53-cards">
                   <article class="p53-card"><h2><AtlasIcon name="search" :size="16" />Odkudkoli: Ctrl K</h2><p>Paleta ukáže nejdřív lidi, kteří téma umí, s tím, proč právě oni. Enter otevře člověka v doku vedle práce, kterou máte otevřenou.</p></article>
@@ -271,15 +282,24 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
                   <div ref="peopleSearch" class="p53-people-search"><SearchField v-model="peopleQuery" label="Kdo umí…" placeholder="Kdo umí… téma, věta nebo jméno" wide /></div>
                   <p class="p53-understood" aria-live="polite"><span class="p53-muted">Rozumím:</span>
                     <span v-for="x in peopleFound.topics" :key="x.id" class="tag-chip" :data-tone="toneOf(x.category)"><AtlasIcon name="hash" :size="12" />{{ x.name }}</span>
+                    <span v-if="peopleFound.meaning" class="p53-understood-item" title="Žádný název ani alias neseděl; téma našel embedding dotazu">podle významu <strong>{{ sim(peopleFound.meaning.similarity) }}</strong></span>
                     <span v-if="peopleFound.organization" class="p53-understood-item">kontext <strong>{{ peopleFound.organization }}</strong></span>
                     <span v-if="peopleFound.minLevel > 1" class="p53-understood-item">úroveň <strong>{{ peopleFound.minLevel }}+</strong></span>
                     <span v-if="!peopleFound.topics.length" class="p53-muted">žádné téma Mapy znalostí</span>
                   </p>
                   <section v-for="group in peopleResults" :key="group.topic.id" class="p53-result-group">
-                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.people.length }} lidí · {{ categoryName(group.topic.category) }}</span></h2>
-                    <ul class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.people" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id)" @page="goPage" /></ul>
+                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.exact.length }} lidí přesně · {{ categoryName(group.topic.category) }}</span></h2>
+                    <ul v-if="group.exact.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.exact" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id)" @page="goPage" /></ul>
+                    <template v-if="group.near.length || group.related.length">
+                      <h3 class="p53-related-head">Příbuzná témata <span class="p53-muted">{{ embeddings ? "podle embeddingu a ručních vazeb" : "jen ruční vazby (bez indexu embeddingů)" }}; lidé jsou řazení za přesnými</span></h3>
+                      <p class="p53-understood">
+                        <span v-for="n in group.near" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }"><span class="tag-chip" :data-tone="toneOf(n.topic.category)"><AtlasIcon name="hash" :size="12" />{{ n.topic.name }}</span>{{ sim(n.similarity) }}<template v-if="n.similarity < RELATED"> · jen „možná také“</template></span>
+                      </p>
+                      <ul v-if="group.related.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="c in group.related" :key="c.person.id" :candidate="c" :show-topic="false" @open="openPerson($event, group.topic.id)" @page="goPage" /></ul>
+                    </template>
+                    <p v-if="!embeddings" class="p53-muted p53-small">Bez indexu embeddingů: jen názvy, aliasy, složený klíč a ruční vazby (je součástí oběma směry, souvisí); „GDPR souhlasy“ ani „Consent management“ se k tématu nedostanou.</p>
                   </section>
-                  <EmptyState v-if="!peopleResults.length" title="Nikoho jsme nenašli" text="Zkuste téma jinými slovy, nebo jméno člověka." icon="users" />
+                  <EmptyState v-if="!peopleResults.length" :text="embeddings && !ai ? 'Bez AI se dotaz neposílá do embeddingu: hledá se podle názvů, aliasů a příbuzných témat. Zkuste název tématu.' : 'Zkuste téma jinými slovy, nebo jméno člověka.'" title="Nikoho jsme nenašli" icon="users" />
                 </template>
                 <EmptyState v-else :title="peopleViews.find(v => v.value === peopleView)!.label" text="Mapa, Matice a Adresář jsou v HTML prototypu (docs/prototypes/skills-5.3.html); tady jde o hlavní cestu: najít a oslovit člověka." icon="info" />
               </section>
@@ -331,9 +351,11 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
         <button type="button" class="p53-controls-toggle" :aria-expanded="controlsOpen" @click="controlsOpen = !controlsOpen"><AtlasIcon name="settings" :size="14" />Prototyp 5.3</button>
         <div v-if="controlsOpen" class="p53-controls-body">
           <OptionPills v-model="scene" :options="scenes" label="Kde jsem" segmented />
-          <label class="p53-switch"><Switch v-model="ai" />AI</label>
+          <label class="p53-switch"><Switch v-model="ai" />AI uživatele</label>
+          <label class="p53-switch" title="Vypnuto = instalace nemá poskytovatele embeddingů"><Switch v-model="embeddings" />Index embeddingů</label>
           <label class="p53-switch"><Switch v-model="dark" />Tmavý</label>
           <Button size="sm" variant="outline" @click="openPalette('kdo ví něco o informovaných souhlasech')"><AtlasIcon name="arrow-right" :size="14" />Hlavní cesta</Button>
+          <Button size="sm" variant="outline" @click="openPalette('Csharp')">C# → .NET</Button>
           <a class="p53-link" href="#/gallery/controls">Zpět do galerie</a>
         </div>
       </aside>
@@ -361,9 +383,12 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
         <h3 class="search-group-title">Kdo umí · {{ paletteTopic!.name }}<span>{{ palettePeople.length }}</span></h3>
         <p v-if="found.organization || found.minLevel > 1" class="p53-understood p53-small"><span class="p53-muted">Rozumím:</span><span v-if="found.organization" class="p53-understood-item">kontext <strong>{{ found.organization }}</strong></span><span v-if="found.minLevel > 1" class="p53-understood-item">úroveň <strong>{{ found.minLevel }}+</strong></span></p>
         <ul class="p53-rows">
-          <WhoKnowsRow v-for="c in palettePeople.slice(0, 3)" :key="c.person.id" :candidate="c" :active="indexOfPerson(c.person.id) === active" role="option" :aria-selected="indexOfPerson(c.person.id) === active" @open="take(indexOfPerson($event))" @page="paletteOpen = false; goPage($event)" />
+          <WhoKnowsRow v-for="c in paletteRows" :key="c.person.id" :candidate="c" :active="indexOfPerson(c.person.id) === active" role="option" :aria-selected="indexOfPerson(c.person.id) === active" @open="take(indexOfPerson($event))" @page="paletteOpen = false; goPage($event)" />
         </ul>
-        <button type="button" class="p53-link p53-all" @click="goPeople(paletteTopic!.name)">Všichni, kdo umí {{ paletteTopic!.name }} ({{ palettePeople.length }}) na obrazovce Lidé →</button>
+        <p v-if="near(paletteTopic!.id).length" class="p53-understood p53-small"><span class="p53-muted">Včetně příbuzných:</span>
+          <span v-for="n in near(paletteTopic!.id)" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }">{{ n.topic.name }} {{ sim(n.similarity) }}</span></p>
+        <p v-if="found.meaning" class="p53-understood p53-small"><span class="p53-muted">Téma podle významu dotazu:</span><span class="p53-understood-item">{{ found.meaning.topic.name }} <strong>{{ sim(found.meaning.similarity) }}</strong></span></p>
+        <button type="button" class="p53-link p53-all" @click="goPeople(query)">Všichni, kdo umí {{ paletteTopic!.name }} ({{ palettePeople.length }}) na obrazovce Lidé →</button>
       </section>
       <section v-if="byName.length" class="search-group" role="group" aria-label="Kontakty">
         <h3 class="search-group-title">Kontakty<span>{{ byName.length }}</span></h3>
@@ -433,6 +458,9 @@ const categoryName = (id: keyof typeof CATEGORIES) => CATEGORIES[id];
 .p53-understood { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
 .p53-understood-item { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .p53-result-group { display: grid; gap: 8px; }
+.p53-related-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 8px 0 0; font-size: 14px; }
+.p53-near { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.p53-near.is-maybe { opacity: .7; }
 .p53-result-group h2 { display: flex; align-items: baseline; gap: 10px; }
 .p53-muted { color: var(--muted); font-size: 12.5px; font-weight: 400; }
 .p53-small { font-size: 12.5px; margin: 0; }

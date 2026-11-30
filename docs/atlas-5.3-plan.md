@@ -108,8 +108,8 @@ ALTER TABLE "Tag" ADD COLUMN "CategoryId" uuid NULL REFERENCES "TopicCategory"("
 - **Kdo co mění:** číselník (jméno, barva, ikona, pořadí, přidání, smazání) spravuje **správce wiki** v Nastavení → Znalosti.
   **Zařadit téma** do kategorie smí **každý přihlášený** (komunitní údržba jako sloučení a vazby): na webu toast „Zpět“,
   v `/api/v1` a MCP záznam auditu (`topic.categorize`).
-- **AI pomoc (volitelná):** návrh kategorie pro nezařazená témata podle stránek se štítkem a podobných témat (embedding z indexu AI,
-  jako „fáze 2“ v 5.1 § 3); jen návrh s tlačítkem Použít, nikdy sám.
+- **Návrh kategorie:** nezařazené téma dostane návrh = většinová kategorie jeho 5 nejbližších zařazených sousedů podle
+  embeddingu (§ 3a.6, bez volání LLM); jen návrh s tlačítkem Použít, nikdy sám.
 
 **Cena:** 1 migrace (tabulka + sloupec + 5 řádků), test migrace nad existujícími štítky (nic se nezmění, kategorie `NULL`);
 `TopicCategory` přidat do zálohy (`InstallationModules`, plain tabulka vedle `Tag`, `TagAlias`, `TagRelation`); obnova starší zálohy
@@ -256,6 +256,132 @@ U sebe „Z vaší práce“ (návrhy z 5.1). Malý radiální graf osoby (dnes 
 rozložení úrovní jako jeden vodorovný pruh s popisem, **Umíte to?** — pět tlačítek, jedno kliknutí zapíše vlastní úroveň (toast
 „Zpět“), lidé seřazení podle skóre, vazby (je součástí / části / souvisí, přidání jako dnes), stránky k tématu, Sloučit
 („Možná totéž“). Nahrazuje dnešní `SkillExperts` nad adresářem.
+
+## 3a. Embedding a příbuznost témat (jádro, ne „fáze 2“)
+
+Vlastník: témata spolu ohromně souvisí a každý je zapíše jinak. Najít člověka **nesmí záviset na tom**, že někdo napsal přesně
+to téma nebo ručně nastavil `part_of`/`related`. „Informované souhlasy“ musí najít i lidi s „GDPR souhlasy“, „Consent management“,
+„Etická komise“ a lidi, jejichž stránky jsou o tom. Ruční aliasy a vazby zůstávají jako **přesné přepisy a popisky** („přes …“,
+„širší téma“). Prototyp: [g15](prototypes/skills-5.3/g15-paleta-csharp-dotnet.png), [g16](prototypes/skills-5.3/g16-lide-csharp.png),
+[g17](prototypes/skills-5.3/g17-lide-souhlasy-pribuzne.png), [g18](prototypes/skills-5.3/g18-lide-podle-vyznamu.png),
+[g19](prototypes/skills-5.3/g19-bez-indexu-csharp.png); přepínač „Index embeddingů“ a tlačítko „C# → .NET“ v ovládání prototypu.
+
+### 3a.1 Co už existuje
+
+- **Index AI** (`Features/AiIndex`, migrace 2026100520 pgvector ≥ 0.8.1, 2026100540): `KnowledgeChunk.Embedding` a
+  `KnowledgePage.TitleEmbedding`/`Centroid` jsou `vector(1024)`, HNSW `vector_cosine_ops`, podobnost = 1 − `<=>`. Každá
+  `IndexGeneration` je jeden profil embeddingů (otisk: poskytovatel, model, rozměr, prefixy); změna modelu = nová generace,
+  stará se po aktivaci vyřadí. `PageNeighbor` drží 30 nejbližších stránek předpočítaných (centroid).
+- **Poskytovatel** je **jeden na instalaci** (profil Embeddings, OpenAI-kompatibilní, `company` nebo `cloud`, 1024 rozměrů:
+  bge-m3, Qwen3-Embedding 0.6B, OpenAI `dimensions=1024`), s `QueryPrefix`/`DocumentPrefix`. Ne uživatelův asistent.
+- **Embedding dotazu** je živé volání (`SemanticQueryService`): rozpočet 300 ms v hledání, 1 s v odpovědi, dotazy 3–200 znaků,
+  paměťová cache 10 min / 2000 dotazů podle (generace, normalizovaný dotaz).
+- **Uživatel s vypnutou AI** dnes nemá sémantické hledání a nevidí ani předpočítané „Související stránky“ (`GetPageConnectionsHandler`
+  kontroluje jeho politiku AI), i když se pro ně model nevolá.
+- **Prahy v kódu:** vektorové kandidáty hledání ≥ 0,45, podobné stránky ≥ 0,75, kandidáti odkazů ≥ 0,80, duplicitní stránky ≥ 0,95.
+- **Témata žádný embedding nemají.** Podobnost témat je dnes jen trigram ≥ 0,4 (`SkillStore`); 5.1 § 3 plánovala průměr embeddingů
+  stránek se štítkem jako fázi 2.
+
+### 3a.2 Embedding tématu
+
+Každé téma (štítek, který nese hodnocení nebo stránku) dostane v aktivní generaci jeden vektor:
+
+- **Text tématu** (s `DocumentPrefix`): „{název}. Také: {aliasy}. Je součástí: {širší téma}. Kategorie: {kategorie}. Stránky:
+  {titulky nejvýš 10 nejnovějších čitelných-pro-všechny stránek se štítkem}.“ Krátké, ~50–150 tokenů. Titulky dávají tématu
+  význam, který název sám nemá („IS“, „Orion“).
+- **Těžiště stránek:** `l2_normalize(avg(KnowledgePage.Centroid))` stránek se štítkem, spočítané v SQL bez volání modelu.
+- **Výsledný vektor** = `l2_normalize(0,6 · text + 0,4 · stránky)` od tří stránek, jinak jen text. Téma bez stránek tak funguje
+  hned (z názvu), téma s mnoha stránkami se usadí podle obsahu.
+- Tabulky jako u stránek: `TopicEmbedding(GenerationId, TagId, TextHash, TextVector vector(1024), Vector vector(1024), IndexedAt)`
+  s HNSW `vector_cosine_ops` na `Vector`, a `TopicNeighbor(GenerationId, TagId, NeighborTagId, Rank 1..20, Similarity)` —
+  20 nejbližších témat předpočítaných, jako `PageNeighbor`. Sloučené téma (`MergedIntoId`) vektor nemá.
+
+### 3a.3 Csharp, C#, .NET — pravopis, směr dolů, nahoru a do strany
+
+Pracovní příklad vlastníka: **„Csharp“ (nebo „C#“) musí najít i lidi, kteří mají zapsané jen „.NET“.**
+
+1. **Pravopis bez ručního aliasu:** složený klíč 5.1 (malá písmena, bez diakritiky, jen písmena, číslice, `#`, `+`) navíc čte
+   „sharp“ jako `#` (a „plus“ jako `+`, „dot“/„.“ na začátku jako tečku: „dotnet“ = „.NET“). „Csharp“, „C sharp“ a „C#“ jsou
+   tedy jedno téma přesně, bez embeddingu a bez aliasu. Když by klíč neseděl, embedding dotazu najde C# jako nejbližší téma.
+2. **Dolů (5.1):** „.NET“ najde lidi s „C#“ přes `part_of` — ruční vazba, váha 0,9, popisek „přes C#“.
+3. **Nahoru (nové):** „C#“ najde lidi s „.NET“. Ruční `part_of` platí nově **i nahoru** jako „širší téma“ (váha 0,8) — funguje
+   i bez indexu embeddingů ([g19](prototypes/skills-5.3/g19-bez-indexu-csharp.png)). S indexem rozhoduje změřená podobnost,
+   když je vyšší (C# ↔ .NET ≈ 0,90).
+4. **Do strany (nové, jen embeddingy):** „C#“ ↔ „ASP.NET Core“ 0,86, „Informované souhlasy“ ↔ „Consent management“ 0,91,
+   „GDPR souhlasy“ 0,88, „Etická komise“ 0,81 — bez jakékoli ruční vazby.
+
+Výsledek pro „Csharp“ ([g15](prototypes/skills-5.3/g15-paleta-csharp-dotnet.png), [g16](prototypes/skills-5.3/g16-lide-csharp.png)):
+nejdřív lidé s **C#** (Šimek 5, Horák 5, Kučera 4, Černý 3), pak **Příbuzná témata: .NET 0,90 · ASP.NET Core 0,86** s lidmi,
+kteří umí jen ty (Vlček, .NET 5, štítek „příbuzné · 0,90“). Vlček je **pod** C# expertem stejné úrovně (Šimek), viz § 3a.4.
+
+### 3a.4 Pořadí: podobnost × skóre znalosti, přesné vždy první
+
+Pro dotaz s tématem Q a člověka P se vezme jeho nejlepší znalost T z množiny {Q, užší ruční, příbuzná}:
+
+```
+relevance(Q, T) = 1                 T je Q (název, alias, sloučení, složený klíč)
+                = 0,9               T je užší než Q ručně („přes …“)
+                = max(0,8; s²)      T je širší než Q ručně („širší téma“), s = změřená podobnost, pokud je
+                = s²                T je příbuzné podle embeddingu, s ≥ práh (0,90 → 0,81; 0,80 → 0,64)
+skóre(P, Q)     = skóre znalosti § 4.1 (úroveň × potvrzení × čerstvost) × relevance(Q, T)
+```
+
+- **Vrstvy:** (1) přesné a ruční užší, (2) příbuzné (embedding nebo ruční širší), (3) jen stránky o tom (embedding dotazu proti
+  `KnowledgeChunk` stránek, které P psal/a nebo je na nich zmíněn/a, podobnost ≥ 0,60, popisek „píše o tom“). **Vrstvy se
+  nemíchají**: přesný junior je nad příbuzným expertem — to je čitelné a vlastník to tak chce. Aby příbuzný expert nezapadl,
+  paleta ukáže **nejvýš 3 přesné + 2 příbuzné** a obrazovka Lidé příbuzné jako vlastní oddíl s čipy témat a podobností.
+- **Uvnitř vrstvy** řadí skóre; s² tlumí slabší příbuznost víc než silnou (0,9 → 0,81, 0,8 → 0,64). Příklad: Šimek C# 5
+  (5+ potvrzení, před 3 měsíci) 5 × 1,65 × 0,94 = 7,7; Vlček .NET 5 (5+, před 2 měsíci) 7,9 × 0,81 = 6,4 — i bez vrstev by byl níž.
+- **Práh „dost příbuzné“: 0,80** (lidé se ukážou ve vrstvě 2). **0,70–0,80 „Možná také“**: jen čip tématu, žádní lidé
+  (Zdravotnická dokumentace 0,78 u souhlasů). **Pod 0,70** nic. Krátké texty (názvy témat) mají vyšší podobnosti než celé stránky,
+  proto výš než 0,45 pro stránky.
+- **Kalibrace na generaci:** práh není konstanta modelu. Při každé nové generaci se změří podobnost známých dvojic (aliasy,
+  sloučení, ruční `part_of`/`related` = pozitivní; náhodné dvojice z různých kategorií = negativní) a práh se nastaví na
+  10. percentil pozitivních, oříznutý do 0,75–0,90; uloží se ke generaci a správce ho vidí v Úlohách. Do té doby 0,80.
+- **„Proč“ to říká nahlas:** řádek kandidáta ukazuje téma osoby (ne hledané), štítek „příbuzné · 0,90“ nebo „širší téma“ a
+  ve větě proč „příbuzné téma .NET (podobnost 0,90)“. Nikdy se netváří, že člověk umí hledané téma.
+
+### 3a.5 AI vypnutá a žádný poskytovatel — poctivě
+
+| Stav | Co funguje | Co ne |
+|---|---|---|
+| Instalace má embeddingy, uživatel má AI zapnutou | vše: příbuzná témata (předpočítaná), téma podle významu dotazu (embedding dotazu, cache 10 min), „píše o tom“ ze stránek | — |
+| Instalace má embeddingy, **uživatel má AI vypnutou** | **doporučení:** příbuzná témata z `TopicNeighbor` (předpočítaná, z názvů a titulků, při hledání se nic neposílá modelu), složený klíč, ruční vazby | embedding **dotazu** (dotaz by šel poskytovateli) a „píše o tom“ ze stránek (dotaz proti chunkům); nenalezené téma → jen trigram a „Možná:“ |
+| **Žádný poskytovatel embeddingů** | text: název, alias, složený klíč (Csharp = C#), ruční vazby oběma směry (C# → .NET přes „je součástí“), trigram ≥ 0,4 pro „Možná totéž“ | „GDPR souhlasy“, „Consent management“, „Etická komise“ k „Informovaným souhlasům“ bez ruční vazby; mapa bez shluků podle významu; návrhy sloučení jen trigramem |
+
+**Rozpor s dneškem:** „Související stránky“ se uživateli s vypnutou AI skrývají, i když jsou předpočítané. Pro témata navrhuji
+opak — sousedé témat jsou **vlastnost instalace jako kategorie**, ne odpověď AI uživateli, a bez nich by vypnutá AI rozbila hlavní
+cestu (najít člověka). Rozhodnutí vlastníka, § 9a otázka 7.
+
+**Cena bez poskytovatele:** hlavní cesta funguje pro přesná témata a pro to, co lidé ručně svázali; „sousedy“ musí
+někdo udržovat ručně (vazby, aliasy, sloučení) — dnešní 5.1. Proto Nastavení → Znalosti ukáže „Bez indexu embeddingů se
+příbuzná témata hledají jen podle ručních vazeb“ s odkazem na nastavení AI.
+
+### 3a.6 Další použití téhož indexu
+
+- **Zápis znalosti** (§ 4): psané téma, které nesedí na název ani alias, nabídne nejbližší existující témata podle embeddingu
+  textu („Myslíte .NET? 0,90“) nad „Nové téma …“ — embedding psaného textu, debounce 300 ms, cache; bez AI jen trigram.
+- **Sloučení duplicit:** sousedé ≥ 0,93 (nebo trigram ≥ 0,4) → „Možná totéž → Sloučit“ v doku tématu a v přehledu správce.
+- **Kategorie nezařazeného tématu** (§ 2.2): návrh = většinová kategorie 5 nejbližších zařazených sousedů (bez volání LLM).
+- **Mapa** (§ 3.3): uvnitř ostrova kategorie se témata shlukují podle `TopicNeighbor` (aglomerativně, práh = kalibrovaný práh
+  generace), shluky jsou pod-ostrovy a sousední bubliny jsou si blízko významem, ne jen abecedou nebo počtem lidí.
+- **Asistent:** `atlas_find_experts` vrací i vrstvu a podobnost, takže odpověď umí „konfiguračně je umí …; příbuzné: …“.
+
+### 3a.7 Výpočet, čerstvost, cena
+
+- **Kdy se téma (pře)počítá:** nové téma; přidání/odebrání aliasu; přejmenování; změna širšího tématu nebo kategorie (jsou v textu);
+  sloučení (cíl znovu, zdroj ven); změna sady titulků stránek se štítkem — vše se porovná přes `TextHash`, takže beze změny textu
+  se model nevolá. Změna obsahu stránek mění jen těžiště (SQL, bez modelu).
+- **Job** (docs/background-jobs.md): `skills.topic-index` se `Schedule = FromData` nad frontou `TopicIndexTask(TagId, EnqueuedAt,
+  LeaseUntil)`; handlery témat a štítků stránek ji plní v téže transakci (`IJobRequests.RescheduleAsync`). Krok = 64 témat v
+  jednom volání embeddingů, checkpoint `Guid? after`, stejné zálohování a výpadky jako `ai-index.index`. Po kroku se přepočítají
+  sousedé dotčených témat; denně `ai-index.maintenance` přepočítá všechny sousedy a doplní chybějící/zastaralá témata.
+- **Nová generace** (změna modelu) přepočítá témata při stavbě generace spolu se stránkami; témat je o řády méně.
+- **Migrace** dvě tabulky + fronta, žádný převod; po migraci jedna fronta všech témat (`JobRun` queued), běží s aplikací.
+  Test: job nad existujícími štítky, druhý běh nic nemění (AGENTS.md „Migrace dat“).
+- **Cena:** stovky až nízké tisíce témat × ~100 tokenů → celé přepočítání ≈ 16 volání po 64 textech, sekundy a zlomek ceny indexu
+  stránek. Za provozu jednotky volání denně. Embedding dotazu jen tehdy, když text nesedí na žádný název/alias (jinak stačí
+  předpočítaní sousedé), s cache 10 min — v paletě tedy zřídka.
 
 ## 4. Zápis znalostí ([p12](prototypes/skills-5.3/p12-moje-znalosti-hromadne.png), [p18](prototypes/skills-5.3/p18-hodnotit-kolegu.png))
 
@@ -405,7 +531,7 @@ s dokem i bez, tmavý režim.
 10. **Kódové jméno:** **Vivid Vanilla**, značka `vanilla`.
 
 **Později (ne v 5.3):** „Chci se naučit“ (zájem o téma; úroveň 0 nebo příznak), barva kategorie u štítků stránek, oddělení
-jako faseta a zdroj návrhů, AI podobnost témat přes embeddingy pro „Možná totéž“ (5.1 § 3 fáze 2), pokud se nevejde.
+jako faseta a zdroj návrhů. (Podobnost témat přes embeddingy už není „později“: je jádrem 5.3, § 3a.)
 
 **Zamítnuto:** připomínky aktuálnosti hodnocení (v editoru i upozorněním).
 
@@ -422,12 +548,22 @@ jako faseta a zdroj návrhů, AI podobnost témat přes embeddingy pro „Možn�
 5. **Kontakt jedním klikem:** e-mail (mailto) a telefon (tel) stačí, nebo má být i odkaz do chatu (Teams/Slack) jako volitelné pole
    kontaktu? (Firemní konkrétnost nesmí do repozitáře — šlo by o obecné pole „chat“ s URL.)
 6. **„Kde působí“ a „Píší sem“** z revizí za 12 měsíců: v pořádku z pohledu soukromí? (Ukazují jen stránky, které čtenář smí číst.)
+7. **Příbuzná témata pro uživatele s vypnutou AI (§ 3a.5):** smí uživatel s vypnutou AI vidět předpočítané sousedy témat
+   (doporučeno: ano, jsou vlastností instalace; jeho dotaz se modelu neposílá), nebo platí dnešní pravidlo „Souvisejících stránek“
+   (skrýt)?
+8. **Vrstvy (§ 3a.4):** přesní vždy nad příbuznými (i junior nad expertem příbuzného tématu), s pevným místem pro 2 příbuzné
+   v paletě — souhlas? A práh 0,80 / „Možná také“ 0,70 s kalibrací na generaci?
+9. **„Píše o tom“** (lidé jen podle stránek blízkých dotazu, bez hodnocení) jako třetí vrstva: chcete je ve výsledku, nebo jen
+   v doku tématu?
 
 ## 10. Pořadí práce
 
 Pořadí podle cíle § 0a: nejdřív to, co vede k člověku odkudkoli, pak procházení.
 
-0. **Hlavní cesta (po volbě IA):** řádek kandidáta a dok osoby („Proč“, kontakt, Kde působí), skupina **Kdo umí** v paletě
+0. **Index témat (§ 3a):** `TopicEmbedding`, `TopicNeighbor`, job `skills.topic-index`, složený klíč s „sharp/plus/dot“,
+   ruční `part_of` i nahoru, vrstvy a `relevance` v SQL souhrnu, kalibrace prahu na generaci. Bez toho hlavní cesta najde jen
+   přesně zapsaná témata.
+0b. **Hlavní cesta (po volbě IA):** řádek kandidáta a dok osoby („Proč“, kontakt, Kde působí), skupina **Kdo umí** v paletě
    (`GET /skills/people?q&limit=3` vedle hledání; bez AI), dok stránky **Lidé** (`GET /pages/{id}/people`), záložka prostoru
    **Lidé** (`GET /spaces/{id}/people`: témata prostoru, Píší sem, kontakty), **Lidé z odpovědi** u asistenta (výsledek
    `atlas_find_experts` jako klikací osoby), položka panelu nebo záložka podle § 3.0. Prototyp v galerii se pak smaže nebo
