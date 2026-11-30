@@ -1,6 +1,6 @@
 # Atlas 5.3 — implementační plán
 
-Stav: **rozhodnutí vlastníka 2026-11-30 v § 9** (pět kol, poslední: „nekomplikovat to“). Nic není postavené.
+Stav: **rozhodnutí vlastníka 2026-11-30 v § 9** (pět kol, poslední: „nekomplikovat to“). Prototypy všech pěti částí jsou odladěné a sloučené; v produktu zatím nic není.
 
 Kódové jméno: **Vivid Vanilla** (vanilka je plod orchideje). Značka: `vanilla`.
 
@@ -8,6 +8,11 @@ Obsah verze:
 
 1. **Lidé a znalosti** (§ 0–7) — hlavní téma.
 2. **Obrázek v záhlaví stránky** (§ 7a) — volitelný obrázek, který se rozplývá do stránky.
+3. **Požadavky: Kdo, závislosti a blokace** (§ 7b) — snazší zápis, beze změny dat.
+4. **Požadavky: Kanban** (§ 7c) — čtvrtý krok posuvníku Detail.
+5. **Značka Vivid Vanilla** (§ 7d) — animovaná orchidej a trs duhových lusků.
+
+Všechny prototypy jsou sloučené na větvi `feature/atlas-5.3` a v jedné galerii (`/?gallery=1`).
 
 Prototypy:
 
@@ -281,7 +286,7 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 ## 7a. Obrázek v záhlaví stránky
 
 Specifikace, screenshoty a varianty: [page-header-cover.md](page-header-cover.md). Prototyp v galerii
-`/?gallery=1#/gallery/page-header` je na větvi `claude/confident-allen-52d7d1` (`src/Atlas.Web/src/components/dev/prototypes/pageheader/`).
+`/?gallery=1#/gallery/page-header` (`src/Atlas.Web/src/components/dev/prototypes/pageheader/`).
 
 Obrázek leží za horní částí stránky, název stojí na jeho spodní části a obrázek se rozplývá do pozadí. Nikdy není povinný.
 Skládá existující komponenty (`SpaceCoverImage`, `SpaceCoverGallery`, `AppearancePicker`, `OptionPills`, `SettingsRow`,
@@ -313,6 +318,77 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 4. Jedna pevná výška, bez volby Nízký / Vysoký.
 5. Veřejné publikace: kresby ano, příloha jen pokud je veřejná.
 
+## 7b. Požadavky: Kdo, závislosti a blokace
+
+Rozbor, varianty, rozhodnutí R1–R7 a snímky: [projector-interactions-5.3.md](projector-interactions-5.3.md). Prototyp v galerii
+`#/gallery/projector53-dependencies`, `…/projector53-blocker`, `…/projector53-who`
+(`src/Atlas.Web/src/components/dev/prototypes/projector53/`).
+
+Řeší, že se závislost i blokace zadávají těžko a že „Kdo:“ je text pod nadpisem, který jde smazat a nejde vrátit.
+**Data ani schéma se nemění**, mění se jen to, jak se dnešní text ukazuje a píše. Bez migrace.
+
+- **Požadavek jako zvláštní nadpis:** pod ním řádky s kresleným popiskem v jednom sloupci („Kdo“, „Závisí na“, „Blokuje“,
+  „Blokováno“) a poznámky jako obyčejné odstavce. Jedno **„+“** na konci nadpisu (vyhrazené místo) nabídne jen to, co pod nadpisem
+  ještě není. Vzhled editoru: velikosti nadpisů a textu, menší popisek jako dnešní „Závislosti:“, požadavky jako odkazové čipy.
+- **Kdo:** v M řádek s kresleným popiskem, v S čip. Pole strany (`PartyInput`) nabízí adresář a přijme cokoli.
+- **Závislosti:** v M psaní v řádku, v S čip s panelem, z jedné komponenty; vidět oba směry („Závisí na“ i „Blokuje“). Výběr
+  `createSuggestionList`; „Nový požadavek“ pro požadavek, který ještě neexistuje.
+- **Blokace (varianta A):** řádek „Blokováno: kdo — co · od“. Uloží se jako dnes, textový záznam „Blokováno: …“ (R3). „Kdo“ je jedno
+  volné pole bez typování: adresář jen nabízí, vazba na kontakt vznikne jen výběrem (R4).
+- Zaškrtávátko a nabídka stavu jsou produktové (`toggleState`, `RequirementStateMenu`).
+- **Pořadí:** Kdo (nejmenší), závislosti, blokace.
+- **Testy:** pravidla řádků (vitest jako `projector53/data.test.ts`), zápis a čtení textového záznamu blokace a závislostí oběma
+  směry, „+“ a poznámky z klávesnice, jeden průchod v prohlížeči (přidat závislost → blokovat → změnit Kdo).
+
+Otevřené (navrhované odpovědi):
+
+1. **R2** „Blokuje“ na požadavek jiné stránky: jen číst, do cizí stránky nezapisovat.
+2. **R5** „Nový požadavek“ ze závislosti vzniká na konci sekce (jako v prototypu), ne ve zvláštní sekci „Chybějící“.
+
+Oprava odskakování stránky po volbě stavu z čipu je samostatná oprava do `develop`
+([Scalesoft/atlas#1](https://github.com/Scalesoft/atlas/pull/1)), mimo 5.3.
+
+## 7c. Požadavky: Kanban
+
+Návrh, rozhodnutí vlastníka 1–14 a snímky: [projector-kanban-5.3.md](projector-kanban-5.3.md). Prototyp v galerii
+`#/gallery/projector53-kanban` (`src/Atlas.Web/src/components/dev/prototypes/projector-kanban/`). Staví na řádku požadavku
+a řádku „Blokováno“ z § 7b.
+
+- **Přepínač:** krok **K** na posuvníku Detail (Bez · S · M · K). Na úrovni K má Kanban celou šířku pracovní plochy.
+- **Sloupce:** Neřešeno → Čeká na vstup → Blokováno → Rozpracováno → Hotovo. Netýká se je sbalené pod tabulí. Sloupce jednoho pruhu
+  jsou stejně vysoké. Tři nejčastější vlastní stavy („Vlastní…“) mají čárkovaný sloupec za svým stavem, ostatní jsou čip na kartě.
+  Když je místa málo, ustoupí nejdřív sloupce slov.
+- **Karty** jsou barevné podle stavu (rozhodnutí 14): Hotovo je plná zelená s bílým textem, Čeká na vstup jantarová. Nadpis má
+  celou šířku karty, ikona stavu je v řádku čipů.
+- **Pruhy** jsou podle sekcí stránky (výchozí). „Seskupit“ nabízí i podle strany nebo bez seskupení.
+- **Přesun** tažením, nebo nabídkou stavu na kartě. Esc přesun do Blokováno vrátí. Rychlé přidání do Čeká na vstup se na stranu
+  neptá.
+- **Úzká plocha:** jeden sloupec s přepínačem počtů. Karta se přesouvá klepnutím na stav, odletí ke své záložce a hláška nabídne
+  Zpět.
+- **AI a ostatní:** kurzory jsou stejné jako na tabuli (`BoardPresence`, `CollaborationPointer`, `pointerGlide`). Hromadná změna
+  od AI se složí do balíčku s počtem a odjede s ukazatelem agenta do cílových sloupců, kde se rozdá: do osmi karet po jedné, od
+  devíti po skupinách. Po změně nezůstane na kartě žádné jméno autora; kdo co změnil, ukazuje historie stránky. Při omezeném
+  pohybu se karty jen prolnou.
+- **Data, editor, server a MCP se nemění.** Úroveň `kanban` v `requirementLevels`, přesun přes `setHeadingState` (bere i
+  `stateLabel`), „Seskupit“ a vybraný sloupec patří do `RequirementViewPrefs`. Poloha ukazatele vztažená ke kartě je nové pole
+  awareness, jen v prohlížeči.
+- Barvy karet jsou zatím jen v prototypu. Při implementaci se zapíšou do barev stavů produktu, aby seděly i v přehledu a v čipech.
+- Mimo rozsah: ruční pořadí karet ve sloupci, přesun mezi sekcemi tažením, WIP limity, Kanban v Přehledu nasazení.
+- **Testy:** rozdělení do sloupců a pruhů (vitest jako `projector-kanban/data.test.ts`), přesun zapíše stav a slovo, Esc a Zpět,
+  úzká plocha z klávesnice, šířky 1280–3440 s dokem i bez něj a 390 px, omezený pohyb.
+
+## 7d. Značka Vivid Vanilla
+
+Varianty, časová osa a pravidla: [vanilla-mark-5.3.md](vanilla-mark-5.3.md). Galerie `#/gallery/vanilla-mark`. Generátor
+`tooling/brand/vanilla-mark.mjs` už zapisuje vybraný směr E jako `src/Atlas.Web/src/assets/brand/vanilla.svg`.
+
+- **Vybraný směr E (`blossom`):** uprostřed se otevře krémová orchidej, lístky se jeden po druhém zbarví a květ odkvete. Z jeho místa
+  vyroste trs tří lusků na krátké větévce, barva do nich vteče a vyrostou semínka. Lusky se vyloupnou, přejede jeden odlesk a pak je
+  klid. Celkem asi 4,4 s. Zůstane trs tří duhových lusků.
+- Animuje se jen `transform`, `opacity` a `stroke-dashoffset`; omezený pohyb a `[data-still]` jen prolnou hotový stav za 160 ms.
+- Před vydáním: zjednodušená kresba pro 16–20 px a favicon, odstranit nevybrané varianty A–D z galerie, věta do
+  `assets/brand/README.md`.
+
 ## 8. Pořadí práce
 
 1. Migrace, kategorie (efektivní, správa, zařazení), Potvrdit, skóre v SQL souhrnu, neutrální úrovně (i texty 5.1).
@@ -325,9 +401,12 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
    zálohy, nastavení prostoru (`SpaceCoverField`), panel Vzhled (`PageIconPicker`, tlačítko „Vzhled“), záhlaví stránky
    v `App.vue` podle prototypu `pageheader`, strom stránek, MCP, příklad v galerii místo prototypu. Nezávisí na bodech 1–6,
    jde stavět souběžně.
-8. Vydání **5.3 · Vivid Vanilla**: `tooling/brand/vanilla-mark.mjs` (kopie `pear-mark.mjs` s vlastní geometrií) →
-   `src/Atlas.Web/src/assets/brand/vanilla.svg`; `src/Atlas.Web/release-notes/5.3.0.md` a `.en.md` s `codename: Vivid Vanilla`,
-   `mark: vanilla` a `### Hlavně`; CHANGELOG `## 5.3 · Vivid Vanilla`; verze podle AGENTS.md.
+8. Požadavky (§ 7b): Kdo → závislosti → blokace v editoru Projectoru, prototyp `projector53` převést na příklady v galerii.
+   Nezávisí na bodech 1–7.
+9. Kanban (§ 7c) po bodu 8: úroveň K, komponenta tabule nad přehledem požadavků, úzká plocha, přítomnost a balíček AI, barvy
+   stavů, prototyp `projector-kanban` převést na příklad.
+10. Vydání **5.3 · Vivid Vanilla**: značka z § 7d (malé velikosti, úklid variant); `src/Atlas.Web/release-notes/5.3.0.md` a
+    `.en.md` s `codename: Vivid Vanilla`, `mark: vanilla` a `### Hlavně`; CHANGELOG `## 5.3 · Vivid Vanilla`; verze podle AGENTS.md.
 
 ## 9. Rozhodnutí vlastníka (2026-11-30)
 
@@ -355,6 +434,11 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 
 14. **Obrázek v záhlaví stránky** patří do 5.3 (§ 7a): volitelný, v prostoru výchozí Vypnuto, stránka ho může přepsat;
     šířka celé pracovní plochy se stropem `--atlas-page-max`.
+
+15. **Požadavky** (§ 7b) a **Kanban** (§ 7c) patří do 5.3, prototypy jsou odladěné. Data, editor ani server se nemění; podrobná
+    rozhodnutí jsou v jejich dokumentech (R1, R3, R4, R6 a Kanban 1–14).
+
+16. **Značka:** směr E, orchidej, která odkvete do trsu tří duhových lusků (§ 7d).
 
 ## 10. Později (ne v 5.3)
 
