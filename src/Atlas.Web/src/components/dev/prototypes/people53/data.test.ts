@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { candidates, understand } from "./data";
 
 // The prototype's non-AI „Kdo umí…“ is the behaviour the owner reviews (plan § 3.2, § 4.1); it must keep answering a sentence.
-describe("Kdo umí… (prototype 5.3)", () => {
+describe("Search by knowledge (prototype 5.3)", () => {
   it("finds the topic in an inflected sentence, and an alias", () => {
     expect(understand("kdo ví něco o informovaných souhlasech").topics.map(t => t.id)).toEqual(["consent"]);
     expect(understand("k8s").topics.map(t => t.id)).toEqual(["k8s"]);

@@ -116,7 +116,7 @@ export const PAGES: Page[] = [
 ];
 export const page = (id: string) => PAGES.find(p => p.id === id)!;
 
-/* ---------- Kdo umí… bez AI: what the sentence names (plan § 3.2) ---------- */
+/* ---------- Search by knowledge without AI: what the query names (plan § 4.1) ---------- */
 export const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const words = (text: string) => fold(text).split(/[^a-z0-9#+.]+/).map(w => w.replace(/\.+$/, "")).filter(Boolean);
 /** Czech endings change: a word matches by its stem (all but the last three letters, at least four). */
@@ -189,5 +189,6 @@ export function contactSkills(p: Person): ContactSkill[] {
 export function why(x: Candidate) {
   const k = x.skill;
   const n = confirmers(k);
-  return [x.related && (x.related.broader ? `širší téma ${x.related.topic.name} (ruční vazba „je součástí“)` : `příbuzné téma ${x.related.topic.name} (podobnost ${x.related.similarity.toFixed(2).replace(".", ",")})`), n ? `potvrdilo ${k.peers >= 3 ? "nejméně " : ""}${n} ${n === 1 ? "kolega" : n < 5 ? "kolegové" : "kolegů"}` : "zatím nikdo nepotvrdil", k.signed && `doporučuje ${k.signed}`, k.note && `„${k.note}“`, `aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
+  // One sober metadata line: facts only, no first or second person, no judgement (owner, round 6).
+  return [n ? `Potvrzení: ${n}${k.peers >= 3 ? "+" : ""}` : "Bez potvrzení", k.signed && `Doporučení: ${k.signed}`, `Aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
 }

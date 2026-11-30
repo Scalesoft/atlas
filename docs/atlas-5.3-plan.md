@@ -74,8 +74,8 @@ ALTER TABLE "Tag" ADD COLUMN "CategoryId" uuid NULL REFERENCES "TopicCategory"("
 Úroveň se ukazuje **jen tečkami** (1–5). Slovo je jen v popisku teček (`title`, `aria-label`) a v nápovědě editoru:
 **1 Základy · 2 Prakticky · 3 Samostatně · 4 Pokročile · 5 Expert** (zná základy · používá v praxi · zvládá běžnou práci samostatně ·
 řeší i složité případy · hluboká a široká znalost). Mění se i texty 5.1 (`i18n/contacts-ui.ts` `skills.levels`, en Basics ·
-Practical · Independent · Advanced · Expert) a popis škály v MCP. Věta „proč“ jsou jen fakta (kolik potvrdilo, kdo doporučuje,
-poznámka, stáří, stránky).
+Practical · Independent · Advanced · Expert) a popis škály v MCP. Řádek metadat obsahuje jen fakta („Potvrzení: 6+ · Doporučení:
+… · Aktualizováno před 2 měsíci“), viz § 4.5.
 
 ## 3. Příbuzná témata (embeddingy)
 
@@ -98,48 +98,50 @@ na instalaci (OpenAI-kompatibilní, bge-m3 / Qwen3-Embedding / OpenAI 1024); emb
 - **Pořadí:** skóre osoby = skóre znalosti × relevance, relevance 1 přesně, 0,9 užší ručně, max(0,8; s²) širší ručně, s² příbuzné
   (0,90 → 0,81). **Přesní jsou vždy nad příbuznými**; uvnitř skupiny rozhoduje skóre. Příklad: Šimek C# 5 → 7,7; Vlček jen .NET 5
   (podobnost 0,90) → 6,4, a je ve skupině příbuzných.
-- **Prahy:** ≥ 0,80 příbuzné (lidé se ukážou, štítek „příbuzné · 0,90“); 0,70–0,80 jen čip „Možná také“; pod 0,70 nic.
+- **Prahy:** ≥ 0,80 příbuzné (osoby se zobrazí, štítek „Příbuzné téma · 0,90“); 0,70–0,80 pouze návrh tématu (čip bez osob);
+  pod 0,70 nic.
 - **AI vypnutá u uživatele:** sousedé témat se ukazují (vlastnost instalace, modelu se nic neposílá); embedding **dotazu**
   (téma podle významu, když text nesedí na žádný název ani alias) jen se zapnutou AI.
-- **Bez poskytovatele embeddingů:** názvy, aliasy, složený klíč, ruční vazby oběma směry, trigram pro „Možná totéž“. „GDPR
+- **Bez poskytovatele embeddingů:** názvy, aliasy, složený klíč, ruční vazby oběma směry, trigram pro návrh duplicit („Možný duplikát“). „GDPR
   souhlasy“ k „Informovaným souhlasům“ jen ruční vazbou.
 - **Výpočet:** job `skills.topic-index` (`Schedule = FromData`, fronta `TopicIndexTask`, krok 64 témat v jednom volání, checkpoint),
   když se změní text tématu (nové, alias, přejmenování, sloučení, širší téma, kategorie, titulky jeho stránek — porovnání přes
   `TextHash`); sousedé po kroku a denně v `ai-index.maintenance`; nová generace přepočítá i témata. Stovky až tisíce témat ≈
   desítky volání, sekundy. Test jobu nad existujícími štítky, druhý běh nic nemění.
-- **Stejný index použije:** našeptávač při zápisu („Myslíte .NET? 0,90“ nad „Nové téma …“) a „Možná totéž → Sloučit“ (≥ 0,93).
+- **Stejný index použije:** našeptávač při zápisu („Existující téma: .NET · 0,90“ nad „Nové téma …“) a „Možný duplikát → Sloučit“
+  (≥ 0,93).
 
 Prototyp: [g5](prototypes/skills-5.3/g5-paleta-csharp.png), [g8](prototypes/skills-5.3/g8-lide-csharp-pribuzne.png),
 [g9](prototypes/skills-5.3/g9-lide-podle-vyznamu.png), [g10](prototypes/skills-5.3/g10-bez-indexu-csharp.png) (bez indexu).
 
 ## 4. Kde a jak
 
-### 4.1 Hledání Ctrl K: lidé jako další skupina výsledků
+### 4.1 Hledání Ctrl K: znalosti jako další skupina výsledků
 
-„Kdo umí informované souhlasy“ je hledání v jiném druhu dat. Když dotaz jmenuje téma (název, alias, složený klíč, věta, nebo
-s AI podle významu), výsledky dostanou skupinu **Lidé · téma**: nejvýš **3 kompaktní řádky** jako ostatní skupiny (avatar, jméno,
-tečky úrovně, druhý řádek funkce · organizace · proč; u příbuzného tématu jeho název a podobnost), řádek „Včetně příbuzných: .NET
-0,90 …“ a odkaz **Všichni (n) v Knihovna → Lidé**. Skupina se řadí jako ostatní (`orderSearchGroups`): stránka, jejíž titulek je
-přesně dotaz, ji předběhne. Enter dělá to, co horní řádek. Žádný režim, žádný prefix. Člověk podle jména (skupina Kontakty) jako dnes.
-Prototyp: [g2](prototypes/skills-5.3/g2-paleta-kdo-umi.png) → [g3](prototypes/skills-5.3/g3-osoba-v-doku.png),
+Dotaz na téma je hledání v jiném druhu dat. Když dotaz jmenuje téma (název, alias, složený klíč, věta, nebo s AI podle významu),
+výsledky dostanou skupinu **Znalosti · téma**: nejvýš **3 kompaktní řádky** jako ostatní skupiny (avatar, jméno, tečky úrovně;
+druhý řádek funkce · organizace · metadata; u příbuzného tématu jeho název a podobnost), řádek „Příbuzná témata: .NET 0,90 …“ a
+odkaz **Zobrazit všechny výsledky (n)** do Knihovny → Lidé. Skupina se řadí jako ostatní (`orderSearchGroups`): stránka, jejíž
+titulek je přesně dotaz, ji předběhne. Enter dělá to, co horní řádek. Žádný režim, žádný prefix. Osoba podle jména (skupina
+Kontakty) jako dnes. Prototyp: [g2](prototypes/skills-5.3/g2-paleta-znalosti.png) → [g3](prototypes/skills-5.3/g3-osoba-v-doku.png),
 [g4](prototypes/skills-5.3/g4-paleta-tema.png), [g6](prototypes/skills-5.3/g6-paleta-jmeno.png), telefon
 [g12](prototypes/skills-5.3/g12-telefon-paleta.png) → [g13](prototypes/skills-5.3/g13-telefon-osoba.png).
 
 **Bez AI** rozbor věty běží na serveru bez modelu: témata (název, alias, kmen slova: „informovaných souhlasech“), kontext
 (organizace řadí své lidi první), úroveň („expert“ → 4+). Zeptat se (AI) a asistent zůstávají; asistent jen dostane lepší
-`atlas_find_experts` (§ 5) a lidi jmenuje, když se na ně uživatel ptá.
+`atlas_find_experts` (§ 5) a osoby jmenuje, když se na ně uživatel ptá.
 
 ### 4.2 Knihovna → Lidé
 
 Záložka Knihovny **Lidé** (přejmenované Kontakty; trasa `#/library/people`, stará `#/library/contacts?q=` přesměruje), žádná položka
 v postranním panelu. Tři pohledy (`OptionPills`):
 
-- **Kdo umí…** (výchozí): pole hledání, řádek „Rozumím:“ (téma, kontext, úroveň), filtry Úroveň aspoň · Kategorie · Organizace,
-  výsledek = řádky lidí (`SettingsList`) s tečkami a „proč“, pod nimi oddíl **Příbuzná témata** (čipy s podobností, lidé za
-  přesnými). Řazení podle skóre. [g7](prototypes/skills-5.3/g7-knihovna-lide.png), HTML [p2](prototypes/skills-5.3/p2-kdo-umi-bez-ai.png).
+- **Znalosti** (výchozí; pole „Hledat podle znalostí“): řádek „Hledané téma:“ (téma, organizace, úroveň), filtry Úroveň ·
+  Kategorie · Organizace, výsledek = řádky osob (`SettingsList`) s tečkami a jedním řádkem metadat, pod nimi oddíl **Příbuzná
+  témata** (čipy s podobností, osoby řazené za přesnou shodou). Řazení podle skóre. [g7](prototypes/skills-5.3/g7-knihovna-lide.png), HTML [p2](prototypes/skills-5.3/p2-znalosti-vysledky.png).
 - **Mapa:** shluky bublin místo force grafu — kategorie = barevný ostrov, bublina = téma (velikost = počet lidí, sytost = průměr),
   nic se nepřekrývá, vejde se do rámečku; klik na kategorii přiblíží, klik na téma otevře dok tématu (lidé, aliasy, kategorie,
-  vazby, „Možná totéž → Sloučit“). Pod 640 px a z klávesnice Seznam. Vlastní SVG + `d3-hierarchy pack()` nebo ECharts `custom`
+  vazby, „Možný duplikát → Sloučit“). Pod 640 px a z klávesnice Seznam. Vlastní SVG + `d3-hierarchy pack()` nebo ECharts `custom`
   podle rozpočtu balíčku. HTML [p5](prototypes/skills-5.3/p5-mapa.png), [p7](prototypes/skills-5.3/p7-mapa-tema-detail.png),
   [p14](prototypes/skills-5.3/p14-mapa-tmavy.png).
 - **Adresář:** karty lidí s pěti nejlepšími tématy a tenkým pruhem kategorií; úpravy kontaktu, Koš a Možné duplicity jako dnes.
@@ -149,28 +151,64 @@ zvládne hledání s filtry a mapa.
 
 ### 4.3 Osoba v doku
 
-Klik na člověka kdekoli otevře týž dok (`WorkspaceSidePanel`): karta kontaktu, **Napsat e-mail** · **Zavolat** · Kopírovat e-mail,
-**Proč právě …** k hledanému tématu (tečky, příbuzné téma a podobnost, kolik potvrdilo, kdo doporučuje, poznámka „jak“, kdy
-aktualizováno, stránky, které psal/a nebo je na nich zmíněn/a), **Potvrdit, že umí …** (toast „Zpět“), pak **Umí** — pruhy po
-kategoriích, uvnitř podle skóre. [g3](prototypes/skills-5.3/g3-osoba-v-doku.png), [g11](prototypes/skills-5.3/g11-tmavy-osoba.png).
+Klik na osobu kdekoli otevře týž dok (`WorkspaceSidePanel`): karta kontaktu, **E-mail** · **Telefon** · Kopírovat e-mail,
+**Shoda s dotazem** (téma a tečky, příbuzné téma a podobnost, Potvrzení, Doporučení, Poznámka, Aktualizováno, stránky s autorstvím
+nebo zmínkou), **Potvrdit znalost** (toast „Zpět“), pak **Znalosti** — pruhy po kategoriích, uvnitř podle skóre.
+[g3](prototypes/skills-5.3/g3-osoba-v-doku.png), [g11](prototypes/skills-5.3/g11-tmavy-osoba.png).
 
 ### 4.4 Zápis znalostí
 
-**Moje znalosti** (v doku osoby a v profilu) a **Ohodnotit** u kolegy otevřou v doku jeden editor seznamu místo popoveru
+**Moje znalosti** (v doku osoby a v profilu) a **Hodnotit znalosti** u jiné osoby otevřou v doku jeden editor seznamu místo popoveru
 `SkillRatePanel` ([p12](prototypes/skills-5.3/p12-moje-znalosti-hromadne.png), [p18](prototypes/skills-5.3/p18-hodnotit-kolegu.png)):
 
 - Pole „Přidat téma…“ = dnešní `TopicField` (existující téma a alias první, embedding návrh, „Nové téma“ poslední) a **víc najednou**
-  („C# 4, Docker 3, Scrum“, i vložení řádků). Návrhy jedním klikem: Z vaší práce (5.1) a Souvisí s tím, co umíte.
+  („C# 4, Docker 3, Scrum“, i vložení řádků). Návrhy jedním klikem: Témata vlastních stránek (5.1) a Související témata.
 - Řádky po kategoriích: název, pět tlačítek úrovně (klávesy 1–5, ←/→; popis úrovně v nápovědě), odebrat; aktivní řádek rozbalí
-  poznámku „jak“ a viditelnost. ↑/↓, Del, Ctrl+Enter uložit, Esc zavřít s dotazem při neuložených změnách.
-- Uložit výslovně („Uložit 3 změny“) jedním požadavkem, toast „Zpět“. U kolegy je vidět souhrn, který smím vidět.
+  Poznámku a Viditelnost (Viditelné všem / Soukromé; u jiné osoby Anonymně / Podepsaně / Soukromé). ↑/↓, Del, Ctrl+Enter uložit, Esc zavřít s dotazem při neuložených změnách.
+- Uložit výslovně („Uložit 3 změny“) jedním požadavkem, toast „Zpět“. U jiné osoby je vidět viditelný souhrn.
+
+### 4.5 Texty a tón
+
+Formální, věcné, popisné texty jako v podnikovém adresáři: bez první osoby, bez oslovení, bez hodnocení člověka. Název funkce
+v UI: **Znalosti** (kód zůstává `skills`).
+
+| Dříve | Nyní |
+|---|---|
+| Kdo umí… (pohled, pole) | Znalosti · pole „Hledat podle znalostí“ |
+| Lidé · Informované souhlasy (skupina Ctrl K) | Znalosti · Informované souhlasy |
+| Umí (sekce osoby) | Znalosti |
+| Proč právě Tomáš | Shoda s dotazem |
+| potvrdilo nejméně 6 kolegů | Potvrzení: 6+ |
+| zatím nikdo nepotvrdil | Bez potvrzení |
+| doporučuje Eva Procházková | Doporučení: Eva Procházková |
+| „konfiguračně, Orion“ | Poznámka: konfiguračně, Orion (jen v doku) |
+| aktualizováno před 3 měsíci | Aktualizováno před 3 měsíci |
+| Napsat e-mail · Zavolat | E-mail · Telefon |
+| Potvrdit, že umí Informované souhlasy | Potvrdit znalost |
+| Potvrdili jste: … umí … | Znalost potvrzena: … – … |
+| Rozumím: | Hledané téma: |
+| kontext Nemocnice Orion · úroveň 4+ | Organizace: Nemocnice Orion · Úroveň: 4+ |
+| Včetně příbuzných: | Příbuzná témata: |
+| příbuzné · 0,90 · širší téma · přes C# | Příbuzné téma · 0,90 · Širší téma · Užší téma: C# |
+| Všichni (12) v Knihovna → Lidé | Zobrazit všechny výsledky (12) |
+| Nikoho jsme nenašli · Zkuste jiné slovo | Žádné výsledky |
+| externí | Externí kontakt |
+| Ohodnotit · Upravit moje znalosti | Hodnotit · Hodnotit znalosti · Upravit znalosti |
+| Umíte to? · jedno kliknutí zapíše | Vlastní úroveň · nezapsáno |
+| Kdo to umí (dok tématu) | Osoby se znalostí tématu |
+| Z vaší práce · Souvisí s tím, co umíte | Témata vlastních stránek · Související témata |
+| Kdo to uvidí: Všichni / Jen já · S mým jménem | Viditelnost: Viditelné všem / Soukromé · Podepsaně |
+| jak: např. konfiguračně… · Zvolte úroveň 1–5 | Poznámka, např. … · Úroveň nezvolena |
+| Co znamenají úrovně | Popis úrovní |
+| Možná totéž → Sloučit · Myslíte .NET? | Možný duplikát → Sloučit · Existující téma: .NET |
+| Učí ostatní, Pracuje s tím, Do hloubky (slova v řádcích) | jen tečky; popisek Základy · Prakticky · Samostatně · Pokročile · Expert |
 
 ## 5. Server, API, MCP
 
 | Co | Kde |
 |---|---|
 | Kategorie | `TopicCategory`, `Tag.CategoryId`; `GET/POST/PUT/DELETE /skills/categories` (WikiAdmin), `PUT /skills/topics/{id}/category` (každý, audit) |
-| Lidé k tématu | `GET /skills/people?q&category&minLevel&organization`: co pochopil z `q`, lidé ve dvou skupinách (přesně, příbuzné) se skóre, „proč“ a e-mailem, filtry s počty. Hledání Ctrl K vrací tutéž odpověď (limit 3) jako svou skupinu `people`, jen když `q` jmenuje téma. |
+| Osoby podle znalostí | `GET /skills/people?q&category&minLevel&organization`: rozpoznané téma z `q`, osoby ve dvou skupinách (přesná shoda, příbuzná témata) se skóre, metadaty a e-mailem, filtry s počty. Hledání Ctrl K vrací tutéž odpověď (limit 3) jako svou skupinu `skills`, jen když `q` jmenuje téma. |
 | Potvrdit | `PUT/DELETE /contacts/{id}/skills/{tagId}/endorsement` |
 | Zápis | `PUT /contacts/{id}/skills/batch` `[{topic, level|null, note, visibility}]`, jedna transakce |
 | Mapa | `GET /skills/map?organization&minLevel` (témata s počtem lidí, průměrem, kategorií) |
@@ -184,9 +222,9 @@ Anonymita 5.1 platí všude (pásma, práh K = 3); potvrzení bez úrovně do pr
 
 | Potřeba | Komponenta |
 |---|---|
-| Řádek člověka (kdo, tečky, proč, e-mail) | **nový `PersonCandidateRow`** (prototyp `WhoKnowsRow`, varianta `dense` pro Ctrl K) |
+| Řádek osoby (jméno, funkce · organizace, téma a tečky, metadata, e-mail) | **nový `PersonCandidateRow`** (prototyp `WhoKnowsRow`, varianta `dense` pro Ctrl K) |
 | Skupina v Ctrl K | stávající skupiny palety a `orderSearchGroups` |
-| Dok osoby | `WorkspaceSidePanel`, `ContactCard`, `SkillBars` po kategoriích (rozšíření o „Proč“ a kontaktní tlačítka) |
+| Dok osoby | `WorkspaceSidePanel`, `ContactCard`, `SkillBars` po kategoriích (rozšíření o „Shoda s dotazem“ a kontaktní tlačítka) |
 | Tečky úrovně | `SkillLevelDots` + popisek (`role="img"`, `aria-label`, `title`) |
 | Editor znalostí | **nový `SkillListEditor`** (nahrazuje `SkillRatePanel`: seznam s klávesnicí a hromadným uložením je jiná odpovědnost) |
 | Mapa | **nový `SkillMap`** (nahrazuje `SkillGraph`) |
@@ -202,13 +240,13 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 - Záloha: `TopicCategory` do `InstallationModules`; embeddingy a sousedé se neukládají, přepočítají se.
 - Testy: rozbor věty (téma + kontext, úroveň slovem, Csharp), skóre (víc potvrzení a čerstvější vyhraje; anonymní nemění čerstvost),
   přesní nad příbuznými a C# → .NET, potvrzení mimo průměr, batch zápis, job témat (druhý běh nic nemění), `SkillListEditor`
-  z klávesnice, `SkillMap` bez překryvu, jeden průchod v prohlížeči: Ctrl K → osoba → Napsat e-mail.
+  z klávesnice, `SkillMap` bez překryvu, jeden průchod v prohlížeči: Ctrl K → osoba → E-mail.
 
 ## 8. Pořadí práce
 
 1. Migrace, kategorie (efektivní, správa, zařazení), Potvrdit, skóre v SQL souhrnu, neutrální úrovně (i texty 5.1).
 2. Index témat: vektory, sousedé, job, složený klíč, `part_of` nahoru, skupiny přesně/příbuzné.
-3. `GET /skills/people` + skupina Lidé v Ctrl K + Knihovna → Lidé (Kdo umí…, Adresář) + dok osoby.
+3. `GET /skills/people` + skupina Znalosti v Ctrl K + Knihovna → Lidé (Znalosti, Adresář) + dok osoby.
 4. `SkillListEditor` + batch zápis.
 5. `SkillMap` + dok tématu.
 6. MCP, galerie (nové komponenty s „kdy použít“, prototyp `people53` smazat nebo převést na příklady).
@@ -219,7 +257,7 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 ## 9. Rozhodnutí vlastníka (2026-11-30)
 
 1. **Umístění:** Knihovna → **Lidé** (přejmenované Kontakty), žádná položka v postranním panelu.
-2. **Ctrl K:** lidé podle znalosti jsou **další skupina** obyčejných výsledků, když dotaz jmenuje téma; kompaktní jako ostatní,
+2. **Ctrl K:** osoby podle znalostí jsou **další skupina** obyčejných výsledků („Znalosti · téma“), když dotaz jmenuje téma; kompaktní jako ostatní,
    řazená jako ostatní, Enter dělá horní řádek. Žádný režim, žádný prefix `@`.
 3. **Stránka a prostor:** žádné nové záložky, panely ani položky menu (Později).
 4. **Úrovně:** jen tečky; slovo jen v popisku teček. Popisky Základy · Prakticky · Samostatně · Pokročile · Expert.
@@ -230,11 +268,14 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
    aktuálnosti.
 9. **Barvy štítků stránek** se nemění; barvy kategorií jen v Lidé.
 10. **Kódové jméno** Vivid Vanilla, značka `vanilla`.
+11. **Název a tón:** funkce se v UI jmenuje **Znalosti** (skupina „Znalosti · téma“, pohled „Znalosti“ s polem „Hledat podle
+    znalostí“, sekce osoby „Znalosti“, editor „Moje znalosti“); žádné „Kdo umí“, „Kdo to umí“, „Umí“. Texty formální, věcné,
+    bez první osoby a bez hodnocení (§ 4.5).
 
 ## 10. Později (ne v 5.3)
 
 - **Matice** lidé × témata, porovnání lidí, pokrytí „kde chybí experti“.
-- Lidé ze stránky a z prostoru: „Kdo to umí“ v menu štítku, položka menu prostoru, záložka nebo panel lidí.
+- Osoby ze stránky a z prostoru: položka „Osoby se znalostí tématu“ v menu štítku, položka menu prostoru, záložka nebo panel.
 - „Kde působí“ (prostory osoby) v doku; „Píše o tom“ (lidé jen podle stránek, bez hodnocení).
 - Kalibrace prahu příbuznosti pro každou generaci embeddingů (zatím pevně 0,80 / 0,70).
 - Shluky na mapě uvnitř kategorie podle embeddingů; „zvýraznit člověka“ na mapě.

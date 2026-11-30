@@ -9,8 +9,7 @@ import { useToast } from "../../../../composables/useToast";
 import { LEVELS, LEVEL_HINTS, ago, candidates, confirmers, contactSkills, person, topic } from "./data";
 import { toneOf } from "./tones";
 
-/** A person in the dock (WorkspaceSidePanel): who it is, why they match the question, how to reach them, then what else they know
- *  and where they work. The same panel from the palette, a page, a space, the people screen and the assistant (plan § 3.6). */
+/** A person in the dock (WorkspaceSidePanel): contact, how they match the searched topic, then their knowledge by category. */
 const props = defineProps<{ personId: string; topicId?: string }>();
 const emit = defineEmits<{ page: [pageId: string] }>();
 const toaster = useToast();
@@ -21,43 +20,43 @@ const phone = computed(() => p.value.contact.phones?.[0]);
 const endorsed = ref(false);
 function copy() {
   void navigator.clipboard?.writeText(email.value ?? "").catch(() => undefined);
-  toaster.success(`E-mail ${email.value} zkopírován`);
+  toaster.success("E-mail zkopírován");
 }
 function endorse() {
   endorsed.value = !endorsed.value;
-  if (endorsed.value) toaster.success(`Potvrdili jste: ${p.value.contact.name} umí ${topic(props.topicId!).name}`, { undo: () => { endorsed.value = false; } });
+  if (endorsed.value) toaster.success(`Znalost potvrzena: ${p.value.contact.name} – ${topic(props.topicId!).name}`, { undo: () => { endorsed.value = false; } });
 }
 </script>
 
 <template>
   <div class="p53-person">
     <section class="p53-person-card"><ContactCard :contact="p.contact" /></section>
-    <section class="p53-person-reach" aria-label="Kontaktovat">
-      <Button v-if="email" as="a" :href="`mailto:${email}`" data-autofocus><AtlasIcon name="mail" :size="15" />Napsat e-mail</Button>
-      <Button v-if="phone" as="a" variant="outline" :href="`tel:${phone.replace(/\s+/g, '')}`"><AtlasIcon name="phone" :size="15" />Zavolat</Button>
+    <section class="p53-person-reach" aria-label="Kontakt">
+      <Button v-if="email" as="a" :href="`mailto:${email}`" data-autofocus><AtlasIcon name="mail" :size="15" />E-mail</Button>
+      <Button v-if="phone" as="a" variant="outline" :href="`tel:${phone.replace(/\s+/g, '')}`"><AtlasIcon name="phone" :size="15" />Telefon</Button>
       <Button v-if="email" variant="ghost" @click="copy"><AtlasIcon name="copy" :size="15" />Kopírovat e-mail</Button>
     </section>
 
-    <section v-if="match" class="p53-person-why tags-ui" :aria-label="`Proč ${p.contact.name}`">
-      <h3>Proč právě {{ p.contact.name.split(' ')[0] }}</h3>
+    <section v-if="match" class="p53-person-why tags-ui" aria-label="Shoda s dotazem">
+      <h3>Shoda s dotazem</h3>
       <div class="p53-why-head" :data-tone="toneOf(match.topic.category)">
         <span class="tag-chip" :data-tone="toneOf(match.topic.category)"><AtlasIcon name="hash" :size="12" />{{ match.topic.name }}</span>
         <span role="img" :aria-label="`Úroveň ${match.skill.level} z 5: ${LEVELS[match.skill.level - 1]} (${LEVEL_HINTS[match.skill.level - 1]})`" :title="`${LEVELS[match.skill.level - 1]} – ${LEVEL_HINTS[match.skill.level - 1]}`"><SkillLevelDots :level="match.skill.level" :size="8" /></span>
-        <span v-if="match.related" class="p53-muted">{{ match.related.broader ? `širší téma ${match.related.topic.name}` : `příbuzné téma ${match.related.topic.name} · ${match.related.similarity.toFixed(2).replace('.', ',')}` }}</span>
+        <span v-if="match.related" class="p53-muted">{{ match.related.broader ? `Širší téma: ${match.related.topic.name}` : `Příbuzné téma: ${match.related.topic.name} (${match.related.similarity.toFixed(2).replace('.', ',')})` }}</span>
       </div>
       <ul class="p53-why-list">
-        <li v-if="match.via"><AtlasIcon name="git-branch" :size="14" />umí to přes užší téma <strong>{{ match.via.name }}</strong></li>
-        <li><AtlasIcon name="users" :size="14" />{{ confirmers(match.skill) + (endorsed ? 1 : 0) ? `potvrdilo ${match.skill.peers >= 3 ? 'nejméně ' : ''}${confirmers(match.skill) + (endorsed ? 1 : 0)} kolegů` : 'zatím nikdo nepotvrdil' }}<template v-if="match.skill.signed"> · doporučuje {{ match.skill.signed }}</template><template v-if="endorsed"> · i vy</template></li>
-        <li v-if="match.skill?.note"><AtlasIcon name="quote" :size="14" />„{{ match.skill.note }}“</li>
-        <li><AtlasIcon name="clock" :size="14" />hodnocení aktualizováno {{ ago(match.skill.months) }}</li>
-        <li v-for="pg in match.pages" :key="pg.id"><AtlasIcon name="page" :size="14" /><span>{{ pg.authors.includes(personId) ? 'psal/a' : 'zmíněn/a ve' }} <button type="button" class="p53-link" @click="emit('page', pg.id)">{{ pg.title }}</button> <span class="p53-muted">· {{ pg.changed }}</span></span></li>
+        <li v-if="match.via"><AtlasIcon name="git-branch" :size="14" />Užší téma: {{ match.via.name }}</li>
+        <li><AtlasIcon name="users" :size="14" />{{ confirmers(match.skill) + (endorsed ? 1 : 0) ? `Potvrzení: ${confirmers(match.skill) + (endorsed ? 1 : 0)}${match.skill.peers >= 3 ? '+' : ''}` : 'Bez potvrzení' }}<template v-if="match.skill.signed"> · Doporučení: {{ match.skill.signed }}</template></li>
+        <li v-if="match.skill?.note"><AtlasIcon name="quote" :size="14" />Poznámka: {{ match.skill.note }}</li>
+        <li><AtlasIcon name="clock" :size="14" />Aktualizováno {{ ago(match.skill.months) }}</li>
+        <li v-for="pg in match.pages" :key="pg.id"><AtlasIcon name="page" :size="14" /><span>{{ pg.authors.includes(personId) ? 'Autor:' : 'Zmínka:' }} <button type="button" class="p53-link" @click="emit('page', pg.id)">{{ pg.title }}</button> <span class="p53-muted">· {{ pg.changed }}</span></span></li>
       </ul>
-      <Button variant="outline" size="sm" :aria-pressed="endorsed" @click="endorse"><AtlasIcon :name="endorsed ? 'check' : 'thumbs-up'" :size="14" />{{ endorsed ? 'Potvrzeno' : `Potvrdit, že umí ${match.topic.name}` }}</Button>
+      <Button variant="outline" size="sm" :aria-pressed="endorsed" @click="endorse"><AtlasIcon :name="endorsed ? 'check' : 'thumbs-up'" :size="14" />{{ endorsed ? 'Znalost potvrzena' : 'Potvrdit znalost' }}</Button>
     </section>
 
 
-    <section class="p53-person-skills" aria-label="Umí">
-      <h3>Umí</h3>
+    <section class="p53-person-skills" aria-label="Znalosti">
+      <h3>Znalosti</h3>
       <SkillBars :skills="contactSkills(p)" :name="p.contact.name" />
     </section>
   </div>

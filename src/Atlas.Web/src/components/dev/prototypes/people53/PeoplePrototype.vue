@@ -63,7 +63,7 @@ const groups = computed<Group[]>(() => {
   // Three rows like any group: the best exact ones, a related one only when fewer than three know the topic itself.
   if (paletteTopic.value && palettePeople.value.length) {
     const exact = palettePeople.value.filter(c => c.tier === 1), rows = [...exact, ...palettePeople.value.filter(c => c.tier === 2)].slice(0, 3);
-    list.push({ kind: "skills", title: `Lidé · ${paletteTopic.value.name}`, total: palettePeople.value.length, items: rows.map(c => ({ kind: "person", candidate: c, title: paletteTopic.value!.name })) });
+    list.push({ kind: "skills", title: `Znalosti · ${paletteTopic.value.name}`, total: palettePeople.value.length, items: rows.map(c => ({ kind: "person", candidate: c, title: paletteTopic.value!.name })) });
   }
   const pages = PAGES.filter(p => (paletteTopic.value && p.tags.includes(paletteTopic.value.id)) || fold(p.title).includes(q));
   if (pages.length) list.push({ kind: "pages", title: "Stránky", total: pages.length, items: pages.map(p => ({ kind: "page", id: p.id, title: p.title })) });
@@ -91,7 +91,7 @@ const indexOf = (row: Row) => rows.value.indexOf(row);
 // ---- Knihovna → Lidé
 const peopleQuery = ref("informované souhlasy");
 const peopleView = ref("search");
-const peopleViews = [{ value: "search", label: "Kdo umí…", icon: "search" }, { value: "map", label: "Mapa", icon: "network" }, { value: "dir", label: "Adresář", icon: "users" }];
+const peopleViews = [{ value: "search", label: "Znalosti", icon: "search" }, { value: "map", label: "Mapa", icon: "network" }, { value: "dir", label: "Adresář", icon: "users" }];
 const peopleFound = computed(() => understand(peopleQuery.value, meaningOn.value));
 const peopleResults = computed(() => peopleFound.value.topics.map(x => {
   const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value });
@@ -160,11 +160,12 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
             <div class="workspace-content p53-content">
               <section v-if="scene === 'home'" class="p53-page">
                 <h1>Domů</h1>
-                <p class="p53-lead">Domovská stránka se nemění. Lidi podle znalosti najde obyčejné hledání <kbd>Ctrl K</kbd> — napište téma nebo větu.</p>
+                <p class="p53-lead">Domovská stránka se nemění. Osoby podle znalostí vyhledává hledání <kbd>Ctrl K</kbd>: zadejte téma.</p>
+                <p class="p53-muted p53-small">Příklady dotazů:</p>
                 <div class="p53-try">
-                  <button v-for="text in ['kdo ví něco o informovaných souhlasech', 'informované souhlasy', 'Csharp', 'souhlas se zpracováním údajů', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
+                  <button v-for="text in ['informované souhlasy', 'informované souhlasy v Orionu', 'Csharp', 'souhlas se zpracováním údajů', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
                 </div>
-                <p class="p53-muted p53-small">Celý výsledek, mapa a adresář: <button type="button" class="p53-link" @click="goPeople()">Knihovna → Lidé</button>.</p>
+                <p class="p53-muted p53-small">Úplné výsledky, mapa znalostí a adresář: <button type="button" class="p53-link" @click="goPeople()">Knihovna → Lidé</button>.</p>
               </section>
 
               <section v-else class="p53-page">
@@ -172,29 +173,29 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
                 <div @click="tabClick"><SettingsTabs :options="libraryTabs" model-value="people" label="Knihovna" /></div>
                 <OptionPills v-model="peopleView" :options="peopleViews" label="Pohled" hide-label />
                 <template v-if="peopleView === 'search'">
-                  <div ref="peopleSearch" class="p53-people-search"><SearchField v-model="peopleQuery" label="Kdo umí…" placeholder="Kdo umí… téma, věta nebo jméno" wide /></div>
-                  <p class="p53-understood" aria-live="polite"><span class="p53-muted">Rozumím:</span>
+                  <div ref="peopleSearch" class="p53-people-search"><SearchField v-model="peopleQuery" label="Hledat podle znalostí" placeholder="Téma, například informované souhlasy" wide /></div>
+                  <p class="p53-understood" aria-live="polite"><span class="p53-muted">Hledané téma:</span>
                     <span v-for="x in peopleFound.topics" :key="x.id" class="tag-chip" :data-tone="toneOf(x.category)"><AtlasIcon name="hash" :size="12" />{{ x.name }}</span>
-                    <span v-if="peopleFound.meaning" class="p53-understood-item" title="Žádný název ani alias neseděl; téma našel embedding dotazu">podle významu <strong>{{ sim(peopleFound.meaning.similarity) }}</strong></span>
-                    <span v-if="peopleFound.organization" class="p53-understood-item">kontext <strong>{{ peopleFound.organization }}</strong></span>
-                    <span v-if="peopleFound.minLevel > 1" class="p53-understood-item">úroveň <strong>{{ peopleFound.minLevel }}+</strong></span>
-                    <span v-if="!peopleFound.topics.length" class="p53-muted">žádné téma</span>
+                    <span v-if="peopleFound.meaning" class="p53-understood-item" title="Žádný název ani alias neodpovídá; téma určeno podle významu dotazu">shoda podle významu <strong>{{ sim(peopleFound.meaning.similarity) }}</strong></span>
+                    <span v-if="peopleFound.organization" class="p53-understood-item">Organizace: <strong>{{ peopleFound.organization }}</strong></span>
+                    <span v-if="peopleFound.minLevel > 1" class="p53-understood-item">Úroveň: <strong>{{ peopleFound.minLevel }}+</strong></span>
+                    <span v-if="!peopleFound.topics.length" class="p53-muted">téma nenalezeno</span>
                   </p>
                   <section v-for="group in peopleResults" :key="group.topic.id" class="p53-result-group">
-                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.exact.length }} lidí · {{ categoryName(group.topic.category) }}</span></h2>
+                    <h2>{{ group.topic.name }} <span class="p53-muted">{{ group.exact.length }} {{ group.exact.length === 1 ? "osoba" : group.exact.length > 1 && group.exact.length < 5 ? "osoby" : "osob" }} · {{ categoryName(group.topic.category) }}</span></h2>
                     <ul v-if="group.exact.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.exact" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id)" /></ul>
                     <template v-if="group.near.length || group.related.length">
-                      <h3 class="p53-related-head">Příbuzná témata <span class="p53-muted">{{ embeddings ? "podle embeddingu a ručních vazeb" : "jen ruční vazby (bez indexu embeddingů)" }}; lidé jsou za přesnými</span></h3>
+                      <h3 class="p53-related-head">Příbuzná témata <span class="p53-muted">{{ embeddings ? "Podobnost podle embeddingu a ruční vazby." : "Pouze ruční vazby; index embeddingů není k dispozici." }} Řazeno za přesnou shodou.</span></h3>
                       <p class="p53-understood">
-                        <span v-for="n in group.near" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }"><span class="tag-chip" :data-tone="toneOf(n.topic.category)"><AtlasIcon name="hash" :size="12" />{{ n.topic.name }}</span>{{ sim(n.similarity) }}<template v-if="n.similarity < RELATED"> · jen „možná také“</template></span>
+                        <span v-for="n in group.near" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }"><span class="tag-chip" :data-tone="toneOf(n.topic.category)"><AtlasIcon name="hash" :size="12" />{{ n.topic.name }}</span>{{ sim(n.similarity) }}<template v-if="n.similarity < RELATED"> · pouze návrh tématu</template></span>
                       </p>
                       <ul v-if="group.related.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="c in group.related" :key="c.person.id" :candidate="c" :show-topic="false" @open="openPerson($event, group.topic.id)" /></ul>
                     </template>
                   </section>
-                  <EmptyState v-if="!peopleResults.length" title="Nikoho jsme nenašli" :text="embeddings && !ai ? 'Bez AI se dotaz neposílá do embeddingu; zkuste název tématu.' : 'Zkuste téma jinými slovy, nebo jméno člověka.'" icon="users" />
-                  <p class="p53-muted p53-small">Úroveň ukazují tečky (1–5); slovo je v popisku teček: {{ LEVELS.map((l, i) => `${i + 1} ${l} – ${LEVEL_HINTS[i]}`).join(" · ") }}.</p>
+                  <EmptyState v-if="!peopleResults.length" title="Žádné výsledky" :text="embeddings && !ai ? 'Bez AI se dotaz nevyhodnocuje podle významu. Zadejte název tématu.' : 'Zadejte jiný název tématu.'" icon="users" />
+                  <p class="p53-muted p53-small">Úroveň 1–5 (popisek teček): {{ LEVELS.map((l, i) => `${i + 1} ${l} – ${LEVEL_HINTS[i]}`).join(" · ") }}.</p>
                 </template>
-                <EmptyState v-else :title="peopleViews.find(v => v.value === peopleView)!.label" text="Mapa a Adresář jsou v HTML prototypu (docs/prototypes/skills-5.3.html)." icon="info" />
+                <EmptyState v-else :title="peopleViews.find(v => v.value === peopleView)!.label" text="Mapa a Adresář: HTML prototyp (docs/prototypes/skills-5.3.html)." icon="info" />
               </section>
             </div>
 
@@ -214,7 +215,7 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
           <label class="p53-switch"><Switch v-model="ai" />AI uživatele</label>
           <label class="p53-switch" title="Vypnuto = instalace nemá poskytovatele embeddingů"><Switch v-model="embeddings" />Index embeddingů</label>
           <label class="p53-switch"><Switch v-model="dark" />Tmavý</label>
-          <Button size="sm" variant="outline" @click="openPalette('kdo ví něco o informovaných souhlasech')"><AtlasIcon name="arrow-right" :size="14" />Hlavní cesta</Button>
+          <Button size="sm" variant="outline" @click="openPalette('informované souhlasy v Orionu')"><AtlasIcon name="arrow-right" :size="14" />Hlavní cesta</Button>
           <Button size="sm" variant="outline" @click="openPalette('Csharp')">C# → .NET</Button>
           <a class="p53-link" href="#/gallery/controls">Zpět do galerie</a>
         </div>
@@ -234,7 +235,7 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
       <SearchModeSwitch :mode="mode" :answer="ai" :count="rows.length ? String(rows.length) : null" @change="mode = $event" />
     </template>
     <div id="p53-results" class="p53-palette" role="listbox" aria-label="Výsledky">
-      <p v-if="mode !== 'pages'" class="p53-muted p53-small">{{ mode === 'ask' ? 'Zeptat se: beze změny (asistent hledá lidi nástrojem atlas_find_experts).' : 'Příkazy: beze změny.' }}</p>
+      <p v-if="mode !== 'pages'" class="p53-muted p53-small">{{ mode === 'ask' ? 'Režim Zeptat se: beze změny.' : 'Režim Příkazy: beze změny.' }}</p>
       <section v-for="group in groups" :key="group.kind" class="search-group" role="group" :aria-label="group.title" :data-kind="group.kind">
         <h3 class="search-group-title">{{ group.title }}<span>{{ group.total }}</span></h3>
         <template v-if="group.kind === 'skills'">
@@ -243,10 +244,10 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
               :active="indexOf(row) === active" role="option" :aria-selected="indexOf(row) === active" @open="take(row)" />
           </ul>
           <p v-if="found.meaning || near(paletteTopic!.id).length" class="p53-understood p53-small">
-            <span v-if="found.meaning" class="p53-understood-item">{{ found.meaning.topic.name }} podle významu <strong>{{ sim(found.meaning.similarity) }}</strong></span>
-            <span v-if="near(paletteTopic!.id).length" class="p53-muted">Včetně příbuzných: {{ near(paletteTopic!.id).filter(n => n.similarity >= RELATED).map(n => `${n.topic.name} ${sim(n.similarity)}`).join(" · ") }}</span>
+            <span v-if="found.meaning" class="p53-understood-item">Téma podle významu dotazu: {{ found.meaning.topic.name }} <strong>{{ sim(found.meaning.similarity) }}</strong></span>
+            <span v-if="near(paletteTopic!.id).length" class="p53-muted">Příbuzná témata: {{ near(paletteTopic!.id).filter(n => n.similarity >= RELATED).map(n => `${n.topic.name} ${sim(n.similarity)}`).join(" · ") }}</span>
           </p>
-          <button v-if="group.total > group.items.length" type="button" class="p53-link p53-all" @click="goPeople(query)">Všichni ({{ group.total }}) v Knihovna → Lidé</button>
+          <button v-if="group.total > group.items.length" type="button" class="p53-link p53-all" @click="goPeople(query)">Zobrazit všechny výsledky ({{ group.total }})</button>
         </template>
         <template v-else-if="group.kind === 'contacts'">
           <ul class="p53-rows">
@@ -263,8 +264,8 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
           </a>
         </template>
       </section>
-      <EmptyState v-if="mode === 'pages' && query.trim() && !rows.length" title="Nic jsme nenašli" text="Zkuste jiné slovo." icon="search" compact />
-      <p v-if="mode === 'pages' && !query.trim()" class="p53-muted p53-small">Hledá stránky, tabule, kontakty — a lidi, kteří umí téma, když ho dotaz jmenuje.</p>
+      <EmptyState v-if="mode === 'pages' && query.trim() && !rows.length" title="Žádné výsledky" icon="search" compact />
+      <p v-if="mode === 'pages' && !query.trim()" class="p53-muted p53-small">Hledá stránky, tabule a kontakty. Dotaz na téma zobrazí také osoby se znalostí tématu.</p>
     </div>
   </AppDialog>
 </template>

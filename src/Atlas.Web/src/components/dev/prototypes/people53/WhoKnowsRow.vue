@@ -6,8 +6,8 @@ import { Button } from "../../../ui/button";
 import { LEVELS, LEVEL_HINTS, why, type Candidate } from "./data";
 import { toneOf } from "./tones";
 
-/** One candidate of „Kdo umí…“: who it is, why they match (level, confirmations, pages, spaces) and how to reach them, in one row.
- *  The same row in the search palette, the page dock, the space tab, the people screen and under an AI answer. */
+/** One person found by a topic: name, function · organisation, topic chip and level dots, one metadata line, e-mail.
+ *  The same row in the search palette (`dense`) and in Knihovna → Lidé. */
 /** `dense`: two lines, as compact as the other rows of the search palette. */
 const props = withDefaults(defineProps<{ candidate: Candidate; compact?: boolean; dense?: boolean; active?: boolean; showTopic?: boolean }>(), { compact: false, dense: false, active: false, showTopic: true });
 /** The level is the dots; its word lives only in the label (owner, round 5). */
@@ -21,24 +21,17 @@ const email = () => props.candidate.person.contact.emails?.[0];
     <SubjectAvatar kind="user" :name="candidate.person.contact.name" :user-id="candidate.person.id" :size="compact ? 'sm' : 'md'" />
     <div class="p53-row-main">
       <button type="button" class="p53-row-name" @click="emit('open', candidate.person.id)">{{ candidate.person.contact.name }}</button>
-      <span v-if="!dense" class="p53-row-meta">{{ candidate.person.contact.title }} · {{ candidate.person.contact.organization }}<template v-if="!candidate.person.account"> · externí</template></span>
+      <span v-if="!dense" class="p53-row-meta">{{ candidate.person.contact.title }} · {{ candidate.person.contact.organization }}<template v-if="!candidate.person.account"> · Externí kontakt</template></span>
       <!-- A related topic shows the person's own topic and how close it is; it is never shown as the topic that was asked. -->
       <span class="p53-row-skill" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)">
-        <span v-if="showTopic || candidate.related" class="tag-chip" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)"><AtlasIcon name="hash" :size="12" />{{ (candidate.related?.topic ?? candidate.topic).name }}</span>
-        <span v-if="candidate.related" class="p53-related" :title="`Podobnost témat podle embeddingu: ${candidate.related.similarity.toFixed(2).replace('.', ',')}`">{{ candidate.related.broader ? "širší téma" : `příbuzné · ${candidate.related.similarity.toFixed(2).replace(".", ",")}` }}</span>
+        <span class="tag-chip" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)"><AtlasIcon name="hash" :size="12" />{{ (candidate.related?.topic ?? candidate.topic).name }}</span>
+        <span v-if="candidate.related" class="p53-related" :title="`Podobnost témat podle embeddingu: ${candidate.related.similarity.toFixed(2).replace('.', ',')}`">{{ candidate.related.broader ? "Širší téma" : `Příbuzné téma · ${candidate.related.similarity.toFixed(2).replace(".", ",")}` }}</span>
         <span class="p53-dots" role="img" :aria-label="levelLabel(candidate.skill.level)" :title="levelLabel(candidate.skill.level)"><SkillLevelDots :level="candidate.skill.level" :size="7" /></span>
-        <span v-if="candidate.via" class="p53-muted">přes {{ candidate.via.name }}</span>
-        <span v-if="candidate.inContext" class="p53-context">v kontextu {{ candidate.person.contact.organization }}</span>
+        <span v-if="candidate.via" class="p53-muted">Užší téma: {{ candidate.via.name }}</span>
       </span>
       <span class="p53-row-why">{{ dense ? `${candidate.person.contact.title} · ${candidate.person.contact.organization} · ${why(candidate)}` : why(candidate) }}</span>
-      <span v-if="!compact && !dense && candidate.pages.length" class="p53-row-evidence">
-        <AtlasIcon name="page" :size="13" />
-        <button v-for="pg in candidate.pages.slice(0, 2)" :key="pg.id" type="button" class="p53-link" @click="emit('page', pg.id)">{{ pg.title }}</button>
-        <span v-if="candidate.pages.length > 2" class="p53-muted">a {{ candidate.pages.length - 2 }} další</span>
-        <span class="p53-muted">· {{ candidate.spaces.map(sp => sp.name).join(", ") }}</span>
-      </span>
     </div>
-    <Button v-if="email()" as="a" variant="ghost" size="icon-sm" class="p53-row-mail" :href="`mailto:${email()}`" :aria-label="`Napsat e-mail: ${candidate.person.contact.name}`" :title="`Napsat e-mail ${email()}`">
+    <Button v-if="email()" as="a" variant="ghost" size="icon-sm" class="p53-row-mail" :href="`mailto:${email()}`" :aria-label="`E-mail: ${candidate.person.contact.name}`" :title="email()">
       <AtlasIcon name="mail" :size="16" />
     </Button>
   </li>
