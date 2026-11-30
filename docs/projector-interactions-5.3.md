@@ -170,6 +170,7 @@ Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
 - **R3** Blokace A: uložit jako řádek dokumentu (textový, čitelný v Markdownu), nebo jako atributy nadpisu, které řádek jen kreslí?
 - **R4** ~~Blokace: jedna strana, nebo víc?~~ Rozhodnuto (2026-11-30): jedno volné pole bez typování. Adresář jen nabízí, napsat jde
   cokoli („Ministerstvo zdravotnictví“, „MZ a Dodavatel NIS“) a tak to zůstane; vazba na kontakt vznikne, jen když si ho vyberete.
+  Enter po začátku známého jména („Petr“) dál doplní kontakt jako všechna pole strany (3.5.1 B9); text nechá Esc a Enter.
 - **R5** „Nový požadavek“ ze závislosti: zakládat na konci sekce (prototyp), nebo do zvláštní sekce „Chybějící“?
 - **R6** Úklid textů „Kdo:“: smazat automaticky shodné, nebo jen nahlásit?
 - **R7** Co z toho do 5.3 a co později.
