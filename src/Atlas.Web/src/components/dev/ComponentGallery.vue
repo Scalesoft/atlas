@@ -150,6 +150,7 @@ import apiTokensSource from "./ApiTokensExample.vue?raw";
 import BrandMotionExample from "./BrandMotionExample.vue";
 import AiGalleryPage from "./AiGalleryPage.vue";
 import RefreshGalleryPage from "./RefreshGalleryPage.vue";
+import PageHeaderCoverPrototype from "./prototypes/pageheader/PageHeaderCoverPrototype.vue";
 import { applyGalleryMotion } from "./galleryMotion";
 import peopleSource from "./PeopleExample.vue?raw";
 import SecurityCenterExample from "./SecurityCenterExample.vue";
@@ -401,6 +402,7 @@ const navigation = [
   { path: "people", label: "Lidé" },
   { path: "api-tokens", label: "Osobní API a tokeny" },
   { path: "security-center/people/jana", label: "Bezpečnostní centrum" },
+  { path: "page-header", label: "Prototyp: obrázek v záhlaví" },
   { path: "catalog", label: "Všechny komponenty" },
 ];
 const groups: SettingsNavGroup[] = [
@@ -551,6 +553,7 @@ const steps: FlowStep[] = [
       <BrandMotionExample v-else-if="page === 'brand'" />
       <AiGalleryPage v-else-if="page === 'ai'" />
       <RefreshGalleryPage v-else-if="page === 'refresh'" />
+      <PageHeaderCoverPrototype v-else-if="page === 'page-header'" />
       <SettingsPage v-else-if="page === 'states'" title="Stavy a odezva" description="Stav sděluje text a ikona, nikoli samotná barva.">
         <CollaborationMotionExample />
         <SettingsSection title="Badge + StatusBadge" description="ui/badge · settings/StatusBadge.vue — štítek versus stav s významem.">
