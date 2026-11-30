@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { historyStampText } from "@atlas/markdown/core";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/popover";
@@ -12,7 +12,7 @@ import RequirementStateMenu from "../../../../projector/RequirementStateMenu.vue
 import BlockerForm from "./BlockerForm.vue";
 import BlockerLine from "./BlockerLine.vue";
 import DependencyLine from "./DependencyLine.vue";
-import DependencyPicker from "./DependencyPicker.vue";
+import InlineReveal from "../../../settings/InlineReveal.vue";
 import {
   addObstacle, awaitedOf, block, byKey, dependentsOf, link, linkNew, obstaclesOf, suggestContacts, unblock, unlink, type Blocker, type Direction, type ProtoRequirement,
 } from "./data";
@@ -30,7 +30,7 @@ const props = defineProps<{
   item: ProtoRequirement; items: readonly ProtoRequirement[]; editable: boolean; today: string;
   interaction: "dependencies" | "blocker" | "who"; variant: string; flash?: boolean;
 }>();
-const emit = defineEmits<{ change: [items: ProtoRequirement[]]; jump: [key: string] }>();
+const emit = defineEmits<{ change: [items: ProtoRequirement[]]; jump: [key: string]; created: [key: string] }>();
 
 const open = reactive({ deps: false, depsAdd: false, depsBlocks: false, state: false, blocker: false, party: false });
 const stateStep = ref<"rows" | "blocker">("rows");
@@ -43,6 +43,10 @@ const obstacles = computed(() => obstaclesOf(props.items, props.item));
 const done = computed(() => props.item.state === "done");
 const tinted = computed(() => ["blocked", "waiting_for_input", "in_progress"].includes(props.item.state) || obstacles.value.length > 0);
 const shownState = computed<RequirementState>(() => obstacles.value.length ? "blocked" : props.item.state);
+// The page's Detail (as the product's slider): S folds every requirement to its heading line, M opens it; the chevron folds one on its
+// own and the slider resets those. Folded, the dependencies are the chip with its panel; open, the lines under the heading.
+const folded = ref(props.variant === "popover");
+watch(() => props.variant, variant => { folded.value = variant === "popover"; });
 // Dependencies A: an empty line shows once asked for (the quiet chip), and goes again when left empty.
 const showLine = reactive({ requires: false, blocks: false });
 const focusLine = ref<"" | Direction>("");
@@ -59,7 +63,11 @@ const shortDate = (iso: string) => date(iso).replace(/ \d{4}$/, "");
 
 const change = (next: ProtoRequirement[]) => emit("change", next);
 const onLink = (to: string, direction: Direction) => change(link(props.items, props.item.key, to, direction));
-const onCreate = (title: string, direction: Direction) => change(linkNew(props.items, props.item.key, title, direction));
+function onCreate(title: string, direction: Direction) {
+  const next = linkNew(props.items, props.item.key, title, direction), made = next.find(other => !props.items.some(old => old.key === other.key));
+  change(next);
+  if (made) emit("created", made.key);
+}
 const onUnlink = (holder: string, target: string) => change(unlink(props.items, holder, target));
 // The checkbox as the product's (requirementHeadingView.ts): the round check toggles hotovo ↔ the state it had (toggleState, the same
 // rule), with unfinished prerequisites it asks first in the state menu („Ještě chybí N prerekvizit — označit přesto?“), and it plays
@@ -179,24 +187,32 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
         </button>
 
         <!-- Dependencies B: one chip with both directions; the panel adds and removes. Shown on the section's hover when empty, its room kept. -->
-        <Popover v-if="interaction === 'dependencies' && variant === 'popover' && !item.obstacle" :open="open.deps" @update:open="open.deps = $event">
+        <Transition name="proto-pop">
+        <Popover v-if="interaction === 'dependencies' && folded && !item.obstacle" :open="open.deps" @update:open="open.deps = $event">
           <PopoverTrigger as-child>
             <button type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip" :class="{ 'is-quiet': !requires.length && !dependents.length }" :disabled="!editable && !requires.length && !dependents.length"
               :aria-label="`Závislosti: závisí na ${requires.length}, blokuje ${dependents.length}`">
               <AtlasIcon class="md-chip-media" name="link" :size="12" />
               <template v-if="requires.length || dependents.length">
-                <span class="md-chip-label">závisí na&nbsp;</span><span class="md-chip-label rq-chip-value">{{ requires.length }}</span>
-                <span class="md-chip-label">&nbsp;· blokuje&nbsp;</span><span class="md-chip-label rq-chip-value">{{ dependents.length }}</span>
+                <template v-if="requires.length"><span class="md-chip-label">závisí na&nbsp;</span><span class="md-chip-label rq-chip-value">{{ requires.length }}</span></template>
+                <span v-if="requires.length && dependents.length" class="md-chip-label">&nbsp;·&nbsp;</span>
+                <template v-if="dependents.length"><span class="md-chip-label">blokuje&nbsp;</span><span class="md-chip-label rq-chip-value">{{ dependents.length }}</span></template>
               </template>
               <span v-else class="md-chip-label">závislost</span>
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" class="w-auto p-3 proto-popover">
-            <DependencyPicker :item="item" :items="items" panel @link="onLink" @create="onCreate" @unlink="onUnlink" @close="open.deps = false" />
+            <div class="proto-deps-panel" aria-label="Závislosti">
+              <DependencyLine :item="item" :items="items" direction="requires" :editable="editable" autofocus
+                @link="onLink($event, 'requires')" @create="onCreate($event, 'requires')" @unlink="onUnlink(item.key, $event)" @jump="open.deps = false; emit('jump', $event)" @leave="open.deps = false" />
+              <DependencyLine :item="item" :items="items" direction="blocks" :editable="editable"
+                @link="onLink($event, 'blocks')" @create="onCreate($event, 'blocks')" @unlink="onUnlink($event, item.key)" @jump="open.deps = false; emit('jump', $event)" @leave="open.deps = false" />
+            </div>
           </PopoverContent>
         </Popover>
+        </Transition>
         <!-- Dependencies A: a quiet „+ závislost“ in the chips while there is no line yet, its room kept (shown on hover, focus, touch); the other direction is offered at the end of a line. -->
-        <template v-if="interaction === 'dependencies' && variant === 'line' && !item.obstacle && editable">
+        <template v-if="interaction === 'dependencies' && !folded && !item.obstacle && editable">
           <button v-if="!requires.length && !dependents.length && !showLine.requires && !showLine.blocks" type="button" class="md-chip md-chip--tag rq-chip proto-deps-chip is-quiet" aria-label="Přidat závislost" @click="askLine('requires')">
             <AtlasIcon class="md-chip-media" name="plus" :size="12" /><span class="md-chip-label">závislost</span>
           </button>
@@ -226,8 +242,12 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
           </PopoverContent>
         </Popover>
       </span>
+      <button type="button" class="proto-fold" :aria-expanded="!folded" :aria-label="folded ? `Rozbalit: ${item.title}` : `Sbalit: ${item.title}`" :title="folded ? 'Rozbalit' : 'Sbalit'" @click="folded = !folded">
+        <AtlasIcon name="chevron-down" :size="16" />
+      </button>
     </div>
 
+    <InlineReveal :open="!folded">
     <BlockerLine v-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked'" :item="item" :today="today" :editable="editable" :autofocus="blockerFocus"
       @save="onBlock" @unblock="onUnblock" @leave="blockerFocus = false" />
     <!-- Blocker B: the reason under the title, a line of its own (not a note that the first paragraph happens to be). -->
@@ -236,16 +256,20 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
     </p>
 
     <!-- Dependencies A: both directions written like tags in the document; an empty line shows once asked for. -->
-    <template v-if="interaction === 'dependencies' && variant === 'line' && !item.obstacle">
-      <DependencyLine v-if="requires.length || showLine.requires" :key="'requires'" :item="item" :items="items" direction="requires" :editable="editable" :autofocus="focusLine === 'requires'"
+    <template v-if="interaction === 'dependencies' && !item.obstacle">
+      <InlineReveal :open="requires.length > 0 || showLine.requires">
+      <DependencyLine :key="'requires'" :item="item" :items="items" direction="requires" :editable="editable" :autofocus="focusLine === 'requires'"
         :offer-other="!dependents.length && !showLine.blocks" @other="askLine('blocks')"
         @link="onLink($event, 'requires')" @create="onCreate($event, 'requires')" @unlink="onUnlink(item.key, $event)" @jump="emit('jump', $event)" @leave="leftLine('requires')" />
-      <DependencyLine v-if="dependents.length || showLine.blocks" :key="'blocks'" :item="item" :items="items" direction="blocks" :editable="editable" :autofocus="focusLine === 'blocks'"
+      </InlineReveal>
+      <InlineReveal :open="dependents.length > 0 || showLine.blocks">
+      <DependencyLine :key="'blocks'" :item="item" :items="items" direction="blocks" :editable="editable" :autofocus="focusLine === 'blocks'"
         :offer-other="!requires.length && !showLine.requires" @other="askLine('requires')"
         @link="onLink($event, 'blocks')" @create="onCreate($event, 'blocks')" @unlink="onUnlink($event, item.key)" @jump="emit('jump', $event)" @leave="leftLine('blocks')" />
+      </InlineReveal>
     </template>
     <!-- Dependencies B: today's line, read-only text links; the chip above edits. -->
-    <p v-if="interaction !== 'dependencies' || variant === 'popover'" v-show="requires.length" class="proto-rq-facts proto-rq-today-deps">
+    <p v-if="interaction !== 'dependencies'" v-show="requires.length" class="proto-rq-facts proto-rq-today-deps">
       <span class="proto-rq-label">Závislosti:</span>
       <template v-for="(other, index) in requires" :key="other.key"><button type="button" class="proto-link" @click="emit('jump', other.key)">{{ other.title }}</button><template v-if="index < requires.length - 1">, </template></template>
     </p>
@@ -254,6 +278,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
     <template v-if="interaction === 'who' && variant === 'today'">
       <p v-for="(note, index) in item.notes ?? []" :key="index" class="proto-rq-note" :contenteditable="editable ? 'true' : 'false'" spellcheck="false"><strong>{{ note.split(':')[0] }}:</strong>{{ note.slice(note.indexOf(':') + 1) }}</p>
     </template>
+    </InlineReveal>
   </section>
 </template>
 
@@ -266,9 +291,26 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-rq[data-state="in_progress"] { --proto-tone: var(--rq-tone-in_progress); }
 .proto-rq.is-obstacle { margin-left: 18px; }
 .proto-rq.is-flash { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
-.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 34px); font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text); }
+.proto-rq-head { --rq-line: 1lh; position: relative; padding-right: calc(7.5rem + 62px); font-size: 1rem; line-height: 1.5; font-weight: 600; color: var(--text); }
 .proto-rq.is-done .proto-rq-title { color: var(--text-dim, var(--muted)); }
-.proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] { right: 0; }
+.proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] { right: 28px; }
+.proto-fold { position: absolute; top: calc((var(--rq-line) - 24px) / 2); right: 0; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-dim, var(--muted)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
+.proto-fold :deep(svg) { transition: rotate var(--atlas-motion-base) var(--atlas-ease-out); }
+.proto-fold[aria-expanded="false"] :deep(svg) { rotate: -90deg; }
+@media (hover: hover) and (pointer: fine) { .proto-fold:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); } }
+.proto-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proto-fold:active { scale: var(--atlas-press); }
+@media (pointer: coarse) { .proto-fold::after { content: ""; position: absolute; inset: -10px; } }
+/* The chip of S appears with a small pop and goes the same way (motion tokens: reduced motion keeps only the fade). */
+.proto-pop-enter-active, .proto-pop-leave-active { transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out); }
+.proto-pop-leave-active { transition-duration: var(--atlas-motion-surface); }
+.proto-pop-enter-from, .proto-pop-leave-to { opacity: 0; scale: .9; }
+.proto-deps-panel { display: grid; gap: 6px; width: min(28rem, calc(100vw - 48px)); }
+.proto-deps-panel :deep(.proto-line) { margin-left: 0; align-items: flex-start; }
+/* In the panel the field takes its own row under the chips, its suggestions in the flow under it (the popover would clip them). */
+.proto-deps-panel :deep(.proto-line-field) { flex-basis: 100%; }
+.proto-deps-panel :deep(.proto-line-list) { position: static; width: 100%; margin-top: 4px; }
 .proto-check { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: -3px 8px -3px 0; padding: 0; vertical-align: middle; translate: 0 -.08em;
   border: 1.5px solid color-mix(in srgb, var(--text) 55%, transparent); border-radius: 50%; background: transparent; color: var(--on-accent, #fff); cursor: pointer; }
 .proto-check.is-on { background: var(--success, #2f855a); border-color: var(--success, #2f855a); }
@@ -308,7 +350,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (pointer: coarse) { .proto-menu-row { min-height: 44px; } }
 @container proto-page (max-width: 560px) {
-  .proto-rq-head { padding-right: 44px; }
+  .proto-rq-head { padding-right: 72px; }
   .proto-rq-head .rq-chips > .rq-chip[data-rq-chip="state"] .md-chip-label { display: none; }
   .proto-rq-facts, .proto-rq-note { margin-left: 0; }
 }

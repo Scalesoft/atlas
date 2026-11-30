@@ -18,8 +18,9 @@ const props = defineProps<{ interaction: "dependencies" | "blocker" | "who" }>()
 
 const variants = {
   dependencies: [
-    { value: "line", label: "A · Psaní v řádku", icon: "type", badge: "Doporučeno" },
-    { value: "popover", label: "B · Čip s panelem", icon: "panel-right-close" },
+    // The product's Detail levels (requirementViewMode.ts, i18n levels): one mechanism, two densities.
+    { value: "line", label: "M · s poznámkami", icon: "type" },
+    { value: "popover", label: "S · jen nadpisy", icon: "panel-right-close" },
   ],
   blocker: [
     { value: "line", label: "A · Řádek Blokováno", icon: "type", badge: "Doporučeno" },
@@ -35,15 +36,16 @@ const variants = {
 const copy = {
   dependencies: {
     title: "Závislosti mezi požadavky",
-    lead: "Závislosti se píšou jako štítky: Atlas nabízí existující požadavky, ale přijme i název, který ještě neexistuje. Vidět jsou oběma směry: „Závisí na“ i „Blokuje“.",
+    lead: "Závislosti se píšou jako štítky: Atlas nabízí existující požadavky, ale přijme i název, který ještě neexistuje. Vidět jsou oběma směry. Jeden mechanismus ve dvou hustotách podle Detailu stránky: v M řádky pod nadpisem, v S čip v nadpisu se stejnými řádky v panelu.",
     tasks: ["U „Informovaných souhlasů“ klikněte do řádku Závisí na, napište „ssl“ a Enter.", "Napište název, který neexistuje (např. „Právní posudek textů“) a Enter: vznikne nový požadavek v sekci.",
       "Backspace v prázdném poli vybere poslední požadavek, druhý ho odebere; ←/→ mezi nimi, Enter otevře.", "U „Informovaných souhlasů“ dejte na konci řádku „+ blokuje“ a vyberte požadavek: u něj se souhlasy objeví v řádku Závisí na.",
       "Zkuste u „Serveru pro portál“ přidat závislost na „Instalaci portálu“: vznikl by kruh."],
     variants: {
-      line: { what: "Pod nadpisem jsou řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené požadavky jako štítky se stavem a pole, do kterého se píše. Psaní nabízí požadavky stránky (a v produktu i jiných stránek prostoru); jméno, které nikdo nemá, nabídne jako „Nový požadavek“. Vše z klávesnice: ↑/↓, Enter nebo Tab, Backspace, ←/→, Esc. Požadavek bez závislostí má v nadpisu tiché „+ závislost“, druhý směr nabízí „+ blokuje“ na konci řádku (obojí při najetí, s kurzorem v řádku, na dotyku vždy).",
+      line: { what: "Detail M (výchozí): pod nadpisem jsou řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené požadavky jako štítky se stavem a pole, do kterého se píše. Psaní nabízí požadavky stránky (a v produktu i jiných stránek prostoru); jméno, které nikdo nemá, nabídne jako „Nový požadavek“. Vše z klávesnice: ↑/↓, Enter nebo Tab, Backspace, ←/→, Esc. Požadavek bez závislostí má v nadpisu tiché „+ závislost“, druhý směr nabízí „+ blokuje“ na konci řádku (obojí při najetí, s kurzorem v řádku, na dotyku vždy).",
         data: ["„Závisí na“ zůstává dnešním odstavcem závislostí s odkazy na sekce; editor ho jen vykreslí jako štítky s polem pro psaní.", "„Blokuje“ se počítá z ostatních požadavků (index vazbu zná, API `dependents`); přidání zapíše odkaz do řádku druhého požadavku. U jiné stránky navrhujeme jen čtení (zápis do cizí stránky).", "„Nový požadavek“ vloží nadpis se stavem neřešeno na konec sekce a hned na něj odkáže.", "Migrace: žádná."] },
-      popover: { what: "V textu zůstává dnešní řádek „Závislosti:“ jen ke čtení. V nadpisu je čip „závisí na 2 · blokuje 1“, který otevře panel s oběma směry, odebráním a vyhledáváním (i „Nový požadavek“).",
-        data: ["Beze změny datového modelu (jako A).", "Méně textové: směr „Blokuje“ je vidět až v panelu, psaní je v panelu, ne v textu.", "Migrace: žádná."] },
+      popover: { what: "Detail S: každý požadavek je sbalený na řádek nadpisu (jako dnes), řádky pod ním nejsou vidět. Závislosti nese čip „závisí na 2 · blokuje 1“; otevře panel se stejnými řádky „Závisí na“ a „Blokuje“, stejným psaním a stejnými klávesami jako v M. Šipka na konci řádku rozbalí jeden požadavek; posunutí Detailu ruční sbalení zruší (jako dnes).",
+        tasks: ["Klikněte na čip „závisí na … · blokuje …“ u „Instalace portálu“: panel má stejné řádky jako M.", "Napište do řádku Závisí na název a Enter; Esc panel zavře.", "Šipkou na konci řádku rozbalte jeden požadavek: čip zmizí a objeví se řádky.", "Přepněte Detail na M: všechny požadavky se rozbalí."],
+        data: ["Beze změny datového modelu (jako M).", "Jedna komponenta řádku pro obě hustoty: chování, klávesy i texty jsou stejné, mění se jen místo.", "Migrace: žádná."] },
     },
   },
   blocker: {
@@ -102,6 +104,12 @@ function jump(key: string) {
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => { flashKey.value = ""; }, 1400);
 }
+/** A requirement made from a typed name: it rises into its section and glows once, the keys stay where they were typed. */
+function flash(key: string) {
+  flashKey.value = key;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { flashKey.value = ""; }, 1400);
+}
 const reset = () => { items.value = sampleRequirements(); };
 </script>
 
@@ -112,7 +120,7 @@ const reset = () => { items.value = sampleRequirements(); };
       <h2>{{ info.title }}</h2>
       <p class="st-muted">{{ info.lead }}</p>
       <div class="proto-controls">
-        <OptionPills v-model="variant" :options="[...variants[interaction]]" label="Varianta" />
+        <OptionPills v-model="variant" :options="[...variants[interaction]]" :label="interaction === 'dependencies' ? 'Detail' : 'Varianta'" />
         <label class="proto-switch"><Switch v-model="editable" />Úpravy</label>
         <label class="proto-switch"><Switch v-model="dark" />Tmavý vzhled</label>
         <button type="button" class="md-btn proto-reset" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</button>
@@ -126,7 +134,7 @@ const reset = () => { items.value = sampleRequirements(); };
           <h3>{{ section.name }}</h3>
           <TransitionGroup name="proto-row" tag="div" class="proto-rows">
             <ProtoRequirementRow v-for="item in section.items" :key="item.key" :item="item" :items="items" :editable="editable" :today="today"
-              :interaction="interaction" :variant="variant" :flash="flashKey === item.key" @change="items = $event" @jump="jump" />
+              :interaction="interaction" :variant="variant" :flash="flashKey === item.key" @change="items = $event" @jump="jump" @created="flash" />
           </TransitionGroup>
         </section>
 

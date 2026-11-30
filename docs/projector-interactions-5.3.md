@@ -63,7 +63,13 @@ editoru, kotvený popover, kreslené popisky jako dnešní „Závislosti:“. �
 
 ### 3.1 Závislosti
 
-**A · Psaní v řádku (doporučeno).** Pod nadpisem řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené
+Rozhodnuto s vlastníkem (2026-11-30): **jeden mechanismus ve dvou hustotách podle Detailu stránky** (dnešní přepínač Bez / S / M).
+V Detailu M (výchozí, „s poznámkami“) jsou závislosti řádky pod nadpisem (dříve varianta A), v Detailu S („jen nadpisy“), kde je každý
+požadavek sbalený na řádek nadpisu, je nese čip v nadpisu s panelem (dříve varianta B). Panel obsahuje **stejnou komponentu řádku**,
+takže psaní, klávesy, „Nový požadavek“ i odmítnutí kruhu jsou v obou hustotách stejné; mění se jen místo. Šipka sbalení na konci
+řádku nadpisu sbalí nebo rozbalí jeden požadavek (sbalený v M se chová jako v S), posunutí Detailu ruční sbalení zruší, jako dnes.
+
+**Detail M · řádky pod nadpisem.** Pod nadpisem řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené
 požadavky jako štítky se stavem a pole, do kterého se píše jako do štítků:
 
 - psaní nabízí požadavky stránky (název, sekce, stav; v produktu i jiných stránek prostoru),
@@ -71,11 +77,17 @@ požadavky jako štítky se stavem a pole, do kterého se píše jako do štítk
   na něj odkáže (volnost jako u štítků),
 - klávesnice: ↑/↓ výběr, Enter nebo Tab vezme, Esc vymaže a pak opustí; Backspace v prázdném poli vybere poslední štítek, druhý ho
   odebere; ←/→ mezi štítky, Delete odebere, Enter otevře,
-- kruh se odmítne s vypsanou cestou („Server → Instalace → RDP → Server“),
+- kruh se odmítne s vypsanou cestou („Server → Instalace → RDP → Server“); požadavek propojený opačným směrem se v nabídce vůbec
+  nenabídne,
 - požadavek bez závislostí má v nadpisu tiché „+ závislost“, druhý směr nabízí „+ blokuje“ na konci řádku (při najetí, s kurzorem,
   na dotyku vždy; místo je rezervované, nic neposkočí).
 
-![A — přehled](prototypes/projector-5.3/p1-zavislosti-a.png)
+*Pohyb:* nový štítek se zvedne a objeví (`--atlas-rise`, pomalý čas), odebraný zeslábne a ostatní se plynule posunou na své místo;
+nabídka se rozvine od pole (z 0,98 za 200 ms, zpět 160 ms); řádek „Závisí na“ nebo „Blokuje“ se rozbalí do výšky (`InlineReveal`), stejně
+jako obsah požadavku při rozbalení šipkou; čip v S se objeví malým zvětšením; nový požadavek se zvedne do sekce a jednou rozsvítí.
+Omezený pohyb nechá jen krátké zeslábnutí (tokeny `motion.css`).
+
+![M — přehled](prototypes/projector-5.3/p1-zavislosti-a.png)
 ![A — psaní](prototypes/projector-5.3/p2-zavislosti-a-psani.png)
 ![A — nový požadavek](prototypes/projector-5.3/p3-zavislosti-a-novy.png)
 ![A — vybraný štítek](prototypes/projector-5.3/p4-zavislosti-a-vybrano.png)
@@ -84,10 +96,11 @@ požadavky jako štítky se stavem a pole, do kterého se píše jako do štítk
 „Blokuje“ se počítá z indexu; přidání zapíše odkaz do řádku druhého požadavku (u jiné stránky navrhujeme jen čtení, protože by se
 zapisovalo do cizí stránky). *Migrace:* žádná.
 
-**B · Čip s panelem.** Dnešní řádek „Závislosti:“ zůstane jen ke čtení, v nadpisu je čip „závisí na 2 · blokuje 1“, který otevře panel
-s oběma směry, odebráním a vyhledáváním (i „Nový požadavek“). Méně textové, směr „Blokuje“ je vidět až v panelu. Data a migrace jako A.
+**Detail S · čip v nadpisu.** Požadavky jsou sbalené na řádek nadpisu; čip „závisí na 2 · blokuje 1“ (jen nenulové části) otevře panel
+se stejnými dvěma řádky. Data a migrace jako M.
 
-![B — panel](prototypes/projector-5.3/p5-zavislosti-b-panel.png)
+![S — přehled](prototypes/projector-5.3/p15-zavislosti-s.png)
+![S — panel](prototypes/projector-5.3/p5-zavislosti-b-panel.png)
 
 **C · Seznam závislostí v doku** (nepostaveno): přehled všech vazeb stránky v panelu vedle stránky. Hodí se spíš jako doplněk
 souhrnu než jako místo zadávání.
@@ -138,7 +151,8 @@ z Úloh; katalog a předvolby je přestanou psát. Beze změny modelu.
 
 ## 4. Doporučení
 
-1. **Závislosti A** — psaní v řádku, oba směry vidět, „Nový požadavek“ pro volnost. Bez migrace; největší přínos za nejmenší cenu.
+1. **Závislosti** — psaní v řádku (M) a čip s panelem (S) z jedné komponenty, oba směry vidět, „Nový požadavek“ pro volnost. Bez migrace;
+   největší přínos za nejmenší cenu.
 2. **Blokace A** — řádek „Blokováno: kdo — co · od“ s kresleným popiskem. Řeší „Kdo:“, které jde smazat, i ztrátu vlastního slova.
 3. **Kdo** — čip, který pojmenuje pole, a úklid textů „Kdo:“. Malá změna, odstraní zdroj zmatku.
 
@@ -146,7 +160,7 @@ Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
 
 ## 5. Rozhodnutí pro vlastníka
 
-- **R1** Závislosti: A (psaní v řádku), nebo B (čip s panelem)?
+- **R1** ~~Závislosti: A, nebo B?~~ Rozhodnuto: obojí podle Detailu (M řádky, S čip s panelem).
 - **R2** „Blokuje“ na požadavek jiné stránky: jen číst (navrhujeme), nebo zapisovat do cizí stránky?
 - **R3** Blokace A: uložit jako řádek dokumentu (textový, čitelný v Markdownu), nebo jako atributy nadpisu, které řádek jen kreslí?
 - **R4** Blokace: je „kdo blokuje“ vždy jedna strana, nebo jich může být víc?
@@ -157,9 +171,11 @@ Pořadí implementace: 3 (nejmenší), 1, pak 2 (jediná změna schématu).
 ## 6. Prototyp
 
 Vývojová galerie (Vite, `pnpm dev` v `src/Atlas.Web`): `/?gallery=1#/gallery/projector53-dependencies`, `…/projector53-blocker`,
-`…/projector53-who`. Každá interakce zvlášť, nahoře přepínač variant, Úpravy/Čtení, Tmavý vzhled a „Obnovit ukázku“; vpravo
+`…/projector53-who`. Každá interakce zvlášť, nahoře přepínač variant (u závislostí Detail M / S), Úpravy/Čtení, Tmavý vzhled a „Obnovit ukázku“; vpravo
 „Jak to funguje“, „Vyzkoušejte“ a „Data a migrace“. Ukázková data jsou lokální (`example.test`), nic se neukládá.
 
 Kód: `src/Atlas.Web/src/components/dev/prototypes/projector53` (`data.ts` s pravidly a testem, `DependencyLine.vue`,
-`BlockerLine.vue`, `DependencyPicker.vue`, `BlockerForm.vue`, `ProtoRequirementRow.vue`, `ProjectorPrototype.vue`). Řádek
-požadavku je napodobenina nadpisu s čipy editoru (`requirementHeading.css`), ne skutečný editor: produktový kód se nemění.
+`BlockerLine.vue`, `BlockerForm.vue`, `ProtoRequirementRow.vue`, `ProjectorPrototype.vue`). Řádek
+požadavku je napodobenina nadpisu s čipy editoru (`requirementHeading.css`), ne skutečný editor: produktový kód se nemění. Zaškrtávátko a
+stavová nabídka používají pravidla a komponentu produktu (`toggleState`, `RequirementStateMenu`): odškrtnutí vrátí předchozí stav,
+chybějící prerekvizity se zeptají.

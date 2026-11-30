@@ -33,7 +33,9 @@ const active = ref("");
 
 const fold = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("cs").trim();
 const matches = computed(() => {
-  const words = fold(text.value).split(/\s+/).filter(Boolean), linked = new Set(rows.value.map(other => other.key));
+  // Linked either way is not offered: this direction is there already, the other one would close a circle of two.
+  const opposite = props.direction === "requires" ? dependentsOf(props.items, props.item.key).map(item => item.key) : props.item.requires;
+  const words = fold(text.value).split(/\s+/).filter(Boolean), linked = new Set([...rows.value.map(other => other.key), ...opposite]);
   return props.items.filter(other => other.key !== props.item.key && !linked.has(other.key) && !other.obstacle)
     .filter(other => words.every(word => fold(`${other.title} ${other.section}`).includes(word)));
 });
@@ -93,17 +95,19 @@ defineExpose({ focus: () => input.value?.focus() });
 
 <template>
   <div class="proto-line" :data-label="label" :data-direction="direction" @focusout="onBlur">
+    <TransitionGroup name="proto-chip" tag="span" class="proto-line-chips">
     <span v-for="(other, index) in rows" :key="other.key" class="proto-dep" :class="{ 'is-selected': index === selected }" :data-tone="other.state">
       <button type="button" class="proto-dep-open" tabindex="-1" :title="`${other.title} · ${requirementStateLabel(other.state)}${other.created ? ' · nový' : ''}`" @click="emit('jump', other.key)">
         <AtlasIcon :name="stateIcons[other.state]" :size="12" /><span>{{ other.title }}</span>
       </button>
       <button v-if="editable" type="button" class="proto-dep-remove" tabindex="-1" :aria-label="`Odebrat: ${other.title}`" title="Odebrat" @click="emit('unlink', other.key)"><AtlasIcon name="x" :size="12" /></button>
     </span>
+    </TransitionGroup>
     <span v-if="editable" class="proto-line-field" :class="{ 'is-empty': !rows.length }">
       <input ref="input" v-model="text" class="proto-line-input" :placeholder="rows.length ? '' : 'Pište název požadavku…'" :aria-label="`${label}: přidat požadavek`" role="combobox"
         aria-autocomplete="list" :aria-expanded="open" :aria-controls="listId" :aria-activedescendant="open && active ? active : undefined" autocomplete="off" spellcheck="false"
         @keydown="onKeydown" @focus="refused = ''" />
-      <div v-show="open" ref="host" class="proto-line-list" />
+      <Transition name="proto-list"><div v-show="open" ref="host" class="proto-line-list" /></Transition>
     </span>
     <button v-if="editable && offerOther" type="button" class="proto-line-other" @click="emit('other')"><AtlasIcon name="plus" :size="12" />{{ direction === 'requires' ? 'blokuje' : 'závisí na' }}</button>
     <span v-if="selected >= 0" class="st-sr-only" aria-live="polite">Vybráno: {{ rows[selected]?.title }}. Delete odebere, Enter otevře.</span>
@@ -128,6 +132,21 @@ defineExpose({ focus: () => input.value?.focus() });
 .proto-dep[data-tone="in_progress"] { --tone: var(--rq-tone-in_progress); }
 .proto-dep[data-tone="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input); }
 .proto-dep[data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
+/* The chips are the line's own flex items (the group adds no box); one that comes rises and fades in, one that goes fades out of the
+   flow and the others glide to their places (FLIP). Motion tokens only: reduced motion keeps a short fade, no rise or glide. */
+.proto-line-chips { display: contents; }
+.proto-chip-enter-active { transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out), translate var(--atlas-motion-slow) var(--atlas-ease-out); }
+.proto-chip-enter-from { opacity: 0; translate: 0 var(--atlas-rise); }
+.proto-chip-leave-active { position: absolute; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), scale var(--atlas-motion-fast) var(--atlas-ease-out); }
+.proto-chip-leave-to { opacity: 0; scale: .92; }
+.proto-chip-move { transition: transform var(--atlas-motion-base) var(--atlas-ease-out); }
+/* The suggestions unfold from the field as the search palette from its trigger: in at .98 and 200 ms, out in 160 ms. */
+.proto-list-enter-active { transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out), translate var(--atlas-motion-base) var(--atlas-ease-out); }
+.proto-list-leave-active { transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out), scale var(--atlas-motion-surface) var(--atlas-ease-out); }
+.proto-list-enter-from, .proto-list-leave-to { opacity: 0; scale: .98; translate: 0 calc(var(--atlas-rise) / -2); }
+.proto-line-list { transform-origin: top left; }
+@media (prefers-reduced-motion: reduce) { .proto-chip-move { transition: none; } }
+[data-atlas-reduced-motion] .proto-chip-move { transition: none; }
 .proto-line-field { position: relative; flex: 1 1 5rem; min-width: 5rem; }
 .proto-line-field.is-empty { flex-basis: 12rem; }
 /* The field reads as text of the line: no box, the caret and a placeholder; the focus ring shows where the keys go. */
