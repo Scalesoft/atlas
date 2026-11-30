@@ -16,16 +16,18 @@ import { blockersByWho, sampleRequirements, type ProtoRequirement } from "./data
  */
 const props = defineProps<{ interaction: "dependencies" | "blocker" | "who" }>();
 
+// The product's Detail levels (requirementViewMode.ts, i18n levels) on every page: one mechanism, two densities (M lines under the
+// heading, S a chip in the heading with the same line in a panel).
+const details = [
+  { value: "m", label: "M · s poznámkami", icon: "type" },
+  { value: "s", label: "S · jen nadpisy", icon: "panel-right-close" },
+];
+// Alternatives where there are some; the dependencies have none any more (owner 2026-11-30: M and S of one mechanism).
 const variants = {
-  dependencies: [
-    // The product's Detail levels (requirementViewMode.ts, i18n levels): one mechanism, two densities.
-    { value: "line", label: "M · s poznámkami", icon: "type" },
-    { value: "popover", label: "S · jen nadpisy", icon: "panel-right-close" },
-  ],
+  dependencies: [{ value: "line", label: "Řádky", icon: "type" }],
   blocker: [
     { value: "line", label: "A · Řádek Blokováno", icon: "type", badge: "Doporučeno" },
-    { value: "fields", label: "B · Pole v panelu", icon: "octagon-x" },
-    { value: "obstacle", label: "C · Překážka jako požadavek", icon: "list-checks" },
+    { value: "obstacle", label: "B · Překážka jako požadavek", icon: "list-checks" },
   ],
   who: [
     { value: "today", label: "Dnes", icon: "history" },
@@ -41,9 +43,9 @@ const copy = {
       "Backspace v prázdném poli vybere poslední požadavek, druhý ho odebere; ←/→ mezi nimi, Enter otevře.", "U „Informovaných souhlasů“ dejte na konci řádku „+ blokuje“ a vyberte požadavek: u něj se souhlasy objeví v řádku Závisí na.",
       "Zkuste u „Serveru pro portál“ přidat závislost na „Instalaci portálu“: vznikl by kruh."],
     variants: {
-      line: { what: "Detail M (výchozí): pod nadpisem jsou řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené požadavky jako štítky se stavem a pole, do kterého se píše. Psaní nabízí požadavky stránky (a v produktu i jiných stránek prostoru); jméno, které nikdo nemá, nabídne jako „Nový požadavek“. Vše z klávesnice: ↑/↓, Enter nebo Tab, Backspace, ←/→, Esc. Požadavek bez závislostí má v nadpisu tiché „+ závislost“, druhý směr nabízí „+ blokuje“ na konci řádku (obojí při najetí, s kurzorem v řádku, na dotyku vždy).",
+      m: { what: "Detail M (výchozí): pod nadpisem jsou řádky „Závisí na“ a „Blokuje“. Popisek je kreslený (nejde smazat), za ním propojené požadavky jako štítky se stavem a pole, do kterého se píše. Psaní nabízí požadavky stránky (a v produktu i jiných stránek prostoru); jméno, které nikdo nemá, nabídne jako „Nový požadavek“. Vše z klávesnice: ↑/↓, Enter nebo Tab, Backspace, ←/→, Esc. Požadavek bez závislostí má v nadpisu tiché „+ závislost“, druhý směr nabízí „+ blokuje“ na konci řádku (obojí při najetí, s kurzorem v řádku, na dotyku vždy).",
         data: ["„Závisí na“ zůstává dnešním odstavcem závislostí s odkazy na sekce; editor ho jen vykreslí jako štítky s polem pro psaní.", "„Blokuje“ se počítá z ostatních požadavků (index vazbu zná, API `dependents`); přidání zapíše odkaz do řádku druhého požadavku. U jiné stránky navrhujeme jen čtení (zápis do cizí stránky).", "„Nový požadavek“ vloží nadpis se stavem neřešeno na konec sekce a hned na něj odkáže.", "Migrace: žádná."] },
-      popover: { what: "Detail S: každý požadavek je sbalený na řádek nadpisu (jako dnes), řádky pod ním nejsou vidět. Závislosti nese čip „závisí na 2 · blokuje 1“; otevře panel se stejnými řádky „Závisí na“ a „Blokuje“, stejným psaním a stejnými klávesami jako v M. Šipka na konci řádku rozbalí jeden požadavek; posunutí Detailu ruční sbalení zruší (jako dnes).",
+      s: { what: "Detail S: každý požadavek je sbalený na řádek nadpisu (jako dnes), řádky pod ním nejsou vidět. Závislosti nese čip „závisí na 2 · blokuje 1“; otevře panel se stejnými řádky „Závisí na“ a „Blokuje“, stejným psaním a stejnými klávesami jako v M. Šipka na konci řádku rozbalí jeden požadavek; posunutí Detailu ruční sbalení zruší (jako dnes).",
         tasks: ["Klikněte na čip „závisí na … · blokuje …“ u „Instalace portálu“: panel má stejné řádky jako M.", "Napište do řádku Závisí na název a Enter; Esc panel zavře.", "Šipkou na konci řádku rozbalte jeden požadavek: čip zmizí a objeví se řádky.", "Přepněte Detail na M: všechny požadavky se rozbalí."],
         data: ["Beze změny datového modelu (jako M).", "Jedna komponenta řádku pro obě hustoty: chování, klávesy i texty jsou stejné, mění se jen místo.", "Migrace: žádná."] },
     },
@@ -54,11 +56,10 @@ const copy = {
     tasks: ["U „Šablon požadavků a dotazníků“ přepište, kdo blokuje: pište jméno, ↓/Enter vybere z adresáře, jinak zůstane text.", "Tab přejde na důvod a datum, Enter uloží, Esc vrátí původní.",
       "Zablokujte „SSL certifikát“: stav → Blokováno…, kurzor skočí do řádku Blokováno.", "× na konci řádku odblokuje (vrátí se předchozí stav). Dole je souhrn „Kdo blokuje“."],
     variants: {
-      line: { what: "Pod nadpisem blokovaného požadavku je řádek „Blokováno: kdo — co · od kdy“. „Blokováno“ je kreslený popisek; kdo je pole strany (nabízí lidi a organizace z adresáře, přijme i text), co a od kdy jsou text a datum. V nadpisu čip „blokuje Petr Dvořák“; klik dá kurzor do řádku. Stav „Blokováno…“ řádek založí a dá do něj kurzor.",
+      line: { what: "Řádek „Blokováno: kdo — co · od kdy“. „Blokováno“ je kreslený popisek; kdo je pole strany (nabízí lidi a organizace z adresáře, přijme i text), co a od kdy jsou text a datum. Jako u závislostí podle Detailu: v M je řádek pod nadpisem (rozbalí se, když požadavek zablokujete, a sbalí, když ho odblokujete), v S ho nese čip „blokuje Petr Dvořák · od 25. 11.“ a otevře ho v panelu. Stav „blokováno“ řádek založí a dá do něj kurzor (v S otevře panel).",
+        tasks: ["U „Šablon požadavků a dotazníků“ přepište, kdo blokuje: pište jméno, ↓/Enter vybere z adresáře, jinak zůstane text.", "Tab přejde na důvod a datum, Enter uloží, Esc vrátí původní.",
+          "Zablokujte „SSL certifikát“: stav → blokováno; řádek se rozbalí a kurzor skočí do „kdo“.", "× na konci řádku odblokuje (vrátí se předchozí stav, řádek se sbalí).", "Přepněte Detail na S: blokace nese čip, klik ho otevře v panelu."],
         data: ["V dokumentu odstavec s příznakem `blocker` (jako dnešní `dependencies`): kreslený popisek, uvnitř jméno jako kontakt (inline) nebo text, důvod a datum. Alternativně atributy nadpisu `blockedBy`, `blockedByContact`, `blockedSince` a řádek jen vykresluje.", "Schéma editoru (manifest, Atlas.Markdown.Sync), Markdown řádku, index Projectoru (kdo blokuje pro souhrn a filtr), nástroje MCP. Do historie se dál zapíše „Blokováno: …“.", "Migrace: přidání schématu a sloupců indexu (FluentMigrator), přeindexování jako úloha na pozadí. Stávající blokace bez řádku zůstanou, důvod se čte jako dnes; vlastní slova („blokováno Staprem“) se automaticky nepřevádějí."] },
-      fields: { tasks: ["U „Šablon požadavků a dotazníků“ klikněte na čip „blokuje Petr Dvořák“ a změňte, kdo blokuje.", "Zablokujte „SSL certifikát“: stav → Blokováno…, vyplňte pole a Blokovat.", "Odblokujte tlačítkem v panelu."],
-        what: "Stejná pole (Co blokuje, Kdo blokuje, Od kdy) v panelu: otevře ho volba „Blokováno…“ ve stavu a klik na čip „blokuje …“. Pod nadpisem jen řádek k přečtení.",
-        data: ["Atributy nadpisu `blockedBy`, `blockedByContact`, `blockedSince`, `blockedReason`; jinak jako A.", "Méně textové než A: psaní je v panelu.", "Migrace: jako A."] },
       obstacle: { tasks: ["U „Informovaných souhlasů“: stav → Přidat překážku…, napište co a kdo (Tab), Přidat překážku.", "Zaškrtněte překážku: souhlasy přestanou být blokované.", "Souhrn „Kdo blokuje“ bere stranu překážky."],
         what: "Místo stavu „blokováno“ se přidá překážka: vnořený požadavek „čeká na vstup“ s tím, kdo ho má vyřešit. Blokovaný požadavek na něm závisí; zaškrtnutím překážky blokace skončí. Kdo blokuje, je strana překážky.",
         data: ["Beze změny schématu: překážka je požadavek, závislost je dnešní řádek. Stačí příznak překážky.", "Víc nadpisů na stránce; „blokováno“ se odvozuje, ruční přepnutí stavu se ztratí.", "Migrace: žádná."] },
@@ -77,6 +78,7 @@ const copy = {
 } as const;
 
 const today = "2026-11-30";
+const detail = ref<"m" | "s">("m");
 const variant = ref<string>(variants[props.interaction].find(option => "badge" in option)?.value ?? variants[props.interaction][0].value);
 const editable = ref(true);
 // The gallery has no app shell to set the theme on <html> (App.vue does): the prototype sets it itself and gives it back on leaving.
@@ -93,7 +95,8 @@ watch(() => props.interaction, interaction => {
 watch(variant, () => { items.value = sampleRequirements(); });
 
 const info = computed(() => copy[props.interaction]);
-const current = computed(() => (info.value.variants as Record<string, { what: string; data: readonly string[]; tasks?: readonly string[] }>)[variant.value]!);
+// The dependencies describe their Detail level; the others their variant.
+const current = computed(() => (info.value.variants as Record<string, { what: string; data: readonly string[]; tasks?: readonly string[] }>)[props.interaction === "dependencies" ? detail.value : variant.value]!);
 const sections = computed(() => [...new Set(items.value.map(item => item.section))].map(name => ({ name, items: items.value.filter(item => item.section === name) })));
 const blockers = computed(() => blockersByWho(items.value));
 
@@ -120,7 +123,8 @@ const reset = () => { items.value = sampleRequirements(); };
       <h2>{{ info.title }}</h2>
       <p class="st-muted">{{ info.lead }}</p>
       <div class="proto-controls">
-        <OptionPills v-model="variant" :options="[...variants[interaction]]" :label="interaction === 'dependencies' ? 'Detail' : 'Varianta'" />
+        <OptionPills v-model="detail" :options="details" label="Detail" />
+        <OptionPills v-if="variants[interaction].length > 1" v-model="variant" :options="[...variants[interaction]]" label="Varianta" />
         <label class="proto-switch"><Switch v-model="editable" />Úpravy</label>
         <label class="proto-switch"><Switch v-model="dark" />Tmavý vzhled</label>
         <button type="button" class="md-btn proto-reset" @click="reset"><AtlasIcon name="refresh-cw" :size="14" />Obnovit ukázku</button>
@@ -134,7 +138,7 @@ const reset = () => { items.value = sampleRequirements(); };
           <h3>{{ section.name }}</h3>
           <TransitionGroup name="proto-row" tag="div" class="proto-rows">
             <ProtoRequirementRow v-for="item in section.items" :key="item.key" :item="item" :items="items" :editable="editable" :today="today"
-              :interaction="interaction" :variant="variant" :flash="flashKey === item.key" @change="items = $event" @jump="jump" @created="flash" />
+              :interaction="interaction" :variant="variant" :detail="detail" :flash="flashKey === item.key" @change="items = $event" @jump="jump" @created="flash" />
           </TransitionGroup>
         </section>
 

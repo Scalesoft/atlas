@@ -107,11 +107,16 @@ souhrnu než jako místo zadávání.
 
 ### 3.2 Blokace
 
+Stejný princip jako u závislostí (2026-11-30): **jeden řádek blokace ve dvou hustotách podle Detailu**. V M je řádek pod nadpisem,
+v S ho nese čip v nadpisu a otevře ho v panelu; obojí je tatáž komponenta, takže psaní a klávesy jsou stejné. Dřívější varianta
+„pole v panelu“ tím splynula s Detailem S a odpadla.
+
 **A · Řádek „Blokováno“ (doporučeno).** Pod nadpisem blokovaného požadavku řádek „Blokováno: *kdo* — *co* · od *datum*“. Popisek je
 kreslený (nejde smazat), *kdo* je pole strany (nabízí lidi a organizace z adresáře, přijme i libovolný text), *co* a *od kdy* jsou text a
 datum. Volba „Blokováno…“ ve stavu řádek založí a dá kurzor do *kdo*; Tab přejde dál, Enter uloží, Esc vrátí původní, × odblokuje
 (vrátí stav, který požadavek měl). V nadpisu čip „blokuje Petr Dvořák“ (správně čtený směr); klik dá kurzor do řádku. Souhrn ukazuje
-„Kdo blokuje“ po osobách.
+„Kdo blokuje“ po osobách. *Pohyb:* řádek se při zablokování rozbalí do výšky a při odblokování sbalí (`InlineReveal`), čip v S se
+objeví malým zvětšením.
 
 ![A — řádek](prototypes/projector-5.3/p6-blokace-a-radek.png)
 ![A — vyplněno a souhrn](prototypes/projector-5.3/p7-blokace-a-hotovo.png)
@@ -122,16 +127,16 @@ zapisuje „Blokováno: …“. Dotkne se schématu editoru (manifest, Atlas.Mar
 souhrn a filtr) a nástrojů MCP. *Migrace:* schéma a sloupce indexu (FluentMigrator), přeindexování jako úloha na pozadí. Stávající
 blokace zůstanou, důvod se čte jako dnes; vlastní slova „blokováno <firma>“ se automaticky nepřevádějí (nejednoznačné).
 
-**B · Pole v panelu.** Stejná tři pole v popoveru stavu a čipu „blokuje …“, pod nadpisem jen řádek ke čtení. Méně textové než A.
-Data jako A (atributy nadpisu).
+**A v Detailu S.** Požadavky jsou sbalené na řádek nadpisu, blokaci nese čip „blokuje Petr Dvořák · od 25. 11.“; klik otevře panel se
+stejným řádkem a kurzorem v „kdo“. Stav „blokováno“ v S řádek založí a panel rovnou otevře.
 
-![B — panel](prototypes/projector-5.3/p8-blokace-b-panel.png)
+![A v S — panel](prototypes/projector-5.3/p8-blokace-s-panel.png)
 
-**C · Překážka jako požadavek.** Místo stavu se přidá vnořený požadavek „čeká na vstup“ (*Překážka: …*) se stranou, která ho má
+**B · Překážka jako požadavek.** Místo stavu se přidá vnořený požadavek „čeká na vstup“ (*Překážka: …*) se stranou, která ho má
 vyřešit; blokovaný na něm závisí a po zaškrtnutí překážky se uvolní. Beze změny schématu (stačí příznak překážky), ale víc nadpisů
 a „blokováno“ už jen odvozené.
 
-![C — překážka](prototypes/projector-5.3/p9-blokace-c-prekazka.png)
+![B — překážka](prototypes/projector-5.3/p9-blokace-c-prekazka.png)
 
 ### 3.3 Kdo (strana)
 

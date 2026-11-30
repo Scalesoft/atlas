@@ -28,7 +28,7 @@ import {
  */
 const props = defineProps<{
   item: ProtoRequirement; items: readonly ProtoRequirement[]; editable: boolean; today: string;
-  interaction: "dependencies" | "blocker" | "who"; variant: string; flash?: boolean;
+  interaction: "dependencies" | "blocker" | "who"; variant: string; detail: "m" | "s"; flash?: boolean;
 }>();
 const emit = defineEmits<{ change: [items: ProtoRequirement[]]; jump: [key: string]; created: [key: string] }>();
 
@@ -45,8 +45,8 @@ const tinted = computed(() => ["blocked", "waiting_for_input", "in_progress"].in
 const shownState = computed<RequirementState>(() => obstacles.value.length ? "blocked" : props.item.state);
 // The page's Detail (as the product's slider): S folds every requirement to its heading line, M opens it; the chevron folds one on its
 // own and the slider resets those. Folded, the dependencies are the chip with its panel; open, the lines under the heading.
-const folded = ref(props.variant === "popover");
-watch(() => props.variant, variant => { folded.value = variant === "popover"; });
+const folded = ref(props.detail === "s");
+watch(() => props.detail, detail => { folded.value = detail === "s"; });
 // Dependencies A: an empty line shows once asked for (the quiet chip), and goes again when left empty.
 const showLine = reactive({ requires: false, blocks: false });
 const focusLine = ref<"" | Direction>("");
@@ -99,11 +99,13 @@ function toggleDone() {
 }
 function pickState(state: RequirementState) {
   if (state === "done" && !done.value) previous.value = { state: props.item.state, date: "" };
+  // „blokováno“ starts the blocker's line and puts the keys into its „kdo“: under the heading in M, in the chip's panel in S.
   if (state === "blocked" && props.interaction === "blocker" && props.variant === "line") {
     change(block(props.items, props.item.key, props.item.blocker ?? { who: "", whoContactId: "", reason: "", since: props.today }));
-    blockerFocus.value = true; open.state = false; return;
+    open.state = false;
+    if (folded.value) setTimeout(() => { open.blocker = true; }, 0); else blockerFocus.value = true;
+    return;
   }
-  if (state === "blocked" && props.interaction === "blocker") { stateStep.value = "blocker"; return; }
   setState(state);
   open.state = false;
 }
@@ -159,8 +161,9 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
         <span v-else-if="awaited.length" class="md-chip md-chip--tag rq-chip" data-tone="waiting_for_input"><AtlasIcon class="md-chip-media" name="hourglass" :size="12" />
           <span class="md-chip-label">čeká na&nbsp;</span><span class="md-chip-label rq-chip-value">{{ awaited.length }} {{ awaited.length === 1 ? 'prerekvizitu' : awaited.length < 5 ? 'prerekvizity' : 'prerekvizit' }}</span></span>
 
-        <!-- Blocker B: who blocks and since when, a control that opens the same fields. -->
-        <Popover v-if="interaction === 'blocker' && variant === 'fields' && item.state === 'blocked'" :open="open.blocker" @update:open="open.blocker = $event">
+        <!-- Blocker: who blocks. Open (M) a click puts the keys into the line under the heading; folded (S) it opens the same line in a panel. -->
+        <Transition name="proto-pop" mode="out-in">
+        <Popover v-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked' && folded" :open="open.blocker" @update:open="open.blocker = $event">
           <PopoverTrigger as-child>
             <button type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="blocker" data-tone="blocked" :disabled="!editable" :title="item.blocker?.reason">
               <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
@@ -170,16 +173,18 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" class="w-auto p-3 proto-popover">
-            <BlockerForm :item="item" variant="fields" :today="today" @save="onBlock" @unblock="onUnblock" @close="open.blocker = false" />
+            <div class="proto-blocker-panel">
+              <BlockerLine :item="item" :today="today" :editable="editable" autofocus @save="onBlock" @unblock="onUnblock(); open.blocker = false" @leave="open.blocker = false" />
+            </div>
           </PopoverContent>
         </Popover>
-        <!-- Blocker A (line): the chip says who blocks; a click puts the keys into the line's „kdo“. -->
-        <button v-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked'" type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="blocker" data-tone="blocked"
+        <button v-else-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked'" type="button" class="md-chip md-chip--tag rq-chip" data-rq-chip="blocker" data-tone="blocked"
           :disabled="!editable" :title="item.blocker?.reason" @click="focusBlocker">
           <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
           <template v-if="item.blocker?.who"><span class="md-chip-label">blokuje&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.blocker.who }}</span></template>
           <span v-else class="md-chip-label">kdo blokuje?</span>
         </button>
+        </Transition>
         <!-- Blocker C: the obstacle and who resolves it, from the nested requirement. -->
         <button v-for="obstacle in obstacles" :key="obstacle.key" type="button" class="md-chip md-chip--tag rq-chip" data-tone="blocked" @click="emit('jump', obstacle.key)">
           <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
@@ -238,7 +243,7 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
                 <AtlasIcon name="octagon-x" :size="14" /><span>Přidat překážku…</span>
               </button>
             </div>
-            <BlockerForm v-else :item="item" :variant="variant === 'obstacle' ? 'obstacle' : 'fields'" :today="today" @save="onBlock" @obstacle="onObstacle" @close="open.state = false" />
+            <BlockerForm v-else :item="item" :today="today" @obstacle="onObstacle" @close="open.state = false" />
           </PopoverContent>
         </Popover>
       </span>
@@ -248,12 +253,9 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
     </div>
 
     <InlineReveal :open="!folded">
-    <BlockerLine v-if="interaction === 'blocker' && variant === 'line' && item.state === 'blocked'" :item="item" :today="today" :editable="editable" :autofocus="blockerFocus"
-      @save="onBlock" @unblock="onUnblock" @leave="blockerFocus = false" />
-    <!-- Blocker B: the reason under the title, a line of its own (not a note that the first paragraph happens to be). -->
-    <p v-if="interaction === 'blocker' && variant === 'fields' && item.state === 'blocked' && item.blocker" class="proto-rq-facts proto-rq-reason">
-      <AtlasIcon name="octagon-x" :size="13" /> Blokováno od {{ date(item.blocker.since) }}<template v-if="item.blocker.who">, blokuje {{ item.blocker.who }}</template><template v-if="item.blocker.reason">: {{ item.blocker.reason }}</template>
-    </p>
+    <InlineReveal v-if="interaction === 'blocker' && variant === 'line'" :open="item.state === 'blocked'">
+      <BlockerLine :item="item" :today="today" :editable="editable" :autofocus="blockerFocus" @save="onBlock" @unblock="onUnblock" @leave="blockerFocus = false" />
+    </InlineReveal>
 
     <!-- Dependencies A: both directions written like tags in the document; an empty line shows once asked for. -->
     <template v-if="interaction === 'dependencies' && !item.obstacle">
@@ -306,6 +308,11 @@ const stateRows = computed(() => requirementStates.map(state => ({ state, label:
 .proto-pop-enter-active, .proto-pop-leave-active { transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out); }
 .proto-pop-leave-active { transition-duration: var(--atlas-motion-surface); }
 .proto-pop-enter-from, .proto-pop-leave-to { opacity: 0; scale: .9; }
+.proto-blocker-panel { width: min(38rem, calc(100vw - 48px)); }
+.proto-blocker-panel :deep(.proto-blocker-reason) { flex: 1 1 8rem; min-width: 8rem; }
+.proto-blocker-panel :deep(.proto-blocker-who) { min-width: 8rem; max-width: 10rem; }
+.proto-blocker-panel :deep(.proto-blocker-line) { margin-left: 0; }
+.proto-blocker-panel :deep(.party-input-list) { position: static; width: 100%; }
 .proto-deps-panel { display: grid; gap: 6px; width: min(28rem, calc(100vw - 48px)); }
 .proto-deps-panel :deep(.proto-line) { margin-left: 0; align-items: flex-start; }
 /* In the panel the field takes its own row under the chips, its suggestions in the flow under it (the popover would clip them). */
