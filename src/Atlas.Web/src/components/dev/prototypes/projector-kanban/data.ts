@@ -18,18 +18,25 @@ export const columnStates = ["planned", "waiting_for_input", "blocked", "in_prog
 export const flowsInto = (state: RequirementState) => state !== "done" && state !== "not_applicable";
 /**
  * A column of the board: a state, or a word of „Vlastní…“ in use on the page, right after the state it counts as (its tone, its
- * count in the progress). Only words some requirement has get a column; the last card leaving one takes its column away.
+ * count in the progress). Only the three words most in use get a column (owner's decision 2026-11-30; a tie goes to the word the page
+ * mentions first), and only while the room holds them (`words`); every other word stays a chip on its card in its state's column.
  */
 export interface Column { readonly id: string; readonly state: RequirementState; readonly word: string }
 export const columnId = (state: RequirementState, word = "") => word ? `${state}:${word.trim().toLocaleLowerCase("cs")}` : state;
 export const columnOfItem = (item: KanbanRequirement) => columnId(item.state, item.stateLabel);
-export function columnsOf(items: readonly KanbanRequirement[]): Column[] {
-  return columnStates.flatMap(state => {
-    const words = new Map<string, string>();
-    for (const item of items) if (item.state === state && item.stateLabel?.trim()) words.set(columnOfItem(item), words.get(columnOfItem(item)) ?? item.stateLabel.trim());
-    return [{ id: state, state, word: "" }, ...[...words].map(([id, word]) => ({ id, state, word }))];
-  });
+export function columnsOf(items: readonly KanbanRequirement[], words = 3): Column[] {
+  const uses = new Map<string, Column & { count: number }>();
+  for (const item of items) {
+    const word = item.stateLabel?.trim(), id = columnOfItem(item), use = uses.get(id);
+    if (!word || item.state === "not_applicable") continue;
+    if (use) use.count++; else uses.set(id, { id, state: item.state, word, count: 1 });
+  }
+  // A stable sort: equal counts keep the page's order.
+  const chosen = [...uses.values()].sort((a, b) => b.count - a.count).slice(0, Math.max(0, words));
+  return columnStates.flatMap(state => [{ id: state, state, word: "" }, ...chosen.filter(use => use.state === state).map(({ id, word }) => ({ id, state, word }))]);
 }
+/** The column a card is in: its word's when the word has one, else its state's (the word is then a chip on the card). */
+export const placeOf = (columns: readonly Column[], item: KanbanRequirement) => columns.some(column => column.id === columnOfItem(item)) ? columnOfItem(item) : item.state;
 /** „1 karta“, „3 karty“, „12 karet“. */
 export const cardsWord = (count: number) => `${count} ${count === 1 ? "karta" : count >= 2 && count <= 4 ? "karty" : "karet"}`;
 
@@ -39,12 +46,14 @@ const extra = (key: string, title: string, section: string, state: RequirementSt
   more: Partial<KanbanRequirement> = {}): KanbanRequirement => ({ key, title, section, state, direction, party, partyContactId: "", requires: [], ...more });
 
 const deadlines: Record<string, string> = { "portal.ssl": "2026-12-04", "portal.install": "2026-12-11", "dotazniky.konektor": "2026-11-27", souhlasy: "2027-01-15" };
+/** Words of „Vlastní…“: „k ověření“ twice (below), three more once each; the fourth word in use stays a chip. */
+const words: Record<string, string> = { "dotazniky.sablony": "eskalováno", "dotazniky.konektor": "u dodavatele" };
 
 /** Seventeen requirements in three sections, the 5.3 prototype's eight among them (example.test), in the document's order. */
 export function sampleBoard(): KanbanRequirement[] {
   const all: KanbanRequirement[] = [
-    ...sampleRequirements().map(item => ({ ...item, deadline: deadlines[item.key] })),
-    extra("portal.dns", "DNS záznamy pro portál", "Portál pacienta", "done", "inbound", "IT nemocnice"),
+    ...sampleRequirements().map(item => ({ ...item, deadline: deadlines[item.key], ...(words[item.key] ? { stateLabel: words[item.key] } : {}) })),
+    extra("portal.dns", "DNS záznamy pro portál", "Portál pacienta", "done", "inbound", "IT nemocnice", { stateLabel: "předáno" }),
     extra("portal.sso", "Přihlášení přes AD nemocnice", "Portál pacienta", "waiting_for_input", "inbound", "IT nemocnice", { deadline: "2026-12-02" }),
     extra("dotazniky.skoleni", "Školení sester pro dotazníky", "Strukturované dotazníky", "planned", "outbound", "Staniční sestry", { deadline: "2027-01-20" }),
     extra("dotazniky.test", "Testovací provoz dotazníků", "Strukturované dotazníky", "in_progress", "internal", "Tým nasazení", { requires: ["dotazniky.konektor"] }),
@@ -105,6 +114,13 @@ export const agentMoves: readonly Move[] = [
   { key: "portal.ssl", state: "done" }, { key: "dotazniky.test", state: "done" },
   { key: "portal.install", state: "in_progress" }, { key: "dotazniky.skoleni", state: "in_progress" }, { key: "souhlasy.podpis", state: "in_progress" },
 ];
+/** A larger call (the second scene): ten cards, more than eight, so every column gets its group at once. */
+export const bigAgentMoves: readonly Move[] = [
+  ...["portal.ssl", "dotazniky.test", "dotazniky.pilot", "souhlasy.sablona"].map(key => ({ key, state: "done" as const })),
+  ...["portal.install", "portal.sso", "dotazniky", "dotazniky.skoleni", "souhlasy", "souhlasy.podpis"].map(key => ({ key, state: "in_progress" as const })),
+];
+/** Up to eight cards the stack deals one by one; from nine on, each column it deals to gets its group at once. */
+export const DEAL_ONE_BY_ONE = 8;
 /** …while a person moves one herself, in her own update. */
 export const personMove: Move = { key: "souhlasy.texty", state: "done" };
 export const applyMoves = (items: readonly KanbanRequirement[], moves: readonly Move[]) => moves.reduce((next, move) => moveTo(next, move.key, move.state), [...items]);

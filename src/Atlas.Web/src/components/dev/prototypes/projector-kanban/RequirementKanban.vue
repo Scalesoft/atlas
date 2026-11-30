@@ -9,12 +9,12 @@ import { stateIcons } from "../../../../projector/requirementLook";
 import { requirementStateLabel } from "../../../../projector/requirementSummary";
 import type { RequirementState } from "../../../../projector/requirementTypes";
 import KanbanCard from "./KanbanCard.vue";
-import { addTo, columnId, columnOfItem, columnsOf, flowsInto, lanesOf, moveTo, type Author, type Column, type Grouping, type KanbanRequirement } from "./data";
+import { addTo, columnId, columnsOf, flowsInto, lanesOf, moveTo, placeOf, type Column, type Grouping, type KanbanRequirement } from "./data";
 import { flyerOf, flyTo, offsetToMiddle } from "./fly";
 
 /**
  * Prototype 5.3: the page's requirements as a Kanban, a view of the document (its headings), not a board of its own. Columns are the
- * states (columnStates) and the words of „Vlastní…“ in use, each after the state it counts as (columnsOf); lanes optional (sections or parties). A card moves by a drag, by Alt+←/→ or by its state menu; every way changes
+ * states (columnStates) and up to three words of „Vlastní…“ in use, each after the state it counts as (columnsOf); lanes optional (sections or parties). A card moves by a drag, by Alt+←/→ or by its state menu; every way changes
  * the heading's state only. Into „blokováno“ and „čeká na vstup“ the card asks what the state menu asks; Esc takes the move back.
  * „Netýká se“ folds under the board. Quick add at a column's foot writes a heading at the end of its section.
  * Short of room for five columns (the dock, a small window, a phone) the board shows one column at a time with a switcher of the
@@ -22,7 +22,7 @@ import { flyerOf, flyTo, offsetToMiddle } from "./fly";
  * „Zpět“; the drag is the wide board's.
  */
 const props = defineProps<{
-  items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string; changedBy?: Readonly<Record<string, Author>>;
+  items: readonly KanbanRequirement[]; editable: boolean; today: string; grouping: Grouping; selected: string;
   /** Cards someone else's change carries over the board right now (the AI's stack): their place is kept, they are not drawn. */
   held?: ReadonlySet<string>;
 }>();
@@ -36,17 +36,20 @@ const folds = computed(() => (["not_applicable"] as const).filter(state => props
 const unfolded = reactive({ not_applicable: false });
 const capital = (text: string) => text.replace(/^./, letter => letter.toLocaleUpperCase("cs"));
 const label = (state: RequirementState) => capital(requirementStateLabel(state));
-/** The states' columns and a column for every word of „Vlastní…“ in use, after the state it counts as. */
-const columns = computed(() => columnsOf(props.items));
-const columnLabel = (column: Column) => column.word ? capital(column.word) : label(column.state);
-const inColumn = (items: readonly KanbanRequirement[], column: Column) => items.filter(item => columnOfItem(item) === column.id);
-
 /**
- * One column at a time when the board is narrower than its columns need side by side (10.5 rem each and their gaps, so five fit beside
- * the page dock on 1440 px; every word column asks for one more). Measured here because the count of columns changes with the words.
+ * The room decides (measured here: the board's own width): 10.5 rem a column and its gap. Five columns of the states fit from 904 px;
+ * each word column asks for 184 px more and gives way first (its cards keep the word as a chip), so the dock on 1440 px keeps five
+ * columns. Short of room for the five, one column at a time (`narrow`) with all of them in the switcher.
  */
 const width = ref(Infinity);
-const narrow = computed(() => width.value < columns.value.length * 168 + (columns.value.length - 1) * 16);
+const fits = computed(() => Math.floor((width.value + 16) / 184));
+const narrow = computed(() => fits.value < 5);
+const columns = computed(() => columnsOf(props.items, narrow.value ? 3 : Math.min(3, fits.value - 5)));
+const columnLabel = (column: Column) => column.word ? capital(column.word) : label(column.state);
+const placed = (item: KanbanRequirement) => placeOf(columns.value, item);
+const inColumn = (items: readonly KanbanRequirement[], column: Column) => items.filter(item => placed(item) === column.id);
+/** The word of a card whose word has no column: a chip on the card. */
+const chipOf = (item: KanbanRequirement) => item.stateLabel && placed(item) === item.state ? item.stateLabel : "";
 let observer: ResizeObserver | undefined;
 onMounted(() => { observer = new ResizeObserver(([entry]) => { width.value = entry?.contentRect.width ?? 0; }); if (root.value) observer.observe(root.value); });
 onBeforeUnmount(() => observer?.disconnect());
@@ -71,20 +74,20 @@ watch(() => props.items, (next, previous) => {
   if (!narrow.value || !layer.value) return;
   const leaving = next.flatMap(item => {
     const was = previous.find(other => other.key === item.key);
-    const from = was && columnOfItem(was), to = columnOfItem(item);
+    const from = was && placed(was), to = placed(item);
     const card = from && from !== to && from === column.value && to !== column.value && !props.held?.has(item.key) ? cardOf(item.key) : undefined;
     return card ? [{ item, flyer: flyerOf(card, layer.value!) }] : [];
   });
   if (!leaving.length) return;
   void nextTick(() => {
     for (const { item, flyer } of leaving) {
-      const tab = tabOf(columnOfItem(item))?.getBoundingClientRect(), to = tab ? offsetToMiddle(flyer, layer.value!, tab) : { x: 0, y: -24 };
+      const tab = tabOf(placed(item))?.getBoundingClientRect(), to = tab ? offsetToMiddle(flyer, layer.value!, tab) : { x: 0, y: -24 };
       void flyTo(flyer, to.x, to.y, travelTiming(flyer.element, Math.hypot(to.x, to.y), true), { scale: ".35", opacity: 0 }).then(() => flyer.element.remove());
-      bump(columnOfItem(item));
+      bump(placed(item));
     }
     if (mine && leaving.length === 1) {
       const { item } = leaving[0]!;
-      const where = columns.value.find(each => each.id === columnOfItem(item));
+      const where = columns.value.find(each => each.id === placed(item));
       toaster.success(`„${item.title}“ je ve sloupci ${where ? columnLabel(where) : label(item.state)}.`, { id: "kb-move", undo: () => emit("change", [...mine]) });
     }
   });
@@ -146,7 +149,7 @@ function dragOver(lane: string, state: string, event: DragEvent) {
 function drop(lane: string, target: Column) {
   const key = dragging.value?.key, item = props.items.find(each => each.key === key);
   dragEnd();
-  if (key && item && columnOfItem(item) !== target.id) setState(key, target.state, undefined, undefined, target.word);
+  if (key && item && placed(item) !== target.id) setState(key, target.state, undefined, undefined, target.word);
 }
 
 // The keyboard: arrows walk the cards (in a column, then to the nearest card of the next non-empty column), Alt+←/→ moves a card.
@@ -167,7 +170,7 @@ function step(key: string, direction: "up" | "down" | "left" | "right") {
 }
 function move(key: string, by: -1 | 1) {
   const item = props.items.find(each => each.key === key);
-  const at = item ? columns.value.findIndex(each => each.id === columnOfItem(item)) : -1, next = columns.value[at + by];
+  const at = item ? columns.value.findIndex(each => each.id === placed(item)) : -1, next = columns.value[at + by];
   if (at < 0 || !next) return;
   setState(key, next.state, undefined, undefined, next.word);
   // Gone to a column not shown: the keys stay with its tab.
@@ -208,7 +211,7 @@ function add(lane: string, state: RequirementState) {
             <span class="kb-count">{{ inColumn(lane.items, col).length }}</span>
           </h4>
           <KanbanCard v-for="item in inColumn(lane.items, col)" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today"
-            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :changed-by="changedBy?.[item.key]" :asking="pending?.key === item.key ? pending.state : ''"
+            :show-section="grouping !== 'section'" :class="{ 'is-dragging': dimmed === item.key, 'is-held': held?.has(item.key) }" :selected="selected === item.key" :word="chipOf(item)" :asking="pending?.key === item.key ? pending.state : ''"
             @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)" @label="(word, state) => setState(item.key, state, undefined, undefined, word)" @open="emit('open', item.key)"
             @answered="pending = undefined" @cancel="cancel" @step="step(item.key, $event)" @move="move(item.key, $event)"
             @dragstart="dragStart(item, lane.value, $event)" @dragend="dragEnd" />
@@ -234,7 +237,7 @@ function add(lane: string, state: RequirementState) {
       <InlineReveal :open="unfolded[fold.state]">
         <div class="kb-fold-cards">
           <KanbanCard v-for="item in unfolded[fold.state] ? fold.items : []" :key="item.key" :item="item" :items="items" :editable="editable" :movable="editable && !narrow" :today="today" :show-section="true"
-            :selected="selected === item.key" :changed-by="changedBy?.[item.key]" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
+            :selected="selected === item.key" :word="chipOf(item)" asking="" @change="change" @state="(next, party, contact) => setState(item.key, next, party, contact)"
             @label="(word, state) => setState(item.key, state, undefined, undefined, word)"
             @open="emit('open', item.key)" @step="() => {}" @move="() => {}" @dragstart="dragStart(item, '', $event)" @dragend="dragEnd" />
         </div>

@@ -36,11 +36,16 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
   někoho; Blokováno je neplánovaná překážka s důvodem, která zastaví i závislé požadavky. Obojí zůstává. **Netýká se** je sbalené pod
   tabulí (počet, rozbalit). Rám sloupce nese tón stavu, nadpis ikonu stavu, název a počet. **Sloupce jednoho pruhu jsou stejně vysoké**
   (řádek mřížky se roztáhne podle nejdelšího sloupce), takže tabule nepůsobí rozházeně.
-- **Vlastní stavy mají vlastní sloupce.** Každé slovo z „Vlastní…“, které má na stránce aspoň jeden požadavek, dostane sloupec hned za
-  stavem, ke kterému se počítá („Rozpracováno → K ověření → Hotovo“). Sloupec má tón svého stavu, čárkovaný rám a tužku místo ikony
-  stavu; v průběhu se počítá jako jeho stav. Přetažení do něj zapíše stav i slovo, přetažení do sloupce stavu slovo smaže (jako nabídka
-  stavu). Slova se porovnávají bez ohledu na velikost písmen. Prázdný sloupec slova nevzniká; poslední karta, která z něj odejde, ho
-  zavře (rychlé přidání v něm v prototypu není).
+- **Vlastní stavy: sloupec mají tři nejčastější slova** (rozhodnutí 11). Slovo z „Vlastní…“ dostane sloupec hned za stavem, ke kterému
+  se počítá („Rozpracováno → K ověření → Hotovo“), jen když patří mezi tři slova s nejvíc požadavky na stránce (při shodě to, které
+  stránka zmiňuje dřív). Sloupec má tón svého stavu, čárkovaný rám a tužku místo ikony stavu; v průběhu se počítá jako jeho stav.
+  Přetažení do něj zapíše stav i slovo, přetažení do sloupce stavu slovo smaže (jako nabídka stavu). **Ostatní slova zůstávají kartou ve
+  sloupci svého stavu s čipem slova** (tužka a slovo, např. „u dodavatele“). Slova se porovnávají bez ohledu na velikost písmen.
+  Prázdný sloupec slova nevzniká; poslední karta, která z něj odejde, ho zavře (rychlé přidání v něm v prototypu není).
+- **Sloupce slov ustupují místu první.** Nevejdou-li se všechny vedle pěti sloupců stavů, ukáže se jich jen tolik, kolik místo
+  unese (nejčastější první), a karty ostatních nesou čip slova. Teprve když se nevejde ani pět stavů, přejde Kanban na jeden sloupec.
+  Na 1440 px s otevřeným panelem stránky (tabule 918 px) je tedy pět sloupců a slova jako čipy, bez panelu (1318 px) dva sloupce
+  slov, na 1920 px (1798 px) všechny tři.
 - **Pruhy = sekce stránky** (výchozí): každý modul nasazení je pruh se stejnými sloupci. „Seskupit“ nabízí i podle strany a bez
   seskupení.
 - **Karta** = nadpis požadavku: ikona stavu (to je čip stavu: otevře nabídku stavů), název, pod ním čipy nadpisu: strana s druhem,
@@ -69,14 +74,14 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
 
 ### Úzká plocha: jeden sloupec
 
-Když se všechny sloupce vedle sebe nevejdou (panel stránky otevřený, menší okno, telefon), Kanban se **nezalamuje a nic nesbaluje**:
+Když se vedle sebe nevejde ani pět sloupců stavů (menší okno s panelem stránky, telefon), Kanban se **nezalamuje a nic nesbaluje**:
 ukáže **vždy právě jeden sloupec** a nad ním přepínač sloupců s počty (`OptionPills` segmented, jeden Tab, šipky vybírají). Pod
 přepínačem je název vybraného sloupce; na telefonu nesou záložky jen ikonu a počet (název čte čtečka). Výchozí sloupec je Rozpracováno.
 V každém pruhu (sekci) se ukazuje tentýž sloupec.
 
 - **Hranice** je šířka, kterou sloupce potřebují: 10,5 rem na sloupec a mezery, tedy pět sloupců od 904 px plochy a každý sloupec slova
-  o 184 px víc. Pět sloupců se vejde vedle doku na 1440 px; se sloupcem slova („K ověření“) už je tam jeden sloupec. Protože počet
-  sloupců závisí na slovech, měří se šířka tabule (ResizeObserver na kořeni) místo pevného container query.
+  o 184 px víc. Pod 904 px je jeden sloupec; nad tím rozhoduje šířka jen o tom, kolik sloupců slov se ukáže (výš). Šířka tabule se
+  měří (ResizeObserver na kořeni), protože počet sloupců závisí na slovech. V přepínači jednoho sloupce jsou i sloupce slov (nejvýš tři).
 - **Přesun** je čip stavu na kartě: nabídka stavu, vybrat jiný stav. Karta odletí do záložky svého nového sloupce a zmenší se do ní,
   počet na záložce poskočí a chvíli svítí, toast řekne „„SSL certifikát pro domény portálu“ je ve sloupci Hotovo.“ se **Zpět**. Tažení
   je jen na široké tabuli.
@@ -112,8 +117,8 @@ jako na tabulích**:
 | Kdo je na stránce | `CollaboratorAvatars` v záhlaví; agent je uživatel `ai:<osoba>` se jménem „<osoba> · AI (<zdroj>)“ (`LivePageWrites`), vidět jen během zápisu | Avatar Jany Novákové a agenta „Tomáš Svoboda · AI (MCP: Claude)“ vedle názvu |
 | Kde pracuje | Ukazatel se jménem `CollaborationPointer` (u agenta šipka v AI přechodu a hvězdičky ve jménu), vrstva `BoardPresence`, plynulý pohyb `pointerGlide` | Ukazatele obou nad tabulí |
 | Co táhne | Jako na tabuli: obrys taženého prvku v barvě autora pod jeho ukazatelem (`BoardPresence`, `dragging`) | Jana táhne „Texty souhlasů“ do Hotovo |
-| Co se změnilo | Karta na chvíli v barvě autora (`userColor`, tatáž jako jeho kurzor) s jeho jménem; u agenta záře `glow()` jako u textu, který agent píše do stránky, a kanál `ChannelBadge` („přes MCP · Claude“; na úzké kartě bez jména klienta) | Pět karet agenta a Janina karta |
-| Kde je to zapsané | Historie stránky: verze s `IsAi`, `Channel`, `ApiToken` (`PageHistoryItem`), v seznamu slovo „AI“ a `ChannelBadge` jako v „Co se změnilo“ (`ChangeRow`) | Záložka Historie v panelu stránky: jeden záznam za hromadné volání, jeden za Janin přesun |
+| Co se právě děje | Panel stránky, záložka Aktivita: jen probíhající práce („Tomáš Svoboda přesouvá 5 karet: 2 do Hotovo, 3 do Rozpracováno“, u agenta „AI“ a `ChannelBadge`; „Jana Nováková táhne …“). Hotová práce z ní odejde | Dva řádky během scény, po ní prázdno |
+| Kdo co změnil | **Na kartě nic** (rozhodnutí 13): po přesunu na kartě nezůstane jméno ani barva autora. Kanban je jiný pohled na stejnou stránku; kdo co kdy změnil, ukazuje historie stránky (verze s `IsAi`, `Channel`, `ApiToken`, `PageHistoryItem`) jako u nadpisů a textu | — |
 
 **Hromadná změna agenta je balíček karet** (rozhodnutí 9):
 
@@ -122,8 +127,10 @@ jako na tabulích**:
    sloupcích zůstanou prázdná, jen se v nich nekreslí.
 2. Změna dopadne (jedna aktualizace): ostatní karty se srovnají, místa nových karet se otevřou.
 3. Balíček s počtem a ukazatelem **doletí** k cílovým sloupcům (do jejich středu).
-4. **Rozdá** karty, od vrchní, jednu za druhou na jejich místa; počet klesá („4 karty“ … „1 karta“), každá karta při dopadu dostane
-   jméno a záři agenta. Míří-li karty do více sloupců (a pruhů), balíček se rozletí do všech.
+4. **Rozdá** karty od vrchní na jejich místa; počet klesá („4 karty“ … „1 karta“). **Do osmi karet po jedné** s rozestupem 40 ms
+   (stagger seznamů); **od devíti karet dostane každý cílový sloupec svou skupinu naráz** (sloupec v pruhu, skupiny 40 ms po sobě)
+   (rozhodnutí 12). Míří-li karty do více sloupců (a pruhů), balíček se rozletí do všech. Na kartě po dopadu nic nezůstane; ukazatel
+   agenta se přesune k poslední kartě a se zápisem zmizí.
 5. Na úzké ploše se karta, jejíž sloupec není vidět, rozdá do jeho záložky (zmenší se do ní, počet poskočí).
 
 Omezený pohyb: karty zmizí, objeví se na nových místech postupně, počet „5 karet“ se na chvíli ukáže a zmizí; žádný let.
@@ -131,13 +138,14 @@ Omezený pohyb: karty zmizí, objeví se na nových místech postupně, počet �
 ![Balíček s počtem a ukazatelem agenta, Jana táhne kartu](prototypes/projector-kanban/k11-ai-balicek.png)
 ![Balíček letí](prototypes/projector-kanban/k11b-ai-let.png)
 ![Rozdáno do sloupců](prototypes/projector-kanban/k11c-ai-rozdava.png)
+![Velký balíček: deset karet, každý sloupec svou skupinu naráz](prototypes/projector-kanban/k11d-ai-velky-balicek.png)
 ![Omezený pohyb](prototypes/projector-kanban/k12-ai-omezeny-pohyb.png)
-![Po scéně: záznamy v Historii](prototypes/projector-kanban/k13-ai-aktivita.png)
+![Po scéně: na kartách nic, Aktivita prázdná](prototypes/projector-kanban/k13-ai-po-scene.png)
 
 - **Souběžná změna člověka** přijde svou cestou a hraje se hned; balíček měří cíl každé karty až v okamžiku, kdy ji rozdává, takže
   ho cizí přesun nerozhodí.
-- Velký balíček (desítky karet) zůstane jedním balíčkem s jedním počtem; rozdávání po jedné kartě s rozestupem
-  `--atlas-motion-fast` × 2. Zda u velkých počtů rozdávat po skupinách, ověří první implementace (§ 5, otevřené).
+- Velký balíček (desítky karet) zůstane jedním balíčkem s jedním počtem a rozdává se po skupinách na sloupec; v prototypu to ukazuje
+  „Velký balíček (10 karet)“: čtyři do Hotovo a šest do Rozpracováno ve třech pruzích, tedy šest skupin.
 
 **Jak to sedí na skutečnou vrstvu spolupráce:**
 
@@ -145,15 +153,16 @@ Omezený pohyb: karty zmizí, objeví se na nových místech postupně, počet �
    do živé stránky přes `LivePageWrites`: agent se ukáže v awareness Yjs jako `ai:<osoba>` se jménem „… · AI (MCP: <token>)“ nebo
    „… · AI (Asistent)“, aktualizace přijde od klienta jeho přítomnosti a po zápisu je jeho kurzor tam, kde psal. Server už to dělá pro
    každou stránku; Kanban nic nového na serveru nepotřebuje.
-2. **Kdo změnil kterou kartu.** Kanban porovná atributy nadpisů (`state`, `stateLabel`) před vzdálenou transakcí a po ní (cizí změnu už
-   Projector rozpozná: `isRemote` v `projector/remoteChange.ts`, meta synchronizace Yjs) a autora vezme z awareness podle klienta
-   aktualizace, jak to dělá `live/agentReveal.ts` pro text agenta. Jedna transakce s více kartami = jeden balíček.
+2. **Které karty se pohnuly.** Kanban porovná atributy nadpisů (`state`, `stateLabel`) před vzdálenou transakcí a po ní (cizí změnu už
+   Projector rozpozná: `isRemote` v `projector/remoteChange.ts`, meta synchronizace Yjs). Jedna transakce s více kartami = jeden balíček;
+   ukazatel a jméno na balíčku jsou z awareness klienta aktualizace (jako `live/agentReveal.ts` pro text agenta), jen dokud letí.
 3. **Ukazatele.** V uživatelském rozhraní jsou to ukazatele jako na tabuli (`BoardPresence`, `CollaborationPointer`, `pointerGlide`),
    tažení nese obrys karty s ukazatelem a jménem. Protože každý čtenář má jinou úroveň a šířku, posílá prohlížeč na úrovni K v awareness
    polohu vztaženou ke kartě a sloupci (nadpis, sloupec, poměr v kartě), ne pixely stránky. To je detail implementace webu, žádný nový
    pojem v rozhraní ani na serveru.
-4. **Historie.** Revize nese autora (osobu za agentem), `IsAi`, kanál a token; záložka Historie panelu stránky a „Co se změnilo“ je už
-   ukazují. Historie požadavku (`requirementHistory.ts`) dál zapisuje řádky změn stavu.
+4. **Historie.** Revize nese autora (osobu za agentem), `IsAi`, kanál a token; historie stránky a „Co se změnilo“ je už ukazují.
+   Historie požadavku (`requirementHistory.ts`) dál zapisuje řádky změn stavu. Kanban autora změny nezobrazuje ani nesleduje; ukazuje
+   jen živou přítomnost.
 
 ## 3. Varianty a rozhodnutí
 
@@ -161,17 +170,19 @@ Omezený pohyb: karty zmizí, objeví se na nových místech postupně, počet �
 |---|---|---|
 | Kde je přepínač | **A:** čtvrtý krok posuvníku Detail (Bez · S · M · K). **B:** OptionPills „Dokument · Kanban“ vedle posuvníku | **A** (vlastník) |
 | Pořadí sloupců | Blokováno první / mezi Čeká na vstup a Rozpracováno / na konci | **Neřešeno → Čeká na vstup → Blokováno → Rozpracováno → Hotovo** (vlastník) |
-| Vlastní stavy | Ve sloupci svého stavu s čipem slova / vlastní sloupec za svým stavem / mimo Kanban | **Vlastní sloupec za svým stavem** (návrh; § 5, otevřené 1) |
+| Vlastní stavy | Ve sloupci svého stavu s čipem slova / vlastní sloupec za svým stavem / mimo Kanban | **Tři nejčastější slova mají sloupec za svým stavem, ostatní čip** (vlastník); sloupce slov ustupují místu první |
 | Pruhy (swimlanes) | Bez / podle sekcí stránky / podle strany | **Podle sekcí jako výchozí** (vlastník), ostatní v „Seskupit“ |
 | Úzká plocha | Zalomit sloupce / sbalit Hotovo / jeden sloupec s přepínačem / vodorovné posouvání | **Jeden sloupec s přepínačem** (vlastník); posouvání zakazuje AGENTS.md |
 | Detail karty | Panel stránky (dok) / rozbalení karty na místě / popover | Panel stránky: jediné místo „vedle stránky“, stejný obsah jako nadpis |
-| Hromadná změna AI | Po jedné kartě / naráz / balíček | **Balíček, který doletí a rozdá** (vlastník) |
+| Hromadná změna AI | Po jedné kartě / naráz / balíček | **Balíček, který doletí a rozdá**: do osmi karet po jedné, od devíti po skupinách na sloupec (vlastník) |
+| Autor změny na kartě | Jméno a barva na chvíli / nic | **Nic**: jen živá přítomnost, kdo co změnil ukazuje historie stránky (vlastník) |
 
 ![Bez seskupení](prototypes/projector-kanban/k7-bez-seskupeni-1920.png)
 
 ## 4. Data, editor, server
 
-Rozhodnutí z 2026-11-30 na tom nic nemění; vlastní stavy také ne.
+Rozhodnutí z 2026-11-30 (1–13) na tom nic nemění: tři sloupce slov, rozdávání po skupinách ani karta bez autora nepotřebují nic v
+datech, editoru ani na serveru.
 
 - **Datový model: beze změny.** Kanban čte nadpisy požadavků (to, co dnes sbírá `collect` přehledu požadavků) a přesun zapíše stav
   nadpisu `setHeadingState` (ten už bere i `stateLabel`, tedy i sloupec slova). Rychlé přidání vloží nadpis požadavku jako dnešní
@@ -210,30 +221,35 @@ Rozhodnutí z 2026-11-30 na tom nic nemění; vlastní stavy také ne.
     a jménem jako tažení prvku tabule. Žádný zvláštní pojem „ukotvení ke kartě“ v rozhraní; co k tomu potřebuje awareness na úrovni K, je
     detail implementace.
 
-**Otevřené:**
+11. **Vlastní stavy:** sloupec mají jen **tři nejčastější slova** v užívání, každý hned za svým stavem, s čárkovaným rámem. Ostatní
+    slova zůstávají kartou ve sloupci svého stavu s čipem slova. Na 1440 px s otevřeným dokem tabule nespadne do jednoho sloupce:
+    sloupce slov ustupují místu první (jejich slova se stanou čipy), jeden sloupec přijde až pod pět sloupců stavů (ověřeno: tabule
+    918 px, pět sloupců).
+12. **Velké balíčky od AI:** do osmi karet se rozdávají po jedné (stagger 40 ms); od devíti karet dostane každý cílový sloupec svou
+    skupinu naráz.
+13. **Jméno autora na kartě: žádné.** Kanban je jen jiný pohled na stejnou stránku; kdo co kdy změnil, ukazuje historie stránky jako
+    u nadpisů a textu. Zůstává jen živá přítomnost jako na tabuli: při tažení jede karta s ukazatelem a jménem toho, kdo táhne, AI
+    balíček s ukazatelem agenta. Po dokončení na kartě nic nezůstane. Panel aktivity ukazuje jen probíhající práci, žádný záznam autorů.
 
-1. **Vlastní stavy jako sloupce** (dotaz z 2026-11-30, v prototypu): sloupec pro každé slovo v užívání, hned za jeho stavem, čárkovaný.
-   Potvrdit; alternativa je nechat kartu ve sloupci jejího stavu s čipem slova (méně sloupců, ale slovo pak nejde „přetáhnout“).
-   A zda omezit počet sloupců slov (např. tři nejčastější, ostatní jako čip), aby na 1440 px s dokem nebyl Kanban vždy v režimu jednoho
-   sloupce.
-2. **Velké balíčky:** od kolika karet rozdávat po skupinách (na sloupec naráz) místo po jedné.
-3. Jak dlouho drží jméno autora na kartě (prototyp: 3,2 s, dvakrát `FEEDBACK_HOLD_MS`).
+**Otevřené:** nic.
 
 Mimo rozsah (záměrně): ruční pořadí karet ve sloupci (pořadí je stránka), přesun mezi sekcemi tažením, WIP limity.
 
 ## 6. Prototyp
 
 V galerii (`pnpm dev` v `src/Atlas.Web`, pak `/?gallery=1#/gallery/projector53-kanban`, „Prototyp 5.3: Kanban požadavků“). Ukázková
-stránka se 17 požadavky ve třech sekcích (example.test), dva s vlastním stavem „k ověření“; nic se neukládá, žádné volání serveru.
-Přepínače Úpravy, Panel stránky (zapne úzkou plochu na 1440 px), Tmavý vzhled, Obnovit ukázku a **„Scéna: AI přesouvá požadavky“**
+stránka se 17 požadavky ve třech sekcích (example.test), s vlastními stavy „k ověření“ (dva), „eskalováno“, „předáno“ a „u dodavatele“
+(čtvrté slovo, proto čip); nic se neukládá, žádné volání serveru.
+Přepínače Úpravy, Panel stránky (na 1440 px pět sloupců a slova jako čipy, v menším okně jeden sloupec), Tmavý vzhled, Obnovit ukázku a **„Scéna: AI přesouvá požadavky“**
 (agent jedním voláním označí dva požadavky jako hotové a tři přesune do Rozpracováno, kolegyně mezitím přetáhne jeden sama; omezený pohyb
-přepíná galerie nahoře). Kód: `src/Atlas.Web/src/components/dev/prototypes/projector-kanban` (`data.ts` s testem `data.test.ts`,
+přepíná galerie nahoře) a **„Velký balíček (10 karet)“** (rozdávání po skupinách). Kód: `src/Atlas.Web/src/components/dev/prototypes/projector-kanban` (`data.ts` s testem `data.test.ts`,
 `RequirementKanban.vue`, `KanbanCard.vue`, `KanbanPrototype.vue`, `fly.ts` pro letící kopie karet); řádek požadavku a řádek Blokováno
 jsou z `prototypes/projector53`.
 
 Snímky: k1 dokument M 1440 px, k2 Kanban 1920 px (pruhy podle sekcí, sloupec „K ověření“), k3 okamžik přechodu M → K, k4/k5 otázky po
-přesunu, k6 panel stránky při 1440 px (jeden sloupec), k7 bez seskupení, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání,
-k11/k11b/k11c balíček AI, k12 scéna s omezeným pohybem, k13 po scéně s Historií, k14a–c úzká plocha a přesun čipem stavu.
+přesunu, k6 panel stránky při 1440 px (pět sloupců, slova jako čipy), k7 bez seskupení, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání,
+k11/k11b/k11c balíček AI, k11d velký balíček po skupinách, k12 scéna s omezeným pohybem, k13 po scéně (na kartách nic, Aktivita
+prázdná), k14a–c úzká plocha a přesun čipem stavu.
 
 Co prototyp nedělá: V U H B na ikoně stavu, sloupec „Hotovo“ s otázkou na chybějící prerekvizity při tažení (nabídka stavu se ptá),
 tažení na dotyku, rychlé přidání do sloupce slova, postranní panel aplikace (šířky 1440 px jsou bez něj; s ním začne jeden sloupec dřív),

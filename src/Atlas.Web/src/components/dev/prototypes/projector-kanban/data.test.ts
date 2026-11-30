@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addTo, agentMoves, cardsWord, columnsOf, applyMoves, lanesOf, moveTo, personMove, progressOf, sampleBoard } from "./data";
+import { addTo, agentMoves, bigAgentMoves, cardsWord, columnsOf, applyMoves, placeOf, lanesOf, moveTo, personMove, progressOf, sampleBoard } from "./data";
 
 describe("prototype 5.3 Kanban rules", () => {
   it("a move changes the state only, keeps the state before „blokováno“ and drops the blocker on the way out", () => {
@@ -11,8 +11,12 @@ describe("prototype 5.3 Kanban rules", () => {
     expect(out.blocker).toBeUndefined();
   });
 
-  it("a word of „Vlastní…“ is a column after its state; moving there writes the word, a state's own column clears it", () => {
-    expect(columnsOf(sampleBoard()).map(column => column.id)).toEqual(["planned", "waiting_for_input", "blocked", "in_progress", "in_progress:k ověření", "done"]);
+  it("the three words of „Vlastní…“ most in use are columns after their states, as many as the room holds; the others stay in their state's column", () => {
+    const columns = columnsOf(sampleBoard());
+    expect(columns.map(column => column.id)).toEqual(["planned", "waiting_for_input", "blocked", "blocked:eskalováno", "in_progress", "in_progress:k ověření", "done", "done:předáno"]);
+    expect(placeOf(columns, sampleBoard().find(item => item.key === "dotazniky.konektor")!)).toBe("waiting_for_input");
+    expect(columnsOf(sampleBoard(), 1).filter(column => column.word).map(column => column.word)).toEqual(["k ověření"]);
+    expect(columnsOf(sampleBoard(), 0)).toHaveLength(5);
     const labelled = moveTo(sampleBoard(), "portal.ssl", "in_progress", "k ověření").find(item => item.key === "portal.ssl")!;
     expect(labelled).toMatchObject({ state: "in_progress", stateLabel: "k ověření" });
     expect(moveTo(sampleBoard(), "dotazniky.pilot", "done").find(item => item.key === "dotazniky.pilot")!.stateLabel).toBeUndefined();
@@ -30,6 +34,8 @@ describe("prototype 5.3 Kanban rules", () => {
   it("the AI scene starts from the states it moves away from and lands where the scene says", () => {
     const before = new Map(sampleBoard().map(item => [item.key, item.state]));
     expect(agentMoves.every(move => before.get(move.key) !== move.state) && before.get(personMove.key) !== personMove.state).toBe(true);
+    expect(bigAgentMoves.length).toBeGreaterThan(8);
+    expect(bigAgentMoves.every(move => before.get(move.key) !== move.state)).toBe(true);
     const after = applyMoves(sampleBoard(), [...agentMoves, personMove]);
     expect(progressOf(after)).toMatchObject({ done: 6, counts: { in_progress: 5 } });
     expect([1, 3, 5, 12].map(cardsWord)).toEqual(["1 karta", "3 karty", "5 karet", "12 karet"]);
