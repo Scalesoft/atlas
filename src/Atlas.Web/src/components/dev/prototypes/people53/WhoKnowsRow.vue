@@ -16,6 +16,9 @@ const emit = defineEmits<{ open: [personId: string]; page: [pageId: string] }>()
 const email = () => props.candidate.person.contact.emails?.[0];
 /** Under a heading that already names the topic, the asked topic is not repeated: the dots sit beside the name, one line less. */
 const inline = () => !props.showTopic && !props.dense && !props.candidate.related && !props.candidate.via;
+/** The product the knowledge is in; when another product was asked, how close the two are (overlapping products, plan § 2.4). */
+const sim = (value: number) => value.toFixed(2).replace(".", ",");
+const contextNote = () => { const c = props.candidate.context; return !c || c.similarity >= 1 ? "" : c.similarity >= 0.8 ? `Příbuzný produkt · ${sim(c.similarity)}` : "Jiný produkt"; };
 </script>
 
 <template>
@@ -23,13 +26,14 @@ const inline = () => !props.showTopic && !props.dense && !props.candidate.relate
     <SubjectAvatar kind="user" :name="candidate.person.contact.name" :user-id="candidate.person.id" :size="compact ? 'sm' : 'md'" />
     <div class="p53-row-main">
       <span class="p53-row-head"><button type="button" class="p53-row-name" @click="emit('open', candidate.person.id)">{{ candidate.person.contact.name }}</button>
-        <span v-if="inline()" class="p53-dots" role="img" :aria-label="levelLabel(candidate.skill.level)" :title="levelLabel(candidate.skill.level)"><SkillLevelDots :level="candidate.skill.level" :size="7" /></span></span>
+        <span v-if="inline()" class="p53-dots" role="img" :aria-label="levelLabel(candidate.skill.level)" :title="levelLabel(candidate.skill.level)"><SkillLevelDots :level="candidate.skill.level" :size="7" /></span><template v-if="inline()"><template v-if="candidate.context"><span class="tag-chip p53-row-context" :data-tone="toneOf(candidate.context.topic.category)" :title="`Znalost v produktu: ${candidate.context.topic.name}`">{{ candidate.context.topic.name }}</span><span v-if="contextNote()" class="p53-related">{{ contextNote() }}</span></template></template></span>
       <span v-if="!dense" class="p53-row-meta">{{ candidate.person.contact.title }} · {{ candidate.person.contact.organization }}<template v-if="!candidate.person.account"> · Externí kontakt</template></span>
       <!-- A related topic shows the person's own topic and how close it is; it is never shown as the topic that was asked. -->
       <span v-if="!inline()" class="p53-row-skill" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)">
         <span class="tag-chip" :data-tone="toneOf((candidate.related?.topic ?? candidate.topic).category)"><AtlasIcon name="hash" :size="12" />{{ (candidate.related?.topic ?? candidate.topic).name }}</span>
         <span v-if="candidate.related" class="p53-related" :title="`Podobnost témat podle embeddingu: ${candidate.related.similarity.toFixed(2).replace('.', ',')}`">{{ candidate.related.broader ? "Širší téma" : `Příbuzné téma · ${candidate.related.similarity.toFixed(2).replace(".", ",")}` }}</span>
         <span class="p53-dots" role="img" :aria-label="levelLabel(candidate.skill.level)" :title="levelLabel(candidate.skill.level)"><SkillLevelDots :level="candidate.skill.level" :size="7" /></span>
+        <template v-if="candidate.context"><span class="tag-chip p53-row-context" :data-tone="toneOf(candidate.context.topic.category)" :title="`Znalost v produktu: ${candidate.context.topic.name}`">{{ candidate.context.topic.name }}</span><span v-if="contextNote()" class="p53-related">{{ contextNote() }}</span></template>
         <span v-if="candidate.via" class="p53-muted">Užší téma: {{ candidate.via.name }}</span>
       </span>
       <span class="p53-row-why">{{ dense ? `${candidate.person.contact.title} · ${candidate.person.contact.organization} · ${why(candidate)}` : why(candidate) }}</span>
@@ -45,7 +49,8 @@ const inline = () => !props.showTopic && !props.dense && !props.candidate.relate
 .p53-row.is-active { background: var(--state-active-row-bg); box-shadow: var(--state-active-row-mark); }
 @media (hover: hover) and (pointer: fine) { .p53-row:not(.is-active):hover { background: var(--state-hover-bg, color-mix(in srgb, var(--accent) 6%, transparent)); } }
 .p53-row-main { display: grid; gap: 2px; min-width: 0; }
-.p53-row-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.p53-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.p53-row-context { font-size: 12px; }
 .p53-row-name { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; font-weight: 650; font-size: 15px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .is-compact .p53-row-name { font-size: 14px; }
 @media (hover: hover) and (pointer: fine) { .p53-row-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; } }

@@ -11,7 +11,8 @@ describe("Search by knowledge (prototype 5.3)", () => {
 
   it("ranks by level, confirmations and recency, and lets a named organisation rank its people first", () => {
     const people = candidates("consent").map(c => c.person.id);
-    expect(people.slice(0, 2)).toEqual(["kolar", "horak"]);
+    // A skill in a product counts like any other: Radek Pokorný knows the topic only in Portál ordinace (5, fresh).
+    expect(people.slice(0, 2)).toEqual(["kolar", "pokorny"]);
     expect(candidates("consent", { organization: understand("souhlasy v Orionu").organization })[0]!.person.id).toBe("kralova");
   });
 
@@ -42,5 +43,15 @@ describe("Search by knowledge (prototype 5.3)", () => {
     expect(all.find(c => c.category === "domain")!.topics[0]!.topic.id).toBe("consent");
     expect(peopleByName("Horák").map(c => c.person.id)).toEqual(["horak"]);
     expect(peopleByName("Horák")[0]!.topic.id).toBe("module");
+  });
+
+  it("treats a topic in a product as its own skill, with overlapping products next", () => {
+    const q = understand("informované souhlasy v Portálu pacienta");
+    expect([q.topics.map(t => t.id), q.context?.id]).toEqual([["consent"], "portal-pac"]);
+    const people = candidates("consent", { context: q.context!.id });
+    // Same product first, then the overlapping Portál ordinace (embedding 0.88) and general knowledge by score.
+    expect(people.slice(0, 2).map(c => c.person.id)).toEqual(["mala", "vesela"]);
+    expect(people.find(c => c.person.id === "pokorny")!.context).toMatchObject({ topic: { id: "portal-ord" }, similarity: 0.88 });
+    expect(people.findIndex(c => c.person.id === "pokorny")).toBeLessThan(people.findIndex(c => c.person.id === "stastna"));
   });
 });

@@ -77,6 +77,28 @@ ALTER TABLE "Tag" ADD COLUMN "CategoryId" uuid NULL REFERENCES "TopicCategory"("
 Practical · Independent · Advanced · Expert) a popis škály v MCP. Řádek metadat obsahuje jen fakta („Potvrzení: 6+ · Doporučení:
 … · Aktualizováno před 2 měsíci“), viz § 4.5.
 
+### 2.4 Znalost v produktu (kontext)
+
+Znalost tématu často platí jen v jednom produktu: „Informované souhlasy v Portálu pacienta“ je jiná znalost (a jiná úroveň) než
+tytéž souhlasy v jiném portálu nebo obecně. A produkty se tématy silně překrývají (dva portály nad týmž oborem).
+
+- **Model:** hodnocení dostane volitelný **kontext** = téma produktu nebo systému (`SkillRating.ContextTagId NULL`, typicky téma
+  z kategorie Produkty a systémy). Jedinečnost `(kontakt, hodnotitel, téma, kontext)`: tatáž osoba může mít téma obecně (bez
+  kontextu) i v několika produktech, každé s vlastní úrovní, potvrzeními a datem. Skóre (§ 2.2) se počítá pro každou dvojici zvlášť.
+- **Proč ne složená témata** („Informované souhlasy v Portálu pacienta“ jako štítek): téma × produkt by se násobilo, štítky stránek
+  by se zaplevelily a obecné téma by své lidi ztratilo. Kontext nechává obě témata čistá.
+- **Hledání:** produkt jmenovaný vedle tématu („souhlasy v Portálu pacienta“) je kontext, ne druhé téma. Pořadí uvnitř přesné shody:
+  nejdřív **týž produkt** (vždy nahoře, jako přesná shoda před příbuznou), pak podle skóre × váha kontextu: obecná znalost 0,9,
+  **překrývající se produkt** podobnost² (embeddingy produktů, § 3: Portál ordinace 0,88 → 0,77, štítek „Příbuzný produkt · 0,88“),
+  jiný produkt 0,5. Bez kontextu v dotazu rozhoduje nejlepší skóre osoby u tématu, kdekoli; řádek ukáže, v jakém produktu.
+  [g18](prototypes/skills-5.3/g18-lide-tema-v-produktu.png), [g19](prototypes/skills-5.3/g19-osoba-pribuzny-produkt.png),
+  [g20](prototypes/skills-5.3/g20-paleta-tema-v-produktu.png).
+- **Překryv produktů** se nespravuje ručně: sousedé produktů z indexu témat (§ 3) stačí; ruční vazba „souvisí“ z 5.1 ho jen posílí.
+- **Shluky:** téma počítá osobu jednou, ať je znalost obecná nebo v produktu; produkt počítá osoby, které ho znají nebo v něm znají
+  něco. Téma se tak ve shlucích neopakuje po produktech.
+- **Zápis:** řádek editoru má volitelné „v produktu…“ (výběr tématu z Produktů a systémů); tentýž řádek lze přidat znovu s jiným
+  produktem. V doku se znalost ukazuje jako „Informované souhlasy · Portál pacienta“.
+
 ## 3. Příbuzná témata (embeddingy)
 
 Najít člověka nesmí záviset na tom, že někdo napsal přesně to téma. „Csharp“ najde lidi s **C#** a pak i s **.NET**; „informované
@@ -161,7 +183,7 @@ zvládne hledání s filtry a shluky.
 ### 4.3 Osoba v doku
 
 Klik na osobu kdekoli otevře týž dok (`WorkspaceSidePanel`): karta kontaktu, **E-mail** · **Telefon** · Kopírovat e-mail,
-**Shoda s dotazem** (téma a tečky, příbuzné téma a podobnost, Potvrzení, Doporučení, Poznámka, Aktualizováno, stránky s autorstvím
+**Shoda s dotazem** (téma, tečky a produkt, příbuzné téma nebo produkt a podobnost, Potvrzení, Doporučení, Poznámka, Aktualizováno, stránky s autorstvím
 nebo zmínkou), **Potvrdit znalost** (toast „Zpět“), pak **Znalosti** — pruhy po kategoriích, uvnitř podle skóre.
 [g3](prototypes/skills-5.3/g3-osoba-v-doku.png), [g11](prototypes/skills-5.3/g11-tmavy-osoba.png).
 
@@ -172,7 +194,7 @@ nebo zmínkou), **Potvrdit znalost** (toast „Zpět“), pak **Znalosti** — p
 
 - Pole „Přidat téma…“ = dnešní `TopicField` (existující téma a alias první, embedding návrh, „Nové téma“ poslední) a **víc najednou**
   („C# 4, Docker 3, Scrum“, i vložení řádků). Návrhy jedním klikem: Témata vlastních stránek (5.1) a Související témata.
-- Řádky po kategoriích: název, pět tlačítek úrovně (klávesy 1–5, ←/→; popis úrovně v nápovědě), odebrat; aktivní řádek rozbalí
+- Řádky po kategoriích: název, volitelně „v produktu…“ (§ 2.4), pět tlačítek úrovně (klávesy 1–5, ←/→; popis úrovně v nápovědě), odebrat; aktivní řádek rozbalí
   Poznámku a Viditelnost (Viditelné všem / Soukromé; u jiné osoby Anonymně / Podepsaně / Soukromé). ↑/↓, Del, Ctrl+Enter uložit, Esc zavřít s dotazem při neuložených změnách.
 - Uložit výslovně („Uložit 3 změny“) jedním požadavkem, toast „Zpět“. U jiné osoby je vidět viditelný souhrn.
 
@@ -217,9 +239,9 @@ v UI: **Znalosti** (kód zůstává `skills`).
 | Co | Kde |
 |---|---|
 | Kategorie | `TopicCategory`, `Tag.CategoryId`; `GET/POST/PUT/DELETE /skills/categories` (WikiAdmin), `PUT /skills/topics/{id}/category` (každý, audit) |
-| Osoby podle znalostí | `GET /skills/people?q&category&minLevel&organization`: rozpoznané téma z `q`, osoby ve dvou skupinách (přesná shoda, příbuzná témata) se skóre, metadaty a e-mailem, filtry s počty. Hledání Ctrl K vrací tutéž odpověď (limit 3) jako svou skupinu `skills`, jen když `q` jmenuje téma. |
+| Osoby podle znalostí | `GET /skills/people?q&category&minLevel&organization&context`: rozpoznané téma a produkt z `q`, osoby ve dvou skupinách (přesná shoda, příbuzná témata) se skóre, metadaty a e-mailem, filtry s počty. Hledání Ctrl K vrací tutéž odpověď (limit 3) jako svou skupinu `skills`, jen když `q` jmenuje téma. |
 | Potvrdit | `PUT/DELETE /contacts/{id}/skills/{tagId}/endorsement` |
-| Zápis | `PUT /contacts/{id}/skills/batch` `[{topic, level|null, note, visibility}]`, jedna transakce |
+| Zápis | `PUT /contacts/{id}/skills/batch` `[{topic, context?, level|null, note, visibility}]`, jedna transakce |
 | Shluky | `GET /skills/map?organization&minLevel` (témata s počtem lidí a kategorií, po kategoriích) |
 | Index témat | `TopicEmbedding`, `TopicNeighbor`, `TopicIndexTask`, job `skills.topic-index` |
 | MCP | `atlas_find_experts`: příbuzná témata, skupina a podobnost, skóre, kategorie; `atlas_rate_skill`: `items[]` a `endorse: true`; nový `atlas_set_topic_category`; `atlas_get_skill_graph` vrací kategorie |
@@ -243,7 +265,7 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 
 ## 7. Migrace, záloha, testy
 
-- Jedna migrace: `TopicCategory` (+ 5 řádků), `Tag.CategoryId`, `SkillRating.Level NULL` s novými kontrolami, `TopicEmbedding`,
+- Jedna migrace: `TopicCategory` (+ 5 řádků), `Tag.CategoryId`, `SkillRating.Level NULL` s novými kontrolami, `SkillRating.ContextTagId NULL` (jedinečnost včetně kontextu), `TopicEmbedding`,
   `TopicNeighbor`, `TopicIndexTask`; po migraci se zařadí všechna témata do fronty (`JobRun` queued). Test nad existujícími štítky
   a hodnoceními: nic se nezmění, stará hodnocení mají úroveň.
 - Záloha: `TopicCategory` do `InstallationModules`; embeddingy a sousedé se neukládají, přepočítají se.
@@ -283,6 +305,9 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 
 12. **Knihovna → Lidé bez pohledů:** jedno pole pod záložkami Knihovny; prázdné ukáže shluky znalostí po kategoriích v jejich
     barvách, téma osoby, jméno adresář. Mapa bublin a přepínač Znalosti / Mapa / Adresář odpadají (§ 4.2).
+
+13. **Znalost v produktu:** téma v produktu („Informované souhlasy v Portálu pacienta“) je samostatná znalost s vlastní úrovní;
+    produkty se překrývají a hledání to bere v úvahu (týž produkt nahoře, příbuzný produkt podle embeddingu hned za ním, § 2.4).
 
 ## 10. Později (ne v 5.3)
 

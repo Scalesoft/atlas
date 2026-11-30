@@ -43,8 +43,8 @@ const libraryTabs = [{ id: "spaces", label: "Prostory", icon: "book", href: "#" 
 
 // ---- the person dock
 const dockOpen = ref(false);
-const dockPerson = ref<{ personId: string; topicId?: string } | null>(null);
-function openPerson(personId: string, topicId?: string) { dockPerson.value = { personId, topicId }; dockOpen.value = true; }
+const dockPerson = ref<{ personId: string; topicId?: string; contextId?: string } | null>(null);
+function openPerson(personId: string, topicId?: string, contextId?: string) { dockPerson.value = { personId, topicId, contextId }; dockOpen.value = true; }
 
 // ---- Ctrl K: people who know the topic are one more group of the ordinary results, ordered like the others (searchGroupOrder)
 const paletteOpen = ref(false);
@@ -53,7 +53,7 @@ const mode = ref<"pages" | "ask" | "commands">("pages");
 const active = ref(0);
 const found = computed(() => understand(query.value, meaningOn.value));
 const paletteTopic = computed(() => found.value.topics[0]);
-const palettePeople = computed(() => (paletteTopic.value ? candidates(paletteTopic.value.id, { minLevel: found.value.minLevel, organization: found.value.organization, related: embeddings.value }) : []));
+const palettePeople = computed(() => (paletteTopic.value ? candidates(paletteTopic.value.id, { minLevel: found.value.minLevel, organization: found.value.organization, related: embeddings.value, context: found.value.context?.id }) : []));
 type Row = { kind: "person"; candidate: Candidate; title: string } | { kind: "contact"; id: string; title: string } | { kind: "page"; id: string; title: string };
 interface Group { kind: string; title: string; items: Row[]; total: number }
 const groups = computed<Group[]>(() => {
@@ -63,7 +63,7 @@ const groups = computed<Group[]>(() => {
   // Three rows like any group: the best exact ones, a related one only when fewer than three know the topic itself.
   if (paletteTopic.value && palettePeople.value.length) {
     const exact = palettePeople.value.filter(c => c.tier === 1), rows = [...exact, ...palettePeople.value.filter(c => c.tier === 2)].slice(0, 3);
-    list.push({ kind: "skills", title: `Znalosti · ${paletteTopic.value.name}`, total: palettePeople.value.length, items: rows.map(c => ({ kind: "person", candidate: c, title: paletteTopic.value!.name })) });
+    list.push({ kind: "skills", title: `Znalosti · ${paletteTopic.value.name}${found.value.context ? ` · ${found.value.context.name}` : ""}`, total: palettePeople.value.length, items: rows.map(c => ({ kind: "person", candidate: c, title: paletteTopic.value!.name })) });
   }
   const pages = PAGES.filter(p => (paletteTopic.value && p.tags.includes(paletteTopic.value.id)) || fold(p.title).includes(q));
   if (pages.length) list.push({ kind: "pages", title: "Stránky", total: pages.length, items: pages.map(p => ({ kind: "page", id: p.id, title: p.title })) });
@@ -77,7 +77,7 @@ function openPalette(text = "") { query.value = text; mode.value = "pages"; pale
 function take(row: Row | undefined = rows.value[active.value]) {
   if (!row) return;
   paletteOpen.value = false;
-  if (row.kind === "person") openPerson(row.candidate.person.id, paletteTopic.value?.id);
+  if (row.kind === "person") openPerson(row.candidate.person.id, paletteTopic.value?.id, found.value.context?.id);
   else if (row.kind === "contact") openPerson(row.id);
   else toaster.success(`Otevře stránku „${row.title}“ (beze změny)`);
 }
@@ -95,7 +95,7 @@ const clusterList = clusters();
 const mostPeople = Math.max(...clusterList.flatMap(c => c.topics.map(x => x.people)));
 const peopleFound = computed(() => understand(peopleQuery.value, meaningOn.value));
 const peopleResults = computed(() => peopleFound.value.topics.map(x => {
-  const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value });
+  const people = candidates(x.id, { minLevel: peopleFound.value.minLevel, organization: peopleFound.value.organization, related: embeddings.value, context: peopleFound.value.context?.id });
   return { topic: x, exact: people.filter(c => c.tier === 1), related: people.filter(c => c.tier === 2), near: near(x.id) };
 }));
 const byName = computed(() => (peopleFound.value.topics.length ? [] : peopleByName(peopleQuery.value)));
@@ -166,7 +166,7 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
                 <p class="p53-lead">Domovská stránka se nemění. Osoby podle znalostí vyhledává hledání <kbd>Ctrl K</kbd>: zadejte téma.</p>
                 <p class="p53-muted p53-small">Příklady dotazů:</p>
                 <div class="p53-try">
-                  <button v-for="text in ['informované souhlasy', 'informované souhlasy v Orionu', 'Csharp', 'souhlas se zpracováním údajů', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
+                  <button v-for="text in ['informované souhlasy', 'informované souhlasy v Orionu', 'informované souhlasy v Portálu pacienta', 'Csharp', 'souhlas se zpracováním údajů', 'Pavel']" :key="text" type="button" class="p53-chip-button" @click="openPalette(text)"><AtlasIcon name="search" :size="13" />{{ text }}</button>
                 </div>
                 <p class="p53-muted p53-small">Úplné výsledky, shluky znalostí a adresář: <button type="button" class="p53-link" @click="goPeople()">Knihovna → Lidé</button>.</p>
               </section>
@@ -190,14 +190,14 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
                     <span v-if="peopleFound.minLevel > 1" class="p53-understood-item">Úroveň: <strong>{{ peopleFound.minLevel }}+</strong></span>
                   </p>
                   <section v-for="group in peopleResults" :key="group.topic.id" class="p53-result-group">
-                    <h2><span class="tag-chip" :data-tone="toneOf(group.topic.category)"><AtlasIcon name="hash" :size="12" />{{ group.topic.name }}</span><span class="p53-muted">{{ people(group.exact.length) }} · {{ categoryName(group.topic.category) }}</span></h2>
-                    <ul v-if="group.exact.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.exact" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id)" /></ul>
+                    <h2><span class="tag-chip" :data-tone="toneOf(group.topic.category)"><AtlasIcon name="hash" :size="12" />{{ group.topic.name }}</span><span v-if="peopleFound.context" class="tag-chip" :data-tone="toneOf(peopleFound.context.category)" title="Produkt, ve kterém je znalost hledána">{{ peopleFound.context.name }}</span><span class="p53-muted">{{ people(group.exact.length) }} · {{ categoryName(group.topic.category) }}<template v-if="peopleFound.context"> · v produktu nejdřív</template></span></h2>
+                    <ul v-if="group.exact.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="(c, i) in group.exact" :key="c.person.id" :candidate="c" :active="i === 0" :show-topic="false" @open="openPerson($event, group.topic.id, peopleFound.context?.id)" /></ul>
                     <template v-if="group.near.length || group.related.length">
                       <h3 class="p53-related-head">Příbuzná témata <span class="p53-muted">{{ embeddings ? "Podobnost podle embeddingu a ruční vazby." : "Pouze ruční vazby; index embeddingů není k dispozici." }} Řazeno za přesnou shodou.</span></h3>
                       <p class="p53-understood">
                         <span v-for="n in group.near" :key="n.topic.id" class="p53-near" :class="{ 'is-maybe': n.similarity < RELATED }"><button type="button" class="tag-chip" :data-tone="toneOf(n.topic.category)" @click="peopleQuery = n.topic.name"><AtlasIcon name="hash" :size="12" />{{ n.topic.name }}</button>{{ sim(n.similarity) }}<template v-if="n.similarity < RELATED"> · pouze návrh tématu</template></span>
                       </p>
-                      <ul v-if="group.related.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="c in group.related" :key="c.person.id" :candidate="c" :show-topic="false" @open="openPerson($event, group.topic.id)" /></ul>
+                      <ul v-if="group.related.length" class="p53-rows p53-card-list"><WhoKnowsRow v-for="c in group.related" :key="c.person.id" :candidate="c" :show-topic="false" @open="openPerson($event, group.topic.id, peopleFound.context?.id)" /></ul>
                     </template>
                   </section>
                   <section v-if="byName.length" class="p53-result-group">
@@ -212,7 +212,7 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
 
             <WorkspaceSidePanel v-model:open="dockOpen" label="Osoba" :min-width="340" :default-width="400">
               <template #header><strong>Osoba</strong></template>
-              <PersonDock v-if="dockPerson" :key="dockPerson.personId + (dockPerson.topicId ?? '')" :person-id="dockPerson.personId" :topic-id="dockPerson.topicId" />
+              <PersonDock v-if="dockPerson" :key="dockPerson.personId + (dockPerson.topicId ?? '') + (dockPerson.contextId ?? '')" :person-id="dockPerson.personId" :topic-id="dockPerson.topicId" :context-id="dockPerson.contextId" />
             </WorkspaceSidePanel>
           </div>
         </main>
@@ -228,6 +228,7 @@ const categoryName = (id: CategoryId) => CATEGORIES[id];
           <label class="p53-switch"><Switch v-model="dark" />Tmavý</label>
           <Button size="sm" variant="outline" @click="openPalette('informované souhlasy v Orionu')"><AtlasIcon name="arrow-right" :size="14" />Hlavní cesta</Button>
           <Button size="sm" variant="outline" @click="openPalette('Csharp')">C# → .NET</Button>
+          <Button size="sm" variant="outline" @click="goPeople('informované souhlasy v Portálu pacienta')">Téma v produktu</Button>
           <a class="p53-link" href="#/gallery/controls">Zpět do galerie</a>
         </div>
       </aside>
