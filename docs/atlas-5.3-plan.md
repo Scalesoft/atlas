@@ -1,8 +1,13 @@
-# Atlas 5.3 — plán a specifikace: Lidé a znalosti
+# Atlas 5.3 — implementační plán
 
 Stav: **rozhodnutí vlastníka 2026-11-30 v § 9** (pět kol, poslední: „nekomplikovat to“). Nic není postavené.
 
 Kódové jméno: **Vivid Vanilla** (vanilka je plod orchideje). Značka: `vanilla`.
+
+Obsah verze:
+
+1. **Lidé a znalosti** (§ 0–7) — hlavní téma.
+2. **Obrázek v záhlaví stránky** (§ 7a) — volitelný obrázek, který se rozplývá do stránky.
 
 Prototypy:
 
@@ -273,6 +278,41 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
   přesní nad příbuznými a C# → .NET, potvrzení mimo průměr, batch zápis, job témat (druhý běh nic nemění), `SkillListEditor`
   z klávesnice, `SkillClusters` z klávesnice, jeden průchod v prohlížeči: Ctrl K → osoba → E-mail.
 
+## 7a. Obrázek v záhlaví stránky
+
+Specifikace, screenshoty a varianty: [page-header-cover.md](page-header-cover.md). Prototyp v galerii
+`/?gallery=1#/gallery/page-header` je na větvi `claude/confident-allen-52d7d1` (`src/Atlas.Web/src/components/dev/prototypes/pageheader/`).
+
+Obrázek leží za horní částí stránky, název stojí na jeho spodní části a obrázek se rozplývá do pozadí. Nikdy není povinný.
+Skládá existující komponenty (`SpaceCoverImage`, `SpaceCoverGallery`, `AppearancePicker`, `OptionPills`, `SettingsRow`,
+`InlineReveal`); nový výběr ani nové úložiště souborů nevzniká.
+
+- **Prostor** (Nastavení prostoru › Vzhled): „Obrázek v záhlaví stránek“ — **Vypnuto** (výchozí) · **Obrázek prostoru**.
+  Aktualizace tak žádnou existující stránku nezmění.
+- **Stránka** (panel Vzhled, pod ikonou a barvou): **Podle prostoru** (výchozí) · **Vlastní obrázek** (kresba z katalogu, nebo
+  obrázek z příloh stránky s přepínačem „Sladit do barev prostoru“) · **Bez obrázku**. Použít / Zrušit jako dnešní ikona.
+- **Vzhled:** šířka celé pracovní plochy se stropem `--atlas-page-max`, za ním se boky rozplynou; pevná výška
+  `clamp(150px, 19cqi, 280px)`, na telefonu 132 px; rozplynutí maskou (`mask-image`), název v barvě textu se září, fotografie
+  v tmavém motivu ztlumené; pozdní obrázek se prolne, nic neposkočí; bez obrázku v tisku a PDF.
+- **Data** (jedna migrace, výchozí hodnoty nic nemění): `Space.PageHeaderImage` (`Off` / `SpaceCover`, výchozí `Off`);
+  `PageDecoration` + `HeaderImage` (`Inherit` / `Catalog` / `Attachment` / `None`, výchozí `Inherit`), `HeaderCatalogKey`,
+  `HeaderAttachmentId`, `HeaderTinted` — verzované s revizí jako ikona. Vlastní obrázek je odkaz na přílohu stránky (kontrola
+  vlastnictví); smazaná příloha = bez obrázku. Záloha prostoru nese nový sloupec, starší záloha bez něj = `Off`.
+- **Strom stránek** (`PageTreeItem.Decoration`) ponese, zda stránka má obrázek, aby kostra příchodu stránky rezervovala místo.
+- **MCP:** `atlas_set_decoration` a `atlas_list_appearance` rozšířit o obrázek v záhlaví.
+- **Testy:** migrace nad existujícími stránkami a prostory (nic se nezmění), handler dekorace (dědění z prostoru, smazaná příloha,
+  cizí příloha odmítnuta), záloha a obnova prostoru, `PageIconPicker` z klávesnice, jeden průchod v prohlížeči
+  (zapnout v prostoru → stránka má obrázek → přepsat na Bez obrázku).
+- **Před vydáním změřit** kontrast názvu na několika skutečných nahraných fotografiích a případně zesílit masku.
+
+Otevřené otázky (navrhované odpovědi; vlastník může změnit):
+
+1. Duotón v barvách **prostoru**, ne stránky (stránky prostoru vypadají jako celek).
+2. Prostor má jen „Obrázek prostoru“, bez „Automaticky podle názvu stránky“ (stovky různých kreseb by působily neklidně).
+3. Domovská stránka prostoru se `SpaceHeader` záhlaví nemá (dva obrázky nad sebou).
+4. Jedna pevná výška, bez volby Nízký / Vysoký.
+5. Veřejné publikace: kresby ano, příloha jen pokud je veřejná.
+
 ## 8. Pořadí práce
 
 1. Migrace, kategorie (efektivní, správa, zařazení), Potvrdit, skóre v SQL souhrnu, neutrální úrovně (i texty 5.1).
@@ -281,7 +321,11 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 4. `SkillListEditor` + batch zápis.
 5. `SkillClusters` + dok tématu.
 6. MCP, galerie (nové komponenty s „kdy použít“, prototyp `people53` smazat nebo převést na příklady).
-7. Vydání **5.3 · Vivid Vanilla**: `tooling/brand/vanilla-mark.mjs` (kopie `pear-mark.mjs` s vlastní geometrií) →
+7. Obrázek v záhlaví stránky (§ 7a): migrace `Space.PageHeaderImage` a `PageDecoration.Header*`, handler a reader dekorace,
+   zálohy, nastavení prostoru (`SpaceCoverField`), panel Vzhled (`PageIconPicker`, tlačítko „Vzhled“), záhlaví stránky
+   v `App.vue` podle prototypu `pageheader`, strom stránek, MCP, příklad v galerii místo prototypu. Nezávisí na bodech 1–6,
+   jde stavět souběžně.
+8. Vydání **5.3 · Vivid Vanilla**: `tooling/brand/vanilla-mark.mjs` (kopie `pear-mark.mjs` s vlastní geometrií) →
    `src/Atlas.Web/src/assets/brand/vanilla.svg`; `src/Atlas.Web/release-notes/5.3.0.md` a `.en.md` s `codename: Vivid Vanilla`,
    `mark: vanilla` a `### Hlavně`; CHANGELOG `## 5.3 · Vivid Vanilla`; verze podle AGENTS.md.
 
@@ -308,6 +352,9 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 
 13. **Znalost v produktu:** téma v produktu („Informované souhlasy v Portálu pacienta“) je samostatná znalost s vlastní úrovní;
     produkty se překrývají a hledání to bere v úvahu (týž produkt nahoře, příbuzný produkt podle embeddingu hned za ním, § 2.4).
+
+14. **Obrázek v záhlaví stránky** patří do 5.3 (§ 7a): volitelný, v prostoru výchozí Vypnuto, stránka ho může přepsat;
+    šířka celé pracovní plochy se stropem `--atlas-page-max`.
 
 ## 10. Později (ne v 5.3)
 
