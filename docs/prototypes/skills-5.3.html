@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="cs" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Znalosti 5.3 – prototyp</title>
+<style>
+/* Prototyp Atlas 5.3 (docs/atlas-5.3-plan.md). Tokeny jako v Atlasu: pohyb z motion.css (fast 120 / base 200 / slow 280 ms),
+   tmavý režim v šedých; barvy kategorií jsou nové tokeny --cat-* (světlý i tmavý). Vše v jednom souboru, bez knihoven. */
+:root {
+  --m-fast: 120ms; --m-base: 200ms; --m-slow: 280ms; --m-defer: 160ms; --ease: cubic-bezier(.22, 1, .36, 1); --ease-in: cubic-bezier(.55, 0, 1, .45); --ease-io: cubic-bezier(.65, 0, .35, 1);
+  --rise: 8px; --press: .98; --stagger: 40ms;
+  --page: #f4f6f7; --side: #e9f3f5; --surface: #fff; --surface-2: #f7f8f9; --hover: #eef1f3; --line: #dde1e5; --line-soft: #eceef1; --text: #1c1f23; --muted: #646b73;
+  --accent: #2f6f7e; --accent-ink: #fff; --accent-soft: #e3eff2; --err: #c0353a; --warn: #b26a00; --ok: #1f7a4d;
+  --shadow: 0 1px 2px rgb(20 47 59 / .04), 0 8px 24px rgb(20 47 59 / .05); --shadow-hover: 0 2px 4px rgb(20 47 59 / .06), 0 12px 32px rgb(20 47 59 / .11);
+  --cat-tech: #2f6fdb; --cat-domain: #0f8a6a; --cat-process: #c46a08; --cat-product: #7c4ddb; --cat-comm: #cf3f78; --cat-none: #7a828c;
+  --dock-w: 440px; --page-max: 1320px;
+}
+[data-mode="dark"] {
+  --page: #141516; --side: #1a1c1e; --surface: #212326; --surface-2: #1b1d1f; --hover: #2c2f33; --line: #383b40; --line-soft: #2c2f33; --text: #e8e9eb; --muted: #9da1a8;
+  --accent: #7fb9c6; --accent-ink: #10181a; --accent-soft: #24353a; --err: #f0777b; --warn: #f0ad4e; --ok: #5ccf95;
+  --shadow: 0 1px 2px rgb(0 0 0 / .25); --shadow-hover: 0 2px 6px rgb(0 0 0 / .3), 0 12px 32px rgb(0 0 0 / .3);
+  --cat-tech: #6ea2ff; --cat-domain: #3cc79f; --cat-process: #f0a04b; --cat-product: #a78bfa; --cat-comm: #f27aa6; --cat-none: #9aa1a9;
+}
+[data-rm] { --m-base: 160ms; --m-slow: 160ms; --rise: 0px; --press: 1; --stagger: 0ms; }
+@media (prefers-reduced-motion: reduce) { :root { --m-base: 160ms; --m-slow: 160ms; --rise: 0px; --press: 1; --stagger: 0ms; } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; transition: background-color var(--m-slow) var(--ease), color var(--m-slow) var(--ease); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } }
+@keyframes fade { from { opacity: 0; } }
+.rise { animation: rise var(--m-slow) var(--ease) backwards; }
+.stagger > * { animation: rise var(--m-slow) var(--ease) backwards; }
+.stagger > *:nth-child(2) { animation-delay: calc(1 * var(--stagger)); } .stagger > *:nth-child(3) { animation-delay: calc(2 * var(--stagger)); }
+.stagger > *:nth-child(4) { animation-delay: calc(3 * var(--stagger)); } .stagger > *:nth-child(5) { animation-delay: calc(4 * var(--stagger)); }
+.stagger > *:nth-child(6) { animation-delay: calc(5 * var(--stagger)); } .stagger > *:nth-child(7) { animation-delay: calc(6 * var(--stagger)); }
+.stagger > *:nth-child(n+8) { animation-delay: calc(7 * var(--stagger)); }
+
+/* ---------- Lišta prototypu (není součást návrhu) ---------- */
+.proto { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 7px 16px; background: #1c2b30; color: #e7f1f3; font-size: 12.5px; }
+.proto b { font-weight: 650; margin-right: 6px; }
+.proto label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.proto .seg { display: inline-flex; border: 1px solid #44606a; border-radius: 7px; overflow: hidden; }
+.proto .seg button { padding: 2px 9px; border: 0; background: transparent; color: inherit; }
+.proto .seg button[aria-pressed="true"] { background: #e7f1f3; color: #1c2b30; }
+.proto .hint { opacity: .75; margin-left: auto; }
+
+/* ---------- Shell ---------- */
+.app { display: grid; grid-template-columns: 236px 1fr; min-height: calc(100vh - 36px); }
+.sidebar { padding: 14px 10px; background: var(--side); border-right: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
+.sidebar .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 700; }
+.sidebar .nav { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.sidebar .nav.on { background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 650; }
+.workspace { container: workspace-content / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns var(--m-slow) var(--ease); min-width: 0; }
+.workspace.docked { grid-template-columns: minmax(0, 1fr) var(--dock-w); }
+.pageframe { min-width: 0; padding: 22px clamp(16px, 3cqi, 36px) 64px; }
+.page { max-width: var(--page-max); margin: 0 auto; }
+.crumbs { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; margin-bottom: 14px; }
+.head h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+.head p { margin: 2px 0 0; color: var(--muted); }
+.head .grow { flex: 1 1 320px; }
+
+/* ---------- Ovládací prvky (podoba Button, OptionPills, SearchField, FilterMenu) ---------- */
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-weight: 560; transition: background-color var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.sm { min-height: 28px; padding: 3px 9px; font-size: 13px; border-radius: 8px; }
+.btn:active:not(:disabled) { transform: scale(var(--press)); }
+.btn:disabled { opacity: .5; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(:disabled):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--hover); }
+  .btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+}
+.pills { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-weight: 560; transition: background-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
+.pill[aria-checked="true"], .pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+@media (hover: hover) and (pointer: fine) { .pill:not([aria-checked="true"]):not([aria-pressed="true"]):hover { background: var(--hover); } }
+.field { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); transition: border-color var(--m-fast) var(--ease), box-shadow var(--m-fast) var(--ease); }
+.field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 8px 0; }
+.field.big { min-height: 52px; font-size: 16px; border-radius: 12px; padding: 0 8px 0 16px; }
+.select { min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+kbd { padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; font: 11.5px ui-monospace, monospace; background: var(--surface-2); }
+
+/* Barva kategorie na čemkoli: style="--c: var(--cat-tech)" */
+.cdot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.topic { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 9px 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--c) 13%, var(--surface)); color: color-mix(in srgb, var(--c) 72%, var(--text)); border: 1px solid color-mix(in srgb, var(--c) 28%, transparent); font-weight: 600; font-size: 12.5px; white-space: nowrap; text-decoration: none; transition: background-color var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
+.topic > span.t { overflow: hidden; text-overflow: ellipsis; }
+button.topic { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { button.topic:hover, a.topic:hover { background: color-mix(in srgb, var(--c) 22%, var(--surface)); border-color: color-mix(in srgb, var(--c) 50%, transparent); } }
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--c, var(--accent)) 22%, var(--surface)); }
+.dots i.on { background: var(--c, var(--accent)); }
+.avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; flex: none; }
+.avatar.lg { width: 48px; height: 48px; font-size: 16px; }
+.card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+
+/* ---------- Pohledy ---------- */
+.views { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; }
+.view { animation: fade var(--m-base) var(--ease); }
+.view[hidden] { display: none; }
+
+/* Znalosti: hledání */
+.ask { display: grid; gap: 10px; margin-bottom: 14px; }
+.ask .field.big input { font-size: 16px; }
+.mode { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); gap: 2px; }
+.mode button { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 6px 11px; border-radius: 8px; background: transparent; font-weight: 600; font-size: 13px; color: var(--muted); transition: background-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
+.mode button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.mode button:disabled { opacity: .45; cursor: not-allowed; }
+.understood { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; }
+.chip-x { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 12.5px; }
+.chip-x b { font-weight: 650; }
+.chip-x button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .chip-x button:hover { background: var(--hover); color: var(--text); } }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.examples button { border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; color: var(--muted); transition: color var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .examples button:hover { color: var(--text); border-color: var(--accent); } }
+.results { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 18px; align-items: start; }
+@container workspace-content (max-width: 820px) { .results { grid-template-columns: minmax(0, 1fr); } .facets { order: 2; } }
+.facets { display: grid; gap: 16px; padding: 14px; position: sticky; top: 50px; }
+.facets h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.facet-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 7px; cursor: pointer; font-size: 13.5px; }
+.facet-row input { accent-color: var(--accent); margin: 0; }
+.facet-row .n { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (pointer: fine) { .facet-row:hover { background: var(--hover); } }
+.levelpick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.levelpick button { padding: 5px 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-weight: 650; font-size: 12.5px; transition: background-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
+.levelpick button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.res-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 2px 0 10px; }
+.res-head h2 { margin: 0; font-size: 18px; }
+.related { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12.5px; }
+.people { display: grid; gap: 0; padding: 0; margin: 0; list-style: none; overflow: hidden; }
+.prow { display: grid; grid-template-columns: 22px 40px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line-soft); transition: background-color var(--m-fast) var(--ease); }
+.prow:first-child { border-top: 0; }
+.prow.first { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
+@media (hover: hover) and (pointer: fine) { .prow:hover { background: var(--hover); } }
+.prow input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; opacity: 0; transition: opacity var(--m-fast) var(--ease); }
+.prow:hover input[type="checkbox"], .prow input[type="checkbox"]:checked, .prow input[type="checkbox"]:focus-visible { opacity: 1; }
+.prow .who { min-width: 0; }
+.prow .name { border: 0; background: none; padding: 0; font-weight: 650; font-size: 15px; text-align: left; }
+@media (hover: hover) and (pointer: fine) { .prow .name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; } }
+.prow .meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow .skills { grid-column: 3 / 5; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; }
+.prow .why { grid-column: 3 / 5; color: var(--muted); font-size: 12.5px; }
+@container workspace-content (max-width: 560px) {
+  .prow { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px; }
+  .prow input[type="checkbox"] { display: none; }
+  .prow .skills, .prow .why { grid-column: 1 / 4; }
+  .prow .lv b { font-weight: 600; font-size: 12px; }
+}
+.lv { display: inline-flex; align-items: center; gap: 6px; }
+.lv b { font-weight: 650; }
+.via { color: var(--muted); font-size: 12px; }
+.stale { color: var(--muted); font-size: 12px; }
+.bulk { position: sticky; top: 40px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-bottom: 10px; border-radius: 11px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); animation: rise var(--m-base) var(--ease); }
+.insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.insight { padding: 16px; }
+.insight h3 { margin: 0 0 10px; font-size: 14px; }
+.insight ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.insight li { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.insight li .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 6.5em; flex: 0 1 auto; }
+.insight li .topic { flex: 0 1 auto; min-width: 0; }
+.insight li .n { white-space: nowrap; }
+.insight li .n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.warnmark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); font-weight: 800; font-size: 12px; flex: none; }
+.warnmark.gap { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+
+/* AI odpověď */
+.answer { padding: 16px 18px; margin-bottom: 14px; border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); animation: rise var(--m-slow) var(--ease); }
+.answer header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 650; }
+.answer .sources { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.answer .src { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; }
+.answer .src sup, .answer p sup { color: var(--accent); font-weight: 700; }
+.answer p { margin: 6px 0; animation: fade var(--m-slow) var(--ease) backwards; }
+.answer footer { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.skel { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--hover), var(--surface-2), var(--hover)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite, fade var(--m-base) var(--ease) var(--m-defer) backwards; margin: 8px 0; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* Mapa */
+.maptools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.maptools .field { flex: 1 1 220px; min-height: 36px; }
+.mapwrap { position: relative; overflow: hidden; }
+.mapcrumbs { position: absolute; left: 14px; top: 12px; z-index: 2; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mapcrumbs button { border: 0; background: var(--surface); padding: 3px 8px; border-radius: 7px; box-shadow: var(--shadow); font-weight: 600; }
+.legend { position: absolute; right: 12px; top: 12px; z-index: 2; display: grid; gap: 2px; padding: 8px; border-radius: 11px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); font-size: 12.5px; }
+.legend button { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; padding: 3px 6px; border-radius: 6px; text-align: left; }
+.legend button .n { margin-left: auto; padding-left: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (hover: hover) and (pointer: fine) { .legend button:hover { background: var(--hover); } }
+svg.map { display: block; width: 100%; height: clamp(440px, 62vh, 700px); }
+.island { cursor: zoom-in; transition: opacity var(--m-slow) var(--ease); }
+.island circle.bg { fill: color-mix(in srgb, var(--c) 7%, var(--surface)); stroke: color-mix(in srgb, var(--c) 30%, transparent); stroke-width: 1.5; transition: fill var(--m-base) var(--ease), stroke var(--m-base) var(--ease); }
+.island text.title { fill: color-mix(in srgb, var(--c) 75%, var(--text)); font-weight: 700; font-size: 15px; letter-spacing: .01em; }
+.island text.sub { fill: var(--muted); font-size: 11.5px; }
+@media (hover: hover) and (pointer: fine) { .island:hover circle.bg { fill: color-mix(in srgb, var(--c) 11%, var(--surface)); stroke: color-mix(in srgb, var(--c) 55%, transparent); } }
+.focused .island:not(.on) { opacity: .18; }
+.bubble { cursor: pointer; transition: opacity var(--m-base) var(--ease); outline: none; }
+.bubble circle.b { stroke: transparent; stroke-width: 2.5; transition: fill var(--m-base) var(--ease), stroke var(--m-fast) var(--ease); }
+.bubble text { pointer-events: none; font-weight: 650; text-anchor: middle; dominant-baseline: central; }
+.bubble text.n { font-weight: 500; opacity: .85; }
+.bubble.dim { opacity: .18; }
+.bubble.sel circle.b, .bubble:focus-visible circle.b { stroke: var(--text); }
+@media (hover: hover) and (pointer: fine) { .bubble:hover circle.b { stroke: color-mix(in srgb, var(--text) 70%, transparent); filter: drop-shadow(0 3px 6px rgb(0 0 0 / .18)); } }
+.bubble circle.ring { fill: none; stroke: var(--text); stroke-width: 2; stroke-dasharray: 3 3; }
+.bubble circle.badge { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
+.tip { position: absolute; z-index: 5; pointer-events: none; padding: 8px 10px; border-radius: 9px; background: var(--text); color: var(--page); font-size: 12.5px; max-width: 260px; box-shadow: var(--shadow-hover); opacity: 0; transition: opacity var(--m-fast) var(--ease); }
+.tip.on { opacity: 1; }
+.maplist { display: grid; gap: 14px; }
+.maplist section { padding: 14px; }
+.maplist h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; }
+.maplist .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Matice */
+.mtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.mscroll { overflow: auto; max-height: 70vh; }
+table.matrix { border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.matrix th, .matrix td { padding: 0; }
+.matrix thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; }
+.matrix thead tr.cats th { height: 28px; text-align: left; padding: 4px 8px; font-size: 12px; color: color-mix(in srgb, var(--c) 75%, var(--text)); border-bottom: 3px solid var(--c); white-space: nowrap; }
+.matrix thead tr.topics th { top: 28px; height: 132px; vertical-align: bottom; border-bottom: 1px solid var(--line); }
+.matrix thead tr.topics th button { writing-mode: vertical-rl; transform: rotate(180deg); border: 0; background: transparent; padding: 8px 4px; font-weight: 600; max-height: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; }
+.matrix thead tr.topics th button[aria-sort] { color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .matrix thead tr.topics th button:hover { background: var(--hover); } }
+.matrix th.person, .matrix td.person { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; min-width: 210px; max-width: 210px; padding: 4px 10px; border-right: 1px solid var(--line); }
+.matrix thead th.person { z-index: 3; }
+.matrix td.person button { border: 0; background: none; padding: 0; font-weight: 600; text-align: left; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.matrix td.person small { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matrix td.cell { width: 34px; min-width: 34px; height: 38px; text-align: center; border-bottom: 1px solid var(--line-soft); }
+.matrix td.cell button { width: 28px; height: 28px; border: 0; border-radius: 7px; font-weight: 700; background: color-mix(in srgb, var(--c) calc(var(--l) * 19%), var(--surface)); color: var(--cell-ink, var(--text)); transition: transform var(--m-fast) var(--ease), box-shadow var(--m-fast) var(--ease); }
+.matrix td.cell button.hi { --cell-ink: #fff; }
+[data-mode="dark"] .matrix td.cell button.hi { --cell-ink: #121417; }
+@media (hover: hover) and (pointer: fine) { .matrix td.cell button:hover { box-shadow: 0 0 0 2px var(--text); } }
+.matrix tfoot td { height: 34px; text-align: center; font-weight: 700; border-top: 2px solid var(--line); background: var(--surface-2); }
+.matrix tfoot td.person { background: var(--surface-2); font-weight: 600; }
+.mlegend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.swatch { display: inline-block; width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
+
+/* Adresář */
+.dir { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.pcard { display: grid; gap: 10px; padding: 14px; transition: border-color var(--m-fast) var(--ease), box-shadow var(--m-fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .pcard:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: var(--shadow-hover); } }
+.pcard .top { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.pcard .top div { min-width: 0; }
+.pcard .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.finger { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--line-soft); }
+.finger span { background: var(--c); transition: flex-grow var(--m-slow) var(--ease); }
+
+/* Dok (WorkspaceSidePanel) */
+.dock { position: sticky; top: 36px; height: calc(100vh - 36px); overflow: hidden; border-left: 1px solid var(--line); background: var(--surface); }
+.dock-inner { width: var(--dock-w); height: 100%; display: flex; flex-direction: column; transform: translateX(16px); opacity: 0; transition: transform var(--m-slow) var(--ease), opacity var(--m-base) var(--ease); }
+.docked .dock-inner { transform: none; opacity: 1; }
+.dock-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.dock-head .title { font-weight: 650; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iconbtn { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); transition: background-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .iconbtn:hover { background: var(--hover); color: var(--text); } }
+.dock-body { flex: 1; overflow: auto; padding: 16px; display: grid; align-content: start; gap: 18px; }
+.dock-body > section { animation: rise var(--m-slow) var(--ease) backwards; }
+.dock-body h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.dock-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.dock-foot .grow { flex: 1; font-size: 12.5px; color: var(--muted); }
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; } .sidebar { display: none; }
+  .workspace, .workspace.docked { grid-template-columns: minmax(0, 1fr) 0; }
+  .dock { position: fixed; inset: 36px 0 0 0; z-index: 30; width: 100%; border: 0; transform: translateX(100%); transition: transform var(--m-slow) var(--ease); }
+  .docked .dock { transform: none; } .dock-inner { width: 100%; }
+}
+.phead { display: flex; gap: 12px; align-items: center; }
+.phead h2 { margin: 0; font-size: 18px; }
+.bars { display: grid; gap: 7px; }
+.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px 22px; gap: 10px; align-items: center; font-size: 13px; }
+.bar:not(:has(.endorse)) { grid-template-columns: minmax(0, 1fr) 96px 22px; }
+.bar .endorse { min-height: 24px; padding: 1px 8px; font-size: 12px; min-width: 82px; justify-content: center; }
+.bar .nm { min-width: 0; }
+.bar .nm button { border: 0; background: none; padding: 0; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; }
+@media (hover: hover) and (pointer: fine) { .bar .nm button:hover { color: var(--accent); } }
+.bar .nm small { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.seg5 i { height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+.seg5 i.on { background: var(--c); }
+.bar .num { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.spread { display: flex; height: 26px; border-radius: 8px; overflow: hidden; }
+.spread span { display: grid; place-items: center; color: #fff; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--c) calc(var(--l) * 20%), #8a9099); min-width: 0; }
+.spread-legend { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+.plist { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.plist li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 7px 6px; border-radius: 9px; transition: background-color var(--m-fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .plist li:hover { background: var(--hover); } }
+.plist .avatar { width: 32px; height: 32px; font-size: 12px; }
+.plist button.nm { border: 0; background: none; padding: 0; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plist small { grid-column: 2 / 4; color: var(--muted); font-size: 12px; }
+.addself { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 11px; background: var(--accent-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.catline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+
+/* Zápis znalostí */
+.quick { position: relative; }
+.quick .field { min-height: 44px; }
+.suggest { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; padding: 4px; margin: 0; list-style: none; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); box-shadow: var(--shadow-hover); animation: rise var(--m-base) var(--ease); }
+.suggest li { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.suggest li[aria-selected="true"] { background: var(--accent-soft); }
+.suggest li .n { margin-left: auto; color: var(--muted); font-size: 12px; }
+.suggest li.new { color: var(--muted); border-top: 1px solid var(--line-soft); }
+.sugg-group { display: grid; gap: 6px; }
+.sugg-group .chips button.topic::before { content: "+"; font-weight: 800; margin-right: -2px; }
+.erows { display: grid; gap: 4px; }
+.ecat { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: color-mix(in srgb, var(--c) 70%, var(--text)); }
+.erow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; padding: 8px 8px 8px 10px; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--surface); transition: border-color var(--m-fast) var(--ease), background-color var(--m-fast) var(--ease), box-shadow var(--m-fast) var(--ease); animation: rise var(--m-base) var(--ease); }
+.erow:focus-within, .erow.cur { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.erow.changed { box-shadow: inset 3px 0 0 var(--accent); }
+.erow.removed { opacity: .5; }
+.erow.removed .ename { text-decoration: line-through; }
+.erow .ename { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erow .ename small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+.erow .eword { grid-column: 1 / 2; font-size: 12px; color: var(--muted); }
+.erow .eword b { color: var(--text); }
+.erow .note { grid-column: 1 / 4; display: flex; gap: 8px; align-items: center; animation: fade var(--m-base) var(--ease); }
+/* Jen aktivní řádek ukazuje popis úrovně, poznámku a viditelnost; ostatní jsou jednořádkové (rychlé procházení šipkami). */
+.erow:not(.cur):not(.open) .note, .erow:not(.cur):not(.need) .eword { display: none; }
+.erow .note input { flex: 1; min-width: 0; border: 0; border-bottom: 1px dashed var(--line); background: transparent; padding: 3px 0; font-size: 12.5px; outline: none; }
+.erow .note input:focus { border-bottom-color: var(--accent); }
+.lvl { display: inline-grid; grid-template-columns: repeat(5, 26px); gap: 3px; }
+.lvl button { height: 26px; border: 1px solid color-mix(in srgb, var(--c) 30%, var(--line)); border-radius: 6px; background: color-mix(in srgb, var(--c) 6%, var(--surface)); font-weight: 700; font-size: 12px; color: var(--muted); transition: background-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
+.lvl button.on { background: var(--c); border-color: var(--c); color: #fff; }
+[data-mode="dark"] .lvl button.on { color: #121417; }
+.lvl.empty button { border-style: dashed; }
+@media (hover: hover) and (pointer: fine) { .lvl button:not(.on):hover { background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--text); } }
+.vis { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); padding: 3px 5px; font-size: 12px; }
+.levels-help { font-size: 12.5px; }
+.levels-help summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.levels-help ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 3px; }
+.toast { position: fixed; left: 50%; bottom: 22px; z-index: 60; translate: -50% 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--text); color: var(--page); box-shadow: var(--shadow-hover); animation: rise var(--m-base) var(--ease); }
+.toast button { border: 0; background: transparent; color: inherit; font-weight: 700; text-decoration: underline; }
+.note-box { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="proto" role="region" aria-label="Ovládání prototypu">
+  <b>Prototyp 5.3 · Znalosti</b>
+  <span>Motiv <span class="seg" id="p-theme"><button aria-pressed="true" data-v="light">Světlý</button><button aria-pressed="false" data-v="dark">Tmavý</button></span></span>
+  <span>AI <span class="seg" id="p-ai"><button aria-pressed="true" data-v="on">Zapnutá</button><button aria-pressed="false" data-v="off">Vypnutá</button></span></span>
+  <label><input type="checkbox" id="p-rm"> Omezený pohyb</label>
+  <span class="hint">Přihlášená: Jana Dvořáková (správkyně wiki) · data jsou smyšlená (example.test)</span>
+</div>
+<div class="app">
+  <nav class="sidebar" aria-label="Hlavní navigace">
+    <div class="brand"><svg class="i" viewBox="0 0 24 24" style="width:22px;height:22px;color:var(--accent)"><path d="M12 3c3 3 3 9 0 15M12 3c-3 3-3 9 0 15M4 9c4 0 6 3 8 9M20 9c-4 0-6 3-8 9"/></svg>Atlas ukázka</div>
+    <a class="nav" href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Knihovna</a>
+    <a class="nav on" href="#" aria-current="page"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.6M18 13.5c1.8.7 3 2.6 3 5"/></svg>Lidé</a>
+    <a class="nav" href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg>Můj prostor</a>
+    <a class="nav" href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Nedávné</a>
+  </nav>
+  <div class="workspace" id="ws">
+    <div class="pageframe">
+      <div class="page">
+        <div class="crumbs">Atlas ukázka / Knihovna / Lidé</div>
+        <div class="head">
+          <div class="grow"><h1>Lidé</h1><p>Znalosti osob podle témat. Témata jsou štítky wiki, úroveň 1–5.</p></div>
+          <button class="btn primary" data-act="entry-me"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Moje znalosti</button>
+        </div>
+        <div class="views">
+          <div class="pills" role="radiogroup" aria-label="Pohled" id="viewpills">
+            <button class="pill" role="radio" aria-checked="true" data-view="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Znalosti</button>
+            <button class="pill" role="radio" aria-checked="false" data-view="map"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="9" r="4.5"/><circle cx="16.5" cy="8" r="3"/><circle cx="14" cy="16.5" r="4"/></svg>Mapa</button>
+            <button class="pill" role="radio" aria-checked="false" data-view="dir"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15 8h6M15 12h6M17 16h4"/></svg>Adresář</button>
+          </div>
+        </div>
+        <section class="view" id="v-search" aria-label="Hledat podle znalostí"></section>
+        <section class="view" id="v-map" aria-label="Mapa znalostí" hidden></section>
+        <section class="view" id="v-matrix" aria-label="Matice znalostí" hidden></section>
+        <section class="view" id="v-dir" aria-label="Adresář lidí" hidden></section>
+      </div>
+    </div>
+    <aside class="dock" id="dock" aria-label="Panel" aria-hidden="true"><div class="dock-inner" id="dock-inner"></div></aside>
+  </div>
+</div>
+<div id="toast-host" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* =================== Data (smyšlená) =================== */
+const CATS = [
+  { id: "tech", name: "Technologie", color: "--cat-tech", about: "jazyky, platformy, nástroje" },
+  { id: "domain", name: "Obor a legislativa", color: "--cat-domain", about: "zdravotnictví, předpisy, úhrady" },
+  { id: "process", name: "Procesy a řízení", color: "--cat-process", about: "projekty, analýza, kvalita, lidé" },
+  { id: "product", name: "Produkty a systémy", color: "--cat-product", about: "naše produkty a systémy zákazníků" },
+  { id: "comm", name: "Komunikace a jazyky", color: "--cat-comm", about: "školení, prezentace, jazyky" },
+  { id: "none", name: "Nezařazeno", color: "--cat-none", about: "témata bez kategorie" },
+];
+const catOf = id => CATS.find(c => c.id === id);
+// [name, category or null (inherits from part_of), part_of, related[], aliases[], pages]
+const TOPICS_RAW = [
+  [".NET", "tech", null, [], ["dotnet", "dot net"], 14], ["C#", null, ".NET", [], ["C Sharp", "csharp"], 22], ["ASP.NET Core", null, ".NET", [], ["aspnet"], 8], ["NHibernate", null, ".NET", [], [], 5],
+  ["PostgreSQL", "tech", null, [], ["postgres", "pg"], 11], ["TypeScript", "tech", null, ["Vue"], ["ts"], 9], ["Vue", "tech", null, [], ["vue.js", "vuejs"], 12], ["Docker", "tech", null, ["Kubernetes"], ["kontejnery"], 10],
+  ["Kubernetes", "tech", null, [], ["k8s"], 6], ["Azure", "tech", null, [], [], 4], ["Linux", "tech", null, [], [], 7], ["HL7 FHIR", "tech", null, ["eRecept", "Integrační brána"], ["fhir", "hl7"], 9],
+  ["REST API", "tech", null, [], ["rest", "api"], 6], ["Playwright", "tech", "Testování", [], [], 4], ["Bezpečnost aplikací", "tech", null, ["GDPR", "NIS2"], ["security", "bezpečnost"], 8], ["Monitoring", "tech", null, [], ["grafana"], 3],
+  ["Architektura", "tech", null, [], ["architektura systémů"], 6], ["UX", "tech", null, ["Přístupnost"], ["ux design", "uživatelský prožitek"], 5], ["Přístupnost", "tech", null, [], ["a11y", "wcag"], 3], ["UML", null, null, [], [], 2],
+  ["Zdravotnická dokumentace", "domain", null, [], ["zdravotní dokumentace"], 16], ["Informované souhlasy", null, "Zdravotnická dokumentace", ["Modul Souhlasy"], ["souhlasy pacientů", "informovaný souhlas"], 12],
+  ["eRecept", "domain", null, [], ["e-recept", "erecept"], 7], ["DRG úhrady", "domain", null, [], ["cz-drg", "drg"], 6], ["GDPR", "domain", null, [], ["ochrana osobních údajů"], 9], ["MDR", "domain", null, [], ["zdravotnické prostředky"], 3],
+  ["NIS2", "domain", null, [], ["kybernetická bezpečnost"], 4], ["Laboratorní systémy", "domain", null, [], ["lis", "laboratoř"], 5],
+  ["Řízení projektů", "process", null, [], ["projektové řízení", "pm"], 10], ["Scrum", null, "Řízení projektů", [], ["agile"], 8], ["Rozpočty projektů", null, "Řízení projektů", [], [], 3], ["Analýza požadavků", "process", null, [], ["analýza"], 11],
+  ["Testování", "process", null, [], ["qa", "testy"], 9], ["Veřejné zakázky", "process", null, [], ["tendry"], 5], ["Nábor", "process", null, ["Onboarding"], ["recruitment"], 4], ["Onboarding", "process", null, [], [], 6],
+  ["Řízení IT", "process", null, [], [], 3], ["ITIL", "process", null, [], ["service desk"], 3], ["Pracovní právo", null, null, [], [], 1],
+  ["NIS Orion", "product", null, [], ["orion nis"], 18], ["Modul Souhlasy", null, "NIS Orion", [], ["souhlasy modul"], 7], ["Portál pacienta", "product", null, [], ["portál"], 8], ["Integrační brána", "product", null, [], ["brána"], 6],
+  ["Atlas administrace", "product", null, [], ["atlas"], 4],
+  ["Školení uživatelů", "comm", null, [], ["školení"], 9], ["Prezentace zákazníkům", "comm", null, [], ["prezentace"], 5], ["Angličtina", "comm", null, [], ["english"], 0], ["Němčina", "comm", null, [], ["deutsch"], 0],
+];
+const TOPICS = TOPICS_RAW.map(([name, cat, parent, related, aliases, pages], i) => ({ id: "t" + i, name, cat, parent, related, aliases, pages }));
+const T = Object.fromEntries(TOPICS.map(t => [t.name, t]));
+/** Category of a topic: its own, else inherited from its part_of chain (zděděno), else Nezařazeno. */
+function topicCat(t) { let cur = t, seen = 0; while (cur && seen++ < 6) { if (cur.cat) return { id: cur.cat, from: cur === t ? null : cur.name }; cur = T[cur.parent]; } return { id: "none", from: null }; }
+// person: name, title, org, (department: out of scope in 5.3, unused), account, skills "Topic:level:note"
+const PEOPLE_RAW = [
+  ["Jana Dvořáková", "správkyně wiki", "Medisoft a.s.", "Vedení", true, ["Řízení IT:3", "Atlas administrace:5", "GDPR:4", "Nábor:2", "Angličtina:4", "Řízení projektů:3:dříve PM implementací"]],
+  ["Pavel Horák", "vývojář", "Medisoft a.s.", "Vývoj", true, ["C#:5:backend Orion", "ASP.NET Core:4", "NHibernate:4", "PostgreSQL:4", "Informované souhlasy:4:vývoj modulu 2025", "HL7 FHIR:3", "Docker:3", "Scrum:3", "Modul Souhlasy:5:hlavní vývojář"]],
+  ["Tomáš Kolář", "konzultant", "Kolář Consulting", "", false, ["Informované souhlasy:5:konfiguračně, Orion", "Zdravotnická dokumentace:5", "Školení uživatelů:4", "Analýza požadavků:4", "GDPR:3", "NIS Orion:4:konfigurace"]],
+  ["Lucie Benešová", "analytička", "Medisoft a.s.", "Analýza", true, ["Analýza požadavků:5", "Informované souhlasy:3:sběr požadavků", "UML:4", "Zdravotnická dokumentace:4", "Scrum:4", "Prezentace zákazníkům:3", "Němčina:4", "Portál pacienta:4"]],
+  ["Martin Šimek", "architekt", "Medisoft a.s.", "Vývoj", true, ["C#:5", "ASP.NET Core:5", "Architektura:5", "Kubernetes:3", "PostgreSQL:5:výkon a indexy", "HL7 FHIR:4", "Azure:3", "Bezpečnost aplikací:4", "Integrační brána:5:návrh"]],
+  ["Eva Procházková", "projektová manažerka", "Medisoft a.s.", "Projekty", true, ["Řízení projektů:5", "Scrum:5", "Prezentace zákazníkům:4", "Rozpočty projektů:4", "Informované souhlasy:2", "Angličtina:5", "Veřejné zakázky:3"]],
+  ["Jiří Novotný", "DevOps", "Medisoft a.s.", "Provoz", true, ["Docker:5", "Kubernetes:5", "Linux:5", "PostgreSQL:3", "Azure:4", "Monitoring:4", "Bezpečnost aplikací:3", "ITIL:3"]],
+  ["Klára Veselá", "testerka", "Medisoft a.s.", "Kvalita", true, ["Testování:5", "Playwright:4", "Informované souhlasy:3:akceptační testy", "eRecept:3", "Analýza požadavků:2", "Modul Souhlasy:3"]],
+  ["Ondřej Černý", "vývojář", "Medisoft a.s.", "Vývoj", true, ["Vue:5", "TypeScript:5", "C#:3", "Přístupnost:4", "UX:3", "Playwright:3", "Portál pacienta:4:frontend"]],
+  ["Petra Malá", "školitelka", "Medisoft a.s.", "Implementace", true, ["Školení uživatelů:5", "Informované souhlasy:4:školení sester", "eRecept:4", "Zdravotnická dokumentace:3", "Prezentace zákazníkům:4", "NIS Orion:4"]],
+  ["Radek Pospíšil", "obchod", "Medisoft a.s.", "Obchod", true, ["Prezentace zákazníkům:5", "Veřejné zakázky:5", "DRG úhrady:3", "Němčina:3"]],
+  ["MUDr. Hana Králová", "garantka zdravotní dokumentace", "Nemocnice Orion", "", false, ["Zdravotnická dokumentace:5", "Informované souhlasy:5:právní garance obsahu", "MDR:3", "GDPR:4"]],
+  ["Ing. Adam Fiala", "IT ředitel", "Nemocnice Orion", "", false, ["Řízení IT:5", "Veřejné zakázky:4", "Bezpečnost aplikací:3", "NIS2:4", "ITIL:4"]],
+  ["Zuzana Holubová", "HR", "Medisoft a.s.", "Personální", true, ["Nábor:5", "Onboarding:5", "Angličtina:4", "Pracovní právo:3"]],
+  ["David Kučera", "vývojář", "Medisoft a.s.", "Vývoj", true, ["C#:4", "eRecept:4:integrace SÚKL", "HL7 FHIR:3", "REST API:4", "Docker:2", "Integrační brána:3"]],
+  ["Barbora Jelínková", "UX designérka", "Medisoft a.s.", "Vývoj", true, ["UX:5", "Přístupnost:5:audity WCAG", "Vue:2", "Prezentace zákazníkům:3", "Portál pacienta:4"]],
+  ["Michal Růžička", "vývojář", "Medisoft a.s.", "Vývoj", true, ["C#:4", "PostgreSQL:3", "DRG úhrady:4:výpočet úhrad 2024", "REST API:3", "NHibernate:3"]],
+  ["Tereza Marková", "analytička", "Medisoft a.s.", "Analýza", true, ["DRG úhrady:5", "Analýza požadavků:4", "Laboratorní systémy:3", "Zdravotnická dokumentace:3"]],
+  ["Lukáš Doležal", "správce sítě", "Medisoft a.s.", "Provoz", true, ["Linux:4", "Monitoring:5", "Bezpečnost aplikací:4", "NIS2:3", "Azure:2"]],
+  ["Kateřina Pokorná", "vedoucí implementace", "Medisoft a.s.", "Implementace", true, ["Řízení projektů:4", "Školení uživatelů:4", "NIS Orion:5", "Laboratorní systémy:4", "eRecept:3"]],
+  ["Jakub Svoboda", "junior vývojář", "Medisoft a.s.", "Vývoj", true, ["C#:2", "Vue:3", "TypeScript:3", "Docker:2", "Testování:2"]],
+  ["JUDr. Alena Šťastná", "advokátka", "AK Šťastná", "", false, ["GDPR:5", "MDR:4", "Informované souhlasy:4:právní stránka", "Pracovní právo:4", "NIS2:4"]],
+  ["Filip Novák", "produktový vlastník", "Medisoft a.s.", "Projekty", true, ["Modul Souhlasy:5", "Portál pacienta:4", "Analýza požadavků:4", "Scrum:4", "Informované souhlasy:4:produktové vlastnictví"]],
+  ["Ivana Benešová", "vedoucí laboratoře", "Nemocnice Orion", "", false, ["Laboratorní systémy:5", "Zdravotnická dokumentace:3"]],
+];
+const hash = s => { let h = 2166136261; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const PEOPLE = PEOPLE_RAW.map(([name, title, org, , account, skills], i) => ({
+  id: "p" + i, name, title, org, account,
+  skills: Object.fromEntries(skills.map(s => {
+    const [topic, level, note] = s.split(":"); const h = hash(name + topic);
+    return [T[topic].id, { level: +level, note: note || "", peers: h % 4 === 0 ? 0 : 3 + (h % 5), signed: h % 3 === 0 ? ["Jana Dvořáková", "Martin Šimek", "Eva Procházková"][h % 3] : null, months: 1 + (h % 27), self: account }];
+  })),
+}));
+const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
+const ME = PEOPLE[0];
+const TOPIC_BY_ID = Object.fromEntries(TOPICS.map(t => [t.id, t]));
+const LEVELS = ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"];
+const LEVEL_HELP = ["zná základy", "používá v praxi", "zvládá běžnou práci samostatně", "řeší i složité případy", "hluboká a široká znalost"];
+const AV = ["#2f6f7e", "#3f6fb5", "#8a4fb8", "#b5546a", "#2f8a5b", "#a8642a", "#5b6b7e", "#4d7d1f"];
+const avatarColor = p => AV[hash(p.name) % AV.length];
+const initials = n => n.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "").split(/\s+/).map(w => w[0]).slice(0, 2).join("");
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const cz = (n, one, few, many) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+const ago = m => m < 12 ? `před ${cz(m, "měsícem", "měsíci", "měsíci").replace(/^1 /, "")}` : `před ${cz(Math.floor(m / 12), "rokem", "lety", "lety").replace(/^1 /, "")}`;
+const cvar = id => `var(${catOf(id).color})`;
+
+/* =================== Odvozené údaje =================== */
+function holders(t, { org = "", min = 1, people = PEOPLE } = {}) {
+  return people.filter(p => (!org || p.org === org) && p.skills[t.id] && p.skills[t.id].level >= min).map(p => ({ p, s: p.skills[t.id] })).sort((a, b) => b.s.level - a.s.level || b.s.peers - a.s.peers);
+}
+function coverage(t, opts) { const h = holders(t, opts); const experts = h.filter(x => x.s.level >= 4).length; return { n: h.length, experts, avg: h.length ? h.reduce((a, x) => a + x.s.level, 0) / h.length : 0, state: experts >= 2 ? "ok" : experts === 1 ? "risk" : "gap" }; }
+const children = t => TOPICS.filter(x => x.parent === t.name);
+const relatedOf = t => [...t.related.map(n => T[n]), ...TOPICS.filter(x => x.related.includes(t.name))].filter(Boolean);
+const ORGS = [...new Set(PEOPLE.map(p => p.org))];
+/** Kolik kolegů znalost potvrdilo, jak to čtenář smí vidět: anonymní po pásmech (3+, 5+ …, 5.1 § 2.3), podepsaní a vlastní potvrzení jmenovitě. */
+const confirmers = s => (s.peers >= 5 ? 5 : s.peers >= 3 ? 3 : 0) + (s.signed ? 1 : 0) + (s.endorsed ? 1 : 0);
+/** Skóre znalosti (plán 5.3 § 4.1): úroveň × potvrzení × čerstvost. Potvrzení přidává s logaritmem (10 lidí není 10× víc než 1),
+ *  čerstvost klesá s poločasem dvou let, ale nikdy pod polovinu (stará zkušenost není nula). */
+const confFactor = s => 1 + 0.25 * Math.log2(1 + confirmers(s));
+const recFactor = s => 0.5 + 0.5 * Math.exp(-s.months / 24);
+const skillScore = s => s.level * confFactor(s) * recFactor(s);
+const scoreTitle = s => `Pořadí: úroveň ${s.level} × potvrzení ${confFactor(s).toFixed(2).replace(".", ",")} (${confirmers(s) ? confirmers(s) + (s.peers >= 3 ? "+" : "") : "nikdo"}) × čerstvost ${recFactor(s).toFixed(2).replace(".", ",")} (${s.months ? ago(s.months) : "nyní"}) = ${skillScore(s).toFixed(1).replace(".", ",")}`;
+
+/* =================== Hledání bez AI: pochopení věty =================== */
+const fold = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const tokens = s => fold(s).split(/[^a-z0-9#+.]+/).map(x => x.replace(/^\.+(?=[^n])|\.+$/g, "")).filter(Boolean);
+const stem = w => w.length <= 4 ? w : w.slice(0, Math.max(4, w.length - 3));
+const STOP = new Set("hledam hledame potrebuji potrebujem nekoho nekdo kdo kdy umi umeji zna znaji vi rozumi dela delal delala delali s se v ve na pro a i nebo ktery ktera ktere mame je jsou tu tady muze mohl poradit o z k u do jak co prosim nejlepe nejvic nam mi me mne dobre zkusenosti zkusenost s+ firme firmy".split(" "));
+const EXPERT = ["expert", "experta", "odbornik", "odbornika", "specialist", "specialista", "zkuseny", "zkuseneho", "senior", "hloubky", "guru"];
+function parseQuery(q) {
+  const toks = tokens(q), used = new Set(), found = [];
+  const qkey = fold(q).replace(/[^a-z0-9#+]+/g, "");
+  for (const t of TOPICS) {
+    for (const name of [t.name, ...t.aliases]) {
+      const tt = tokens(name); if (!tt.length) continue;
+      const hit = tt.map(w => toks.findIndex((q2, i) => !used.has(i) && (q2 === w || (w.length > 3 && q2.startsWith(stem(w)) && q2.length <= w.length + 5))));
+      const whole = fold(name).replace(/[^a-z0-9#+]+/g, "");
+      if (hit.every(i => i >= 0) || (whole.length >= 3 && tt.length === 1 && qkey.includes(whole) && /[#+.]/.test(name))) {
+        hit.forEach(i => i >= 0 && used.add(i));
+        if (!found.some(f => f.t === t)) found.push({ t, via: name === t.name ? null : name });
+        break;
+      }
+    }
+  }
+  const rest = toks.map((w, i) => used.has(i) || STOP.has(w) ? null : w).filter(Boolean);
+  let min = 1;
+  if (rest.some(w => EXPERT.includes(w))) min = 4;
+  const orgs = ORGS.filter(o => tokens(o).some(w => w.length >= 4 && rest.some(r => r.startsWith(stem(w)))));
+  const roles = [...new Set(PEOPLE.map(p => p.title))].filter(r => tokens(r).some(w => w.length >= 5 && rest.some(x => x.startsWith(stem(w)) && !EXPERT.includes(x))));
+  const leftover = rest.filter(w => !EXPERT.includes(w) && !orgs.some(o => tokens(o).some(x => w.startsWith(stem(x)))) && !roles.some(r => tokens(r).some(x => w.startsWith(stem(x)))));
+  return { topics: found, min, orgs, roles, leftover };
+}
+/** Closest topics for an unknown word: common prefix or a small edit distance (the server does this with pg_trgm). */
+function similarTopics(word) {
+  const w = fold(word); if (w.length < 3) return [];
+  const d = (a, b) => { const m = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) m[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return m[a.length][b.length]; };
+  return TOPICS.map(t => ({ t, s: Math.min(...[t.name, ...t.aliases].map(n => d(w, fold(n).slice(0, w.length + 1)))) })).filter(x => x.s <= Math.max(1, Math.floor(w.length / 4))).sort((a, b) => a.s - b.s).slice(0, 3).map(x => x.t);
+}
+
+/* =================== Stav =================== */
+const S = {
+  view: "search", ai: true, q: "", mode: "search", asked: false, removed: { topics: new Set(), orgs: new Set(), roles: new Set(), min: false },
+  facets: { cats: new Set(), min: 1, orgs: new Set(), match: "any" }, compare: new Set(), sort: "score",
+  map: { focus: null, color: "cat", org: "", min: 1, q: "", person: "", list: false, sel: null },
+  matrix: { cats: new Set(["tech"]), who: "all", org: "", sort: null, gaps: false },
+  dir: { q: "" },
+  dock: null, entry: null, opener: null,
+};
+
+/* =================== Pomocníci UI =================== */
+const $ = (s, r = document) => r.querySelector(s);
+const ico = {
+  close: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  spark: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  search: '<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  page: '<svg class="i" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>',
+  back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
+  edit: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  compare: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg>',
+  eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  lock: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+};
+const dots = (l, c) => `<span class="dots" role="img" aria-label="Úroveň ${Math.round(l)} z 5: ${LEVELS[Math.round(l) - 1]}" title="${LEVELS[Math.round(l) - 1]} – ${LEVEL_HELP[Math.round(l) - 1]}" style="--c:${c}">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= Math.round(l) ? "on" : ""}"></i>`).join("")}</span>`;
+const topicChip = (t, extra = "") => { const c = topicCat(t); return `<button type="button" class="topic" style="--c:${cvar(c.id)}" data-act="topic" data-id="${t.id}" ${extra}><span class="t">${esc(t.name)}</span></button>`; };
+const avatar = (p, cls = "") => `<span class="avatar ${cls}" style="background:${avatarColor(p)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
+function toast(text, undo) {
+  const host = $("#toast-host"); host.innerHTML = `<div class="toast" role="status"><span>${esc(text)}</span>${undo ? '<button type="button" data-undo>Zpět</button>' : ""}</div>`;
+  if (undo) host.querySelector("[data-undo]").onclick = () => { undo(); host.innerHTML = ""; };
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { host.innerHTML = ""; }, 4000);
+}
+function why(p, tid) {
+  const s = p.skills[tid]; const bits = [];
+  const c = confirmers(s);
+  bits.push(c ? `Potvrzení: ${c}${s.peers >= 3 ? "+" : ""}` : "Bez potvrzení");
+  if (s.signed) bits.push(`Doporučení: ${s.signed}`);
+  bits.push(`Aktualizováno ${s.months ? ago(s.months) : "nyní"}`);
+  return bits.join(" · ");
+}
+
+/* =================== Znalosti: hledání =================== */
+function searchResults() {
+  const parsed = parseQuery(S.q);
+  const topics = parsed.topics.filter(f => !S.removed.topics.has(f.t.id));
+  const orgs = parsed.orgs.filter(o => !S.removed.orgs.has(o));
+  const roles = parsed.roles.filter(r => !S.removed.roles.has(r));
+  const min = Math.max(S.removed.min ? 1 : parsed.min, S.facets.min);
+  // Each matched topic counts with its narrower topics (part_of), marked „přes …“.
+  const groups = topics.map(f => ({ ...f, all: [f.t, ...children(f.t), ...children(f.t).flatMap(children)] }));
+  let people = PEOPLE.map(p => {
+    const hits = groups.map(g => { const best = g.all.filter(t => p.skills[t.id] && p.skills[t.id].level >= min).sort((a, b) => p.skills[b.id].level - p.skills[a.id].level)[0]; return best ? { g, t: best, s: p.skills[best.id] } : null; });
+    return { p, hits };
+  });
+  if (groups.length) people = people.filter(x => S.facets.match === "all" ? x.hits.every(Boolean) : x.hits.some(Boolean));
+  else if (parsed.leftover.length) people = people.filter(x => parsed.leftover.every(w => tokens(`${x.p.name} ${x.p.title} ${x.p.org}`).some(y => y.startsWith(stem(w)))));
+  else if (!orgs.length && !roles.length) people = [];
+  people = people.filter(x => !roles.length || roles.includes(x.p.title));
+  // Kontext (spec 5.1 § 5): an organisation named in the sentence ranks its people, notes and project topics first; it does not filter.
+  const qt = tokens(S.q);
+  const ctxWords = orgs.flatMap(o => o.split(/\s+/).filter(w => w.length >= 4 && qt.some(q2 => q2.startsWith(stem(fold(w))))));
+  const inCtx = p => ctxWords.length > 0 && ctxWords.some(w => { const st = stem(fold(w)); return tokens(`${p.org} ${Object.values(p.skills).map(s => s.note).join(" ")} ${Object.keys(p.skills).map(id => TOPIC_BY_ID[id].name).join(" ")}`).some(x => x.startsWith(st)); });
+  people.forEach(x => { x.ctx = inCtx(x.p); });
+  // Facets: category of the topics the person matched with; organisation; department.
+  const base = people;
+  people = people.filter(x => (!S.facets.orgs.size || S.facets.orgs.has(x.p.org))
+    && (!S.facets.cats.size || x.hits.some(h => h && S.facets.cats.has(topicCat(h.t).id)) || (!groups.length && Object.keys(x.p.skills).some(id => S.facets.cats.has(topicCat(TOPIC_BY_ID[id]).id)))));
+  // Člověk = součet skóre nalezených témat; téma „přes“ užší téma má 0,8 (širší téma umí jen zčásti).
+  const score = x => x.hits.reduce((a, h) => a + (h ? skillScore(h.s) * (h.t === h.g.t ? 1 : 0.8) : 0), 0);
+  people.sort(S.sort === "name" ? (a, b) => a.p.name.localeCompare(b.p.name, "cs") : S.sort === "fresh" ? (a, b) => Math.min(...a.hits.filter(Boolean).map(h => h.s.months)) - Math.min(...b.hits.filter(Boolean).map(h => h.s.months)) : (a, b) => (b.ctx - a.ctx) || score(b) - score(a));
+  return { parsed, topics: groups, orgs, roles, min, people, base, ctxWords };
+}
+function renderSearch() {
+  const el = $("#v-search"); const r = S.q.trim() ? searchResults() : null;
+  const aiOff = !S.ai;
+  const mode = "search";
+  const focusWasInput = document.activeElement && document.activeElement.id === "q";
+  const caret = focusWasInput ? document.activeElement.selectionStart : null;
+  el.innerHTML = `
+  <div class="ask">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <div class="field big" style="flex:1 1 420px">
+        ${mode === "ai" ? ico.spark : ico.search}
+        <label class="sr" for="q">Hledat podle znalostí</label>
+        <input id="q" autocomplete="off" placeholder="Téma, například informované souhlasy nebo C# a PostgreSQL" value="${esc(S.q)}">
+        ${S.q ? `<button class="iconbtn" data-act="clear" aria-label="Vymazat">${ico.close}</button>` : ""}
+        <kbd title="Fokus do hledání">/</kbd>
+      </div>
+    </div>
+    ${r ? understood(r) : `<div class="examples"><span class="muted small">Příklady dotazů:</span>${["informované souhlasy", "expert na PostgreSQL", "C# a HL7 FHIR", "zdravotnická dokumentace v Orionu", "k8s", "Petra"].map(x => `<button type="button" data-act="example">${esc(x)}</button>`).join("")}</div>`}
+    ${aiOff ? `<p class="small muted" style="margin:0">AI je vypnutá: hledání běží jen nad Mapou znalostí (témata, aliasy, vazby, organizace) a rozumí i běžné větě.</p>` : ""}
+  </div>
+  ${r ? (mode === "ai" && S.asked ? aiAnswer(r) : "") + resultsBlock(r) : home()}`;
+  if (focusWasInput) { const i = $("#q"); i.focus(); i.setSelectionRange(caret, caret); }
+}
+function understood(r) {
+  const chips = [
+    ...r.topics.map(f => `<span class="chip-x" style="--c:${cvar(topicCat(f.t).id)}"><span class="cdot"></span>Téma <b>${esc(f.t.name)}</b>${f.via ? ` <span class="muted">(„${esc(f.via)}“)</span>` : ""}<button aria-label="Odebrat téma ${esc(f.t.name)}" data-act="unq" data-k="topics" data-v="${f.t.id}">${ico.close}</button></span>`),
+    ...r.orgs.map(o => `<span class="chip-x" title="Řadí první lidi z ${esc(o)} a ty, kdo mají „${esc(r.ctxWords.join(", "))}“ v poznámce nebo tématu">Kontext <b>${esc(r.ctxWords.join(", ") || o)}</b><button aria-label="Odebrat" data-act="unq" data-k="orgs" data-v="${esc(o)}">${ico.close}</button></span>`),
+    ...r.roles.map(o => `<span class="chip-x">Role <b>${esc(o)}</b><button aria-label="Odebrat" data-act="unq" data-k="roles" data-v="${esc(o)}">${ico.close}</button></span>`),
+    ...(r.parsed.min > 1 && !S.removed.min ? [`<span class="chip-x">Úroveň <b>${r.parsed.min}+ (${LEVELS[r.parsed.min - 1]})</b><button aria-label="Odebrat" data-act="unq" data-k="min" data-v="1">${ico.close}</button></span>`] : []),
+  ];
+  const unknown = r.parsed.leftover.filter(w => w.length > 2);
+  const sim = !r.topics.length && unknown.length ? unknown.flatMap(similarTopics) : [];
+  return `<div class="understood" aria-live="polite"><span class="muted">Hledané téma:</span>${chips.join("") || `<span class="muted">${r.people.length ? "hledání podle jména, funkce nebo organizace" : "téma nenalezeno"}</span>`}
+    ${sim.length ? `<span class="muted" style="margin-left:6px">Podobná témata:</span>${[...new Set(sim)].map(t => topicChip(t, 'data-q="1"')).join("")}` : ""}</div>`;
+}
+function resultsBlock(r) {
+  const n = r.people.length;
+  const head = r.topics.length ? r.topics.map(f => esc(f.t.name)).join(S.facets.match === "all" ? " a " : ", ") : `„${esc(S.q.trim())}“`;
+  const related = r.topics.flatMap(f => [...children(f.t).map(t => ({ t, k: "Části" })), ...(T[f.t.parent] ? [{ t: T[f.t.parent], k: "Je součástí" }] : []), ...relatedOf(f.t).map(t => ({ t, k: "Souvisí" }))]);
+  const cnt = (pred) => r.base.filter(pred).length;
+  return `<div class="results">
+    <aside class="facets card" aria-label="Filtry">
+      
+      <div><h3>Úroveň aspoň</h3><div class="levelpick" role="radiogroup" aria-label="Minimální úroveň">${[1, 2, 3, 4, 5].map(l => `<button role="radio" aria-checked="${S.facets.min === l}" title="${LEVELS[l - 1]}" data-act="fmin" data-v="${l}">${l}${l < 5 ? "+" : ""}</button>`).join("")}</div><div class="small muted" style="margin-top:4px">${LEVELS[S.facets.min - 1]}${S.facets.min < 5 ? " a víc" : ""}</div></div>
+      <div><h3>Kategorie</h3>${CATS.filter(c => c.id !== "none").map(c => `<label class="facet-row" style="--c:${cvar(c.id)}"><input type="checkbox" data-act="fcat" data-v="${c.id}" ${S.facets.cats.has(c.id) ? "checked" : ""}><span class="cdot"></span>${c.name}<span class="n">${cnt(x => r.topics.length ? x.hits.some(h => h && topicCat(h.t).id === c.id) : Object.keys(x.p.skills).some(id => topicCat(TOPIC_BY_ID[id]).id === c.id))}</span></label>`).join("")}</div>
+      <div><h3>Organizace</h3>${ORGS.map(o => `<label class="facet-row"><input type="checkbox" data-act="forg" data-v="${esc(o)}" ${S.facets.orgs.has(o) ? "checked" : ""}>${esc(o)}<span class="n">${cnt(x => x.p.org === o)}</span></label>`).join("")}</div>
+    </aside>
+    <div>
+      <div class="res-head"><h2>${head}</h2><span class="muted">${cz(n, "člověk", "lidé", "lidí")}</span><span style="flex:1"></span>
+        <label class="small muted" for="sort">Řadit</label><select id="sort" class="select" data-act="sort"><option value="score" ${S.sort === "score" ? "selected" : ""}>doporučené (úroveň, potvrzení, čerstvost)</option><option value="fresh" ${S.sort === "fresh" ? "selected" : ""}>nejčerstvější</option><option value="name" ${S.sort === "name" ? "selected" : ""}>podle jména</option></select></div>
+      ${related.length ? `<div class="related"><span class="muted">Související témata:</span>${related.slice(0, 8).map(x => `<span class="muted">${x.k}</span>${topicChip(x.t, 'data-add="1"')}`).join("")}</div>` : ""}
+      ${n ? `<ul class="people card stagger" aria-label="Lidé">${r.people.map((x, i) => personRow(x, r, i === 0)).join("")}</ul>` :
+        `<div class="card" style="padding:28px;text-align:center"><b>Žádné výsledky.</b><p class="muted" style="margin:6px 0 12px">Nižší úroveň, jiný název tématu nebo méně filtrů.${r.topics.length ? "" : " Téma není v evidenci znalostí."}</p><button class="btn" data-act="entry-me">${ico.plus}Moje znalosti</button></div>`}
+    </div></div>`;
+}
+function personRow(x, r, first) {
+  const p = x.p;
+  const hits = x.hits.filter(Boolean);
+  const shown = hits.length ? hits : Object.entries(p.skills).sort((a, b) => b[1].level - a[1].level).slice(0, 4).map(([id, s]) => ({ t: TOPIC_BY_ID[id], s, g: { t: TOPIC_BY_ID[id] } }));
+  return `<li class="prow ${first ? "first" : ""}" data-pid="${p.id}">
+    <span></span>
+    ${avatar(p)}
+    <div class="who"><button class="name" data-act="person" data-id="${p.id}">${esc(p.name)}</button><div class="meta">${x.ctx ? `<span class="topic" style="--c:var(--accent);font-size:11px;padding:0 7px;margin-right:6px">v kontextu ${esc(r.ctxWords.join(", "))}</span>` : ""}${esc(p.title)} · ${esc(p.org)}${p.account ? "" : " · externí"}</div></div>
+    <div><button class="btn sm ghost" data-act="rate" data-id="${p.id}" ${shown[0] ? `data-topic="${shown[0].t.id}"` : ""}>Hodnotit</button></div>
+    <div class="skills">${shown.map(h => { const c = cvar(topicCat(h.t).id); return `<span class="lv" style="--c:${c}" title="${esc(scoreTitle(h.s))}">${topicChip(h.t)}${dots(h.s.level, c)}${h.g && h.t !== h.g.t ? `<span class="via">přes ${esc(h.t.name)}</span>` : ""}</span>`; }).join("")}</div>
+    <div class="why">${hits[0] ? esc(why(p, hits[0].t.id)) : esc(`${cz(Object.keys(p.skills).length, "téma", "témata", "témat")} v Mapě znalostí`)}</div>
+  </li>`;
+}
+function home() { return `<p class="small muted">Zadejte téma. Výsledkem jsou osoby s úrovní znalosti, metadaty a kontaktem.</p>`; }
+function aiAnswer(r) {
+  if (S.asking) return `<section class="card answer" aria-busy="true"><header>${ico.spark}Odpověď AI</header><div class="sources">${r.people.slice(0, 4).map((x, i) => `<span class="src"><sup>${i + 1}</sup>${esc(x.p.name)}</span>`).join("")}</div><div class="skel" style="width:92%"></div><div class="skel" style="width:76%"></div></section>`;
+  const top = r.people.slice(0, 4);
+  if (!top.length) return `<section class="card answer"><header>${ico.spark}Bez podkladů</header><p>K tématu nejsou v evidenci znalostí žádné osoby.</p></section>`;
+  const tname = r.topics[0] ? r.topics[0].t.name : S.q.trim();
+  const line = (x, i) => { const h = x.hits.find(Boolean); const s = h ? h.s : null; return `<b>${esc(x.p.name)}</b> (${esc(x.p.title)}, ${esc(x.p.org)})${s && s.note ? ` – ${esc(s.note)}` : ""}<sup>${i + 1}</sup>`; };
+  const ext = top.filter(x => !x.p.account);
+  const ctx = r.ctxWords.length ? ` v kontextu ${esc(r.ctxWords.join(", "))}` : "";
+  const s1 = `Znalost tématu <b>${esc(tname)}</b>${ctx} uvádějí ${line(top[0], 0)}${top[1] ? ` a ${line(top[1], 1)}` : ""}.`;
+  const s2 = top[2] ? `Dále ${line(top[2], 2)}${top[3] ? `; ${line(top[3], 3)}` : ""}.` : "";
+  const s3 = ext.length ? `${ext.map(x => esc(x.p.name)).join(" a ")}: externí ${ext.length > 1 ? "kontakty" : "kontakt"} v adresáři.` : "";
+  return `<section class="card answer"><header>${ico.spark}Odpověď AI</header>
+    <div class="sources">${top.map((x, i) => `<span class="src"><sup>${i + 1}</sup>${esc(x.p.name)}</span>`).join("")}<span class="src">${ico.page}${(r.topics[0] ? r.topics[0].t.pages : 0)} stránek k tématu</span></div>
+    <p>${s1}</p>${s2 ? `<p style="animation-delay:120ms">${s2}</p>` : ""}${s3 ? `<p style="animation-delay:240ms">${s3}</p>` : ""}
+    <footer>Odpověď AI z hodnocení, poznámek a stránek (nástroj atlas_find_experts), v rozsahu oprávnění. Podklady: osoby níže.</footer></section>`;
+}
+
+/* =================== Mapa =================== */
+function packCircles(items, gap, aspect = 1) {
+  // Greedy front packing: biggest first, each next one touching a placed circle as near the centre as it can.
+  const placed = [];
+  for (const it of [...items].sort((a, b) => b.r - a.r)) {
+    if (!placed.length) { placed.push({ ...it, x: 0, y: 0 }); continue; }
+    let best = null;
+    for (const p of placed) for (let a = 0; a < 360; a += 12) {
+      const rad = a * Math.PI / 180, d = p.r + it.r + gap, x = p.x + Math.cos(rad) * d, y = p.y + Math.sin(rad) * d;
+      if (placed.some(q => Math.hypot(q.x - x, q.y - y) < q.r + it.r + gap - .5)) continue;
+      const score = Math.hypot(x, y * aspect);
+      if (!best || score < best.score) best = { x, y, score };
+    }
+    placed.push({ ...it, x: best.x, y: best.y });
+  }
+  const cx = placed.reduce((a, p) => a + p.x, 0) / placed.length, cy = placed.reduce((a, p) => a + p.y, 0) / placed.length;
+  placed.forEach(p => { p.x -= cx; p.y -= cy; });
+  return { items: placed, R: Math.max(...placed.map(p => Math.hypot(p.x, p.y) + p.r)) };
+}
+function mapModel() {
+  const m = S.map;
+  const match = m.q.trim() ? new Set(parseQuery(m.q).topics.flatMap(f => [f.t, ...children(f.t)]).map(t => t.id)) : null;
+  const islands = CATS.map(c => {
+    const topics = TOPICS.filter(t => topicCat(t).id === c.id).map(t => ({ t, cov: coverage(t, { org: m.org, min: m.min }) })).filter(x => x.cov.n > 0);
+    if (!topics.length) return null;
+    const packed = packCircles(topics.map(x => ({ ...x, r: 15 + 11 * Math.sqrt(x.cov.n) })), 5);
+    const people = new Set(topics.flatMap(x => holders(x.t, { org: m.org, min: m.min }).map(h => h.p.id)));
+    return { c, topics: packed.items, R: packed.R + 18, people: people.size };
+  }).filter(Boolean);
+  const packed = packCircles(islands.map(i => ({ ...i, r: i.R })), 34, 1.7);
+  return { islands: packed.items, match };
+}
+let mapState = { vb: null, model: null };
+function fillFor(x) {
+  return `color-mix(in srgb, var(${catOf(topicCat(x.t).id).color}) ${Math.round(30 + x.cov.avg * 14)}%, var(--surface))`;
+}
+function renderMap() {
+  const el = $("#v-map"), m = S.map;
+  el.innerHTML = `
+    <div class="maptools">
+      <div class="field">${ico.search}<label class="sr" for="mq">Zvýraznit téma</label><input id="mq" placeholder="Zvýraznit téma… (i alias: k8s, dotnet)" value="${esc(m.q)}"></div>
+      <select class="select" data-act="morg" aria-label="Organizace"><option value="">Všechny organizace</option>${ORGS.map(o => `<option ${m.org === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
+      <select class="select" data-act="mmin" aria-label="Úroveň">${[1, 2, 3, 4, 5].map(l => `<option value="${l}" ${m.min === l ? "selected" : ""}>Úroveň ${l}${l < 5 ? "+" : ""} · ${LEVELS[l - 1]}</option>`).join("")}</select>
+      <div class="pills" role="radiogroup" aria-label="Zobrazení">${[[false, "Mapa"], [true, "Seznam"]].map(([v, l]) => `<button class="pill" role="radio" aria-checked="${m.list === v}" data-act="mlist" data-v="${v}">${l}</button>`).join("")}</div>
+    </div>
+    <div id="mapbody"></div>`;
+  drawMap();
+}
+function drawMap() {
+  const host = $("#mapbody"); if (!host) return;
+  const model = mapModel(); mapState.model = model;
+  const m = S.map;
+  const narrow = host.clientWidth && host.clientWidth < 640;
+  if (m.list || narrow) { host.innerHTML = mapList(model); return; }
+  const pad = 40;
+  const bx = Math.min(...model.islands.map(i => i.x - i.r)) - pad, by = Math.min(...model.islands.map(i => i.y - i.r)) - pad - 18;
+  const bw = Math.max(...model.islands.map(i => i.x + i.r)) + pad - bx, bh = Math.max(...model.islands.map(i => i.y + i.r)) + pad - by;
+  const full = [bx, by, bw, bh];
+  const focus = m.focus && model.islands.find(i => i.c.id === m.focus);
+  const target = focus ? fitBox(focus.x, focus.y, focus.r, bw / bh) : full;
+  const scale = bw / target[2];
+  const person = m.person ? P[m.person] : null;
+  const cats = model.islands;
+  host.innerHTML = `
+  <div class="card mapwrap ${focus ? "focused" : ""}">
+    <div class="mapcrumbs">${focus ? `<button data-act="mfocus" data-v="">${ico.back}Všechny kategorie</button><span class="muted">›</span><b>${esc(focus.c.name)}</b>` : `<span class="muted small" style="background:var(--surface);padding:3px 8px;border-radius:7px">Kategorie: přiblížení · Téma: detail</span>`}</div>
+    <div class="legend" role="group" aria-label="Kategorie">${cats.map(i => `<button data-act="mfocus" data-v="${i.c.id}" style="--c:${cvar(i.c.id)}" aria-pressed="${m.focus === i.c.id}"><span class="cdot"></span>${esc(i.c.name)}<span class="n">${i.topics.length}</span></button>`).join("")}</div>
+    <svg class="map" viewBox="${(mapState.vb || target).join(" ")}" role="group" aria-label="Mapa znalostí: ${cats.length} kategorií" id="mapsvg">
+      ${cats.map(i => `<g class="island ${m.focus === i.c.id ? "on" : ""}" style="--c:${cvar(i.c.id)}" data-act="mfocus" data-v="${i.c.id}">
+        <circle class="bg" cx="${i.x}" cy="${i.y}" r="${i.r}"/>
+        <text class="title" x="${i.x}" y="${i.y - i.r - 10}" text-anchor="middle">${esc(i.c.name)}</text>
+        <text class="sub" x="${i.x}" y="${i.y - i.r + 6}" text-anchor="middle" dy="0">${cz(i.topics.length, "téma", "témata", "témat")} · ${cz(i.people, "člověk", "lidé", "lidí")}</text>
+        ${i.topics.map(x => bubble(x, i, scale, model.match, person)).join("")}
+      </g>`).join("")}
+    </svg>
+    <div class="tip" id="tip" role="tooltip"></div>
+  </div>
+  <p class="small muted" style="margin:8px 2px 0">Velikost bubliny = počet lidí, sytost = průměrná úroveň. Kategorie se dědí po vazbě „je součástí“ (C# → .NET → Technologie). Šipky a Tab procházejí témata, Enter otevře detail.</p>`;
+  animateViewBox(target);
+}
+function fitBox(x, y, r, aspect) { const h = (r + 34) * 2, w = Math.max(h * aspect, h); return [x - w / 2, y - h / 2 - 12, w, h + 12]; }
+function animateViewBox(target) {
+  const svg = $("#mapsvg"); if (!svg) return;
+  const from = mapState.vb || target; mapState.vb = target;
+  const rm = document.documentElement.hasAttribute("data-rm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (rm || from.every((v, i) => Math.abs(v - target[i]) < .5)) { svg.setAttribute("viewBox", target.join(" ")); return; }
+  const t0 = performance.now(), dur = 420, ease = t => 1 - Math.pow(1 - t, 3);
+  cancelAnimationFrame(animateViewBox.raf);
+  const step = now => { const k = ease(Math.min(1, (now - t0) / dur)); const vb = from.map((v, i) => v + (target[i] - v) * k); svg.setAttribute("viewBox", vb.join(" ")); mapState.vbNow = vb; if (k < 1) animateViewBox.raf = requestAnimationFrame(step); };
+  animateViewBox.raf = requestAnimationFrame(step);
+}
+function bubble(x, island, scale, match, person) {
+  const cx = island.x + x.x, cy = island.y + x.y, r = x.r;
+  const dim = match && !match.has(x.t.id);
+  const ink = x.cov.avg >= 3.2 ? "#fff" : "var(--text)";
+  const label = r * scale >= 22;
+  const maxChars = Math.floor(r * 2 / 7.2);
+  const name = x.t.name.length > maxChars ? x.t.name.slice(0, Math.max(3, maxChars - 1)) + "…" : x.t.name;
+  const ps = person && person.skills[x.t.id];
+  return `<g class="bubble ${dim ? "dim" : ""} ${S.map.sel === x.t.id ? "sel" : ""}" tabindex="0" role="button" data-act="topic" data-id="${x.t.id}" data-tip="${x.t.id}"
+      aria-label="${esc(x.t.name)}: ${cz(x.cov.n, "člověk", "lidé", "lidí")}, průměr ${x.cov.avg.toFixed(1).replace(".", ",")}">
+    <circle class="b" cx="${cx}" cy="${cy}" r="${r}" style="fill:${fillFor(x)}"/>
+    ${ps ? `<circle class="ring" cx="${cx}" cy="${cy}" r="${r + 4}"/><circle class="badge" cx="${cx + r * .72}" cy="${cy - r * .72}" r="9"/><text x="${cx + r * .72}" y="${cy - r * .72}" style="fill:var(--text);font-size:11px">${ps.level}</text>` : ""}
+    ${label ? `<text x="${cx}" y="${cy - (r > 24 ? 5 : 0)}" style="fill:${ink};font-size:${Math.min(13, Math.max(9, r / 2.6))}px">${esc(name)}</text>${r > 24 ? `<text class="n" x="${cx}" y="${cy + 10}" style="fill:${ink};font-size:10.5px">${x.cov.n} · ${x.cov.avg.toFixed(1).replace(".", ",")}</text>` : ""}` : ""}
+  </g>`;
+}
+function mapList(model) {
+  return `<div class="maplist stagger">${model.islands.map(i => `<section class="card" style="--c:${cvar(i.c.id)}"><h3><span class="cdot"></span>${esc(i.c.name)}<span class="muted small" style="font-weight:500">${cz(i.topics.length, "téma", "témata", "témat")} · ${cz(i.people, "člověk", "lidé", "lidí")}</span></h3>
+    <div class="chips">${[...i.topics].sort((a, b) => b.cov.n - a.cov.n).map(x => `<span style="display:inline-flex;align-items:center;gap:5px">${topicChip(x.t)}<span class="small muted">${x.cov.n}</span></span>`).join("")}</div></section>`).join("")}</div>`;
+}
+
+/* =================== Matice =================== */
+function renderMatrix() {
+  const el = $("#v-matrix"), mx = S.matrix;
+  const cats = CATS.filter(c => mx.cats.has(c.id));
+  let people = mx.who === "cmp" && S.compare.size ? [...S.compare].map(id => P[id]) : PEOPLE.filter(p => !mx.org || p.org === mx.org);
+  const expertsIn = t => people.filter(p => (p.skills[t.id]?.level || 0) >= 4).length;
+  const topics = cats.flatMap(c => TOPICS.filter(t => topicCat(t).id === c.id && people.some(p => p.skills[t.id]) && (!mx.gaps || expertsIn(t) <= 1)).map(t => ({ t, c })));
+  if (mx.sort) people = [...people].sort((a, b) => (b.skills[mx.sort]?.level || 0) - (a.skills[mx.sort]?.level || 0));
+  else people = [...people].filter(p => topics.some(x => p.skills[x.t.id])).sort((a, b) => topics.reduce((s, x) => s + (b.skills[x.t.id]?.level || 0), 0) - topics.reduce((s, x) => s + (a.skills[x.t.id]?.level || 0), 0));
+  el.innerHTML = `
+    <div class="mtools">
+      <div class="pills" role="group" aria-label="Kategorie">${CATS.filter(c => c.id !== "none").map(c => `<button class="pill" aria-pressed="${mx.cats.has(c.id)}" data-act="mcat" data-v="${c.id}" style="--c:${cvar(c.id)}"><span class="cdot"></span>${c.name}</button>`).join("")}</div>
+      <select class="select" data-act="mwho" aria-label="Lidé"><option value="all" ${mx.who === "all" ? "selected" : ""}>Všichni lidé</option><option value="cmp" ${mx.who === "cmp" ? "selected" : ""} ${S.compare.size ? "" : "disabled"}>Vybraní k porovnání (${S.compare.size})</option></select>
+      <label class="facet-row" style="padding:4px 8px"><input type="checkbox" data-act="mgaps" ${mx.gaps ? "checked" : ""}>Jen kde chybí experti (nejvýš 1 na úrovni 4–5)</label>
+      <select class="select" data-act="mxorg" aria-label="Organizace"><option value="">Všechny organizace</option>${ORGS.map(o => `<option ${mx.org === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
+    </div>
+    ${topics.length ? `<div class="card mscroll"><table class="matrix" aria-label="Matice znalostí: lidé × témata">
+      <thead><tr class="cats"><th class="person" rowspan="1"></th>${cats.map(c => { const n = topics.filter(x => x.c === c).length; return n ? `<th colspan="${n}" style="--c:${cvar(c.id)}">${esc(c.name)}</th>` : ""; }).join("")}</tr>
+      <tr class="topics"><th class="person" style="text-align:left;vertical-align:bottom;padding:8px 10px" scope="col"><span class="small muted">${cz(people.length, "člověk", "lidé", "lidí")} · klik na téma řadí</span></th>${topics.map(x => `<th scope="col"><button data-act="msort" data-v="${x.t.id}" ${mx.sort === x.t.id ? 'aria-sort="descending"' : ""} title="${esc(x.t.name)}: řadit podle úrovně">${esc(x.t.name)}</button></th>`).join("")}</tr></thead>
+      <tbody>${people.map(p => `<tr><td class="person"><button data-act="person" data-id="${p.id}">${esc(p.name)}</button><small>${esc(p.title)} · ${esc(p.org)}</small></td>${topics.map(x => { const s = p.skills[x.t.id]; return `<td class="cell" style="--c:${cvar(x.c.id)}">${s ? `<button class="${s.level >= 4 ? "hi" : ""}" style="--l:${s.level}" data-act="person" data-id="${p.id}" title="${esc(p.name)} · ${esc(x.t.name)}: ${s.level} ${LEVELS[s.level - 1]}${s.note ? " – " + esc(s.note) : ""}">${s.level}</button>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody>
+      <tfoot><tr><td class="person">Experti (4–5)</td>${topics.map(x => { const e = people.filter(p => (p.skills[x.t.id]?.level || 0) >= 4).length; return `<td title="${e} na úrovni 4–5">${e <= 1 ? `<span class="warnmark ${e ? "" : "gap"}">${e}</span>` : e}</td>`; }).join("")}</tr></tfoot>
+    </table></div>
+    <div class="mlegend"><span>Úroveň:</span>${[1, 2, 3, 4, 5].map(l => `<span><span class="swatch" style="background:color-mix(in srgb, var(--cat-tech) ${l * 19}%, var(--surface));border:1px solid var(--line)"></span>${l} ${LEVELS[l - 1]}</span>`).join("")}<span><span class="warnmark">1</span> jen jeden expert</span><span><span class="warnmark gap">0</span> nikdo</span></div>`
+    : `<div class="card" style="padding:28px;text-align:center" class="muted">Vyberte aspoň jednu kategorii.</div>`}`;
+}
+
+/* =================== Adresář =================== */
+function fingerprint(p) {
+  const by = {}; for (const [id, s] of Object.entries(p.skills)) { const c = topicCat(TOPIC_BY_ID[id]).id; by[c] = (by[c] || 0) + s.level; }
+  return `<div class="finger" role="img" aria-label="Rozložení znalostí podle kategorií: ${CATS.filter(c => by[c.id]).map(c => c.name).join(", ")}">${CATS.filter(c => by[c.id]).map(c => `<span style="--c:${cvar(c.id)};flex-grow:${by[c.id]}" title="${esc(c.name)}"></span>`).join("")}</div>`;
+}
+function renderDir() {
+  const el = $("#v-dir"), q = S.dir.q;
+  const people = PEOPLE.filter(p => !q || tokens(q).every(w => tokens(`${p.name} ${p.title} ${p.org}`).some(x => x.startsWith(w))));
+  const keep = document.activeElement && document.activeElement.id === "dq";
+  el.innerHTML = `<div class="maptools"><div class="field">${ico.search}<label class="sr" for="dq">Hledat v adresáři</label><input id="dq" placeholder="Jméno, funkce, organizace" value="${esc(q)}"></div><span class="muted small">${cz(people.length, "člověk", "lidé", "lidí")} · hledání podle témat: pohled Znalosti</span></div>
+  <div class="dir stagger">${people.map(p => { const top = Object.entries(p.skills).sort((a, b) => b[1].level - a[1].level).slice(0, 5); const more = Object.keys(p.skills).length - top.length; return `<article class="card pcard">
+    <div class="top">${avatar(p, "lg")}<div><button class="name" style="border:0;background:none;padding:0;font-weight:650;font-size:15px" data-act="person" data-id="${p.id}">${esc(p.name)}</button><div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.title)} · ${esc(p.org)}</div></div></div>
+    ${fingerprint(p)}
+    <div class="chips">${top.map(([id, s]) => topicChip(TOPIC_BY_ID[id], `title="${LEVELS[s.level - 1]}"`)).join("")}${more > 0 ? `<button class="btn sm ghost" data-act="person" data-id="${p.id}">+${more}</button>` : ""}</div>
+  </article>`; }).join("")}</div>`;
+  if (keep) { const i = $("#dq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+
+/* =================== Dok: osoba, téma, zápis =================== */
+function openDock(kind, id, opener, topic) {
+  S.dock = { kind, id }; S.opener = opener || document.activeElement;
+  $("#ws").classList.add("docked"); $("#dock").setAttribute("aria-hidden", "false");
+  if (kind === "entry") { startEntry(id); if (topic) { if (!S.entry.rows.some(r => r.tid === topic)) S.entry.rows.unshift({ tid: topic, level: null, orig: null, their: null, note: "", origNote: "", vis: "anon", removed: false, months: 0, fresh: true }); S.entry.cur = topic; } }
+  renderDock();
+  if (topic) focusRowLevel(topic);
+  else setTimeout(() => { const f = $("#dock [data-autofocus]") || $("#dock .dock-head .iconbtn"); f && f.focus({ preventScroll: true }); }, 30);
+  if (S.view === "map") setTimeout(drawMap, 300);
+}
+function closeDock() {
+  if (S.dock?.kind === "entry" && entryChanges() && !confirm("Zahodit neuložené změny znalostí?")) return;
+  S.dock = null; S.entry = null; S.map.sel = null;
+  $("#ws").classList.remove("docked"); $("#dock").setAttribute("aria-hidden", "true");
+  if (S.view === "map") setTimeout(drawMap, 300);
+  const o = S.opener; S.opener = null; if (o && document.contains(o)) o.focus({ preventScroll: true });
+}
+function renderDock() {
+  const d = S.dock, host = $("#dock-inner"); if (!d) return;
+  if (d.kind === "person") host.innerHTML = personDock(P[d.id]);
+  if (d.kind === "topic") host.innerHTML = topicDock(TOPIC_BY_ID[d.id]);
+  if (d.kind === "entry") host.innerHTML = entryDock();
+}
+const dockHead = (title, back) => `<div class="dock-head">${back ? `<button class="iconbtn" data-act="${back.act}" data-id="${back.id}" aria-label="Zpět">${ico.back}</button>` : ""}<span class="title">${title}</span><button class="iconbtn" data-act="close-dock" aria-label="Zavřít panel (Esc)" title="Zavřít (Esc)">${ico.close}</button></div>`;
+function personDock(p) {
+  const groups = CATS.map(c => ({ c, items: Object.entries(p.skills).filter(([id]) => topicCat(TOPIC_BY_ID[id]).id === c.id).sort((a, b) => skillScore(b[1]) - skillScore(a[1])) })).filter(g => g.items.length);
+  const mine = p.id === ME.id;
+  const suggested = mine ? ["Bezpečnost aplikací", "Onboarding", "NIS2"].map(n => T[n]) : [];
+  return dockHead("Osoba") + `<div class="dock-body">
+    <section><div class="phead">${avatar(p, "lg")}<div style="min-width:0"><h2>${esc(p.name)}</h2><div class="muted small">${esc(p.title)} · ${esc(p.org)}</div><div class="small"><a href="#" onclick="return false" style="color:var(--accent)">${esc(p.name.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "."))}@example.test</a></div></div></div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm ${mine ? "primary" : ""}" data-act="${mine ? "entry-me" : "rate"}" data-id="${p.id}" data-autofocus>${ico.edit}${mine ? "Upravit znalosti" : "Hodnotit znalosti"}</button></div></section>
+    <section><h3>Profil znalostí</h3>${fingerprint(p)}<div class="chips" style="margin-top:8px">${groups.map(g => `<span class="small" style="display:inline-flex;align-items:center;gap:5px;--c:${cvar(g.c.id)}"><span class="cdot"></span>${esc(g.c.name)} ${g.items.length}</span>`).join("")}</div></section>
+    ${groups.map(g => `<section style="--c:${cvar(g.c.id)}"><h3><span class="cdot"></span>${esc(g.c.name)}</h3><div class="bars">${g.items.map(([id, s]) => { const t = TOPIC_BY_ID[id]; return `<div class="bar" style="--c:${cvar(g.c.id)}"><div class="nm"><button data-act="topic" data-id="${id}">${esc(t.name)}</button><small title="${esc(scoreTitle(s))}">${s.note ? `Poznámka: ${esc(s.note)} · ` : ""}${confirmers(s) ? `Potvrzení: ${confirmers(s)}${s.peers >= 3 ? "+" : ""} · ` : ""}<span class="stale">Aktualizováno ${s.months ? ago(s.months) : "nyní"}</span></small></div>${mine ? "" : `<button class="btn sm ${s.endorsed ? "primary" : ""} endorse" aria-pressed="${!!s.endorsed}" data-act="endorse" data-pid="${p.id}" data-id="${id}" title="${s.endorsed ? "Zrušit potvrzení" : "Potvrdit znalost (bez úrovně)"}">${s.endorsed ? "Potvrzeno" : "Potvrdit"}</button>`}<span class="seg5" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.level ? "on" : ""}"></i>`).join("")}</span><span class="num" aria-label="úroveň ${s.level} z 5: ${LEVELS[s.level - 1]}" title="${LEVELS[s.level - 1]} – ${LEVEL_HELP[s.level - 1]}">${s.level}</span></div>`; }).join("")}</div></section>`).join("")}
+    ${mine ? `<section><h3>Témata vlastních stránek</h3><p class="small muted" style="margin:0 0 8px">Témata stránek, jejichž autorem je tato osoba, dosud nezapsaná ve znalostech. Návrh.</p><div class="chips">${suggested.map(t => topicChip(t, 'data-entry-add="1"')).join("")}</div></section>` : ""}
+  </div>`;
+}
+function topicDock(t) {
+  const c = topicCat(t), h = holders(t).sort((a, b) => skillScore(b.s) - skillScore(a.s));
+  const spread = [1, 2, 3, 4, 5].map(l => h.filter(x => x.s.level === l).length);
+  const me = ME.skills[t.id];
+  return dockHead("Téma") + `<div class="dock-body" style="--c:${cvar(c.id)}">
+    <section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="topic" style="--c:${cvar(c.id)};font-size:16px;padding:4px 12px"><span class="t">${esc(t.name)}</span></span><span class="muted">${cz(h.length, "člověk", "lidé", "lidí")} · ${t.pages} stránek</span></div>
+      ${t.aliases.length ? `<p class="small muted" style="margin:8px 0 0">Také: ${t.aliases.map(esc).join(", ")}</p>` : ""}
+      <div class="catline" style="margin-top:10px"><span class="cdot"></span><label for="tcat" class="muted">Kategorie</label>
+        <select id="tcat" class="select" data-act="tcat" data-id="${t.id}">${CATS.map(k => `<option value="${k.id}" ${k.id === c.id ? "selected" : ""}>${k.name}${!t.cat && k.id === c.id && c.from ? ` (zděděno z ${c.from})` : ""}</option>`).join("")}${t.cat ? "" : `<option value="__inherit" selected hidden>${esc(catOf(c.id).name)}${c.from ? ` – zděděno z ${esc(c.from)}` : ""}</option>`}</select></div>
+      ${!t.cat && !c.from ? `<div class="note-box" style="margin-top:10px">${ico.spark} Návrh AI: <b>Procesy a řízení</b> (podle stránek se štítkem a podobných témat). <button class="btn sm" data-act="tcat-ai" data-id="${t.id}">Použít</button></div>` : ""}
+    </section>
+    <section><h3>Rozložení úrovní</h3><div class="spread" role="img" aria-label="${spread.map((n, i) => `${LEVELS[i]}: ${n}`).join(", ")}">${spread.map((n, i) => n ? `<span style="--l:${i + 1};flex-grow:${n}" title="${LEVELS[i]}: ${n}">${n}</span>` : "").join("")}</div><div class="spread-legend"><span>1 ${LEVELS[0]}</span><span>5 ${LEVELS[4]}</span></div>
+    <section class="addself"><span><b>Vlastní úroveň</b></span><span class="lvl ${me ? "" : "empty"}" role="radiogroup" aria-label="Vlastní úroveň: ${esc(t.name)}" style="--c:${cvar(c.id)}">${[1, 2, 3, 4, 5].map(l => `<button role="radio" aria-checked="${me?.level === l}" class="${me?.level === l ? "on" : ""}" title="${l} ${LEVELS[l - 1]}: ${LEVEL_HELP[l - 1]}" data-act="self-level" data-id="${t.id}" data-v="${l}">${l}</button>`).join("")}</span><span class="small muted">${me ? LEVELS[me.level - 1] : "nezapsáno"}</span></section>
+    <section><h3>Osoby se znalostí tématu</h3><ul class="plist">${h.map(x => `<li>${avatar(x.p)}<button class="nm" data-act="person" data-id="${x.p.id}">${esc(x.p.name)}</button><span class="lv">${dots(x.s.level, cvar(c.id))}<b class="small">${x.s.level}</b></span><small>${esc(x.p.title)} · ${esc(x.p.org)}${confirmers(x.s) ? ` · Potvrzení: ${confirmers(x.s)}${x.s.peers >= 3 ? "+" : ""}` : ""} · <span class="stale">Aktualizováno ${x.s.months ? ago(x.s.months) : "nyní"}</span></small></li>`).join("")}</ul><p class="small muted" style="margin:6px 0 0">Pořadí: úroveň × počet potvrzení × čerstvost.</p></section>
+    ${children(t).length || T[t.parent] || relatedOf(t).length ? `<section><h3>Vazby</h3><div style="display:grid;gap:8px;font-size:13px">
+      ${T[t.parent] ? `<div class="catline"><span class="muted" style="width:86px">Je součástí</span>${topicChip(T[t.parent])}</div>` : ""}
+      ${children(t).length ? `<div class="catline"><span class="muted" style="width:86px">Části</span>${children(t).map(x => topicChip(x)).join("")}</div>` : ""}
+      ${relatedOf(t).length ? `<div class="catline"><span class="muted" style="width:86px">Souvisí</span>${relatedOf(t).map(x => topicChip(x)).join("")}</div>` : ""}</div></section>` : ""}
+    <section><h3>Stránky k tématu</h3>${t.pages ? `<ul class="plist">${[`Návod: ${t.name}`, `${t.name} v projektu Orion`, `Zápis ze školení – ${t.name}`].slice(0, Math.min(3, t.pages)).map(x => `<li style="grid-template-columns:20px 1fr auto">${ico.page}<span>${esc(x)}</span><span class="small muted">Orion</span></li>`).join("")}</ul>${t.pages > 3 ? `<button class="btn sm ghost">Všech ${t.pages} stránek</button>` : ""}` : `<p class="small muted" style="margin:0">Žádná stránka s tímto štítkem.</p>`}</section>
+  </div>`;
+}
+
+/* ----- Zápis znalostí (rychlý, hromadný, z klávesnice) ----- */
+function startEntry(pid) {
+  const p = P[pid];
+  S.entry = { pid, rows: Object.entries(p.skills).map(([id, s]) => ({ tid: id, level: pid === ME.id ? s.level : null, orig: pid === ME.id ? s.level : null, their: s.level, note: pid === ME.id ? s.note : "", origNote: pid === ME.id ? s.note : "", vis: pid === ME.id ? "shared" : "anon", removed: false, months: s.months })),
+    q: "", sugg: [], sel: 0, cur: null };
+}
+function entryChanges() { const e = S.entry; if (!e) return 0; return e.rows.filter(r => r.removed ? r.orig != null : r.level !== r.orig || r.note !== r.origNote).length; }
+function resolveTopic(text) {
+  const k = fold(text).replace(/[^a-z0-9#+]+/g, "");
+  return TOPICS.find(t => [t.name, ...t.aliases].some(n => fold(n).replace(/[^a-z0-9#+]+/g, "") === k));
+}
+function suggestFor(q) {
+  const k = fold(q).trim(); if (!k) return [];
+  const keyq = k.replace(/[^a-z0-9#+]+/g, "");
+  const hits = TOPICS.map(t => { const names = [t.name, ...t.aliases]; let best = 99, via = null;
+    for (const n of names) { const f = fold(n), fk = f.replace(/[^a-z0-9#+]+/g, ""); const s = fk === keyq ? 0 : f.startsWith(k) || fk.startsWith(keyq) ? 1 : f.split(/\s+/).some(w => w.startsWith(k)) ? 2 : fk.includes(keyq) && keyq.length > 2 ? 3 : 99; if (s < best) { best = s; via = n === t.name ? null : n; } }
+    return { t, s: best, via }; }).filter(x => x.s < 99).sort((a, b) => a.s - b.s || coverage(b.t).n - coverage(a.t).n).slice(0, 5);
+  const sim = hits.length ? [] : similarTopics(q).map(t => ({ t, s: 5, via: null, similar: true }));
+  return [...hits, ...sim, ...(hits.some(h => h.s === 0) ? [] : [{ isNew: true, name: q.trim() }])];
+}
+function addEntryTopics(text) {
+  const e = S.entry; const pieces = text.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean); let last = null;
+  for (const piece of pieces) {
+    const m = /^(.*?)[\s:=]*([1-5])?$/.exec(piece); const name = m[1].trim(); const level = m[2] ? +m[2] : null; if (!name) continue;
+    let t = resolveTopic(name);
+    if (!t) { t = { id: "n" + TOPICS.length, name, cat: null, parent: null, related: [], aliases: [], pages: 0, isNew: true }; TOPICS.push(t); TOPIC_BY_ID[t.id] = t; T[name] = t; }
+    let row = e.rows.find(r => r.tid === t.id);
+    if (row) { row.removed = false; if (level) row.level = level; }
+    else { row = { tid: t.id, level, orig: null, their: P[e.pid].skills[t.id]?.level ?? null, note: "", origNote: "", vis: e.pid === ME.id ? "shared" : "anon", removed: false, months: 0, fresh: true }; e.rows.push(row); }
+    last = row;
+  }
+  e.q = ""; e.sugg = []; e.cur = last ? last.tid : e.cur;
+  renderDock(); focusRowLevel(e.cur);
+}
+function focusRowLevel(tid) { setTimeout(() => { const row = $(`#dock .erow[data-tid="${tid}"]`), body = $("#dock .dock-body"); if (!row || !body) return;
+  const top = row.offsetTop - body.offsetTop, bottom = top + row.offsetHeight; if (top < body.scrollTop + 8) body.scrollTop = top - 40; else if (bottom > body.scrollTop + body.clientHeight - 8) body.scrollTop = bottom - body.clientHeight + 40;
+  (row.querySelector(".lvl button.on") || row.querySelector(".lvl button")).focus({ preventScroll: true }); }, 20); }
+document.addEventListener("focusin", ev => { const row = ev.target.closest && ev.target.closest("#dock .erow"); if (!row || !S.entry || S.entry.cur === row.dataset.tid) return; S.entry.cur = row.dataset.tid; document.querySelectorAll("#dock .erow").forEach(x => x.classList.toggle("cur", x === row)); });
+function entryDock() {
+  const e = S.entry, p = P[e.pid], mine = p.id === ME.id;
+  const rows = e.rows;
+  const groups = CATS.map(c => ({ c, rows: rows.filter(r => topicCat(TOPIC_BY_ID[r.tid]).id === c.id).sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || (b.level || 0) - (a.level || 0)) })).filter(g => g.rows.length);
+  const have = new Set(rows.filter(r => !r.removed).map(r => r.tid));
+  const fromWork = ["Bezpečnost aplikací", "Onboarding", "NIS2", "Školení uživatelů"].map(n => T[n]).filter(t => !have.has(t.id));
+  const near = [...new Set(rows.filter(r => !r.removed).flatMap(r => { const t = TOPIC_BY_ID[r.tid]; return [...relatedOf(t), ...(T[t.parent] ? [T[t.parent]] : []), ...children(t)]; }))].filter(t => !have.has(t.id)).slice(0, 6);
+  const n = entryChanges();
+  return dockHead(mine ? "Moje znalosti" : `Hodnocení znalostí: ${esc(p.name)}`, mine ? null : { act: "person", id: p.id }) + `<div class="dock-body" id="entry">
+    <section style="display:grid;gap:10px">
+      <div class="quick">
+        <div class="field">${ico.plus}<label class="sr" for="eq">Přidat téma</label><input id="eq" data-autofocus autocomplete="off" role="combobox" aria-expanded="${e.sugg.length > 0}" aria-controls="eq-list" aria-autocomplete="list" placeholder="Přidat téma… (víc najednou: C# 4, Docker 3, Scrum)" value="${esc(e.q)}"></div>
+        ${e.sugg.length ? `<ul class="suggest" id="eq-list" role="listbox" aria-label="Návrhy">${e.sugg.map((s, i) => s.isNew
+          ? `<li role="option" class="new" aria-selected="${i === e.sel}" data-act="eq-pick" data-i="${i}">${ico.plus}Nové téma „${esc(s.name)}“</li>`
+          : `<li role="option" aria-selected="${i === e.sel}" data-act="eq-pick" data-i="${i}" style="--c:${cvar(topicCat(s.t).id)}"><span class="cdot"></span><b>${esc(s.t.name)}</b>${s.via ? `<span class="muted small">„${esc(s.via)}“</span>` : ""}${s.similar ? `<span class="muted small">podobný zápis</span>` : ""}<span class="n">${cz(coverage(s.t).n, "člověk", "lidé", "lidí")}</span></li>`).join("")}</ul>` : ""}
+      </div>
+      <div class="small muted">Enter vezme první návrh · číslo za tématem nastaví úroveň · <kbd>↑</kbd><kbd>↓</kbd> řádky · <kbd>1</kbd>–<kbd>5</kbd> úroveň · <kbd>Del</kbd> odebrat · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> uložit</div>
+      ${fromWork.length || near.length ? `<div style="display:grid;gap:10px">
+        ${mine && fromWork.length ? `<div class="sugg-group"><span class="small muted">Témata vlastních stránek</span><div class="chips">${fromWork.map(t => topicChip(t, 'data-entry-add="1"')).join("")}</div></div>` : ""}
+        ${near.length ? `<div class="sugg-group"><span class="small muted">Související témata</span><div class="chips">${near.map(t => topicChip(t, 'data-entry-add="1"')).join("")}</div></div>` : ""}
+      </div>` : ""}
+    </section>
+    <section>
+      ${groups.map(g => `<div class="ecat" style="--c:${cvar(g.c.id)}"><span class="cdot"></span>${esc(g.c.name)}</div><div class="erows">${g.rows.map(r => entryRow(r, mine)).join("")}</div>`).join("") || `<p class="muted">Zatím žádná témata. Začněte psát nahoře.</p>`}
+    </section>
+    <section><details class="levels-help"><summary>Popis úrovní</summary><ol>${LEVELS.map((l, i) => `<li><b>${l}</b> – ${LEVEL_HELP[i]}</li>`).join("")}</ol></details>
+      <p class="small muted" style="margin:8px 0 0">${mine ? "Viditelné všem: úroveň je uvedena v profilu. Soukromé: pouze vlastní evidence." : "Anonymně: započítá se do průměru (od 3 hodnocení). Podepsaně: zobrazí se jako doporučení se jménem. Soukromé: pouze vlastní evidence."}</p></section>
+  </div>
+  <div class="dock-foot"><span class="grow">${n ? cz(n, "změna", "změny", "změn") + " neuloženo" : "Bez změn"}</span><button class="btn sm ghost" data-act="entry-discard" ${n ? "" : "disabled"}>Zahodit</button><button class="btn sm primary" data-act="entry-save" ${n ? "" : "disabled"}>Uložit${n ? " " + cz(n, "změnu", "změny", "změn") : ""}</button></div>`;
+}
+function entryRow(r, mine) {
+  const t = TOPIC_BY_ID[r.tid], c = cvar(topicCat(t).id);
+  const changed = r.removed ? r.orig != null : r.level !== r.orig || r.note !== r.origNote;
+  return `<div class="erow ${changed ? "changed" : ""} ${r.removed ? "removed" : ""} ${S.entry.cur === r.tid ? "cur" : ""} ${r.note || t.isNew ? "open" : ""} ${r.fresh && !r.level ? "need" : ""}" data-tid="${r.tid}" style="--c:${c}">
+    <div class="ename">${esc(t.name)}${t.isNew ? "<small>nové téma</small>" : r.fresh ? "<small>přidáno</small>" : ""}${!mine && r.their ? `<small>souhrn ${r.their}/5</small>` : ""}</div>
+    <span class="lvl ${r.level ? "" : "empty"}" role="radiogroup" aria-label="Úroveň ${esc(t.name)}">${[1, 2, 3, 4, 5].map(l => `<button type="button" role="radio" aria-checked="${r.level === l}" class="${r.level === l ? "on" : ""}" tabindex="${(r.level || 1) === l ? 0 : -1}" title="${l} ${LEVELS[l - 1]}: ${LEVEL_HELP[l - 1]}" data-act="elevel" data-v="${l}" ${r.removed ? "disabled" : ""}>${l}</button>`).join("")}</span>
+    <button class="iconbtn" data-act="${r.removed ? "erestore" : "eremove"}" aria-label="${r.removed ? "Vrátit" : "Odebrat"} ${esc(t.name)}" title="${r.removed ? "Vrátit" : "Odebrat (Del)"}">${r.removed ? ico.back : ico.trash}</button>
+    <div class="eword">${r.level ? `<b>${LEVELS[r.level - 1]}</b> – ${LEVEL_HELP[r.level - 1]}` : `<span style="color:var(--warn)">Úroveň nezvolena</span>`}</div>
+    <div class="note">${t.isNew ? `<select class="vis" data-act="newcat" data-id="${t.id}" aria-label="Kategorie nového tématu">${CATS.map(k => `<option value="${k.id}" ${topicCat(t).id === k.id ? "selected" : ""}>${k.name}</option>`).join("")}</select>` : ""}<input aria-label="Poznámka – ${esc(t.name)}" placeholder="Poznámka, např. konfigurace, projekt Orion 2025" value="${esc(r.note)}" data-act="enote" maxlength="200" ${r.removed ? "disabled" : ""}>
+      <select class="vis" data-act="evis" aria-label="Viditelnost">${(mine ? [["shared", "Viditelné všem"], ["private", "Soukromé"]] : [["anon", "Anonymně"], ["signed", "Podepsaně"], ["private", "Soukromé"]]).map(([v, l]) => `<option value="${v}" ${r.vis === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+  </div>`;
+}
+function saveEntry() {
+  const e = S.entry, p = P[e.pid], n = entryChanges(); if (!n) return;
+  const before = JSON.stringify(p.skills);
+  if (p.id === ME.id) for (const r of e.rows) { if (r.removed || !r.level) delete p.skills[r.tid]; else p.skills[r.tid] = { ...(p.skills[r.tid] || { peers: 0, signed: null, self: true }), level: r.level, note: r.note, months: r.level !== r.orig || r.note !== r.origNote || r.fresh ? 0 : r.months }; }
+  S.dock = { kind: "person", id: p.id }; S.entry = null; renderDock(); rerender();
+  toast(`Uloženo: ${cz(n, "změna", "změny", "změn")}`, () => { if (p.id === ME.id) p.skills = JSON.parse(before); renderDock(); rerender(); });
+}
+
+/* =================== Události =================== */
+function rerender() { ({ search: renderSearch, map: renderMap, matrix: renderMatrix, dir: renderDir })[S.view](); }
+function setView(v) {
+  S.view = v;
+  document.querySelectorAll("#viewpills .pill").forEach(b => b.setAttribute("aria-checked", b.dataset.view === v));
+  ["search", "map", "matrix", "dir"].forEach(k => { $("#v-" + k).hidden = k !== v; });
+  rerender();
+}
+document.addEventListener("click", ev => {
+  const a = ev.target.closest("[data-act], [data-view]"); if (!a) return;
+  if (a.dataset.view) return setView(a.dataset.view);
+  const act = a.dataset.act, v = a.dataset.v, id = a.dataset.id;
+  const entryRowEl = a.closest(".erow");
+  switch (act) {
+    case "mode": S.mode = v; S.asked = false; renderSearch(); $("#q").focus(); break;
+    case "clear": S.q = ""; S.asked = false; S.removed = { topics: new Set(), orgs: new Set(), roles: new Set(), min: false }; renderSearch(); $("#q").focus(); break;
+    case "example": S.q = a.textContent; S.removed = { topics: new Set(), orgs: new Set(), roles: new Set(), min: false }; if (S.mode === "ai" && S.ai) ask(); else renderSearch(); break;
+    case "unq": if (a.dataset.k === "min") S.removed.min = true; else S.removed[a.dataset.k].add(v); renderSearch(); break;
+    case "match": S.facets.match = v; renderSearch(); break;
+    case "fmin": S.facets.min = +v; renderSearch(); break;
+    case "cmp": ev.stopPropagation(); S.compare.has(v) ? S.compare.delete(v) : S.compare.add(v); renderSearch(); break;
+    case "compare-clear": S.compare.clear(); renderSearch(); break;
+    case "compare-go": S.matrix.who = "cmp"; S.matrix.cats = new Set(CATS.map(c => c.id)); setView("matrix"); break;
+    case "cmp-me": S.compare = new Set([ME.id, id]); S.matrix.who = "cmp"; S.matrix.cats = new Set(CATS.map(c => c.id)); setView("matrix"); break;
+    case "person": openDock("person", id, a); break;
+    case "topic":
+      if (a.dataset.entryAdd) { if (S.dock?.kind === "entry") addEntryTopics(TOPIC_BY_ID[id].name); else { openDock("entry", ME.id, a); addEntryTopics(TOPIC_BY_ID[id].name); } break; }
+      if (a.dataset.q) { S.q = TOPIC_BY_ID[id].name; S.removed = { topics: new Set(), orgs: new Set(), roles: new Set(), min: false }; setView("search"); break; }
+      if (a.dataset.add) { S.q = `${S.q.trim()}, ${TOPIC_BY_ID[id].name}`; renderSearch(); break; }
+      S.map.sel = id; openDock("topic", id, a); if (S.view === "map") drawMap(); break;
+    case "rate": openDock("entry", id, a, a.dataset.topic); break;
+    case "entry-me": openDock("entry", ME.id, a); break;
+    case "close-dock": closeDock(); break;
+    case "mfocus": ev.stopPropagation(); S.map.focus = v || null; if (!v) mapState.vb = mapState.vbNow || mapState.vb; drawMap(); break;
+    case "mlist": S.map.list = v === "true"; renderMap(); break;
+    case "mcat": S.matrix.cats.has(v) ? S.matrix.cats.delete(v) : S.matrix.cats.add(v); renderMatrix(); break;
+    case "msort": S.matrix.sort = S.matrix.sort === v ? null : v; renderMatrix(); break;
+    case "endorse": { const s2 = P[a.dataset.pid].skills[id]; s2.endorsed = !s2.endorsed; renderDock(); rerender(); toast(s2.endorsed ? `Znalost potvrzena: ${P[a.dataset.pid].name} – ${TOPIC_BY_ID[id].name}` : "Potvrzení zrušeno", () => { s2.endorsed = !s2.endorsed; renderDock(); rerender(); }); break; }
+    case "self-level": { const t = TOPIC_BY_ID[id], prev = ME.skills[id] ? { ...ME.skills[id] } : null; ME.skills[id] = { ...(prev || { peers: 0, signed: null, self: true, note: "" }), level: +v, months: 0 }; renderDock(); rerender();
+      toast(`${t.name}: ${v} ${LEVELS[v - 1]} – uloženo`, () => { if (prev) ME.skills[id] = prev; else delete ME.skills[id]; renderDock(); rerender(); }); break; }
+    case "tcat-ai": TOPIC_BY_ID[id].cat = "process"; renderDock(); rerender(); toast("Téma UML zařazeno do Procesy a řízení", () => { TOPIC_BY_ID[id].cat = null; renderDock(); rerender(); }); break;
+    case "eq-pick": pickSuggestion(+a.dataset.i); break;
+    case "elevel": { const r = S.entry.rows.find(x => x.tid === entryRowEl.dataset.tid); r.level = +v; S.entry.cur = r.tid; renderDock(); focusRowLevel(r.tid); break; }
+    case "eremove": { const r = S.entry.rows.find(x => x.tid === entryRowEl.dataset.tid); if (r.orig == null) S.entry.rows = S.entry.rows.filter(x => x !== r); else r.removed = true; renderDock(); break; }
+    case "erestore": { const r = S.entry.rows.find(x => x.tid === entryRowEl.dataset.tid); r.removed = false; renderDock(); break; }
+    case "entry-discard": startEntry(S.entry.pid); renderDock(); break;
+    case "entry-save": saveEntry(); break;
+  }
+});
+function pickSuggestion(i) {
+  const e = S.entry, s = e.sugg[i]; if (!s) return;
+  const level = /([1-5])\s*$/.exec(e.q)?.[1];
+  addEntryTopics((s.isNew ? s.name : s.t.name) + (level && !s.isNew ? " " + level : ""));
+}
+document.addEventListener("change", ev => {
+  const a = ev.target, act = a.dataset.act;
+  if (act === "fcat" || act === "forg") { const set = S.facets[{ fcat: "cats", forg: "orgs" }[act]]; a.checked ? set.add(a.dataset.v) : set.delete(a.dataset.v); renderSearch(); }
+  if (act === "sort") { S.sort = a.value; renderSearch(); }
+  if (act === "morg") { S.map.org = a.value; drawMap(); }
+  if (act === "mmin") { S.map.min = +a.value; drawMap(); }
+  if (act === "mperson") { S.map.person = a.value; drawMap(); }
+  if (act === "mwho") { S.matrix.who = a.value; renderMatrix(); }
+  if (act === "mxorg") { S.matrix.org = a.value; renderMatrix(); }
+  if (act === "mgaps") { S.matrix.gaps = a.checked; renderMatrix(); }
+  if (act === "tcat") { const t = TOPIC_BY_ID[a.dataset.id], prev = t.cat; t.cat = a.value; renderDock(); rerender(); toast(`${t.name} → ${catOf(a.value).name}`, () => { t.cat = prev; renderDock(); rerender(); }); }
+  if (act === "newcat") { TOPIC_BY_ID[a.dataset.id].cat = a.value; renderDock(); }
+  if (act === "evis") { S.entry.rows.find(x => x.tid === a.closest(".erow").dataset.tid).vis = a.value; }
+});
+document.addEventListener("input", ev => {
+  const a = ev.target;
+  if (a.id === "q") { S.q = a.value; S.asked = false; S.removed = { topics: new Set(), orgs: new Set(), roles: new Set(), min: false }; renderSearch(); }
+  if (a.id === "mq") { S.map.q = a.value; drawMap(); }
+  if (a.id === "dq") { S.dir.q = a.value; renderDir(); }
+  if (a.id === "eq") { S.entry.q = a.value; const last = a.value.split(/[,;\n]/).pop().replace(/\s*[1-5]\s*$/, ""); S.entry.sugg = a.value.includes(",") ? [] : suggestFor(last); S.entry.sel = 0; renderDock(); const i = $("#eq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  if (a.dataset.act === "enote") { const r = S.entry.rows.find(x => x.tid === a.closest(".erow").dataset.tid); r.note = a.value; const foot = $(".dock-foot"); if (foot) { const n = entryChanges(); foot.querySelector(".grow").textContent = n ? cz(n, "změna", "změny", "změn") + " neuloženo" : "Bez změn"; foot.querySelector('[data-act="entry-save"]').disabled = !n; foot.querySelector('[data-act="entry-discard"]').disabled = !n; a.closest(".erow").classList.toggle("changed", r.note !== r.origNote || r.level !== r.orig); } }
+});
+document.addEventListener("paste", ev => {
+  if (ev.target.id !== "eq") return; const text = ev.clipboardData.getData("text"); if (!/[\n,;]/.test(text)) return;
+  ev.preventDefault(); addEntryTopics(text);
+});
+function ask() { S.asked = true; S.asking = true; renderSearch(); setTimeout(() => { S.asking = false; renderSearch(); }, 700); }
+document.addEventListener("keydown", ev => {
+  const a = ev.target;
+  if (ev.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(a.tagName)) { ev.preventDefault(); if (S.view !== "search") setView("search"); $("#q").focus(); return; }
+  if (a.id === "q") {
+    if (ev.key === "Enter") { ev.preventDefault(); if (S.mode === "ai" && S.ai) ask(); else { const first = $(".prow.first .name"); first && first.click(); } }
+    if (ev.key === "Escape" && S.q) { ev.preventDefault(); S.q = ""; renderSearch(); }
+    if (ev.key === "ArrowDown") { const first = $(".prow .name"); if (first) { ev.preventDefault(); first.focus(); } }
+    return;
+  }
+  if (a.closest && a.closest(".prow") && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+    const rows = [...document.querySelectorAll(".prow .name")]; const i = rows.indexOf(a.closest(".prow").querySelector(".name"));
+    const n = rows[i + (ev.key === "ArrowDown" ? 1 : -1)]; if (n) { ev.preventDefault(); n.focus(); } else if (ev.key === "ArrowUp") { ev.preventDefault(); $("#q").focus(); } return;
+  }
+  if (a.id === "eq") {
+    const e = S.entry;
+    if (ev.key === "ArrowDown" && e.sugg.length) { ev.preventDefault(); e.sel = (e.sel + 1) % e.sugg.length; renderDock(); $("#eq").focus(); return; }
+    if (ev.key === "ArrowUp" && e.sugg.length) { ev.preventDefault(); e.sel = (e.sel - 1 + e.sugg.length) % e.sugg.length; renderDock(); $("#eq").focus(); return; }
+    if (ev.key === "Enter" && !ev.ctrlKey) { ev.preventDefault(); if (e.q.includes(",")) addEntryTopics(e.q); else if (e.sugg.length) pickSuggestion(e.sel); return; }
+    if (ev.key === "Escape" && (e.sugg.length || e.q)) { ev.preventDefault(); ev.stopPropagation(); if (e.sugg.length) e.sugg = []; else e.q = ""; renderDock(); $("#eq").focus(); return; }
+    if (ev.key === "ArrowDown") { ev.preventDefault(); const first = S.entry.rows[0]; first && focusRowLevel(first.tid); return; }
+  }
+  if (S.dock?.kind === "entry") {
+    if (ev.key === "Enter" && ev.ctrlKey) { ev.preventDefault(); saveEntry(); return; }
+    const row = a.closest && a.closest(".erow");
+    if (row && a.tagName === "BUTTON") {
+      const r = S.entry.rows.find(x => x.tid === row.dataset.tid);
+      if (/^[1-5]$/.test(ev.key)) { ev.preventDefault(); r.level = +ev.key; S.entry.cur = r.tid; renderDock(); focusRowLevel(r.tid); return; }
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); r.level = Math.min(5, Math.max(1, (r.level || 3) + (ev.key === "ArrowRight" ? 1 : -1))); renderDock(); focusRowLevel(r.tid); return; }
+      if (ev.key === "Delete") { ev.preventDefault(); const rows = [...document.querySelectorAll("#dock .erow")]; const next = rows[rows.indexOf(row) + 1] || rows[rows.indexOf(row) - 1]; if (r.orig == null) S.entry.rows = S.entry.rows.filter(x => x !== r); else r.removed = !r.removed; renderDock(); next && focusRowLevel(next.dataset.tid); return; }
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); const rows = [...document.querySelectorAll("#dock .erow")]; const n = rows[rows.indexOf(row) + (ev.key === "ArrowDown" ? 1 : -1)]; if (n) { S.entry.cur = n.dataset.tid; focusRowLevel(n.dataset.tid); document.querySelectorAll("#dock .erow").forEach(x => x.classList.toggle("cur", x === n)); } else if (ev.key === "ArrowUp") $("#eq").focus(); return; }
+    }
+  }
+  if (a.classList && a.classList.contains("bubble")) {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); a.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
+    if (ev.key.startsWith("Arrow")) { ev.preventDefault(); const all = [...document.querySelectorAll(".bubble:not(.dim)")]; const i = all.indexOf(a); const n = all[(i + (ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]; n.focus(); showTip(n); return; }
+  }
+  if (ev.key === "Escape") {
+    if (S.view === "map" && S.map.focus && !S.dock) { S.map.focus = null; drawMap(); return; }
+    if (S.dock) { ev.preventDefault(); closeDock(); }
+  }
+});
+function showTip(g) {
+  const tip = $("#tip"); if (!tip || !g) return; const t = TOPIC_BY_ID[g.dataset.tip]; const cov = coverage(t, { org: S.map.org, min: S.map.min });
+  const top = holders(t, { org: S.map.org, min: S.map.min }).slice(0, 3);
+  tip.innerHTML = `<b>${esc(t.name)}</b> · ${esc(catOf(topicCat(t).id).name)}<br>${cz(cov.n, "člověk", "lidé", "lidí")}, průměr ${cov.avg.toFixed(1).replace(".", ",")}<br><span style="opacity:.8">${top.map(x => `${esc(x.p.name)} ${x.s.level}`).join(" · ")}</span>`;
+  const wrap = g.closest(".mapwrap").getBoundingClientRect(), r = g.getBoundingClientRect();
+  tip.style.left = Math.min(wrap.width - 270, Math.max(8, r.left - wrap.left + r.width / 2 - 120)) + "px"; tip.style.top = (r.bottom - wrap.top + 8) + "px"; tip.classList.add("on");
+}
+document.addEventListener("mouseover", ev => { const g = ev.target.closest && ev.target.closest(".bubble"); if (g) showTip(g); });
+document.addEventListener("mouseout", ev => { const g = ev.target.closest && ev.target.closest(".bubble"); if (g && !g.contains(ev.relatedTarget)) $("#tip")?.classList.remove("on"); });
+document.addEventListener("focusout", ev => { if (ev.target.classList?.contains("bubble")) $("#tip")?.classList.remove("on"); });
+
+/* Lišta prototypu */
+function seg(id, fn) { const el = $(id); el.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); fn(b.dataset.v); }); }
+seg("#p-theme", v => { document.documentElement.dataset.mode = v; if (S.view === "map") drawMap(); });
+seg("#p-ai", v => { S.ai = v === "on"; if (!S.ai) { S.mode = "search"; S.asked = false; } if (S.view === "search") renderSearch(); });
+$("#p-rm").addEventListener("change", e => { if (e.target.checked) document.documentElement.setAttribute("data-rm", ""); else document.documentElement.removeAttribute("data-rm"); });
+new ResizeObserver(() => { if (S.view === "map") drawMap(); }).observe($(".pageframe"));
+// Odkaz na stav: #map, #matrix, #dir, #entry, #q=…
+const h = decodeURIComponent(location.hash.slice(1));
+if (h.startsWith("q=")) { S.q = h.slice(2); }
+if (h === "dark") document.documentElement.dataset.mode = "dark";
+setView(["map", "dir"].includes(h) ? h : "search");
+if (h === "entry") openDock("entry", ME.id);
+if (h === "ai") { S.q = "hledám někoho, kdo umí informované souhlasy"; S.mode = "ai"; ask(); }
+</script>
+</body>
+</html>
