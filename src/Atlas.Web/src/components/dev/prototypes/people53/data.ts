@@ -114,7 +114,6 @@ export const PAGES: Page[] = [
   { id: "p-gdpr-consent", title: "Souhlasy se zpracováním osobních údajů", spaceId: "orion", tags: ["gdpr-consent"], authors: ["hruba"], mentions: [], changed: "před měsícem" },
   { id: "p-k8s", title: "Nasazení do Kubernetes", spaceId: "ops", tags: ["k8s"], authors: ["novotny"], mentions: ["simek"], changed: "před 3 týdny" },
 ];
-export const pagesOf = (spaceId: string) => PAGES.filter(p => p.spaceId === spaceId);
 export const page = (id: string) => PAGES.find(p => p.id === id)!;
 
 /* ---------- Kdo umí… bez AI: what the sentence names (plan § 3.2) ---------- */
@@ -149,11 +148,11 @@ export const ago = (months: number) => (months < 1 ? "tento měsíc" : months < 
 
 /**
  * `tier` 1: the topic itself (name, alias, merge) or a narrower one by hand (`part_of`, „přes …“); 2: a topic related by embedding
- * (`related`, „příbuzné 0,90“); 3: no rating, only pages about it („pracoval/a na tom“). Exact ones always come first (plan § 3a.4).
+ * (`related`, „příbuzné 0,90“). Exact ones always come first (plan § 3). People known only from pages are not candidates in 5.3.
  */
-export interface Candidate { person: Person; topic: Topic; skill?: Skill; via?: Topic; related?: { topic: Topic; similarity: number; broader?: boolean }; pages: Page[]; spaces: Space[]; score: number; inContext: boolean; tier: 1 | 2 | 3 }
+export interface Candidate { person: Person; topic: Topic; skill: Skill; via?: Topic; related?: { topic: Topic; similarity: number; broader?: boolean }; pages: Page[]; spaces: Space[]; score: number; inContext: boolean; tier: 1 | 2 }
 /** People for a topic, best first. Relevance weight: 1 exact, 0.9 narrower by hand, similarity² related (0.9 → 0.81, cut-off 0.80 → 0.64). */
-export function candidates(topicId: string, options: { minLevel?: number; organization?: string; spaceId?: string; related?: boolean } = {}): Candidate[] {
+export function candidates(topicId: string, options: { minLevel?: number; organization?: string; related?: boolean } = {}): Candidate[] {
   const main = topic(topicId);
   const family = [main, ...TOPICS.filter(x => x.parent === main.id)];
   // The broader topic by hand (C# „je součástí“ .NET) counts upward too, at 0.8 ≈ similarity 0.9, so C# finds .NET people even without an
@@ -166,22 +165,17 @@ export function candidates(topicId: string, options: { minLevel?: number; organi
     const close = own ? undefined : near.map(n => ({ n, k: p.skills.find(k => k.topicId === n.topic.id) })).filter(x => x.k).sort((a, b) => score(b.k!) * b.n.similarity ** 2 - score(a.k!) * a.n.similarity ** 2)[0];
     const skill = own ?? close?.k;
     const tags = [...family, ...(close ? [close.n.topic] : [])];
-    const pages = PAGES.filter(pg => pg.tags.some(tag => tags.some(f => f.id === tag)) && (pg.authors.includes(p.id) || pg.mentions.includes(p.id)) && (!options.spaceId || pg.spaceId === options.spaceId));
+    const pages = PAGES.filter(pg => pg.tags.some(tag => tags.some(f => f.id === tag)) && (pg.authors.includes(p.id) || pg.mentions.includes(p.id)));
     if (skill && skill.level < (options.minLevel ?? 1)) return [];
-    if (!skill && !pages.length) return [];
+    if (!skill) return [];
     const via = own && own.topicId !== main.id ? topic(own.topicId) : undefined;
     const weight = own ? (via ? 0.9 : 1) : close ? close.n.similarity ** 2 : 0;
     const inContext = !!options.organization && p.contact.organization === options.organization;
     return [{ person: p, topic: main, skill, via, related: close ? { topic: close.n.topic, similarity: close.n.similarity, broader: "broader" in close.n } : undefined, pages, spaces: [...new Set(pages.map(pg => pg.spaceId))].map(space),
-      score: (skill ? score(skill) * weight : 1) + pages.length * 0.1, inContext, tier: own ? 1 : close ? 2 : 3 }];
+      score: score(skill) * weight + pages.length * 0.1, inContext, tier: own ? 1 : 2 }];
   }).sort((a, b) => a.tier - b.tier || Number(b.inContext) - Number(a.inContext) || b.score - a.score);
 }
 
-/** Where a person works: the spaces of the pages they wrote or are mentioned on, most pages first. */
-export function workplaces(personId: string) {
-  const mine = PAGES.filter(pg => pg.authors.includes(personId) || pg.mentions.includes(personId));
-  return SPACES.map(sp => ({ space: sp, pages: mine.filter(pg => pg.spaceId === sp.id) })).filter(x => x.pages.length).sort((a, b) => b.pages.length - a.pages.length);
-}
 
 /** The person's skills in the shape SkillBars draws (grouped by category instead of „je součástí“, plan § 3.6). */
 export function contactSkills(p: Person): ContactSkill[] {
@@ -194,7 +188,6 @@ export function contactSkills(p: Person): ContactSkill[] {
 /** „Proč on/ona“ in one line: level, confirmations, note, age; the pages and spaces come as links beside it. */
 export function why(x: Candidate) {
   const k = x.skill;
-  if (!k) return `pracoval/a na tom · ${x.pages.length} ${x.pages.length === 1 ? "stránka" : x.pages.length < 5 ? "stránky" : "stránek"}`;
   const n = confirmers(k);
   return [x.related && (x.related.broader ? `širší téma ${x.related.topic.name} (ruční vazba „je součástí“)` : `příbuzné téma ${x.related.topic.name} (podobnost ${x.related.similarity.toFixed(2).replace(".", ",")})`), n ? `potvrdilo ${k.peers >= 3 ? "nejméně " : ""}${n} ${n === 1 ? "kolega" : n < 5 ? "kolegové" : "kolegů"}` : "zatím nikdo nepotvrdil", k.signed && `doporučuje ${k.signed}`, k.note && `„${k.note}“`, `aktualizováno ${ago(k.months)}`].filter(Boolean).join(" · ");
 }

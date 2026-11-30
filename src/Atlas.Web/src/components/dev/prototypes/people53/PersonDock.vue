@@ -6,13 +6,13 @@ import SkillBars from "../../../contacts/SkillBars.vue";
 import SkillLevelDots from "../../../contacts/SkillLevelDots.vue";
 import { Button } from "../../../ui/button";
 import { useToast } from "../../../../composables/useToast";
-import { LEVELS, LEVEL_HINTS, ago, candidates, confirmers, contactSkills, person, topic, workplaces } from "./data";
+import { LEVELS, LEVEL_HINTS, ago, candidates, confirmers, contactSkills, person, topic } from "./data";
 import { toneOf } from "./tones";
 
 /** A person in the dock (WorkspaceSidePanel): who it is, why they match the question, how to reach them, then what else they know
  *  and where they work. The same panel from the palette, a page, a space, the people screen and the assistant (plan § 3.6). */
 const props = defineProps<{ personId: string; topicId?: string }>();
-const emit = defineEmits<{ page: [pageId: string]; space: [spaceId: string]; topic: [topicId: string] }>();
+const emit = defineEmits<{ page: [pageId: string] }>();
 const toaster = useToast();
 const p = computed(() => person(props.personId));
 const match = computed(() => (props.topicId ? candidates(props.topicId).find(x => x.person.id === props.personId) : undefined));
@@ -42,28 +42,19 @@ function endorse() {
       <h3>Proč právě {{ p.contact.name.split(' ')[0] }}</h3>
       <div class="p53-why-head" :data-tone="toneOf(match.topic.category)">
         <span class="tag-chip" :data-tone="toneOf(match.topic.category)"><AtlasIcon name="hash" :size="12" />{{ match.topic.name }}</span>
-        <template v-if="match.skill"><SkillLevelDots :level="match.skill.level" :size="8" /><strong>{{ match.skill.level }}/5 · {{ LEVELS[match.skill.level - 1] }}</strong><span class="p53-muted">{{ LEVEL_HINTS[match.skill.level - 1] }}</span></template>
-        <span v-else class="p53-muted">bez hodnocení, pracoval/a na tom</span>
+        <span role="img" :aria-label="`Úroveň ${match.skill.level} z 5: ${LEVELS[match.skill.level - 1]} (${LEVEL_HINTS[match.skill.level - 1]})`" :title="`${LEVELS[match.skill.level - 1]} – ${LEVEL_HINTS[match.skill.level - 1]}`"><SkillLevelDots :level="match.skill.level" :size="8" /></span>
+        <span v-if="match.related" class="p53-muted">{{ match.related.broader ? `širší téma ${match.related.topic.name}` : `příbuzné téma ${match.related.topic.name} · ${match.related.similarity.toFixed(2).replace('.', ',')}` }}</span>
       </div>
       <ul class="p53-why-list">
         <li v-if="match.via"><AtlasIcon name="git-branch" :size="14" />umí to přes užší téma <strong>{{ match.via.name }}</strong></li>
-        <li v-if="match.skill"><AtlasIcon name="users" :size="14" />{{ confirmers(match.skill) + (endorsed ? 1 : 0) ? `potvrdilo ${match.skill.peers >= 3 ? 'nejméně ' : ''}${confirmers(match.skill) + (endorsed ? 1 : 0)} kolegů` : 'zatím nikdo nepotvrdil' }}<template v-if="match.skill.signed"> · doporučuje {{ match.skill.signed }}</template><template v-if="endorsed"> · i vy</template></li>
+        <li><AtlasIcon name="users" :size="14" />{{ confirmers(match.skill) + (endorsed ? 1 : 0) ? `potvrdilo ${match.skill.peers >= 3 ? 'nejméně ' : ''}${confirmers(match.skill) + (endorsed ? 1 : 0)} kolegů` : 'zatím nikdo nepotvrdil' }}<template v-if="match.skill.signed"> · doporučuje {{ match.skill.signed }}</template><template v-if="endorsed"> · i vy</template></li>
         <li v-if="match.skill?.note"><AtlasIcon name="quote" :size="14" />„{{ match.skill.note }}“</li>
-        <li v-if="match.skill"><AtlasIcon name="clock" :size="14" />hodnocení aktualizováno {{ ago(match.skill.months) }}</li>
+        <li><AtlasIcon name="clock" :size="14" />hodnocení aktualizováno {{ ago(match.skill.months) }}</li>
         <li v-for="pg in match.pages" :key="pg.id"><AtlasIcon name="page" :size="14" /><span>{{ pg.authors.includes(personId) ? 'psal/a' : 'zmíněn/a ve' }} <button type="button" class="p53-link" @click="emit('page', pg.id)">{{ pg.title }}</button> <span class="p53-muted">· {{ pg.changed }}</span></span></li>
       </ul>
-      <Button v-if="match.skill" variant="outline" size="sm" :aria-pressed="endorsed" @click="endorse"><AtlasIcon :name="endorsed ? 'check' : 'thumbs-up'" :size="14" />{{ endorsed ? 'Potvrzeno' : `Potvrdit, že umí ${match.topic.name}` }}</Button>
+      <Button variant="outline" size="sm" :aria-pressed="endorsed" @click="endorse"><AtlasIcon :name="endorsed ? 'check' : 'thumbs-up'" :size="14" />{{ endorsed ? 'Potvrzeno' : `Potvrdit, že umí ${match.topic.name}` }}</Button>
     </section>
 
-    <section v-if="workplaces(personId).length" class="p53-person-where" aria-label="Kde působí">
-      <h3>Kde působí</h3>
-      <ul>
-        <li v-for="w in workplaces(personId)" :key="w.space.id">
-          <button type="button" class="p53-space" @click="emit('space', w.space.id)"><span class="space-icon" :data-color="w.space.color"><AtlasIcon :name="w.space.icon" :size="13" /></span>{{ w.space.name }}</button>
-          <span class="p53-muted">{{ w.pages.length }} {{ w.pages.length === 1 ? 'stránka' : w.pages.length < 5 ? 'stránky' : 'stránek' }}</span>
-        </li>
-      </ul>
-    </section>
 
     <section class="p53-person-skills" aria-label="Umí">
       <h3>Umí</h3>
@@ -84,11 +75,6 @@ function endorse() {
 .p53-why-list li { display: flex; align-items: flex-start; gap: 8px; }
 .p53-why-list li > :first-child { margin-top: 3px; flex: none; color: var(--muted); }
 .p53-person-why > [data-slot="button"] { justify-self: start; }
-.p53-person-where ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.p53-person-where li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
-.p53-space { display: inline-flex; align-items: center; gap: 8px; padding: 3px 6px; border: 0; border-radius: 7px; background: none; color: var(--text); font-weight: 600; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out); }
-@media (hover: hover) and (pointer: fine) { .p53-space:hover { background: var(--state-hover-bg); } }
-.p53-space .space-icon { width: 22px; height: 22px; border-radius: 6px; }
 .p53-muted { color: var(--muted); font-size: 12.5px; }
 .p53-link { padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
 @media (hover: hover) and (pointer: fine) { .p53-link:hover { text-decoration: underline; text-underline-offset: 3px; } }

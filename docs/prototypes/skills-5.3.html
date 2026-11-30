@@ -361,14 +361,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; font-size: 12.5px; 
       <div class="page">
         <div class="crumbs">Atlas ukázka / Lidé a znalosti</div>
         <div class="head">
-          <div class="grow"><h1>Lidé a znalosti</h1><p>Kdo co umí, na koho se obrátit a kde znalosti chybí. Témata jsou štítky wiki, úroveň 1–5.</p></div>
+          <div class="grow"><h1>Lidé a znalosti</h1><p>Kdo co umí a jak se mu ozvat. Témata jsou štítky wiki, úroveň 1–5 (tečky).</p></div>
           <button class="btn primary" data-act="entry-me"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Moje znalosti</button>
         </div>
         <div class="views">
           <div class="pills" role="radiogroup" aria-label="Pohled" id="viewpills">
             <button class="pill" role="radio" aria-checked="true" data-view="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Kdo umí…</button>
             <button class="pill" role="radio" aria-checked="false" data-view="map"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="9" r="4.5"/><circle cx="16.5" cy="8" r="3"/><circle cx="14" cy="16.5" r="4"/></svg>Mapa</button>
-            <button class="pill" role="radio" aria-checked="false" data-view="matrix"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/></svg>Matice</button>
             <button class="pill" role="radio" aria-checked="false" data-view="dir"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15 8h6M15 12h6M17 16h4"/></svg>Adresář</button>
           </div>
         </div>
@@ -542,7 +541,7 @@ const ico = {
   lock: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
 };
-const dots = (l, c) => `<span class="dots" aria-hidden="true" style="--c:${c}">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= Math.round(l) ? "on" : ""}"></i>`).join("")}</span>`;
+const dots = (l, c) => `<span class="dots" role="img" aria-label="Úroveň ${Math.round(l)} z 5: ${LEVELS[Math.round(l) - 1]}" title="${LEVELS[Math.round(l) - 1]} – ${LEVEL_HELP[Math.round(l) - 1]}" style="--c:${c}">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= Math.round(l) ? "on" : ""}"></i>`).join("")}</span>`;
 const topicChip = (t, extra = "") => { const c = topicCat(t); return `<button type="button" class="topic" style="--c:${cvar(c.id)}" data-act="topic" data-id="${t.id}" ${extra}><span class="t">${esc(t.name)}</span></button>`; };
 const avatar = (p, cls = "") => `<span class="avatar ${cls}" style="background:${avatarColor(p)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
 function toast(text, undo) {
@@ -596,7 +595,7 @@ function searchResults() {
 function renderSearch() {
   const el = $("#v-search"); const r = S.q.trim() ? searchResults() : null;
   const aiOff = !S.ai;
-  const mode = aiOff ? "search" : S.mode;
+  const mode = "search";
   const focusWasInput = document.activeElement && document.activeElement.id === "q";
   const caret = focusWasInput ? document.activeElement.selectionStart : null;
   el.innerHTML = `
@@ -608,10 +607,6 @@ function renderSearch() {
         <input id="q" autocomplete="off" placeholder="${mode === "ai" ? "Zeptejte se: hledám někoho, kdo umí informované souhlasy v Orionu" : "Kdo umí… téma, věta nebo jméno (např. C# a PostgreSQL)"}" value="${esc(S.q)}">
         ${S.q ? `<button class="iconbtn" data-act="clear" aria-label="Vymazat">${ico.close}</button>` : ""}
         <kbd title="Fokus do hledání">/</kbd>
-      </div>
-      <div class="mode" role="radiogroup" aria-label="Režim">
-        <button role="radio" aria-checked="${mode === "search"}" data-act="mode" data-v="search">${ico.search}Hledat</button>
-        <button role="radio" aria-checked="${mode === "ai"}" data-act="mode" data-v="ai" ${aiOff ? 'disabled title="AI máte vypnutou. Klasické hledání rozumí i větě."' : ""}>${ico.spark}Zeptat se AI</button>
       </div>
     </div>
     ${r ? understood(r) : `<div class="examples"><span class="muted small">Zkuste:</span>${["hledám někoho, kdo umí informované souhlasy", "expert na PostgreSQL", "C# a HL7 FHIR", "kdo v Orionu dělá zdravotnickou dokumentaci", "k8s", "dokumentace", "Petra"].map(x => `<button type="button" data-act="example">${esc(x)}</button>`).join("")}</div>`}
@@ -639,13 +634,12 @@ function resultsBlock(r) {
   const cnt = (pred) => r.base.filter(pred).length;
   return `<div class="results">
     <aside class="facets card" aria-label="Filtry">
-      ${r.topics.length > 1 ? `<div><h3>Témata</h3><div class="pills" role="radiogroup" aria-label="Shoda">${[["any", "Kterékoli"], ["all", "Všechna"]].map(([v, l]) => `<button class="pill" role="radio" aria-checked="${S.facets.match === v}" data-act="match" data-v="${v}" style="padding:3px 10px;font-size:12.5px">${l}</button>`).join("")}</div></div>` : ""}
+      
       <div><h3>Úroveň aspoň</h3><div class="levelpick" role="radiogroup" aria-label="Minimální úroveň">${[1, 2, 3, 4, 5].map(l => `<button role="radio" aria-checked="${S.facets.min === l}" title="${LEVELS[l - 1]}" data-act="fmin" data-v="${l}">${l}${l < 5 ? "+" : ""}</button>`).join("")}</div><div class="small muted" style="margin-top:4px">${LEVELS[S.facets.min - 1]}${S.facets.min < 5 ? " a víc" : ""}</div></div>
       <div><h3>Kategorie</h3>${CATS.filter(c => c.id !== "none").map(c => `<label class="facet-row" style="--c:${cvar(c.id)}"><input type="checkbox" data-act="fcat" data-v="${c.id}" ${S.facets.cats.has(c.id) ? "checked" : ""}><span class="cdot"></span>${c.name}<span class="n">${cnt(x => r.topics.length ? x.hits.some(h => h && topicCat(h.t).id === c.id) : Object.keys(x.p.skills).some(id => topicCat(TOPIC_BY_ID[id]).id === c.id))}</span></label>`).join("")}</div>
       <div><h3>Organizace</h3>${ORGS.map(o => `<label class="facet-row"><input type="checkbox" data-act="forg" data-v="${esc(o)}" ${S.facets.orgs.has(o) ? "checked" : ""}>${esc(o)}<span class="n">${cnt(x => x.p.org === o)}</span></label>`).join("")}</div>
     </aside>
     <div>
-      ${S.compare.size ? `<div class="bulk" role="region" aria-label="Výběr"><b>Vybráno ${S.compare.size}</b><span class="muted small">${[...S.compare].map(id => esc(P[id].name)).join(", ")}</span><span style="flex:1"></span><button class="btn sm primary" data-act="compare-go">${ico.compare}Porovnat v matici</button><button class="btn sm ghost" data-act="compare-clear">Zrušit výběr</button></div>` : ""}
       <div class="res-head"><h2>${head}</h2><span class="muted">${cz(n, "člověk", "lidé", "lidí")}</span><span style="flex:1"></span>
         <label class="small muted" for="sort">Řadit</label><select id="sort" class="select" data-act="sort"><option value="score" ${S.sort === "score" ? "selected" : ""}>doporučené (úroveň, potvrzení, čerstvost)</option><option value="fresh" ${S.sort === "fresh" ? "selected" : ""}>nejčerstvější</option><option value="name" ${S.sort === "name" ? "selected" : ""}>podle jména</option></select></div>
       ${related.length ? `<div class="related"><span class="muted">Rozšířit o:</span>${related.slice(0, 8).map(x => `<span class="muted">${x.k}</span>${topicChip(x.t, 'data-add="1"')}`).join("")}</div>` : ""}
@@ -658,30 +652,21 @@ function personRow(x, r, first) {
   const hits = x.hits.filter(Boolean);
   const shown = hits.length ? hits : Object.entries(p.skills).sort((a, b) => b[1].level - a[1].level).slice(0, 4).map(([id, s]) => ({ t: TOPIC_BY_ID[id], s, g: { t: TOPIC_BY_ID[id] } }));
   return `<li class="prow ${first ? "first" : ""}" data-pid="${p.id}">
-    <input type="checkbox" aria-label="Porovnat ${esc(p.name)}" data-act="cmp" data-v="${p.id}" ${S.compare.has(p.id) ? "checked" : ""}>
+    <span></span>
     ${avatar(p)}
     <div class="who"><button class="name" data-act="person" data-id="${p.id}">${esc(p.name)}</button><div class="meta">${x.ctx ? `<span class="topic" style="--c:var(--accent);font-size:11px;padding:0 7px;margin-right:6px">v kontextu ${esc(r.ctxWords.join(", "))}</span>` : ""}${esc(p.title)} · ${esc(p.org)}${p.account ? "" : " · externí"}</div></div>
     <div><button class="btn sm ghost" data-act="rate" data-id="${p.id}" ${shown[0] ? `data-topic="${shown[0].t.id}"` : ""}>Ohodnotit</button></div>
-    <div class="skills">${shown.map(h => { const c = cvar(topicCat(h.t).id); return `<span class="lv" style="--c:${c}" title="${esc(scoreTitle(h.s))}">${topicChip(h.t)}${dots(h.s.level, c)}<b>${LEVELS[h.s.level - 1]}</b>${h.g && h.t !== h.g.t ? `<span class="via">přes ${esc(h.t.name)}</span>` : ""}</span>`; }).join("")}</div>
+    <div class="skills">${shown.map(h => { const c = cvar(topicCat(h.t).id); return `<span class="lv" style="--c:${c}" title="${esc(scoreTitle(h.s))}">${topicChip(h.t)}${dots(h.s.level, c)}${h.g && h.t !== h.g.t ? `<span class="via">přes ${esc(h.t.name)}</span>` : ""}</span>`; }).join("")}</div>
     <div class="why">${hits[0] ? esc(why(p, hits[0].t.id)) : esc(`${cz(Object.keys(p.skills).length, "téma", "témata", "témat")} v Mapě znalostí`)}</div>
   </li>`;
 }
-function home() {
-  const byPeople = TOPICS.map(t => ({ t, c: coverage(t) })).sort((a, b) => b.c.n - a.c.n);
-  const endorsed = PEOPLE.flatMap(p => Object.entries(p.skills).map(([id, s]) => ({ p, t: TOPIC_BY_ID[id], s }))).sort((a, b) => skillScore(b.s) - skillScore(a.s)).slice(0, 6);
-  const fresh = PEOPLE.flatMap(p => Object.entries(p.skills).map(([id, s]) => ({ p, t: TOPIC_BY_ID[id], s }))).sort((a, b) => a.s.months - b.s.months).slice(0, 6);
-  return `<div class="insights stagger">
-    <section class="card insight"><h3>Nejčastější témata</h3><ul>${byPeople.slice(0, 7).map(x => `<li>${topicChip(x.t, 'data-q="1"')}<span class="n">${cz(x.c.n, "člověk", "lidé", "lidí")}</span></li>`).join("")}</ul></section>
-    <section class="card insight"><h3>Nejvíc potvrzené znalosti</h3><ul>${endorsed.map(x => `<li title="${esc(scoreTitle(x.s))}"><button class="name" style="border:0;background:none;padding:0;font-weight:600" data-act="person" data-id="${x.p.id}">${esc(x.p.name)}</button>${topicChip(x.t)}<span class="n">${x.s.level} · ${confirmers(x.s)}${x.s.peers >= 3 ? "+" : ""} potvrzení</span></li>`).join("")}</ul><p class="small muted" style="margin:10px 0 0">Úroveň, počet kolegů, kteří ji potvrdili, a čerstvost (jako doporučení na LinkedInu).</p></section>
-    <section class="card insight"><h3>Nově zapsané znalosti</h3><ul>${fresh.map(x => `<li>${avatar(x.p).replace('class="avatar ', 'style="width:24px;height:24px;font-size:10px;background:' + avatarColor(x.p) + '" class="avatar ')}<button class="name" style="border:0;background:none;padding:0;font-weight:600" data-act="person" data-id="${x.p.id}">${esc(x.p.name)}</button>${topicChip(x.t)}<span class="n">${ago(x.s.months)}</span></li>`).join("")}</ul></section>
-  </div>`;
-}
+function home() { return `<p class="small muted">Napište téma nebo větu; výsledek jsou lidé s tečkami úrovně, „proč“ a kontaktem.</p>`; }
 function aiAnswer(r) {
   if (S.asking) return `<section class="card answer" aria-busy="true"><header>${ico.spark}Odpověď z Mapy znalostí</header><div class="sources">${r.people.slice(0, 4).map((x, i) => `<span class="src"><sup>${i + 1}</sup>${esc(x.p.name)}</span>`).join("")}</div><div class="skel" style="width:92%"></div><div class="skel" style="width:76%"></div></section>`;
   const top = r.people.slice(0, 4);
   if (!top.length) return `<section class="card answer"><header>${ico.spark}Bez podkladů</header><p>V Mapě znalostí nikdo takové téma nemá. Zkuste jiná slova, nebo téma přidejte ke svým znalostem.</p></section>`;
   const tname = r.topics[0] ? r.topics[0].t.name : S.q.trim();
-  const line = (x, i) => { const h = x.hits.find(Boolean); const s = h ? h.s : null; return `<b>${esc(x.p.name)}</b> (${esc(x.p.title)}, ${esc(x.p.org)})${s ? ` – ${LEVELS[s.level - 1].toLowerCase()}${s.note ? `, ${esc(s.note)}` : ""}` : ""}<sup>${i + 1}</sup>`; };
+  const line = (x, i) => { const h = x.hits.find(Boolean); const s = h ? h.s : null; return `<b>${esc(x.p.name)}</b> (${esc(x.p.title)}, ${esc(x.p.org)})${s && s.note ? ` – ${esc(s.note)}` : ""}<sup>${i + 1}</sup>`; };
   const ext = top.filter(x => !x.p.account);
   const ctx = r.ctxWords.length ? ` v kontextu ${esc(r.ctxWords.join(", "))}` : "";
   const s1 = `Na <b>${esc(tname)}</b>${ctx} se obraťte hlavně na ${line(top[0], 0)}${top[1] ? ` a ${line(top[1], 1)}` : ""}.`;
@@ -736,7 +721,6 @@ function renderMap() {
       <div class="field">${ico.search}<label class="sr" for="mq">Zvýraznit téma</label><input id="mq" placeholder="Zvýraznit téma… (i alias: k8s, dotnet)" value="${esc(m.q)}"></div>
       <select class="select" data-act="morg" aria-label="Organizace"><option value="">Všechny organizace</option>${ORGS.map(o => `<option ${m.org === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
       <select class="select" data-act="mmin" aria-label="Úroveň">${[1, 2, 3, 4, 5].map(l => `<option value="${l}" ${m.min === l ? "selected" : ""}>Úroveň ${l}${l < 5 ? "+" : ""} · ${LEVELS[l - 1]}</option>`).join("")}</select>
-      <select class="select" data-act="mperson" aria-label="Zvýraznit člověka"><option value="">Zvýraznit člověka…</option>${PEOPLE.map(p => `<option value="${p.id}" ${m.person === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
       <div class="pills" role="radiogroup" aria-label="Zobrazení">${[[false, "Mapa"], [true, "Seznam"]].map(([v, l]) => `<button class="pill" role="radio" aria-checked="${m.list === v}" data-act="mlist" data-v="${v}">${l}</button>`).join("")}</div>
     </div>
     <div id="mapbody"></div>`;
@@ -879,9 +863,9 @@ function personDock(p) {
   const suggested = mine ? ["Bezpečnost aplikací", "Onboarding", "NIS2"].map(n => T[n]) : [];
   return dockHead("Osoba") + `<div class="dock-body">
     <section><div class="phead">${avatar(p, "lg")}<div style="min-width:0"><h2>${esc(p.name)}</h2><div class="muted small">${esc(p.title)} · ${esc(p.org)}</div><div class="small"><a href="#" onclick="return false" style="color:var(--accent)">${esc(p.name.replace(/^(MUDr\.|Ing\.|JUDr\.)\s*/, "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "."))}@example.test</a></div></div></div>
-      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm ${mine ? "primary" : ""}" data-act="${mine ? "entry-me" : "rate"}" data-id="${p.id}" data-autofocus>${ico.edit}${mine ? "Upravit moje znalosti" : "Ohodnotit"}</button>${mine ? "" : `<button class="btn sm" data-act="cmp-me" data-id="${p.id}">${ico.compare}Porovnat se mnou</button>`}</div></section>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm ${mine ? "primary" : ""}" data-act="${mine ? "entry-me" : "rate"}" data-id="${p.id}" data-autofocus>${ico.edit}${mine ? "Upravit moje znalosti" : "Ohodnotit"}</button></div></section>
     <section><h3>Profil znalostí</h3>${fingerprint(p)}<div class="chips" style="margin-top:8px">${groups.map(g => `<span class="small" style="display:inline-flex;align-items:center;gap:5px;--c:${cvar(g.c.id)}"><span class="cdot"></span>${esc(g.c.name)} ${g.items.length}</span>`).join("")}</div></section>
-    ${groups.map(g => `<section style="--c:${cvar(g.c.id)}"><h3><span class="cdot"></span>${esc(g.c.name)}</h3><div class="bars">${g.items.map(([id, s]) => { const t = TOPIC_BY_ID[id]; return `<div class="bar" style="--c:${cvar(g.c.id)}"><div class="nm"><button data-act="topic" data-id="${id}">${esc(t.name)}</button><small title="${esc(scoreTitle(s))}">${esc(LEVELS[s.level - 1])}${s.note ? " · " + esc(s.note) : ""}${confirmers(s) ? ` · potvrdilo ${confirmers(s)}${s.peers >= 3 ? "+" : ""}${s.endorsed ? " (i vy)" : ""}` : ""} · <span class="stale">${s.months ? ago(s.months) : "teď"}</span></small></div>${mine ? "" : `<button class="btn sm ${s.endorsed ? "primary" : ""} endorse" aria-pressed="${!!s.endorsed}" data-act="endorse" data-pid="${p.id}" data-id="${id}" title="${s.endorsed ? "Zrušit potvrzení" : "Potvrdit, že to umí (bez úrovně; počítá se do pořadí)"}">${s.endorsed ? "Potvrzeno" : "Potvrdit"}</button>`}<span class="seg5" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.level ? "on" : ""}"></i>`).join("")}</span><span class="num" aria-label="úroveň ${s.level}">${s.level}</span></div>`; }).join("")}</div></section>`).join("")}
+    ${groups.map(g => `<section style="--c:${cvar(g.c.id)}"><h3><span class="cdot"></span>${esc(g.c.name)}</h3><div class="bars">${g.items.map(([id, s]) => { const t = TOPIC_BY_ID[id]; return `<div class="bar" style="--c:${cvar(g.c.id)}"><div class="nm"><button data-act="topic" data-id="${id}">${esc(t.name)}</button><small title="${esc(scoreTitle(s))}">${s.note ? esc(s.note) + " · " : ""}${confirmers(s) ? `potvrdilo ${confirmers(s)}${s.peers >= 3 ? "+" : ""}${s.endorsed ? " (i vy)" : ""} · ` : ""}<span class="stale">${s.months ? ago(s.months) : "teď"}</span></small></div>${mine ? "" : `<button class="btn sm ${s.endorsed ? "primary" : ""} endorse" aria-pressed="${!!s.endorsed}" data-act="endorse" data-pid="${p.id}" data-id="${id}" title="${s.endorsed ? "Zrušit potvrzení" : "Potvrdit, že to umí (bez úrovně; počítá se do pořadí)"}">${s.endorsed ? "Potvrzeno" : "Potvrdit"}</button>`}<span class="seg5" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.level ? "on" : ""}"></i>`).join("")}</span><span class="num" aria-label="úroveň ${s.level} z 5: ${LEVELS[s.level - 1]}" title="${LEVELS[s.level - 1]} – ${LEVEL_HELP[s.level - 1]}">${s.level}</span></div>`; }).join("")}</div></section>`).join("")}
     ${mine ? `<section><h3>Z vaší práce</h3><p class="small muted" style="margin:0 0 8px">Témata stránek, které jste psala, a ještě je nemáte zapsaná. Jen návrh.</p><div class="chips">${suggested.map(t => topicChip(t, 'data-entry-add="1"')).join("")}</div></section>` : ""}
   </div>`;
 }
@@ -1138,7 +1122,7 @@ new ResizeObserver(() => { if (S.view === "map") drawMap(); }).observe($(".pagef
 const h = decodeURIComponent(location.hash.slice(1));
 if (h.startsWith("q=")) { S.q = h.slice(2); }
 if (h === "dark") document.documentElement.dataset.mode = "dark";
-setView(["map", "matrix", "dir"].includes(h) ? h : "search");
+setView(["map", "dir"].includes(h) ? h : "search");
 if (h === "entry") openDock("entry", ME.id);
 if (h === "ai") { S.q = "hledám někoho, kdo umí informované souhlasy"; S.mode = "ai"; ask(); }
 </script>
