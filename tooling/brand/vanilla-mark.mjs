@@ -8,7 +8,7 @@
 // Colour never animates (tooling/release-notes.test.mjs allows only transform, opacity and stroke-dashoffset): the plain pod and the
 // rainbow pod are two layers, and the mixing is done by what reveals the rainbow one. Every rule's resting state is the final rainbow
 // pod, so `prefers-reduced-motion` or a `[data-still]` ancestor stops every animation and only fades the finished mark in (160 ms).
-// Variants (s); `blossom` is the chosen one and the default (an orchid that fades into two pods, see its branch), `bloom` its
+// Variants (s); `blossom` is the chosen one and the default (an orchid that fades into a bunch of three pods, see its branch), `bloom` its
 // predecessor and the other three the first proposals, kept for comparison:
 //   bloom    0 the plain pod draws itself · 0.45 a vanilla orchid opens at its end · 0.9 its petals take the colours one by one ·
 //            1.05 drops of colour leave the flower and swirl up the pod to their places, the seeds grow behind them · 2.0 the colour
@@ -87,12 +87,19 @@ const PETALS = [[-80, 7, 2], [40, 7, 2], [160, 7, 2], [-20, 5.4, 1.4], [100, 5.4
 const PETAL_COLORS = [RAINBOW[0], RAINBOW[2], RAINBOW[5], RAINBOW[1], RAINBOW[6]];
 const LIP = `M${f(flowerAt[0])} ${f(flowerAt[1])}m-1.15 0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0`;
 
-// The blossom: a vanilla orchid on a curled stem, and the two pods that grow from it once it has faded. Two slender pods of unequal
-// length fanning out from one point read as a plant, not as one shape.
+// The blossom: a vanilla orchid on a curled stem, and the bunch of pods that grows from it once it has faded. Three slender pods hang
+// side by side from a short twig, nearly parallel and of unequal length, the way vanilla grows: a bunch of beans, not one shape and
+// not two shapes meeting in a point.
 const FLOWER = [22, 19], FLOWER_TURN = -35;
-const SLIM = [[0, 0.4], [0.05, 0.9], [0.14, 1.7], [0.3, 2.3], [0.5, 2.5], [0.7, 2.45], [0.85, 2.1], [0.94, 1.5], [0.985, 0.8], [1, 0]];
-const PODS = [podOf(FLOWER, [36, 37], [55, 47], SLIM, 15), podOf(FLOWER, [23, 42], [37, 57], SLIM.map(([t, w]) => [t, w * 0.94]), 16)];
-const VINE = "M22 19C21.4 14.6 18.6 10.4 14.4 8.6C12.2 7.7 10.4 8.6 10.6 10.4";
+const SLIM = [[0, 0.35], [0.05, 0.8], [0.14, 1.45], [0.3, 1.95], [0.5, 2.1], [0.7, 2.05], [0.85, 1.8], [0.94, 1.3], [0.985, 0.7], [1, 0]];
+// A pod hanging from `top` at `angle` degrees (0 = right, 90 = down), `length` long, its middle bent `bend` to the left of its way.
+const hang = (top, angle, length, bend, k, seedCount) => {
+  const a = angle * Math.PI / 180, d = [Math.cos(a), Math.sin(a)], end = add(top, d, length), bow = add(add(top, d, length / 2), [d[1], -d[0]], bend);
+  return podOf(top, bow, end, SLIM.map(([t, w]) => [t, w * k]), seedCount);
+};
+const TWIG = [[21.4, 20.6], [27, 21.9], [32.6, 21.6]];
+const PODS = [hang(TWIG[0], 80, 32, -2, 1, 9), hang(TWIG[1], 67, 36, -2.4, 1.04, 10), hang(TWIG[2], 54, 29, -2.2, 0.94, 8)];
+const VINE = "M32.6 21.6C29.4 22.6 24.6 22.4 22 19C21.4 14.6 18.6 10.4 14.4 8.6C12.2 7.7 10.4 8.6 10.6 10.4";
 // The orchid in its own frame (y down, the lip pointing down): a dorsal sepal up, two petals up the sides, two lateral sepals down the
 // sides, the trumpet-shaped lip between them with a frilled edge, two veins in its throat and the column. Each part has one colour.
 const ORCHID = [
@@ -169,13 +176,13 @@ ${ridges.map((_, i) => `.wm .wm-color .wm-r${i}{animation-delay:${f(1.75 + 0.06 
     sheenAt = 2.3;
   } else if (variant === "blossom") {
     // 0 the orchid draws itself, opens and turns a little · 0.6 its parts take the colours one after another · 1.55 it fades, the parts
-    // drooping · 1.6 the two pods grow from its heart, plain vanilla · 2.1 colour runs out of the heart into them (drops swirling up
+    // drooping · 1.6 the three pods grow from its heart, plain vanilla · 2.1 colour runs out of the heart into them (drops swirling up
     // each pod, a soft front behind them), the seeds grow · 3.05 the pods pop out with their volume · 3.4 sheen. Stem and pods stay.
-    const [cx, cy] = FLOWER, end = [46, 52], g = frameOf(FLOWER, end);
+    const [cx, cy] = FLOWER, end = [42, 54], g = frameOf(FLOWER, end);
     // While it blooms the orchid stands large in the middle; as it fades it shrinks back to the top of the stem (its own frame is turned).
     const t = -FLOWER_TURN * Math.PI / 180, [dx, dy] = [32 - cx, 30 - cy], stage = [dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t)];
     geo = { outline: PODS.map((pod) => pod.outline).join(""), lines: PODS.flatMap((pod) => [pod.sideA, pod.sideB, ...pod.ridges]), frame: g.transform, reach: g.reach,
-      kind: "radialGradient", gradient: `cx="${cx}" cy="${cy}" r="42"` };
+      kind: "radialGradient", gradient: `cx="${cx}" cy="${cy}" r="38"` };
     const podShape = (paint) => { const ink = ` stroke="${paint === "c" ? RB : VN}"`; return PODS.map((pod, k) => `<g class="wm-pod wm-pod${k}"><path class="wm-fill wm-${paint}-f" d="${pod.outline}"${paint === "c" ? ` fill="${RB}"` : ""}/>
 ${line(`wm-side wm-${paint}-s`, pod.sideA, ink)}${line(`wm-side wm-${paint}-s`, pod.sideB, ink)}${pod.ridges.map((d) => line(`wm-ridge wm-${paint}-s`, d, ink)).join("")}</g>`).join("\n"); };
     const vine = (paint) => `${line(`wm-stem wm-${paint}-s`, VINE, ` stroke="${paint === "c" ? RB : VN}"`)}<circle class="wm-knot wm-${paint}-k" cx="${cx}" cy="${cy}" r="1.3" fill="${paint === "c" ? RB : VN}"/>`;
@@ -205,7 +212,7 @@ ${orchid}`;
 .wm .wm-plain .wm-stem{animation-delay:1.45s}.wm .wm-plain .wm-knot{animation:kf-in .4s ${E_OUT} 1.6s both}
 .wm .wm-plain .wm-fill{stroke-dasharray:none;animation:kf-in .6s ${E_OUT} 2.05s both}
 .wm .wm-plain{opacity:0;animation:kf-out .4s ${E_INOUT} 2.85s both}
-.wm .wm-pod{transform-origin:${cx}px ${cy}px;animation:kf-grow .95s ${E_OUT} 1.6s both}.wm .wm-plain .wm-pod1,.wm .wm-plain .wm-pod1 .wm-line{animation-delay:1.8s}
+.wm .wm-pod{transform-origin:${cx}px ${cy}px;animation:kf-grow .95s ${E_OUT} 1.6s both}${PODS.slice(1).map((_, k) => `.wm .wm-plain .wm-pod${k + 1},.wm .wm-plain .wm-pod${k + 1} .wm-line{animation-delay:${f(1.75 + 0.15 * k)}s}`).join("")}
 @keyframes kf-grow{from{transform:rotate(-10deg) scale(.06)}}
 .wm .wm-color .wm-pod{animation:none}
 .wm .wm-front{transform-origin:${cx}px ${cy}px;animation:kf-front 1s ${E_INOUT} 2.15s both}
@@ -215,7 +222,7 @@ ${orchid}`;
 .wm .wm-shade{fill:#1c1440;fill-opacity:.14}[data-mode="dark"] .wm .wm-shade{fill:#000;fill-opacity:.3}
 .wm .wm-light{stroke:#fff;stroke-width:.8;stroke-opacity:.8;stroke-dasharray:100;animation:kf-ink .8s ${E_OUT} 3s both}
 .wm .wm-drop{transform-origin:0 0;opacity:0}
-${drops.map(({ pod, s, j, i }) => { const delay = 2.1 + 0.08 * j + 0.05 * (i >= 3), a = angleOf(pod, s), side = j % 2 ? 0.7 : -0.7;
+${drops.map(({ pod, s, j, i }) => { const delay = 2.1 + 0.08 * j + 0.05 * Math.floor(i / 3), a = angleOf(pod, s), side = j % 2 ? 0.7 : -0.7;
   return `.wm .wm-d${i}{animation:kf-drop${i} ${f(3.05 - delay)}s ${E_INOUT} ${f(delay)}s both}
 @keyframes kf-drop${i}{0%${step(pod, 0.02, 0, a - 60, 0.15, 0)}14%${step(pod, 0.08, 0, a - 40, 0.7, 0.95)}55%${step(pod, s * 0.6, side, a + (side > 0 ? 110 : -110), 1.1, 0.95)}85%${step(pod, s, 0, a + 180, 1.5, 0.9)}100%${step(pod, s, 0, a + 180, 1.7, 0)}}`; }).join("\n")}
 .wm .wm-seed{fill:#2a1c4f;fill-opacity:.55;transform-box:fill-box;transform-origin:center;animation:kf-seed .55s ${E_POP} both}
@@ -223,7 +230,7 @@ ${drops.map(({ pod, s, j, i }) => { const delay = 2.1 + 0.08 * j + 0.05 * (i >= 
 @keyframes kf-seed{from{transform:scale(0)}to{transform:none}}
 .wm .wm-halo{opacity:.22;animation:kf-halo .9s ${E_OUT} 3.05s both}[data-mode="dark"] .wm .wm-halo{opacity:.42}
 @keyframes kf-halo{from{opacity:0}}
-.wm .wm-pop{transform-origin:38px 40px;animation:kf-popout .8s ${E_INOUT} 3.05s both}
+.wm .wm-pop{transform-origin:32px 38px;animation:kf-popout .8s ${E_INOUT} 3.05s both}
 @keyframes kf-popout{0%{transform:none}40%{transform:scale(1.06)}100%{transform:none}}
 .wm .wm-stage{transform-origin:0 0;animation:kf-stage 2.15s ${E_INOUT} both}
 @keyframes kf-stage{0%,55%{transform:translate(${f(stage[0])}px,${f(stage[1])}px) scale(1.45)}}

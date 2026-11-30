@@ -14,12 +14,12 @@ import swirl from "./assets/vanilla-mark/swirl.svg?raw";
 import orchid from "./assets/vanilla-mark/orchid.svg?raw";
 
 // Prototype of the 5.3 „Vivid Vanilla“ mark (tooling/brand/vanilla-mark.mjs, docs/vanilla-mark-5.3.md): the chosen direction E (the orchid
-// fades and two pods grow from it), its predecessor D (ink from the flower) and the first three ways the colour gets into the pod, before one goes into assets/brand/vanilla.svg.
+// fades and a bunch of three pods grows from it), its predecessor D (ink from the flower) and the first three ways the colour gets into the pod, before one goes into assets/brand/vanilla.svg.
 // The variants are drawn inline like ReleaseMark draws a mark, so their motion starts on mount; each copy gets its own ids, because the
 // same SVG stands on the page twice (light and dark).
 const variants = [
-  { id: "blossom", title: "E · Orchidej a dva lusky (výchozí)", svg: blossom,
-    text: "Uprostřed rozkvete velká vanilková orchidej a její lístky i pysk se jeden po druhém zbarví. Pak odkvete, stáhne se na vršek stonku a vyrostou z ní dva štíhlé lusky. Barva z jejího středu do nich vteče a víří, za ní vyrostou semínka. Lusky se vyloupnou (stín, lesk, záře) a přejede po nich odlesk." },
+  { id: "blossom", title: "E · Orchidej a trs lusků (výchozí)", svg: blossom,
+    text: "Uprostřed rozkvete velká vanilková orchidej a její lístky i pysk se jeden po druhém zbarví. Pak odkvete, stáhne se na vršek stonku a vyroste z ní trs tří štíhlých lusků. Barva z jejího středu do nich vteče a víří, za ní vyrostou semínka. Lusky se vyloupnou (stín, lesk, záře) a přejede po nich odlesk." },
   { id: "bloom", title: "D · Inkoust z květu", svg: bloom,
     text: "B a C dohromady: na konci lusku rozkvete orchidej a lístky dostanou barvy; z květu vytékají kapky barvy, víří nahoru lusku a usadí se, za nimi vyrostou semínka. Barva se slije, lusk se „vyloupne“ (krátké zvětšení, stín, lesk, jemná záře) a květ zůstane." },
   { id: "strands", title: "A · Tahy podél rýh", svg: strands,
