@@ -48,9 +48,10 @@ S / M / Bez požadavků, složený z komponent, které už máme, a s pěkným p
   slov, na 1920 px (1798 px) všechny tři.
 - **Pruhy = sekce stránky** (výchozí): každý modul nasazení je pruh se stejnými sloupci. „Seskupit“ nabízí i podle strany a bez
   seskupení.
-- **Karta** = nadpis požadavku, kompaktně: ikona stavu (to je čip stavu: otevře nabídku stavů) a vedle ní název; pod nimi přes celou
-  šířku karty čipy nadpisu: vlastní stav bez sloupce, strana s druhem, termín (po termínu červeně, „po 27. 11.“), „čeká na N“ nebo
-  „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce stránky. Levý okraj karty nese tón jejího stavu. Pořadí ve sloupci = pořadí
+- **Karta** = nadpis požadavku, kompaktně: **název přes celou šířku karty**, pod ním řádek čipů, který začíná ikonou stavu (to je čip
+  stavu: otevře nabídku stavů) a stranou s druhem na jednom řádku (jméno strany se zkrátí, ikona nikdy nezůstane sama), dál vlastní stav
+  bez sloupce, termín (po termínu červeně, „po 27. 11.“), „čeká na N“ nebo „blokuje <kdo>“, a bez seskupení podle sekcí tiše sekce
+  stránky. Levý okraj karty nese tón jejího stavu. Pořadí ve sloupci = pořadí
   ve stránce (a „Řadit“ přehledu).
 - **Náhled požadavku** po najetí na název karty nebo při fokusu klávesnicí (`ui/tooltip`, prodleva 450 ms, ne na dotyku, ne během
   tažení): stav a vlastní stav, sekce, název, **poznámky pod nadpisem**, strana, termín se zbývajícími dny („za 4 dny“, „3 dny po

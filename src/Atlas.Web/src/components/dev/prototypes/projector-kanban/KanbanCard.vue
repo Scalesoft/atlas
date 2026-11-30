@@ -88,24 +88,6 @@ function keys(event: KeyboardEvent) {
 <template>
   <article class="kb-card" :data-kb-key="item.key" :data-state="item.state" :class="{ 'is-selected': selected, 'is-created': item.created }"
     :draggable="movable" @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
-    <Popover :open="open" @update:open="setOpen">
-      <PopoverTrigger as-child>
-        <button ref="chip" type="button" class="kb-state" :data-tone="item.state" :disabled="!editable" :aria-label="`Stav: ${requirementStateLabel(item.state)}. Změnit…`"
-          :title="requirementStateLabel(item.state)">
-          <AtlasIcon :name="stateIcons[item.state]" :size="15" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" class="w-auto p-3 proto-popover overflow-visible">
-        <div v-if="mode === 'blocker'" class="kb-blocker-panel" @keydown.capture="onKeydown">
-          <p class="kb-ask">Kdo a proč blokuje „{{ item.title }}“?</p>
-          <BlockerLine :item="item" :today="today" :editable="editable" autofocus @save="onBlock" @unblock="unanswer" @leave="setOpen(false)" />
-        </div>
-        <div v-else class="md-context-menu proto-state-menu kb-state-menu" role="menu" aria-label="Stav požadavku">
-          <RequirementStateMenu :state="item.state" :state-label="item.stateLabel ?? ''" :label="(word, state) => emit('label', word, state)" :party="item.party" :party-contact-id="item.partyContactId" :missing="awaited.length" :focus="item.state"
-            :asking="mode === 'waiting'" :ask="() => { mode = 'waiting'; }" :back="back" :suggest="suggestContacts" :pick="pick" :close="() => setOpen(false)" />
-        </div>
-      </PopoverContent>
-    </Popover>
     <!-- What the heading holds, at a glance: hover or focus the title (the compact card leaves its texts out). -->
     <Tooltip :delay-duration="450" :disabled="open || !peek">
       <TooltipTrigger as-child>
@@ -117,11 +99,33 @@ function keys(event: KeyboardEvent) {
         <RequirementPeek :item="item" :items="items" :today="today" />
       </TooltipContent>
     </Tooltip>
+    <!-- The title takes the card's whole width; the state chip (its menu) leads the row of chips under it. -->
     <span class="kb-chips rq-chips">
-      <span v-if="word" class="md-chip md-chip--tag rq-chip" :data-tone="item.state" :title="`Vlastní stav, počítá se jako ${requirementStateLabel(item.state)}`">
-        <AtlasIcon class="md-chip-media" name="pencil" :size="12" /><span class="md-chip-label rq-chip-value">{{ word }}</span></span>
+      <!-- The state chip and the party share the first line: the party's name gives way, the icon never sits alone. -->
+      <span class="kb-lead rq-chips">
+      <Popover :open="open" @update:open="setOpen">
+        <PopoverTrigger as-child>
+          <button ref="chip" type="button" class="kb-state" :data-tone="item.state" :disabled="!editable" :aria-label="`Stav: ${requirementStateLabel(item.state)}. Změnit…`"
+            :title="requirementStateLabel(item.state)">
+            <AtlasIcon :name="stateIcons[item.state]" :size="15" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" class="w-auto p-3 proto-popover overflow-visible">
+          <div v-if="mode === 'blocker'" class="kb-blocker-panel" @keydown.capture="onKeydown">
+            <p class="kb-ask">Kdo a proč blokuje „{{ item.title }}“?</p>
+            <BlockerLine :item="item" :today="today" :editable="editable" autofocus @save="onBlock" @unblock="unanswer" @leave="setOpen(false)" />
+          </div>
+          <div v-else class="md-context-menu proto-state-menu kb-state-menu" role="menu" aria-label="Stav požadavku">
+            <RequirementStateMenu :state="item.state" :state-label="item.stateLabel ?? ''" :label="(word, state) => emit('label', word, state)" :party="item.party" :party-contact-id="item.partyContactId" :missing="awaited.length" :focus="item.state"
+              :asking="mode === 'waiting'" :ask="() => { mode = 'waiting'; }" :back="back" :suggest="suggestContacts" :pick="pick" :close="() => setOpen(false)" />
+          </div>
+        </PopoverContent>
+      </Popover>
       <span v-if="item.party" class="md-chip md-chip--tag rq-chip"><AtlasIcon class="md-chip-media" :name="item.direction === 'internal' ? 'users' : directionIcons[item.direction]" :size="12" />
         <span v-if="kindWord[item.direction]" class="md-chip-label">{{ kindWord[item.direction] }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ item.party }}</span></span>
+      </span>
+      <span v-if="word" class="md-chip md-chip--tag rq-chip" :data-tone="item.state" :title="`Vlastní stav, počítá se jako ${requirementStateLabel(item.state)}`">
+        <AtlasIcon class="md-chip-media" name="pencil" :size="12" /><span class="md-chip-label rq-chip-value">{{ word }}</span></span>
       <span v-if="item.deadline" class="md-chip md-chip--tag rq-chip" :data-tone="overdue ? 'blocked' : undefined" :title="overdue ? 'Po termínu' : 'Termín'">
         <AtlasIcon class="md-chip-media" name="calendar" :size="12" /><span class="md-chip-label">{{ overdue ? 'po ' : 'do ' }}{{ shortDate(item.deadline) }}</span></span>
       <span v-if="item.state === 'blocked'" class="md-chip md-chip--tag rq-chip" data-tone="blocked" :title="item.blocker?.reason">
@@ -137,7 +141,7 @@ function keys(event: KeyboardEvent) {
 
 <style scoped>
 .kb-card {
-  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; align-items: start; padding: 8px 10px 8px 11px;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; padding: 8px 10px 8px 11px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface, var(--bg)); cursor: grab; overflow: hidden;
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out);
 }
@@ -157,7 +161,7 @@ function keys(event: KeyboardEvent) {
   .kb-title:hover { color: var(--accent-ink, var(--accent)); }
 }
 .kb-state {
-  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: transparent;
+  display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent;
   color: var(--tone, var(--text-dim)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 .kb-state:is([data-tone="done"], [data-tone="in_progress"], [data-tone="waiting_for_input"], [data-tone="blocked"]) { border-color: transparent; background: color-mix(in srgb, var(--tone) 14%, transparent); }
@@ -167,16 +171,16 @@ function keys(event: KeyboardEvent) {
 .kb-state :deep(svg) { transition: rotate var(--atlas-motion-base) var(--atlas-ease-out); }
 .kb-state:disabled { cursor: default; }
 .kb-title {
-  min-width: 0; padding: 2px 0 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.3; text-align: left;
+  min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.3; text-align: left;
   overflow-wrap: anywhere; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 .kb-card[data-state="done"] .kb-title { color: var(--text-dim, var(--muted)); }
 .kb-state:focus-visible, .kb-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-/* The chips take the card's whole width under the title (no empty column under the state icon). */
-.kb-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.kb-chips > .rq-chip { margin: 0; max-width: 100%; min-width: 0; }
+.kb-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.kb-chips .rq-chip { margin: 0; max-width: 100%; min-width: 0; }
+.kb-lead { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 /* In a narrow card the value gives way („od IT nemoc…“), never the word before it. */
-.kb-chips > .rq-chip > :not(.rq-chip-value) { flex: none; }
+.kb-chips .rq-chip > :not(.rq-chip-value) { flex: none; }
 .kb-section { align-self: center; overflow: hidden; color: var(--text-dimmer, var(--muted)); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .kb-blocker-panel { display: grid; gap: 6px; width: min(36rem, calc(100vw - 48px)); }
 .kb-blocker-panel :deep(.proto-blocker-line) { margin-left: 0; }
