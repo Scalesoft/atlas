@@ -697,7 +697,8 @@ describe("API tokeny", () => {
     expect(view.findAll('[data-api-token="t-2"] [data-token-channel]').map((badge) => badge.text())).toEqual(["REST API", "MCP"]);
     expect(view.findAll('[data-api-token="t-1"] [data-token-channel]').map((badge) => badge.text())).toEqual(["REST API"]);
     expect(view.find("[data-levels-review]").exists()).toBe(false);
-    expect(view.get('[data-api-token="t-2"] a').attributes("href")).toBe("#/settings/people/accounts/u-petr/tokens");
+    // The owner is the person: a plain click opens their dock, Ctrl or the middle button their page.
+    expect(view.get('[data-api-token="t-2"] a').attributes("href")).toBe("#/people/account/u-petr");
     await click('[data-api-token="t-1"] [data-token-revoke]');
     expect(calls.some((call) => call.method === "DELETE")).toBe(false);
     expect(document.body.textContent).toContain("přestane platit hned");

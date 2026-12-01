@@ -206,7 +206,7 @@ async function selectTrash(item: TrashItem) {
   void nextTick(() => body.value?.querySelector<HTMLElement>(".organization-restore .location-search input")?.focus());
   return false;
 }
-const trashDetail = (item: TrashItem) => [item.type === "board" ? t.org.board : t.org.page, t.org.trashedAt(formatDateTime(item.trashedAt)), item.trashedByName].filter(Boolean).join(" · ");
+const trashDetail = (item: TrashItem) => [item.type === "board" ? t.org.board : t.org.page, t.org.trashedAt(formatDateTime(item.trashedAt))].filter(Boolean).join(" · ");
 /** A purge takes the subpages trashed with the page along: the trash is read again. */
 function purged(item: TrashItem) {
   if (selectedTrash.value?.id === item.id) selectedTrash.value = undefined;
@@ -327,8 +327,8 @@ onBeforeUnmount(() => {
         <template v-else>
           <p v-if="trashItems.length || !tree" class="help">{{ t.org.trashHelp }}</p>
           <TrashList v-model:items="trashItems" class="organization-trash-list" :label="t.org.pagesInTrash" :icon="item => item.type === 'board' ? 'layout-dashboard' : 'page'"
-            :detail="trashDetail" :restore="selectTrash" :purge="item => objectApi.purge(item.id)" :loaded="!!tree" :loading="loading"
-            :empty-title="t.org.trashEmpty" :empty-text="t.org.trashEmptyText" @left="purged">
+            :detail="trashDetail" :by="item => ({ id: item.trashedById, name: item.trashedByName })" :restore="selectTrash" :purge="item => objectApi.purge(item.id)" :loaded="!!tree" :loading="loading"
+            :empty-title="t.org.trashEmpty" :empty-text="t.org.trashEmptyText" @left="purged" @person="close">
             <LoadMoreButton v-if="hasMore" class="organization-more" :busy="loading" :disabled="busy" @click="load(true)" />
             <template #purge="{ item }">
               <p v-if="item.type === 'board'">{{ t.org.board }} <strong>{{ item.title }}</strong> {{ t.org.purgeBoard }}</p>

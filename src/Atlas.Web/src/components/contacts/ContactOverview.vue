@@ -16,6 +16,8 @@ import OptionPills from "../settings/OptionPills.vue";
 import SearchField from "../settings/SearchField.vue";
 import { Button } from "../ui/button";
 import ContactCard from "./ContactCard.vue";
+import PersonLink from "./PersonLink.vue";
+import { plainTitle } from "../../objects/relationsApi";
 import UsagePanel from "../objects/UsagePanel.vue";
 import "../settings/settings.css";
 import LoadMoreButton from "../LoadMoreButton.vue";
@@ -164,7 +166,10 @@ function openPlace(id: string, typeId: string) {
         :text="t.overviewView.noneText" />
       <ul v-if="items.length" class="contact-overview-items atlas-stagger" :aria-label="t.overviewView.contacts" @keydown="rowKeys($event, '[data-entity-row]')">
         <li v-for="item in items" :key="item.identityKey" :data-entity-row="item.identityKey" :data-first="item === first || undefined">
-          <ContactCard :contact="item.attributes" />
+          <div class="contact-overview-head">
+            <ContactCard :contact="item.attributes" />
+            <Button v-if="item.contactId" variant="ghost" size="sm" as-child><PersonLink :contact-id="item.contactId" :label="t.overviewView.openPerson(plainTitle(item.attributes.name))" data-entity-person><AtlasIcon name="user" :size="15" /></PersonLink></Button>
+          </div>
           <!-- A directory contact's places are the usage service's, by its id (drafts, boards and hidden places included); only a person
                without one keeps the places found by identity. -->
           <UsagePanel v-if="item.contactId" collapsible :object-id="item.contactId" data-entity-usage @open="openPlace" />
@@ -192,6 +197,9 @@ function openPlace(id: string, typeId: string) {
 .contact-overview-export { display: flex; gap: 6px; }
 .contact-overview-items { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .contact-overview-items > li { display: grid; gap: 8px; padding: 12px 16px; }
+.contact-overview-head { display: flex; align-items: flex-start; gap: 8px; }
+.contact-overview-head > :first-child { flex: 1; min-width: 0; }
+.contact-overview-head > a { flex: none; color: var(--muted); }
 .contact-overview-items > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 50%, var(--surface)); }
 /* The person Enter takes, while the search has the focus (P8). */
 .contact-overview:has(input[data-entity-search]:focus) .contact-overview-items > li[data-first] { background: var(--state-active-row-bg); box-shadow: var(--state-active-row-mark); }

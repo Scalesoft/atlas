@@ -72,7 +72,8 @@ const tabs = computed<SettingsTab[]>(() => [
   ...(kind.value.tabs ?? []).map((extra) => ({ id: extra.id, label: extra.label, icon: extra.icon, href: router.href(`${base.value}/${resourceId.value}/${extra.id}`) })),
 ]);
 const extraTab = computed(() => kind.value.tabs?.find((extra) => extra.id === tab.value));
-const subjectHref = (subject: AccessSubject) => router.href(subject.kind === "group" ? `people/groups/${subject.id}` : `people/accounts/${subject.id}`);
+// A person opens their dock (AccessEntryRow); a group its page.
+const subjectHref = (subject: AccessSubject) => (subject.kind === "group" ? router.href(`people/groups/${subject.id}`) : undefined);
 const groupHref = (id: string) => router.href(`people/groups/${id}`);
 </script>
 

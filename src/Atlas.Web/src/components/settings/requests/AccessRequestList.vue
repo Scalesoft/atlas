@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonLink from "../../contacts/PersonLink.vue";
 import { computed, ref, watch } from "vue";
 import t from "../../../i18n/settings-requests";
 import { locale } from "../../../i18n";
@@ -76,6 +77,7 @@ watch(
       @select="id => toggle(request, id === 'approve' ? 'approve' : 'reject')"
     >
       <template #leading><SubjectAvatar kind="user" :name="request.requesterName" :user-id="request.requesterId" /></template>
+      <template #title><PersonLink :account-id="request.requesterId">{{ request.requesterName }}</PersonLink></template>
       <template #meta>
         <StatusBadge tone="info" icon="key-round" :label="t.list.wantsRead" size="sm" />
         <StatusBadge tone="warning" icon="hourglass" :label="t.list.waiting" size="sm" />

@@ -7,6 +7,9 @@ import { drafts, forgetUnsavedWork, hasUnsavedWork } from "../../lib/unsavedWork
 import { requestedQuote } from "../../comments/commentFocus";
 import CommentComposer from "./CommentComposer.vue";
 import CommentThread from "./CommentThread.vue";
+import { showPersonDetail } from "../../contacts/contactDock";
+
+vi.mock("../../contacts/contactDock", () => ({ showPersonDetail: vi.fn() }));
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.replaceChildren(); vi.unstubAllGlobals(); drafts.clear(); });
@@ -40,6 +43,17 @@ async function mounted(api: CommentApi, props: Record<string, unknown> = {}) {
 }
 
 describe("CommentThread", () => {
+  it("opens the author's person dock from their name and avatar; the name is a link to their page", async () => {
+    await mounted(fakeApi(page([comment("a")])));
+    const links = wrapper!.findAll('[data-comment-id="a"] a[data-person-link]');
+    expect(links.map(link => link.attributes("href"))).toEqual(Array(2).fill("#/people/account/00000000-0000-0000-0000-0000000000a1"));
+    // The avatar repeats the name: one Tab stop per author.
+    expect(links[0]!.attributes()).toMatchObject({ tabindex: "-1", "aria-hidden": "true" });
+    await links[1]!.trigger("click", { button: 0 });
+    await vi.dynamicImportSettled();
+    expect(showPersonDetail).toHaveBeenCalledWith({ accountId: "00000000-0000-0000-0000-0000000000a1" });
+  });
+
   it("reads nothing before it comes near the viewport", async () => {
     // The page's one proximity observer (observeMarkdownProximity) watches the thread and hydrates it in an idle batch.
     let seen: ((entries: { target: Element; isIntersecting: boolean }[]) => void) | undefined, watched: Element | undefined;

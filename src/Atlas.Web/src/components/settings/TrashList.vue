@@ -14,6 +14,7 @@ import EmptyState from "./EmptyState.vue";
 import ErrorState from "./ErrorState.vue";
 import SettingsList from "./SettingsList.vue";
 import SettingsListRow from "./SettingsListRow.vue";
+import PersonLink from "../contacts/PersonLink.vue";
 
 /**
  * One trash list for every kind (unified trash spec §2 rule 5, §3 UI): contacts, Můj prostor, the space's pages and boards, the
@@ -27,6 +28,8 @@ const props = withDefaults(defineProps<{
   label: string;
   icon: (item: T) => string;
   detail: (item: T, index: number) => string;
+  /** Who moved the row to the trash, after the detail: their name opens their person dock (PersonLink). */
+  by?: (item: T) => { id: string | null; name: string | null };
   restore: (item: T) => Promise<boolean | void>;
   /** Missing: whoever reads the list may not delete permanently. */
   purge?: (item: T) => Promise<void>;
@@ -43,11 +46,11 @@ const props = withDefaults(defineProps<{
   /** Where the focus goes when no row is left. */
   fallback?: () => HTMLElement | null | undefined;
 }>(), {
-  purge: undefined, purgeTitle: undefined, confirmName: undefined, loading: false, error: "", emptyTitle: undefined, emptyText: "",
+  by: undefined, purge: undefined, purgeTitle: undefined, confirmName: undefined, loading: false, error: "", emptyTitle: undefined, emptyText: "",
   autofocus: false, fallback: undefined,
 });
 const items = defineModel<T[]>("items", { required: true });
-const emit = defineEmits<{ retry: []; left: [item: T, how: "restored" | "purged"] }>();
+const emit = defineEmits<{ retry: []; left: [item: T, how: "restored" | "purged"]; person: [] }>();
 
 const root = ref<HTMLElement>();
 const busy = ref<string>(), rowError = ref<{ id: string; text: string }>();
@@ -126,6 +129,7 @@ defineExpose({ focusRow });
     <EmptyState v-else-if="!items.length" icon="trash" :title="emptyTitle ?? t.trash.emptyTitle" :text="emptyText" />
     <SettingsList v-if="items.length" :label="label" class="trash-list-items" @keydown="rowKeys($event, '[data-trash-row]')">
       <SettingsListRow v-for="(item, index) in items" :key="item.id" :title="item.title" :icon="icon(item)" :description="detail(item, index)" :data-trash-row="item.id">
+        <template v-if="by?.(item).name" #description>{{ detail(item, index) ? `${detail(item, index)} · ` : "" }}<PersonLink :account-id="by!(item).id" @open="emit('person')">{{ by!(item).name }}</PersonLink></template>
         <template #actions>
           <Button variant="outline" size="sm" type="button" :disabled="!!busy" :aria-label="t.trash.restoreItem(item.title)" data-trash-restore @click="restore(item)">
             <AtlasIcon :name="busy === item.id ? 'loader-circle' : 'undo-2'" :size="15" :class="{ 'atlas-spinner': busy === item.id }" />{{ t.trash.restore }}

@@ -14,6 +14,7 @@ import t from "../../../i18n/settings-access";
 import AccessGrantEditor from "./AccessGrantEditor.vue";
 import { accessKind, allLevelOptions } from "./accessKinds";
 import type { AccessChangeDraft, AccessSource } from "./accessModel";
+import PersonLink from "../../contacts/PersonLink.vue";
 import { accessEnd, directSource, effectiveSources, expiringSoon, grantEnd, groupSource, sourceText, sourceTiming, sourcesSummary, type AccessRow } from "./accessView";
 
 /**
@@ -78,6 +79,7 @@ watch(() => props.editing, (now, before) => {
       <span v-else class="st-icon-tile access-entry-icon" :data-level-color="row.level ?? undefined" :data-tone="row.level ? undefined : 'neutral'"><AtlasIcon :name="kind.icon" :size="17" /></span>
     </template>
     <template v-if="row.href" #title><a class="access-entry-link" :href="row.href">{{ row.title }}</a></template>
+    <template v-else-if="row.subject?.kind === 'user'" #title><PersonLink :account-id="row.subject.id">{{ row.title }}</PersonLink></template>
     <template #meta>
       <StatusBadge v-if="kind.plugin" tone="neutral" icon="blocks" :label="kind.plugin" size="sm" />
       <StatusBadge v-if="row.locked" tone="neutral" icon="lock" :label="t.row.automatic" size="sm" />

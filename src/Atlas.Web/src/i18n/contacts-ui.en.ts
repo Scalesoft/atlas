@@ -177,6 +177,7 @@ const en: ContactsUiMessages = {
     title: (name: string) => `Contact ${name}`,
   },
   overviewView: {
+    openPerson: (name: string) => `Open ${name}`,
     thisSpace: "This space",
     directory: "Directory",
     wholeWiki: "The whole wiki",

@@ -5,6 +5,7 @@ import LoadingRegion from "../../components/LoadingRegion.vue";
 import EmptyState from "../../components/settings/EmptyState.vue";
 import ErrorState from "../../components/settings/ErrorState.vue";
 import SubjectAvatar from "../../components/settings/SubjectAvatar.vue";
+import PersonLink from "../../components/contacts/PersonLink.vue";
 import t from "../../i18n/projector";
 import type { ContactData } from "../../contacts/contactData";
 import { directionIcons, stateIcons } from "../requirementLook";
@@ -27,10 +28,10 @@ const props = withDefaults(defineProps<{
   /** Off where a heading around already names the list (a board's card, BoardLinks): no second title, no repeated id. */
   heading?: boolean;
   /** Where the answers come from: the server and the contact directory, or sample data in the gallery. */
-  api?: { waiting: typeof overviewApi.waiting; contacts: (parties: string[], signal: AbortSignal) => Promise<ReadonlyMap<string, ContactData>> };
+  api?: { waiting: typeof overviewApi.waiting; contacts: (parties: string[], signal: AbortSignal) => Promise<ReadonlyMap<string, ContactData & { id?: string }>> };
 }>(), { heading: true, api: () => ({ waiting: overviewApi.waiting, contacts: overviewApi.contacts }) });
 
-const contacts = shallowRef(new Map<string, ContactData>());
+const contacts = shallowRef(new Map<string, ContactData & { id?: string }>());
 
 // One directory lookup for all the parties (the first 20); an unknown party stays without an avatar.
 async function matchContacts(parties: string[], signal: AbortSignal) {
@@ -67,7 +68,7 @@ defineExpose({ refresh: load });
           <header class="waiting-group-head">
             <SubjectAvatar :kind="contacts.get(group.party) ? 'user' : 'group'" :name="contacts.get(group.party)?.name" :photo="contacts.get(group.party)?.photo" size="sm" />
             <div class="waiting-group-name">
-              <h3 :title="group.label">{{ group.label }}</h3>
+              <h3 :title="group.label"><PersonLink :contact-id="contacts.get(group.party)?.id">{{ group.label }}</PersonLink></h3>
               <span v-if="contacts.get(group.party)?.organization" class="waiting-muted">{{ contacts.get(group.party)?.organization }}</span>
             </div>
             <span class="waiting-muted waiting-count">{{ t.waiting.items(group.items.length) }}</span>

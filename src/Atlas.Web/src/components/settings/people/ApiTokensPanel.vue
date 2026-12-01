@@ -13,7 +13,6 @@ import SearchField from "../SearchField.vue";
 import type { AdminApiToken } from "../access/accessModel";
 import { matchesQuery } from "../access/accessView";
 import { useOptionalSettingsFlash } from "../flash";
-import { useOptionalSettingsRoute } from "../useSettingsRoute";
 import ApiTokenList from "./ApiTokenList.vue";
 
 /**
@@ -23,7 +22,6 @@ import ApiTokenList from "./ApiTokenList.vue";
 const props = withDefaults(defineProps<{ userId?: string; api?: typeof apiTokenAdminApi }>(), { userId: undefined, api: () => apiTokenAdminApi });
 const emit = defineEmits<{ reviewed: [] }>();
 const flash = useOptionalSettingsFlash();
-const router = useOptionalSettingsRoute();
 
 const tokens = ref<AdminApiToken[]>([]);
 const loading = ref(true);
@@ -86,7 +84,6 @@ onMounted(() => {
 onBeforeUnmount(() => (disposed = true));
 
 const shown = computed(() => tokens.value.filter((token) => matchesQuery(`${token.name} ${token.userName}`, query.value)));
-const userHref = (id: string) => router?.href(`people/accounts/${id}/tokens`);
 async function revoke() {
   const token = revoking.value;
   if (!token || busy.value) return;
@@ -119,7 +116,7 @@ async function revoke() {
       <div v-if="!userId && tokens.length > 6" class="api-tokens-filters" role="search" :aria-label="t.tokens.filter">
         <SearchField v-model="query" :label="t.tokens.searchLabel" :placeholder="t.tokens.searchPlaceholder" data-token-search />
       </div>
-      <ApiTokenList :tokens="shown" :show-user="!userId" :busy="busy" :user-href="userHref" @revoke="revoking = $event; revokeError = ''" />
+      <ApiTokenList :tokens="shown" :show-user="!userId" :busy="busy" @revoke="revoking = $event; revokeError = ''" />
     </template>
     <ConfirmDialog :open="!!revoking" :title="t.tokens.revokeDialog" :confirm-label="t.tokens.revokeDialog" confirm-icon="ban" :busy="busy" :error="revokeError || undefined" @confirm="revoke" @cancel="revoking = undefined">
       <p>{{ t.tokens.revokeLead }} <strong>{{ revoking?.name }}</strong> ({{ revoking?.userName }}) {{ t.tokens.revokeTail }}</p>

@@ -177,6 +177,7 @@ const cs = {
     title: (name: string) => `Kontakt ${name}`,
   },
   overviewView: {
+    openPerson: (name: string) => `Otevřít osobu ${name}`,
     thisSpace: "Tento prostor",
     directory: "Adresář",
     wholeWiki: "Celá wiki",

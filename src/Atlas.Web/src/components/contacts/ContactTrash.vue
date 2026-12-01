@@ -32,7 +32,7 @@ const organization = (item: TrashedObject) => {
 };
 const twins = computed(() => tellTwins(items.value, item => item.title, organization));
 const detail = (item: TrashedObject, index: number) =>
-  [twins.value[index], t.trash.trashedAt(formatDateTime(item.trashedAt)), item.trashedByName].filter(Boolean).join(" · ");
+  [twins.value[index], t.trash.trashedAt(formatDateTime(item.trashedAt))].filter(Boolean).join(" · ");
 
 function left(item: TrashedObject, how: "restored" | "purged") {
   total.value = Math.max(0, total.value - 1);
@@ -46,7 +46,7 @@ function left(item: TrashedObject, how: "restored" | "purged") {
       <h3 id="contact-trash-title">{{ t.trash.title }}</h3>
       <Button variant="outline" type="button" data-contact-trash-back @click="emit('close')"><AtlasIcon name="arrow-left" :size="15" />{{ t.trash.back }}</Button>
     </header>
-    <TrashList v-model:items="items" :label="t.trash.label" :icon="() => 'user'" :detail="detail" :restore="item => source.restore(item.id).then(() => {})"
+    <TrashList v-model:items="items" :label="t.trash.label" :icon="() => 'user'" :detail="detail" :by="item => ({ id: item.trashedById, name: item.trashedByName })" :restore="item => source.restore(item.id).then(() => {})"
       :purge="item => source.purge(item.id)" :purge-title="t.trash.purgeTitle" :loaded="loaded" :loading="loading" :error="error" autofocus
       :fallback="() => root?.querySelector<HTMLElement>('[data-contact-trash-back]')" :empty-text="t.trash.empty"
       @retry="load()" @left="left">

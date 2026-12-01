@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonLink from "../../contacts/PersonLink.vue";
 import t from "../../../i18n/settings-people";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AtlasIcon from "../../AtlasIcon.vue";
@@ -25,7 +26,6 @@ import SubjectAvatar from "../SubjectAvatar.vue";
 import { useDraftGuard } from "../dirtyGuard";
 import { useSettingsFlash } from "../flash";
 import type { ChoiceOption } from "../types";
-import { useSettingsRoute } from "../useSettingsRoute";
 import "./people.css";
 import { locale } from "../../../i18n";
 import LoadMoreButton from "../../LoadMoreButton.vue";
@@ -39,7 +39,6 @@ import LoadMoreButton from "../../LoadMoreButton.vue";
 const props = defineProps<{ group: Group; reload: () => Promise<void> }>();
 /** `members`: the membership changed, so the card's header count („· 2 členové“) is asked again. */
 const emit = defineEmits<{ saved: [group: Group]; members: [] }>();
-const router = useSettingsRoute();
 const flash = useSettingsFlash();
 const managed = computed(() => props.group.source === "hub");
 let disposed = false;
@@ -294,11 +293,11 @@ onBeforeUnmount(() => {
       <SettingsList v-else-if="members.length" :label="t.groupDetail.membersList">
         <SettingsListRow v-for="member in members" :key="member.id" :title="member.displayName" :description="member.username" :highlighted="flash.highlight.value === member.id" :data-member="member.id">
           <template #leading><SubjectAvatar kind="user" :name="member.displayName" :user-id="member.id" /></template>
+          <template #title><PersonLink :account-id="member.id">{{ member.displayName }}</PersonLink></template>
           <template #meta>
             <StatusBadge v-if="!member.isActive" tone="neutral" icon="ban" :label="t.common.deactivated" size="sm" />
           </template>
           <template #actions>
-            <Button variant="ghost" size="sm" as-child><a :href="router.href(`people/accounts/${member.id}`)"><AtlasIcon name="account" :size="15" />{{ t.groupDetail.card }}</a></Button>
             <Button v-if="!managed" variant="ghost" size="sm" type="button" :disabled="memberBusy" :data-remove-member="member.id" @click="removing = member; removeError = ''"><AtlasIcon name="trash" :size="15" />{{ t.common.remove }}</Button>
           </template>
         </SettingsListRow>

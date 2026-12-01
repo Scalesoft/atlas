@@ -11,6 +11,8 @@ import t from "../../i18n/components-history";
 // The inside of a history list row (version or step): who, how much, where in the text is in the preview. Static facts,
 // so it never moves on hover. Shared by the history panel and its gallery example. `step`: one saved checkpoint of a version.
 const props = defineProps<{ item: PageRevisionSummary; step?: boolean }>();
+// A contributor's avatar opens their person dock; it sits inside the version's button, so it is a mouse path only (the button keeps selecting the version).
+const emit = defineEmits<{ person: [accountId: string] }>();
 const time = computed(() => formatTime(props.item.activeFrom) || t.panel.unknownTime);
 const changes = computed(() => props.item.changes ?? null);
 const lines = computed(() => changes.value && !props.step ? describeChanges(changes.value) : []);
@@ -30,7 +32,7 @@ const people = computed(() => shares(changes.value));
   <span class="hv-detail">v{{ item.version }}<span v-if="changes && !step"> · {{ changes.blocks }} {{ t.version.blocks }}</span><span v-if="!step && item.checkpoints && item.checkpoints > 1"> · {{ t.version.saves(item.checkpoints) }}</span><span v-if="item.isCurrent"> · {{ t.version.current }}</span><span v-if="item.isPublished"> · {{ t.version.published }}</span><span v-else-if="item.lastPublishedAt"> · {{ t.version.wasPublished }}</span></span>
   <span v-if="item.changeSummary" class="hv-note history-version-summary" :title="item.changeSummary">{{ item.changeSummary }}</span>
   <span v-for="line in lines" :key="line" class="hv-line" data-history-change>{{ line }}</span>
-  <span v-if="people.length > 1 && !step" class="hv-people"><span v-for="person in people" :key="person.id" class="hv-person" :title="t.version.share(person.name, person.share)"><SubjectAvatar kind="user" :name="person.name" size="xs" :color="themedUserColor(person.id)" />{{ t.version.percent(person.share) }}</span></span>
+  <span v-if="people.length > 1 && !step" class="hv-people"><span v-for="person in people" :key="person.id" class="hv-person" :title="t.version.share(person.name, person.share)" data-history-person @click.stop="emit('person', person.id)"><SubjectAvatar kind="user" :name="person.name" size="xs" :color="themedUserColor(person.id)" />{{ t.version.percent(person.share) }}</span></span>
 </template>
 
 <style scoped>
@@ -49,7 +51,8 @@ time { color: var(--muted); }
 .hv-note { grid-column: 2 / -1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hv-line { grid-column: 2 / -1; font-size: 11px; color: var(--text); overflow-wrap: anywhere; }
 .hv-people { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10px; color: var(--muted); }
-.hv-person { display: inline-flex; align-items: center; gap: 4px; }
+.hv-person { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out); }
+@media (hover: hover) and (pointer: fine) { .hv-person:hover { color: var(--accent); } }
 .addition { color: var(--success, #23794b); }
 .deletion { color: var(--error); }
 </style>

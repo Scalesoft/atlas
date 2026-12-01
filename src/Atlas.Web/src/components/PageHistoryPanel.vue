@@ -11,6 +11,7 @@ import { downloadContentExport, rememberedCoverDetails } from "../contentExport"
 import { historyApi, type PageHistory, type PageRevision, type PageRevisionSummary } from "../history";
 import { bucketKey, describeChanges, matchesFilter, type HistoryFilter } from "./history/versionSummary";
 import HistoryVersionBody from "./history/HistoryVersionBody.vue";
+import { showPersonDetail } from "../contacts/contactDock";
 import AppDialog from "./AppDialog.vue";
 import LoadingRegion from "./LoadingRegion.vue";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
@@ -291,6 +292,11 @@ function close() {
   if (busy.value) return;
   dialogOpen.value = false;
 }
+/** A contributor's avatar: the history closes and their person dock opens beside the page. */
+function openPerson(accountId: string) {
+  close();
+  void showPersonDetail({ accountId });
+}
 function reset() {
   contextGeneration++; listGeneration++; previewGeneration++;
   listAbort?.abort(); previewAbort?.abort();
@@ -337,7 +343,7 @@ onBeforeUnmount(() => {
             <li v-for="item in group.items" :key="item.id">
               <div class="history-row">
                 <button class="history-version" :data-revision="item.id" :aria-current="selectedId === item.id && !selectedStep ? 'true' : undefined" :disabled="busy" :title="t.panel.versionTitle(localDate(item.activeFrom), [item.authorName, channelText(item.channel)].filter(Boolean).join(' · '), item.version)" @click="selectRevision(item)" @mouseenter="hover(item)" @focus="hover(item)">
-                  <HistoryVersionBody :item="item" />
+                  <HistoryVersionBody :item="item" @person="openPerson" />
                 </button>
                 <button v-if="item.groupId && (item.checkpoints ?? 0) > 1" class="history-steps-toggle" :aria-expanded="expanded.includes(item.groupId)" :aria-controls="`history-steps-${item.groupId}`" :aria-label="t.panel.stepsLabel(item.version, item.checkpoints ?? 0)" :disabled="busy" @click="toggleSteps(item)"><AtlasIcon name="chevron-down" :size="14" /></button>
               </div>
