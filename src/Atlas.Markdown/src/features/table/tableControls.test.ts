@@ -213,4 +213,64 @@ describe('table control ownership and transactions', () => {
     editor.commands.undo()
     expect(editor.getJSON()).toEqual(before)
   })
+
+  it('previews a dragged column in its drop slot and redraws the rails where the cells settle', async () => {
+    // Columns as wide as their content: the dragged column must land in the slot it is shown in, not over its neighbours.
+    const widths: Record<string, number> = { A: 100, 1: 100, B: 200, 2: 200, C: 50, 3: 50 }
+    const shift = new WeakMap<Element, number>()
+    const settling: Array<() => void> = []
+    const rect = (left: number, w: number) => ({ left, top: 0, right: left + w, bottom: 40, width: w, height: 40, x: left, y: 0, toJSON: () => ({}) }) as DOMRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('table, tr')) return rect(0, 350)
+      if (!this.matches('th, td')) return rect(0, 0)
+      const before = [...this.parentElement!.children].slice(0, (this as HTMLTableCellElement).cellIndex)
+      return rect(before.reduce((sum, cell) => sum + widths[cell.textContent!]!, 0) + (shift.get(this) ?? 0), widths[this.textContent!]!)
+    })
+    // A preview animation holds its end; a settling one starts where the preview left the cell and runs until it finishes.
+    const offset = (frame?: Keyframe) => Number(/\((-?[\d.]+)px\)/.exec(String(frame?.transform))?.[1] ?? 0)
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value(this: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) {
+      const forwards = options.fill === 'forwards'
+      shift.set(this, offset(frames[forwards ? frames.length - 1 : 0]))
+      let done!: () => void
+      const finished = new Promise<void>(resolve => { done = () => { if (!forwards) shift.delete(this); resolve() } })
+      if (!forwards) settling.push(done)
+      return { finished, cancel: () => { shift.delete(this); done() } }
+    } })
+    try {
+      const element = document.createElement('div')
+      document.body.appendChild(element)
+      const editor = new Editor({ element, content: '| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n\nAfter', extensions: createMarkdownKit({ profile: 'rich' }).extensions })
+      editors.push(editor)
+      renderFrame()
+      const at = (type: string, x: number) => Object.defineProperty(pointer(type, 0), 'clientX', { value: x })
+      element.querySelector<HTMLElement>('.tt-table-col-chip')!.dispatchEvent(at('pointerdown', 50))
+      document.dispatchEvent(at('pointermove', 340))
+      const cell = (text: string) => [...element.querySelectorAll('th, td')].find(item => item.textContent === text)!
+      // A moves behind B and C (250 px): the faded original sits in the reserved slot the drop guide frames.
+      expect([cell('A'), cell('1'), cell('B'), cell('C')].map(item => item.getBoundingClientRect().left)).toEqual([250, 250, 0, 200])
+      expect(element.querySelector<HTMLElement>('.tt-column-drop-guide')!.style.left).toBe('250px')
+      expect(element.querySelector<HTMLElement>('.tt-table-col-chip')!.style.transform).toBe('translateX(250px)')
+      // Escape returns every column home with a settling animation; the rails follow once the cells are back.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      renderFrame()
+      expect(settling.length).toBeGreaterThan(0)
+      settling.splice(0).forEach(done => done())
+      await Promise.resolve(); await Promise.resolve()
+      renderFrame()
+      expect([...element.querySelectorAll<HTMLElement>('.tt-table-col-chip')].map(chip => chip.style.left)).toEqual(['0px', '100px', '300px'])
+      // A drop leaves the moved, selected column's grip over the column, not where the column was.
+      element.querySelector<HTMLElement>('.tt-table-col-chip')!.dispatchEvent(at('pointerdown', 50))
+      document.dispatchEvent(at('pointermove', 340))
+      document.dispatchEvent(at('pointerup', 340))
+      renderFrame()
+      settling.splice(0).forEach(done => done())
+      await Promise.resolve(); await Promise.resolve()
+      renderFrame()
+      const chips = [...element.querySelectorAll<HTMLElement>('.tt-table-col-chip')]
+      expect(chips.map(chip => chip.style.left)).toEqual(['0px', '200px', '250px'])
+      expect(chips.map(chip => chip.dataset.selected === 'true')).toEqual([false, false, true])
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate
+    }
+  })
 })

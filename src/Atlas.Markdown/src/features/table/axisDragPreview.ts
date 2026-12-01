@@ -55,19 +55,20 @@ export function createTableAxisDragPreview(editor: Editor, table: HTMLTableEleme
     let left = items[0][coordinate]
     for (const col of order) { offsets[col] = left - items[col][coordinate]; left += items[col][size] }
     for (const { element, index } of entries) {
-      if (isSource(index) ? previousTarget !== -1 : previousTarget === to) continue
+      if (previousTarget === to) continue
       // Web Animations do not mutate editable DOM attributes. Inline transforms
       // would be reparsed and removed by ProseMirror's DOM observer.
       if (!element.animate) continue
-      const current = doc.defaultView!.getComputedStyle(element).transform
+      const { transform: current, opacity } = doc.defaultView!.getComputedStyle(element)
       moving.get(element)?.cancel()
+      // The faded original sits in the slot its neighbours make room for, which the drop guide frames.
       moving.set(element, element.animate([
-        { transform: current === 'none' ? `${translate}(0)` : current },
-        { transform: `${translate}(${isSource(index) ? 0 : offsets[index]}px)`, opacity: isSource(index) ? .25 : 1 },
+        { transform: current === 'none' ? `${translate}(0)` : current, opacity },
+        { transform: `${translate}(${offsets[index]}px)`, opacity: isSource(index) ? .25 : 1 },
       ], { duration: reduced ? 0 : motion.duration, easing: motion.easing, fill: 'forwards' }))
     }
     previousTarget = to
-    chips.forEach((chip, index) => { chip.style.transform = `${translate}(${isSource(index) ? 0 : offsets[index]}px)` })
+    chips.forEach((chip, index) => { chip.style.transform = `${translate}(${offsets[index]}px)` })
     guide.style[coordinate] = `${items[from][coordinate] - table.getBoundingClientRect()[coordinate] + offsets[from]}px`
     guide.style[size] = `${items.slice(from, from + count).reduce((sum, item) => sum + item[size], 0)}px`
     guide.dataset.destination = String(to)
