@@ -167,21 +167,22 @@ public static partial class SearchText
     }
 
     /// <summary>
-    /// Review U3-2: whether a headline fragment shows the hit only in a requirement summary's line, or not at all beside one. ts_headline
-    /// cannot see an accented word and then returns the page's start, on a requirement page its summary, whose derived line names the
-    /// blocks it counts; such a hit's snippet is cut from the page's text instead (SearchHandler).
+    /// Review U3-2: whether a headline fragment does not show the hit, or only in a requirement summary's line. ts_headline cannot see an
+    /// accented word or another form of it („melicharovou“ for „Melicharová“) and then returns the page's start, on a requirement page its
+    /// summary, whose derived line names the blocks it counts; such a hit's snippet is cut from the page's text instead (SearchHandler).
     /// </summary>
     public static bool NeedsPageText(string fragment, string query)
     {
-        if (!SummaryLine().IsMatch(fragment))
-        {
-            return false;
-        }
-        var text = SnippetText(SummaryLine().Replace(fragment, " "));
-        return !query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(token => Hit(text, token) >= 0);
+        return !Shows(SnippetText(SummaryLine().Replace(fragment, " ")), query);
     }
 
-    private static int Hit(string text, string token) => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, token, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace);
+    /// <summary>Whether a text shows a word of a normalized query, as typed or by its stem.</summary>
+    public static bool Shows(string text, string query) => query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(token => Hit(text, token) >= 0);
+
+    // The stem too: the index matched „melicharovou“ by its stem where the page says „Melicharová“, and the snippet must show that word.
+    private static int Hit(string text, string token) => IndexOf(text, token) is var exact and >= 0 ? exact : IndexOf(text, Stem(token));
+
+    private static int IndexOf(string text, string token) => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, token, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace);
 
     /// <summary>The plain text a snippet is cut from: requirement lines as title and state, then the readable text of
     /// <see cref="Excerpt"/> (UX SE3-6). The headline fragment may start or end inside a link, so a cut link keeps only its text.</summary>

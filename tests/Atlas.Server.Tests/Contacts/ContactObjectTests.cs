@@ -81,6 +81,11 @@ public sealed class ContactObjectTests
         Assert.Equal("Jan Kovařík", await FindAsync(f.Reader, "kovarik"));
         Assert.Equal("Jan Kovařík", await FindAsync(f.Reader, "KOVAŘÍK klinika"));
         Assert.Equal("", await FindAsync(f.Reader, "kovarik modelsoft"));
+        // A name as a sentence inflects it („s Kovaříkem“, „pro Melicharovou“): the word's stem finds the contact, and an alias too.
+        await f.As<ObjectDto>(f.Writer, Create($$"""{"name":"Nikola Melicharová","aliases":["Niky M."],"department":"{{tag}}"}"""));
+        Assert.Equal("Jan Kovařík", await FindAsync(f.Reader, "kovarikem"));
+        Assert.Equal("Nikola Melicharová", await FindAsync(f.Reader, "Melicharovou"));
+        Assert.Equal("Nikola Melicharová", await FindAsync(f.Reader, "niky"));
         // Field names are no content.
         Assert.Equal("", await FindAsync(f.Reader, "organization"));
 

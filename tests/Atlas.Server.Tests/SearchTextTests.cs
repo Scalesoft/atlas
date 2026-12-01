@@ -166,6 +166,19 @@ public sealed class SearchTextTests
         Assert.DoesNotContain("Stav nasazení", SearchText.Snippet(summary + "\n\nText o SMS.", "sms"));
     }
 
+    /// <summary>The index matches a word by its stem, so the hit may be another form of the query's word. ts_headline then falls back to
+    /// the page's start (12 deployment pages read the same start for „melicharovou“); the snippet is cut again around the word the page says.</summary>
+    [Fact]
+    public void A_hit_by_another_form_of_the_word_snippets_that_word_not_the_pages_start()
+    {
+        const string start = "Zakázka Smluvní milníky. Úhrada podle přehledu.";
+        Assert.True(SearchText.NeedsPageText(start, "melicharovou"));
+        Assert.False(SearchText.NeedsPageText("Účty pro Melicharovou přišly e-mailem", "melicharovou"));
+        var snippet = SearchText.Snippet(start + " " + new string('x', 200) + " Účty (Novák, Melicharová) přišly e-mailem.", "melicharovou");
+        Assert.StartsWith("…", snippet);
+        Assert.EndsWith("Účty (Novák, Melicharová) přišly e-mailem.", snippet);
+    }
+
     [Fact]
     public void Empty_and_short_queries_are_not_sent_to_database()
     {
