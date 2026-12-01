@@ -1,6 +1,6 @@
 import { appearanceColors, isIconName, legacyAppearanceColors } from './appearance';
 
-import type { PageHeaderMode } from './pageHeaderImage';
+import type { PageHeaderMode } from './pageHeader/pageHeaderImage';
 
 /** The header members (5.3) are left out by an older server, which reads as Inherit. */
 export interface PageDecoration {

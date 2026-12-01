@@ -286,3 +286,17 @@
   /* The icon and tag editors show on a phone while the editor takes input; otherwise the header keeps one meta row. */
   .atlas:not([data-editor-active="true"]) .document-header :is(.page-icon-edit, .edit-page-tags):not(.md-editor *) { display: none; }
 }
+
+/* 5.3 header image of a page (PageHeaderCover, loaded with the page's chrome): its room is reserved here, eagerly, from the workspace's
+   width alone, so the title stands where it will before the layer and its image arrive. */
+/* A phone-sized room (not a desktop with the sidebar and the dock open) gets the lower band. */
+.atlas .document-header { --page-header-cover-height: clamp(150px, 19cqi, 280px); }
+@container workspace-content (max-width: 480px) { .atlas .document-header { --page-header-cover-height: 132px; } }
+.atlas .document-header:has(> .page-header-cover) { position: relative; isolation: isolate; }
+/* The title stands on the lower, dissolving part of the image. Screen only: in print the image is gone and the header keeps its own room. */
+@media screen {
+  /* Above the open document's own padding (`.atlas[data-document-open] .workspace-content > .document-header`, shell.css). */
+  .atlas .workspace-content > .document-header[data-header-image]:not(.md-editor):not(.md-editor *) { padding-top: calc(var(--page-header-cover-height) * .6); }
+  /* A halo in the page's own colour: the lines of a drawing or a busy photo never cut through the letters. */
+  .atlas .document-header[data-header-image] :is(.document-title-text, h1) { text-shadow: 0 0 18px var(--surface), 0 0 4px var(--surface); }
+}

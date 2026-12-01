@@ -10,7 +10,7 @@ import OptionPills from "../OptionPills.vue";
 import SpaceCoverField from "../../library/SpaceCoverField.vue";
 import { bindSegmentedThumb } from "../../library/segmentedThumb";
 import type { SpaceCover } from "../../../spaceCover";
-import type { SpacePageHeaderImage } from "../../../pageHeaderImage";
+import type { SpacePageHeaderImage } from "../../../pageHeader/pageHeaderImage";
 import SettingsRow from "../SettingsRow.vue";
 import SettingsSection from "../SettingsSection.vue";
 import type { ChoiceOption } from "../types";

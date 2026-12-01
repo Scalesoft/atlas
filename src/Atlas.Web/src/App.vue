@@ -96,8 +96,7 @@ import StatusBadge from "./components/settings/StatusBadge.vue";
 import SubjectAvatar from "./components/settings/SubjectAvatar.vue";
 import CollaboratorAvatars from "./components/CollaboratorAvatars.vue";
 import DocumentTitle from "./components/DocumentTitle.vue";
-import PageHeaderCover from "./components/PageHeaderCover.vue";
-import { pageHeaderImage } from "./pageHeaderImage";
+import { pageHeaderImage } from "./pageHeader/pageHeaderImage";
 import type { MarkdownRichValue } from "@atlas/markdown/core";
 import { MARKDOWN_LEAVE_START_EVENT, MARKDOWN_SHORTCUT_HELP_EVENT } from "./keyboard/editorEvents";
 import SearchHighlight from "./components/SearchHighlight.vue";
@@ -116,9 +115,12 @@ const pageChrome = {
     return import("./components/comments/CommentThread.vue");
   }),
   dock: () => import("./components/PageSidePanel.vue"),
+  // The header image layer; its room is eager CSS (refresh-article.css), so the title stands in place before it comes.
+  headerCover: () => import("./components/PageHeaderCover.vue"),
 };
 const PageTags = lazyComponent(pageChrome.tags);
 const PageIconPicker = lazyComponent(pageChrome.iconPicker);
+const PageHeaderCover = lazyComponent(pageChrome.headerCover);
 import type { PageDecoration } from './pageDecorations';
 import TagSearchSuggestions from "./components/TagSearchSuggestions.vue";
 import { tagTone, type PageTag } from "./pageTags";

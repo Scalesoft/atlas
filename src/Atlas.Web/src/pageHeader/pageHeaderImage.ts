@@ -1,7 +1,7 @@
-import type { Space } from "./api";
-import type { PageDecoration } from "./pageDecorations";
-import { spaceCoverSrc } from "./spaceCover";
-import { spaceCoverDrawingUrl } from "./spaceCoverDrawings";
+import type { Space } from "../api";
+import type { PageDecoration } from "../pageDecorations";
+import { spaceCoverSrc } from "../spaceCover";
+import { spaceCoverDrawingUrl } from "../spaceCoverDrawings";
 
 /**
  * The header image of a page (5.3, docs/page-header-cover.md): an image behind the top of the page that the title stands on. The space

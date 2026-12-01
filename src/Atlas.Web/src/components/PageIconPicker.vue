@@ -5,7 +5,7 @@ import { lazyComponent } from '../lazyComponent';
 import { Button } from './ui/button';
 import { api, ApiError, errorMessage, type Space } from '../api';
 import type { PageDecoration } from '../pageDecorations';
-import { headerDraftOf, headerRequestOf, type PageHeaderDraft } from '../pageHeaderImage';
+import { headerDraftOf, headerRequestOf, type PageHeaderDraft } from '../pageHeader/pageHeaderImage';
 import AtlasIcon from './AtlasIcon.vue';
 import InlineReveal from './settings/InlineReveal.vue';
 import '../page-icons.css';

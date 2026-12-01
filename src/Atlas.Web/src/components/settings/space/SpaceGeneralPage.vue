@@ -15,7 +15,7 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 import SettingsRow from "../SettingsRow.vue";
 import SettingsSection from "../SettingsSection.vue";
 import type { SpaceCover } from "../../../spaceCover";
-import type { SpacePageHeaderImage } from "../../../pageHeaderImage";
+import type { SpacePageHeaderImage } from "../../../pageHeader/pageHeaderImage";
 import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
 import LoadingSkeleton from "../../LoadingSkeleton.vue";

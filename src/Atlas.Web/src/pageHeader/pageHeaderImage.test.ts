@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { headerDraftOf, headerRequestOf, pageHeaderImage } from "./pageHeaderImage";
-import { spaceCoverDrawingKeys, spaceCoverDrawingUrl } from "./spaceCoverDrawings";
+import { spaceCoverDrawingKeys, spaceCoverDrawingUrl } from "../spaceCoverDrawings";
 
 const key = spaceCoverDrawingKeys[0]!;
 const upload = { id: "s1", cover: { source: "Upload" as const, catalogKey: null, version: "abc", tinted: false } };

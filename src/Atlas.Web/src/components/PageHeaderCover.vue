@@ -2,14 +2,15 @@
 import { computed, ref, watch } from "vue";
 import type { Space } from "../api";
 import { animateAtlas, motionMs, prefersReducedMotion } from "../motion/aiMotion";
-import type { PageHeaderImage } from "../pageHeaderImage";
+import type { PageHeaderImage } from "../pageHeader/pageHeaderImage";
 import SpaceCoverImage from "./library/SpaceCoverImage.vue";
 
 /**
  * The header image of a page (5.3, docs/page-header-cover.md): a layer behind the top of `.document-header` that the title stands on. It
  * dissolves into the page with a mask, so it needs no colour of its own and works on any background, accent and theme. Its host reserves
  * its room from the width of the workspace alone (`data-header-image` on the header, styles below), never from the image, so a slow image
- * moves nothing and cross-fades in late (SpaceCoverImage `instant`). Decorative, and left out of print.
+ * moves nothing and cross-fades in late (SpaceCoverImage `instant`); that room is eager CSS, so this component may load lazily. Decorative,
+ * and left out of print.
  *
  * Mount it as the first child of the page's header, always: it renders the image only when there is one. When the image comes or goes on
  * the same page (the Vzhled panel), the header's room changes at once and its title and the text after it glide from where they were
@@ -55,18 +56,7 @@ watch(() => !!props.image, () => {
 </template>
 
 <style>
-/* The room is reserved from the workspace's width alone (Fast first): the header learns it from data-header-image, set by its host
-   together with this layer's image. A phone-sized room (not a desktop with the sidebar and the dock open) gets the lower band. */
-.atlas .document-header { --page-header-cover-height: clamp(150px, 19cqi, 280px); }
-@container workspace-content (max-width: 480px) { .atlas .document-header { --page-header-cover-height: 132px; } }
-.atlas .document-header:has(> .page-header-cover) { position: relative; isolation: isolate; }
-/* The title stands on the lower, dissolving part of the image. Screen only: in print the image is gone and the header keeps its own room. */
-@media screen {
-  /* Above the open document's own padding (`.atlas[data-document-open] .workspace-content > .document-header`, shell.css). */
-  .atlas .workspace-content > .document-header[data-header-image]:not(.md-editor):not(.md-editor *) { padding-top: calc(var(--page-header-cover-height) * .6); }
-  /* A halo in the page's own colour: the lines of a drawing or a busy photo never cut through the letters. */
-  .atlas .document-header[data-header-image] :is(.document-title-text, h1) { text-shadow: 0 0 18px var(--surface), 0 0 4px var(--surface); }
-}
+/* The header's room, padding and halo are eager (styles/refresh-article.css): this layer comes with the page's chrome. */
 .atlas .page-header-cover {
   position: absolute;
   z-index: -1;

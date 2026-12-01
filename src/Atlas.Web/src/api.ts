@@ -2,7 +2,7 @@ import type { LanguageChoice } from "./i18n";
 import t from "./i18n/shell";
 import type { SpaceCover } from "./spaceCover";
 import type { PageDecoration } from './pageDecorations';
-import type { SpacePageHeaderImage } from './pageHeaderImage';
+import type { SpacePageHeaderImage } from './pageHeader/pageHeaderImage';
 import { notifyAiUnavailable } from './ai/unavailableBus';
 export interface Appearance {
   layout: "connected" | "islands";
