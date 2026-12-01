@@ -122,7 +122,7 @@ function highlights(release, assets, demoExists) {
 function shortcuts(releases, href, current) {
   return `<nav class="shortcuts" aria-label="All named releases">
         ${releases.map((release) => `<div class="cut${release.version === current ? ' is-current' : ''}">
-          <a class="cut-main" href="${href(release)}"${release.version === current ? ' aria-current="page"' : ''}><span class="mark" data-mark="${release.mark}" data-still aria-hidden="true"></span><span><b>${esc(release.codename)}</b><small>${release.line} · ${release.date.short}</small></span></a>
+          <a class="cut-main" href="${href(release)}"${release.version === current ? ' aria-current="page"' : ''}><span class="mark" data-mark="${release.mark}" data-still aria-hidden="true"></span><span><b>${release.line}</b><em>${esc(release.codename)}</em><small>${release.date.short}</small></span></a>
           ${release.patches.length ? `<span class="cut-patches">${release.patches.map((patch) => `<a href="${href(release)}#v${patch.version}">${patch.version}</a>`).join('')}</span>` : ''}
         </div>`).join('\n        ')}
       </nav>`;
@@ -144,8 +144,9 @@ export function homeSection(releases, demoExists) {
         <header class="rel-head">
           <span class="mark" data-mark="${latest.mark}" aria-hidden="true"></span>
           <div>
-            <div class="ver"><span class="badge">Latest</span><a href="${page(latest)}">Atlas ${latest.line} · ${latest.date.short}</a></div>
-            <h3 id="r-latest">${esc(latest.codename)}</h3>
+            <div class="ver"><span class="badge">Latest</span><span>${latest.date.long}</span></div>
+            <h3 class="vnum" id="r-latest"><a href="${page(latest)}"><span>Atlas</span> ${latest.line}</a></h3>
+            <p class="codename">${esc(latest.codename)}</p>
             ${latest.lead ? `<p class="say">${inline(latest.lead)}</p>` : ''}
           </div>
         </header>
@@ -167,9 +168,9 @@ export function homeSection(releases, demoExists) {
 export function releasePage(releases, index, demoExists, home) {
   const release = releases[index], newer = releases[index - 1], older = releases[index + 1];
   const head = home.slice(0, home.indexOf('<body>'))
-    .replace(/<title>[^<]*<\/title>/, `<title>${esc(release.codename)} — Atlas ${release.line}</title>`)
+    .replace(/<title>[^<]*<\/title>/, `<title>Atlas ${release.line} · ${esc(release.codename)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(`Atlas ${release.line} ${release.codename}: ${release.lead ?? 'what is new'}`.replace(/[`*]/g, ''))}">`)
-    .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(release.codename)} — Atlas ${release.line}">`)
+    .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="Atlas ${release.line} · ${esc(release.codename)}">`)
     .replace(/<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="https://scalesoft.github.io/atlas/releases/${release.line}/">`)
     .replace(/(href|src)="(assets\/|favicon\.svg)/g, '$1="../../$2');
   const nav = home.slice(home.indexOf('<header class="nav"'), home.indexOf('</header>') + '</header>'.length)
@@ -195,8 +196,9 @@ ${nav}
     <header class="page-hero rv">
       <span class="mark" data-mark="${release.mark}" aria-hidden="true"></span>
       <div>
-        <div class="ver">${index === 0 ? '<span class="badge">Latest</span>' : ''}<span>Atlas ${release.line} · ${release.date.long}</span></div>
-        <h1>${esc(release.codename)}</h1>
+        <div class="ver">${index === 0 ? '<span class="badge">Latest</span>' : ''}<span>${release.date.long}</span></div>
+        <h1 class="vnum"><span>Atlas</span> ${release.line}</h1>
+        <p class="codename">${esc(release.codename)}</p>
         ${release.lead ? `<p class="say"${release.visitor ? '' : cs}>${inline(release.lead)}</p>` : ''}
       </div>
     </header>
@@ -221,8 +223,8 @@ ${nav}
     </section>` : ''}
 
     <nav class="pager rv" aria-label="Previous and next release">
-      ${older ? `<a class="glass" rel="prev" href="${page(older)}"><small>← Before</small><b>${esc(older.codename)}</b><span>${older.line}</span></a>` : '<span></span>'}
-      ${newer ? `<a class="glass next" rel="next" href="${page(newer)}"><small>After →</small><b>${esc(newer.codename)}</b><span>${newer.line}</span></a>` : '<span></span>'}
+      ${older ? `<a class="glass" rel="prev" href="${page(older)}"><small>← Before</small><b>${older.line}</b><span>${esc(older.codename)}</span></a>` : '<span></span>'}
+      ${newer ? `<a class="glass next" rel="next" href="${page(newer)}"><small>After →</small><b>${newer.line}</b><span>${esc(newer.codename)}</span></a>` : '<span></span>'}
     </nav>
 
     <section class="page-block rv">

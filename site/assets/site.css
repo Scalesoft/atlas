@@ -249,7 +249,11 @@ pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38
 .ver { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 500 12px/1 var(--mono); color: var(--dim); letter-spacing: .1em; text-transform: uppercase; }
 .ver a { color: var(--muted); text-decoration: none; } .ver a:hover { color: var(--ink); }
 .ver .badge { --glow: #2fe6d2; color: #9ff3e8; background: rgba(47, 230, 210, .1); box-shadow: inset 0 0 0 1px rgba(47, 230, 210, .35); }
-.latest h3 { margin: 12px 0 0; font: 600 clamp(30px, 3.4vw, 42px)/1.1 'Fraunces', serif; letter-spacing: -.01em; }
+/* the version number leads; the codename and the fruit follow it */
+.vnum { margin: 10px 0 0; max-width: none; font: 700 clamp(54px, 7.6vw, 96px)/.95 'DM Sans', sans-serif; letter-spacing: -.04em; font-variant-numeric: lining-nums; }
+.vnum a { text-decoration: none; }
+.vnum span { color: var(--muted); font-weight: 600; letter-spacing: -.035em; }
+.codename { margin: 10px 0 0; font: 600 clamp(22px, 2.4vw, 30px)/1.15 'Fraunces', serif; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
 .say { margin: 10px 0 0; max-width: 62ch; color: var(--muted); font-size: 18px; }
 /* highlights as cards, as on the app's What's new splash: a demo on top where there is one, the first such card twice as wide */
 .hcards { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -280,14 +284,15 @@ pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38
   display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; padding: 12px 14px 12px 10px; border-radius: 14px; text-decoration: none;
   background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px var(--line); transition: background .25s, box-shadow .25s;
 }
-.cut-main .mark { width: 40px; overflow: visible; }
+.cut-main .mark { width: 44px; overflow: visible; }
 .cut-main .mark svg { width: 160%; height: 160%; margin: -30%; }     /* the fruit fills half its square: trim the margin */
-.cut-main b { display: block; font: 600 15.5px/1.2 'Fraunces', serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut-main b { display: block; font: 700 28px/1 'DM Sans', sans-serif; letter-spacing: -.03em; color: var(--ink); }
+.cut-main em { display: block; margin-top: 4px; font: 600 13.5px/1.2 'Fraunces', serif; font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cut-main small { display: block; margin-top: 3px; font: 500 10.5px/1.3 var(--mono); color: var(--dim); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) and (pointer: fine) { .cut-main:hover { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(160, 175, 255, .32), 0 0 24px rgba(137, 181, 255, .12); } }
 .cut.is-current .cut-main { background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(189, 156, 255, .55), 0 0 26px rgba(143, 156, 255, .18); }
 .cut-patches { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 10px; }
-.cut-patches a { font: 500 11px/1 var(--mono); padding: 5px 7px; border-radius: 7px; color: var(--dim); text-decoration: none; letter-spacing: .03em; transition: color .2s, background .2s; }
+.cut-patches a { font: 500 12.5px/1 var(--mono); padding: 5px 7px; border-radius: 7px; color: var(--dim); text-decoration: none; letter-spacing: .03em; transition: color .2s, background .2s; }
 @media (hover: hover) and (pointer: fine) { .cut-patches a:hover { color: var(--ink); background: rgba(255, 255, 255, .06); } }
 
 /* the page of one release */
@@ -296,7 +301,8 @@ pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38
 .crumbs a { color: var(--teal); text-decoration: none; } .crumbs a:hover { color: var(--ink); }
 .page-hero { display: grid; grid-template-columns: 200px 1fr; gap: 40px; align-items: center; margin-top: 36px; }
 .page-hero .mark { width: 200px; }
-.page-hero h1 { margin: 14px 0 0; max-width: none; font: 600 clamp(44px, 6.4vw, 84px)/1.02 'Fraunces', serif; letter-spacing: -.01em; }
+.page-hero .vnum { font-size: clamp(64px, 11vw, 148px); }
+.page-hero .codename { font-size: clamp(26px, 3vw, 40px); }
 .page-hero .say { font-size: clamp(18px, 2vw, 21px); }
 .page-block { margin-top: 64px; }
 .block-title { margin: 0 0 22px; font-size: clamp(24px, 2.6vw, 32px); max-width: none; }
@@ -321,7 +327,8 @@ pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38
 .pager a { display: grid; gap: 4px; padding: 20px 24px; text-decoration: none; }
 .pager .next { text-align: right; }
 .pager small { font: 500 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
-.pager b { font: 600 24px/1.2 'Fraunces', serif; transition: color .2s; }
+.pager b { font: 700 40px/1 'DM Sans', sans-serif; letter-spacing: -.03em; transition: color .2s; }
+.pager span { font-family: 'Fraunces', serif; font-weight: 600; }
 .pager span { color: var(--muted); font-size: 14.5px; }
 @media (hover: hover) and (pointer: fine) { .pager a:hover b { color: var(--blue); } }
 
@@ -408,7 +415,8 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
   .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cut-main { grid-template-columns: 32px 1fr; gap: 8px; padding: 10px 10px 10px 8px; }
   .cut-main .mark { width: 32px; }
-  .cut-main b { white-space: normal; font-size: 15px; }
+  .cut-main b { font-size: 24px; }
+  .cut-main em { white-space: normal; }
   .rel-head { grid-template-columns: 72px 1fr; gap: 16px; }
   .rel-head .mark { width: 72px; }
   .hcards { grid-template-columns: 1fr; }
