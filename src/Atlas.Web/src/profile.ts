@@ -6,9 +6,6 @@ import type { ProfileTab } from "./shellRoute";
 export type { ProfileTab };
 /** The page a profile section is shown on: Účet and Vzhled are the two halves of Účet a vzhled (board 12). */
 export const profilePageOf = (tab: ProfileTab): ProfileTab => (tab === "appearance" ? "account" : tab);
-/** The profile section that is a section of the person page (`#/people/<own contact>/<section>` lands there). */
-const personSectionTabs: Record<string, ProfileTab> = { overview: "overview", knowledge: "knowledge", activity: "activity", mentions: "mentions", access: "access", groups: "access", tokens: "api", account: "account", audit: "audit" };
-export const profileTabOfPerson = (section?: string): ProfileTab => (section && Object.hasOwn(personSectionTabs, section) ? personSectionTabs[section]! : "overview");
 export interface ProfileAccount {
   displayName: string;
   email: string | null;

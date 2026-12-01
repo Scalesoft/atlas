@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { showPersonDetail } from "../../../contacts/contactDock";
+import { openPersonDock } from "../../../contacts/personDockEvent";
 import t from "../../../i18n/boards";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { BoardLinksShow } from "../../../boards/boardApi";
@@ -133,7 +133,7 @@ defineExpose({ refresh });
             :text="t.linkCard.nobodyText" />
           <ul v-else class="board-links-people atlas-stagger" data-board-links-people>
             <li v-for="person in people.value.value" :key="person.id">
-              <button type="button" class="board-links-person" :data-person="person.id" @click="showPersonDetail({ contactId: person.id })">
+              <button type="button" class="board-links-person" :data-person="person.id" @click="openPersonDock(person.id)">
                 <SubjectAvatar kind="user" :name="person.name" size="sm" />
                 <span class="board-links-name" :title="person.name">{{ person.name }}</span>
                 <span class="bcard-muted" :title="t.linkCard.usedOn(placesText(person.uses))">{{ person.uses }}×</span>

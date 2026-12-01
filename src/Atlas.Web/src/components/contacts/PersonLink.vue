@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { accountPersonHref, personHref } from "../../contacts/personHref";
 import { isPlainNavigationClick } from "../../pageLinks";
+import { openPersonDock } from "../../contacts/personDockEvent";
 
 /**
  * A person's name (or avatar) wherever Atlas shows one (docs/people-interaction-model.md §4): a real link to the person page, so Ctrl or
@@ -17,9 +18,8 @@ function open(event: MouseEvent) {
   if (!isPlainNavigationClick(event)) return;
   event.preventDefault();
   emit("open");
-  const person = props.contactId ? { contactId: props.contactId } : { accountId: props.accountId! };
-  // The dock's code loads with the first click, not with every list that names a person.
-  void import("../../contacts/contactDock").then(dock => dock.showPersonDetail(person));
+  // The shell opens the dock (personDockEvent.ts): a list that names a person never reaches the dock's code itself.
+  openPersonDock(props.contactId ? props.contactId : { accountId: props.accountId! });
 }
 </script>
 

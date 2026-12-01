@@ -7,9 +7,10 @@ import { drafts, forgetUnsavedWork, hasUnsavedWork } from "../../lib/unsavedWork
 import { requestedQuote } from "../../comments/commentFocus";
 import CommentComposer from "./CommentComposer.vue";
 import CommentThread from "./CommentThread.vue";
-import { showPersonDetail } from "../../contacts/contactDock";
+import { openPersonDock } from "../../contacts/personDockEvent";
 
-vi.mock("../../contacts/contactDock", () => ({ showPersonDetail: vi.fn() }));
+// The shell opens the dock on this event (personDockEvent.ts).
+vi.mock("../../contacts/personDockEvent", () => ({ openPersonDock: vi.fn() }));
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.replaceChildren(); vi.unstubAllGlobals(); drafts.clear(); });
@@ -51,7 +52,7 @@ describe("CommentThread", () => {
     expect(links[0]!.attributes()).toMatchObject({ tabindex: "-1", "aria-hidden": "true" });
     await links[1]!.trigger("click", { button: 0 });
     await vi.dynamicImportSettled();
-    expect(showPersonDetail).toHaveBeenCalledWith({ accountId: "00000000-0000-0000-0000-0000000000a1" });
+    expect(openPersonDock).toHaveBeenCalledWith({ accountId: "00000000-0000-0000-0000-0000000000a1" });
   });
 
   it("reads nothing before it comes near the viewport", async () => {

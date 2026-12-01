@@ -138,7 +138,7 @@ const SpaceDraftApproval = lazyComponent(() => import("./components/SpaceDraftAp
 const ContactLastUsageDialog = lazyComponent(() => import("./components/contacts/ContactLastUsageDialog.vue"));
 import CopyPageLink from "./components/CopyPageLink.vue";
 import LoginMethods from "./components/auth/LoginMethods.vue";
-import { profilePageOf, profileTabOfPerson, type ProfileTab } from "./profile";
+import { profilePageOf, type ProfileTab } from "./profile";
 import ActionDisclosure from "./components/ActionDisclosure.vue";
 import ActionDisclosureItem from "./components/ActionDisclosureItem.vue";
 import SpaceMenuItems from "./components/SpaceMenuItems.vue";
@@ -349,14 +349,14 @@ import type { EditorPluginAction } from "./editorActions";
 import { MarkdownIcon, type MarkdownIconName } from "@atlas/markdown/icons";
 import t from "./i18n/shell";
 import { formatNumber, rememberLanguage } from "./i18n";
-import { globalSettingsBase, globalSettingsHome, personHashOf, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
+import { globalSettingsBase, globalSettingsHome, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
 import { settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
 import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
 import { crossFade } from "./motion/crossFade";
 import LoadMoreButton from "./components/LoadMoreButton.vue";
 import type { PeopleResult, PersonMatch } from "./contacts/skillApi";
-import { EDIT_KNOWLEDGE_EVENT } from "./contacts/personDockEvent";
+import { EDIT_KNOWLEDGE_EVENT, OPEN_PERSON_EVENT } from "./contacts/personDockEvent";
 let documentEditorModule: Promise<typeof import("./components/DocumentEditor.vue")> | undefined;
 // Starts the editor chunk, and through its module scope code highlighting, without rendering anything.
 // Opening a page and pointer or keyboard intent on a page link call it; application start only for an address that names a page.
@@ -1483,18 +1483,13 @@ function canOpenSettings(target: SettingsLocation) {
  */
 function openSettings(hash: string, fromHistory = false, remember = !fromHistory) {
   const target = resolveSettingsHash(hash);
-  // A person named by an account (an old account card's address) opens at the account's own contact; one's own person is the profile.
-  if (target?.scope === "person" && "accountId" in target) {
-    void import("./contacts/contactDock").then(({ contactOfAccount }) => contactOfAccount(target.accountId)).then(contactId => {
-      if (contactId) { history.replaceState(null, "", personHashOf(target.hash, contactId)); openSettings(location.hash, true, remember); }
-      else if (fromHistory) { history.replaceState(null, "", buildShellHash({ view: "home" })); home(true); toaster.error(t.toast.personMissing); }
+  // A person named by an account (also the former account card) opens at the account's own contact, one's own person as the profile.
+  if (target?.scope === "person" && ("accountId" in target || target.contactId === user.value?.contactId)) {
+    void import("./people/personRoute").then(route => route.personTarget(target.hash, user.value?.contactId)).then(next => {
+      history.replaceState(null, "", next ?? buildShellHash({ view: "home" }));
+      if (!next) toaster.error(t.toast.personMissing);
+      void historyNavigation();
     });
-    return true;
-  }
-  if (target?.scope === "person" && target.contactId === user.value?.contactId) {
-    const tab = profileTabOfPerson(/^#\/people\/[^/]+\/([^/?]+)/.exec(target.hash)?.[1]);
-    history.replaceState(null, "", buildShellHash({ view: "profile", tab }));
-    void openProfile(tab, true);
     return true;
   }
   if (!target || !canOpenSettings(target)) {
@@ -4339,6 +4334,11 @@ function stopLanding() { landVersion++; stopLandingWait?.(); stopLandingWait = u
 watch(currentRoute, landAfterNavigation);
 // The page editor's own requests: Ctrl+/ in the text is the same help as outside it, Up at the start of the text goes to the title.
 /** „Upravit znalosti“ of a person's card (personDockEvent): the person dock with its knowledge editor. */
+/** „Otevřít osobu“ of a person's card in a page: the person dock beside the page (contacts/personDockEvent.ts). */
+function openPersonAsked(event: Event) {
+  const person = (event as CustomEvent<string | { accountId: string }>).detail;
+  void import("./contacts/contactDock").then(({ showPersonDetail }) => showPersonDetail(typeof person === "string" ? { contactId: person } : person));
+}
 function editKnowledgeAsked(event: Event) {
   const contact = (event as CustomEvent<string>).detail;
   void import("./contacts/contactDock").then(({ showContactDetail }) => showContactDetail(contact, undefined, { edit: true }));
@@ -4524,6 +4524,7 @@ onMounted(() => {
   window.addEventListener("keydown", globalKeys, true);
   window.addEventListener(MARKDOWN_SHORTCUT_HELP_EVENT, editorAsksHelp);
   window.addEventListener(EDIT_KNOWLEDGE_EVENT, editKnowledgeAsked);
+  window.addEventListener(OPEN_PERSON_EVENT, openPersonAsked);
   window.addEventListener(MARKDOWN_LEAVE_START_EVENT, editorLeavesStart);
   window.addEventListener("beforeunload", beforeUnload);
   window.addEventListener("pagehide", leaveCheckpoint);
@@ -4559,6 +4560,7 @@ onUnmounted(() => {
   window.removeEventListener("keydown", globalKeys, true);
   window.removeEventListener(MARKDOWN_SHORTCUT_HELP_EVENT, editorAsksHelp);
   window.removeEventListener(EDIT_KNOWLEDGE_EVENT, editKnowledgeAsked);
+  window.removeEventListener(OPEN_PERSON_EVENT, openPersonAsked);
   window.removeEventListener(MARKDOWN_LEAVE_START_EVENT, editorLeavesStart);
   window.removeEventListener("beforeunload", beforeUnload);
   window.removeEventListener("pagehide", leaveCheckpoint);
@@ -5259,6 +5261,7 @@ onUnmounted(() => {
           :auto-focus="workspacePanel.autoFocus.value" :focus-request="workspacePanel.focusRequest.value"
           @update:active-tab="pageDockTabs ? selectPageDockTab($event) : (workspacePanel.activeTab.value = $event)" @close="pageDockClosed"
           ><template v-if="workspacePanel.header.value && !pageDockShown" #header><component :is="workspacePanel.header.value" /></template
+          ><template v-if="workspacePanel.footer.value && !pageDockShown" #footer><component :is="workspacePanel.footer.value" v-bind="workspacePanel.contentProps.value" /></template
           ><PageSidePanel v-if="pageDockShown && page" :tab="pageDockTab" :page-id="page.id" :space-id="page.spaceId" :page-title="page.title"
             :document-root="documentBody" :document="documentValue" :version="shownVersion" :is-published="page.isPublished" :published-version="nothingToPublish && page.publishedVersion !== null ? shownVersion : page.publishedVersion"
             :updated-at="page.activeFrom" :host="pageCommentHost" @comments="discussionButton?.set($event)" @anchor="revealCitedHeading($event)" @publication="value => { publication = value; }" :verification="verification" :readers="pageReaders" :can-edit="pageCanWrite && browserOnline" @verification="value => { verification = value; }" @open-readership="readershipOpen = true" @open-verification="verificationChip?.openSteward()" :related-enabled="aiCapabilities.related" :refresh-key="libraryRefresh"

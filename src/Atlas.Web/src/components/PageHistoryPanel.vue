@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openPersonDock } from "../contacts/personDockEvent";
 import type { Appearance } from "../api";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { lazyComponent } from "../lazyComponent";
@@ -11,7 +12,6 @@ import { downloadContentExport, rememberedCoverDetails } from "../contentExport"
 import { historyApi, type PageHistory, type PageRevision, type PageRevisionSummary } from "../history";
 import { bucketKey, describeChanges, matchesFilter, type HistoryFilter } from "./history/versionSummary";
 import HistoryVersionBody from "./history/HistoryVersionBody.vue";
-import { showPersonDetail } from "../contacts/contactDock";
 import AppDialog from "./AppDialog.vue";
 import LoadingRegion from "./LoadingRegion.vue";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
@@ -295,7 +295,8 @@ function close() {
 /** A contributor's avatar: the history closes and their person dock opens beside the page. */
 function openPerson(accountId: string) {
   close();
-  void showPersonDetail({ accountId });
+  // The shell opens the dock (personDockEvent.ts), as PersonLink does.
+  openPersonDock({ accountId });
 }
 function reset() {
   contextGeneration++; listGeneration++; previewGeneration++;

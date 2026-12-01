@@ -7,9 +7,10 @@ import type { ContentRow, RelationGraph, UsagePage } from "../../../objects/rela
 import { createFakeLiveFeed } from "../../../live/fakeLiveFeed";
 import { liveFeedSourceKey } from "../../../live/liveFeed";
 import BoardLinks from "./BoardLinks.vue";
-import { showPersonDetail } from "../../../contacts/contactDock";
+import { openPersonDock } from "../../../contacts/personDockEvent";
 
-vi.mock("../../../contacts/contactDock", () => ({ showPersonDetail: vi.fn() }));
+// The shell opens the dock on this event (personDockEvent.ts).
+vi.mock("../../../contacts/personDockEvent", () => ({ openPersonDock: vi.fn() }));
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers(); vi.restoreAllMocks(); document.body.replaceChildren(); });
@@ -47,7 +48,7 @@ it("lists the space's people by their uses, leaves out the unused, and opens one
   expect(names()).toEqual(["JNJana Nováková7×", "PSPetr Svoboda3×"]);
   // A person opens their dock here: the board's host knows only pages and boards.
   await wrapper!.get("[data-person=c2]").trigger("click");
-  expect(showPersonDetail).toHaveBeenCalledWith({ contactId: "c2" });
+  expect(openPersonDock).toHaveBeenCalledWith("c2");
   expect(wrapper!.emitted("open")).toBeUndefined();
 });
 
