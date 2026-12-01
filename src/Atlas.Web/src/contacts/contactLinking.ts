@@ -1,4 +1,5 @@
 import type { ContactsPluginOptions, LiveContact, MarkdownContact } from "@atlas/markdown/plugins/contacts";
+import { personHref } from "./personHref";
 import t from "../i18n/contacts";
 import type { Editor } from "@tiptap/core";
 import { h, shallowRef } from "vue";
@@ -205,7 +206,8 @@ export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOpt
     editLinked: (contact, { editor, anchor, signal, save }) =>
       openVuePopover({ editor, anchor, signal, title: `Kontakt ${contact.name}`, variant: "panel", component: PageContactEditor, props: { snapshot: contact, save } }),
     // The contact's dock over the directory: its card, and a colleague's activity.
-    directoryUrl: objectId => buildShellHashEncoded({ view: "library", tab: "people", contact: objectId }),
+    // „Otevřít osobu“: a plain click opens the dock (openContact), Ctrl or the middle button the person page in a new tab.
+    directoryUrl: objectId => personHref(objectId),
     // „Otevřít osobu“ of the read-only card: the person dock beside the page, without leaving it (the shell answers, personDockEvent).
     openContact: openPersonDock,
     // „Použito na“ of the read-only card: the first few places the reader may see, the rest as a number.

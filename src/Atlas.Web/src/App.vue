@@ -3091,6 +3091,8 @@ const pageDockTabs = computed(() => documentOpen.value && page.value ? [
   { id: "access", label: t.common.access },
 ] : undefined);
 const pageDockActive = computed(() => pageDockShown.value ? pageDockTab.value : assistant.open.value ? "assistant" : undefined);
+// The page's tabs belong to the page's own panel and the assistant; another dock over a page (a person, an object) keeps its own tabs.
+const panelPageTabs = computed(() => (pageDockShown.value || assistant.open.value ? pageDockTabs.value : undefined));
 const pageDockOpen = computed(() => workspacePanel.open.value && !!pageDockTabs.value && (pageDockShown.value || assistant.open.value));
 // The discussion is open while the dock shows its Diskuse: then the peek under the avatars hands over to it (never both).
 const discussionOpen = computed(() => pageDockOpen.value && pageDockShown.value && pageDockTab.value === "comments");
@@ -3166,7 +3168,7 @@ function togglePageDock() {
   if (pageDockOpen.value) { workspacePanel.hide(); rememberPageDock(false); }
   else { showPageDock(pageDockTab.value); rememberPageDock(true); }
 }
-function pageDockClosed() { if (pageDockTabs.value) rememberPageDock(false); }
+function pageDockClosed() { if (panelPageTabs.value) rememberPageDock(false); }
 /** „Číst“ of the phone bar: back to the top of the article, its title focused. */
 function readFromTop() {
   const heading = workspace.value?.querySelector<HTMLElement>(".document-header h1, .document-title-input");
@@ -5257,11 +5259,11 @@ onUnmounted(() => {
         </div>
         <!-- One panel: the assistant anywhere, and on a page the dock whose tabs switch between the page tools and the assistant. -->
         <WorkspaceSidePanel v-if="workspacePanel.content.value" ref="workspaceSidePanel" v-model:open="workspacePanel.open.value" :label="workspacePanel.label.value"
-          :storage-key="pageDockTabs ? `atlas:reading:${user.id}:dock-width` : `atlas:reading:${user.id}:panel-width`"
-          :tabs="pageDockTabs ?? workspacePanel.tabs.value" :active-tab="pageDockTabs ? pageDockActive : workspacePanel.activeTab.value"
-          :min-width="pageDockTabs ? (pageDockTabs.length > 4 ? 392 : pageDockTabs.length > 3 ? 340 : 300) : 360" :default-width="pageDockTabs ? (pageDockTabs.length > 4 ? 392 : 340) : 400"
+          :storage-key="panelPageTabs ? `atlas:reading:${user.id}:dock-width` : `atlas:reading:${user.id}:panel-width`"
+          :tabs="panelPageTabs ?? workspacePanel.tabs.value" :active-tab="panelPageTabs ? pageDockActive : workspacePanel.activeTab.value"
+          :min-width="panelPageTabs ? (panelPageTabs.length > 4 ? 392 : panelPageTabs.length > 3 ? 340 : 300) : 360" :default-width="panelPageTabs ? (panelPageTabs.length > 4 ? 392 : 340) : 400"
           :auto-focus="workspacePanel.autoFocus.value" :focus-request="workspacePanel.focusRequest.value"
-          @update:active-tab="pageDockTabs ? selectPageDockTab($event) : (workspacePanel.activeTab.value = $event)" @close="pageDockClosed"
+          @update:active-tab="panelPageTabs ? selectPageDockTab($event) : (workspacePanel.activeTab.value = $event)" @close="pageDockClosed"
           ><template v-if="workspacePanel.header.value && !pageDockShown" #header><component :is="workspacePanel.header.value" /></template
           ><template v-if="workspacePanel.footer.value && !pageDockShown" #footer><component :is="workspacePanel.footer.value" v-bind="workspacePanel.contentProps.value" /></template
           ><PageSidePanel v-if="pageDockShown && page" :tab="pageDockTab" :page-id="page.id" :space-id="page.spaceId" :page-title="page.title"

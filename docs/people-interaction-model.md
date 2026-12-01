@@ -290,6 +290,42 @@ samostatný prvek; jinak by klik na řádek měl dvě různé odpovědi podle to
 
 ---
 
+## 4a. Scénáře (5.3.2)
+
+Pravidlo vlastníka: **uživatel vždy vidí to, co od místa, odkud přišel, čeká.** Z administrace správu, ze správy prostoru
+přístup v prostoru, z vyhledávání osobu. Každý řádek je jedno místo × jedna role. „Dok“ je dok osoby (`WorkspaceSidePanel`,
+záložky Přehled · Aktivita · Výskyty · Diskuse, pata Otevřít profil / Spravovat účet), „stránka“ je stránka osoby
+(`#/people/<kontakt>/<oddíl>`, plocha nastavení jako Profil a Správa wiki: oddíly v railu, rail vede zpět, odkud čtenář přišel).
+
+| # | Odkud (role, záměr) | Co uživatel čeká | Co Atlas ukáže | Jak se vrátí | Co tam záměrně není a proč |
+|---|---|---|---|---|---|
+| S1 | Správa wiki → Lidé, klik na jméno (správce wiki, spravuje účet) | člověka a cestu ke správě | dok nad seznamem: karta, znalosti, krátce aktivita a stav účtu (role i ze skupiny Hub), pata **Spravovat účet** → stránka › Účet (role, aktivní, API, AI, heslo) | Esc zavře dok, fokus zpět na jméno; ze stránky rail „Zpět do správy wiki“ | seznam prostorů a skupin v doku: mají úplné místo na stránce (Přístupy, Skupiny) |
+| S2 | Správa wiki → Lidé, Ctrl/prostřední klik na jméno | účet v nové kartě | stránka › Účet v nové kartě | zavřít kartu | — |
+| S3 | Správa wiki → Lidé (správce wiki, chce jen vědět, kdo to je) | kdo to je, jak ho zastihnout | týž dok (S1), fokus na E-mail | Esc | — |
+| S4 | Nastavení prostoru → Přístupy → osoba (správce prostoru) | co ten člověk smí v **mém** prostoru | `ScopedPrincipalPage` v nastavení prostoru: přístupy osoby jen v tomto prostoru, změna úrovně | odkaz zpět na Přístupy prostoru | přístupy jinde, skupiny, tokeny, účet: správce prostoru je nespravuje (server je ani nevydá) |
+| S5 | Stránka osoby, oddíl Přístupy (správce prostoru, ne správce wiki) | kde tomu člověku mohu měnit přístup | seznam spravovaných prostorů, každý odkaz do S4 | rail zpět | přístupy mimo spravované prostory |
+| S6 | Ctrl K podle jména (kdokoli) | ta osoba | výsledek „Osoby“ → dok, fokus na E-mail | Esc zavře dok, stránka zůstane | — |
+| S7 | Ctrl K podle tématu („Znalosti · téma“) | kdo to umí | dok se **Shodou s dotazem** a úrovní | Esc | — |
+| S8 | Knihovna → Lidé, adresář (kdokoli) | otevřít osobu | klik na řádek → dok; F2 nebo menu „Upravit“ upraví kartu na místě | Esc | úprava na prostý klik (dvojí význam kliku) |
+| S9 | Knihovna → Lidé, výsledky podle tématu | kdo umí téma | řádek → dok se Shodou s dotazem | Esc | — |
+| S10 | Zmínka nebo vizitka ve stránce, čtenář | kdo to je, rychle | čtecí karta u textu (náhled), „Otevřít osobu“ → dok vedle stránky se záložkami osoby (Ctrl+klik: stránka osoby v nové kartě) | Esc zavře kartu / dok | odchod ze stránky (dřív „Otevřít v adresáři“ odcházelo do Knihovny) |
+| S11 | Zmínka ve stránce, pisatel | upravit, koho zmiňuji | úprava kontaktu na místě (P1, beze změny): karta kontaktu, znalosti, „Upravit znalosti“ | Esc | dok na prostý klik: pisatel upravuje; osobu otevře v režimu čtení (S10) |
+| S12 | Karta kontaktu na tabuli; karta „Lidé“ na tabuli | ta osoba | dok vedle tabule | Esc | — |
+| S13 | Autor komentáře | kdo to napsal | jméno/avatar → dok | Esc | — |
+| S14 | Autor verze v historii stránky | kdo to změnil | jméno autora v hlavičce vybrané verze (a podíly autorů u verze více lidí) → dok; historie se zavře, aby byl dok vidět | Esc | odkaz uvnitř tlačítka verze v seznamu: klik na řádek vybírá verzi |
+| S15 | Avatar spolupracovníka v liště (přítomnost) | kde právě je | skok na jeho kurzor (beze změny) | — | dok: avatar přítomnosti znamená „kde je“, osobu otevře jeho komentář nebo verze |
+| S16 | Řádek „Co se změnilo“ | tu změnu | stránku (řádek je jedna akce) | zpět v prohlížeči | dok z avataru uvnitř řádku: dva různé cíle v jednom řádku |
+| S17 | Správa wiki → Žádosti, žadatel; skupina › člen; API tokeny › vlastník | kdo to je | jméno → dok (u správce wiki s „Spravovat účet“) | Esc | — |
+| S18 | Vlastní avatar vlevo dole / Profil | já, jak mě vidí ostatní, a moje nastavení | Profil = moje stránka osoby, otevře se na **Přehledu**; oddíly Osoba · Přístup · Účet a navíc jen moje (Zabezpečení, AI, Vzhled, Historie návštěv, Moje žádosti, Záznam změn) | rail „Zpět…“ | správa vlastního účtu správcem (role, API, AI): ta je na stránce osoby (S20) |
+| S19 | Staré odkazy `#/settings/people/accounts/<id>[/tab]`, `#/people/account/<id>`, `#/profile/<tab>`, holé `#/profile` | to, co odkaz dřív otevíral | stránka osoby s oddílem bývalé záložky (Činnost → Záznam změn); `#/profile/<tab>` beze změny, holé `#/profile` → Přehled | rail zpět | — |
+| S20 | Odkaz pro MCP `…/accounts/<já>/account?oddil=api` (správce wiki o sobě) | nastavit si úroveň API | stránka osoby › Účet, posunutá na „API a MCP“ (vlastní účet správce zůstává na stránce osoby, Profil tyto volby nemá) | rail zpět | — |
+| S21 | Telefon (≤ 760 px), kterýkoli vstup | totéž v jednom sloupci | dok přes celou obrazovku s pevnou patou; stránka osoby: oddíly jako nabídka, jméno v hlavičce | ✕ / zpět | souběžný pohled vedle obsahu (není místo) |
+
+Kritické scénáře mají testy: S1/S20 (`people/personRoute.test.ts`, `PersonPage.test.ts` správce wiki), S4/S5 (`PersonPage.test.ts`
+správce prostoru), S6/S7 (`App.test.ts` Ctrl K → dok), S19 (`settingsRoutes.test.ts`, `personRoute.test.ts`, `AppProfile.test.ts`).
+
+---
+
 ## 5. Datové důsledky
 
 Model stojí na tom, co už je: vazba `directoryId` na kontaktu, úloha `contacts.accounts`, Možné duplicity a sloučení. Nová tabulka
@@ -486,6 +522,10 @@ jedna srozumitelná změna. Odpovědi na otázky § 9 (přijaté výchozí návr
 7. Vazby a Použito na jsou jedna záložka Výskyty.
 8. Knihovna → Lidé: klik na řádek otevře dok; úprava přes F2, menu nebo v doku.
 9. Zobrazení správce wiki ze skupiny Hub ano, bez zamítnuté změny kliku.
+
+Při procházení scénářů (§ 4a) se opravilo: dok osoby nad otevřenou stránkou měl záložky stránky (stejně jako každý jiný detail
+objektu nad stránkou, chyba z dřívějška); záložky stránky teď patří jen panelu stránky a asistentovi. Avatar přítomnosti dál skáče na
+kurzor (S15), nabídka „Zobrazit osobu“ z § 4 se nestavěla: osobu otevře jeho komentář nebo verze.
 
 Odchylky stavby od návrhu: správce prostoru má v oddílu Přístupy odkazy na osobu v nastavení každého prostoru, který spravuje
 (stávající `ScopedPrincipalPage`), místo vlastního editoru na stránce osoby; „Změny karty“ (historie kontaktu) zatím nemají

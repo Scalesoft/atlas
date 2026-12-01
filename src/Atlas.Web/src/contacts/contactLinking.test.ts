@@ -177,7 +177,7 @@ it("gives the editor a contact linked to an account as that internal person, so 
 });
 
 it("opens the read-only card's person in the dock beside the page, the address still leading to that contact's dock", () => {
-  expect(contactPluginOptions().directoryUrl!("0a1b2c3d-0000-0000-0000-00000000000c")).toBe("#/library/people?contact=0a1b2c3d-0000-0000-0000-00000000000c");
+  expect(contactPluginOptions().directoryUrl!("0a1b2c3d-0000-0000-0000-00000000000c")).toBe("#/people/0a1b2c3d-0000-0000-0000-00000000000c");
   const asked = vi.fn();
   window.addEventListener("atlas:open-person", asked);
   contactPluginOptions().openContact!("c1");
