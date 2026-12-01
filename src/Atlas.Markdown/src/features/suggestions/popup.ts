@@ -31,6 +31,8 @@ export interface SuggestionPopupOptions {
   contextElement?: Element
   /** Floating UI placement, default `bottom-start` (Tiptap caret popups). */
   placement?: Placement
+  /** Its tallest height in px (default 320, a suggestion list's); less where the viewport has less room. */
+  maxHeight?: number
 }
 
 export function createSuggestionPopup(opts: SuggestionPopupOptions): SuggestionPopup {
@@ -85,10 +87,12 @@ export function createSuggestionPopup(opts: SuggestionPopupOptions): SuggestionP
     if (!themed) { themed = true; copyMarkdownOverlayTheme(source!, wrap) }
     stopAutoUpdate ??= autoUpdate(reference, wrap, update)
     const version = ++updateVersion
+    // flip() measures the popup as it is: at its own height (not the last room's), so a menu that does not fit below opens above.
+    if (opts.maxHeight) opts.content.style.maxHeight = `${opts.maxHeight}px`
     void computePosition(reference, wrap, {
       placement, strategy,
       middleware: [offset(8), flip(), shift({ padding: 8 }), size({ padding: 8, apply({ availableHeight }) {
-        if (!disposed) opts.content.style.maxHeight = `${Math.max(0, Math.min(320, availableHeight))}px`
+        if (!disposed) opts.content.style.maxHeight = `${Math.max(0, Math.min(opts.maxHeight ?? 320, availableHeight))}px`
       } })],
     }).then(({ x, y }) => {
       if (disposed || version !== updateVersion) return

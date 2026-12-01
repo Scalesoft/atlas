@@ -220,7 +220,9 @@ export function openMarkdownIntentionsMenu(options: {
     pending++
     answer.then(add, () => undefined).finally(() => { pending--; render() })
   }
-  const popup = createSuggestionPopup({ editor: options.editor, content: list.element, contextElement: options.contextElement, getReferenceRect: options.anchor, onDismiss: () => close() })
+  // Its 44 px rows (suggestions.css) under a suggestion list's 320 px scrolled a tree row's eight actions: a whole menu fits where there is room.
+  const popup = createSuggestionPopup({ editor: options.editor, content: list.element, contextElement: options.contextElement, getReferenceRect: options.anchor, maxHeight: 560,
+    onDismiss: () => close() })
   function close() {
     if (closed) return
     closed = true
