@@ -37,6 +37,10 @@ function select(event: MouseEvent) {
 <style>
 /* Selected by a click, the arrows or the grip (OverviewArrows): the selected component's outline (P12), as a table's or a chart's. */
 .atlas-overview-node.ProseMirror-selectednode { outline: var(--state-selected-outline, 2px solid var(--accent)); outline-offset: var(--focus-offset, 2px); }
+/* At K the card is the board and reaches past its block to the workspace's edges (kanban/workspaceBleed.ts): the block's outline stood
+   inside the board as two stray lines down its length. The card's own edge shows the selection there. */
+.atlas-overview-node.ProseMirror-selectednode:has(> .is-kanban) { outline: none; }
+.atlas-overview-node.ProseMirror-selectednode > .is-kanban { outline: var(--state-selected-outline, 2px solid var(--accent)); outline-offset: var(--focus-offset, 2px); }
 /* The card is drawn from the first frame: the editor's `content-visibility: auto` stood it in as a 40px block until that frame (content.css),
    and the page below it then shifted down by the card's height (a layout shift of .03 on every page with a summary). */
 .md-editor.paper .editor-body .ProseMirror > .atlas-overview-node[data-overview-kind] { content-visibility: visible; }
