@@ -25,6 +25,7 @@ export const personAccountSource: PersonAccountSource = {
 import { locale } from "../../../i18n";
 import t from "../../../i18n/settings-people";
 import ui from "../../../i18n/contacts-ui";
+import pt from "../../../i18n/people";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 import PersonMoreLink from "../../contacts/PersonMoreLink.vue";
@@ -90,6 +91,8 @@ const loadingHooks = {
           <StatusBadge v-if="account.id === me.id" tone="info" icon="account" :label="t.peek.you" size="sm" />
         </div>
       </template>
+      <!-- An account Lidé does not list (the placeholder author of restored content): say so instead of an empty block. -->
+      <p v-else-if="access" class="person-peek-empty" data-person-account-unlisted>{{ pt.page.accountMissingText }}</p>
       <!-- What loads last unfolds under the header (height and opacity) instead of making the card grow in one frame. -->
       <Transition :css="false" v-bind="loadingHooks"><LoadingNote v-if="!access && !error" :label="t.common.loadingAccess" /></Transition>
       <p v-if="error" class="person-peek-error" role="alert"><AtlasIcon name="triangle-alert" :size="15" />{{ error }}</p>

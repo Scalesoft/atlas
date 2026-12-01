@@ -58,4 +58,11 @@ describe("the account part of a person's profile", () => {
     expect(view.get("[data-person-account]").text()).toContain("Kontakt zatím nemá účet ve wiki.");
     expect(view.find("[data-person-more]").exists()).toBe(false);
   });
+
+  it("says an account Lidé does not list cannot be managed here instead of an empty block", async () => {
+    const api = source(true);
+    api.account.mockResolvedValue(undefined);
+    const view = await show({ accountId: "acc-1", source: api });
+    expect(view.get("[data-person-account-unlisted]").text()).toContain("není v seznamu Lidé");
+  });
 });

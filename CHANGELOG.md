@@ -56,6 +56,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 #### Opravy
 - Kanban na úrovni K: požadavek otevřený z karty už nemá vlastní „vystouplou plochu“ složenou z nadpisu, řádkových widgetů a odstavců (okraje nesedily); vypadá jako na úrovni M s proužkem připnuté sekce. Posun k nadpisu běží snímek po odloženém posunu kurzoru editoru (`deferredScroll.ts`), který ho přerušoval.
 - Profil → API a MCP: jeden název sekce a jeden blok, když účet nemá oprávnění k osobnímu API; správce wiki dostane odkaz na sekci API a MCP svého účtu, ostatní text, o co požádat.
+- Lidé, nalezeno při proklikání rolí: vlastní kontakt zůstane upravitelný i poté, co ho načetla Knihovna → Lidé nebo tabule (seznam bral `canCreate`, tabule jen pravidlo rozsahu); odkaz na osobu přes účet posune i už otevřenou stránku téže osoby (shell posílá `popstate`); dok téže osoby se zavře, když se otevře její stránka nebo profil; řádek osoby v hledání vede Ctrl+klikem na stránku osoby a nemá prázdnou tečku prostoru; účet, který seznam Lidé nevede (zástupný autor obnoveného obsahu), to v doku i na stránce řekne místo prázdného bloku nebo nekonečného načítání.
 
 ## 5.2 · Unerring Ume
 
