@@ -51,7 +51,6 @@ test('document workspace and routed profile remain consistent on desktop and mob
   await editor.press('Control+End'); await editor.press('Enter'); await editor.pressSequentially('Rozepsaná poznámka pro tým.');
 
   const profileReadyMs: number[] = [];
-  const contactEmail = `ux-${Date.now()}@example.test`;
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     if (viewport.width < 680) await page.getByRole('button', { name: 'Zobrazit boční navigaci', exact: true }).click();
@@ -60,13 +59,8 @@ test('document workspace and routed profile remain consistent on desktop and mob
     const profile = page.getByRole('region', { name: 'Profil', exact: true });
     await expect(profile.getByLabel('Zobrazované jméno')).toHaveValue('Test správce');
     profileReadyMs.push(performance.now() - profileStarted);
-    if (viewport.width > 680) {
-      await profile.getByLabel('Kontaktní e-mail').fill(contactEmail);
-      await profile.getByRole('button', { name: 'Uložit údaje', exact: true }).click();
-      // The SaveBar confirms with Uloženo for a moment before it leaves.
-      await expect(profile.getByRole('region', { name: 'Uložení změn' })).toContainText('Uloženo');
-      expect((await (await context.request.get('/api/profile/account')).json()).email).toBe(contactEmail);
-    } else await expect(profile.getByLabel('Kontaktní e-mail')).toHaveValue(contactEmail);
+    // Since 5.3.2 the e-mail is the person's own contact's (people model §5.2, shown in Přehled); Účet a vzhled keeps the name.
+    await expect(profile.getByLabel('Kontaktní e-mail')).toHaveCount(0);
     expect(new URL(page.url()).hash).toBe('#/profile/account');
     await expect(page.getByRole('dialog', { name: 'Profil', exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
