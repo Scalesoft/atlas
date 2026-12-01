@@ -361,11 +361,17 @@ function revealAppearance() {
 onMounted(revealAppearance);
 watch(() => props.tab, revealAppearance);
 watch(loading, (value, was) => { if (was && !value) revealAppearance(); });
-// The own contact (Přehled, Znalosti, Výskyty): the directory's live object, as every card of it.
-watch(() => props.contactId, (id) => { if (id) void liveObjects.load(id); }, { immediate: true });
+// The own contact (Přehled, Znalosti, Výskyty): the directory's live object, as every card of it. Without one known yet (a new account,
+// the upgrade's job still running) the page asks for it by the account, which makes it.
+const contactId = ref(props.contactId);
+watch(() => props.contactId, (id) => { if (id) contactId.value = id; });
+onMounted(() => {
+  if (!contactId.value && props.userId) void import("../contacts/contactDock").then((dock) => dock.contactOfAccount(props.userId)).then((id) => { contactId.value ??= id; });
+});
+watch(contactId, (id) => { if (id) void liveObjects.load(id); }, { immediate: true });
 const ownContact = computed(() => {
-  const object = props.contactId ? liveObjects.get(props.contactId) : undefined;
-  return object?.available && object.data ? { id: props.contactId!, title: object.title, data: object.data as unknown as ContactData } : undefined;
+  const object = contactId.value ? liveObjects.get(contactId.value) : undefined;
+  return object?.available && object.data ? { id: contactId.value!, title: object.title, data: object.data as unknown as ContactData } : undefined;
 });
 function openFromPerson(id: string, typeId: string) {
   if (typeId === "atlas.page") emit("selectPage", id);

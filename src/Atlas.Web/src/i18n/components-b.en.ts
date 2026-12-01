@@ -394,7 +394,6 @@ const en: ComponentsBMessages = {
     back: "Back to wiki",
     navAccount: "Account",
     navAccess: "Access",
-    navActivity: "Activity",
     accountAndAppearance: "Account and appearance",
     accountDescription: "The name shown with your work in the wiki and an appearance only you see.",
     security: "Security",

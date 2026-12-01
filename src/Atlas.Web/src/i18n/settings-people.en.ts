@@ -231,7 +231,7 @@ const en: SettingsPeopleMessages = {
     groupMembership: "Group membership",
     notMember: "Not a member of any group",
     editMembership: "You edit membership in the group detail.",
-    activityLabel: "Account activity",
+    activityLabel: "Change log",
     activityDescription: "Changes to this account and its access, and changes it made itself, newest first.",
     missing: "This part of the card does not exist",
     revokeAll: "Remove all",

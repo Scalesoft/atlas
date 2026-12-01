@@ -22,6 +22,6 @@ export async function personTarget(hash: string, own: { contactId?: string | nul
   const section = card ? cardSections[card[2] ?? "access"] ?? "access" : (account ? account[2] : /^#\/people\/[^/?]+\/?([^?]*)/.exec(hash)?.[1]) || "overview";
   const query = named?.[3] ?? /\?.*$/.exec(hash)?.[0] ?? "";
   const top = section.split("/")[0]!;
-  if (contactId === own.contactId && (!own.isWikiAdmin || ["overview", "knowledge", "activity", "mentions"].includes(top))) return `#/profile/${profileTabs[top] ?? "overview"}`;
+  if (contactId === own.contactId && (!own.isWikiAdmin || !["access", "groups", "tokens", "account", "audit"].includes(top))) return `#/profile/${profileTabs[top] ?? "overview"}`;
   return `#/people/${encodeURIComponent(contactId)}/${section}${query}`;
 }

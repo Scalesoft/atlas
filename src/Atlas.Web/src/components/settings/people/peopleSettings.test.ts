@@ -277,7 +277,7 @@ describe("people", () => {
     await typingPause();
     expect(calls.some((call) => call.method === "GET" && call.path === "/admin/users?q=nov")).toBe(true);
     expect(view.findAll("[data-account]").map((row) => row.attributes("data-account"))).toEqual(["u-jana"]);
-    expect(view.get("[data-open-account]").attributes("href")).toBe("#/settings/people/accounts/u-jana");
+    expect(view.get("[data-open-account]").attributes("href")).toBe("#/people/account/u-jana/account");
     wrapper!.unmount();
     fakeApi();
     const reader = await open("#/settings/people/accounts", false);
@@ -314,7 +314,7 @@ describe("people", () => {
     vi.mocked(showContactDetail).mockClear();
     const again = await open("#/settings/people/accounts");
     const petr = again.get('[data-account="u-petr"] [data-open-account]');
-    expect(petr.attributes("href")).toBe("#/settings/people/accounts/u-petr");
+    expect(petr.attributes("href")).toBe("#/people/account/u-petr/account");
     // The page leaves the click to the link (recorded, then stopped here so the test does not navigate).
     let followed = false;
     const record = (event: Event) => { followed = !event.defaultPrevented; event.preventDefault(); };

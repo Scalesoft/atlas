@@ -24,6 +24,7 @@ import type { ChoiceOption } from "../types";
 import { useSettingsRoute } from "../useSettingsRoute";
 import PersonCard from "./PersonCard.vue";
 import { showContactDetail } from "../../../contacts/contactDock";
+import { accountPersonHref } from "../../../contacts/personHref";
 import { hideObjectDetail, openDetailId } from "../../../objects/objectDetail";
 import { useWorkspacePanel } from "../../../composables/useWorkspacePanel";
 import { Table, TableCaption, TableHead, TableHeader, TableRow, TableCell } from "../../ui/table";
@@ -372,7 +373,7 @@ function replace(saved: DirectoryUser) {
                     <SubjectAvatar kind="user" :name="user.displayName" :user-id="user.id" size="sm" />
                     <span class="people-name">
                       <span class="people-name-line">
-                        <a class="people-link" :href="router.href(`people/accounts/${user.id}`)" :data-open-account="user.id" :aria-label="t.accounts.openFor(user.displayName)" @click="peek(user, $event)">{{ user.displayName }}</a>
+                        <a class="people-link" :href="accountPersonHref(user.id, 'account')" :data-open-account="user.id" :aria-label="t.accounts.openFor(user.displayName)" @click="peek(user, $event)">{{ user.displayName }}</a>
                         <StatusBadge v-if="user.isWikiAdmin || user.isHubWikiAdmin" tone="accent" icon="shield-check" :label="t.common.wikiAdmin" size="sm" data-account-wiki-admin />
                         <StatusBadge v-if="user.id === context.userId" tone="info" icon="account" :label="t.accounts.you" size="sm" />
                       </span>

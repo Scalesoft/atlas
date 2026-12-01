@@ -86,7 +86,7 @@ const tabs = computed<SettingsTab[]>(() => [
   { id: "account", label: t.card.tabAccount, icon: "account", href: router.href(`${path.value}/account`) },
   { id: "groups", label: t.common.groups, icon: "users", count: access.value ? groups.value.length : undefined, href: router.href(`${path.value}/groups`) },
   { id: "tokens", label: t.card.tabTokens, icon: "key-round", href: router.href(`${path.value}/tokens`) },
-  { id: "activity", label: t.common.activity, icon: "scroll-text", href: router.href(`${path.value}/activity`) },
+  { id: "activity", label: pt.sections.audit, icon: "scroll-text", href: router.href(`${path.value}/activity`) },
 ]);
 const description = computed(() => {
   const status = accountStatusLabels[accountStatus(props.account)].label;

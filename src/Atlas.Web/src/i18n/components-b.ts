@@ -394,7 +394,6 @@ const cs = {
     back: "Zpět do wiki",
     navAccount: "Účet",
     navAccess: "Přístup",
-    navActivity: "Činnost",
     accountAndAppearance: "Účet a vzhled",
     accountDescription: "Jméno u vaší práce ve wiki a vzhled, který vidíte jen vy.",
     security: "Zabezpečení",

@@ -24,5 +24,7 @@ describe("where a person address leads (people model 5.3.2)", () => {
     const admin = { contactId: "c-me", isWikiAdmin: true };
     expect(await personTarget("#/settings/people/accounts/u-me/account?oddil=api", admin, resolve)).toBe("#/people/c-me/account?oddil=api");
     expect(await personTarget("#/people/account/u-me/knowledge", admin, resolve)).toBe("#/profile/knowledge");
+    // Anything else of one's own (a profile-only part, a typo) is the profile, never the same address again (no redirect loop).
+    expect(await personTarget("#/people/c-me/security", admin, resolve)).toBe("#/profile/overview");
   });
 });

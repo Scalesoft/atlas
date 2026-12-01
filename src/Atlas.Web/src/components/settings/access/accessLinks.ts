@@ -26,9 +26,9 @@ export function globalRowHref(router: SettingsRouter, cardPath: string, spaceOf:
       case "secret":
         return undefined;
       case "youtrack":
-        return router.href("access/youtrack");
+        return settingsHref("access/youtrack");
       default:
-        return router.href(`access/${row.kind}/${row.resourceId}`);
+        return settingsHref(`access/${row.kind}/${row.resourceId}`);
     }
   };
 }

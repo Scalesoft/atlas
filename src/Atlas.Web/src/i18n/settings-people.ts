@@ -231,7 +231,7 @@ const cs = {
     groupMembership: "Skupinové členství",
     notMember: "Není členem žádné skupiny",
     editMembership: "Členství upravíte v detailu skupiny.",
-    activityLabel: "Činnost účtu",
+    activityLabel: "Záznam změn",
     activityDescription: "Změny tohoto účtu a jeho přístupů i změny, které sám provedl, od nejnovějších.",
     missing: "Tato část karty neexistuje",
     revokeAll: "Odebrat vše",
