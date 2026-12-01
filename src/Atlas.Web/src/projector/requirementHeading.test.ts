@@ -314,6 +314,38 @@ describe("the section card (a requirement's section ends at the next heading of 
     title.remove();
   });
 
+  it("a pick with the caret in another section moves the caret to the picked title's end, so the next key does not scroll back; inside the section it stays", async () => {
+    const editor = await open(sample());
+    const titleEnd = (id: string) => {
+      const section = requirementSections(editor.state.doc).find(item => item.id === id)!;
+      return section.headingPos + editor.state.doc.nodeAt(section.headingPos)!.nodeSize - 1;
+    };
+    const control = (id: string, selector: string) => editor.view.dom.querySelector<HTMLElement>(`[data-heading-id="${id}"] ${selector}`)!;
+    editor.view.focus();
+    caretIn(editor, value => value === "Identita občana");
+    control("uzis", '[data-rq-chip="state"]').click();
+    expect(editor.state.selection.head).toBe(titleEnd("uzis"));
+    // The menu's pick hands the focus back to the editor: the selection it restores is the picked title (WebKit scrolls to it).
+    await vi.waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset.stateOption).toBe("in_progress"));
+    document.querySelector<HTMLElement>('[data-state-option="planned"]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+    expect([requirementSections(editor.state.doc)[1]!.facts.state, editor.state.selection.head]).toEqual(["planned", titleEnd("uzis")]);
+    caretIn(editor, value => value === "Identita občana");
+    control("nia-cert", ".rq-check").click();
+    expect([requirementSections(editor.state.doc)[0]!.facts.state, editor.state.selection.head]).toEqual(["done", titleEnd("nia-cert")]);
+    // The keys' path: B, H… on the focused state chip.
+    caretIn(editor, value => value === "Identita občana");
+    control("uzis", '[data-rq-chip="state"]').focus();
+    control("uzis", '[data-rq-chip="state"]').dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true, cancelable: true }));
+    expect(editor.state.selection.head).toBe(titleEnd("uzis"));
+    // A caret in the section's text stays (F3).
+    editor.view.focus();
+    caretIn(editor, value => value === "Poznámka.", 3);
+    control("nia-cert", ".rq-check").click();
+    const { $head } = editor.state.selection;
+    expect([requirementSections(editor.state.doc)[0]!.facts.state, $head.parent.textContent, $head.parentOffset]).toEqual(["waiting_for_input", "Poznámka.", 3]);
+  });
+
   it("checks hotovo and unchecks back to the state it had, one undo step each", async () => {
     const editor = await open(sample());
     editor.view.dom.querySelector<HTMLElement>('[data-heading-id="nia-cert"] .rq-check')!.click();
