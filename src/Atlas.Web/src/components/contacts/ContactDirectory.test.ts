@@ -10,7 +10,7 @@ import { showContactDetail } from "../../contacts/contactDock";
 vi.mock("../../contacts/contactDock", () => ({ showContactDetail: vi.fn() }));
 
 let wrapper: VueWrapper | undefined;
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; });
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; vi.mocked(showContactDetail).mockClear(); });
 
 const summary = (id: string, name: string, emails: string[] = []): ObjectSummary =>
   ({ id, typeId: "atlas.contact", scope: "wiki", spaceId: null, title: name, version: 1, updatedAt: "2026-10-26T10:00:00Z", data: { name, emails } });
@@ -155,7 +155,7 @@ it("goes from the search to the first contact with ↓, and between contacts wit
   expect(document.activeElement?.closest("[data-contact-row]")?.getAttribute("data-contact-row")).toBe("c1");
 });
 
-it("preselects the first contact of a search and Enter edits it where it is; the first Esc empties the search", async () => {
+it("preselects the first contact of a search and Enter opens it in the person dock; the first Esc empties the search", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     show([summary("c1", "Jana"), summary("c2", "Karel")]);
@@ -167,8 +167,8 @@ it("preselects the first contact of a search and Enter edits it where it is; the
     await flushPromises();
     expect(wrapper!.findAll("[data-contact-row][data-first]").map(row => row.attributes("data-contact-row"))).toEqual(["c1"]);
     await search.trigger("keydown", { key: "Enter" });
-    expect(wrapper!.get('[data-contact-row="c1"] [data-contact-field="name"]').classes()).toContain("is-editing");
-    expect(wrapper!.find('[data-contact-row="c2"] .is-editing').exists()).toBe(false);
+    expect(vi.mocked(showContactDetail).mock.calls.map(call => call[0])).toEqual(["c1"]);
+    expect(wrapper!.find(".is-editing").exists()).toBe(false);
     await search.trigger("keydown", { key: "Escape" });
     expect(search.element.value).toBe("");
   } finally { vi.useRealTimers(); }
@@ -215,11 +215,38 @@ it("opens the trash, restores a contact into the directory and purges one only a
   expect(document.activeElement?.hasAttribute("data-contact-trash-open")).toBe(true);
 });
 
-it("opens the person dock from every row, a colleague's with their activity", async () => {
+it("opens the person dock from every row, a link to the person page that Ctrl+click leaves to the browser", async () => {
   const colleague = { ...summary("c1", "Eva"), data: { name: "Eva", directoryId: "acc-1" } };
   show([colleague, summary("c2", "Karel")], false);
   await flushPromises();
-  expect(wrapper!.findAll("[data-contact-open]")).toHaveLength(2);
+  expect(wrapper!.findAll("[data-contact-open]").map(link => link.attributes("href"))).toEqual(["#/people/c1", "#/people/c2"]);
+  await wrapper!.get('[data-contact-row="c2"] [data-contact-open]').trigger("click", { ctrlKey: true });
+  expect(showContactDetail).not.toHaveBeenCalled();
   await wrapper!.get('[data-contact-row="c2"] [data-contact-open]').trigger("click");
   expect(vi.mocked(showContactDetail).mock.calls[0]![0]).toBe("c2");
+  // At rest no field is edited in place: the row is the person.
+  expect(wrapper!.find('[data-contact-row="c2"] .contact-card.is-editable').exists()).toBe(false);
+});
+
+it("edits a row in place after F2 until the keyboard leaves it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    show([summary("c1", "Jana"), summary("c2", "Karel")]);
+    await flushPromises();
+    const link = wrapper!.get<HTMLElement>('[data-contact-row="c1"] [data-contact-open]');
+    link.element.focus();
+    link.element.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(wrapper!.get('[data-contact-row="c1"] [data-contact-field="name"]').classes()).toContain("is-editing");
+    expect(wrapper!.find('[data-contact-row="c1"] [data-contact-open]').exists()).toBe(false);
+    expect(wrapper!.find('[data-contact-row="c2"] .contact-card.is-editable').exists()).toBe(false);
+    // Esc leaves the field and keeps the keyboard in the row; Tab to the next row ends the editing.
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await flushPromises();
+    wrapper!.get<HTMLElement>('[data-contact-row="c2"] [data-contact-open]').element.focus();
+    await vi.advanceTimersByTimeAsync(10);
+    await flushPromises();
+    expect(wrapper!.find('[data-contact-row="c1"] [data-contact-open]').exists()).toBe(true);
+    expect(wrapper!.find('[data-contact-row="c1"] .contact-card.is-editable').exists()).toBe(false);
+  } finally { vi.useRealTimers(); }
 });
