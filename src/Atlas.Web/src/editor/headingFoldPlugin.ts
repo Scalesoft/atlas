@@ -211,7 +211,8 @@ function headingControls(editor: Editor, block: { pos: number; node: PMNode }) {
 }
 function controlsOf(dom: Element) {
   const all = (selector: string) => [...dom.querySelectorAll<HTMLElement>(selector)];
-  return [...all(":scope > .rq-check"), ...all(":scope > .rq-chips > button"), ...all(":scope > .atlas-heading-fold")];
+  // A requirement's „+“ (requirementLineWidgets.ts) after its chips, while it offers something (not folded, not for a reader).
+  return [...all(":scope > .rq-check"), ...all(":scope > .rq-chips > button"), ...all(":scope > .rq-add-host:not(.is-gone) > button"), ...all(":scope > .atlas-heading-fold")];
 }
 
 /**

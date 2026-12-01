@@ -320,9 +320,10 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 
 ## 7b. Požadavky: Kdo, závislosti a blokace
 
-Rozbor, varianty, rozhodnutí R1–R7 a snímky: [projector-interactions-5.3.md](projector-interactions-5.3.md). Prototyp v galerii
-`#/gallery/projector53-dependencies`, `…/projector53-blocker`, `…/projector53-who`
-(`src/Atlas.Web/src/components/dev/prototypes/projector53/`).
+Rozbor, varianty, rozhodnutí R1–R7 a snímky: [projector-interactions-5.3.md](projector-interactions-5.3.md). **Postaveno** (2026-12-01):
+v editoru Projectoru (`src/Atlas.Web/src/projector/requirementLineWidgets.ts`, `requirementLines.ts`, `dependencyLine.ts`,
+`RequirementPartyLine.vue`, `RequirementBlockerLine.vue`), příklad v galerii `#/gallery/requirement-lines`
+(skutečný editor s Detailem M/S a řádky samostatně). Prototyp `projector53` zůstává jen pro Kanban (§ 7c), který z něj ještě čte.
 
 Řeší, že se závislost i blokace zadávají těžko a že „Kdo:“ je text pod nadpisem, který jde smazat a nejde vrátit.
 **Data ani schéma se nemění**, mění se jen to, jak se dnešní text ukazuje a píše. Bez migrace.
@@ -340,10 +341,30 @@ Rozbor, varianty, rozhodnutí R1–R7 a snímky: [projector-interactions-5.3.md]
 - **Testy:** pravidla řádků (vitest jako `projector53/data.test.ts`), zápis a čtení textového záznamu blokace a závislostí oběma
   směry, „+“ a poznámky z klávesnice, jeden průchod v prohlížeči (přidat závislost → blokovat → změnit Kdo).
 
-Otevřené (navrhované odpovědi):
+Rozhodnuto podle navržených odpovědí (2026-12-01):
 
-1. **R2** „Blokuje“ na požadavek jiné stránky: jen číst, do cizí stránky nezapisovat.
-2. **R5** „Nový požadavek“ ze závislosti vzniká na konci sekce (jako v prototypu), ne ve zvláštní sekci „Chybějící“.
+1. **R2** „Blokuje“ na požadavek jiné stránky: jen číst, do cizí stránky nezapisovat (čip bez ×, pole nabízí jen tuto stránku).
+2. **R5** „Nový požadavek“ ze závislosti vzniká na konci sekce (před dalším nadpisem nad jeho úrovní), ne ve zvláštní sekci „Chybějící“.
+
+Jak to dopadlo proti návrhu (doplňuje [projector-interactions-5.3.md](projector-interactions-5.3.md) § 7):
+
+- „Závisí na“ v M je dál odstavec dokumentu se štítky odkazů (teď s ikonou stavu, editor `MarkdownPageSection.icon`); za štítky × a pole.
+  „Blokuje“ a řádky v panelech S kreslí štítky samy. Backspace v prázdném poli dokumentu vybere poslední odkaz (výběr uzlu), druhý ho smaže.
+- Kdo blokuje se ukládá jen jako text záznamu (R3). Vazba na kontakt (R4) se neukládá: zmínka kontaktu by z textu záznamu zmizela
+  (důvod blokace v čipu a v Přehledu čte text). Adresář jen nabízí jméno.
+- Záznam „Blokováno: …“ zůstává vidět i v historii pod řádkem (je to historie; řádek je jen jeho lepší podoba). Záznam se značkou nebo
+  zmínkou kontaktu se nepřepisuje (zmínka by zmizela), řádek přidá nový záznam navrch; „kdo“ bez „co“ se píše s pomlčkou
+  („Blokováno: Staprem —“), jinak by se jméno četlo jako důvod.
+- Odebrání závislosti vezme jen odkaz a jeho „, “; jiný text a obyčejné odkazy v řádku zůstanou (řádek bez odkazů pak uklidí pravidla editoru).
+- Stránky z 5.2 se otevřou beze změny a zapisují se zpět ve stejném tvaru (test `requirementLines.test.ts`, „pages saved by 5.2“).
+- „Odblokovat“ vrací stav, který měl požadavek před „blokováno“ v tomto sezení, jinak „neřešeno“.
+- Čip druhu v M bez strany dál otevírá druh (směr); stranu přidá „+ → Kdo“. V S čip pojmenuje pole a otevře řádek Kdo.
+- Jeden čip přesýpacích hodin: „čeká na blokované: …“ má přednost před „čeká na N prerekvizit“.
+- „Blokuje“ jiných stránek se čte za požadavek, až když se jeho řádek ukáže (jeden dotaz `dependents` na požadavek).
+- Poznámky jsou odstavce editoru (Enter, Backspace, Esc jsou jeho klávesy); prázdná poznámka se při odchodu sama nemaže.
+- Řádek se při objevení zvedne (`st-rise-in`), při zmizení ho editor odebere bez animace.
+- „+“ otevírá výběrové menu editoru (jako ostatní čipy nadpisu: bez titulku, šipky, Enter, Esc), ne `ActionMenu`: uvnitř dokumentu jsou
+  kanonické popovery editoru (ux-concepts) a `ActionMenu` v chunku editoru vyčlenil své části z první dávky (+0,8 KiB gzip nad rozpočet).
 
 Oprava odskakování stránky po volbě stavu z čipu je samostatná oprava do `develop`
 ([Scalesoft/atlas#1](https://github.com/Scalesoft/atlas/pull/1)), mimo 5.3.

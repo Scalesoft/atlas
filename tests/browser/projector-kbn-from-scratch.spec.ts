@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   checkOf, allBlocks, block, byKey, createPage, createSpace, czechDate, editorOf, finishEditing, hasNode, heading, insertSummary, login, openCatalog, pickFromCatalog, tickInCatalog,
-  depsOf, kindOf, metaOf, missingListOf, missingOf, outsideBlocks, partOf, percentOf, pickState, pragueToday, readPage, requirementNode, requirements, saveDraft, skipReason, startEditing, stateOf, stories, summaryNode, summaryOf,
+  depsOf, partyOf, metaOf, missingListOf, missingOf, outsideBlocks, partOf, percentOf, pickState, pragueToday, readPage, requirementNode, requirements, saveDraft, skipReason, startEditing, stateOf, stories, summaryNode, summaryOf,
   titlesOnPage, waitingOf, openPage,
 } from "./projector-helpers";
 
@@ -117,7 +117,7 @@ test.describe.serial("KBN od nuly", () => {
     // An input that has not come: asked of a party, listed in the summary once under that party; every input not delivered is counted under „Nedodané vstupy“.
     await pickState(page, block(page, SSL), "waiting_for_input", "IT KBN");
     await expect(stateOf(block(page, SSL))).toContainText("čeká na vstup");
-    await expect(kindOf(block(page, SSL))).toContainText("od IT KBN");
+    await expect(partyOf(block(page, SSL))).toHaveText("IT KBN");
     await partOf(page, "waiting").click();
     await expect(summaryOf(page).locator("[data-summary-party]", { hasText: "IT KBN" })).toContainText(SSL);
     await expect(summaryOf(page).locator("[data-summary-waiting]").getByRole("button", { name: SSL })).toHaveCount(1);
@@ -133,7 +133,7 @@ test.describe.serial("KBN od nuly", () => {
     await expect(check(SSL)).toBeChecked();
     await expect(metaOf(block(page, SSL))).toContainText(`hotovo ${czechDate(today)}`);
     // 3.6: the party is the heading's own attribute and stays when the input arrives (who delivered it); only the state „čeká na vstup“ puts it into the waiting list.
-    await expect(kindOf(block(page, SSL))).toContainText("od IT KBN");
+    await expect(partyOf(block(page, SSL))).toHaveText("IT KBN");
     await percent(20);
     await expect(partOf(page, "waiting")).toHaveCount(0); // nothing else waits for input
     await expect(missingListOf(page)).not.toContainText(SSL);
@@ -191,7 +191,8 @@ test.describe.serial("KBN od nuly", () => {
     await expect(summaryOf(page)).toHaveClass(/is-complete/);
     await expect(summaryOf(page).locator("[data-summary-waiting]")).toHaveCount(0);
     await expect(stateOf(block(page, SSL))).toContainText("hotovo");
-    await expect(kindOf(block(page, SSL))).toHaveAttribute("aria-label", /vstup, od IT KBN/); // its direction, and the party that delivered it
+    await expect(partyOf(block(page, SSL))).toHaveAttribute("data-label", "Od koho"); // its direction, and the party that delivered it
+    await expect(partyOf(block(page, SSL))).toHaveText("IT KBN");
     expect((await readPage(context, deploymentId)).publishedVersion).not.toBeNull();
   });
 });

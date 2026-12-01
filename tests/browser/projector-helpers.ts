@@ -24,7 +24,7 @@ async function enterSecret(field: Locator, secret: string) {
 }
 
 /** A fresh tab of the context signed in as `username` (the first tab of a context signs the whole context in). */
-export async function login(context: BrowserContext, username = "browser-admin", password = adminPassword!) {
+export async function login(context: BrowserContext, username = process.env.ATLAS_E2E_USER ?? "browser-admin", password = adminPassword!) {
   const page = await context.newPage();
   page.on("dialog", dialog => dialog.accept());
   await page.goto("/");
@@ -211,10 +211,12 @@ export const titlesOnPage = (page: Page) => allBlocks(page).evaluateAll(blocks =
 }));
 export const summaryOf = (page: Page) => page.locator("[data-requirement-summary-view]").first();
 export const percentOf = (page: Page) => summaryOf(page).locator("[data-summary-percent]");
-/** The heading's facts line („do 15. 11. 2026“): the paragraph right under it, after the optional dependency line. The party is in `kindOf`. */
-export const metaOf = (item: Locator) => item.locator("xpath=following-sibling::*[position() <= 2][self::p and not(@data-dependencies)][1]");
+/** The heading's facts line („do 15. 11. 2026“): the paragraph right under it, after the optional dependency line (the lines' widgets, 5.3, left out). The party is in `partyOf`. */
+export const metaOf = (item: Locator) => item.locator("xpath=following-sibling::*[not(contains(@class, 'rq-line'))][position() <= 2][self::p and not(@data-dependencies)][1]");
 /** The kind chip after the title: the kind (úkol, vstup, předání) with the party („od IT KBN“), the label names both. */
 export const kindOf = (item: Locator) => item.locator('[data-rq-chip="kind"]');
+/** The heading's „Kdo“ line under an open requirement (5.3): its label drawn (`data-label`: Kdo, Od koho, Komu, Na koho čekáme), its text the party. */
+export const partyOf = (item: Locator) => item.locator("xpath=following-sibling::div[contains(@class, 'rq-line--party')][1]//*[contains(@class, 'rq-party-line')]");
 /** The heading's dependency line („Závislosti: …“ with page-reference links), when it has one. */
 export const depsOf = (item: Locator) => item.locator("xpath=following-sibling::*[1][@data-dependencies]");
 export const checkOf = (item: Locator) => item.locator(".rq-check");

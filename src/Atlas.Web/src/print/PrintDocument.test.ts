@@ -37,9 +37,11 @@ it("prints the requirement overview's numbers and each heading's state and party
   expect(overview).toContain("1 z 2 hotovo");
   expect(overview).toContain("1 vstup · 1 předání");
   const rows = [...content.querySelectorAll<HTMLElement>(".ProseMirror > h3[data-state]")];
+  // The party is the „Kdo“ line under the heading (5.3), its label drawn: „Od koho“, and „Na koho čekáme“ while it waits for input.
+  const party = (row: HTMLElement) => { const line = row.nextElementSibling?.querySelector<HTMLElement>(".rq-party-line"); return line ? `${line.dataset.label}: ${squash(line.textContent).trim()}` : ""; };
   expect(rows.map(row => [row.dataset.state, (row.querySelector("input.rq-check") as HTMLInputElement | null)?.checked,
-    squash(row.querySelector("[data-rq-chip='state']")?.textContent).trim(), squash(row.querySelector("[data-rq-chip='kind']")?.textContent).trim()]))
-    .toEqual([["done", true, "hotovo", "od DODAVATEL"], ["waiting_for_input", false, "čeká na vstup", "pro Nemocnice"]]);
+    squash(row.querySelector("[data-rq-chip='state']")?.textContent).trim(), party(row)]))
+    .toEqual([["done", true, "hotovo", "Od koho: DODAVATEL"], ["waiting_for_input", false, "čeká na vstup", "Na koho čekáme: Nemocnice"]]);
 });
 
 it("keeps Atlas links relative without a configured public origin (a recurring export never takes the Host header)", async () => {

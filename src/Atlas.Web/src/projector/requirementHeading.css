@@ -7,7 +7,7 @@
    and the chevron (28px), so the pill and the chevron never move to a wrapped line and the button never covers them. z-index: the card
    stays behind its text. --rq-line: the first line's height, so the pill and the chevron stand in its middle at every level. */
 @property --rq-line { syntax: "<length>"; inherits: true; initial-value: 24px; }
-.md-editor .editor-body .ProseMirror > :is(h1, h2, h3, h4, h5, h6)[data-state][data-state] { --rq-line: 1lh; z-index: 0; padding-right: calc(7.5rem + 76px); }
+.md-editor .editor-body .ProseMirror > :is(h1, h2, h3, h4, h5, h6)[data-state][data-state] { --rq-line: 1lh; z-index: 0; padding-right: calc(7.5rem + 104px); }
 /* Done and not applicable: the title as muted as a checked task item's (content.css), never struck through. Above content.css's
    `.md-editor .editor-body h3` colour in specificity. */
 .md-editor .editor-body :is(h1, h2, h3, h4, h5, h6):is([data-state="done"], [data-state="not_applicable"]) { color: var(--text-dim, var(--muted)); }
@@ -62,7 +62,7 @@
 .rq-chip:not([data-rq-chip="state"])[data-tone] .md-chip-media { color: var(--tone); }
 /* The state pill (3.5.2's): round, framed when nothing is going on, the state's tone when something is; a long own word ends in „…“. */
 .rq-chips > .rq-chip[data-rq-chip="state"] {
-  position: absolute; top: calc((var(--rq-line) - 22px) / 2); right: 28px; height: 22px; max-width: 7.5rem; margin: 0; overflow: hidden;
+  position: absolute; top: calc((var(--rq-line) - 22px) / 2); right: 56px; height: 22px; max-width: 7.5rem; margin: 0; overflow: hidden;
   --md-chip-radius: 999px; --md-chip-padding: 0 8px; --md-chip-font-size: 12px; --md-chip-weight: 600;
   --md-chip-bg: transparent; --md-chip-border: var(--line); --md-chip-hover-border: var(--line-2, var(--input-line)); --md-chip-ink: var(--text-dim, var(--muted));
 }
@@ -75,7 +75,11 @@
 .rq-chip[aria-disabled="true"] { cursor: default; }
 /* Under an H5/H6 (13–14px) a compact chip stays within the title's line. */
 :is(h5, h6) .rq-chip { --md-chip-line-height: 18px; }
-/* The blocked reason („Blokuje: …“, the section's first note): text in the blocked tone, no control; a long one ends in „…“. */
+/* Who blocks („blokováno: Petr Dvořák“, 5.3): in the blocked tone; a long one ends in „…“. */
+.rq-chips > .rq-chip[data-rq-chip="blocker"] { max-width: min(20rem, calc(100% - 8px)); }
+.rq-chips > .rq-chip[data-rq-chip="blocker"] > .md-chip-label:not(.rq-chip-value) { flex-shrink: 0; }
+.rq-chip[data-tone="blocked"]:not([data-rq-chip="state"]) { --md-chip-bg: color-mix(in srgb, var(--tone) 12%, transparent); --md-chip-hover-bg: color-mix(in srgb, var(--tone) 20%, transparent); --md-chip-ink: color-mix(in srgb, var(--tone) 85%, var(--text)); }
+/* The blocked reason of an older shape: text in the blocked tone, no control. */
 .rq-chips > .rq-chip[data-rq-chip="reason"] {
   --md-chip-bg: color-mix(in srgb, var(--tone) 12%, transparent); --md-chip-hover-bg: var(--md-chip-bg); --md-chip-ink: color-mix(in srgb, var(--tone) 85%, var(--text));
   max-width: min(20rem, calc(100% - 8px)); cursor: default;
@@ -87,7 +91,7 @@
 .ProseMirror > p[data-rq-facts] { color: var(--text-dim, var(--muted)); font-size: .875em; }
 /* A phone: the pill keeps its icon and tone (its label names the state), the title keeps the row. */
 @media (max-width: 480px) {
-  .md-editor .editor-body .ProseMirror > :is(h1, h2, h3, h4, h5, h6)[data-state][data-state] { padding-right: 62px; }
+  .md-editor .editor-body .ProseMirror > :is(h1, h2, h3, h4, h5, h6)[data-state][data-state] { padding-right: 90px; }
   .rq-chips > .rq-chip[data-rq-chip="state"] { --md-chip-padding: 0 5px; }
   .rq-chips > .rq-chip[data-rq-chip="state"] .md-chip-label { display: none; }
 }
@@ -121,7 +125,7 @@
 /* The dependency line: its label „Závislosti:“ is drawn, not text (nothing the caret stands in is hidden), always; the line goes with
    its last link (requirementHeadingView.ts Rules). */
 .ProseMirror > p[data-dependencies] { color: var(--muted, var(--text-dim)); }
-.ProseMirror > p[data-dependencies]::before { content: var(--rq-dependencies-label, "Závislosti:"); padding-right: .375rem; font-size: .8125rem; pointer-events: none; user-select: none; }
+.ProseMirror > p[data-dependencies]::before { content: var(--rq-dependencies-label, "Závisí na:"); display: inline-block; min-width: var(--rq-label-width); padding-right: .375rem; font-size: .8125rem; pointer-events: none; user-select: none; }
 
 /* A touch screen: the checkbox, the chips, the pill and the chevron take a 44 px hit area (states.css D5); the boxes and the line stay
    as they are. The checkbox's and the chevron's areas lie under the heading's text (z-index -1). A chip's own does not: under a
@@ -138,4 +142,127 @@
   .rq-chips > .rq-chip, .rq-chips > .rq-chip[data-rq-chip="state"] { overflow: visible; }
   .rq-chips > .rq-chip[data-rq-chip="state"]::after { left: auto; right: -2px; translate: 0 -50%; }
   .md-editor .editor-body .ProseMirror > [data-state] > .atlas-heading-fold::after { z-index: -1; inset: -10px -18px -10px -2px; }
+}
+
+/* ——— The lines under a requirement heading (5.3, requirementLineWidgets.ts) ———
+   „Kdo“, „Závisí na“, „Blokuje“, „Blokováno“: the editor's paragraph (16 px, 1.7, muted), the label drawn in today's „Závislosti:“ size
+   before it, all labels in one column so the lines read as a form; what is written after the label reads as text (no boxes), the focus
+   ring shows where the keys go. Under 560 px of room the label stands above. Widgets beside the document: nothing to delete. */
+.ProseMirror { --rq-label-width: 7.5rem; }
+.ProseMirror > .rq-line { margin: 0; font-size: 1rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
+/* The line is where its suggestions open (requirementHeading.css .rq-dep-list). */
+.rq-line, .ProseMirror > p[data-dependencies] { position: relative; }
+:is(.rq-party-line, .rq-blocker-line, .rq-line > .rq-dep-line, .rq-line-panel .rq-dep-line) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+:is(.rq-party-line, .rq-blocker-line, .rq-line > .rq-dep-line, .rq-line-panel .rq-dep-line)::before {
+  content: attr(data-label) ":"; flex: none; min-width: var(--rq-label-width, 7.5rem); padding-right: .375rem; margin-right: -6px; font-size: .8125rem; pointer-events: none; user-select: none;
+}
+.rq-blocker-line::before { color: color-mix(in srgb, var(--rq-tone-blocked, var(--error, #c53030)) 82%, var(--text)); }
+/* The written part: a name, a field, a reason; text of the line in the text's colour. */
+.rq-party-name, button.rq-blocker-line, .ProseMirror .rq-line input, .ProseMirror input.rq-dep-input, .ProseMirror .rq-line .party-input input.md-input {
+  height: 1.7em; padding: 0 4px; margin: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; line-height: inherit; caret-color: var(--text); text-align: left;
+  transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out);
+}
+/* The record as text: it wraps as the paragraph it reads as (the label stays in its column on the first row). */
+:is(button, span).rq-blocker-line { display: block; }
+button.rq-blocker-line { width: 100%; height: auto; padding: 0; color: var(--muted, var(--text-dim)); cursor: text; }
+:is(button, span).rq-blocker-line::before { display: inline-block; margin-right: 0; }
+button.rq-blocker-line strong, .rq-blocker-line strong { color: var(--text); font-weight: 600; }
+.rq-party-name { max-width: 100%; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  button.rq-party-name:hover, button.rq-blocker-line:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+}
+:is(.rq-party-name, button.rq-blocker-line, .rq-line input, input.rq-dep-input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-line input::placeholder, input.rq-dep-input::placeholder { color: var(--text-dimmer, var(--muted)); opacity: .8; }
+.rq-party-line .party-input, .rq-blocker-who .party-input { position: relative; width: min(18rem, 100%); }
+form.rq-party-line, form.rq-blocker-line { margin: 0; }
+.rq-party-line .party-input-list, .rq-blocker-who .party-input-list { position: absolute; z-index: 5; top: calc(100% + 2px); left: 0; width: min(20rem, calc(100vw - 32px)); }
+.rq-blocker-who { min-width: 7rem; max-width: 12rem; flex: 0 1 12rem; }
+.rq-blocker-reason { flex: 1 1 8rem; min-width: 6rem; }
+.rq-blocker-since { width: 6.5rem; }
+.rq-blocker-sep { color: var(--muted, var(--text-dim)); }
+.rq-blocker-error, .rq-dep-refused { flex-basis: 100%; font-size: 13px; color: var(--error, #c53030); }
+.rq-dep-refused:empty { display: none; }
+.rq-blocker-end { display: inline-grid; place-items: center; align-self: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-dim, var(--muted)); cursor: pointer;
+  transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
+@media (hover: hover) and (pointer: fine) { .rq-blocker-end:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); } }
+.rq-blocker-end:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-blocker-end:active, .rq-dep-remove:active, .rq-dep-open:active { scale: var(--atlas-press); }
+
+/* A dependency line's chips: the editor's page-reference chips with the requirement's state (its icon in its tone), the × after it. */
+.rq-dep-chips { display: contents; }
+.rq-dep { display: inline-flex; align-items: center; max-width: 100%; border-radius: 6px; }
+.rq-dep .rq-dep-open { min-width: 0; cursor: pointer; }
+.rq-dep .rq-dep-open .md-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-dep[data-tone] .md-chip-media { color: var(--tone); }
+.rq-dep[data-tone="done"] { --tone: var(--rq-tone-done); }
+.rq-dep[data-tone="in_progress"] { --tone: var(--rq-tone-in_progress); }
+.rq-dep[data-tone="waiting_for_input"] { --tone: var(--rq-tone-waiting_for_input); }
+.rq-dep[data-tone="blocked"] { --tone: var(--rq-tone-blocked); }
+.rq-dep.is-selected .rq-dep-open { --md-chip-border: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.rq-dep-remove { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 1px; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  color: var(--text-dim, var(--muted)); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; vertical-align: 1px;
+  transition: color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out); }
+@media (hover: hover) and (pointer: fine) { .rq-dep-remove:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); } }
+.rq-dep-remove:focus-visible, .rq-dep-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ProseMirror[contenteditable="false"] .rq-dep-remove { display: none; }
+/* The field: a word's room at the line's end, grows with the line; in the document's paragraph it stands inline after the last link. */
+.rq-dep-field { flex: 1 1 6rem; min-width: 6rem; }
+.rq-dep-inline { display: inline-flex; vertical-align: baseline; }
+.rq-dep-inline .rq-dep-line, .rq-dep-inline .rq-dep-field { display: inline-flex; min-width: 0; }
+.rq-dep-input { box-sizing: border-box; width: 100%; }
+/* At the paragraph's end the field is as wide as what is typed (a short empty room after the last link), so it stays on the links' row. */
+.rq-dep-inline input.rq-dep-input { width: auto; min-width: 3.5rem; max-width: min(24rem, 60vw); field-sizing: content; }
+/* The suggestions unfold from the field as the search palette from its trigger: in at .98 and 200 ms, out in 160 ms. */
+/* Under the line (positioned while it holds the keys), in its text column, never past the line's right edge; closed it leaves the layout
+   once it has faded (display, a discrete transition). */
+.rq-dep-list { position: absolute; z-index: 5; top: calc(100% + 4px); left: min(var(--rq-label-width, 7.5rem), 30%); width: min(24rem, 100% - min(var(--rq-label-width, 7.5rem), 30%));
+  transform-origin: top left; transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out), display var(--atlas-motion-base) allow-discrete; }
+@starting-style { .rq-dep-line.is-open .rq-dep-list { opacity: 0; scale: var(--atlas-press); } }
+.rq-dep-line:not(.is-open) .rq-dep-list { display: none; opacity: 0; scale: var(--atlas-press);
+  transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out), scale var(--atlas-motion-surface) var(--atlas-ease-out), display var(--atlas-motion-surface) allow-discrete; }
+.rq-dep-list .md-suggestion-list { position: static; width: 100%; max-width: none; }
+/* A line holding the keys lifts out of the paper's containment so its suggestions are not clipped and lie over the blocks after it. */
+.md-editor .editor-body .ProseMirror > :is(.rq-line, p[data-dependencies]):focus-within { position: relative; z-index: 3; contain: none; content-visibility: visible; }
+/* A line just asked for rises and fades in (motion.css st-rise-in; reduced motion: a fade). */
+.rq-line.is-entering { animation: st-rise-in var(--atlas-motion-slow) var(--atlas-ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .rq-line.is-entering { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out) both; } }
+[data-atlas-reduced-motion] .rq-line.is-entering { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out) both; }
+/* The view's filter hides a section's blocks (requirements.css): its lines go with them. */
+.ProseMirror > .is-filtered-out + .rq-line, .ProseMirror > .is-filtered-out + .rq-line + .rq-line, .ProseMirror > .is-filtered-out + .rq-line + .rq-line + .rq-line { display: none; }
+/* In a panel of Detail S the same lines: the label over the line (the panel is narrow), the field a row of its own, the suggestions in
+   the flow (the popover would clip them). The popover's own buttons have a frame and padding: the chips and the × keep their look. */
+.rq-line-panel .rq-line { margin: 0 0 8px; font-size: .9375rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
+.rq-line-panel :is(.rq-party-line, .rq-blocker-line, .rq-dep-line) { width: min(22rem, calc(100vw - 48px)); color: var(--muted, var(--text-dim)); }
+.rq-line-panel.is-wide-line .rq-blocker-line { width: min(32rem, calc(100vw - 48px)); }
+.rq-line-panel input { box-sizing: border-box; }
+.rq-line-panel :is(.rq-party-line, .rq-blocker-line, .rq-dep-line)::before { flex-basis: 100%; min-width: 0; margin-right: 0; }
+.rq-line-panel .rq-dep-field { flex-basis: 100%; }
+.rq-line-panel :is(.rq-dep-list, .party-input-list) { position: static; width: 100%; margin-top: 4px; }
+.md-context-popover-body .rq-dep > button.rq-dep-open { min-height: 0; padding: var(--md-chip-padding); border: var(--md-chip-border-width, 1px) var(--md-chip-border-style, solid) var(--md-chip-border); border-radius: var(--md-chip-radius, 6px); }
+.md-context-popover-body .rq-dep > button.rq-dep-remove, .md-context-popover-body button.rq-blocker-end { min-height: 0; padding: 0; border: 0; background: transparent; }
+.rq-line-panel .rq-dep-input { width: 100%; }
+@container workspace-content (max-width: 560px) {
+  .ProseMirror :is(.rq-party-line, .rq-blocker-line, .rq-line > .rq-dep-line)::before, .ProseMirror > p[data-dependencies]::before { display: block; flex-basis: 100%; min-width: 0; margin-right: 0; }
+  .rq-blocker-who { max-width: none; flex: 1 1 100%; }
+  .rq-blocker-reason { flex-basis: 100%; }
+  .rq-blocker-sep.is-dash { display: none; }
+}
+@media (pointer: coarse) { .rq-line input, .rq-party-name, .rq-blocker-end, .rq-dep-remove { min-height: 32px; } }
+
+/* The heading's „+“ (RequirementAddMenu): in the line's reserve between the state pill and the chevron, its room kept; shown on the
+   requirement the pointer is on and from the keyboard, always on touch; folded or for a reader it fades out (inert). The quiet empty
+   dependency chip of a folded requirement the same way. */
+.rq-add-host { position: absolute; top: calc((var(--rq-line) - 22px) / 2); right: 28px; display: inline-flex; height: 22px; font-size: .8125rem; font-weight: 400;
+  transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
+.rq-add-host .rq-add { --md-chip-padding: 0 4px; --md-chip-radius: 6px; --md-chip-border: transparent; --md-chip-hover-border: transparent; --md-chip-bg: transparent;
+  --md-chip-hover-bg: color-mix(in srgb, var(--text) 11%, transparent); --md-chip-ink: var(--text-dim, var(--muted)); --md-chip-line-height: 20px; height: 22px; margin: 0; }
+.rq-add-host .rq-add .md-chip-label:empty { display: none; }
+.rq-add-host .rq-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rq-add-host.is-gone { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) {
+  .rq-add-host:not(:focus-within, :has([aria-expanded="true"])) { opacity: 0; }
+  :is(h1, h2, h3, h4, h5, h6):hover > .rq-add-host:not(.is-gone) { opacity: 1; }
+  .rq-chips > .rq-chip.is-quiet { opacity: 0; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
+  :is(h1, h2, h3, h4, h5, h6):hover .rq-chips > .rq-chip.is-quiet, .rq-chips > .rq-chip.is-quiet[aria-expanded="true"] { opacity: 1; }
+  .rq-add-host:focus-within, .rq-chips > .rq-chip.is-quiet:focus-visible { opacity: 1; transition: none; }
 }

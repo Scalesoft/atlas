@@ -38,14 +38,21 @@ export const isReasonNote = (text: string) => !!text && !factsLine.test(text) &&
 /** A list that can hold history lines: a bullet list, or the editor's timed list („Časová odrážka“) it becomes. */
 export const historyList = (type: string | undefined) => type === "bulletList" || type === "timedList";
 
+/** The word of a blocker's history record („Blokováno: …“): the page's content, Czech in every language (as the server writes it). */
+export const blockedWord = "Blokováno";
+const blockedRecord = new RegExp(`^${blockedWord}\\b`), blockedPrefix = new RegExp(`^${blockedWord}:?\\s*`);
+/** The text of a history record after its stamp when it is a blocker's („Blokováno: kdo — co“ → „kdo — co“), else null. */
+export const blockedText = (rest: string) => blockedRecord.test(rest) ? rest.replace(blockedPrefix, "") : null;
+
 /**
- * A blocked requirement's reason, 3.5.2's rule: the newest „Blokováno: …“ line of its history (what the PM's „Blokuje…“ writes; `records`
+ * A blocked requirement's reason, 3.5.2's rule: the newest „Blokováno: …“ line of its history (what the Blokováno line writes; `records`
  * = the texts of the section's list lines), else its first reason note (`note`, isReasonNote); "" for none.
  */
 export function blockedReason(note: string, records: readonly string[]) {
   const entries = records.flatMap(text => {
     const stamp = historyStamp(text), rest = stamp ? text.slice(stamp.textStart).trim() : "";
-    return /^Blokováno\b/.test(rest) ? [{ date: stamp!.date, ...(stamp!.time ? { time: stamp!.time } : {}), text: rest.replace(/^Blokováno:?\s*/, "") }] : [];
+    const body = blockedText(rest);
+    return body !== null ? [{ date: stamp!.date, ...(stamp!.time ? { time: stamp!.time } : {}), text: body }] : [];
   });
   return latestEntry(entries)?.text || note;
 }

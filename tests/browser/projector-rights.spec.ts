@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { PAGE_TEXT } from "./editing";
 import {
-  checkOf, block, blocksOfContent, createPage, createSpace, finishEditing, kindOf, login, markCatalog, metaOf, missingOf, openPage, partOf, percentOf, publish, readPage, readerPassword, requirementNode,
+  checkOf, block, blocksOfContent, createPage, createSpace, finishEditing, partyOf, login, markCatalog, metaOf, missingOf, openPage, partOf, percentOf, publish, readPage, readerPassword, requirementNode,
   requirements, saveDraft, send, skipReason, startEditing, stateOf, stories, summaryNode, summaryOf,
 } from "./projector-helpers";
 
@@ -50,7 +50,8 @@ test("čtenář prostoru vidí publikované bloky a souhrn, nic nezmění; serve
     await expect(missingOf(r)).toContainText("Nedodané vstupy 1");
     await expect(stateOf(block(r, "Napojení na NIS"))).toContainText("hotovo");
     await expect(metaOf(block(r, "Napojení na NIS"))).toContainText("10. 9. 2026");
-    await expect(kindOf(block(r, "Napojení na NIS"))).toHaveAttribute("aria-label", /úkol, Dodavatel NIS/); // the party is the heading's attribute, shown on its kind chip
+    await expect(partyOf(block(r, "Napojení na NIS"))).toHaveText("Dodavatel NIS"); // the party is the heading's attribute, shown as its „Kdo“ line
+    await expect(partyOf(block(r, "Napojení na NIS"))).toHaveAttribute("data-label", "Kdo");
     await expect(article).toContainText("Notifikace");
     await expect(article.locator(".rq-check:not([aria-disabled])")).toHaveCount(0);
     await expect(r.locator("[data-edit-lock]")).toHaveCount(0);
@@ -112,7 +113,8 @@ test("host s právem na jednu stránku nevidí katalog ani jiná nasazení", asy
     // The granted page: readable, with its blocks.
     await g.goto(`/#/pages/${mine.id}`);
     await expect(g.locator(PAGE_TEXT)).toContainText("Požadavek hosta");
-    await expect(kindOf(block(g, "Požadavek hosta"))).toHaveAttribute("aria-label", /vstup, od Host/);
+    await expect(partyOf(block(g, "Požadavek hosta"))).toHaveAttribute("data-label", "Na koho čekáme"); // the field's name while it waits for input
+    await expect(partyOf(block(g, "Požadavek hosta"))).toHaveText("Host");
     expect((await requirements(guest, mine.id)).blocks.map(item => item.key)).toEqual(["guest.item"]);
 
     // Everything else of the space answers as if it did not exist.

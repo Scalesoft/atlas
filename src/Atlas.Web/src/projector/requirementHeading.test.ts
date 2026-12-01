@@ -11,13 +11,13 @@ import { createMarkdownEditorController, pragueNow, loadMarkdownDialect, markdow
 import { projectMarkdownAssistSelection } from "@atlas/markdown/assist";
 import { atlasContentPlugins } from "../documentWidgets";
 import { createHeadingFoldPlugin } from "../editor/headingFoldPlugin";
-import { foldAll, isFolded, resetFoldStateForTests } from "../editor/foldState";
+import { foldAll, isFolded, resetFoldStateForTests, setFolded } from "../editor/foldState";
 import { pageRequirements } from "./requirementNode";
 import { touchesOutline } from "./requirementOverview";
 import { headingLevelAt } from "./requirementCommands";
 import { endOfRequirement } from "./fillMissingPrerequisites";
 import { factsOfText, headingFacts, readFacts, requirementSections } from "./requirementHeading";
-import { addHeadingDependency, headingIntentions, insertRequirementHeading, openAwaited, openDependencyPicker, openStateMenu, recordHeading, renameHeadingId, setHeadingDeadline, setHeadingParty, setHeadingState, sizeTints, toggleDone } from "./requirementHeadingView";
+import { addHeadingDependency, blockHeading, headingIntentions, insertRequirementHeading, openAwaited, openDependencies, openStateMenu, recordHeading, renameHeadingId, setHeadingDeadline, setHeadingParty, setHeadingState, sizeTints, toggleDone } from "./requirementHeadingView";
 import type { ProjectorHost } from "./requirementsPlugin";
 import { readFileSync } from "node:fs";
 const headingCss = readFileSync("src/projector/requirementHeading.css", "utf8");
@@ -153,7 +153,7 @@ describe("the marks in the heading line", () => {
     const editor = await open(sample());
     const uzis = editor.view.dom.querySelector<HTMLElement>('[data-heading-id="uzis"]')!;
     expect(uzis.querySelector("input.rq-check")!.getAttribute("aria-label")).toBe("Hotovo: Napojení na ÚZIS");
-    expect([...uzis.querySelectorAll<HTMLElement>("button.rq-chip")].map(chip => [chip.dataset.rqChip, chip.getAttribute("aria-label")]))
+    expect([...uzis.querySelectorAll<HTMLElement>(".rq-chips > button.rq-chip")].map(chip => [chip.dataset.rqChip, chip.getAttribute("aria-label")]))
       .toEqual([["kind", "Druh: úkol"], ["ready", "Čeká na 1 prerekvizitu"], ["state", "Stav: rozpracováno"]]);
     expect(editor.state.doc.textContent).not.toContain("rozpracováno");
   });
@@ -162,18 +162,27 @@ describe("the marks in the heading line", () => {
     const editor = await open(page(heading(3, "nia-cert", "Certifikát NIA", { state: "blocked", direction: "inbound", party: "IT nemocnice" }),
       heading(3, "uzis", "Napojení na ÚZIS", { state: "planned" }), deps(link("nia-cert", "Certifikát NIA")), p("Poznámka.")));
     const chip = (id: string, name: string) => editor.view.dom.querySelector<HTMLElement>(`[data-heading-id="${id}"] [data-rq-chip="${name}"]`);
-    // The party is the heading's attribute; the chip shows it and names it in its label.
+    // The party is the heading's attribute. Open (Detail M) the line „Od koho“ under the heading says it, so there is no chip (5.3).
+    expect(chip("nia-cert", "kind")).toBeNull();
+    expect([...editor.view.dom.querySelectorAll<HTMLElement>(".rq-line--party .rq-party-line")].map(line => [line.dataset.label, line.textContent])).toEqual([["Od koho", "IT nemocnice"]]);
+    // Folded (Detail S, the chevron) the chip names the field: „od IT nemocnice“.
+    setFolded("0b5f3c1e-0000-4000-8000-0000000000a1#nia-cert", true);
+    await vi.waitFor(() => expect(chip("nia-cert", "kind")).not.toBeNull());
     expect([chip("nia-cert", "kind")!.textContent, chip("nia-cert", "kind")!.getAttribute("aria-label")]).toEqual(["od IT nemocnice", "Druh: vstup, od IT nemocnice"]);
     expect(chip("nia-cert", "kind")!.querySelector(".rq-chip-value")!.textContent).toBe("IT nemocnice");
+    expect(editor.view.dom.querySelector(".rq-line--party")).toBeNull();
+    setFolded("0b5f3c1e-0000-4000-8000-0000000000a1#nia-cert", false);
     expect(chip("uzis", "blocked-by")!.textContent).toBe("čeká na blokované: Certifikát NIA");
-    expect(chip("uzis", "ready")!.textContent).toBe("čeká na 1 prerekvizitu");
+    // One hourglass chip (5.3): what it waits for that is blocked says more than the count.
+    expect(chip("uzis", "ready")).toBeNull();
     expect(chip("uzis", "kind")!.textContent).toBe("úkol");
   });
 
 describe("the section card (a requirement's section ends at the next heading of any level, as the Přehled reads it)", () => {
-  /** Which headings carry a card, and the blocked reasons their lines show („Blokuje: …“ chips). */
+  /** Which headings carry a card, and the blocked reasons their lines show (the „blokováno: kdo“ chip's tooltip, 5.3). */
   const cards = (editor: Editor) => [...editor.view.dom.querySelectorAll<HTMLElement>(":scope > * > .rq-tint")].map(card => card.parentElement!.dataset.headingId);
-  const reasons = (editor: Editor) => [...editor.view.dom.querySelectorAll<HTMLElement>(":scope > * > .rq-chips > [data-rq-chip=reason]")].map(element => element.querySelector(".rq-chip-value")!.textContent);
+  const reasons = (editor: Editor) => [...editor.view.dom.querySelectorAll<HTMLElement>(":scope > * > .rq-chips > [data-rq-chip=blocker]")].map(element => element.title)
+    .filter(title => title !== "Kdo a co blokuje");
 
   it("gives a card to in-progress, waiting and blocked requirements only; a nested blocked one under a planned one has its own", async () => {
     const editor = await open(page(heading(2, "planned", "Neřešené", { state: "planned" }), p("Text."), heading(3, "nested", "Vnořené blokované", { state: "blocked" }), p("Proč."),
@@ -199,7 +208,7 @@ describe("the section card (a requirement's section ends at the next heading of 
     const editor = await open(page(heading(2, "a", "Blokované", { state: "blocked" }), p("Jedna."), p("Dvě."), heading(3, "plain", "Obyčejný pododdíl"), p("Pod ním.")));
     const at = (element: Element, top: number, height: number, shown = true) => Object.defineProperties(element, {
       offsetTop: { value: top, configurable: true }, offsetHeight: { value: height, configurable: true }, offsetParent: { value: shown ? editor.view.dom : null, configurable: true } });
-    const [title, one, two, plain, under] = [...editor.view.dom.children];
+    const [title, one, two, plain, under] = [...editor.view.dom.children].filter(element => !element.classList.contains("rq-line"));
     at(title!, 100, 24); at(one!, 132, 20); at(two!, 160, 20); at(plain!, 200, 24); at(under!, 230, 20);
     sizeTints(editor.view.dom);
     const card = title!.querySelector<HTMLElement>(".rq-tint")!;
@@ -221,26 +230,26 @@ describe("the section card (a requirement's section ends at the next heading of 
     expect(reasons(editor)).toEqual(["Další poznámka."]);
   });
 
-  it("shows the reason as a chip of the heading line, never a converted page's „Kde uloženo: …“; none without a reason note", async () => {
+  it("shows the reason as the blocker chip's tooltip, never a converted page's „Kde uloženo: …“; none without a reason note", async () => {
     const editor = await open(page(heading(2, "a", "S důvodem", { state: "blocked" }), p("Kde uloženo: Keepass."), p("Chybí certifikát."),
       heading(2, "b", "Bez důvodu", { state: "blocked" }), p("Kde uloženo: Keepass, složka SMS.")));
     expect(reasons(editor)).toEqual(["Chybí certifikát."]);
-    const chip = editor.view.dom.querySelector<HTMLElement>('[data-heading-id="a"] [data-rq-chip=reason]')!;
-    // Text, not a control: no Tab stop, nothing on the grip's keyboard path.
-    expect([chip.tagName, chip.textContent, chip.dataset.tone]).toEqual(["SPAN", "Blokuje: Chybí certifikát.", "blocked"]);
-    expect(editor.view.dom.querySelector('[data-heading-id="b"] [data-rq-chip=reason]')).toBeNull();
+    const chip = editor.view.dom.querySelector<HTMLElement>('[data-heading-id="a"] [data-rq-chip=blocker]')!;
+    // Read the right way round (5.3): who blocks, here no one named.
+    expect([chip.textContent, chip.dataset.tone]).toEqual(["blokováno: Bez určení", "blocked"]);
+    expect(editor.view.dom.querySelector<HTMLElement>('[data-heading-id="b"] [data-rq-chip=blocker]')!.title).toBe("Kdo a co blokuje");
     // The paragraphs stay plain text, no „Blokuje:“ drawn before them.
     expect(editor.view.dom.querySelector("[data-rq-reason]")).toBeNull();
   });
 
-  it("prefers the PM's newest „Blokováno: …“ record over the note, and follows a record added by „Blokuje…“", async () => {
+  it("prefers the PM's newest „Blokováno: …“ record over the note, and follows a record the Blokováno line adds", async () => {
     const list = (...lines: string[]): Json => ({ type: "bulletList", content: lines.map(line => ({ type: "listItem", content: [p(line)] })) });
     const editor = await open(page(heading(2, "a", "Obojí", { state: "blocked" }), p("Poznámka pod nadpisem."), list("2. 11. 2026 — Blokováno: chybí prostup", "1. 11. 2026 — Blokováno: staré"),
       heading(2, "b", "Jen poznámka", { state: "blocked" }), p("Chybí certifikát.")));
     expect(reasons(editor)).toEqual(["chybí prostup", "Chybí certifikát."]);
     // The note stays as it is under the heading.
-    expect(editor.view.dom.querySelector('[data-heading-id="a"]')!.nextElementSibling!.textContent).toBe("Poznámka pod nadpisem.");
-    recordHeading(editor, "b", "blocked", "čeká se na firewall");
+    expect(editor.view.dom.querySelector('[data-heading-id="a"] ~ p')!.textContent).toBe("Poznámka pod nadpisem.");
+    blockHeading(editor, "b", { who: "", reason: "čeká se na firewall", since: "2026-11-30" });
     expect(reasons(editor)).toEqual(["chybí prostup", "čeká se na firewall"]);
   });
 });
@@ -255,12 +264,13 @@ describe("the section card (a requirement's section ends at the next heading of 
     expect([nia.querySelector(".rq-check")!.getAttribute("aria-disabled"), (nia.querySelector(".rq-check") as HTMLElement).tabIndex]).toEqual(["true", -1]);
     expect(nia.querySelector(".rq-check")).toBe(drawn[0]);
     expect(nia.querySelector(".rq-chips")).toBe(drawn[1]);
-    expect([...nia.querySelectorAll<HTMLElement>(".rq-chip")].map(chip => chip.getAttribute("aria-disabled"))).toEqual([null, null, null]);
+    // Open, its party is the „Od koho“ line under it (5.3): the chips are the service and the state.
+    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > .rq-chip")].map(chip => chip.getAttribute("aria-disabled"))).toEqual([null, null]);
     // A reader tabs to the heading's first chip (the chips open the card); the arrows walk the others and the chevron (one stop a heading).
-    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > button")].map(chip => chip.tabIndex)).toEqual([0, -1, -1]);
+    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > button")].map(chip => chip.tabIndex)).toEqual([0, -1]);
     expect(nia.querySelector<HTMLElement>(".atlas-heading-fold")?.tabIndex ?? -1).toBe(-1);
-    nia.querySelector<HTMLElement>("[data-rq-chip=kind]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > button")].map(chip => chip.tabIndex)).toEqual([-1, 0, -1]);
+    nia.querySelector<HTMLElement>("[data-rq-chip=service]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > button")].map(chip => chip.tabIndex)).toEqual([-1, 0]);
     const json = JSON.stringify(editor.getJSON());
     nia.querySelector<HTMLElement>(".rq-check")!.click();
     nia.querySelector<HTMLElement>("[data-rq-chip=state]")!.click();
@@ -273,7 +283,7 @@ describe("the section card (a requirement's section ends at the next heading of 
     editor.setEditable(true);
     expect([nia.querySelector(".rq-check")!.hasAttribute("aria-disabled"), (nia.querySelector(".rq-check") as HTMLElement).tabIndex]).toEqual([false, -1]);
     expect(nia.querySelector(".rq-chips")).toBe(drawn[1]);
-    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > button")].map(chip => chip.tabIndex)).toEqual([-1, -1, -1]);
+    expect([...nia.querySelectorAll<HTMLElement>(".rq-chips > button")].map(chip => chip.tabIndex)).toEqual([-1, -1]);
   });
 
   it("a click on the check before the text had the focus puts the caret at the title's end, so Ctrl+Z undoes it (F3)", async () => {
@@ -605,8 +615,9 @@ describe("dependency links", () => {
   it("„+ závislost“ offers another page's requirements once typed (the server's search) and links the section there", async () => {
     const searchRequirements = vi.fn(async () => [{ pageId: "0b5f3c1e-0000-4000-8000-0000000000b3", pageTitle: "Infrastruktura", requirement: { blockId: "dns", key: "infra.dns", title: "DNS záznamy", state: "done" } }]);
     const editor = await open(sample(), true, { ...host, api: { ...host.api, searchRequirements } });
-    openDependencyPicker(editor, "nia-cert");
-    const input = await vi.waitFor(() => document.querySelector<HTMLInputElement>('input[aria-label="Závisí na"]')!);
+    // Ctrl+.'s „+ závislost“: the „Závisí na“ line under the heading with the keys in its field (5.3).
+    openDependencies(editor, "nia-cert");
+    const input = await vi.waitFor(() => { const found = document.querySelector<HTMLInputElement>('input[aria-label="Závisí na: přidat požadavek"]'); expect(document.activeElement).toBe(found); return found!; });
     input.value = "dns"; input.dispatchEvent(new Event("input"));
     await vi.waitFor(() => expect(document.body.textContent).toContain("Jiná stránka · Infrastruktura"));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
@@ -1222,8 +1233,10 @@ describe("the heading's pickers (one table: kind, service, deadline, ID, blocked
     input.value = "10. 9. 2026";
     form.requestSubmit();
     expect(requirementSections(editor.state.doc)[1]!.facts.deadline).toBe("2026-09-10");
+    // B: blocked, a record dated today, and the „Blokováno“ line under the heading asks who and what (5.3, variant A).
     editor.view.dom.querySelector<HTMLElement>('[data-rq-id="uzis"] [data-rq-chip="state"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
-    await vi.waitFor(() => expect(document.querySelector(".md-module-form-popover label")?.textContent).toContain("Blokováno"));
+    expect(requirementSections(editor.state.doc)[1]!.facts.state).toBe("blocked");
+    await vi.waitFor(() => expect(document.activeElement?.closest('form[aria-label="Kdo a co blokuje"]')).not.toBeNull());
   });
 });
 
@@ -1431,18 +1444,20 @@ describe("fold", () => {
   });
 
   it("offers a heading's controls on the grip's keyboard path (Alt+F10, Tab) in the order they are drawn: checkbox, label chips, state, chevron", async () => {
+    resetFoldStateForTests();
     const editor = await open(sample());
     const controls = (title: string) => {
       let found: HTMLElement[] = [];
       editor.state.doc.forEach((node, pos) => { if (node.type.name === "heading" && node.textContent === title) found = markdownBlockKeyboardControls(editor, { pos, node }); });
       return found.map(element => element.className.includes("atlas-heading-fold") ? "fold" : element.className.includes("rq-check") ? "check" : element.dataset.rqChip);
     };
-    expect(controls("Certifikát NIA")).toEqual(["check", "kind", "service", "state", "fold"]);
+    // Its party is the line under it (5.3); the „+“ after the state.
+    expect(controls("Certifikát NIA")).toEqual(["check", "service", "state", "add", "fold"]);
     expect(controls("Identita občana")).toEqual(["fold"]);
     // The DOM in the same order, so the browser's Tab after the chevron leaves the heading (not back to its first chip).
     const nia = editor.view.dom.querySelector('[data-heading-id="nia-cert"]')!;
     expect([...nia.querySelectorAll<HTMLElement>("input, button")].map(element => element.className.includes("atlas-heading-fold") ? "fold" : element.className.includes("rq-check") ? "check" : element.dataset.rqChip))
-      .toEqual(["check", "kind", "service", "state", "fold"]);
+      .toEqual(["check", "service", "state", "add", "fold"]);
   });
 
   it("dims a done requirement's title: the heading carries data-state and the rule outweighs the editor's heading colour", async () => {

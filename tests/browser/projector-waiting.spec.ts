@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  checkOf, depsOf, block, createPage, createSpace, login, kindOf, metaOf, missingListOf, missingOf, openPage, partOf, pickState, publish, requirementNode, requirements, saveDraft, skipReason, startEditing,
+  checkOf, depsOf, block, createPage, createSpace, login, partyOf, metaOf, missingListOf, missingOf, openPage, partOf, pickState, publish, requirementNode, requirements, saveDraft, skipReason, startEditing,
   stateOf, stories, summaryNode, summaryOf, waitingOf,
 } from "./projector-helpers";
 
@@ -45,7 +45,7 @@ test("PX2 Test čeká na SMS bránu od IT PX2: stránka, přehled „Co nám neb
 
     await pickState(page, block(page, "SMS brána"), "waiting_for_input", "IT PX2");
     await expect(stateOf(block(page, "SMS brána"))).toContainText("čeká na vstup");
-    await expect(kindOf(block(page, "SMS brána"))).toContainText("od IT PX2");
+    await expect(partyOf(block(page, "SMS brána"))).toHaveText("IT PX2");
     // One „Čekáme na“ row by party for what waits for input; the other input is still among the not delivered ones. The card opens one
     // part at a time (the card stays short), „Zobrazit vše“ every one.
     await expect(partOf(page, "waiting")).toContainText("Čekáme na 1");
@@ -107,7 +107,8 @@ test("PX2 Test čeká na SMS bránu od IT PX2: stránka, přehled „Co nám neb
     const delivering = block(page, "SSL certifikát");
     await expect(stateOf(delivering)).toContainText("čeká na vstup");
     await expect(metaOf(delivering)).toContainText("1. 10. 2026"); // the deadline line under the heading
-    await expect(kindOf(delivering)).toHaveAttribute("aria-label", /vstup, od IT KBN/);
+    await expect(partyOf(delivering)).toHaveAttribute("data-label", "Na koho čekáme"); // the field's name while it waits for input
+    await expect(partyOf(delivering)).toHaveText("IT KBN");
   } finally {
     await context.close();
   }
