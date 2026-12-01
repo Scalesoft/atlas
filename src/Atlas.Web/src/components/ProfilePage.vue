@@ -9,6 +9,7 @@ import { themedUserColor } from "../live/collaboratorColors";
 import t from "../i18n/profile";
 import pt from "../i18n/people";
 import { liveObjects } from "../objects/liveObjects";
+import { hideObjectDetail, openDetailId } from "../objects/objectDetail";
 import { contactTypeId, type ContactData } from "../contacts/contactData";
 import { loadOwnAccessAudit } from "./settings/auditActivity";
 import { buildShellHash } from "../shellRoute";
@@ -369,6 +370,8 @@ onMounted(() => {
   if (!contactId.value && props.userId) void import("../contacts/contactDock").then((dock) => dock.contactOfAccount(props.userId)).then((id) => { contactId.value ??= id; });
 });
 watch(contactId, (id) => { if (id) void liveObjects.load(id); }, { immediate: true });
+// One's own dock left open on the way here would repeat the profile's Přehled beside it.
+watch(contactId, (id) => { if (id && openDetailId() === id) hideObjectDetail(); }, { immediate: true });
 const ownContact = computed(() => {
   const object = contactId.value ? liveObjects.get(contactId.value) : undefined;
   return object?.available && object.data ? { id: contactId.value!, title: object.title, data: object.data as unknown as ContactData } : undefined;

@@ -254,6 +254,7 @@ public sealed class SqlTextConventionTests
         ["Atlas.Server.Features.Comments.Queries.CommentReads.CountAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Features.Comments.Queries.CommentReads.PageAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Features.Comments.Queries.GetCommentCountsHandler.Handle"] = Kind.ReadProjection,
+        ["Atlas.Server.Features.Contacts.AccountContacts.FormerCandidateAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Features.Contacts.AccountContacts.HeldAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Features.Contacts.AccountContacts.OwnContactIdAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Features.Contacts.AccountContacts.SweepAsync"] = Kind.ReadProjection,

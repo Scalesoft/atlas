@@ -8,6 +8,8 @@ import type { ObjectDto } from "../../objects/objectApi";
 import { createDirtyGuard } from "../settings/dirtyGuard";
 import { provideSettingsSurface, testContext } from "../settings/general/testing";
 import PersonPage from "./PersonPage.vue";
+import { showObjectDetail } from "../../objects/objectDetail";
+import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 
 // The sections load their own data; here only the page's own decision (which sections whom) is under test.
 vi.mock("../objects/ContentDetail.vue", () => ({ __esModule: true, default: defineComponent({ render: () => h("p", { "data-overview": "" }) }) }));
@@ -71,5 +73,17 @@ describe("the person page", () => {
     // An account Lidé does not list (a restored author): a note, not a load that never ends.
     view = await open("#/people/c-jana/account", "c-jana", testContext({ isWikiAdmin: true }), null);
     expect(view.find("[data-person-account-missing]").exists()).toBe(true);
+  });
+
+  it("closes the dock of the same person, which would only repeat the page beside it", async () => {
+    showObjectDetail({ id: "c-ota", typeId: "atlas.contact", title: "Ota", spaceId: "" }, { onOpen: () => {} });
+    expect(useWorkspacePanel().open.value).toBe(true);
+    await open("#/people/c-jana/overview", "c-jana");
+    expect(useWorkspacePanel().open.value).toBe(true);
+    wrapper!.unmount();
+    showObjectDetail({ id: "c-jana", typeId: "atlas.contact", title: "Jana", spaceId: "" }, { onOpen: () => {} });
+    await open("#/people/c-jana/overview", "c-jana");
+    expect(useWorkspacePanel().open.value).toBe(false);
+    useWorkspacePanel().reset();
   });
 });

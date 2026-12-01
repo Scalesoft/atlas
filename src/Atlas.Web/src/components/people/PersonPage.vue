@@ -7,6 +7,7 @@ import t from "../../i18n/people";
 import { lazyComponent } from "../../lazyComponent";
 import { liveObjects as liveStore, type LiveObjects } from "../../objects/liveObjects";
 import { plainTitle } from "../../objects/relationsApi";
+import { hideObjectDetail, openDetailId } from "../../objects/objectDetail";
 import { spaceSettingsHash } from "../../settingsRoutes";
 import { buildShellHash } from "../../shellRoute";
 import { personHeading } from "../../settingsPlaces";
@@ -57,6 +58,8 @@ watch(() => props.contactId, async (id) => {
   failed.value = "";
   try { await liveObjects.load(id); } catch (error) { failed.value = errorMessage(error); } finally { loading.value = false; }
 }, { immediate: true });
+// The page shows the person in full: a dock of the same person beside it (left open on the way here) would say it twice.
+watch(() => props.contactId, (id) => { if (openDetailId() === id) hideObjectDetail(); }, { immediate: true });
 const object = computed(() => liveObjects.get(props.contactId));
 const contact = computed(() => (object.value?.available && object.value.data ? (object.value.data as unknown as ContactData) : undefined));
 const accountId = computed(() => contact.value?.directoryId || undefined);
