@@ -497,7 +497,7 @@ const en: SettingsModulesMessages = {
     guide: {
       title: "Connect a tool",
       description:
-        "Everyone creates a token with the MCP channel in Profile → Personal API. You enter the server address and the token as the Authorization: Bearer header in the tool. Setting up Claude Code is described in the guide docs/mcp-claude-code.md.",
+        "Everyone creates a token with the MCP channel in Profile → API and MCP. You enter the server address and the token as the Authorization: Bearer header in the tool. Setting up Claude Code is described in the guide docs/mcp-claude-code.md.",
       address: "MCP server address",
       help: "If something fails: 401 means a missing or invalid token, 403 a disallowed request origin, 404 an MCP server that is off and 405 a request other than POST.",
     },

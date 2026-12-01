@@ -124,7 +124,7 @@ const cs = {
     mcpAddressLater: "Adresu serveru MCP ukážeme po zapnutí modulu správcem.",
     envHelp: "Token vložte do proměnné prostředí, nikdy ne do repozitáře. Nastavení Claude Code popisuje návod k MCP serveru (docs/mcp-claude-code.md).",
     connectMcp: "Připojit MCP",
-    connectMcpDescription: "Server MCP už běží. Připojení v nástroji používá osobní token s kanálem MCP.",
+    connectMcpDescription: "Server MCP už běží.",
     mcpStepCreate: "Vytvořte nový API token a v kroku Kanály vyberte MCP. Hodnotu tokenu uvidíte jen jednou; uložte ji do správce tajemství nebo proměnné prostředí.",
     mcpStepAfter: "Až budete mít API a MCP zapnuté, vytvořte si tu token pro MCP. Jeho hodnotu uvidíte jen jednou.",
     mcpStepTool: "V nástroji nastavte přenos HTTP, tuto adresu serveru a hlavičku",

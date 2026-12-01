@@ -502,7 +502,7 @@ const cs = {
     guide: {
       title: "Připojení nástroje",
       description:
-        "Token s kanálem MCP si každý vytvoří v Profil → Osobní API. Do nástroje se vkládá adresa serveru a token jako hlavička Authorization: Bearer. Nastavení Claude Code popisuje návod docs/mcp-claude-code.md.",
+        "Token s kanálem MCP si každý vytvoří v Profil → API a MCP. Do nástroje se vkládá adresa serveru a token jako hlavička Authorization: Bearer. Nastavení Claude Code popisuje návod docs/mcp-claude-code.md.",
       address: "Adresa serveru MCP",
       help: "Při potížích: 401 znamená chybějící nebo neplatný token, 403 nepovolený původ požadavku, 404 vypnutý server MCP a 405 jiný požadavek než POST.",
     },

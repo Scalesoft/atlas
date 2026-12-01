@@ -58,7 +58,7 @@ describe("personal API permission boundaries", () => {
     expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("HTTP");
     expect(wrapper.get("[data-mcp-profile-url]").text()).toBe("https://wiki.example/mcp");
     expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("Authorization: Bearer");
-    expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("kanálem MCP");
+    expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("Kanály vyberte MCP");
     expect(wrapper.find("[data-token-new]").exists()).toBe(true);
   });
 

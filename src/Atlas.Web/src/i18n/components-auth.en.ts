@@ -124,7 +124,7 @@ const en: AuthMessages = {
     mcpAddressLater: "We'll show the MCP server address once an administrator turns the module on.",
     envHelp: "Put the token in an environment variable, never in a repository. Setting up Claude Code is described in the MCP server guide (docs/mcp-claude-code.md).",
     connectMcp: "Connect MCP",
-    connectMcpDescription: "The MCP server is running. The connection in your tool uses a personal token with the MCP channel.",
+    connectMcpDescription: "The MCP server is running.",
     mcpStepCreate: "Create a new API token and select MCP in the Channels step. You'll see the token value only once; save it in a secret manager or an environment variable.",
     mcpStepAfter: "Once API and MCP are turned on for you, create a token for MCP here. You'll see its value only once.",
     mcpStepTool: "In your tool, set the HTTP transport, this server address and the header",
