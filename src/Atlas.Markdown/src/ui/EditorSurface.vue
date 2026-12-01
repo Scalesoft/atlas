@@ -301,6 +301,8 @@ const teleportTarget = computed(() => shell.value?.ownerDocument.body)
 .md-editor-connection-anchor { display: contents; }
 .md-editor:not([data-variant="compact"]) .md-editor-connection-anchor {
   display: block; position: sticky; bottom: 0; height: 0; z-index: var(--md-layer-surface, 4); pointer-events: none;
+  /* The connection dot's touch area (44 px, states.css) at the right edge widened a phone's page. */
+  overflow-x: clip;
 }
 .md-editor:not([data-variant="compact"]) .md-editor-connection { top: auto; bottom: 12px; z-index: auto; }
 /* Clear the 48px document footer wherever one is rendered, as the messages do. */
