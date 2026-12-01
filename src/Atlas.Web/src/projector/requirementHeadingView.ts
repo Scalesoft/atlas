@@ -1,14 +1,14 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Mapping, ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { createMarkdownChip, createSuggestionList, dispatchMarkdownHistoryOperation, historyStampText, openMarkdownContextPopover, openMarkdownModuleForm, openMarkdownRowMenu,
+import { createMarkdownChip, dispatchMarkdownHistoryOperation, historyStampText, openMarkdownModuleForm, openMarkdownRowMenu,
   formatMarkdownShortcut, pragueNow, type MarkdownIntention, type MarkdownPopoverAnchor, type MarkdownRowMenuRow } from "@atlas/markdown/core";
 import { navigateToHeading } from "@atlas/markdown/plugins/heading-anchors";
 import { pageSectionSpec, type MarkdownPageSection } from "@atlas/markdown/plugins/pages";
 import { watch } from "vue";
-import { headingKey, isFolded, setFolded, unfoldTo } from "../editor/headingFold";
+import { headingKey, isFolded, onFoldChange, setFolded, unfoldTo } from "../editor/headingFold";
 import t from "../i18n/projector";
 import { lazyVueComponent, openVuePopover } from "./openVuePopover";
 import { partySource } from "./partySource";
@@ -19,9 +19,11 @@ import { awaitedBy, keyed, parseDate, requiredKeys, satisfied, type PageRequirem
 import type { RemoteRequirement } from "./requirementLinks";
 import { blockedReason, historyList, isReasonNote, touchesOutline } from "./requirementOverview";
 import { runtimeOf, storageOf } from "./requirementRuntime";
-import { stateText } from "./requirementSummary";
+import { partyName, partyPrefix, stateText, unknownParty } from "./requirementSummary";
+import { addWidget, askLine, dependencyCounts, lineDecorations, openBlockerPanel, openDependencyPanel, openPartyPanel, refreshLines, startBlocker, warmLines } from "./requirementLineWidgets";
 import { formatDay } from "../formatDate";
 import { requirementDirections, type RequirementDirection, type RequirementState } from "./requirementTypes";
+import { blockerRecord, groupEnd, linkCycle, linkEdge, removeDependency, sectionBlocker, type Blocker, type LinkDirection } from "./requirementLines";
 import { headingIdPattern, headingRequirements, isDependencyLine, isFactsLine, isRequirementHeading, requirementSections, sectionAt, sectionTarget, sectionUrl, type RequirementSection } from "./requirementHeading";
 import "./requirementHeading.css";
 
@@ -38,7 +40,7 @@ export const kindWords: Record<RequirementDirection, string> = {
 };
 const stateMenu = lazyVueComponent(() => import("./RequirementStateMenu.vue"));
 /** The state chip's menu is a chunk of its own: an editable editor fetches it when the page idles, so the first chip opens at once. */
-export const warmStateMenu = () => stateMenu.prefetchWhenIdle();
+export const warmStateMenu = () => { stateMenu.prefetchWhenIdle(); warmLines(); };
 
 const sectionOf = (doc: PMNode, id: string) => requirementSections(doc).find(section => section.id === id);
 /** The page this editor shows, for the section links („#/pages/<id>?heading=…“); none in a gallery without a host. */
@@ -160,13 +162,98 @@ export const setHeadingDeadline = (editor: Editor, id: string, date: string) => 
 export function addHeadingDependency(editor: Editor, id: string, target: { headingId: string; title: string; pageId?: string }) {
   const pageId = target.pageId ?? pageOf(editor);
   if (!pageId) return false;
+  return change(editor, id, tr => { writeDependency(tr, id, { ...target, pageId }); });
+}
+function writeDependency(tr: Transaction, id: string, target: { headingId: string; title: string; pageId: string }) {
+  const section = sectionOf(tr.doc, id), { pageId } = target;
+  const schema = tr.doc.type.schema, link = schema.nodes.pageReference?.create({ id: pageId, title: target.title || target.headingId, url: sectionUrl(pageId, target.headingId) });
+  if (!section || !link || section.facts.dependencies.some(dependency => dependency.headingId === target.headingId && dependency.pageId === pageId.toLowerCase())) return;
+  const deps = section.depsPos === undefined ? null : tr.doc.nodeAt(section.depsPos);
+  if (deps) tr.insert(section.depsPos! + deps.nodeSize - 1, deps.childCount ? [schema.text(", "), link] : [link]);
+  else tr.insert(section.headingPos + tr.doc.nodeAt(section.headingPos)!.nodeSize, schema.nodes.paragraph!.create({ dependencies: true }, link));
+}
+
+/**
+ * Links two requirements from the lines (5.3): `from` depends on `to` („Závisí na“), or `from` blocks `to` („Blokuje“: the link goes into
+ * `to`'s dependency line). A link that closes a circle on this page is refused with its path (the text returned); „Blokuje“ never writes
+ * into another page (R2). One step.
+ */
+export function linkHeadings(editor: Editor, from: string, to: { headingId: string; title: string; pageId?: string }, direction: LinkDirection): string | undefined {
+  const pageId = pageOf(editor), here = !to.pageId || to.pageId.toLowerCase() === pageId?.toLowerCase();
+  if (!pageId || (direction === "blocks" && !here)) return undefined;
+  const circle = here ? linkCycle(editor.state.doc, from, to.headingId, direction, pageId) : null;
+  if (circle) return t.lines.cycle(circle.join(" → "));
+  const { holder, target } = linkEdge(from, to.headingId, direction);
+  const title = direction === "requires" ? to.title : sectionOf(editor.state.doc, from)?.facts.title ?? "";
+  addHeadingDependency(editor, holder, { headingId: target, title, ...(direction === "requires" && !here ? { pageId: to.pageId } : {}) });
+  return undefined;
+}
+
+/** Unlinks: the link to `target` goes from requirement `holder`'s dependency line (the line with its last link). One step. */
+export const unlinkHeadings = (editor: Editor, holder: string, target: { headingId: string; pageId: string }) =>
+  change(editor, holder, tr => { removeDependency(tr, holder, target); });
+
+/**
+ * A name nobody has, typed into a line (the tag-like freedom): a new requirement „neřešeno“ with that title at the end of the section
+ * (R5, requirementLines.ts groupEnd), at the level of `from`, linked at once in the chosen direction; one step. Its id, else undefined.
+ */
+export function createLinkedRequirement(editor: Editor, from: string, title: string, direction: LinkDirection): string | undefined {
+  const pageId = pageOf(editor), owner = sectionOf(editor.state.doc, from), name = title.trim().slice(0, 500);
+  if (!pageId || !owner || !name || !editor.isEditable) return undefined;
+  const id = globalThis.crypto.randomUUID(), tr = editor.state.tr, schema = tr.doc.type.schema;
+  tr.insert(groupEnd(tr.doc, owner), schema.nodes.heading!.create({ level: owner.facts.level, headingId: id, state: "planned" }, schema.text(name)));
+  const { holder, target } = linkEdge(from, id, direction);
+  writeDependency(tr, holder, { headingId: target, title: direction === "requires" ? name : owner.facts.title, pageId });
+  dispatchMarkdownHistoryOperation(editor, tr);
+  return id;
+}
+
+/** The state a requirement had before „blokováno“ (this session), for „Odblokovat“. */
+const beforeBlocked = new WeakMap<Editor, Map<string, { state: RequirementState; stateLabel: string }>>();
+
+/**
+ * Who blocks requirement `id`, what and since (variant A, R3): the state „blokováno“ (a blocked one's own word kept: „blokováno Staprem“),
+ * its newest „Blokováno“ record rewritten while it is blocked, else a new record on top of its history. One step.
+ */
+export function blockHeading(editor: Editor, id: string, blocker: Blocker) {
   return change(editor, id, (tr, section) => {
-    const schema = tr.doc.type.schema, link = schema.nodes.pageReference?.create({ id: pageId, title: target.title || target.headingId, url: sectionUrl(pageId, target.headingId) });
-    if (!link || section.facts.dependencies.some(dependency => dependency.headingId === target.headingId && dependency.pageId === pageId)) return;
-    const deps = section.depsPos === undefined ? null : tr.doc.nodeAt(section.depsPos);
-    if (deps) tr.insert(section.depsPos! + deps.nodeSize - 1, deps.childCount ? [schema.text(", "), link] : [link]);
-    else tr.insert(section.headingPos + tr.doc.nodeAt(section.headingPos)!.nodeSize, schema.nodes.paragraph!.create({ dependencies: true }, link));
+    const blocked = section.facts.state === "blocked", entry = blocked ? sectionBlocker(tr.doc, section) : null, now = pragueNow();
+    if (!blocked) {
+      (beforeBlocked.get(editor) ?? beforeBlocked.set(editor, new Map()).get(editor)!).set(id, { state: section.facts.state, stateLabel: section.facts.stateLabel });
+      setAttrs(tr, section, { state: "blocked", stateLabel: "" });
+    }
+    const time = entry ? (entry.blocker.since === blocker.since ? entry.time : undefined) : blocker.since === now.date ? now.time : undefined;
+    const text = blockerRecord(blocker, time);
+    if (entry) tr.replaceWith(entry.from, entry.to, tr.doc.type.schema.text(text));
+    else addHistoryLine(tr, sectionOf(tr.doc, id)!, text);
   });
+}
+
+/** „Odblokovat“: the state it had before „blokováno“ in this session, else „neřešeno“; the record stays in the history. One step. */
+export function unblockHeading(editor: Editor, id: string) {
+  return change(editor, id, (tr, section) => {
+    if (section.facts.state !== "blocked") return;
+    const memory = beforeBlocked.get(editor), was = memory?.get(id) ?? { state: "planned" as RequirementState, stateLabel: "" };
+    memory?.delete(id);
+    setAttrs(tr, section, was);
+  });
+}
+
+/**
+ * „+ Poznámka“: a paragraph after the section's last note (an empty one there is taken), else after its lines, the caret in it; one step.
+ * The notes are the page's own paragraphs: Enter starts the next, Backspace in an empty one removes it, Esc leaves (the editor's keys).
+ */
+export function addNote(editor: Editor, id: string) {
+  const section = editor.isEditable ? sectionOf(editor.state.doc, id) : undefined;
+  if (!section) return false;
+  const { doc } = editor.state;
+  let at = linesEnd(doc, section);
+  doc.nodesBetween(at, section.end, (node, pos) => { if (node.type.name === "paragraph" && node.content.size) at = pos + node.nodeSize; return false; });
+  const next = at < section.end ? doc.nodeAt(at) : null, tr = editor.state.tr;
+  if (!(next?.type.name === "paragraph" && !next.content.size && !isDependencyLine(next))) tr.insert(at, doc.type.schema.nodes.paragraph!.create());
+  dispatchMarkdownHistoryOperation(editor, tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView());
+  editor.view.focus();
+  return true;
 }
 
 /**
@@ -257,7 +344,7 @@ function syncChips(editor: Editor) {
 }
 
 /** Where a picker of a heading's chip stands: the chip as drawn now (a redraw replaces it), else the heading. */
-function chipAnchor(editor: Editor, id: string, chip: string): MarkdownPopoverAnchor {
+export function chipAnchor(editor: Editor, id: string, chip: string): MarkdownPopoverAnchor {
   opened.set(editor, { id, chip });
   const find = () => editor.view.dom.querySelector(`[data-rq-id="${CSS.escape(id)}"] [data-rq-chip="${chip}"]`) ?? editor.view.dom.querySelector(`[data-heading-id="${CSS.escape(id)}"]`) ?? editor.view.dom;
   return { contextElement: editor.view.dom, getBoundingClientRect: () => find().getBoundingClientRect() };
@@ -275,7 +362,8 @@ export function openStateMenu(editor: Editor, id: string, asking = false, onPart
     props: { state: facts.state, party: facts.party, partyContactId: facts.partyContactId, stateLabel: facts.stateLabel, missing: missingOf(editor, id),
       asking, askDone, focus: facts.state, suggest: asking ? partySource(editor) : undefined,
       pick: (next: RequirementState, who?: string, contact?: string) => onParty ? who && onParty(who, contact ?? "")
-        : who !== undefined ? setHeadingParty(editor, id, who, contact ?? "", next) : askDone && next === "done" ? toggleDone(editor, id, true) : setHeadingState(editor, id, next),
+        : who !== undefined ? setHeadingParty(editor, id, who, contact ?? "", next) : askDone && next === "done" ? toggleDone(editor, id, true)
+        : next === "blocked" ? startBlocker(editor, id, folded(editor, id)) : setHeadingState(editor, id, next),
       label: (text: string, next: RequirementState) => setHeadingState(editor, id, next, text),
       ask: () => openStateMenu(editor, id, true, onParty), back: () => openStateMenu(editor, id) } });
 }
@@ -317,7 +405,7 @@ export function goToHeading(editor: Editor, id: string) {
 type Picker = { chip: string; title: string } & ({ rows: (editor: Editor, id: string, section: RequirementSection) => Row[] }
   | { label: string; value: (section: RequirementSection) => string; save: (editor: Editor, id: string, value: string) => void });
 /** A heading's pickers by name (its chips, Ctrl+., the PM's B): a menu of rows, or one text field with „Použít“ whose `save` throws a Czech message to keep it open. */
-const pickers: Record<"kind" | "service" | "deadline" | "id" | "blocked", Picker> = {
+const pickers: Record<"kind" | "service" | "deadline" | "id", Picker> = {
   kind: { chip: "kind", get title() { return t.heading.kindTitle; }, rows: (editor, id, section) => requirementDirections.map(direction => ({ label: kindWords[direction], icon: directionIcons[direction],
     checked: direction === section.facts.direction, run: () => change(editor, id, (tr, now) => setAttrs(tr, now, { direction })) })) },
   service: { chip: "service", get title() { return t.heading.serviceTitle; }, get label() { return t.heading.serviceLabel; }, value: section => section.facts.system,
@@ -331,8 +419,6 @@ const pickers: Record<"kind" | "service" | "deadline" | "id" | "blocked", Picker
     } },
   id: { chip: "state", get title() { return t.heading.idTitle; }, get label() { return t.heading.idLabel; }, value: section => section.id,
     save: (editor, id, value) => { renameHeadingId(editor, id, value); } },
-  blocked: { chip: "state", get title() { return t.heading.blockedTitle; }, get label() { return t.heading.blockedLabel; }, value: () => "",
-    save: (editor, id, value) => { recordHeading(editor, id, "blocked", value.trim()); } },
 };
 
 export function openPicker(editor: Editor, id: string, name: keyof typeof pickers) {
@@ -348,70 +434,17 @@ export function openPicker(editor: Editor, id: string, name: keyof typeof picker
     } });
 }
 
-/** How well a title fits the typed text (lower case), lower first: the same, starting with it, holding it, matched only word by word or by key. */
-export function matchRank(title: string, query: string) {
-  const text = title.toLocaleLowerCase("cs");
-  return !query ? 0 : text === query ? 0 : text.startsWith(query) ? 1 : text.includes(query) ? 2 : 3;
-}
-
-/**
- * „+ závislost“: the page's other requirements, typing filters, the first preselected, Enter takes it (createSuggestionList); typed,
- * also the space's other pages' requirements (the server's search the old block's picker asks, requirementInline.ts) after them.
- */
-export function openDependencyPicker(editor: Editor, id: string) {
-  const section = sectionOf(editor.state.doc, id), pageId = pageOf(editor), host = storageOf(editor)?.host;
-  if (!section || !editor.isEditable || !pageId) return;
-  const taken = new Set(section.facts.dependencies.map(dependency => `${dependency.headingId}@${dependency.pageId}`));
-  const candidates = requirementSections(editor.state.doc).filter(other => other.id !== id && !taken.has(`${other.id}@${pageId}`)).map(other => other.facts);
-  let others: { id: string; headingId: string; title: string; pageId: string; pageTitle: string; state: RequirementState }[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined, abort: AbortController | undefined;
-  openMarkdownContextPopover({ editor, anchor: editor.view.dom, positionAnchor: chipAnchor(editor, id, "state"), title: t.heading.addDependency, className: "atlas-requirement-popover",
-    render(container, close) {
-      const doc = container.ownerDocument, input = doc.createElement("input");
-      input.className = "md-input"; input.placeholder = t.heading.searchRequirement; input.setAttribute("aria-label", t.heading.dependsOn);
-      const list = createSuggestionList({ document: doc, label: t.heading.requirements, emptyText: t.heading.noRequirement, onSelect: picked => {
-        const target = candidates.find(item => item.id === picked), other = others.find(item => item.id === picked);
-        close();
-        if (target) addHeadingDependency(editor, id, { headingId: target.id, title: target.title });
-        else if (other) addHeadingDependency(editor, id, { headingId: other.headingId, title: other.title, pageId: other.pageId });
-      } });
-      const show = () => {
-        const query = input.value.trim().toLocaleLowerCase("cs"), words = query.split(/\s+/).filter(Boolean);
-        list.update([...candidates.filter(item => words.every(word => `${item.title} ${item.id}`.toLocaleLowerCase("cs").includes(word)))
-          .sort((a, b) => matchRank(a.title, query) - matchRank(b.title, query)).map(item => ({ id: item.id, title: item.title || item.id, description: stateText(item), icon: `svg:${stateIcons[item.state]}` })),
-        ...others.map(item => ({ id: item.id, title: item.title, description: t.heading.otherPage(item.pageTitle), icon: `svg:${stateIcons[item.state] ?? "link"}` }))]);
-      };
-      const search = () => {
-        clearTimeout(timer); abort?.abort(); others = [];
-        const query = input.value.trim(), spaceId = host?.spaceId();
-        if (!query || !spaceId || !host?.api.searchRequirements) return;
-        const signal = (abort = new AbortController()).signal;
-        timer = setTimeout(() => void host.api.searchRequirements!(spaceId, query, signal, pageId).then(rows => {
-          if (signal.aborted) return;
-          // The server lists by page title: the eight shown are the best matches, so the page's own name does not decide what fits.
-          const typed = query.toLocaleLowerCase("cs");
-          others = rows.filter(row => row.pageId !== pageId && row.requirement.key && !taken.has(`${row.requirement.key}@${row.pageId}`))
-            .sort((a, b) => matchRank(a.requirement.title, typed) - matchRank(b.requirement.title, typed)).slice(0, 8)
-            .map(row => ({ id: `${row.requirement.key}@${row.pageId}`, headingId: row.requirement.key, title: row.requirement.title || row.requirement.key, pageId: row.pageId,
-              pageTitle: row.pageTitle, state: row.requirement.state as RequirementState }));
-          show();
-        }, () => undefined), 150);
-      };
-      input.addEventListener("input", () => { search(); show(); });
-      input.addEventListener("keydown", event => { if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key) && list.onKeyDown(event)) event.preventDefault(); });
-      container.append(input, list.element);
-      show();
-      queueMicrotask(() => input.focus({ preventScroll: true }));
-      return () => { clearTimeout(timer); abort?.abort(); list.destroy(); };
-    } });
-}
+/** Whether requirement `id` is folded now (Detail S, or its chevron): its lines are then chips in the heading that open panels. */
+export const folded = (editor: Editor, id: string) => isFolded(headingKey(id, pageOf(editor)));
+/** „+ závislost“ (Ctrl+.): the „Závisí na“ field with the keys in it, under the heading (M) or in the dependency chip's panel (S). */
+export const openDependencies = (editor: Editor, id: string) => folded(editor, id) ? openDependencyPanel(editor, id) : askLine(editor, id, "requires");
 
 /** The PM's actions, a letter on the state chip each (as in the old detail card) and a row of Ctrl+.: V vyzvali, U urgovali, H dodáno, B blokuje. */
 const actions = [
   { letter: "v", key: "asked", get label() { return t.heading.actions.asked; }, icon: "hourglass", run: (editor: Editor, id: string) => recordHeading(editor, id, "asked") },
   { letter: "u", key: "urged", get label() { return t.heading.actions.urged; }, icon: "clock", run: (editor: Editor, id: string) => recordHeading(editor, id, "urged") },
   { letter: "h", key: "delivered", get label() { return t.heading.actions.delivered; }, icon: "circle-check", run: (editor: Editor, id: string) => recordHeading(editor, id, "delivered") },
-  { letter: "b", key: "blocked", get label() { return t.heading.actions.blocked; }, icon: "octagon-x", run: (editor: Editor, id: string) => openPicker(editor, id, "blocked") },
+  { letter: "b", key: "blocked", get label() { return t.heading.actions.blocked; }, icon: "octagon-x", run: (editor: Editor, id: string) => startBlocker(editor, id, folded(editor, id)) },
 ];
 
 /** Ctrl+. in a requirement heading: its pickers and the PM's actions. */
@@ -428,7 +461,7 @@ export function headingIntentions(editor: Editor): MarkdownIntention[] {
     row("service", t.heading.menu.service, "plug", () => openPicker(editor, id, "service")),
     row("waiting", t.heading.menu.waiting, "hourglass", () => openStateMenu(editor, id, true)),
     row("date", t.heading.menu.date, "calendar", () => openPicker(editor, id, "deadline")),
-    ...(pageOf(editor) ? [row("requires", t.heading.menu.requires, "link", () => openDependencyPicker(editor, id))] : []),
+    ...(pageOf(editor) ? [row("requires", t.heading.menu.requires, "link", () => openDependencies(editor, id))] : []),
     row("comment", t.heading.menu.comment, "pencil", () => noteHeading(editor), formatMarkdownShortcut(["Mod", "Alt", "M"])),
     row("id", "ID…", "hash", () => openPicker(editor, id, "id"), id),
     ...actions.map(action => row(action.key, action.label, action.icon, () => action.run(editor, id), t.heading.onStateChip(action.letter.toUpperCase()))),
@@ -490,16 +523,18 @@ const valued = (word: string, value: string) => [{ text: word }, { text: value, 
  * prerekvizity“), a blocked one's reason („Blokuje: …“, its newest „Blokováno:“ line, else its first note; text, no control), and the state last, a pill CSS floats to the
  * line's end (before the fold chevron). A reader's value chip (kind, service, state) opens the read-only card.
  */
-function chips(editor: Editor, section: RequirementSection, open: number, blockedBy: string, reason: string) {
-  const { facts, id } = section;
+/** What the heading's chips show of its lines (5.3): folded or open, who blocks and since, how many depend on it. */
+interface LineFacts { readonly folded: boolean; readonly blocker: Blocker | null; readonly reason: string; readonly dependents: number }
+function chips(editor: Editor, section: RequirementSection, open: number, blockedBy: string, lines: LineFacts) {
+  const { facts, id } = section, { reason } = lines;
   return (view: EditorView) => {
     const doc = view.dom.ownerDocument, box = doc.createElement("span");
     box.className = "rq-chips"; box.contentEditable = "false"; box.dataset.rqId = id;
     const chip = (name: string, writes: boolean, options: Parameters<typeof createMarkdownChip>[1], run: () => void) => {
       const element = createMarkdownChip(doc, { tag: "button", ...options, className: `rq-chip ${options.className ?? ""}`.trim() }).element as HTMLButtonElement;
-      element.type = "button"; element.dataset.rqChip = name; element.tabIndex = chipTabIndex(view.editable, name === "kind");
+      element.type = "button"; element.dataset.rqChip = name; element.tabIndex = chipTabIndex(view.editable, !box.querySelector("button"));
       // Like the contact chips: it opens a menu (the service: a field), and says so while that is open.
-      element.setAttribute("aria-haspopup", name === "service" ? "dialog" : "menu");
+      element.setAttribute("aria-haspopup", ["service", "blocker", "deps"].includes(name) || (name === "kind" && lines.folded) ? "dialog" : "menu");
       element.setAttribute("aria-expanded", String(openFrom(editor, id, name)));
       element.addEventListener("mousedown", event => event.preventDefault());
       element.addEventListener("click", event => {
@@ -515,19 +550,35 @@ function chips(editor: Editor, section: RequirementSection, open: number, blocke
       box.append(element);
       return element;
     };
+    // „Kdo“: open (Detail M) the line under the heading says it, so the chip shows only while there is no party (its kind, the kind's
+    // menu; the „+“ adds the line); folded (S) the chip names the field („kdo Tým nasazení“, „od IT nemocnice“) and opens the line in a panel.
     const kind = kindWords[facts.direction], party = facts.party;
-    const partyLabel = !party ? kind : facts.direction === "internal" ? valued("", party) : valued(facts.direction === "outbound" ? t.heading.partyTo : t.heading.partyFrom, party);
-    chip("kind", true, { label: partyLabel, icon: party && facts.direction === "internal" ? "users" : directionIcons[facts.direction],
-      ariaLabel: typeof partyLabel === "string" ? t.heading.kindAria(kind) : t.heading.kindAria(`${kind}, ${partyLabel.map(part => part.text).join("")}`), title: t.heading.kindTitle }, () => openPicker(editor, id, "kind"));
+    if (lines.folded || !party) {
+      const partyLabel = !party ? kind : valued(`${partyPrefix(facts.direction)} `, party);
+      chip("kind", true, { label: partyLabel, icon: directionIcons[facts.direction],
+        ariaLabel: typeof partyLabel === "string" ? t.heading.kindAria(kind) : t.heading.kindAria(`${kind}, ${partyLabel.map(part => part.text).join("")}`), title: t.heading.kindTitle },
+        () => lines.folded ? openPartyPanel(editor, id) : openPicker(editor, id, "kind"));
+    }
     if (facts.system) chip("service", true, { label: facts.system, icon: "plug", ariaLabel: t.heading.serviceAria(facts.system), title: t.heading.serviceTitle }, () => openPicker(editor, id, "service"));
-    if (blockedBy) chip("blocked-by", false, { label: valued(t.heading.waitingForBlocked, blockedBy), icon: "hourglass", ariaLabel: t.heading.ariaWaitingForBlocked(blockedBy), title: t.heading.awaitedTitle },
+    if (blockedBy) chip("blocked-by", false, { label: t.readiness.waitingForBlocked(blockedBy), icon: "hourglass", ariaLabel: t.heading.ariaWaitingForBlocked(blockedBy), title: t.heading.awaitedTitle },
       () => openAwaited(editor, id)).dataset.tone = "waiting_for_input";
-    if (open) chip("ready", false, { label: valued(t.heading.waitingFor, t.counts.prerequisitesAcc(open)), icon: "hourglass",
+    else if (open) chip("ready", false, { label: t.readiness.waitingForPrerequisites(open), icon: "hourglass",
       ariaLabel: t.heading.ariaWaitingForPrerequisites(open), title: t.heading.awaitedTitle }, () => openAwaited(editor, id)).dataset.tone = "waiting_for_input";
-    if (reason) {
-      const element = createMarkdownChip(doc, { label: valued(t.heading.blocking, reason), icon: "octagon-x", title: `${t.heading.blocking}${reason}`, className: "rq-chip" }).element;
-      element.dataset.rqChip = "reason"; element.dataset.tone = "blocked";
-      box.append(element);
+    // Who blocks it, read the right way round („blokováno: Petr Dvořák“, folded with since when): open, the keys go into the „Blokováno“
+    // line; folded, its panel opens.
+    if (facts.state === "blocked") {
+      const who = partyName(lines.blocker?.who || unknownParty), since = lines.folded && lines.blocker?.since ? historyStampText({ date: lines.blocker.since }).replace(/ \d{4}$/, "") : "";
+      chip("blocker", false, { label: [...valued(t.lines.blockedChip, who), ...(since ? [{ text: t.lines.blockedSince(since) }] : [])], icon: "octagon-x",
+        ariaLabel: t.lines.blockedAria(who), title: reason || t.lines.blockerQuestion }, () => lines.folded || !editor.isEditable ? openBlockerPanel(editor, id) : askLine(editor, id, "blocked")).dataset.tone = "blocked";
+    }
+    // Folded, the dependencies are one chip („závisí na 2 · blokuje 1“, only what is there; empty, quiet until the requirement is hovered).
+    const requires = facts.dependencies.length;
+    if (lines.folded && (requires || lines.dependents || view.editable)) {
+      const parts = [...(requires ? valued(t.lines.dependsChip, String(requires)) : []), ...(requires && lines.dependents ? [{ text: " · " }] : []),
+        ...(lines.dependents ? valued(t.lines.blocksChip, String(lines.dependents)) : [])];
+      const element = chip("deps", false, { label: parts.length ? parts : t.lines.dependencyChip, icon: "link", ariaLabel: t.lines.dependenciesAria(requires, lines.dependents),
+        title: t.lines.dependencies }, () => openDependencyPanel(editor, id));
+      if (!parts.length) element.classList.add("is-quiet");
     }
     const word = stateText(facts);
     chip("state", true, { label: word, icon: stateIcons[facts.state], ariaLabel: t.heading.stateAria(word), title: t.heading.stateChipTitle }, () => openStateMenu(editor, id))
@@ -551,9 +602,11 @@ function sectionLinks(editor: Editor, doc: PMNode, sections: readonly Requiremen
       const own = here ? byId.get(target.headingId) : undefined, stored = String(child.attrs.title ?? "");
       // A link stores its target's title, or only its id when it was made without one: an id is no name to show for a requirement gone.
       const title = (own ? own.facts.title : other?.remote.readable ? other.title : "") || (here && stored === target.headingId ? t.heading.missing : stored);
-      const section: MarkdownPageSection = own ? { title, open: () => goToHeading(editor, target.headingId) }
+      // The requirement's state as the chip's icon (5.3: the „Závisí na“ line's links read as the lines' chips).
+      const state = own?.facts.state ?? (other?.remote.readable ? other.attrs.state : undefined);
+      const section: MarkdownPageSection = own ? { title, open: () => goToHeading(editor, target.headingId), icon: stateIcons[own.facts.state] as MarkdownPageSection["icon"] }
         : here ? { title, missing: t.heading.gone(target.headingId) }
-        : { title, page: other?.remote.pageTitle || storageOf(editor)?.host?.titleOf?.(target.pageId) || t.heading.anotherPage };
+        : { title, page: other?.remote.pageTitle || storageOf(editor)?.host?.titleOf?.(target.pageId) || t.heading.anotherPage, ...(state ? { icon: stateIcons[state] as MarkdownPageSection["icon"] } : {}) };
       found.push(Decoration.node(depsPos + 1 + offset, depsPos + 1 + offset + child.nodeSize, {}, { [pageSectionSpec]: section }));
     });
   }
@@ -584,16 +637,29 @@ function marks(editor: Editor, state: EditorState) {
   for (const section of sections) {
     const { facts, headingPos } = section, end = headingPos + state.doc.nodeAt(headingPos)!.nodeSize - 1, awaits = open.get(section.id);
     const waits = awaits?.count ?? 0, blockedBy = awaits?.list.find(entry => entry.state === "blocked")?.title ?? "", reason = reasonOf(state.doc, section);
+    const shut = folded(editor, section.id), blocker = facts.state === "blocked" ? sectionBlocker(state.doc, section)?.blocker ?? null : null;
+    const { blocks: dependents } = dependencyCounts(editor, state.doc, section), lines: LineFacts = { folded: shut, blocker, reason, dependents };
     found.push(Decoration.widget(headingPos + 1, checkbox(editor, section.id, facts.title, facts.state === "done"), { ...widget, side: -1, key: `rq-check:${section.id}:${facts.state === "done"}:${facts.title}` }));
     // An empty title's placeholder after the checkbox, the caret before it (side > 0), the chips after it (side 1): the heading's own
     // placeholder (core kit) would stand at the line's start, under the checkbox (requirementHeading.css hides it).
     if (end === headingPos + 1) found.push(Decoration.widget(end, titlePlaceholder, { ...widget, side: 0.5, key: "rq-title-placeholder" }));
     if (section.factsPos !== undefined) found.push(Decoration.node(section.factsPos, section.factsPos + state.doc.nodeAt(section.factsPos)!.nodeSize, { "data-rq-facts": "" }));
-    found.push(Decoration.widget(end, chips(editor, section, waits, blockedBy, reason), { ...widget, side: 1,
-      key: `rq-chips:${section.id}:${facts.state}:${facts.stateLabel}:${facts.direction}:${facts.system}:${facts.party}:${waits}:${blockedBy}:${reason}` }));
+    found.push(Decoration.widget(end, chips(editor, section, waits, blockedBy, lines), { ...widget, side: 1,
+      key: `rq-chips:${section.id}:${facts.state}:${facts.stateLabel}:${facts.direction}:${facts.system}:${facts.party}:${waits}:${blockedBy}:${reason}:${shut}:${blocker?.who}:${blocker?.since}:${dependents}:${facts.dependencies.length}` }));
+    found.push(addWidget(editor, state.doc, section, shut));
+    if (!shut) found.push(...lineDecorations(editor, state.doc, section, dependents));
   }
-  return DecorationSet.create(state.doc, found);
+  const set = DecorationSet.create(state.doc, found);
+  drawnMarks.add(set);
+  return set;
 }
+/** The marks drawn anew (not only moved along): the kept lines redraw then (requirementLineWidgets.ts refreshLines). */
+const drawnMarks = new WeakSet<DecorationSet>();
+/** The marks drawn again: a line asked for or gone, a fold, other pages' prerequisites. */
+export const redrawMarks = (editor: Editor) => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(marksKey, true).setMeta("addToHistory", false)); };
+/** Who blocks each blocked requirement and since when, to see whether the chips and the „Blokováno“ lines changed. */
+const blockersOf = (doc: PMNode, sections: readonly RequirementSection[]) =>
+  sections.map(section => section.facts.state === "blocked" ? JSON.stringify(sectionBlocker(doc, section)?.blocker ?? null) : "").join("\n");
 
 /**
  * The marks, redrawn when the document changes or other pages' prerequisites arrive (requirementLinks.ts, a step without changes); a
@@ -612,7 +678,7 @@ const Marks = Extension.create({
         if (!tr.docChanged) return set;
         const before = requirementSections(old.doc), after = requirementSections(state.doc);
         return before.length === after.length && before.every((section, index) => section.facts === after[index]!.facts) && reasonsOf(old.doc, before) === reasonsOf(state.doc, after)
-          ? set.map(tr.mapping, tr.doc) : marks(editor, state);
+          && blockersOf(old.doc, before) === blockersOf(state.doc, after) ? set.map(tr.mapping, tr.doc) : marks(editor, state);
       } },
       props: { decorations: state => marksKey.getState(state) },
       view: view => {
@@ -623,14 +689,21 @@ const Marks = Extension.create({
         // A chip's popover marks the editor (its anchor) expanded and collapsed; the chip that opened it follows.
         const observer = new (view.dom.ownerDocument.defaultView?.MutationObserver ?? MutationObserver)(() => { if (!editor.isDestroyed) syncChips(editor); });
         observer.observe(view.dom, { attributes: true, attributeFilter: ["aria-expanded"] });
+        // A fold (the chevron, the Detail slider) turns the lines into chips and back.
+        const unfold = onFoldChange(() => redrawMarks(editor));
+        let drawn = marksKey.getState(view.state);
         return { update(view) {
+          const now = marksKey.getState(view.state);
+          if (now !== drawn && drawnMarks.has(now!)) refreshLines(editor);
+          drawn = now;
           if (view.editable === editable) return;
+          refreshLines(editor);
           editable = view.editable;
           // The marks stay: only what the right changes on them is set (as the task checkboxes, core kit), not a redraw of every
           // requirement's widgets (a lock toggle on 150 requirements: 2.8 s at 4× CPU). Widgets made later read `view.editable`.
           view.dom.querySelectorAll<HTMLElement>("[data-rq-check]").forEach(input => editable ? input.removeAttribute("aria-disabled") : input.setAttribute("aria-disabled", "true"));
-          view.dom.querySelectorAll<HTMLElement>(".rq-chips > button[data-rq-chip]").forEach(chip => { const tabIndex = chipTabIndex(editable, chip.dataset.rqChip === "kind"); if (chip.tabIndex !== tabIndex) chip.tabIndex = tabIndex; });
-        }, destroy() { stop(); observer.disconnect(); } };
+          view.dom.querySelectorAll<HTMLElement>(".rq-chips > button[data-rq-chip]").forEach(chip => { const tabIndex = chipTabIndex(editable, chip.parentElement!.querySelector("button") === chip); if (chip.tabIndex !== tabIndex) chip.tabIndex = tabIndex; });
+        }, destroy() { stop(); unfold(); observer.disconnect(); } };
       },
     })];
   },
@@ -1045,6 +1118,12 @@ const Keys = Extension.create({
     // Enter is the editor's own; heal() puts the lines back, the split rule makes a second half plain.
     Enter: ({ editor }) => {
       const { selection } = editor.state;
+      // A link of the dependency line selected (Backspace or ← in its field): Enter opens it, it never replaces it.
+      if (selection instanceof NodeSelection && selection.node.type.name === "pageReference" && isDependencyLine(selection.$from.parent)) {
+        const target = sectionTarget(selection.node.attrs.url);
+        if (target && sectionOf(editor.state.doc, target.headingId)) goToHeading(editor, target.headingId);
+        return true;
+      }
       return selection.empty && selection.$head.depth === 1 && isRequirementHeading(selection.$head.parent) && !selection.$head.parent.content.size && editor.isEditable
         && editor.commands.setNode("paragraph");
     },

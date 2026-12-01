@@ -281,7 +281,7 @@ const cs = {
   },
   heading: {
     /** The dependency line's drawn label (requirementHeading.css). */
-    dependencies: "Závislosti:",
+    dependencies: "Závisí na:",
     /** Why a heading's Markdown attribute block is refused (RequirementHeadingMarkdown.cs says the same). */
     markdown: {
       unknownKey: (key: string) => `Neznámý atribut nadpisu ${key} (známé jsou #id, state, kind, party, partyContact, system, from a stateLabel).`,
@@ -405,6 +405,43 @@ const cs = {
     items: (n: number) => plural(n, { one: "# položka", few: "# položky", other: "# položek" }),
     until: "do",
     since: "od",
+  },
+  /** The lines under a requirement heading (5.3): „Kdo“, „Závisí na“, „Blokuje“, „Blokováno“, the notes and the heading's „+“. */
+  lines: {
+    requires: "Závisí na",
+    blocks: "Blokuje",
+    blocked: "Blokováno",
+    note: "Poznámka",
+    add: "Přidat do požadavku",
+    addTitle: "Přidat…",
+    dependencies: "Závislosti",
+    typeRequirement: "Pište název požadavku…",
+    addAria: (label: string) => `${label}: přidat požadavek`,
+    listAria: (label: string) => `${label}: požadavky`,
+    newRequirement: (title: string) => `Nový požadavek „${title}“`,
+    newHint: "Založí se na konci sekce jako neřešený",
+    cycle: (path: string) => `Nelze: vznikl by kruh ${path}.`,
+    remove: (title: string) => `Odebrat: ${title}`,
+    removeTitle: "Odebrat",
+    selected: (title: string) => `Vybráno: ${title}. Delete odebere, Enter otevře.`,
+    readOnly: (page: string) => `${page} · jiná stránka, jen ke čtení`,
+    partyPlaceholder: "osoba nebo organizace",
+    blockerQuestion: "Kdo a co blokuje",
+    whoBlocks: "Kdo blokuje",
+    whoBlocksPlaceholder: "kdo blokuje",
+    whatBlocks: "Co blokuje",
+    whatBlocksPlaceholder: "co blokuje",
+    since: "Blokováno od",
+    sinceWord: "· od",
+    sinceRule: "Datum zadejte jako den. měsíc. (letos) nebo den. měsíc. rok, třeba 25. 11. 2026.",
+    unblock: "Odblokovat",
+    blockedChip: "blokováno: ",
+    blockedSince: (date: string) => ` · od ${date}`,
+    blockedAria: (who: string) => `Blokováno: ${who}`,
+    dependsChip: "závisí na ",
+    blocksChip: "blokuje ",
+    dependencyChip: "závislost",
+    dependenciesAria: (requires: number, blocks: number) => `Závislosti: závisí na ${requires}, blokuje ${blocks}`,
   },
 };
 
