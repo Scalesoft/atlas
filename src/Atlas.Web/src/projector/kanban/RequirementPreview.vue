@@ -3,32 +3,30 @@ import { computed } from "vue";
 import AtlasIcon from "../../components/AtlasIcon.vue";
 import { formatDay } from "../../formatDate";
 import t from "../../i18n/projector";
+import tk from "../../i18n/projector-kanban";
 import { directionIcons, stateIcons } from "../requirementLook";
 import { requirementName, type PageRequirement } from "../requirementModel";
 import { capital, partyLabel, partyName, requirementStateLabel } from "../requirementSummary";
 
 /**
- * A requirement at a glance, read only (docs/ux-concepts.md „Náhled položky“): its state and own word, section, title, the notes under
- * its heading, the party, the deadline with the days left, who blocks and why, what it depends on and what waits for it (each with its
- * state). The Kanban card's hover or focus shows it (`peek`, in `ui/tooltip`), the page's dock shows it when the card is opened; what is
- * changed is changed in the heading on the page.
+ * A requirement at a glance, read only: its state and own word, section, title, the notes under its heading, the party, the deadline with
+ * the days left, who blocks and why, what it depends on and what waits for it (each with its state). The page's dock shows it when a Kanban
+ * card is opened (KanbanDock.vue); what is changed is changed in the heading on the page.
  */
 const props = defineProps<{
   item: PageRequirement; today: string; section: string; blocker: { who: string; reason: string };
   awaited: readonly PageRequirement[]; waitedBy: readonly PageRequirement[]; notes: readonly string[];
-  /** In the tooltip: with the keys under it. */
-  peek?: boolean;
 }>();
 const days = computed(() => props.item.attrs.date ? Math.round((Date.parse(props.item.attrs.date) - Date.parse(props.today)) / 86_400_000) : 0);
 const when = computed(() => {
   if (!props.item.attrs.date || props.item.attrs.state === "done") return "";
   const count = t.counts.days(Math.abs(days.value));
-  return days.value < 0 ? t.kanban.lateDays(count) : days.value === 0 ? t.kanban.today : t.kanban.inDays(count);
+  return days.value < 0 ? tk.lateDays(count) : days.value === 0 ? tk.today : tk.inDays(count);
 });
 </script>
 
 <template>
-  <div class="kb-peek atlas-requirement-summary-view" :data-tone="item.attrs.state" :data-peek="peek || undefined" data-requirement-preview>
+  <div class="kb-peek atlas-requirement-summary-view" :data-tone="item.attrs.state" data-requirement-preview>
     <div class="kb-peek-glow" aria-hidden="true" />
     <div class="kb-peek-body atlas-stagger">
       <header class="kb-peek-head">
@@ -38,14 +36,14 @@ const when = computed(() => {
       </header>
       <p class="kb-peek-title">{{ requirementName(item) }}</p>
       <div v-if="notes.length" class="kb-peek-notes"><p v-for="(note, index) in notes" :key="index">{{ note }}</p></div>
-      <p v-else class="kb-peek-notes is-empty">{{ t.kanban.noNotes }}</p>
+      <p v-else class="kb-peek-notes is-empty">{{ tk.noNotes }}</p>
       <dl class="kb-peek-facts">
         <div v-if="item.attrs.party.trim()">
           <dt><AtlasIcon :name="item.attrs.direction === 'internal' ? 'users' : directionIcons[item.attrs.direction]" :size="12" />{{ partyLabel(item.attrs.direction, item.attrs.state) }}</dt>
           <dd>{{ partyName(item.attrs.party.trim()) }}</dd>
         </div>
         <div v-if="item.attrs.date">
-          <dt><AtlasIcon name="calendar" :size="12" />{{ t.kanban.deadline }}</dt>
+          <dt><AtlasIcon name="calendar" :size="12" />{{ tk.deadline }}</dt>
           <dd>{{ formatDay(item.attrs.date) }}<span v-if="when" class="kb-peek-when" :data-late="days < 0 || undefined">{{ when }}</span></dd>
         </div>
         <div v-if="item.attrs.state === 'blocked' && (blocker.who || blocker.reason)">
@@ -53,36 +51,20 @@ const when = computed(() => {
           <dd><strong>{{ blocker.who || t.summary.unknownParty }}</strong><span v-if="blocker.reason" class="kb-peek-reason">{{ blocker.reason }}</span></dd>
         </div>
         <div v-if="awaited.length">
-          <dt><AtlasIcon name="link" :size="12" />{{ t.kanban.dependsOn }}</dt>
+          <dt><AtlasIcon name="link" :size="12" />{{ tk.dependsOn }}</dt>
           <dd><ul class="kb-peek-links"><li v-for="other in awaited" :key="other.id" :data-tone="other.attrs.state"><AtlasIcon :name="stateIcons[other.attrs.state]" :size="12" />{{ requirementName(other) }}</li></ul></dd>
         </div>
         <div v-if="waitedBy.length">
-          <dt><AtlasIcon name="arrow-right" :size="12" />{{ t.kanban.waitedBy }}</dt>
+          <dt><AtlasIcon name="arrow-right" :size="12" />{{ tk.waitedBy }}</dt>
           <dd><ul class="kb-peek-links"><li v-for="other in waitedBy" :key="other.id" :data-tone="other.attrs.state"><AtlasIcon :name="stateIcons[other.attrs.state]" :size="12" />{{ requirementName(other) }}</li></ul></dd>
         </div>
       </dl>
-      <p v-if="peek" class="kb-peek-hint">{{ t.kanban.keys }}</p>
     </div>
   </div>
 </template>
 
-<!-- Not scoped: the tooltip's content lives in a portal under <body>. Motion only by the tokens and keyframes of motion.css. -->
-<style>
-.kb-peek-root {
-  padding: 0 !important; border-radius: 16px; background: transparent !important; color: var(--text) !important; font-size: 13px !important; text-align: left; text-wrap: pretty;
-}
-/* The preview has no arrow: it sits beside the title like a sheet, opening as a menu does from its side. */
-.kb-peek-root > :not(.kb-peek) { display: none; }
-.kb-peek-root[data-state$="open"] { animation: atlas-menu-in var(--atlas-motion-surface) var(--atlas-ease-out) both; }
-.kb-peek-root[data-state$="open"][data-side="top"] { animation-name: atlas-menu-in-top; }
-.kb-peek-root[data-state$="open"][data-side="left"] { animation-name: atlas-menu-in-left; }
-.kb-peek-root[data-state$="open"][data-side="right"] { animation-name: atlas-menu-in-right; }
-.kb-peek-root[data-state="closed"] { animation: atlas-menu-out var(--atlas-motion-menu) var(--atlas-ease-out) both; }
+<style scoped>
 .kb-peek { position: relative; overflow: hidden; color: var(--text); font-size: 13px; }
-.kb-peek[data-peek] {
-  width: min(23rem, calc(100vw - 32px)); border-radius: 16px; border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--line)); background: var(--surface, var(--bg));
-  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 18px 48px -12px rgb(0 0 0 / .28);
-}
 /* The state's colour as light from above: a soft wash and a bright edge. */
 .kb-peek-glow { position: absolute; inset: 0 0 auto; height: 7rem; pointer-events: none; background: radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--tone) 26%, transparent), transparent 70%); }
 .kb-peek-glow::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 20%, transparent)); }
@@ -107,5 +89,4 @@ const when = computed(() => {
 .kb-peek-links { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .kb-peek-links li { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 500; }
 .kb-peek-links li > svg { flex: none; color: var(--tone); }
-.kb-peek-hint { margin: 2px -16px -12px; padding: 7px 16px; border-top: 1px solid var(--line); color: var(--text-dimmer, var(--muted)); font-size: 11.5px; }
 </style>

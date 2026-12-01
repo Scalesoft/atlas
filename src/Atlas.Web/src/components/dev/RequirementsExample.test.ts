@@ -23,7 +23,7 @@ it("shows requirement headings with their chips, the deployment summary over the
   await vi.waitFor(() => expect(auto().exists()).toBe(false));
   expect(wrapper.findAll("[data-example-requirements-auto] [data-requirement-summary-view]")).toHaveLength(1);
   // Plan 3.4 R6: the deployment summary is the overview of kind requirements, the gallery lists the registered kinds.
-  expect(wrapper.get("[data-example-overview-kinds]").text()).toContain("requirements (Stav nasazení, úrovně NONE · bez požadavků / S · jen nadpisy / M · s poznámkami)");
+  expect(wrapper.get("[data-example-overview-kinds]").text()).toContain("requirements (Stav nasazení, úrovně NONE · bez požadavků / S · jen nadpisy / M · s poznámkami / K · kanban)");
   expect(wrapper.text()).toContain("Proč ne seznam úkolů (taskList)");
 });
 

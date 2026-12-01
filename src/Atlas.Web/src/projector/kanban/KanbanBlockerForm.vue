@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import t from "../../i18n/projector";
+import tk from "../../i18n/projector-kanban";
 import PartyInput from "../PartyInput.vue";
 import type { PartySuggest } from "../partySuggestions";
 import { blockerRecord } from "../requirementKanban";
@@ -21,15 +22,15 @@ function submit() {
 </script>
 
 <template>
-  <form ref="form" class="md-context-fields kb-blocker" data-kanban-blocker @submit.prevent="submit">
-    <label class="md-context-field md-context-field-wide">{{ t.kanban.blockerWho }}
-      <PartyInput v-model="who" v-model:contact-id="contactId" :suggest="suggest" :label="t.kanban.blockerWho" :placeholder="t.stateMenu.partyExample" />
+  <form ref="form" class="md-context-fields kb-blocker" data-md-apply data-kanban-blocker @submit.prevent="submit">
+    <label class="md-context-field md-context-field-wide">{{ tk.blockerWho }}
+      <PartyInput v-model="who" v-model:contact-id="contactId" :suggest="suggest" :label="tk.blockerWho" :placeholder="t.stateMenu.partyExample" />
     </label>
-    <label class="md-context-field md-context-field-wide">{{ t.kanban.blockerReason }}
+    <label class="md-context-field md-context-field-wide">{{ tk.blockerReason }}
       <input v-model="reason" class="md-input" maxlength="200" data-kanban-blocker-reason />
     </label>
     <div class="md-context-field-wide requirement-actions">
-      <small class="kb-blocker-hint">{{ t.kanban.blockerHint }}</small>
+      <small class="kb-blocker-hint">{{ tk.blockerHint }}</small>
       <button type="submit" class="md-btn-primary">{{ t.stateMenu.save }}</button>
     </div>
   </form>

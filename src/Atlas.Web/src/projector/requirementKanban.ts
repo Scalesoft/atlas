@@ -3,6 +3,7 @@
 import { awaitedBy, keyed, type PageRequirement } from "./requirementModel";
 import { overviewSections, sectionName, type OutlineEntry } from "./requirementOverview";
 import type { RequirementState } from "./requirementTypes";
+import type { KanbanGrouping } from "./requirementViewMode";
 
 /**
  * The columns in their order (owner's decision 2): the flow from not started to done, „blokováno“ (an unplanned obstacle) between „čeká
@@ -59,8 +60,6 @@ export function wordRoom(width: number): number {
   return fits < kanbanStates.length ? -1 : Math.min(KANBAN_WORD_COLUMNS, fits - kanbanStates.length);
 }
 
-export type KanbanGrouping = "" | "section" | "party";
-export const kanbanGroupings: readonly KanbanGrouping[] = ["section", "party", ""];
 /** A swimlane: its key, its name ("" without grouping or for none named) and its requirements in the document's order. */
 export interface KanbanLane<T extends PageRequirement = PageRequirement> { readonly key: string; readonly label: string; readonly items: T[] }
 

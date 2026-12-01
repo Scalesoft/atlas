@@ -14,7 +14,6 @@ import { whenIdle } from "../idle";
 import { setFolded } from "../editor/foldState";
 import { headingKey } from "../editor/headingFold";
 import { goToHeading } from "./requirementHeadingView";
-import { editorKanbanHost } from "./kanban/kanbanHost";
 
 const signature = (outline: PageOutline) => JSON.stringify([outline.entries, [...outline.notes], outline.summary]);
 
@@ -96,10 +95,9 @@ const AutoOverview = defineComponent({
     // A catalog page's overview counts its definitions, as its summary block would (RequirementSummaryView.vue).
     const catalog = computed(() => !!host && isCatalogPage(editor, host));
     const names = host && (() => catalogNames(editor, host));
-    const kanban = editorKanbanHost(editor);
     return () => h(RequirementSummaryCard, { items: runtime.index.value.items, outline: outline.value, show, detail, leave, catalogNames: names, auto: true, catalog: catalog.value,
       pin: runtime.editable.value ? pin : undefined,
-      viewPage: host?.pageId(), kanban });
+      viewPage: host?.pageId(), editor });
   },
 });
 

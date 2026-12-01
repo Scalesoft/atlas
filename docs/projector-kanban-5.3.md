@@ -276,9 +276,11 @@ zůstávají jako záznam návrhu. Místo něj je v galerii příklad **„Kanba
 
 - **Kód:** pravidla `projector/requirementKanban.ts` (sloupce, slova, pruhy, místo, blokace ze záznamu, rozdávání), tabule
   `projector/kanban/RequirementKanban.vue` s kartou `KanbanCard.vue`, otázkou `KanbanBlockerForm.vue`, náhledem `RequirementPreview.vue` a dokem
-  `KanbanDock.vue`; zápis do stránky `kanban/kanbanHost.ts` (`setHeadingState`, `setHeadingParty`, `recordHeading`), ukazatele
+  `KanbanDock.vue` (texty ve vlastním slovníku `i18n/projector-kanban.ts`); zápis do stránky `kanban/kanbanHost.ts` (`setHeadingState`, `setHeadingParty`, `recordHeading`), ukazatele
   `kanban/kanbanPresence.ts`, šířka `kanban/workspaceBleed.ts`. Karta přehledu (`RequirementSummaryCard.vue`) na úrovni K nechá nadpis a pruh
-  souhrnu, schová legendu a části a pod patičkou nakreslí tabuli (načítá se zvlášť, `lazyComponent`). Tabule nasazení K nenabízí.
+  souhrnu, schová legendu a části a pod patičkou nakreslí tabuli. Tabule je v chunku karty (editoru): vlastní líný chunk uvnitř něj
+  přeskupil eager chunky aplikace (+1,7 KiB gzip přes rozpočet). Hostitel zápisu vzniká až s tabulí, takže na S/M nic nepřidává.
+  Tabule nasazení K nenabízí (na čtecí kartě stránky stojící na K posuvník K ukáže).
 - **Úroveň K:** `requirementLevels` (posuvník je pro čtyři kroky širší), `hidesRequirements` bere K pro dokument jako NONE. „Seskupit“ a sloupec
   úzké plochy jsou v `RequirementViewPrefs` (`group`, `column`); jejich změna dokument nepřekresluje. Na K patička místo Řadit a Stav ukazuje
   Seskupit (Kdo zůstává); pořadí ve sloupci je stránky, nebo „Řadit“ zvolené na S/M.
@@ -287,8 +289,9 @@ zůstávají jako záznam návrhu. Místo něj je v galerii příklad **„Kanba
 - **Šířka:** karta na K sahá od okraje k okraji `.workspace-content` (uvnitř `--atlas-page-gutter`); jen její blok stránky má místo `contain: paint`
   jen `contain: style`. Ověřeno 1280–3440 px s dokem i bez něj a 390 px: bez vodorovného posunu; 1440 px bez doku pět sloupců, 1920 px s dokem
   pět a jeden sloupec slova, 1920–3440 px bez doku pět a tři.
-- **Rozhodnutí otevřených bodů z revize:** náhled požadavku je `ui/tooltip` s `RequirementPreview` a dostal řádek „Item preview at a glance“ v
-  [ux-concepts](ux-concepts.md); tentýž náhled ukazuje dok po kliknutí. Karty „Netýká se“ se hýbou klávesnicí: Alt+→ za posledním sloupcem
+- **Rozhodnutí otevřených bodů z revize:** náhled po najetí (`ui/tooltip`) v produktu **není**: tentýž náhled (`RequirementPreview`) otevře
+  klik nebo Enter na název v doku, který je kanonickým místem „vedle stránky“; tooltip by byl nový pojem a jeho knihovna v líné tabuli
+  přeskupila eager chunky. Karty „Netýká se“ se hýbou klávesnicí: Alt+→ za posledním sloupcem
   přesune do Netýká se, Alt+← z něj zpět. Otázka, jejíž karta zmizela (změna kolegy, přepnutí úrovně, odchod), se zavře a nečeká.
 - **Nabídka stavu a otázky** jsou popovery editoru (karta je v dokumentu), stejné jako u čipů nadpisu.
 - **Každý text je Markdown:** název karty je inline obsah nadpisu (tučné, kód, zmínka; odkaz jako text, protože název je tlačítko). Rychlé
@@ -301,5 +304,7 @@ zůstávají jako záznam návrhu. Místo něj je v galerii příklad **„Kanba
 - **Testy:** `requirementKanban.test.ts` (sloupce, slova, místo, pruhy, blokace, rozdávání), `kanban/RequirementKanban.test.ts` (přesun zapíše
   stav i slovo, Esc a Zpět, otázka po zmizení karty, úzká plocha z klávesnice, Netýká se klávesnicí), `requirementViewMode.test.ts` (K, volby
   pohledu), Playwright `projector-kanban.spec.ts` (K → přesun → stav v uloženém dokumentu).
-- **Neudělané:** V U H B na ikoně stavu, přechod řádek → karta při přepnutí M ↔ K (karty jen vystoupají), průběh vedle názvu stránky (§ 2),
+- **Rychlé přidání** je v Neřešeno, Čeká na vstup a Rozpracováno; ne v Blokováno (ptá se proč), ve sloupci slova ani v Hotovo (datum
+  hotovo zapisuje nabídka stavu).
+- **Neudělané:** náhled po najetí, V U H B na ikoně stavu, přechod řádek → karta při přepnutí M ↔ K (karty jen vystoupají), průběh vedle názvu stránky (§ 2),
   tažení na dotyku, otázka „Hotovo s chybějícími prerekvizitami“ po tažení (ptá se jen nabídka stavu).

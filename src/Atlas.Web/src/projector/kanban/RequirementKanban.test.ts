@@ -93,16 +93,16 @@ describe("the requirements Kanban", () => {
     expect(board.writes.at(-1)).toBe("ssl:record=Dodavatel NIS — chybí specifikace");
   });
 
-  it("does not keep a question whose card went meanwhile", async () => {
+  it("closes a question whose card a colleague moved meanwhile and keeps the colleague's change", async () => {
     const board = page();
     await flushPromises();
     await board.card("ssl").find("[data-kb-title]").trigger("keydown", { key: "ArrowRight", altKey: true });
     vi.advanceTimersByTime(1000);
-    const closed = vi.fn();
-    board.popovers[0]!.closed = closed;
-    board.items.value = board.items.value.filter(each => each.id !== "ssl");
+    const writes = board.writes.length;
+    board.items.value = board.items.value.map(each => each.id === "ssl" ? item("ssl", { ...each.attrs, state: "done" }) : each);
     await nextTick();
-    expect(closed).toHaveBeenCalledOnce();
+    expect(board.writes).toHaveLength(writes);
+    expect(board.state("ssl")).toBe("done");
   });
 
   it("on a narrow board shows one column and moves a card from the keyboard to its tab, with Zpět", async () => {

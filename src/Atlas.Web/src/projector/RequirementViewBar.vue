@@ -8,7 +8,7 @@ import { stateIcons } from "./requirementLook";
 import { requirementStateLabel } from "./requirementSummary";
 import { requirementStates } from "./requirementTypes";
 import { setViewPrefs, viewPrefs, type RequirementSort } from "./requirementViewMode";
-import type { KanbanGrouping } from "./requirementKanban";
+import type { KanbanGrouping } from "./requirementViewMode";
 import "../components/settings/settings.css";
 
 /**

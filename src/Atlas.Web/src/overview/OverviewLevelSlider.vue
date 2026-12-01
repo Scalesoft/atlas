@@ -11,10 +11,10 @@ import { overviewKind, overviewLevel, setOverviewLevel } from "./overviewKinds";
  * kind on the page or board (`scope`, overviewKinds.ts), so every overview of the kind there moves with it, its thumb travelling
  * (Slider.vue). Why not OptionPills: the levels are less → more of one thing, not alternatives.
  */
-/** `without`: levels this card does not offer (a board's requirements have no Kanban). */
+/** `without`: levels this card does not offer (a board's requirements have no Kanban), unless the scope stands at one (a page read with K). */
 const props = defineProps<{ kind: string; scope: string; without?: readonly string[] }>();
-const levels = computed(() => (overviewKind(props.kind)?.levels ?? []).filter(option => !props.without?.includes(option.id)));
 const level = computed(() => overviewLevel(props.kind, props.scope).value);
+const levels = computed(() => (overviewKind(props.kind)?.levels ?? []).filter(option => !props.without?.includes(option.id) || option.id === level.value));
 // The step pressed shows at once (thumb, letter, aria); the page changes after that frame has painted, so the press answers within one
 // frame however big the page is (3.6 budget: feedback ≤ 16 ms).
 const pressed = ref<number>();

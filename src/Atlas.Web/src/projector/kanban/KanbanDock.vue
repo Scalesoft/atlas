@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import AtlasIcon from "../../components/AtlasIcon.vue";
-import EmptyState from "../../components/settings/EmptyState.vue";
 import { Button } from "../../components/ui/button";
-import t from "../../i18n/projector";
+import tk from "../../i18n/projector-kanban";
 import RequirementPreview from "./RequirementPreview.vue";
 
 /**
@@ -18,10 +17,10 @@ const preview = computed(() => props.read());
   <div class="kb-dock">
     <template v-if="preview">
       <RequirementPreview v-bind="preview" />
-      <p class="kb-dock-note">{{ t.kanban.dockNote }}</p>
-      <Button variant="outline" size="sm" class="kb-dock-action" data-kb-show @click="show()"><AtlasIcon name="eye" :size="14" />{{ t.kanban.showInPage }}</Button>
+      <p class="kb-dock-note">{{ tk.dockNote }}</p>
+      <Button variant="outline" size="sm" class="kb-dock-action" data-kb-show @click="show()"><AtlasIcon name="eye" :size="14" />{{ tk.showInPage }}</Button>
     </template>
-    <EmptyState v-else compact icon="list-checks" :title="t.model.untitled" />
+    <p v-else class="kb-dock-note">{{ tk.gone }}</p>
   </div>
 </template>
 

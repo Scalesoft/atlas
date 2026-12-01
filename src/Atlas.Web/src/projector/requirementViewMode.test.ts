@@ -137,6 +137,15 @@ describe("the reader's view of the requirements", () => {
 
   it("keeps the detail level NONE – S – M – K as the requirements overview's level, an older choice read on as its 3.6 level (overviewKinds.ts)", () => {
     expect(requirementLevels.map(level => level.id)).toEqual(["none", "s", "m", "kanban"]);
+    // A level a 5.2 build stored reads as it was.
+    for (const level of ["none", "s", "m"]) {
+      localStorage.setItem(`atlas.overview.requirements.v2.page-52-${level}`, level);
+      expect(overviewLevel("requirements", `page-52-${level}`).value).toBe(level);
+    }
+    // A view a 5.2 build stored (no Kanban fields) reads with the Kanban's defaults; the entry itself is not rewritten.
+    localStorage.setItem("atlas.requirementView.page-52", JSON.stringify({ sort: "state", state: "blocked", parties: ["IT nemocnice"] }));
+    expect(viewPrefs("page-52").value).toEqual({ sort: "state", state: "blocked", parties: ["IT nemocnice"], group: "section", column: "in_progress" });
+    expect(JSON.parse(localStorage.getItem("atlas.requirementView.page-52")!)).toEqual({ sort: "state", state: "blocked", parties: ["IT nemocnice"] });
     expect(overviewLevel("requirements", "page-new").value).toBe("m");
     localStorage.setItem("atlas.requirementView.page-c", JSON.stringify({ density: "compact", sort: "", state: "" }));
     expect(overviewLevel("requirements", "page-c").value).toBe("m");

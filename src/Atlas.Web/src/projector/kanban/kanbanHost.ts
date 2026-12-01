@@ -1,6 +1,5 @@
 import type { Editor } from "@tiptap/core";
 import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { dispatchMarkdownHistoryOperation, parseMarkdownContent } from "@atlas/markdown/core";
 import { onScopeDispose, type Component } from "vue";
@@ -9,7 +8,7 @@ import { escapeInlineMarkdown } from "../../components/boards/text/boardMarkdown
 import { caretAwareness } from "../../collaborationPresence";
 import { partySource } from "../partySource";
 import type { PartySuggest } from "../partySuggestions";
-import { isReasonNote, historyList } from "../requirementOverview";
+import { isReasonNote } from "../requirementOverview";
 import { isDependencyLine, isFactsLine, requirementSections } from "../requirementHeading";
 import { recordHeading, setHeadingParty, setHeadingState } from "../requirementHeadingView";
 import { isRemote } from "../remoteChange";
@@ -80,9 +79,8 @@ export function editorKanbanHost(editor: Editor): KanbanHost {
       const parsed = parseMarkdownContent(editor, escapeInlineMarkdown(text)).firstChild;
       const heading = editor.schema.nodes.heading!.create({ level: editor.state.doc.nodeAt(section.headingPos)!.attrs.level, state, party: party.trim(), partyContactId: "" },
         parsed?.isTextblock ? parsed.content : editor.schema.text(text));
-      const tr = editor.state.tr.insert(section.end, heading);
-      // The caret stays where the writer had it: quick add is the board's, the page keeps its place.
-      dispatchMarkdownHistoryOperation(editor, tr.setSelection(TextSelection.create(tr.doc, Math.min(editor.state.selection.from, tr.doc.content.size))));
+      // The caret stays where the writer had it (the insert maps it): quick add is the board's, the page keeps its place.
+      dispatchMarkdownHistoryOperation(editor, editor.state.tr.insert(section.end, heading));
     },
     title(id) {
       const heading = headingOf(editor.state.doc, id);
@@ -99,7 +97,6 @@ export function editorKanbanHost(editor: Editor): KanbanHost {
       editor.state.doc.nodesBetween(section.headingPos, section.end, (node, pos) => {
         if (pos === section.headingPos) return false;
         if (node.type.name === "paragraph" && !isDependencyLine(node) && !isFactsLine(node) && isReasonNote(node.textContent.trim())) found.push(node.textContent.trim());
-        else if (historyList(node.type.name)) return false;
         return false;
       });
       return found.slice(0, 6);

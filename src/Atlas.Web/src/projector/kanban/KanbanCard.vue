@@ -1,20 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from "vue";
 import AtlasIcon from "../../components/AtlasIcon.vue";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import t from "../../i18n/projector";
+import tk from "../../i18n/projector-kanban";
 import { formatShortDate } from "../../formatDate";
 import { directionIcons, stateIcons } from "../requirementLook";
 import { requirementName, type PageRequirement } from "../requirementModel";
 import { partyName, partyPrefix, requirementStateLabel } from "../requirementSummary";
-import RequirementPreview from "./RequirementPreview.vue";
 
 /**
  * A requirement heading as a Kanban card (plan 5.3 § 7c). It wears its state (owner's decision 14: filled with the state's colour,
  * `--solid` of requirements.css, white ink; „neřešeno“ stays neutral), its icon large in the background. The title takes the card's
  * whole width, rendered as the heading's inline Markdown; under it the heading's chips in a compact form, led by the state chip (its
- * menu: the keyboard's and the narrow board's way to move a card). The title's hover or focus shows the requirement's preview; its click
- * opens it in the page's dock. ↑↓←→ walk the cards, Alt+←/→ moves this one a column (the drag's keyboard alternative).
+ * menu: the keyboard's and the narrow board's way to move a card). The title's click (Enter) opens the requirement's preview in the page's dock. ↑↓←→ walk the cards, Alt+←/→ moves this one a column (the drag's keyboard alternative).
  * No author stays on a card (owner's decision 13): who changed what is the page history's.
  */
 const props = defineProps<{
@@ -32,14 +30,8 @@ const props = defineProps<{
   blocker: { who: string; reason: string };
   /** The prerequisites it still waits for. */
   awaited: readonly PageRequirement[];
-  /** The requirements waiting for it, for the preview. */
-  waitedBy: readonly PageRequirement[];
   /** The heading's title as the page shows it (inline Markdown), else the plain title. */
   render?: (id: string) => DocumentFragment | null;
-  /** The notes under the heading, read when the preview opens. */
-  notes: () => string[];
-  /** The preview on hover or focus of the title (off while a card is carried). */
-  peek: boolean;
 }>();
 const emit = defineEmits<{
   open: []; menu: [chip: HTMLElement]; step: [direction: "up" | "down" | "left" | "right"]; move: [by: -1 | 1];
@@ -80,20 +72,13 @@ function keys(event: KeyboardEvent) {
   <article class="kb-card" :data-kb-key="item.id" :data-tone="item.attrs.state" :data-filled="filled || undefined" :draggable="movable"
     @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
     <span class="kb-mark" aria-hidden="true"><AtlasIcon :name="stateIcons[item.attrs.state]" :size="84" /></span>
-    <Tooltip :delay-duration="450" :disabled="!peek">
-      <TooltipTrigger as-child>
-        <button type="button" class="kb-title" :aria-label="t.kanban.card(requirementName(item))" data-kb-title @click="emit('open')" @keydown="keys">
+    <button type="button" class="kb-title" :aria-label="tk.card(requirementName(item))" data-kb-title @click="emit('open')" @keydown="keys">
           <span ref="text" class="kb-title-text" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="right" align="start" :side-offset="12" :collision-padding="16" class="kb-peek-root">
-        <RequirementPreview :item="item" :today="today" :section="section" :blocker="blocker" :awaited="awaited" :waited-by="waitedBy" :notes="notes()" peek />
-      </TooltipContent>
-    </Tooltip>
+    </button>
     <span class="kb-chips rq-chips">
       <!-- The state chip and the party share the first line: the party's name gives way, the icon never sits alone. -->
       <span class="kb-lead">
-        <button type="button" class="kb-state" :data-tone="item.attrs.state" :disabled="!editable" :aria-label="t.kanban.stateChip(stateWord)" :title="stateWord"
+        <button type="button" class="kb-state" :data-tone="item.attrs.state" :disabled="!editable" :aria-label="tk.stateChip(stateWord)" :title="stateWord"
           aria-haspopup="menu" data-kb-state @click="emit('menu', $event.currentTarget as HTMLElement)" @keydown="event => event.altKey && keys(event)">
           <AtlasIcon :name="stateIcons[item.attrs.state]" :size="15" />
         </button>
@@ -102,14 +87,14 @@ function keys(event: KeyboardEvent) {
           <span class="md-chip-label">{{ partyPrefix(item.attrs.direction) }}&nbsp;</span><span class="md-chip-label rq-chip-value">{{ partyName(party) }}</span>
         </span>
       </span>
-      <span v-if="word" class="md-chip md-chip--tag rq-chip" :title="t.kanban.custom(stateWord)">
+      <span v-if="word" class="md-chip md-chip--tag rq-chip" :title="tk.custom(stateWord)">
         <AtlasIcon class="md-chip-media" name="pencil" :size="12" /><span class="md-chip-label rq-chip-value">{{ word }}</span></span>
-      <span v-if="deadline" class="md-chip md-chip--tag rq-chip" :data-late="overdue || undefined" :title="overdue ? t.kanban.overdue : t.kanban.deadline">
-        <AtlasIcon class="md-chip-media" name="calendar" :size="12" /><span class="md-chip-label">{{ overdue ? t.kanban.late(shortDate(deadline)) : t.kanban.due(shortDate(deadline)) }}</span></span>
+      <span v-if="deadline" class="md-chip md-chip--tag rq-chip" :data-late="overdue || undefined" :title="overdue ? tk.overdue : tk.deadline">
+        <AtlasIcon class="md-chip-media" name="calendar" :size="12" /><span class="md-chip-label">{{ overdue ? tk.late(shortDate(deadline)) : tk.due(shortDate(deadline)) }}</span></span>
       <span v-if="item.attrs.state === 'blocked'" class="md-chip md-chip--tag rq-chip" :title="[blocker.who, blocker.reason].filter(Boolean).join(' — ') || undefined">
         <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
-        <template v-if="blocker.who"><span class="md-chip-label">{{ t.kanban.blockedBy }}</span><span class="md-chip-label rq-chip-value">{{ blocker.who }}</span></template>
-        <span v-else class="md-chip-label">{{ t.kanban.blocked }}</span></span>
+        <template v-if="blocker.who"><span class="md-chip-label">{{ tk.blockedBy }}</span><span class="md-chip-label rq-chip-value">{{ blocker.who }}</span></template>
+        <span v-else class="md-chip-label">{{ tk.blocked }}</span></span>
       <span v-else-if="awaited.length" class="md-chip md-chip--tag rq-chip" :title="awaited.map(requirementName).join(', ')">
         <AtlasIcon class="md-chip-media" name="hourglass" :size="12" /><span class="md-chip-label rq-chip-value">{{ awaitedText }}</span></span>
       <span v-if="section" class="kb-section" :title="section">{{ section }}</span>

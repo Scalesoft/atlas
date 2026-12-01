@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { readStored, removeStored, writeStored } from "../lib/browserStorage";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
-import { lazyComponent } from "../lazyComponent";
 import AtlasIcon from "../components/AtlasIcon.vue";
 import { animateAtlas, collapseHeight, motionMs, popStatus, prefersReducedMotion, revealHeight } from "../motion/aiMotion";
 import { keyed, missingPrerequisites, requirementName, summarize, type PageRequirement } from "./requirementModel";
@@ -14,10 +13,10 @@ import RequirementViewBar from "./RequirementViewBar.vue";
 import { compareRequirements, partyShown, viewPrefs } from "./requirementViewMode";
 import OverviewActions from "../overview/OverviewActions.vue";
 import { overviewLevel, type OverviewCardAction } from "../overview/overviewKinds";
-import type { KanbanHost } from "./kanban/kanbanHost";
+import type { Editor } from "@tiptap/core";
 import { useWorkspaceBleed } from "./kanban/workspaceBleed";
-// The Kanban loads apart: most pages are read at S or M (fast first).
-const RequirementKanban = lazyComponent(() => import("./kanban/RequirementKanban.vue"));
+// With the card, in the editor's chunk: a lazy chunk of its own inside it reshapes the app's eager chunks (bundle budget, +1.7 KiB gzip).
+import RequirementKanban from "./kanban/RequirementKanban.vue";
 import { pragueNow } from "@atlas/markdown/core";
 import { formatDay } from "../formatDate";
 
@@ -58,8 +57,8 @@ const props = defineProps<{
   leave?: (card: HTMLElement, way: "next" | "back" | "caret") => boolean;
   /** The catalog's titles by key, asked once a prerequisite is missing; without it the key stands for its name. */
   catalogNames?: () => Promise<ReadonlyMap<string, string>>;
-  /** What the Kanban (level K) writes into the page; without it the Kanban is read only. */
-  kanban?: KanbanHost;
+  /** The page's editor, which the Kanban (level K) writes into; without it the Kanban is read only. */
+  editor?: Editor;
 }>();
 const root = ref<HTMLElement>();
 const badge = ref<HTMLElement>();
@@ -465,7 +464,7 @@ const share = (value: number) => `${value * 100}%`;
       <RequirementViewBar :page-id="viewPage!" part="level" :board="board" />
       <RequirementViewBar v-if="menus" :page-id="viewPage!" part="menus" :parties="partyOptions" :kanban="kanbanLevel" />
     </footer>
-    <RequirementKanban v-if="kanbanLevel && !printing" :items="scoped" :entries="outline.entries" :notes="outline.notes" :page-id="viewPage!" :host="kanban" :show="show" />
+    <RequirementKanban v-if="kanbanLevel && !printing" :items="scoped" :entries="outline.entries" :notes="outline.notes" :page-id="viewPage!" :editor="editor" :show="show" />
     <!-- The chosen order as a list of links (the document keeps its own), under the menus that set it: Tab reaches the filter first. -->
     <Transition :css="false" @enter="unfold" @leave="fold">
       <section v-if="sorted.length && !printing && !kanbanLevel" class="summary-part summary-sorted" data-summary-sorted>

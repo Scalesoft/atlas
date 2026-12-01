@@ -14,7 +14,6 @@ import t from "../i18n/projector";
 import { isRemote } from "./remoteChange";
 import { MARKDOWN_BLOCK_REMOVAL_META } from "@atlas/markdown/core";
 import { requirementStates, type RequirementAttributes, type RequirementState } from "./requirementTypes";
-import { kanbanGroupings, type KanbanGrouping } from "./requirementKanban";
 
 // How a reader looks at a page's requirements: how deep each one shows, which states, in which order in the Přehled card. The reader's own
 // view of one page, kept in this browser: never the page's content, its document order never changes.
@@ -39,6 +38,9 @@ export const defaultRequirementLevel = "m";
 export const requirementSorts = ["", "state", "date", "party", "key"] as const;
 /** "" is the document's order. */
 export type RequirementSort = typeof requirementSorts[number];
+/** The Kanban's lanes (level K): the page's sections, its parties, or none (""). */
+export const kanbanGroupings = ["section", "party", ""] as const;
+export type KanbanGrouping = typeof kanbanGroupings[number];
 
 export interface RequirementViewPrefs {
   readonly sort: RequirementSort;
@@ -70,7 +72,7 @@ function stored(pageId: string): RequirementViewPrefs {
       sort: requirementSorts.includes(value?.sort as RequirementSort) ? value!.sort! : defaultView.sort,
       state: requirementStates.includes(value?.state as RequirementState) ? value!.state! : defaultView.state,
       parties: Array.isArray(value?.parties) ? value.parties.filter((party): party is string => typeof party === "string" && party.length <= 200).slice(0, 100) : defaultView.parties,
-      group: kanbanGroupings.includes(value?.group as KanbanGrouping) ? value!.group! : defaultView.group,
+      group: (kanbanGroupings as readonly string[]).includes(value?.group as string) ? value!.group! : defaultView.group,
       column: typeof value?.column === "string" && value.column.length <= 220 ? value.column : defaultView.column,
     };
   } catch { return defaultView; }

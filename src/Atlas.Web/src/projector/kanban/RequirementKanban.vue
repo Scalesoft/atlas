@@ -4,10 +4,10 @@ import AtlasIcon from "../../components/AtlasIcon.vue";
 import BoardPresence from "../../components/boards/canvas/BoardPresence.vue";
 import InlineReveal from "../../components/settings/InlineReveal.vue";
 import OptionPills from "../../components/settings/OptionPills.vue";
-import { TooltipProvider } from "../../components/ui/tooltip";
 import { useToast } from "../../composables/useToast";
 import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 import t from "../../i18n/projector";
+import tk from "../../i18n/projector-kanban";
 import { isAgentUser } from "../../live/agentUser";
 import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, RISE_IN_ROWS, riseIn, travelTiming } from "../../motion/aiMotion";
 import { setOverviewLevel } from "../../overview/overviewKinds";
@@ -23,7 +23,8 @@ import { compareRequirements, setViewPrefs, viewPrefs } from "../requirementView
 import KanbanBlockerForm from "./KanbanBlockerForm.vue";
 import KanbanCard from "./KanbanCard.vue";
 import KanbanDock from "./KanbanDock.vue";
-import type { KanbanHost } from "./kanbanHost";
+import { editorKanbanHost, type KanbanHost } from "./kanbanHost";
+import type { Editor } from "@tiptap/core";
 import { flyerOf, flyTo, offsetTo, offsetToMiddle, spotIn, type Flyer, type Spot } from "./kanbanFly";
 import { pointerOver, useKanbanPresence } from "./kanbanPresence";
 
@@ -46,7 +47,9 @@ const props = defineProps<{
   notes: ReadonlyMap<string, string>;
   /** The page whose view (its lanes, the column shown) this is. */
   pageId: string;
-  /** What writes the page; none: read only (no moves, no menu, no quick add). */
+  /** The page's editor the moves write into (its host made here, so it lives while the board does); none: read only. */
+  editor?: Editor;
+  /** What writes the page instead of the editor's host (a test's). */
   host?: KanbanHost;
   /** Takes the reader to a requirement's heading on the page. */
   show: (item: PageRequirement) => void;
@@ -54,7 +57,8 @@ const props = defineProps<{
 
 const root = ref<HTMLElement>();
 const layer = ref<HTMLElement>();
-const editable = computed(() => !!props.host?.editable());
+const host = props.host ?? (props.editor ? editorKanbanHost(props.editor) : undefined);
+const editable = computed(() => !!host?.editable());
 const view = computed(() => viewPrefs(props.pageId).value);
 const today = pragueNow().date;
 const label = (state: RequirementState) => capital(requirementStateLabel(state));
@@ -91,9 +95,9 @@ const sectionOf = (item: PageRequirement) => view.value.group === "section" ? ""
 const laneLabel = (lane: KanbanLane) => view.value.group === "party" ? partyName(lane.label || unknownParty) : lane.label || t.card.untitledSection;
 const cellId = (lane: string, column: string) => `${lane}|${column}`;
 
-let observer: ResizeObserver | undefined;
+let observer: ResizeObserver | undefined, measured = false;
 onMounted(() => {
-  observer = new ResizeObserver(([entry]) => { width.value = entry?.contentRect.width ?? 0; });
+  observer = new ResizeObserver(([entry]) => { width.value = entry?.contentRect.width ?? 0; void nextTick(() => { measured = true; }); });
   if (root.value) observer.observe(root.value);
   // The board arrives: its cards rise in as list rows do (40 ms apart, the first eight).
   riseIn(cards(), { ms: RISE_IN_ROWS.ms, stagger: RISE_IN_ROWS.stagger, cap: RISE_IN_ROWS.cap });
@@ -117,7 +121,7 @@ function whereIs(id: string) {
   const item = props.items.find(each => each.id === id);
   if (!item) return "";
   const where = columns.value.find(each => each.id === placed(item));
-  return t.kanban.where(requirementName(item), where ? columnLabel(where) : label(item.attrs.state));
+  return tk.where(requirementName(item), where ? columnLabel(where) : label(item.attrs.state));
 }
 const said = ref("");
 const announce = (id: string) => void nextTick(() => { said.value = whereIs(id); });
@@ -129,9 +133,9 @@ const beforeOf = (item: PageRequirement): Before => ({ state: item.attrs.state, 
 /** One card back to how it was before its move; someone else's change meanwhile, of it or of another, is not touched otherwise. */
 function restore(id: string, before: Before) {
   const item = props.items.find(each => each.id === id);
-  if (!item || !props.host) return;
-  if (item.attrs.party !== before.party) props.host.setParty(id, before.state, before.party, before.contactId);
-  props.host.setState(id, before.state, before.word);
+  if (!item || !host) return;
+  if (item.attrs.party !== before.party) host.setParty(id, before.state, before.party, before.contactId);
+  host.setState(id, before.state, before.word);
   announce(id);
 }
 /** A move that asks (into „blokováno“, or „čeká na vstup“ without a party): kept until it is answered, for Esc. */
@@ -141,7 +145,6 @@ const pending = shallowRef<{ id: string; state: RequirementState; before: Before
  * one column, offers „Zpět“ for that card; one by the keys or the menu on the wide board is read out.
  */
 function move(item: PageRequirement, target: KanbanColumn, via: "drag" | "menu" | "keys", party?: { name: string; contactId: string }) {
-  const host = props.host;
   if (!host || (item.attrs.state === target.state && item.attrs.stateLabel.trim().toLowerCase() === target.word.trim().toLowerCase() && !party)) return;
   const before = beforeOf(item), shown = column.value;
   const asks = !pending.value && (target.state === "blocked" || (target.state === "waiting_for_input" && !party));
@@ -164,14 +167,14 @@ function cancel(id: string) {
 const travel = () => motionMs(root.value ?? document.documentElement, "--atlas-motion-base") * 1.25;
 /** The question opens at the card's state chip once the card has arrived (the longest travel); a move taken back before stays quiet. */
 function ask(id: string) {
-  const host = props.host!, chip = () => cardOf(id)?.querySelector<HTMLElement>("[data-kb-state]");
+  const chip = () => cardOf(id)?.querySelector<HTMLElement>("[data-kb-state]");
   setTimeout(() => {
     const now = pending.value, item = props.items.find(each => each.id === id);
-    if (now?.id !== id || !item || !root.value) return;
+    if (now?.id !== id || !item || !root.value || !host) return;
     let answered = false;
     const closed = () => { if (pending.value?.id === id) { if (answered) pending.value = undefined; else cancel(id); } };
     now.close = now.state === "blocked"
-      ? host.popover({ anchor: chip, title: t.kanban.askBlocked(requirementName(item)), variant: "panel", component: KanbanBlockerForm, closed,
+      ? host.popover({ anchor: chip, title: tk.askBlocked(requirementName(item)), variant: "panel", component: KanbanBlockerForm, closed,
         props: { suggest: host.suggest, save: (record: string) => { answered = true; host.block(id, record); } } })
       : host.popover({ anchor: chip, title: t.summary.waitingOn, variant: "panel", component: RequirementStateMenu, closed,
         props: { state: item.attrs.state, party: item.attrs.party, partyContactId: item.attrs.partyContactId, asking: true, suggest: host.suggest, focus: item.attrs.state,
@@ -180,12 +183,12 @@ function ask(id: string) {
   }, travel());
 }
 // A question whose card went (someone else's change, the level switched): it does not wait for an answer that cannot come.
-watch(() => props.items, items => { const now = pending.value; if (now && !items.some(item => item.id === now.id && item.attrs.state === now.state)) { now.close?.(); pending.value = undefined; } });
-onBeforeUnmount(() => { pending.value?.close?.(); pending.value = undefined; });
+const dropQuestion = () => { const now = pending.value; pending.value = undefined; now?.close?.(); };
+watch(() => props.items, items => { const now = pending.value; if (now && !items.some(item => item.id === now.id && item.attrs.state === now.state)) dropQuestion(); });
+onBeforeUnmount(dropQuestion);
 
 /** The state chip's menu: the states (the menu asks on whom we wait, and first when prerequisites are missing), „Vlastní…“. */
 function menu(item: PageRequirement, chip: HTMLElement) {
-  const host = props.host;
   if (!host) return;
   const anchor = () => cardOf(item.id)?.querySelector<HTMLElement>("[data-kb-state]") ?? (chip.isConnected ? chip : null);
   const state = (next: RequirementState): KanbanColumn => ({ id: next, state: next, word: "" });
@@ -264,10 +267,10 @@ function startAdd(lane: string, target: string) {
   void nextTick(() => root.value?.querySelector<HTMLInputElement>("[data-kb-add-input]")?.focus());
 }
 function add(lane: KanbanLane, target: KanbanColumn) {
-  const last = lane.items.at(-1);
+  const last = props.items.filter(item => lane.items.includes(item)).at(-1);
   if (!title.value.trim() || !last) { adding.value = ""; return; }
   // Into „Čeká na vstup“ too without a question (owner's decision 6); grouped by party, the lane's party.
-  props.host?.add(last.id, title.value, target.state, view.value.group === "party" ? lane.label : undefined);
+  host?.add(last.id, title.value, target.state, view.value.group === "party" ? lane.label : undefined);
   title.value = "";
 }
 
@@ -276,10 +279,10 @@ const panel = useWorkspacePanel();
 function previewOf(id: string) {
   const item = props.items.find(each => each.id === id);
   return item && { item, today, section: sections.value.get(id) ?? "", blocker: blockers.value.get(id) ?? noBlocker, awaited: awaited.value.get(id) ?? none,
-    waitedBy: waitedBy.value.get(id) ?? none, notes: props.host?.notes(id) ?? [] };
+    waitedBy: waitedBy.value.get(id) ?? none, notes: host?.notes(id) ?? [] };
 }
 function open(item: PageRequirement) {
-  panel.show({ label: t.kanban.dock, content: KanbanDock, props: { read: () => previewOf(item.id), show: () => showInPage(item.id) } });
+  panel.show({ label: tk.dock, content: KanbanDock, props: { read: () => previewOf(item.id), show: () => showInPage(item.id) } });
 }
 /** „Ukázat ve stránce (M)“: the level M, then the heading. */
 function showInPage(id: string) {
@@ -288,7 +291,7 @@ function showInPage(id: string) {
 }
 
 // ——— Others: their pointers as on a board, this reader's told to them. ———
-const presence = useKanbanPresence(root, props.host?.awareness);
+const presence = useKanbanPresence(root, host?.awareness);
 const presenceView = { x: 0, y: 0, zoom: 1 };
 function pointed(event: PointerEvent | DragEvent) {
   if (!root.value || ("pointerType" in event && event.pointerType === "touch")) return;
@@ -305,8 +308,8 @@ const tintOf = (element: HTMLElement): Tint => { const style = getComputedStyle(
 /** One column shown: copies of the cards that leave it for a column not shown, made before the change takes them away. */
 let leaving: { id: string; flyer: Flyer }[] = [];
 watch([() => props.items, () => view.value.group, () => view.value.sort, narrow, () => columns.value.map(each => each.id).join()], ([items], [previous]) => {
-  if (!root.value || !layer.value) return;
-  const change = items !== previous ? props.host?.lastChange() : undefined, moved = items !== previous ? movedCards(previous, items) : [];
+  if (!root.value || !layer.value || !measured) return;
+  const change = items !== previous ? host?.lastChange() : undefined, moved = items !== previous ? movedCards(previous, items) : [];
   // Someone else's bulk change (one update, several cards): the stack.
   const stacked = !!change?.remote && moved.length > 1;
   if (stacked) void stack(moved.map(each => each.id), change.client);
@@ -374,21 +377,22 @@ function bump(id: string) {
  * one, from nine on a group per column (dealUnits). A card whose column is not shown is dealt into its tab. Reduced motion: the copies
  * fade, the cards fade in at their places, the count shows a moment. The change has landed already; only its picture travels.
  */
-let run = 0;
+let run = 0, clearStack = () => {};
 const later = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 async function stack(ids: readonly string[], client?: number) {
+  clearStack();
   const board = root.value!, fly = layer.value!, token = ++run, reduced = prefersReducedMotion(board);
   const slow = motionMs(board, "--atlas-motion-slow"), stagger = literalMs(board, RISE_IN_ROWS.stagger), hold = literalMs(board, FEEDBACK_HOLD_MS);
   const flyers = ids.flatMap(id => { const card = cardOf(id); return card ? [{ id, flyer: flyerOf(card, fly) }] : []; });
   held.value = new Set(ids);
-  const user = client === undefined ? undefined : props.host?.awareness?.getStates().get(client)?.user as { id?: string; name?: string; color?: string } | undefined;
+  const user = client === undefined ? undefined : host?.awareness?.getStates().get(client)?.user as { id?: string; name?: string; color?: string } | undefined;
   const ride = (spot: Spot) => presence.own(user?.name ? [{ userId: user.id ?? `client:${client}`, displayName: user.name, color: user.color ?? "", dragging: [], cursor: { x: spot.left + 22, y: spot.top + 22 } }] : []);
   const count = document.createElement("div");
   count.className = "kb-stack-count";
   if (user?.id && isAgentUser(user.id)) count.dataset.ai = "";
   fly.append(count);
   let left = ids.length;
-  const say = () => { count.textContent = t.kanban.cards(left); };
+  const say = () => { count.textContent = tk.cards(left); };
   say();
   const centre = (spots: Spot[]) => spots.length ? { left: spots.reduce((sum, spot) => sum + spot.left, 0) / spots.length, top: spots.reduce((sum, spot) => sum + spot.top, 0) / spots.length } : { left: 40, top: 40 };
   const width = flyers[0]?.flyer.from.width ?? 200, spread = 10;
@@ -396,7 +400,8 @@ async function stack(ids: readonly string[], client?: number) {
   const slot = (spot: Spot, index: number) => ({ left: spot.left + index * spread, top: spot.top + index * 8 });
   const placeCount = (spot: Spot) => Object.assign(count.style, { left: `${spot.left}px`, top: `${spot.top - 40}px` });
   const source = clamp(centre(flyers.map(({ flyer }) => flyer.from)));
-  const done = () => { if (token !== run) return; count.remove(); held.value = new Set(); presence.own([]); };
+  clearStack = () => { count.remove(); flyers.forEach(({ flyer }) => flyer.element.remove()); held.value = new Set(); presence.own([]); };
+  const done = () => { if (token === run) clearStack(); };
   await nextTick();
   if (token !== run) return;
   if (reduced) {
@@ -452,21 +457,19 @@ async function stack(ids: readonly string[], client?: number) {
   done();
 }
 // Leaving the board ends a stack: its copies go, every step still awaited returns at its token check.
-onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconnect(); });
-defineExpose({ narrow, bump, tabOf });
+onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconnect(); if (panel.content.value === KanbanDock) panel.hide(); });
 </script>
 
 <template>
-  <TooltipProvider :delay-duration="450">
     <div ref="root" class="kb atlas-requirement-summary-view" data-kanban :data-grouping="view.group || undefined" :data-dragging="dragging ? '' : undefined"
       :data-narrow="narrow || undefined" :style="{ '--kb-cols': columns.length }" @pointermove="pointed" @dragover="pointed" @pointerleave="presence.send(null)">
       <!-- One column at a time when the room is short (CSS shows it then): the columns with their counts, the shown one chosen. -->
-      <OptionPills :model-value="column" class="kb-switch settings-ui" segmented hide-label :label="t.kanban.switcher" :options="switcher" @update:model-value="setColumn" />
+      <OptionPills :model-value="column" class="kb-switch settings-ui" segmented hide-label :label="tk.switcher" :options="switcher" @update:model-value="setColumn" />
       <p v-if="narrow && shownColumn" class="kb-shown" aria-hidden="true">
         <AtlasIcon :name="shownColumn.word ? 'pencil' : stateIcons[shownColumn.state]" :size="14" />{{ columnLabel(shownColumn) }}
         <span v-if="shownColumn.word" class="kb-count">· {{ t.card.countsAs(requirementStateLabel(shownColumn.state)) }}</span>
       </p>
-      <section v-for="(lane, laneIndex) in lanes" :key="lane.key" class="kb-lane" :aria-label="view.group ? laneLabel(lane) : t.kanban.board">
+      <section v-for="(lane, laneIndex) in lanes" :key="lane.key" class="kb-lane" :aria-label="view.group ? laneLabel(lane) : tk.board">
         <!-- Labels, not headings of the page: the page's outline lists the document's headings only. -->
         <div v-if="view.group" class="kb-lane-title">
           <span class="kb-lane-name" :title="laneLabel(lane)">{{ laneLabel(lane) }}</span>
@@ -476,23 +479,24 @@ defineExpose({ narrow, bump, tabOf });
           <div v-for="col in columns" :key="col.id" class="kb-col" :data-kb-cell="cellId(lane.key, col.id)" :data-tone="col.state" :data-word="col.word || undefined"
             :data-shown="col.id === column || undefined" :data-target="dragging?.lane === lane.key || undefined" :data-over="over === cellId(lane.key, col.id) || undefined"
             @dragover="dragOver(lane.key, col.id, $event)" @dragleave="over === cellId(lane.key, col.id) && (over = '')" @drop.prevent="drop(col)">
-            <div class="kb-col-title" :class="{ 'is-quiet': view.group && laneIndex > 0 }" :title="col.word ? t.kanban.custom(requirementStateLabel(col.state)) : undefined">
+            <div class="kb-col-title" :class="{ 'is-quiet': view.group && laneIndex > 0 }" :title="col.word ? tk.custom(requirementStateLabel(col.state)) : undefined">
               <AtlasIcon :name="col.word ? 'pencil' : stateIcons[col.state]" :size="13" /><span class="kb-col-name" :title="columnLabel(col)">{{ columnLabel(col) }}</span>
               <span class="kb-count kb-tick"><Transition name="kb-tick"><span :key="inColumn(lane.items, col).length">{{ inColumn(lane.items, col).length }}</span></Transition></span>
             </div>
             <KanbanCard v-for="item in inColumn(lane.items, col)" :key="item.id" :item="item" :editable="editable" :movable="editable && !narrow" :today="today"
-              :section="sectionOf(item)" :word="wordOf(item)" :blocker="blockers.get(item.id) ?? noBlocker" :awaited="awaited.get(item.id) ?? none" :waited-by="waitedBy.get(item.id) ?? none"
-              :render="host?.title" :notes="() => host?.notes(item.id) ?? []" :peek="!dragging && !held.has(item.id)"
+              :section="sectionOf(item)" :word="wordOf(item)" :blocker="blockers.get(item.id) ?? noBlocker" :awaited="awaited.get(item.id) ?? none"
+              :render="host?.title"
               :class="{ 'is-dragging': dimmed === item.id, 'is-held': held.has(item.id) }"
               @open="open(item)" @menu="chip => menu(item, chip)" @step="direction => walk(item.id, direction)" @move="by => step(item, by)"
               @dragstart="dragStart(item, lane.key, $event)" @dragend="dragEnd" />
-            <p v-if="dragging && dragging.lane === lane.key && !inColumn(lane.items, col).length" class="kb-drop-hint">{{ t.kanban.dropHere }}</p>
-            <template v-if="editable && col.state !== 'blocked' && !col.word">
+            <p v-if="dragging && dragging.lane === lane.key && !inColumn(lane.items, col).length" class="kb-drop-hint">{{ tk.dropHere }}</p>
+            <!-- Not into Blokováno (it asks why), a word's column or Hotovo (the state menu dates what is done). -->
+            <template v-if="editable && col.state !== 'blocked' && col.state !== 'done' && !col.word">
               <form v-if="adding === cellId(lane.key, col.id)" class="kb-add-form" @submit.prevent="add(lane, col)">
-                <input v-model="title" class="md-input" data-kb-add-input :aria-label="t.kanban.addLabel(columnLabel(col))" :placeholder="t.kanban.addPlaceholder"
+                <input v-model="title" class="md-input" data-kb-add-input :aria-label="tk.addLabel(columnLabel(col))" :placeholder="tk.addPlaceholder"
                   maxlength="200" @keydown.esc.prevent.stop="adding = ''" @blur="!title.trim() && (adding = '')" />
               </form>
-              <button v-else type="button" class="kb-add" data-kb-add @click="startAdd(lane.key, col.id)"><AtlasIcon name="plus" :size="14" />{{ t.kanban.add }}</button>
+              <button v-else type="button" class="kb-add" data-kb-add @click="startAdd(lane.key, col.id)"><AtlasIcon name="plus" :size="14" />{{ tk.add }}</button>
             </template>
           </div>
         </div>
@@ -507,7 +511,7 @@ defineExpose({ narrow, bump, tabOf });
         <InlineReveal :open="unfolded">
           <div class="kb-fold-cards" :data-kb-cell="cellId('fold', 'cards')">
             <KanbanCard v-for="item in unfolded ? folded : []" :key="item.id" :item="item" :editable="editable" :movable="editable && !narrow" :today="today" :section="sections.get(item.id) ?? ''"
-              :word="item.attrs.stateLabel.trim()" :blocker="noBlocker" :awaited="none" :waited-by="none" :render="host?.title" :notes="() => host?.notes(item.id) ?? []" :peek="!dragging"
+              :word="item.attrs.stateLabel.trim()" :blocker="noBlocker" :awaited="none" :render="host?.title"
               @open="open(item)" @menu="chip => menu(item, chip)" @step="direction => walk(item.id, direction)" @move="by => step(item, by)"
               @dragstart="dragStart(item, laneOf.get(item.id) ?? '', $event)" @dragend="dragEnd" />
           </div>
@@ -518,7 +522,6 @@ defineExpose({ narrow, bump, tabOf });
       <div ref="layer" class="kb-fly" aria-hidden="true" />
       <BoardPresence class="kb-presence" :remote="presence.remote.value" :viewport="presenceView" />
     </div>
-  </TooltipProvider>
 </template>
 
 <style scoped>
