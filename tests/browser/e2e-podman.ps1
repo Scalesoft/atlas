@@ -131,7 +131,7 @@ $defaultBatches = @(
     @('ai-search.spec.ts'),
     @('storage-export.spec.ts'),
     # Projector v1 (requirement blocks in pages): one spec per story, the module switched on in the host below.
-    @('projector-kbn-from-scratch.spec.ts', 'projector-copy-deployment.spec.ts', 'projector-waiting.spec.ts', 'projector-collaboration.spec.ts', 'projector-rights.spec.ts', 'projector-odd-cases.spec.ts', 'projector-keyboard.spec.ts')
+    @('projector-kbn-from-scratch.spec.ts', 'projector-copy-deployment.spec.ts', 'projector-waiting.spec.ts', 'projector-collaboration.spec.ts', 'projector-rights.spec.ts', 'projector-odd-cases.spec.ts', 'projector-keyboard.spec.ts', 'projector-kanban.spec.ts')
 )
 $batchNames = @('collab', 'search', 'git-backup', 'ai', 'storage', 'projector')
 if ($Batch -and -not $Spec) { $Spec = $defaultBatches[$batchNames.IndexOf($Batch)] -join ',' }
