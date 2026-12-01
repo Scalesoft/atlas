@@ -15,7 +15,7 @@ const en: LibraryHomeMessages = {
       favorites: { title: "Favorites", short: "" },
       drafts: { title: "My drafts", short: "Drafts" },
       updates: { title: "Last published", short: "Published" },
-      contacts: { title: "Contacts", short: "" },
+      people: { title: "People", short: "" },
       notifications: { title: "Notifications", short: "" },
     },
     unread: (count: number) => `${count} unread`,

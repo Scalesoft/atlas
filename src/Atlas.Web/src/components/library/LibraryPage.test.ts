@@ -9,7 +9,7 @@ const render = (view: LibraryPart, canCreate = true) => (wrapper = mount(Library
 it("offers Nový prostor on Prostory only, the other parts have their own create actions", async () => {
   const view = render("spaces");
   expect(view.find("[data-space-create]").exists()).toBe(true);
-  for (const part of ["personal", "shared", "recent", "contacts", "notifications"] as const) {
+  for (const part of ["personal", "shared", "recent", "people", "notifications"] as const) {
     await view.setProps({ view: part });
     expect(view.find("[data-space-create]").exists(), part).toBe(false);
   }

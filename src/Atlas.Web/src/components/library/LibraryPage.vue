@@ -18,7 +18,7 @@ import { vScrollEdges } from "../../lib/scrollEdges";
  * routes a plain click; the underline slides to the new tab and the content only fades (board 16).
  * On a phone the tabs are a row of pills (board 14). The shell renders the part itself in the slot.
  */
-export type LibraryPart = LibraryTab | "spaces" | "contacts" | "personal" | "shared" | "notifications";
+export type LibraryPart = LibraryTab | "spaces" | "people" | "personal" | "shared" | "notifications";
 const props = defineProps<{ view: LibraryPart; spaceCount: number; canCreate?: boolean }>();
 const emit = defineEmits<{ navigate: [part: LibraryPart]; create: [] }>();
 
@@ -30,7 +30,7 @@ const parts: { id: LibraryPart; title: string; short?: string }[] = [
   { id: "favorites", title: componentsLibraryHome.page.parts.favorites.title },
   { id: "drafts", title: componentsLibraryHome.page.parts.drafts.title, short: componentsLibraryHome.page.parts.drafts.short },
   { id: "updates", title: componentsLibraryHome.page.parts.updates.title, short: componentsLibraryHome.page.parts.updates.short },
-  { id: "contacts", title: componentsLibraryHome.page.parts.contacts.title },
+  { id: "people", title: componentsLibraryHome.page.parts.people.title },
   { id: "notifications", title: componentsLibraryHome.page.parts.notifications.title },
 ];
 const headingId = useId();

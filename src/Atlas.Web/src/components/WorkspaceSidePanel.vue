@@ -6,6 +6,7 @@ import { readStored, writeStored } from '../lib/browserStorage';
 import { animateAtlas, motionMs, prefersReducedMotion } from '../motion/aiMotion';
 import t from "../i18n/components-c";
 import { tablistKeys } from '../keyboard/navigation';
+import { claimFocusAfterModal } from '../lib/modalFocus';
 import { useTabIndicator } from './library/tabIndicator';
 
 /**
@@ -46,6 +47,8 @@ const props = withDefaults(defineProps<{
    * panel that is mounted that way arrives with its page: it fades in while the page is where it will stay.
    */
   autoFocus?: boolean;
+  /** Raised by the owner to move focus into the panel that is open already (a second result opened into the same dock). */
+  focusRequest?: number;
 }>(), { closeLabel: () => t.workspacePanel.close, storageKey: undefined, tabs: undefined, activeTab: undefined, tabsLabel: () => t.workspacePanel.tools, minWidth: 360, defaultWidth: 400, autoFocus: true });
 const emit = defineEmits<{ 'update:open': [value: boolean]; close: []; 'update:activeTab': [id: string] }>();
 defineSlots<{ default(): unknown; header(): unknown; footer(): unknown }>();
@@ -225,13 +228,21 @@ function rememberOpener() {
 }
 /** An owner that switches the tab of the open panel into focus (Alt C into the dock's Diskuse) marks where closing returns, as opening does. */
 defineExpose({ rememberOpener });
-function focusPanel() {
-  if (document.querySelector("dialog[open]")) return; // The modal owner restores focus after its exit.
+function focusTarget() {
   const target = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
     ?? (props.tabs ? panel.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]') : null)
     ?? panel.value;
   target?.focus({ preventScroll: true });
 }
+function focusPanel() {
+  // A modal still closing (the search palette that opened this dock) gives its focus back to the panel instead of its opener.
+  if (document.querySelector("dialog[open]")) {
+    claimFocusAfterModal(() => { if (!props.open || !panel.value) return false; focusTarget(); return focusInside(); });
+    return;
+  }
+  focusTarget();
+}
+watch(() => props.focusRequest, () => { if (props.open && panel.value) { rememberOpener(); focusPanel(); } });
 watch(() => props.open, async (open) => {
   // Capture the in-flight frame before cancelling: a rapid reversal continues here. Only a running slide has one; at
   // rest the surface is where its styles put it, and asking for them would style the whole page in mid-update.

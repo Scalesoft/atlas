@@ -1,6 +1,7 @@
 # Atlas 5.3 — implementační plán
 
-Stav: **rozhodnutí vlastníka 2026-11-30 v § 9** (pět kol, poslední: „nekomplikovat to“). Prototypy všech pěti částí jsou odladěné a sloučené; v produktu zatím nic není.
+Stav: **rozhodnutí vlastníka 2026-11-30 v § 9** (pět kol, poslední: „nekomplikovat to“). Prototypy všech pěti částí jsou odladěné a sloučené.
+**Znalosti (§ 0–7, kroky 1–6 z § 8) jsou postavené** (2026-12-01); odchylky od návrhu a co zbývá je v § 8a.
 
 Kódové jméno: **Vivid Vanilla** (vanilka je plod orchideje). Značka: `vanilla`.
 
@@ -16,10 +17,8 @@ Všechny prototypy jsou sloučené na větvi `feature/atlas-5.3` a v jedné gale
 
 Prototypy:
 
-- **V aplikaci:** galerie `/?gallery=1#/gallery/prototype-people` na vývojovém Vite serveru (`pnpm dev` v `src/Atlas.Web`).
-  Skutečný shell, paleta (`AppDialog`, `SearchModeSwitch`), dok (`WorkspaceSidePanel`), `ContactCard`, `SkillBars` nad lokálními
-  daty; nic nevolá ani neukládá. Kód: `src/Atlas.Web/src/components/dev/prototypes/people53/`. Vpravo dole „Prototyp 5.3“:
-  Domů / Knihovna · Lidé, AI uživatele, index embeddingů, tmavý režim, „Hlavní cesta“, „C# → .NET“.
+- **V aplikaci:** prototyp `people53` nahradily skutečné komponenty; galerie `/?gallery=1#/gallery/skills` („Znalosti“) je ukazuje nad
+  lokálními daty s „kdy použít“ u každé.
 - **Samostatné HTML (zápis, mapa, adresář):** [prototypes/skills-5.3.html](prototypes/skills-5.3.html) (`#entry`, `#map`, `#dir`).
 
 Screenshoty v [prototypes/skills-5.3/](prototypes/skills-5.3/): `01–10` a `ia-*` dnešní stav, `g*` prototyp v aplikaci, `p*` HTML.
@@ -432,6 +431,54 @@ Varianty, časová osa a pravidla: [vanilla-mark-5.3.md](vanilla-mark-5.3.md). G
    stavů, prototyp `projector-kanban` převést na příklad. **Hotovo** (větev Kanbanu; bez V U H B a přechodu řádek → karta).
 10. Vydání **5.3 · Vivid Vanilla**: značka z § 7d (malé velikosti, úklid variant); `src/Atlas.Web/release-notes/5.3.0.md` a
     `.en.md` s `codename: Vivid Vanilla`, `mark: vanilla` a `### Hlavně`; CHANGELOG `## 5.3 · Vivid Vanilla`; verze podle AGENTS.md.
+
+## 8a. Stav implementace Znalostí (2026-12-01)
+
+Postaveno podle § 0–7. Kde se stavba od návrhu liší, platí toto:
+
+- **Migrace `2026120130`** (jedna): `TopicCategory` (+ 5 výchozích s pevnými id; „Produkty a systémy“ je `TopicCategories.Products`),
+  `Tag.CategoryId`, `SkillRating.Level NULL`, `SkillRating.ContextTagId` (jedinečnost `UNIQUE NULLS NOT DISTINCT` včetně kontextu),
+  `TopicEmbedding` a `TopicNeighbor` po generacích indexu (kaskáda s generací). **Bez tabulky `TopicIndexTask`:** frontou je `TextHash`
+  (SHA-256 textu tématu spočítaný v SQL); job vezme jen témata, jejichž text se změnil. Job `skills.topic-index` běží denně (02:40 UTC),
+  na žádost po zápisu znalostí, sloučení, vazbě a zařazení do kategorie, po migraci (když existují témata a generace) a z Úloh; není
+  krokem `ai-index.maintenance`. Sousedé se přepočítají po každé změně vektorů. Míchání 60/40 s centroidy stránek nedělá (titulky stránek
+  jsou v textu tématu). Záloha: `TopicCategory` v modulu stránek, vektory a sousedé jsou odvozené; starší záloha dostane výchozí kategorie
+  (`InstallationModules.DataMigrations`).
+- **Složený klíč** (`SkillStore.Fold`, `SkillRanking.Key`): jednopísmenné slovo + „sharp“ = `#`, + „plus plus“ = `++`, „dot net“ = `.NET`.
+- **L ve skóre:** souhrn 5.1, jinak vlastní záznam osoby, jinak průměr podepsaných záznamů (jejich úroveň čtenář vidí i pod prahem),
+  jinak vlastní záznam čtenáře; bez úrovně 2. Záznam bez úrovně je mimo všechny počty a průměry 5.1. Bez viditelného data se počítá jako čerstvý.
+- **Ctrl K:** skupina „Znalosti · téma“ je vlastní dotaz webu `GET /skills/people?q&limit=3` vedle hledání (jako dnešní kontakty), ne pole
+  `SearchResponse`; vektor dotazu sdílí cache hledání. Osoba z palety (i z kontaktů) otevře dok osoby **nad tím, co čtenář měl otevřené**,
+  bez přechodu do Knihovny. Focus předá zavírající se paleta doku (`lib/modalFocus.ts`: `AppDialog.finishHide` dá focus panelu, který si
+  o něj řekl, místo openera; `WorkspaceSidePanel` ho pod modálem žádá; `useWorkspacePanel().show` s focusem otevřený dok znovu zaměří).
+- **Knihovna → Lidé** je dosavadní adresář s jedním polem: prázdné = `SkillClusters`, téma = `PeopleResults`, jméno, funkce nebo
+  organizace = **dosavadní řádky adresáře** (úpravy na místě, Koš, Aktivita), ne řádky „Osoby“ s nejlepším tématem; bez záznamů znalostí
+  ukáže prázdné pole celý adresář. Filtry Úroveň a Organizace (`FilterMenu`); **filtr Kategorie není**. Záložka `#/library/people`,
+  `#/library/contacts…` otevře Lidé.
+- **Dok osoby** je `ContentDetail` kontaktu (`showContactDetail(id, store, { match, edit })`) s novou částí `PersonKnowledge`; otevírají ho
+  všechna místa s osobou. Stránky v „Shoda s dotazem“ nerozlišují autorství a zmínku (titulek · prostor).
+- **Zápis:** `SkillListEditor` v doku (též „Upravit znalosti“ z karty osoby ve stránce a z řádku `ContactSkillLine`); `PUT
+  /contacts/{id}/skills/batch`. Starý `PUT /contacts/{id}/skills` zůstává (5.1: level null maže).
+- **Kategorie:** zařazení v doku tématu (`TopicDock`, `FilterMenu`, toast „Zpět“); audit `topic.categorize` jen pro API a MCP
+  (`ApiOperations`), stejně jako `topic.merge` a `topic.link` v 5.1. Správa číselníku je zatím jen API a MCP (`atlas_edit_topic_category`),
+  bez obrazovky v nastavení.
+- **MCP:** `atlas_find_experts` běží na novém řazení (vztah, podobnost, skóre, příbuzná témata), `atlas_rate_skill` má `items[]`
+  a `removeForEveryone`, nové `atlas_set_topic_category` a `atlas_edit_topic_category`, `atlas_get_skill_graph` po kategoriích.
+- **Odstraněno:** `SkillGraph`, `SkillExperts`, `SkillRatePanel` a prototyp `people53`; `/skills/graph` a `/skills/experts` zůstávají v API.
+- **Hodnocení z 5.1/5.2 („potvrzení“ kolegů) po aktualizaci:** migrace je nemění, žádný převod dat není potřeba (všechna mají úroveň,
+  produkt NULL). Dál se počítají jako v 5.1 (anonymní od tří, po pásmech; podepsaná vždy) a tvoří úroveň, kterou čtenář vidí, a s ní
+  pořadí. 5.3 jen neukazuje jejich počty („potvrdilo 6 kolegů“). Každý hodnotitel svůj záznam upraví nebo smaže v editoru u osoby; sám
+  člověk nebo správce wiki téma zapsané ostatními odebere pro všechny v doku osoby („Zapsali ostatní“ v režimu úprav, s potvrzením,
+  protože to nejde vrátit), v API a MCP jako dřív.
+- **Dotaz bez celého názvu tématu:** slovo, které je slovem názvu tématu („souhlasy“), najde nejznámější takové téma. Klíč s #, + nebo
+  tečkou se porovnává s jedním až třemi slovy dotazu za sebou, ne s podřetězcem (Kubernetes není .NET); přesný název před shodou kmenem
+  (JavaScript před Java). Kategorii „Produkty a systémy“ nejde smazat (dává smysl dotazu „téma v produktu“), jen přejmenovat.
+- **První načtení:** kód a texty skupiny v Ctrl K se načtou až s prvním dotazem na téma; „Upravit znalosti“ z karty osoby žádá shell
+  událostí okna (`contacts/personDockEvent.ts`), aby žádný modul kontaktů neměl vlastní cestu k doku (rozpočet prvního načtení).
+
+**Nepostaveno (Později nebo další krok):** návrh kategorie nezařazeného tématu podle sousedů (§ 2.1), návrh „Existující téma: .NET · 0,90“
+podle významu v poli tématu a „Možný duplikát“ v editoru (§ 3; dok tématu ho ukazuje od 0,93), rozbor úrovně slovem kromě „expert“ (4+),
+obrazovka číselníku kategorií pro správce, filtr Kategorie, průchod v prohlížeči (Playwright) Ctrl K → osoba → E-mail.
 
 ## 9. Rozhodnutí vlastníka (2026-11-30)
 

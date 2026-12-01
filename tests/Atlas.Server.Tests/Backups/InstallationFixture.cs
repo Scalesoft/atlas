@@ -168,6 +168,11 @@ internal sealed class InstallationFixture : IAsyncDisposable
             WITH broader AS (INSERT INTO "Tag"("Id","Name","NormalizedName","CreatedAt","CreatedById") VALUES (gen_random_uuid(), 'Infrastruktura', 'infrastruktura', now(), @writer) RETURNING "Id")
               INSERT INTO "TagRelation"("TagId","ParentId","CreatedAt","CreatedById") SELECT @tag, "Id", now(), @writer FROM broader;
             INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt") VALUES (gen_random_uuid(), @contact, @tag, @writer, 4, 'signed', 'konfiguračně', now());
+            -- Znalosti 5.3: a category of the writer's own (the five of the migration have no author), the topic in it, a record in a product.
+            WITH category AS (INSERT INTO "TopicCategory"("Id","Name","Tone","Icon","Order","CreatedAt","CreatedById") VALUES (gen_random_uuid(), 'Sítě a provoz', 'teal', 'network', 6, now(), @writer) RETURNING "Id")
+              UPDATE "Tag" SET "CategoryId" = (SELECT "Id" FROM category) WHERE "Id" = @tag;
+            WITH product AS (INSERT INTO "Tag"("Id","Name","NormalizedName","CreatedAt","CreatedById") VALUES (gen_random_uuid(), 'Portál', 'portál', now(), @writer) RETURNING "Id")
+              INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId") SELECT gen_random_uuid(), @contact, @tag, @writer, NULL, 'shared', NULL, now(), "Id" FROM product;
             INSERT INTO "TreeReference"("Id","SpaceId","ParentPageId","SortOrder","TargetId","Anchor","CreatedBy","CreatedAt")
               VALUES (gen_random_uuid(), @space, @page, 2048, @contact, 'kontakt', @writer, now());
             INSERT INTO "Comment"("Id","ObjectId","AuthorId","Body","Anchor","CreatedAt","EditedAt","DeletedAt","DeletedById") VALUES

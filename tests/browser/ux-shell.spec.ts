@@ -269,12 +269,12 @@ test.describe("shell consistency", () => {
     await expect(page).toHaveURL(/#\/library\/recent$/);
     await expect(tabs.getByRole("link", { name: "Nedávné" })).toBeFocused();
     await page.keyboard.press("End");
-    await expect(page).toHaveURL(/#\/library\/contacts$/);
-    await expect(tabs.getByRole("link", { name: "Kontakty" })).toBeFocused();
+    await expect(page).toHaveURL(/#\/library\/people$/);
+    await expect(tabs.getByRole("link", { name: "Lidé" })).toBeFocused();
     await page.keyboard.press("Home");
     await expect(page).toHaveURL(/#\/library\/spaces$/);
     await page.keyboard.press("ArrowLeft");
-    await expect(page).toHaveURL(/#\/library\/contacts$/);
+    await expect(page).toHaveURL(/#\/library\/people$/);
   });
 
   test("SH-5 Knihovna: arrows move between space cards", async ({ page }) => {

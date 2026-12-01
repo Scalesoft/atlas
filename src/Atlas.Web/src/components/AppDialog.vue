@@ -20,6 +20,7 @@ function trackMenuActivation() {
 
 <script setup lang="ts">
 import { toastsInside } from "@/lib/toastHost";
+import { takeFocusClaim } from "@/lib/modalFocus";
 import { nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch } from "vue";
 import { animateAtlas, foldOut, motionMs, unfoldedClip, unfoldFrom } from "../motion/aiMotion";
 import AtlasIcon from "./AtlasIcon.vue";
@@ -172,7 +173,8 @@ function finishHide(root: HTMLDialogElement) {
   if (root.open) root.close();
   const restore = opener;
   opener = null;
-  if (restore?.isConnected) restore.focus({ preventScroll: true });
+  // A surface that opened beneath the modal (the dock of a search result) takes the focus it asked for; else the opener has it back.
+  if (!takeFocusClaim()?.() && restore?.isConnected) restore.focus({ preventScroll: true });
   emit("closed");
 }
 function show() {

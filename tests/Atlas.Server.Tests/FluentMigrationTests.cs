@@ -1280,6 +1280,47 @@ public sealed class FluentMigrationTests
         }
     }
 
+    /// <summary>Znalosti 5.3 (migration 2026120130): the existing topics and ratings stay as they were (every old rating keeps its level, no topic
+    /// gets a category), the five categories exist, a level may now be missing, a second general record of one rater is refused while one in a
+    /// product is its own, and an installation without an index generation asks for no topic index.</summary>
+    [PostgreSqlFact]
+    public async Task Skills_5_3_migration_keeps_ratings_and_topics_and_makes_the_level_optional()
+    {
+        await using var db = await MigrationDatabase.CreateAsync();
+        await ApplyBeforeAsync(db, 2026120130);
+        await db.ExecuteAsync("""
+            INSERT INTO "UserAccount"("Id","Username","DisplayName","IsWikiAdmin","IsActive","SecurityStamp") VALUES
+              ('00000000-0000-0000-0000-000000000001','rater','Rater',false,true,'stamp');
+            INSERT INTO "ContentResource"("Id","TypeId","Scope","SpaceId","OwnerId","Version","CreatedAt","CreatedBy","UpdatedAt","Data") VALUES
+              ('00000000-0000-0000-0000-0000000000c1','atlas.contact','wiki',NULL,NULL,1,now(),'00000000-0000-0000-0000-000000000001',now(),'{"name":"Petra"}');
+            INSERT INTO "Tag"("Id","Name","NormalizedName","CreatedAt","CreatedById") VALUES
+              ('00000000-0000-0000-0000-0000000000a1','C#','c#',now(),'00000000-0000-0000-0000-000000000001'),
+              ('00000000-0000-0000-0000-0000000000a2','Portál','portál',now(),'00000000-0000-0000-0000-000000000001');
+            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt") VALUES
+              ('00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000001',4,'signed','testy','2026-01-02T00:00:00Z');
+            """);
+
+        await AtlasMigrations.MigrateAsync(db.ConnectionString);
+
+        Assert.Equal("4,signed,testy,2026-01-02,", await db.ScalarAsync("""
+            SELECT concat_ws(',', "Level", "Visibility", "Note", to_char("UpdatedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD'), COALESCE("ContextTagId"::text, '')) FROM "SkillRating"
+            """));
+        Assert.Equal(0L, await db.ScalarAsync("""SELECT count(*) FROM "Tag" WHERE "CategoryId" IS NOT NULL"""));
+        Assert.Equal("Technologie, Obor a legislativa, Procesy a řízení, Produkty a systémy, Komunikace a jazyky",
+            await db.ScalarAsync("""SELECT string_agg("Name", ', ' ORDER BY "Order") FROM "TopicCategory" """));
+        Assert.Equal(0L, await db.ScalarAsync("""SELECT count(*) FROM "JobRun" WHERE "JobId" = 'skills.topic-index'"""));
+        // Without a level, and the same topic again in a product; the same general record twice is one too many.
+        await db.ExecuteAsync("""
+            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","UpdatedAt","ContextTagId") VALUES
+              (gen_random_uuid(),'00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000001',NULL,'shared',now(),'00000000-0000-0000-0000-0000000000a2')
+            """);
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => db.ExecuteAsync("""
+            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","UpdatedAt") VALUES
+              (gen_random_uuid(),'00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000001',NULL,'shared',now())
+            """));
+        Assert.Equal("UX_SkillRating", refused.ConstraintName);
+    }
+
     /// <summary>„Co je nového“ (3.5 K): every existing account has seen 3.4.3, so each gets the notice of the next release once; an account
     /// created later has no row and reads as new.</summary>
     [PostgreSqlFact]

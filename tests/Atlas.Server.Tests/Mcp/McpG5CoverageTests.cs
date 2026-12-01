@@ -55,6 +55,7 @@ public sealed class McpG5CoverageTests
         ["jobId"] = "A background job is the platform's, not a space's content: its runs of a space belong to the space's administrators (3.3 plan §4.6).",
         ["runId"] = "A run of a background job, as jobId.",
         ["notificationId"] = "A notification belongs to its recipient, not to a space.",
+        ["categoryId"] = "A category of topics is the installation's list (Znalosti 5.3), not a space's content.",
     };
 
     /// <summary>The space's content in its places, with an attachment, a tag, an icon and a comment; the actor of a sweep and its tokens.</summary>
@@ -304,6 +305,9 @@ public sealed class McpG5CoverageTests
         {
             ["POST /api/v1/boards/{boardId:guid}/operations"] = new { operationId = Guid.NewGuid(), changes = new[] { new { type = "create", item = note } } },
             ["POST /api/v1/contacts/live"] = new { ids = new[] { m.Contact } },
+            ["PUT /api/v1/contacts/{id:guid}/skills/batch"] = new { items = new[] { new { topic = "kvasarlex" } } },
+            // A category is the wiki admin's: the administrator's call adds one (the installation's list, no space's content), an outsider's is refused.
+            ["POST /api/v1/skills/categories"] = new { name = "x", tone = "blue" },
             ["POST /api/v1/contacts/match"] = new { contact = new { name = Marker } },
             ["POST /api/v1/contacts/resolve"] = new { contact = new { name = Marker }, contactId = m.Contact },
             // A contact is never merged into itself: the space's contact into one that does not exist, so only its own access answers.
@@ -329,6 +333,7 @@ public sealed class McpG5CoverageTests
         "attachments" => "attachmentId",
         "contacts" => "contactId",
         "tags" or "topics" => "tagId",
+        "categories" => "categoryId",
         "references" => "referenceId",
         "notifications" => "notificationId",
         _ => null
@@ -460,6 +465,8 @@ public sealed class McpG5CoverageTests
             // The space's tag by its name, and merged into itself: a topic only that space shows is missing before anything is checked.
             ["atlas_find_experts"] = [new() { ["topic"] = Marker }],
             ["atlas_merge_topics"] = [new() { ["tagId"] = tag, ["intoId"] = tag, ["confirm"] = true }],
+            // A record of the space's contact in the space's topic: the contact is missing before anything is written.
+            ["atlas_rate_skill"] = [new() { ["contactId"] = contact, ["items"] = new[] { new { topic = "kvasarlex" } } }],
             ["atlas_add_tree_reference"] =
             [
                 new() { ["spaceId"] = space, ["targetId"] = Guid.NewGuid() },

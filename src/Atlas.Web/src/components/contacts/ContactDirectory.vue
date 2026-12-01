@@ -29,15 +29,23 @@ import { uploadContactPhoto } from "../../contacts/contactPhoto";
 import ContactForm from "./ContactForm.vue";
 import ContactTrash from "./ContactTrash.vue";
 import ContactDuplicates from "./ContactDuplicates.vue";
-import SkillExperts from "./SkillExperts.vue";
-import type { SkillApi } from "../../contacts/skillApi";
+import PeopleResults from "./PeopleResults.vue";
+import SkillClusters from "./SkillClusters.vue";
+import FilterMenu from "../settings/FilterMenu.vue";
+import knowledge from "../../i18n/knowledge";
+import { useTopicCategories } from "../../contacts/knowledge";
+import { showTopicDock } from "../../contacts/topicDock";
+import { skillApi as defaultSkills, type PeopleResult, type PersonMatch, type SkillApi, type SkillMap } from "../../contacts/skillApi";
 import type { ContactApi } from "../../contacts/contactApi";
 import "../settings/settings.css";
 import LoadMoreButton from "../LoadMoreButton.vue";
 import { showContactDetail } from "../../contacts/contactDock";
 
 /**
- * Knihovna → Kontakty (objects spec §2.3): the wiki's contact directory. Every contact once, whether a page or a board shows it or
+ * Knihovna → Lidé (5.3 plan §4.2; Kontakty before): one field „Hledat podle znalostí“ and no views. Empty, it shows the knowledge clusters by
+ * category (SkillClusters); a topic (a name, an alias, a Czech form, a product beside it, „expert“, by meaning) shows the people who know it,
+ * exact ones before related ones (PeopleResults, filters Úroveň and Organizace), a person opening the person dock with why they match; a
+ * name, function or organization shows the directory below. The directory (objects spec §2.3) is the wiki's contacts. Every contact once, whether a page or a board shows it or
  * not; found by any of its fields, newest change first, 50 at a time. Who may add a contact (a WikiAdmin, anyone who writes in a
  * space) adds one with the contact form revealed under the toolbar (InlineReveal) and edits each field in place (ContactCard);
  * an address the directory has already brings up that contact instead. Moving a contact to the trash asks first when it is used (it
@@ -50,14 +58,37 @@ import { showContactDetail } from "../../contacts/contactDock";
  * `source`, `store` and `contacts` are replaced by the gallery.
  */
 const props = defineProps<{ source?: Pick<ObjectApi, "list" | "create" | "trash" | "trashList" | "restore" | "purge">; store?: LiveObjects; contacts?: Pick<ContactApi, "duplicates" | "merge" | "accountSuggestions" | "resolveAccount">; usage?: Pick<UsageApi, "count">;
-  /** The search from the address (`#/library/contacts?q=C%23`: who knows a topic). */ initialQuery?: string; skills?: Pick<SkillApi, "experts" | "merge" | "contact" | "rate" | "topics" | "link" | "pages"> }>();
+  /** The search from the address (`#/library/people?q=C%23`: who knows a topic). */ initialQuery?: string; skills?: Pick<SkillApi, "people" | "map" | "categories"> }>();
 const toaster = useToast();
 const source = computed(() => props.source ?? objectApi);
 const store = computed(() => props.store ?? defaultStore);
 
 const query = ref("");
-/** How many people know the topic the search names (SkillExperts): then no contact found by its fields is no empty directory. */
-const experts = ref(0);
+const skills = computed(() => props.skills ?? defaultSkills);
+useTopicCategories(skills.value);
+/** The knowledge clusters of the empty search, loaded once. */
+const map = ref<SkillMap | null>(null);
+/** What the search names by knowledge; with a topic its people replace the directory's rows. */
+const people = ref<PeopleResult | null>(null), searchingPeople = ref(false);
+const minLevel = ref(""), organization = ref("");
+const topicResult = computed(() => (query.value.trim() && people.value?.topic ? people.value : null));
+const levelOptions = computed(() => [{ value: "", label: knowledge.anyLevel }, ...[2, 3, 4, 5].map(level => ({ value: String(level), label: knowledge.levelAtLeast(level) }))]);
+const organizationOptions = computed(() => [{ value: "", label: knowledge.anyOrganization },
+  ...(people.value?.organizations ?? []).map(facet => ({ value: facet.value, label: `${facet.value} (${facet.count})` }))]);
+/** The one preselected result of the whole screen: the first exact person, else the first related one. */
+const firstPerson = computed<PersonMatch | undefined>(() => topicResult.value?.exact[0] ?? topicResult.value?.related[0]);
+const peopleLookup = createDebouncedLookup<PeopleResult | null>({
+  find: async (text, signal) => {
+    try { return await skills.value.people({ q: text.trim(), minLevel: Number(minLevel.value) || undefined, organization: organization.value || undefined, limit: 50 }, signal); }
+    catch (failure) { if (signal.aborted) throw failure; return null; }
+  },
+  onResult: result => { people.value = result; searchingPeople.value = false; },
+  empty: () => null,
+  delayMs: 200,
+  minLength: 1,
+});
+watch([query, minLevel, organization], ([text]) => { searchingPeople.value = !!text.trim(); peopleLookup.update(text); });
+const openPerson = (match: PersonMatch) => showContactDetail(match.contactId, store.value, { match });
 const ids = ref<string[]>([]);
 const total = ref(0), page = ref(1), canCreate = ref(false);
 const loading = ref(true), loaded = ref(false), error = ref("");
@@ -95,7 +126,7 @@ const lookup = createDebouncedLookup<ObjectList | null>({
 });
 let typed = false;
 watch(query, text => { typed = true; loading.value = true; lookup.update(text); });
-// The address's search (`#/library/contacts?q=`) is typed in for the reader, now and when the address changes.
+// The address's search (`#/library/people?q=`) is typed in for the reader, now and when the address changes.
 watch(() => props.initialQuery, text => { if (text) query.value = text; }, { immediate: true });
 const root = ref<HTMLElement>();
 // The whole directory at once, without the typing delay; what is typed meanwhile wins.
@@ -104,11 +135,12 @@ onMounted(async () => {
   // app has landed the focus, so it does it itself; a tab clicked keeps its focus.
   const active = document.activeElement;
   if (!active || active === document.body || active.matches("h1")) root.value?.querySelector<HTMLInputElement>("input[data-contact-search]")?.focus({ preventScroll: true });
+  void skills.value.map().then(result => { map.value = result; }).catch(() => { map.value = { categories: [], clusters: [] }; });
   try { const list = await source.value.list({ type: contactTypeId, scope: "wiki" }); if (!typed) show(list, false); }
   catch (failure) { if (!typed) error.value = errorMessage(failure); }
   finally { if (!typed) { loading.value = false; loaded.value = true; } }
 });
-onBeforeUnmount(lookup.cancel);
+onBeforeUnmount(() => { lookup.cancel(); peopleLookup.cancel(); });
 
 async function more() {
   loading.value = true;
@@ -122,13 +154,14 @@ const rows = computed(() => ids.value.flatMap(id => { const object = store.value
 const first = computed(() => (query.value.trim() ? rows.value[0] : undefined));
 /** Taking a contact is editing it where it is shown (P1): its name opens for editing; a contact the reader may not change gets the keyboard. */
 function openFirst() {
+  if (topicResult.value) { if (firstPerson.value) void openPerson(firstPerson.value); return !!firstPerson.value; }
   const row = first.value && root.value?.querySelector<HTMLElement>(`[data-contact-row="${CSS.escape(first.value.id)}"]`);
   if (!row || !first.value) return false;
   if (first.value.object.canEdit) row.querySelector<HTMLElement>('[data-contact-field="name"]')?.click();
   else focusFirst(row, '[tabindex="0"], a[href], button');
 }
 // Enter takes the first contact (one typed while the list still loads waits for it); the first Esc empties the search (P3, P8). Tab goes on to the cards.
-const keys = useSearchKeys({ text: () => query.value, clear: () => { query.value = ""; }, waiting: () => loading.value, tab: false, take: openFirst });
+const keys = useSearchKeys({ text: () => query.value, clear: () => { query.value = ""; }, waiting: () => loading.value || searchingPeople.value, tab: false, take: openFirst });
 /** ↓ in the search goes to the first contact shown (keyboard pass); the rest is every search's. */
 function searchKeys(event: KeyboardEvent) {
   if (keys.onKeydown(event) || event.key !== "ArrowDown") return;
@@ -252,7 +285,11 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
     <ContactDuplicates v-else-if="duplicatesOpen" :api="contacts" @close="closeTrash" @merged="merged" />
     <template v-else>
       <div class="contact-directory-toolbar">
-        <SearchField v-model="query" :label="t.directory.searchLabel" :placeholder="t.skills.searchPlaceholder" wide data-contact-search data-focus-landing @keydown="searchKeys" />
+        <SearchField v-model="query" :label="knowledge.searchLabel" :placeholder="knowledge.searchPlaceholder" wide data-contact-search data-focus-landing @keydown="searchKeys" />
+        <template v-if="topicResult || minLevel || organization">
+          <FilterMenu v-model="minLevel" :options="levelOptions" :label="knowledge.levelsTitle" icon="gauge" data-people-level />
+          <FilterMenu v-model="organization" :options="organizationOptions" :label="knowledge.organization" icon="building" data-people-organization />
+        </template>
         <Button v-if="canCreate" type="button" aria-controls="contact-directory-new" :aria-expanded="creating" data-contact-create @click="creating = !creating">
           <AtlasIcon name="plus" :size="15" />{{ t.directory.newContact }}
         </Button>
@@ -267,11 +304,16 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
         <div class="contact-directory-new"><ContactForm v-model="form" :errors="errors" :busy="saving" :submit-label="t.directory.saveToDirectory" @submit="create" /></div>
       </InlineReveal>
       <p v-if="note" class="contact-directory-note" role="status" data-contact-note>{{ note }}</p>
-      <!-- Mapa znalostí: the people who know the topic the search names, above the contacts found by their fields. -->
-      <SkillExperts v-if="query.trim()" :query="query" :api="skills" @found="experts = $event" />
+      <Transition name="people-swap" mode="out-in">
+        <SkillClusters v-if="!query.trim() && map?.clusters.length" key="clusters" :clusters="map.clusters" @pick="query = $event.name" />
+        <PeopleResults v-else-if="topicResult" :key="`topic:${topicResult.topic!.id}`" :result="topicResult" :active="firstPerson?.contactId" @open="openPerson"
+          @search="query = $event" @topic="showTopicDock" />
+      </Transition>
+      <!-- A name, function or organization: the directory; nothing known yet about anybody's knowledge: the whole directory. -->
+      <template v-if="query.trim() ? !searchingPeople && !topicResult : map && !map.clusters.length">
       <ErrorState v-if="error && !rows.length" :title="t.directory.loadFailed" :text="error" :retry-label="t.directory.reload" :busy="loading" @retry="lookup.update(query)" />
       <LoadingSkeleton v-else-if="!loaded" :label="t.directory.loading" />
-      <EmptyState v-else-if="!rows.length && !(query.trim() && experts)" icon="users" :title="query.trim() ? t.directory.noMatch : t.directory.emptyDirectory"
+      <EmptyState v-else-if="!rows.length" icon="users" :title="query.trim() ? t.directory.noMatch : t.directory.emptyDirectory"
         :text="query.trim() ? t.directory.noMatchText : canCreate ? t.directory.emptyCanCreate : t.directory.emptyReader" />
       <TransitionGroup v-if="rows.length" tag="ul" name="contact-row" class="contact-directory-items" :aria-label="t.directory.contacts" @before-leave="leaveInPlace" @keydown="rowKeys($event, '[data-contact-row]')">
         <li v-for="(row, index) in rows" :key="row.id" :style="{ '--i': Math.min(index, 8) }" :class="{ 'is-highlighted': highlighted === row.id }" :data-contact-row="row.id"
@@ -292,6 +334,7 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
         <p class="help" role="status">{{ t.directory.count(rows.length, total) }}</p>
         <LoadMoreButton v-if="total > ids.length" :busy="loading" data-contact-more @click="more" />
       </footer>
+      </template>
       <ConfirmDialog :open="!!trashing && used !== 0" :title="t.directory.trashDialog" :confirm-label="t.directory.moveToTrash" confirm-icon="trash" :busy="trashBusy" :error="trashError"
         @confirm="trash" @cancel="trashing = null">
         <p>{{ t.directory.contactWord }} <strong>{{ trashed?.title }}</strong> {{ used > 0 ? t.directory.usedIn(placesText(used)) : t.directory.usedUnknown }}. {{ t.directory.trashTail }}</p>
@@ -321,4 +364,6 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
 .contact-row-move { transition: transform var(--atlas-motion-base) var(--atlas-ease-inout); }
 .contact-directory-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 18px; }
 .contact-directory-footer .help { margin: 0; color: var(--muted); font-size: 13px; }
+/* The clusters and the results of a topic cross over: the leaving one fades out, the entering one rises (its own staggered rows). */
+.people-swap-leave-active { animation: st-fade-out var(--atlas-motion-fast) var(--atlas-ease-out) both; }
 </style>

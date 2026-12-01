@@ -2224,8 +2224,8 @@ describe("shell navigation unification", () => {
     expect(app.find("aside").text()).not.toContain("Všechny prostory");
     await library().trigger("click"); await flushPromises();
     // The parts are links with the board's names; Prostory carries the number of spaces (refresh 2.5).
-    expect(app.findAll(".library-tabs a").map(tab => tab.attributes("data-library-part"))).toEqual(["spaces", "personal", "shared", "recent", "favorites", "drafts", "updates", "contacts", "notifications"]);
-    expect(app.findAll(".library-tabs a > span:first-child").map(tab => tab.text())).toEqual(["Prostory", "Můj prostor", "Sdíleno se mnou", "Nedávné", "Oblíbené", "Moje koncepty", "Poslední publikace", "Kontakty", "Oznámení"]);
+    expect(app.findAll(".library-tabs a").map(tab => tab.attributes("data-library-part"))).toEqual(["spaces", "personal", "shared", "recent", "favorites", "drafts", "updates", "people", "notifications"]);
+    expect(app.findAll(".library-tabs a > span:first-child").map(tab => tab.text())).toEqual(["Prostory", "Můj prostor", "Sdíleno se mnou", "Nedávné", "Oblíbené", "Moje koncepty", "Poslední publikace", "Lidé", "Oznámení"]);
     expect(app.get('.library-tabs [aria-current="page"]').attributes("data-library-part")).toBe("spaces");
     await settleLazyViews(); expect(app.find(".space-directory").exists()).toBe(true);
     expect(library().attributes("aria-current")).toBe("page");
@@ -2525,15 +2525,40 @@ describe('a colleague from the directory in wiki search', () => {
     const input = app.get('.omnisearch-input input');
     await input.setValue('Dvo'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
-    expect(people.map(person => person.attributes('href'))).toEqual(['#/library/contacts?contact=c-eva', '#/library/contacts?contact=c-ema']);
+    expect(people.map(person => person.attributes('href'))).toEqual(['#/library/people?contact=c-eva', '#/library/people?contact=c-ema']);
     expect(people[0]!.text()).toContain('Vývojářka');
     // A person from the directory is in no page or space.
     expect(people[0]!.text()).not.toContain(' · ');
   });
 });
 
+describe('Znalosti · téma in wiki search (5.3)', () => {
+  it('is a group of the results when the query names a topic: at most three people, the first takes Enter into the person dock with why they match', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const person = (id: string, name: string, level: number | null) => ({ contactId: id, contact: { name, title: 'vývojář', organization: 'Medisoft' }, account: true,
+      skill: { tagId: 't-cs', name: 'C#', score: level, level, peers: 0, fewPeers: false, raters: [], evidence: 0 }, relation: 'exact', score: 1, inContext: false, pages: [] });
+    const found = { topic: { id: 't-cs', name: 'C#', aliases: [], parents: [], children: [] }, minLevel: 0, near: [{ id: 't-net', name: '.NET', people: 2, similarity: 0.9 }],
+      exact: [person('c-1', 'Martin Šimek', 5), person('c-2', 'David Kučera', null), person('c-3', 'Ondřej Černý', 3)], related: [person('c-4', 'Petr Vlček', 5)],
+      byName: [], total: 7, organizations: [] };
+    const fetchMock = requestMock(path => path.startsWith('/api/search?') ? Promise.resolve(response({ items: [], hasMore: false }))
+      : path.startsWith('/api/skills/people?') ? Promise.resolve(response(found)) : undefined);
+    const app = await mountApp(fetchMock);
+    await app.get('.search-launch').trigger('click');
+    const input = app.get('.omnisearch-input input');
+    await input.setValue('Csharp'); await vi.advanceTimersByTimeAsync(180); await flushPromises(); await vi.dynamicImportSettled(); await flushPromises();
+    const group = app.get('[role=group][aria-label="Znalosti · C#"]');
+    const rows = group.findAll('[role=option]');
+    expect(rows.map(row => row.get('.person-row-name').text())).toEqual(['Martin Šimek', 'David Kučera', 'Ondřej Černý']);
+    expect(group.text()).toContain('Příbuzná témata: .NET 0,90');
+    expect(group.get('[data-search-knowledge-all]').text()).toBe('Zobrazit všechny výsledky (7)');
+    expect(input.attributes('aria-activedescendant')).toBe('search-result-0');
+    await input.trigger('keydown', { key: 'Enter' }); await flushPromises(); await vi.dynamicImportSettled();
+    expect(showContactDetail).toHaveBeenLastCalledWith('c-1', undefined, { match: expect.objectContaining({ contactId: 'c-1', relation: 'exact' }) });
+  });
+});
+
 describe('a colleague in wiki search', () => {
-  it('is one hit however many pages hold them, preselected by name, and Enter opens their card and activity', async () => {
+  it('is one hit however many pages hold them, preselected by name, and Enter opens their dock beside the view the reader was on', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const eva = { kind: 'contact', title: 'Eva Dvořáková', detail: 'Vývoj', headingId: 'tym', contact: { name: 'Eva Dvořáková', objectId: 'c-eva', directoryId: 'acc-eva' } };
     const fetchMock = requestMock(path => path.startsWith('/api/search?') ? Promise.resolve(response({ items: [
@@ -2546,10 +2571,12 @@ describe('a colleague in wiki search', () => {
     await input.setValue('Eva Dvořáková'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
     expect(people).toHaveLength(1);
-    expect(people[0]!.attributes('href')).toBe('#/library/contacts?contact=c-eva');
+    expect(people[0]!.attributes('href')).toBe('#/library/people?contact=c-eva');
     expect(app.get('#search-result-0').text()).toContain('Eva Dvořáková');
+    const before = location.hash;
     await input.trigger('keydown', { key: 'Enter' }); await flushPromises(); await vi.dynamicImportSettled();
-    expect(location.hash).toBe('#/library/contacts?contact=c-eva');
+    // The one person dock (5.3): no navigation, the dock opens beside what the reader was on.
+    expect(location.hash).toBe(before);
     expect(showContactDetail).toHaveBeenLastCalledWith('c-eva');
     // The same person again, with the address unchanged: the dock opens again.
     showContactDetail.mockClear();

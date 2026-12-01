@@ -30,7 +30,7 @@ import LoadMoreButton from "../LoadMoreButton.vue";
  * preselects the first person (`data-first`) and Enter opens its first place; the first Esc empties the search. `source`
  * is replaced by the gallery.
  */
-/** `focus`: a topic named by the address (`#/library/contacts?q=`) shows the directory, where its dashboard is. */
+/** `focus`: a topic named by the address (`#/library/people?q=`) shows the directory, where its dashboard is. */
 const props = defineProps<{ spaceId?: string; source?: EntityApi; focus?: string }>();
 const slots = useSlots();
 const uid = useId();
@@ -135,7 +135,7 @@ function searchKeys(event: KeyboardEvent) {
 }
 
 const draftNote = t.overviewView.draftNote;
-const href = (place: EntitySource) => (place.resourceType === "atlas.page" ? pageLink(place.resourceId, place.anchor ?? undefined) : "#/library/contacts");
+const href = (place: EntitySource) => (place.resourceType === "atlas.page" ? pageLink(place.resourceId, place.anchor ?? undefined) : "#/library/people");
 const label = (place: EntitySource) => (place.resourceType === "atlas.page" ? place.title : t.overviewView.directory);
 const exportQuery = computed(() => request(query.value));
 /** A place of the usage panel: a page or a board opens by its hash route. */

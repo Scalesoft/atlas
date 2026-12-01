@@ -5,7 +5,7 @@ import type { TreeNodeType } from "./treeMove";
 
 /** The personal lists the server keeps: Knihovna's tabs (`shellRoute.ts` lists them once) without the overview of spaces and the
  * contact directory. */
-export type LibraryTab = Exclude<LibraryView, "spaces" | "contacts" | "personal" | "shared" | "notifications">;
+export type LibraryTab = Exclude<LibraryView, "spaces" | "people" | "personal" | "shared" | "notifications">;
 export interface LibraryItem {
   id: string;
   /** "board" for a board among favorites and recent visits (no parent, version 0); a page otherwise. */

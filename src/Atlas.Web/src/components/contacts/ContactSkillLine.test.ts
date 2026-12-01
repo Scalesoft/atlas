@@ -5,20 +5,15 @@ import type { ContactSkill, ContactSkills } from "../../contacts/skillApi";
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; });
-const skill = (name: string, score: number | null): ContactSkill => ({ tagId: `t-${name}`, name, score, peers: 1, fewPeers: true, raters: [], evidence: 0 });
+const skill = (name: string, level: number | null, contextName?: string): ContactSkill =>
+  ({ tagId: `t-${name}`, name, score: level, level, peers: 0, fewPeers: false, raters: [], evidence: 0, contextName });
 
-it("shows as chips the topics no level is shown for yet, beside the bars of the rated ones: no headed line without anything under it", async () => {
-  const contact = vi.fn(async () => ({ skills: [skill("Kubernetes", null), skill("Vue", 4)] }) as unknown as ContactSkills);
-  wrapper = mount(ContactSkillLine, { props: { contactId: "c-1", bars: true, api: { contact, rate: vi.fn(), topics: vi.fn() } } });
+it("shows the topics as chips, a product beside its topic and a level as labelled dots; Upravit znalosti asks for the editor", async () => {
+  const contact = vi.fn(async () => ({ skills: [skill("Kubernetes", null), skill("Souhlasy", 4, "Portál pacienta")] }) as unknown as ContactSkills);
+  wrapper = mount(ContactSkillLine, { props: { contactId: "c-1", api: { contact } } });
   await flushPromises();
-  expect(wrapper.findAll(".contact-skill-line-chip").map(chip => chip.text())).toEqual(["Kubernetes"]);
-  expect(wrapper.findComponent({ name: "SkillBars" }).props("skills").map((each: ContactSkill) => each.name)).toEqual(["Vue"]);
-});
-
-it("draws no bars at all when none of the topics has a level the reader may see", async () => {
-  const contact = vi.fn(async () => ({ skills: [skill("Kubernetes", null)] }) as unknown as ContactSkills);
-  wrapper = mount(ContactSkillLine, { props: { contactId: "c-1", bars: true, api: { contact, rate: vi.fn(), topics: vi.fn() } } });
-  await flushPromises();
-  expect(wrapper.findComponent({ name: "SkillBars" }).exists()).toBe(false);
-  expect(wrapper.find(".contact-skill-line-chip").text()).toBe("Kubernetes");
+  expect(wrapper.findAll(".contact-skill-line-chip").map(chip => chip.text())).toEqual(["Kubernetes", "Souhlasy · Portál pacienta"]);
+  expect(wrapper.find("[role=img]").attributes("aria-label")).toBe("Úroveň 4 z 5: Pokročile (řeší i složité případy)");
+  await wrapper.find("[data-skill-edit]").trigger("click");
+  expect(wrapper.emitted("edit")).toEqual([["c-1"]]);
 });

@@ -17,13 +17,17 @@ const autoFocus = ref(true);
 /** The dock's tabs of a content that has them (a board object's detail); the page dock keeps its own in App.vue. */
 const tabs = shallowRef<WorkspacePanelTab[] | undefined>();
 const activeTab = ref<string>();
+/** Raised by `show` with focus while the panel is open already: the open panel takes the focus again (WorkspaceSidePanel `focusRequest`). */
+const focusRequest = ref(0);
 
 export function useWorkspacePanel() {
   return {
-    open, label, content, contentProps, header, autoFocus, tabs, activeTab,
+    open, label, content, contentProps, header, autoFocus, tabs, activeTab, focusRequest,
     show(next: { label: string; content: Component; props?: Record<string, unknown>; header?: Component; focus?: boolean; tabs?: WorkspacePanelTab[]; activeTab?: string }) {
       label.value = next.label; content.value = next.content; contentProps.value = next.props ?? {}; header.value = next.header ?? null;
-      autoFocus.value = next.focus ?? true; tabs.value = next.tabs; activeTab.value = next.activeTab ?? next.tabs?.[0]?.id; open.value = true;
+      autoFocus.value = next.focus ?? true; tabs.value = next.tabs; activeTab.value = next.activeTab ?? next.tabs?.[0]?.id;
+      if (open.value && autoFocus.value) focusRequest.value++;
+      open.value = true;
     },
     hide() { open.value = false; },
     /** Test and sign-out reset: forgets the panel together with its content. */
