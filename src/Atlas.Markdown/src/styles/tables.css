@@ -156,14 +156,15 @@
 
 /* Column reordering changes presentation during the gesture, then commits once.
    Neighbours make room and the grabbed column's faded original moves into it; the drag card follows the pointer. */
-.md-editor .editor-body .tableWrapper:has([data-column-dragging]) table { overflow: visible; }
-.md-editor .editor-body [data-column-drag="neighbor"] {
+/* A column's or a row's drag (the row's below shares these): the table lets the moving cells out, they slide on one curve. */
+.md-editor .editor-body .tableWrapper:has([data-column-dragging], [data-row-dragging]) table { overflow: visible; }
+.md-editor .editor-body :is([data-column-drag], [data-row-drag]),
+.md-editor .editor-body .tableWrapper:has([data-column-dragging], [data-row-dragging]) .selectedCell {
   transition: transform var(--md-motion-target) var(--md-motion-ease);
 }
-.md-editor .editor-body [data-column-drag="source"],
-.md-editor .editor-body .tableWrapper:has([data-column-dragging]) .selectedCell {
+.md-editor .editor-body :is([data-column-drag="source"], [data-row-drag="source"]),
+.md-editor .editor-body .tableWrapper:has([data-column-dragging], [data-row-dragging]) .selectedCell {
   z-index: 9;
-  transition: transform var(--md-motion-target) var(--md-motion-ease);
   cursor: grabbing;
   box-shadow: 0 3px 12px #163f4926, inset 0 0 0 1px var(--accent, #58a9b9);
 }
@@ -181,17 +182,6 @@
   box-sizing: border-box; border: 2px dashed var(--accent, #58a9b9); border-radius: 6px;
   background: color-mix(in oklab, var(--accent, #58a9b9) 7%, transparent);
   transition: left var(--md-motion-target) var(--md-motion-ease);
-}
-.md-editor .editor-body .tableWrapper:has([data-row-dragging]) table { overflow: visible; }
-.md-editor .editor-body [data-row-drag="neighbor"] {
-  transition: transform var(--md-motion-target) var(--md-motion-ease);
-}
-.md-editor .editor-body [data-row-drag="source"],
-.md-editor .editor-body .tableWrapper:has([data-row-dragging]) .selectedCell {
-  z-index: 9;
-  transition: transform var(--md-motion-target) var(--md-motion-ease);
-  cursor: grabbing;
-  box-shadow: 0 3px 12px #163f4926, inset 0 0 0 1px var(--accent, #58a9b9);
 }
 .md-editor .editor-body .tt-table-controls[data-row-dragging] { opacity: 1; }
 .md-editor .editor-body .tt-table-controls[data-row-dragging] .tt-table-row-chip {
