@@ -65,7 +65,7 @@ it("says an empty search leaves out the contacts that are only written in pages,
   await wrapper!.get("input[data-contact-search]").setValue("Neznámý");
   await new Promise(done => setTimeout(done, 350));
   await flushPromises();
-  expect(wrapper!.text()).toContain("Žádný kontakt neodpovídá");
+  expect(wrapper!.text()).toContain("Žádné výsledky");
   expect(wrapper!.text()).toContain("Adresář ukazuje jen uložené kontakty. Kontakt jen z vizitky na stránce najdete přes /kontakt v textu stránky.");
 });
 
@@ -215,12 +215,11 @@ it("opens the trash, restores a contact into the directory and purges one only a
   expect(document.activeElement?.hasAttribute("data-contact-trash-open")).toBe(true);
 });
 
-it("opens an internal person's activity in the dock from their row", async () => {
+it("opens the person dock from every row, a colleague's with their activity", async () => {
   const colleague = { ...summary("c1", "Eva"), data: { name: "Eva", directoryId: "acc-1" } };
   show([colleague, summary("c2", "Karel")], false);
   await flushPromises();
-  // Only a colleague (the contact of an account) has an activity; anybody may open it.
-  expect(wrapper!.findAll("[data-contact-activity]")).toHaveLength(1);
-  await wrapper!.get('[data-contact-row="c1"] [data-contact-activity]').trigger("click");
-  expect(vi.mocked(showContactDetail).mock.calls[0]![0]).toBe("c1");
+  expect(wrapper!.findAll("[data-contact-open]")).toHaveLength(2);
+  await wrapper!.get('[data-contact-row="c2"] [data-contact-open]').trigger("click");
+  expect(vi.mocked(showContactDetail).mock.calls[0]![0]).toBe("c2");
 });

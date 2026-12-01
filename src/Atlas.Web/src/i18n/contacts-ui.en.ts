@@ -16,7 +16,6 @@ const en: ContactsUiMessages = {
     mostIn: "mostly in",
     calendar: "Calendar of changes in the last 21 weeks",
     open: "Activity",
-    openOf: (name: string) => `Activity: ${name}`,
   },
   card: {
     name: "Name",
@@ -56,10 +55,10 @@ const en: ContactsUiMessages = {
     duplicates: "Possible duplicates",
     duplicatesTitle: "Pairs of contacts that may be one person",
     saveToDirectory: "Save to the directory",
+    openPerson: (name: string) => `Person detail: ${name}`,
     loadFailed: "Couldn't load contacts",
     reload: "Reload",
     loading: "Loading contacts…",
-    noMatch: "No contact matches",
     emptyDirectory: "The directory is empty so far",
     noMatchText: "Try a different word. The directory shows only saved contacts. A contact that exists only as a card on a page can be found with /contact in the page text.",
     emptyCanCreate: "Add the first contact with the New contact button, or place it on a board.",
@@ -227,7 +226,6 @@ const en: ContactsUiMessages = {
   skills: {
     loading: "Loading what the person knows…",
     title: "Knowledge",
-    levels: ["Basics", "Practical", "Independent", "Advanced", "Expert"],
     suggested: "From your work",
     suggestedAdd: (topic: string) => `Add the topic ${topic}`,
     rateTitle: (name: string) => `What ${name} knows`,

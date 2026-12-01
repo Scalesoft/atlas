@@ -974,7 +974,7 @@ const commands = computed<WikiCommand[]>(() => {
     { id: 'favorites', label: t.cmd.favoritePages, detail: t.common.library, icon: 'star', run: () => openLibrary('favorites') },
     { id: 'recent', label: t.cmd.recentPages, detail: t.common.library, icon: 'updates', run: () => openLibrary('recent') },
     { id: 'drafts', label: t.common.myDrafts, detail: t.common.library, icon: 'drafts', run: () => openLibrary('drafts') },
-    { id: 'contacts', label: t.cmd.contacts, detail: t.common.library, icon: 'users', keywords: ['adresář', 'lidé'], run: () => openLibrary('people') },
+    { id: 'contacts', label: t.cmd.people, detail: t.common.library, icon: 'users', keywords: ['adresář', 'kontakty'], run: () => openLibrary('people') },
     { id: 'notifications', label: t.common.notifications, detail: t.common.library, icon: 'notifications', keywords: ['zmínky', 'inbox', 'upozornění'], run: () => openLibrary('notifications') },
     { id: 'sidebar', label: sidebarCollapsed.value ? t.cmd.showSidebar : t.cmd.collapseSidebar, detail: t.cmd.desktopLayout, icon: 'menu', run: toggleSidebar },
     { id: 'profile', label: t.cmd.profileAppearance, detail: t.cmd.profileDetail, icon: 'account', run: () => openProfile() },
@@ -1034,7 +1034,8 @@ const searchResources = ref<{ type: string; id: string; spaceId: string; spaceNa
 const searchPeople = ref<SearchWidget[]>([]);
 /** Znalosti · téma (5.3 plan §4.1): the people who know the topic the query names, a group of the ordinary results; null when it names none. */
 // Its texts load with the first query that names a topic (the first screen carries none of it), so they are made when the answer comes.
-const searchKnowledge = shallowRef<{ result: PeopleResult; title: string; notes: string[]; all: string } | null>(null);
+/** `after`: the group whose row was selected when the people came in late; their group stays below it, so the selection does not move. */
+const searchKnowledge = shallowRef<{ result: PeopleResult; title: string; notes: string[]; all: string; after?: string } | null>(null);
 const { capabilities: aiCapabilities } = useAiCapabilities();
 /** The assistant panel opens with answers from the wiki or with the agent alone (the agent needs no index). */
 const assistantReachable = computed(() => aiCapabilities.value.assistant || aiCapabilities.value.agent);
@@ -1115,15 +1116,15 @@ const searchGroups = computed(() => {
   // topic's, so the group orders as a match of the query does.
   const knowledge = searchKnowledge.value?.result;
   const knowledgeItems = knowledge?.topic ? [...knowledge.exact, ...knowledge.related].slice(0, 3).map(match => ({ board: false, passage: undefined, semantic: undefined,
-    key: `knowledge-${match.contactId}`, widget: undefined as SearchWidget | undefined, live: false, match,
+    key: `person-${match.contactId}`, widget: undefined as SearchWidget | undefined, live: false, match,
     result: { id: match.contactId, spaceId: '', spaceName: '', title: match.contact.name, snippet: '' } as SearchResult, mark: undefined, title: knowledge.topic!.name,
-    detail: '', href: buildShellHash({ view: 'library', tab: 'people', contact: match.contactId }), icon: 'users', color: 'green' })) : [];
+    detail: '', href: buildShellHash({ view: 'library', tab: 'people', contact: match.contactId }), icon: 'users', color: 'green' })).filter(once) : [];
   // UX SB4-5: spaces are one more group under the same title-first rule, so a space named as the query leads and Enter opens it.
   const spaceItems = searchSpaces.value.map(space => ({ board: false, passage: undefined, semantic: undefined, key: `space-${space.id}`, live: false,
     widget: undefined as SearchWidget | undefined, result: { id: space.id, spaceId: space.id, spaceName: space.name, title: space.name, snippet: '' } as SearchResult,
     title: space.name, detail: t.cmd.spaceOpenOverview, href: spaceLink(space.id), icon: space.icon, color: space.color,
   }));
-  return orderSearchGroups([
+  const ordered = orderSearchGroups([
     { title: t.common.pages, kind: 'pages', items: pageItems(false) },
     { title: t.common.headings, kind: 'headings', rankFloor: 1, items: pageItems(true) },
     { title: t.search.boards, kind: 'boards', items: boards },
@@ -1132,7 +1133,10 @@ const searchGroups = computed(() => {
     { title: t.cmd.contacts, kind: 'contacts', items: [...people, ...widgetItems('contact')].filter(once) },
     { title: 'YouTrack', kind: 'youtrack', rankFloor: 3, items: issues },
     { title: t.common.spaces, kind: 'spaces', items: spaceItems },
-  ].filter(group => group.items.length), searchQuestion.value).map((group, groupIndex, groups) => ({ ...group,
+  ].filter(group => group.items.length), searchQuestion.value);
+  const after = ordered.findIndex(group => group.kind === searchKnowledge.value?.after), skills = ordered.findIndex(group => group.kind === 'skills');
+  if (skills >= 0 && skills < after) ordered.splice(after, 0, ...ordered.splice(skills, 1));
+  return ordered.map((group, groupIndex, groups) => ({ ...group,
     items: group.items.map((item, index) => ({ ...item, index: groups.slice(0, groupIndex).reduce((sum, g) => sum + g.items.length, 0) + index })),
   }));
 });
@@ -3944,10 +3948,11 @@ async function findSearchKnowledge(text: string, version: number, signal: AbortS
   if (searchTag.value || searchContent.value !== 'all' || text.trim().length < 2) { searchKnowledge.value = null; return; }
   try {
     const [found, { default: words }, { similarityText }] = await Promise.all([
-      api<PeopleResult>(`/skills/people?q=${encodeURIComponent(text.trim())}&limit=3`, { signal }), import('./i18n/knowledge'), import('./contacts/knowledge')]);
+      api<PeopleResult>(`/skills/people?q=${encodeURIComponent(text.trim())}&limit=3`, { signal }), import('./i18n/knowledge'), import('./contacts/knowledge'), preloadComponent(PersonCandidateRow)]);
     if (version !== searchVersion) return;
     const near = found.near.filter(topic => topic.similarity >= 0.8);
-    searchKnowledge.value = found.topic && found.exact.length + found.related.length ? { result: found,
+    const after = searchStale.value ? undefined : searchGroups.value.find(group => group.items.some(item => item.index === searchIndex.value))?.kind;
+    searchKnowledge.value = found.topic && found.exact.length + found.related.length ? { result: found, after,
       title: words.group([found.topic.name, found.context?.name].filter(Boolean).join(' · ')),
       notes: [found.meaning ? words.meaning(found.topic.name, similarityText(found.meaning)) : '',
         near.length ? `${words.nearLine} ${near.map(topic => `${topic.name} ${similarityText(topic.similarity)}`).join(' · ')}` : ''].filter(Boolean),

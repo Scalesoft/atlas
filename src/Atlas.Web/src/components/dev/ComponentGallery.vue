@@ -388,7 +388,7 @@ const navigation = [
   { path: "boards-editor", label: "Tabule: bloky a texty" },
   { path: "boards-all", label: "Tabule: všechny prvky" },
   { path: "contents", label: "Obsah prostoru a vazby" },
-  { path: "contacts", label: "Kontakty a adresář" },
+  { path: "contacts", label: "Knihovna → Lidé: adresář" },
   { path: "skills", label: "Znalosti" },
   { path: "personal", label: "Osobní prostor a sdílení" },
   { path: "requirements", label: "Požadavky ve stránce" },
@@ -814,7 +814,7 @@ const steps: FlowStep[] = [
 
       <SecurityCenterExample v-else-if="page === 'security-center'" />
 
-      <!-- Prototyp 5.3 (docs/atlas-5.3-plan.md): the whole window, the shell drawn with the application's classes; local data only. -->
+      <!-- Lidé of the settings (accounts, invitations, groups: components/settings/people); local data only. -->
       <div v-else-if="page === 'people'">
         <PeopleExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ peopleSource }}</code></pre></details>

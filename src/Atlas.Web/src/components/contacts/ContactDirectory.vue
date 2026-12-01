@@ -54,7 +54,7 @@ import { showContactDetail } from "../../contacts/contactDock";
  * search. Rows rise in staggered, a trashed one fades out; the rows are the tab's live objects (liveObjects),
  * so what a board changes shows here and the other way round. Koš (for who may add contacts) swaps the directory for its trash
  * (ContactTrash) and back, focus on the Koš button again; Možné duplicity (ContactDuplicates) the same way, for merging two contacts
- * of one person. A colleague (the contact of an account, `directoryId`) has Aktivita: the contact's dock with their changes (contactDock.ts).
+ * of one person. Every row opens the person dock (contactDock.ts), with a colleague's Aktivita (the contact of an account, `directoryId`).
  * `source`, `store` and `contacts` are replaced by the gallery.
  */
 const props = defineProps<{ source?: Pick<ObjectApi, "list" | "create" | "trash" | "trashList" | "restore" | "purge">; store?: LiveObjects; contacts?: Pick<ContactApi, "duplicates" | "merge" | "accountSuggestions" | "resolveAccount">; usage?: Pick<UsageApi, "count">;
@@ -286,10 +286,11 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
     <template v-else>
       <div class="contact-directory-toolbar">
         <SearchField v-model="query" :label="knowledge.searchLabel" :placeholder="knowledge.searchPlaceholder" wide data-contact-search data-focus-landing @keydown="searchKeys" />
-        <template v-if="topicResult || minLevel || organization">
+        <!-- Their room is kept while something is typed, so the field does not shrink when a topic is found; they fade in then. -->
+        <span v-if="query.trim() || minLevel || organization" class="contact-directory-filters" :data-pending="!(topicResult || minLevel || organization) || undefined">
           <FilterMenu v-model="minLevel" :options="levelOptions" :label="knowledge.levelsTitle" icon="gauge" data-people-level />
           <FilterMenu v-model="organization" :options="organizationOptions" :label="knowledge.organization" icon="building" data-people-organization />
-        </template>
+        </span>
         <Button v-if="canCreate" type="button" aria-controls="contact-directory-new" :aria-expanded="creating" data-contact-create @click="creating = !creating">
           <AtlasIcon name="plus" :size="15" />{{ t.directory.newContact }}
         </Button>
@@ -304,24 +305,26 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
         <div class="contact-directory-new"><ContactForm v-model="form" :errors="errors" :busy="saving" :submit-label="t.directory.saveToDirectory" @submit="create" /></div>
       </InlineReveal>
       <p v-if="note" class="contact-directory-note" role="status" data-contact-note>{{ note }}</p>
+      <!-- The last settled result stays, dimmed after a short delay, while the typed one loads (as the search palette's). -->
+      <div class="contact-directory-results" :data-stale="searchingPeople || undefined">
       <Transition name="people-swap" mode="out-in">
         <SkillClusters v-if="!query.trim() && map?.clusters.length" key="clusters" :clusters="map.clusters" @pick="query = $event.name" />
         <PeopleResults v-else-if="topicResult" :key="`topic:${topicResult.topic!.id}`" :result="topicResult" :active="firstPerson?.contactId" @open="openPerson"
           @search="query = $event" @topic="showTopicDock" />
       </Transition>
       <!-- A name, function or organization: the directory; nothing known yet about anybody's knowledge: the whole directory. -->
-      <template v-if="query.trim() ? !searchingPeople && !topicResult : map && !map.clusters.length">
+      <template v-if="query.trim() ? !topicResult : map && !map.clusters.length">
       <ErrorState v-if="error && !rows.length" :title="t.directory.loadFailed" :text="error" :retry-label="t.directory.reload" :busy="loading" @retry="lookup.update(query)" />
       <LoadingSkeleton v-else-if="!loaded" :label="t.directory.loading" />
-      <EmptyState v-else-if="!rows.length" icon="users" :title="query.trim() ? t.directory.noMatch : t.directory.emptyDirectory"
+      <EmptyState v-else-if="!rows.length" icon="users" :title="query.trim() ? knowledge.noResults : t.directory.emptyDirectory"
         :text="query.trim() ? t.directory.noMatchText : canCreate ? t.directory.emptyCanCreate : t.directory.emptyReader" />
       <TransitionGroup v-if="rows.length" tag="ul" name="contact-row" class="contact-directory-items" :aria-label="t.directory.contacts" @before-leave="leaveInPlace" @keydown="rowKeys($event, '[data-contact-row]')">
         <li v-for="(row, index) in rows" :key="row.id" :style="{ '--i': Math.min(index, 8) }" :class="{ 'is-highlighted': highlighted === row.id }" :data-contact-row="row.id"
           :data-first="row === first || undefined">
           <ContactCard :contact="row.contact" :editable="row.object.canEdit" :upload="file => uploadContactPhoto(row.id, file)" @change="change(row.id, $event)" />
-          <Button v-if="row.contact.directoryId" variant="ghost" size="sm" type="button" class="contact-directory-activity" :aria-label="t.activity.openOf(row.object.title)"
-            :title="t.activity.openOf(row.object.title)" data-contact-activity @click="showContactDetail(row.id, store)">
-            <AtlasIcon name="history" :size="15" />
+          <Button variant="ghost" size="sm" type="button" class="contact-directory-open" :aria-label="t.directory.openPerson(row.object.title)"
+            :title="t.directory.openPerson(row.object.title)" data-contact-open @click="showContactDetail(row.id, store)">
+            <AtlasIcon name="user" :size="15" />
           </Button>
           <Button v-if="row.object.canEdit" variant="ghost" size="sm" type="button" class="contact-directory-trash" :aria-label="t.directory.moveToTrashOf(row.object.title)"
             :title="t.directory.moveToTrashOf(row.object.title)" data-contact-trash @click="askTrash(row.id)">
@@ -335,6 +338,7 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
         <LoadMoreButton v-if="total > ids.length" :busy="loading" data-contact-more @click="more" />
       </footer>
       </template>
+      </div>
       <ConfirmDialog :open="!!trashing && used !== 0" :title="t.directory.trashDialog" :confirm-label="t.directory.moveToTrash" confirm-icon="trash" :busy="trashBusy" :error="trashError"
         @confirm="trash" @cancel="trashing = null">
         <p>{{ t.directory.contactWord }} <strong>{{ trashed?.title }}</strong> {{ used > 0 ? t.directory.usedIn(placesText(used)) : t.directory.usedUnknown }}. {{ t.directory.trashTail }}</p>
@@ -348,6 +352,11 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
 .contact-directory { display: grid; gap: 14px; min-height: 306px; align-content: start; color: var(--text); }
 .contact-directory-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .contact-directory-toolbar :deep(.search-field) { flex: 1 1 280px; }
+.contact-directory-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.contact-directory-filters[data-pending] { visibility: hidden; }
+.contact-directory-filters:not([data-pending]) { animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
+.contact-directory-results { display: grid; gap: 14px; transition: opacity var(--atlas-motion-base) var(--atlas-ease-out); }
+.contact-directory-results[data-stale] { opacity: .55; transition-delay: var(--atlas-motion-defer); }
 .contact-directory-new { padding: 14px 16px 2px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .contact-directory-note { margin: 0; color: var(--muted); font-size: 13px; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
 .contact-directory-items { position: relative; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
@@ -357,7 +366,7 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
 .contact-directory-items > li.is-highlighted { background: var(--accent-soft); }
 /* The contact Enter takes, while the search has the focus (P8). */
 .contact-directory:has(input[data-contact-search]:focus) .contact-directory-items > li[data-first] { background: var(--state-active-row-bg); box-shadow: var(--state-active-row-mark); }
-.contact-directory-trash, .contact-directory-activity { flex: none; color: var(--muted); }
+.contact-directory-trash, .contact-directory-open { flex: none; color: var(--muted); }
 /* Rows rise in staggered (first eight), a trashed one fades out where it was while the rest close up. */
 .contact-row-enter-active { animation: st-rise-in var(--atlas-motion-slow) var(--atlas-ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--st-stagger)); }
 .contact-row-leave-active { position: absolute; animation: st-fade-out var(--atlas-motion-fast) var(--atlas-ease-in) both; pointer-events: none; }

@@ -27,15 +27,22 @@ const props = withDefaults(defineProps<{ tagId: string; api?: Pick<SkillApi, "to
 const api = computed(() => props.api ?? defaultApi);
 const toaster = useToast();
 const { categories } = useTopicCategories(api.value);
-const topic = ref<TopicView | null>(null), people = ref<PeopleResult | null>(null), error = ref("");
+const topic = ref<TopicView | null>(null), people = ref<PeopleResult | null>(null), error = ref(""), stale = ref(false);
 const merging = ref<TopicRef | null>(null), mergeBusy = ref(false), mergeError = ref("");
+/** The topic first, its people after (their skeleton meanwhile); another topic keeps the one shown, dimmed, until it has come. */
 async function load() {
-  error.value = "";
-  try { [topic.value, people.value] = await Promise.all([api.value.topic(props.tagId), api.value.people({ topicId: props.tagId })]); }
-  catch (failure) { error.value = errorMessage(failure); }
+  const id = props.tagId;
+  error.value = ""; stale.value = true;
+  try {
+    const next = await api.value.topic(id);
+    if (id !== props.tagId) return;
+    topic.value = next; people.value = null; stale.value = false;
+    const found = await api.value.people({ topicId: id });
+    if (id === props.tagId) people.value = found;
+  } catch (failure) { if (id === props.tagId) { error.value = errorMessage(failure); stale.value = false; } }
 }
 onMounted(load);
-watch(() => props.tagId, () => { topic.value = null; people.value = null; void load(); });
+watch(() => props.tagId, () => void load());
 const categoryOptions = computed(() => [{ value: "", label: t.uncategorized }, ...categories.value.map(category => ({ value: category.id, label: category.name }))]);
 /** The topic's own category (an inherited one is shown, choosing it makes it the topic's own). */
 const category = computed({
@@ -69,7 +76,7 @@ const links = computed(() => (topic.value ? [
 </script>
 
 <template>
-  <div class="topic-dock tags-ui" data-topic-dock>
+  <div class="topic-dock tags-ui atlas-stagger" :data-stale="(stale && topic) || undefined" data-topic-dock>
     <ErrorState v-if="error" :title="t.loadFailed" :text="error" @retry="load" />
     <LoadingSkeleton v-else-if="!topic" :rows="4" :label="t.loading" />
     <template v-else>
@@ -122,7 +129,8 @@ const links = computed(() => (topic.value ? [
 </template>
 
 <style scoped>
-.topic-dock { display: grid; gap: 16px; min-width: 0; padding: 16px; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
+.topic-dock { display: grid; gap: 16px; min-width: 0; padding: 16px; transition: opacity var(--atlas-motion-base) var(--atlas-ease-out); }
+.topic-dock[data-stale] { opacity: .55; transition-delay: var(--atlas-motion-defer); }
 .topic-dock h3 { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
 .topic-dock-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .topic-dock-head .tag-chip { font-size: 14px; }

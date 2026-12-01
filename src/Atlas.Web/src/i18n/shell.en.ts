@@ -87,6 +87,7 @@ const en: ShellMessages = {
     favoritePages: "Favorite pages",
     recentPages: "Recently visited pages",
     contacts: "Contacts",
+    people: "People",
     showSidebar: "Show side navigation",
     collapseSidebar: "Collapse side navigation",
     desktopLayout: "Desktop layout",

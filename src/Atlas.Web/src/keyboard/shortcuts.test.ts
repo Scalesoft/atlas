@@ -24,7 +24,7 @@ describe("one shortcut registry", () => {
 
   it("offers a G shortcut for every part of Knihovna that has a sidebar entry", () => {
     const goTo = Object.fromEntries(appShortcuts.filter(item => item.group === "Přejít na").map(item => [item.label, item.chord]));
-    expect(goTo).toMatchObject({ "Můj prostor": "g u", "Sdíleno se mnou": "g d", "Oznámení": "g i", "Kontakty": "g c" });
+    expect(goTo).toMatchObject({ "Můj prostor": "g u", "Sdíleno se mnou": "g d", "Oznámení": "g i", "Lidé": "g c" });
   });
 
   it("claims no browser or Windows key a page must leave alone", () => {

@@ -7,12 +7,14 @@ import { changesOf, newRow, parseTopics, rowsOf, undoOf, type EditorRow } from "
 import { skillApi as defaultApi, type ContactSkills, type SkillApi, type SkillVisibility, type TopicRef } from "../../contacts/skillApi";
 import { useToast } from "../../composables/useToast";
 import AtlasIcon from "../AtlasIcon.vue";
-import ConfirmDialog from "../settings/ConfirmDialog.vue";
+import UnsavedChangesDialog from "../UnsavedChangesDialog.vue";
+import { leaveInPlace } from "../library/leaveInPlace";
 import InlineReveal from "../settings/InlineReveal.vue";
 import OptionPills from "../settings/OptionPills.vue";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import TopicField from "./TopicField.vue";
+import "../settings/settings.css";
 
 /**
  * The knowledge editor (plan §4.4): the reader's own records of one person as a list, saved at once. „Přidat téma…“ is TopicField (the
@@ -35,6 +37,8 @@ const saving = ref(false), error = ref("");
 const asking = ref(false);
 const root = ref<HTMLElement>();
 const field = ref<InstanceType<typeof TopicField>>();
+/** The rows of the first render rise in staggered; a row added later rises at once. */
+const stagger = new Map(rows.value.map((row, index) => [row.key, Math.min(index, 8)]));
 watch(() => props.skills, skills => { rows.value = rowsOf(skills.skills); removed.value = []; });
 
 const changes = computed(() => changesOf(rows.value, removed.value));
@@ -125,7 +129,7 @@ defineExpose({ focus: () => field.value?.focus() });
 </script>
 
 <template>
-  <div ref="root" class="skill-editor tags-ui" role="group" :aria-label="self ? t.editorOwn : t.editorOf(skills.name)" data-skill-editor @keydown="editorKeys">
+  <div ref="root" class="skill-editor tags-ui settings-ui" role="group" :aria-label="self ? t.editorOwn : t.editorOf(skills.name)" data-skill-editor @keydown="editorKeys">
     <div class="skill-editor-add">
       <TopicField ref="field" :label="t.addTopic" :placeholder="t.addTopicHint" @update:model-value="typed" @take="take" />
     </div>
@@ -138,9 +142,9 @@ defineExpose({ focus: () => field.value?.focus() });
     <p v-if="!rows.length" class="skill-editor-empty">{{ t.empty }}</p>
     <section v-for="group in groups" :key="group.id" class="skill-editor-group" :data-tone="toneOf(group.id || null)">
       <h4 class="skill-editor-group-title">{{ group.name }}</h4>
-      <ul class="skill-editor-rows atlas-stagger">
-        <li v-for="row in group.items" :key="row.key" class="skill-editor-row" :class="{ 'is-active': active === row.key }" :data-skill-row="row.key" tabindex="0"
-          :aria-label="skillName({ name: row.topic, contextName: row.context })" @focus="active = row.key" @keydown="rowKeys($event, row)">
+      <TransitionGroup tag="ul" name="st-list" appear class="skill-editor-rows" @before-leave="leaveInPlace">
+        <li v-for="row in group.items" :key="row.key" class="skill-editor-row" :class="{ 'is-active': active === row.key }" :style="{ '--i': stagger.get(row.key) ?? 0 }"
+          :data-skill-row="row.key" tabindex="0" :aria-label="skillName({ name: row.topic, contextName: row.context })" @focus="active = row.key" @keydown="rowKeys($event, row)">
           <div class="skill-editor-line">
             <span class="skill-editor-topic" :title="row.topic">{{ skillName({ name: row.topic, contextName: row.context }) }}</span>
             <span class="skill-editor-levels" role="group" :aria-label="t.levelFor(row.topic)">
@@ -149,7 +153,7 @@ defineExpose({ focus: () => field.value?.focus() });
             </span>
             <Button variant="ghost" size="icon-sm" type="button" class="skill-editor-remove" :aria-label="t.remove(row.topic)" tabindex="-1" @click="remove(row)"><AtlasIcon name="close" :size="14" /></Button>
           </div>
-          <span v-if="row.level == null" class="skill-editor-unset">{{ t.levelUnset }}</span>
+          <span class="skill-editor-unset" :data-set="row.level != null || undefined">{{ t.levelUnset }}</span>
           <InlineReveal :open="active === row.key">
             <div class="skill-editor-details">
               <label class="skill-editor-field"><span>{{ t.product }}</span><Input v-model="row.context" :placeholder="t.productPlaceholder" :aria-label="t.productLabel(row.topic)" /></label>
@@ -158,17 +162,15 @@ defineExpose({ focus: () => field.value?.focus() });
             </div>
           </InlineReveal>
         </li>
-      </ul>
+      </TransitionGroup>
     </section>
     <p class="skill-editor-hint">{{ t.keys }}</p>
     <p v-if="error" class="skill-editor-error" role="alert">{{ error }}</p>
     <div class="skill-editor-actions">
-      <Button type="button" :disabled="!dirty || saving" data-skill-save @click="save">{{ dirty ? t.save(changes.length) : t.saveNone }}</Button>
+      <Button type="button" :disabled="!dirty" :busy="saving" data-skill-save @click="save">{{ dirty ? t.save(changes.length) : t.saveNone }}</Button>
       <Button type="button" variant="ghost" @click="close">{{ t.cancel }}</Button>
     </div>
-    <ConfirmDialog :open="asking" :title="t.discardTitle" :confirm-label="t.discard" :cancel-label="t.keepEditing" @confirm="asking = false; emit('close')" @cancel="asking = false">
-      <p>{{ t.discardText }}</p>
-    </ConfirmDialog>
+    <UnsavedChangesDialog :open="asking" :saving="saving" @stay="asking = false" @discard="asking = false; emit('close')" @save="asking = false; save()" />
   </div>
 </template>
 
@@ -180,7 +182,9 @@ defineExpose({ focus: () => field.value?.focus() });
 .skill-editor-empty, .skill-editor-hint { margin: 0; color: var(--muted); font-size: 12.5px; }
 .skill-editor-group { --tag-ink: var(--accent); display: grid; gap: 4px; }
 .skill-editor-group-title { margin: 0; color: var(--tag-ink); font-size: 11.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
-.skill-editor-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.skill-editor-rows { position: relative; display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.skill-editor-rows > .st-list-enter-active { animation-delay: calc(var(--i, 0) * var(--st-stagger)); }
+.skill-editor-rows > .st-list-leave-active { position: absolute; }
 .skill-editor-row { display: grid; gap: 2px; padding: 6px 8px; border-radius: var(--atlas-radius-md); transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 .skill-editor-row.is-active { background: var(--state-active-row-bg, var(--hover)); }
 .skill-editor-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -195,7 +199,9 @@ defineExpose({ focus: () => field.value?.focus() });
 .skill-editor-level:active { scale: var(--atlas-press); }
 @media (hover: hover) and (pointer: fine) { .skill-editor-level:hover::after { background: color-mix(in srgb, var(--tag-ink) 60%, transparent); } }
 .skill-editor-level:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.skill-editor-unset { color: var(--muted); font-size: 12px; }
+/* „Úroveň nezvolena“ keeps its room when a level is set, so the row does not change its height. */
+.skill-editor-unset { color: var(--muted); font-size: 12px; transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), visibility var(--atlas-motion-fast); }
+.skill-editor-unset[data-set] { opacity: 0; visibility: hidden; }
 .skill-editor-details { display: grid; gap: 8px; padding: 8px 0 4px; }
 .skill-editor-field { display: grid; gap: 4px; font-size: 12.5px; }
 .skill-editor-field > span { color: var(--muted); font-weight: 600; }
