@@ -43,13 +43,18 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
     /// itself stays an admin's (<see cref="RefuseIdentityMoveAsync"/>).</summary>
     public async Task<ObjectAccess> AuthorizeAsync(ObjectActor actor, Guid objectId, CancellationToken ct)
     {
+        var access = await AuthorizeDirectoryAsync(actor, objectId, ct);
+        return access == ObjectAccess.Read && actor.Account.IsActive && IsOwn((await m_session.GetAsync<ContentResource>(objectId, ct))!.Data, actor.Account.Id)
+            ? ObjectAccess.Write
+            : access;
+    }
+
+    /// <summary>The access without the own card: who may trash the contact (TrashObjectHandler), as its restore is the scope's
+    /// (ObjectScopeAccess.MayManageTrashAsync) and a trashed own contact would be replaced by the sweep.</summary>
+    public async Task<ObjectAccess> AuthorizeDirectoryAsync(ObjectActor actor, Guid objectId, CancellationToken ct)
+    {
         var access = await m_scopes.AuthorizeAsync(actor, objectId, ct);
-        if (access != ObjectAccess.Read)
-        {
-            return access;
-        }
-        var envelope = (await m_session.GetAsync<ContentResource>(objectId, ct))!;
-        return envelope.Scope == ObjectScopes.Wiki && await MayWriteWikiAsync(actor, ct) || actor.Account.IsActive && IsOwn(envelope.Data, actor.Account.Id)
+        return access == ObjectAccess.Read && (await m_session.GetAsync<ContentResource>(objectId, ct))!.Scope == ObjectScopes.Wiki && await MayWriteWikiAsync(actor, ct)
             ? ObjectAccess.Write
             : access;
     }
@@ -99,7 +104,8 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
         {
             await RefuseDuplicateAsync(context, data, ct);
         }
-        if (fields.ContainsKey("name"))
+        // Only a changed name: a whole card saved again keeps the account's name of a contact linked in 5.3 by its address.
+        if (fields.ContainsKey("name") && context.Data?["name"]?.GetValue<string>() != data["name"]?.GetValue<string>())
         {
             await SyncAccountNameAsync(context, data, ct);
         }

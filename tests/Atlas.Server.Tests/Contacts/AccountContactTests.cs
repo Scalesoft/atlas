@@ -346,8 +346,9 @@ public sealed class AccountContactTests
         await f.As<ObjectChangeResult>(f.Reader, Change(own, new JsonObject { ["name"] = "**Čtenář** Nový" }));
         Assert.Equal("Čtenář Nový", await ScalarAsync(f, $"""SELECT "DisplayName" FROM "UserAccount" WHERE "Id" = '{f.Reader.Id}'"""));
         await BoardsFixture.Refused(403, () => f.As(f.Reader, Change(person, new JsonObject { ["name"] = "Někdo jiný" })));
-        // The link itself stays an admin's.
+        // The link itself stays an admin's, and so does the trash: the card is the account's to edit, not to remove.
         await BoardsFixture.Refused(400, () => f.As(f.Reader, Change(own, new JsonObject { ["directoryId"] = "" })), "invalid_object_change");
+        await BoardsFixture.Refused(403, () => f.As(f.Reader, new TrashObject(own)));
 
         // A wiki admin's rename of the account is its contact's name; the profile's new address goes onto the own contact, unless another
         // contact holds it.
@@ -375,6 +376,39 @@ public sealed class AccountContactTests
         // A contact of nobody still merges into an account's.
         var copy = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Čtenář kopie");
         await f.As<MergedContacts>(f.Admin, new MergeContacts(copy, reader));
+    }
+
+    /// <summary>A contact linked in 5.3 by its address keeps a name of its own (owner's review, 5.3.2): only a save that changes the name
+    /// writes it the other way; an account name with Markdown characters is stored escaped, so it reads the same and nothing renames back.</summary>
+    [PostgreSqlFact]
+    public async Task Only_a_changed_name_or_address_is_written_across_and_an_account_name_stays_plain_text()
+    {
+        await using var f = await RelationsFixture.CreateAsync();
+        var jana = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Ing. Jana Nováková, Ph.D.", "jana@example.test");
+        await SqlAsync(f, $"""UPDATE "ContentResource" SET "Data" = jsonb_set("Data", '{"{"}directoryId{"}"}', '"{f.Reader.Id}"') WHERE "Id" = '{jana}'""");
+        string Name() => $"""SELECT "Data"->>'name' || '|' || (SELECT "DisplayName" FROM "UserAccount" WHERE "Id" = '{f.Reader.Id}') FROM "ContentResource" WHERE "Id" = '{jana}'""";
+        var before = (string)(await ScalarAsync(f, Name()))!;
+
+        // The profile's new address alone; the card saved again with the same name, and without one.
+        var seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var profile = await f.As<ProfileAccount>(f.Reader, new GetProfileAccount(seconds, "builtin"));
+        await f.As<ProfileAccount>(f.Reader, new SaveProfileAccount(seconds, "builtin", new(profile.DisplayName, "jana.novakova@example.test", profile.Version)));
+        await f.As<ObjectChangeResult>(f.Admin, Change(jana, new JsonObject { ["name"] = "Ing. Jana Nováková, Ph.D.", ["title"] = "Ředitelka" }));
+        await f.As<ObjectChangeResult>(f.Admin, Change(jana, new JsonObject { ["department"] = "Vedení" }));
+        // An admin's deactivation and reactivation.
+        foreach (var active in new[] { false, true })
+        {
+            var summary = Assert.Single(await f.As<IReadOnlyList<UserSummary>>(f.Admin, new ListUsers(Id: f.Reader.Id)));
+            await f.As<UserSummary>(f.Admin, new SaveUser(f.Reader.Id, new(summary.DisplayName, active, false, summary.Version)));
+        }
+        Assert.Equal(before, await ScalarAsync(f, Name()));
+        Assert.Equal("""["jana@example.test", "jana.novakova@example.test"]""", await ScalarAsync(f, $"""SELECT CAST("Data"->'emails' AS text) FROM "ContentResource" WHERE "Id" = '{jana}'"""));
+
+        // A rename with Markdown characters: escaped in the contact, its plain text the account's name.
+        var renamed = Assert.Single(await f.As<IReadOnlyList<UserSummary>>(f.Admin, new ListUsers(Id: f.Reader.Id)));
+        await f.As<UserSummary>(f.Admin, new SaveUser(f.Reader.Id, new("Jan *Honza* Novák", true, false, renamed.Version)));
+        Assert.Equal("""Jan \*Honza\* Novák|Jan *Honza* Novák""", await ScalarAsync(f, Name()));
+        Assert.Equal("Jan *Honza* Novák", await ScalarAsync(f, $"""SELECT "Title" FROM "ContentResource" WHERE "Id" = '{jana}'"""));
     }
 
     private static ApplyObjectChange Change(Guid id, JsonObject fields) => new(id, Guid.NewGuid(), null, new JsonObject { ["fields"] = fields });

@@ -476,12 +476,21 @@ public sealed class InstallationBackupTests
     }
 
     [PostgreSqlFact]
-    public async Task Only_the_untouched_account_contacts_of_the_setup_count_as_empty_and_a_contact_someone_wrote_refuses_the_restore()
+    public async Task Only_the_account_contacts_of_the_setup_count_as_empty_and_a_contact_someone_wrote_refuses_the_restore()
     {
         // R4 (3.5): the setup's contacts.accounts gives the founder a contact at once, so a new installation must still take a restore;
-        // a contact a person wrote or changed is content, which the restore would delete.
+        // a contact a person wrote or changed is content, which the restore would delete. Since 5.3.2 the profile writes the own contact's
+        // name and address, so a renamed own contact still counts as empty.
         await using var f = await InstallationFixture.CreateAsync();
         var zip = await f.ArchiveAsync();
+        await using (var renamed = await f.CreateTargetAsync())
+        {
+            await InstallationFixture.ExecuteAsync(renamed.Host.ConnectionString,
+                """UPDATE "ContentResource" SET "Version" = 2, "Data" = "Data" || '{"name": "Jan Restorer", "emails": ["jan@example.test"]}' WHERE "TypeId" = 'atlas.contact'""");
+            await using var input = File.OpenRead(zip);
+            using var backup = await BackupDirectory.ExtractAsync(input, null, default);
+            Assert.True((await renamed.Installation.Restore.PreviewAsync(backup, default)).Empty);
+        }
         foreach (var written in new[]
         {
             // A contact entered by hand.
@@ -489,8 +498,6 @@ public sealed class InstallationBackupTests
             INSERT INTO "ContentResource"("Id","TypeId","Scope","Version","CreatedAt","CreatedBy","UpdatedAt","Title","Data")
               VALUES (gen_random_uuid(), 'atlas.contact', 'wiki', 1, now(), @restorer, now(), 'Jana Nováková', '{"name": "Jana Nováková"}')
             """,
-            // The account's contact, changed since the setup.
-            """UPDATE "ContentResource" SET "Version" = 2, "Data" = "Data" || '{"name": "Jan Restorer"}' WHERE "TypeId" = 'atlas.contact'""",
             // The account's own contact with a field the setup never writes.
             """UPDATE "ContentResource" SET "Data" = "Data" || '{"phones": ["+420 777 000 000"]}' WHERE "TypeId" = 'atlas.contact'""",
             // The account's contact in the trash.

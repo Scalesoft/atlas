@@ -70,24 +70,30 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
         => session.CreateSQLQuery($"""SELECT ({OwnContact} ORDER BY o."Id" LIMIT 1) AS "Id" FROM "UserAccount" a WHERE a."Id" = :account""")
             .AddScalar("Id", NHibernateUtil.Guid).SetParameter("account", accountId).UniqueResultAsync<Guid?>(ct);
 
-    /// <summary>The account's name and address on its own contact (people model §5.2), written by <paramref name="actor"/> after a rename or
-    /// a new address of the account: the name when its plain text differs, the address when the contact lacks it and no other contact holds
-    /// it. Nothing when the account has no contact yet (the sweep gives it one with both).</summary>
-    // shortcut: the profile's save holds the account row and then locks the contact's, an edit of the contact's name the other way round
-    // (ContactObjectType); the two saved by one person at the very same moment end one of them in a deadlock error, retry is the user's.
-    public async Task SyncOwnAsync(UserAccount actor, UserAccount account, CancellationToken ct)
+    /// <summary>What a save changed of the account onto its own contact (people model §5.2), written by <paramref name="actor"/>: a new
+    /// <paramref name="name"/> when its plain text differs, a new <paramref name="email"/> when the contact lacks it and no other contact holds
+    /// it. Only what the save changed: a contact linked in 5.3 by its address keeps a name of its own until someone renames the person.
+    /// Nothing when the account has no contact yet (the sweep gives it one with both).</summary>
+    // shortcut: a save of the account holds its row and then locks the contact's, someone else's edit of that contact's name the other way
+    // round (ContactObjectType); X saving their profile while another person renames X's contact can end one of them in a deadlock error
+    // (no simple common lock order found), retry is the user's.
+    public async Task SyncOwnAsync(UserAccount actor, UserAccount account, bool name, bool email, CancellationToken ct)
     {
+        if (!name && !email)
+        {
+            return;
+        }
         if (await OwnContactIdAsync(session, account.Id, ct) is not { } id || await session.GetForUpdateAsync<ContentResource>(id, ct) is not { Data: { } json } envelope)
         {
             return;
         }
         var data = JsonNode.Parse(json)!.AsObject();
         var fields = new JsonObject();
-        if (ContactFields.Title(data) != account.DisplayName)
+        if (name && ContactFields.Title(data) != account.DisplayName)
         {
-            fields["name"] = account.DisplayName;
+            fields["name"] = Name(account);
         }
-        if (await MissingEmailAsync(account, data, ct) is { } emails)
+        if (email && await MissingEmailAsync(account, data, ct) is { } emails)
         {
             fields["emails"] = emails;
         }
@@ -154,7 +160,7 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
     /// when another contact holds it (one person per address, K1). Null when the directory refuses it.</summary>
     public async Task<Guid?> CreateOwnAsync(UserAccount account, CancellationToken ct)
     {
-        var data = new JsonObject { ["name"] = account.DisplayName.Trim(), ["directoryId"] = account.Id.ToString() };
+        var data = new JsonObject { ["name"] = Name(account), ["directoryId"] = account.Id.ToString() };
         var email = account.Email?.Trim() ?? "";
         if (email.Length > 0 && !await HeldAsync(email, ct))
         {
@@ -162,6 +168,9 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
         }
         return await CreateAsync(account, data, ct);
     }
+
+    /// <summary>The account's name (plain text) as the contact's Markdown name, so its plain text is the account's name again.</summary>
+    private static string Name(UserAccount account) => ContentImport.Domain.WikiMarkdownSyntax.Escape(account.DisplayName.Trim());
 
     /// <summary>A new account made from a contact (a profile's „Vytvořit účet“): that contact becomes the account's, under the sweep's locks;
     /// false when the contact cannot be (trashed, private, someone's already, refused by the directory).</summary>

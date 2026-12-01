@@ -176,13 +176,13 @@ public sealed class InstallationRestore(AtlasDatabase database, BackupCatalog ca
     }
 
     /// <summary>
-    /// No content but what the setup and the accounts' sign-ins create: the contact each account gets (AccountContacts.CreateOwnAsync) as it
-    /// was created, by the account and naming it, with no other field and never changed since (version 1, not trashed). ClearAsync removes
-    /// it with its history; the restart's contacts.accounts job gives the account its contact again from the restored directory.
+    /// No content but what the setup and the accounts' sign-ins create: the contact each account gets (AccountContacts.CreateOwnAsync), by
+    /// the account and naming it, with no field but its name and addresses, which the account's profile keeps writing (5.3.2), so any
+    /// version; not trashed. ClearAsync removes it with its history; the restart's contacts.accounts job gives the account its contact again from the restored directory.
     /// </summary>
     private static async Task<bool> IsEmptyAsync(ISession session, CancellationToken ct)
         => !await session.CreateSQLQuery("""
-            SELECT EXISTS (SELECT 1 FROM "ContentResource" r WHERE (r."TypeId" = 'atlas.contact' AND r."Version" = 1 AND r."TrashedAt" IS NULL
+            SELECT EXISTS (SELECT 1 FROM "ContentResource" r WHERE (r."TypeId" = 'atlas.contact' AND r."TrashedAt" IS NULL
               AND r."Scope" = 'wiki' AND lower(r."Data"->>'directoryId') = CAST(r."CreatedBy" AS text)
               AND r."Data" - ARRAY['name', 'directoryId', 'emails'] = CAST('{}' AS jsonb)
               AND EXISTS (SELECT 1 FROM "UserAccount" a WHERE a."Id" = r."CreatedBy")) IS NOT TRUE)

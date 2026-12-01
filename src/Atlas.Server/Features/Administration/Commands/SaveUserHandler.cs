@@ -80,10 +80,11 @@ public sealed class SaveUserHandler
                 user.OidcAdminIssuer = null;
             }
             user.IsWikiAdmin = request.IsWikiAdmin;
+            var renamed = current.DisplayName != name;
             await AccountHistory.RecordAsync(m_session, user, actor.Id, ct);
             await AdministrationReads.RefreshAsync(m_session, ct);
-            // The person's name is their contact's (people model §5.2): the rename is the own contact's too.
-            await m_contacts.SyncOwnAsync(actor, user, ct);
+            // The person's name is their contact's (people model §5.2): a rename is the own contact's too.
+            await m_contacts.SyncOwnAsync(actor, user, renamed, false, ct);
         }
         return await AdministrationReads.UserAsync(m_session, command.UserId, ct);
     }

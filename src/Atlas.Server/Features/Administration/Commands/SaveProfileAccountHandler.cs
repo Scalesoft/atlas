@@ -48,7 +48,7 @@ public sealed class SaveProfileAccountHandler
             await AccountHistory.RecordAsync(m_session, actor, actor.Id, ct);
             await AdministrationReads.RefreshAsync(m_session, ct);
             // The person's name and address are their contact's (people model §5.2): the new ones go onto the own contact too.
-            await m_contacts.SyncOwnAsync(actor, actor, ct);
+            await m_contacts.SyncOwnAsync(actor, actor, current.DisplayName != name, current.Email != email, ct);
         }
         // RefreshAsync cleared the identity map, so the actor instance is detached; claimed.Id is the same value.
         return await ProfileAccountReader.ReadAsync(m_session, claimed.Id, command.AuthTime, command.AuthenticationMethod, ct);
