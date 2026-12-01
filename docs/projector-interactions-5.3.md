@@ -221,5 +221,5 @@ chybějící prerekvizity se zeptají.
 Postaveno v `src/Atlas.Web/src/projector`: pravidla řádků `requirementLines.ts` (záznam blokace `blockerRecord`/`readBlocker`, nejnovější
 záznam `sectionBlocker`, závislí `dependentsOf`, kruh `linkCycle`, odebrání odkazu, konec sekce pro nový požadavek), řádek závislostí
 `dependencyLine.ts` (jeden pro M i S), widgety a panely `requirementLineWidgets.ts`, pole `RequirementPartyLine.vue` a
-`RequirementBlockerLine.vue`, „+“ `RequirementAddMenu.vue` (ActionMenu). Každá změna je jeden krok editoru (Ctrl+Z); data ani schéma
+`RequirementBlockerLine.vue`, „+“ jako výběrové menu editoru. Každá změna je jeden krok editoru (Ctrl+Z); data ani schéma
 se nemění. Odchylky od návrhu jsou v [atlas-5.3-plan.md § 7b](atlas-5.3-plan.md#7b-požadavky-kdo-závislosti-a-blokace).

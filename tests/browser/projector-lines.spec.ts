@@ -25,7 +25,7 @@ test("řádky požadavku: přidat závislost, zablokovat, změnit Kdo", async ({
     // Závisí na: the „+“ at the heading's end (shown on hover) offers what is not there; the line comes with the keys in its field.
     await install.hover();
     await install.locator(".rq-add").click();
-    await page.locator('[data-rq-add="requires"]').click();
+    await page.getByRole("menuitem", { name: "Závisí na" }).click();
     const field = page.getByRole("combobox", { name: "Závisí na: přidat požadavek" });
     await expect(field).toBeFocused();
     await page.keyboard.type("ssl");

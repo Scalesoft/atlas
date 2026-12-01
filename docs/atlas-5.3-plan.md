@@ -322,7 +322,7 @@ Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 
 Rozbor, varianty, rozhodnutí R1–R7 a snímky: [projector-interactions-5.3.md](projector-interactions-5.3.md). **Postaveno** (2026-12-01):
 v editoru Projectoru (`src/Atlas.Web/src/projector/requirementLineWidgets.ts`, `requirementLines.ts`, `dependencyLine.ts`,
-`RequirementPartyLine.vue`, `RequirementBlockerLine.vue`, `RequirementAddMenu.vue`), příklad v galerii `#/gallery/requirement-lines`
+`RequirementPartyLine.vue`, `RequirementBlockerLine.vue`), příklad v galerii `#/gallery/requirement-lines`
 (skutečný editor s Detailem M/S a řádky samostatně). Prototyp `projector53` zůstává jen pro Kanban (§ 7c), který z něj ještě čte.
 
 Řeší, že se závislost i blokace zadávají těžko a že „Kdo:“ je text pod nadpisem, který jde smazat a nejde vrátit.
@@ -359,6 +359,8 @@ Jak to dopadlo proti návrhu (doplňuje [projector-interactions-5.3.md](projecto
 - „Blokuje“ jiných stránek se čte za požadavek, až když se jeho řádek ukáže (jeden dotaz `dependents` na požadavek).
 - Poznámky jsou odstavce editoru (Enter, Backspace, Esc jsou jeho klávesy); prázdná poznámka se při odchodu sama nemaže.
 - Řádek se při objevení zvedne (`st-rise-in`), při zmizení ho editor odebere bez animace.
+- „+“ otevírá výběrové menu editoru (jako ostatní čipy nadpisu: bez titulku, šipky, Enter, Esc), ne `ActionMenu`: uvnitř dokumentu jsou
+  kanonické popovery editoru (ux-concepts) a `ActionMenu` v chunku editoru vyčlenil své části z první dávky (+0,8 KiB gzip nad rozpočet).
 
 Oprava odskakování stránky po volbě stavu z čipu je samostatná oprava do `develop`
 ([Scalesoft/atlas#1](https://github.com/Scalesoft/atlas/pull/1)), mimo 5.3.

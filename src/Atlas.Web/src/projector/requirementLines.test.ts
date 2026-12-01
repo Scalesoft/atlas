@@ -194,9 +194,11 @@ describe("the lines in the editor (Detail M and S)", () => {
     const editor = await open(sample());
     const plus = dom(editor).querySelector<HTMLElement>('[data-heading-id="souhlasy"] .rq-add')!;
     plus.click();
-    const items = await vi.waitFor(() => { const rows = [...document.querySelectorAll<HTMLElement>("[data-rq-add]")]; expect(rows.length).toBeGreaterThan(0); return rows; });
-    expect(items.map(row => row.dataset.rqAdd)).toEqual(["party", "requires", "blocks", "note"]);
+    // The editor's choice menu, as the heading's other chips open (no title; the first row has the keys).
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".rq-add-menu [role=menuitem]")];
+    const items = await vi.waitFor(() => { expect(rows().length).toBeGreaterThan(0); return rows(); });
     expect(items.map(row => row.textContent!.trim())).toEqual(["Kdo", "Závisí na", "Blokuje", "Poznámka"]);
+    expect(plus.getAttribute("aria-expanded")).toBe("true");
     // „Kdo“: the line comes with the keys in its party field; Enter saves the typed name as the heading's party.
     items[0]!.click();
     const party = await vi.waitFor(() => { const field = line(editor, "souhlasy", "party")?.querySelector<HTMLInputElement>("input"); expect(field).toBeTruthy(); expect(document.activeElement).toBe(field); return field!; });
@@ -208,8 +210,8 @@ describe("the lines in the editor (Detail M and S)", () => {
     // A requirement with a party and a dependency line is not offered them again.
     const ssl = dom(editor).querySelector<HTMLElement>('[data-heading-id="ssl"] .rq-add')!;
     ssl.click();
-    await vi.waitFor(() => expect([...document.querySelectorAll<HTMLElement>('[data-heading-id="ssl"] ~ * [data-rq-add], body > * [data-rq-add]')].map(row => row.dataset.rqAdd)).toContain("note"));
-    expect([...document.querySelectorAll<HTMLElement>("[data-rq-add]")].map(row => row.dataset.rqAdd)).not.toContain("party");
+    // SSL has its party, its dependency line and a requirement it blocks: only a note is left to add.
+    await vi.waitFor(() => expect(rows().map(row => row.textContent!.trim())).toEqual(["Poznámka"]));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
 

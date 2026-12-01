@@ -3,7 +3,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { historyStamp, historyText } from "./requirementHistory";
 import { headingRequirements, linkTarget, requirementSections, type RequirementSection } from "./requirementHeading";
 import { dependencyCycle } from "./requirementModel";
-import { historyList } from "./requirementOverview";
+import { blockedText, blockedWord, historyList } from "./requirementOverview";
 
 /*
  * The lines under a requirement heading (5.3, docs/projector-interactions-5.3.md): „Kdo“ (the heading's party), „Závisí na“ (the
@@ -20,14 +20,15 @@ export interface Blocker { readonly who: string; readonly reason: string; readon
  */
 export function blockerRecord(blocker: Blocker, time?: string): string {
   const body = blocker.who ? `${blocker.who} — ${blocker.reason}`.trimEnd() : blocker.reason;
-  return historyText(body ? `Blokováno: ${body}` : "Blokováno", { date: blocker.since, ...(time ? { time } : {}) });
+  return historyText(body ? `${blockedWord}: ${body}` : blockedWord, { date: blocker.since, ...(time ? { time } : {}) });
 }
 
 /** A history line „<date> — Blokováno: …“ read back; null for any other line. A record without a dash is only the reason. */
 export function readBlocker(record: string): Blocker | null {
   const stamp = historyStamp(record), rest = stamp ? record.slice(stamp.textStart).trim() : "";
-  if (!stamp || !/^Blokováno\b/.test(rest)) return null;
-  const body = rest.replace(/^Blokováno:?\s*/, ""), dash = body.search(/\s—(\s|$)/);
+  const body = stamp ? blockedText(rest) : null;
+  if (!stamp || body === null) return null;
+  const dash = body.search(/\s—(\s|$)/);
   return { who: dash < 0 ? "" : body.slice(0, dash).trim(), reason: (dash < 0 ? body : body.slice(dash + 2)).trim(), since: stamp.date };
 }
 

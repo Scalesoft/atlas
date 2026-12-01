@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Decoration } from "@tiptap/pm/view";
-import { createMarkdownChip, historyStampText, openMarkdownContextPopover, pragueNow } from "@atlas/markdown/core";
+import { createMarkdownChip, historyStampText, openMarkdownContextPopover, openMarkdownRowMenu, pragueNow } from "@atlas/markdown/core";
 import { h, render, type AppContext, type Component } from "vue";
 import t from "../i18n/projector";
 import { glow } from "../motion/aiMotion";
@@ -60,7 +60,7 @@ function caretToTitle(editor: Editor, id: string) {
 
 // ——— Vue on demand ———
 
-const loadParty = () => import("./RequirementPartyLine.vue"), loadBlocker = () => import("./RequirementBlockerLine.vue"), loadAdd = () => import("./RequirementAddMenu.vue");
+const loadParty = () => import("./RequirementPartyLine.vue"), loadBlocker = () => import("./RequirementBlockerLine.vue");
 const partyPanel = lazyVueComponent(loadParty), blockerPanel = lazyVueComponent(loadBlocker);
 /** The lines' fields are chunks of their own: an editable editor fetches them when the page idles (as the state menu). */
 export const warmLines = () => { partyPanel.prefetchWhenIdle(); blockerPanel.prefetchWhenIdle(); };
@@ -389,7 +389,9 @@ function addItems(editor: Editor, id: string) {
 
 /**
  * The heading's „+“ (5.3): one quiet button with its room kept in the line's reserve, shown on hover, with the caret in the requirement and
- * on touch; folded it fades out. Its menu (RequirementAddMenu, the app's ActionMenu) is mounted on the first press, open.
+ * on touch; folded it fades out. Its menu is the editor's choice menu, as the heading's other chips open (no title, arrows, Enter, Esc
+ * back): inside a document the editor's popovers are the canonical menus (ux-concepts), and the app's ActionMenu in the editor's chunk
+ * split its parts out of the first screen's bundle (+0.8 KiB gzip over the budget).
  */
 export function addWidget(editor: Editor, doc: PMNode, section: RequirementSection, folded: boolean) {
   return Decoration.widget(section.headingPos + doc.nodeAt(section.headingPos)!.nodeSize - 1, () => addButton(editor, section.id, folded), widgetSpec(editor, `rq-add:${section.id}:${folded}`, 2));
@@ -398,24 +400,36 @@ function addButton(editor: Editor, id: string, folded: boolean) {
   const page = editor.view.dom.ownerDocument, element = page.createElement("span");
   element.className = "rq-add-host";
   element.contentEditable = "false";
-  const vue = vueIn(editor, element, loadAdd);
   const pick = (choice: string) => {
     if (choice === "note") addNote(editor, id);
     else askLine(editor, id, choice as LineKind);
   };
   const plain = createMarkdownChip(page, { tag: "button", label: "", icon: "plus", title: t.lines.addTitle, ariaLabel: t.lines.add, className: "rq-chip rq-add" }).element as HTMLButtonElement;
-  plain.type = "button"; plain.tabIndex = -1; plain.dataset.rqChip = "add"; plain.setAttribute("aria-haspopup", "menu");
-  const open = (event: Event) => { event.preventDefault(); vue.draw({ items: addItems(editor, id), pick }); };
+  plain.type = "button"; plain.tabIndex = -1; plain.dataset.rqChip = "add"; plain.setAttribute("aria-haspopup", "menu"); plain.setAttribute("aria-expanded", "false");
+  const open = (event: Event) => {
+    event.preventDefault();
+    if (!editor.isEditable) return;
+    plain.setAttribute("aria-expanded", "true");
+    const close = openMarkdownRowMenu({ editor, anchor: editor.view.dom, positionAnchor: { contextElement: editor.view.dom, getBoundingClientRect: () => plain.getBoundingClientRect() },
+      title: t.lines.add, className: "atlas-requirement-popover rq-add-menu",
+      rows: addItems(editor, id).map(item => ({ label: item.label, icon: item.icon, run: () => pick(item.id) })) });
+    // The menu marks the editor (its anchor) expanded while it is open; the „+“ follows it.
+    const watch = new (page.defaultView?.MutationObserver ?? MutationObserver)(() => {
+      if (editor.view.dom.getAttribute("aria-expanded") === "true") return;
+      plain.setAttribute("aria-expanded", "false"); watch.disconnect();
+    });
+    watch.observe(editor.view.dom, { attributes: true, attributeFilter: ["aria-expanded"] });
+    return close;
+  };
   plain.addEventListener("mousedown", event => event.preventDefault());
   plain.addEventListener("click", open);
   plain.addEventListener("keydown", event => { if (event.key === "ArrowDown") open(event); });
   element.append(plain);
-  const widget: LineWidget = { id, kind: "add", focus: () => undefined, destroy: vue.destroy,
+  const widget: LineWidget = { id, kind: "add", focus: () => undefined, destroy: () => undefined,
     refresh() {
       const gone = folded || !editor.isEditable;
       element.classList.toggle("is-gone", gone);
       element.inert = gone;
-      if (vue.mounted) vue.draw({ items: addItems(editor, id), pick });
     } };
   widget.refresh();
   return register(editor, element, widget);

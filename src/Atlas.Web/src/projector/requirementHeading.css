@@ -212,9 +212,10 @@ form.rq-party-line, form.rq-blocker-line { margin: 0; }
 .rq-dep-inline input.rq-dep-input { width: auto; min-width: 3.5rem; max-width: min(24rem, 60vw); field-sizing: content; }
 /* The suggestions unfold from the field as the search palette from its trigger: in at .98 and 200 ms, out in 160 ms. */
 .rq-dep-list { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; width: min(24rem, calc(100vw - 32px)); transform-origin: top left;
-  transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out), visibility 0s; }
-.rq-dep-line:not(.is-open) .rq-dep-list { visibility: hidden; opacity: 0; scale: var(--atlas-press); pointer-events: none;
-  transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out), scale var(--atlas-motion-surface) var(--atlas-ease-out), visibility 0s linear var(--atlas-motion-surface); }
+  transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out); }
+/* Closed, it fades out of the way (inert: no pointer, no screen reader; dependencyLine.ts). */
+.rq-dep-line:not(.is-open) .rq-dep-list { opacity: 0; scale: var(--atlas-press); pointer-events: none;
+  transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out), scale var(--atlas-motion-surface) var(--atlas-ease-out); }
 .rq-dep-list .md-suggestion-list { position: static; width: 100%; max-width: none; }
 /* A line holding the keys lifts out of the paper's containment so its suggestions are not clipped and lie over the blocks after it. */
 .md-editor .editor-body .ProseMirror > :is(.rq-line, p[data-dependencies]):focus-within { position: relative; z-index: 3; contain: none; content-visibility: visible; }

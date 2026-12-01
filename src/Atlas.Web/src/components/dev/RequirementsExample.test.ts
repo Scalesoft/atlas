@@ -9,9 +9,10 @@ it("shows requirement headings with their chips, the deployment summary over the
   wrapper = mount(RequirementsExample, { attachTo: document.body });
   const editing = () => wrapper!.get("[data-example-requirements]");
   await vi.waitFor(() => expect(editing().findAll(".rq-chips")).toHaveLength(6));
-  // The blocked reason is a chip of the heading line; SMS brána has only „Kde uloženo: …“ under it, which is no reason.
-  expect(editing().findAll("[data-rq-chip=reason]").map(chip => [chip.element.closest("h3")!.dataset.headingId, chip.text()]))
-    .toEqual([["uzis-test", "Blokuje: Žádost o testovací prostředí leží bez odpovědi; bez něj nejde napojení ověřit."]]);
+  // A blocked one says who blocks it (5.3: „blokováno: kdo“), its reason the chip's tooltip; SMS brána has only „Kde uloženo: …“ under it, which is no reason.
+  expect(editing().findAll("[data-rq-chip=blocker]").map(chip => [chip.element.closest("h3")!.dataset.headingId, chip.text(), chip.attributes("title")]))
+    .toEqual([["uzis-test", "blokováno: Bez určení", "Žádost o testovací prostředí leží bez odpovědi; bez něj nejde napojení ověřit."],
+      ["sms", "blokováno: Bez určení", "Kdo a co blokuje"]]);
   const summary = await vi.waitFor(() => editing().get("[data-requirement-summary-view]"));
   // One of the six is done.
   expect(summary.get("[data-summary-percent]").attributes("aria-valuenow")).toBe("16");

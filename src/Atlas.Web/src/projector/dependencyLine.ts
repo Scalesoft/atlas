@@ -110,6 +110,7 @@ export function createDependencyLine(options: DependencyLineOptions) {
   }
   function setOpen(value: boolean) {
     open = value;
+    host.inert = !value;
     input.setAttribute("aria-expanded", String(value));
     element.classList.toggle("is-open", value);
   }
