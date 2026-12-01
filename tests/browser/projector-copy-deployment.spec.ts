@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  checkOf, depsOf, block, blocksOfContent, editorOf, kindOf, byKey, createPage, createSpace, ensureEditing, finishEditing, heading, login, openPage, percentOf, publish, readPage, requirementNode, requirements, saveDraft, skipReason,
+  checkOf, depsOf, block, blocksOfContent, editorOf, partyOf, byKey, createPage, createSpace, ensureEditing, finishEditing, heading, login, openPage, percentOf, publish, readPage, requirementNode, requirements, saveDraft, skipReason,
   startEditing, stateOf, stories, summaryNode, summaryOf, titlesOnPage, waitingOf,
 } from "./projector-helpers";
 
@@ -34,7 +34,7 @@ test("kopie nasazení KBN → Kostelec: průběh se vynuluje, klíče, závislos
     // --- the menu on the summary of the finished deployment ---
     await startEditing(page, kbn.id);
     await expect(percentOf(page)).toHaveText(/^50\s*%$/);
-    await expect(kindOf(block(page, "SSL certifikát"))).toContainText("od IT KBN");
+    await expect(partyOf(block(page, "SSL certifikát"))).toHaveText("IT KBN");
     await summaryOf(page).locator("[data-summary-menu]").click();
     await page.locator('[data-summary-action="deployment"]').click();
     await expect(page.getByText("Zkopíruje se text i bloky", { exact: false })).toBeVisible();
@@ -99,7 +99,7 @@ test("kopie nasazení KBN → Kostelec: průběh se vynuluje, klíče, závislos
     await openPage(page, kbn.id);
     await expect(percentOf(page)).toHaveText(/^50\s*%$/);
     await expect(summaryOf(page)).toContainText("3 z 6 hotovo");
-    await expect(kindOf(block(page, "SSL certifikát"))).toContainText("od IT KBN");
+    await expect(partyOf(block(page, "SSL certifikát"))).toHaveText("IT KBN");
   } finally {
     await context.close();
   }

@@ -24,7 +24,7 @@ async function enterSecret(field: Locator, secret: string) {
 }
 
 /** A fresh tab of the context signed in as `username` (the first tab of a context signs the whole context in). */
-export async function login(context: BrowserContext, username = "browser-admin", password = adminPassword!) {
+export async function login(context: BrowserContext, username = process.env.ATLAS_E2E_USER ?? "browser-admin", password = adminPassword!) {
   const page = await context.newPage();
   page.on("dialog", dialog => dialog.accept());
   await page.goto("/");
@@ -215,6 +215,8 @@ export const percentOf = (page: Page) => summaryOf(page).locator("[data-summary-
 export const metaOf = (item: Locator) => item.locator("xpath=following-sibling::*[position() <= 2][self::p and not(@data-dependencies)][1]");
 /** The kind chip after the title: the kind (úkol, vstup, předání) with the party („od IT KBN“), the label names both. */
 export const kindOf = (item: Locator) => item.locator('[data-rq-chip="kind"]');
+/** The heading's „Kdo“ line under an open requirement (5.3): its label drawn (`data-label`: Kdo, Od koho, Komu, Na koho čekáme), its text the party. */
+export const partyOf = (item: Locator) => item.locator("xpath=following-sibling::div[contains(@class, 'rq-line--party')][1]//*[contains(@class, 'rq-party-line')]");
 /** The heading's dependency line („Závislosti: …“ with page-reference links), when it has one. */
 export const depsOf = (item: Locator) => item.locator("xpath=following-sibling::*[1][@data-dependencies]");
 export const checkOf = (item: Locator) => item.locator(".rq-check");
