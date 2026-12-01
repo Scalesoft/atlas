@@ -247,6 +247,13 @@ test.describe('Osnova dokumentu a prostor pro obsah', () => {
     await expect(heading).toBeInViewport();
     expect(await page.evaluate(() => Math.round(window.scrollY)),
       'clicking an entry below the fold has to scroll the document').toBeGreaterThan(0);
+    // The first click arrives: the blocks scrolled past take their real height on the way (content-visibility), and the
+    // heading still ends at its place under the bar (or the page at its end), not short of it (owner, 5.4).
+    await expect.poll(() => heading.evaluate(element => {
+      const off = element.getBoundingClientRect().top - parseFloat(getComputedStyle(element).scrollMarginTop);
+      const page = document.scrollingElement!;
+      return Math.abs(off) <= 1 || (off > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 1);
+    }), 'the heading lands at the top under the bar on the first click').toBe(true);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 

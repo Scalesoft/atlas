@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import shellMore from "../i18n/shell-more";
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
-import { scrollBehavior } from "../motion/aiMotion";
+import { scrollMarkdownIntoView } from "@atlas/markdown/core";
 import { unfoldTo } from "./headingFold";
 
 /**
@@ -101,7 +101,7 @@ export function goToHeading(heading: PageOutlineHeading) {
   const element = heading.element;
   if (!element.isConnected) return;
   unfoldTo(element);
-  element.scrollIntoView?.({ block: "start", behavior: scrollBehavior(element) });
+  scrollMarkdownIntoView(element);
   // A heading inside the live editor is text, not a focus target: the caret goes to its start (tiptap keeps the editor on its root).
   const editor = (element.closest(".ProseMirror") as (Element & { editor?: Editor }) | null)?.editor;
   if (editor?.isEditable && !editor.isDestroyed) {

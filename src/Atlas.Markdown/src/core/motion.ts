@@ -79,6 +79,72 @@ export function markdownScrollBehavior(source: Element | null | undefined, reduc
   return isMarkdownReducedMotion(source, reducedMotion) ? 'auto' : 'smooth'
 }
 
+const scrollInterrupts = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
+const scrolling = new WeakMap<Element, () => void>()
+const pixels = (value: string | undefined) => Number.parseFloat(value ?? '') || 0
+
+/**
+ * `scrollIntoView({ block: 'start' })` that arrives: the element's scroll-margin and the scroller's scroll-padding are honoured
+ * as there. Blocks of a long page take their real height only once drawn (`content-visibility: auto`, content.css) and lazy
+ * modules once hydrated, so a scroll aimed once at their estimates landed thousands of pixels short and only a second click
+ * arrived. Every frame reads where the element is now: the move eases there over the `slow` token on the ease-in-out curve
+ * (at once under reduced motion), then holds it there until it has stayed put for `still` frames or `frames` have passed.
+ * A wheel, touch, key or press of the reader, the element gone, or the next call for the same scroller stops it. `target` may
+ * find the element each frame instead: a page opening at an anchor swaps its rendered document for the live editor meanwhile.
+ * Returns the stop.
+ */
+export function scrollMarkdownIntoView(target: Element | (() => Element | null | undefined), { reducedMotion, frames = 180, still = 10 }: { reducedMotion?: () => boolean; frames?: number; still?: number } = {}): () => void {
+  const find = typeof target === 'function' ? target : () => target
+  let element = find()
+  const view = element?.ownerDocument.defaultView
+  if (!element || !view) return () => {}
+  const root = element.ownerDocument.scrollingElement ?? element.ownerDocument.documentElement
+  let scroller = root
+  for (let node = element.parentElement; node && node !== root; node = node.parentElement) {
+    const { overflowY } = view.getComputedStyle(node)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) { scroller = node; break }
+  }
+  scrolling.get(scroller)?.()
+  const destination = (element: Element) => {
+    const top = scroller === root ? 0 : scroller.getBoundingClientRect().top + scroller.clientTop
+    const want = top + pixels(view.getComputedStyle(scroller).scrollPaddingTop) + pixels(view.getComputedStyle(element).scrollMarginTop)
+    return Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, scroller.scrollTop + element.getBoundingClientRect().top - want))
+  }
+  const motion = markdownMotion(element, reducedMotion)
+  const from = scroller.scrollTop
+  // The browser's own easing of the token, read as progress (fill: both keeps 1 once it ends).
+  const timing = !motion.reduced && typeof view.KeyframeEffect === 'function'
+    ? new view.Animation(new view.KeyframeEffect(null, null, { duration: motion.duration('slow'), easing: motion.easeInOut, fill: 'both' }), element.ownerDocument.timeline)
+    : undefined
+  timing?.play()
+  let frame = 0, left = frames, quiet = 0, last = Number.NaN
+  const stop = () => {
+    view.cancelAnimationFrame(frame)
+    timing?.cancel()
+    if (scrolling.get(scroller) === stop) scrolling.delete(scroller)
+    for (const type of scrollInterrupts) view.removeEventListener(type, stop, true)
+  }
+  scrolling.set(scroller, stop)
+  for (const type of scrollInterrupts) view.addEventListener(type, stop, { capture: true, passive: true })
+  const step = () => {
+    element = find()
+    if (!element?.isConnected) return stop()
+    const to = destination(element)
+    const progress = timing ? Number(timing.effect?.getComputedTiming().progress ?? 1) : 1
+    const at = from + (to - from) * progress
+    if (Math.abs(scroller.scrollTop - at) >= 1) {
+      if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: at, behavior: 'instant' })
+      else scroller.scrollTop = at
+    }
+    quiet = progress >= 1 && Math.abs(to - last) < 1 ? quiet + 1 : 0
+    last = to
+    if (--left <= 0 || quiet >= still) stop()
+    else frame = view.requestAnimationFrame(step)
+  }
+  step()
+  return stop
+}
+
 type MotionAnimation = Pick<Animation, 'finished' | 'cancel'>
 const reducedProperties = ['opacity', 'backgroundColor', 'color', 'offset']
 const settled: MotionAnimation = { finished: Promise.resolve() as unknown as Promise<Animation>, cancel() {} }

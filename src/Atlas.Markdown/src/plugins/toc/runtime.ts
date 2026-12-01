@@ -1,4 +1,4 @@
-import { markdownScrollBehavior, openMarkdownRowMenu, retainMarkdownDraft, takeMarkdownDraft, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
+import { scrollMarkdownIntoView, openMarkdownRowMenu, retainMarkdownDraft, takeMarkdownDraft, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
 import { tocStrings } from './runtimeStrings'
 import { collectTocHeadings, normalizeToc, type MarkdownTocData } from './index'
 import styles from './style.css?inline'
@@ -105,7 +105,7 @@ export const tocRuntime: MarkdownModuleRuntime<MarkdownTocData> = {
         // ProseMirror may replace heading DOM after an edit; resolve the current view on activation.
         const currentHeading = resolveHeading(headingElements())
         if (signal.aborted || !currentHeading) return
-        currentHeading.scrollIntoView?.({ block: 'start', behavior: markdownScrollBehavior(currentHeading) })
+        scrollMarkdownIntoView(currentHeading)
         if (context.editor && !context.editor.isDestroyed && context.editor.isEditable) {
           let index = 0; let target: number | undefined
           context.editor.state.doc.descendants((node, pos) => {
@@ -113,7 +113,8 @@ export const tocRuntime: MarkdownModuleRuntime<MarkdownTocData> = {
             const headingIndex = index++
             if (entry.headingId ? node.attrs.headingId === entry.headingId : headingIndex === entry.index) target = pos + 1
           })
-          if (target !== undefined) context.editor.chain().setTextSelection(target).focus().run()
+          // The caret's own scroll would cut the one above short (scrollMarkdownIntoView follows the heading).
+          if (target !== undefined) context.editor.chain().setTextSelection(target).focus(undefined, { scrollIntoView: false }).run()
         } else {
           const old = currentHeading.getAttribute('tabindex'); currentHeading.tabIndex = -1; currentHeading.focus({ preventScroll: true })
           if (old === null) currentHeading.removeAttribute('tabindex'); else currentHeading.setAttribute('tabindex', old)
