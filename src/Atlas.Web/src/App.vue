@@ -1483,9 +1483,11 @@ function canOpenSettings(target: SettingsLocation) {
  */
 function openSettings(hash: string, fromHistory = false, remember = !fromHistory) {
   const target = resolveSettingsHash(hash);
-  // A person named by an account (also the former account card) opens at the account's own contact, one's own person as the profile.
-  if (target?.scope === "person" && ("accountId" in target || target.contactId === user.value?.contactId)) {
-    void import("./people/personRoute").then(route => route.personTarget(target.hash, user.value?.contactId)).then(next => {
+  // A person named by an account (also the former account card) opens at the account's own contact, one's own person as the profile
+  // (a wiki administrator's own account sections stay on the person page: personRoute.ts).
+  const ownAccountPart = /^#\/people\/[^/]+\/(?:access|groups|tokens|account|audit)/.test(hash) && user.value?.isWikiAdmin;
+  if (target?.scope === "person" && ("accountId" in target || (target.contactId === user.value?.contactId && !ownAccountPart))) {
+    void import("./people/personRoute").then(route => route.personTarget(target.hash, { contactId: user.value?.contactId, isWikiAdmin: user.value?.isWikiAdmin })).then(next => {
       history.replaceState(null, "", next ?? buildShellHash({ view: "home" }));
       if (!next) toaster.error(t.toast.personMissing);
       void historyNavigation();

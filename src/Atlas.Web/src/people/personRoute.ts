@@ -9,9 +9,11 @@ const profileTabs: Record<string, ProfileTab> = { overview: "overview", knowledg
 /**
  * Where a person address really leads (loaded only for the addresses that need it, so the shell's first load stays small): the former
  * account card (`#/settings/people/accounts/<id>[/tab]`, also `…/account?oddil=api`) and `#/people/account/<id>/<section>` to the
- * account's own contact, one's own person to the profile. Undefined when the account has no person.
+ * account's own contact, one's own person to the profile. A wiki administrator keeps the person page for their own account's sections
+ * (Přístupy, Skupiny, Tokeny, Účet, Záznam změn: the API level, the role and the AI limits are not the profile's). Undefined when the
+ * account has no person.
  */
-export async function personTarget(hash: string, ownContactId: string | null | undefined, resolve = contactOfAccount): Promise<string | undefined> {
+export async function personTarget(hash: string, own: { contactId?: string | null; isWikiAdmin?: boolean }, resolve = contactOfAccount): Promise<string | undefined> {
   const card = /^#\/settings\/people\/accounts\/([a-zA-Z0-9-]+)(?:\/([a-z]+))?\/?(\?.*)?$/.exec(hash);
   const account = card ? undefined : /^#\/people\/account\/([a-zA-Z0-9-]+)\/?([^?]*)(\?.*)?$/.exec(hash);
   const named = card ?? account;
@@ -19,6 +21,7 @@ export async function personTarget(hash: string, ownContactId: string | null | u
   if (!contactId) return undefined;
   const section = card ? cardSections[card[2] ?? "access"] ?? "access" : (account ? account[2] : /^#\/people\/[^/?]+\/?([^?]*)/.exec(hash)?.[1]) || "overview";
   const query = named?.[3] ?? /\?.*$/.exec(hash)?.[0] ?? "";
-  if (contactId === ownContactId) return `#/profile/${profileTabs[section.split("/")[0]!] ?? "overview"}`;
+  const top = section.split("/")[0]!;
+  if (contactId === own.contactId && (!own.isWikiAdmin || ["overview", "knowledge", "activity", "mentions"].includes(top))) return `#/profile/${profileTabs[top] ?? "overview"}`;
   return `#/people/${encodeURIComponent(contactId)}/${section}${query}`;
 }
