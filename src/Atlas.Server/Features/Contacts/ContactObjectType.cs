@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Atlas.Server.Features.Contacts.Domain;
 using Atlas.Server.Features.Contacts.Persistence;
 using Atlas.Server.Platform.Objects;
+using Atlas.Server.Platform.Persistence;
 using Atlas.Server.Platform.Resources;
 using ISession = NHibernate.ISession;
 
@@ -22,9 +23,11 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
     private readonly ObjectScopeAccess m_scopes;
     private readonly ContactDuplicates m_duplicates;
     private readonly ContactDirectory m_directory;
+    private readonly IAtlasLocks m_locks;
 
-    public ContactObjectType(ISession session, ObjectScopeAccess scopes, ContactDuplicates duplicates, ContactDirectory directory)
+    public ContactObjectType(ISession session, ObjectScopeAccess scopes, ContactDuplicates duplicates, ContactDirectory directory, IAtlasLocks locks)
     {
+        m_locks = locks;
         m_session = session;
         m_scopes = scopes;
         m_duplicates = duplicates;
@@ -35,13 +38,24 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
 
     public ObjectEditingModel EditingModel => ObjectEditingModel.Fields;
 
+    /// <summary>The scope's access; a wiki contact is written by who writes the wiki, and everyone who reads their own contact (its
+    /// directoryId the account's, people model §5.2) writes its card too: the profile's name and address live there. Moving the link
+    /// itself stays an admin's (<see cref="RefuseIdentityMoveAsync"/>).</summary>
     public async Task<ObjectAccess> AuthorizeAsync(ObjectActor actor, Guid objectId, CancellationToken ct)
     {
         var access = await m_scopes.AuthorizeAsync(actor, objectId, ct);
-        return access == ObjectAccess.Read && (await m_session.GetAsync<ContentResource>(objectId, ct))!.Scope == ObjectScopes.Wiki && await MayWriteWikiAsync(actor, ct)
+        if (access != ObjectAccess.Read)
+        {
+            return access;
+        }
+        var envelope = (await m_session.GetAsync<ContentResource>(objectId, ct))!;
+        return envelope.Scope == ObjectScopes.Wiki && await MayWriteWikiAsync(actor, ct) || actor.Account.IsActive && IsOwn(envelope.Data, actor.Account.Id)
             ? ObjectAccess.Write
             : access;
     }
+
+    private static bool IsOwn(string? data, Guid accountId)
+        => data is not null && string.Equals(JsonNode.Parse(data)!["directoryId"]?.GetValue<string>(), accountId.ToString(), StringComparison.OrdinalIgnoreCase);
 
     public Task<bool> MayWriteWikiAsync(ObjectActor actor, CancellationToken ct) => m_scopes.IsWikiAdminOrSpaceWriterAsync(actor, ct);
 
@@ -85,6 +99,10 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
         {
             await RefuseDuplicateAsync(context, data, ct);
         }
+        if (fields.ContainsKey("name"))
+        {
+            await SyncAccountNameAsync(context, data, ct);
+        }
         // A removed or replaced picture goes at once (privacy: neither served nor in a backup); only the field's own address keeps it.
         if (fields.ContainsKey("photo") && await m_session.GetAsync<ContactPhoto>(context.ObjectId, ct) is { } photo
             && data["photo"]?.GetValue<string>() != ContactPhotos.Url(context.ObjectId, photo.Sha256))
@@ -109,6 +127,30 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
             return;
         }
         throw new ObjectChangeRejected("Propojení kontaktu s účtem mění jen správce wiki (při sloučení slučte kontakt do toho s účtem, ne naopak).");
+    }
+
+    /// <summary>The person's name is their contact's (people model §5.2): a new name of an account's own contact is the account's
+    /// DisplayName (its plain text) in the same transaction, whoever may change the contact; the account's history records it. An unchanged
+    /// plain text writes nothing, so the account's own rename (AccountContacts.SyncOwnAsync) does not come back here.</summary>
+    private async Task SyncAccountNameAsync(ObjectChangeContext context, JsonObject data, CancellationToken ct)
+    {
+        var name = ContactFields.Title(data);
+        // A private contact is nobody's directory contact (AccountContacts.OwnContact).
+        if (context.Scope == ObjectScopes.Private || !Guid.TryParse(data["directoryId"]?.GetValue<string>(), out var accountId) || name.Length == 0
+            || await m_session.GetAsync<UserAccount>(accountId, ct) is not { } account)
+        {
+            return;
+        }
+        // The account's limit (Rules.Required); a contact's name may be longer.
+        name = name[..Math.Min(name.Length, 200)].Trim();
+        if (account.DisplayName == name)
+        {
+            return;
+        }
+        await m_locks.LockAccountForUpdateAsync(accountId, ct);
+        await m_session.RefreshAsync(account, ct);
+        account.DisplayName = name;
+        await AccountHistory.RecordAsync(m_session, account, context.Actor.Account.Id, ct);
     }
 
     /// <summary>One person once (K1): a contact of the wiki or a space whose address or account another live one of them has is refused with

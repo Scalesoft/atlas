@@ -152,6 +152,8 @@ public sealed class AtlasEndpointsTests
         "GET /api/contacts/duplicates",
         "GET /api/contacts/accounts",
         "POST /api/contacts/accounts",
+        // 5.3.2: the person of an account (people model §5.1).
+        "GET /api/people/by-account/{id:guid}",
         "POST /api/v1/contacts/resolve",
         "POST /api/v1/contacts/match",
         "POST /api/v1/contacts/live",

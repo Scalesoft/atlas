@@ -35,7 +35,7 @@ public sealed class LinkedContentBackupTests
         {
             Assert.Contains(part, before.References, StringComparison.Ordinal);
         }
-        Assert.NotEqual("", before.Suggestions);
+        Assert.Equal("", before.Suggestions);
         Assert.Equal("""{"0-7":"PX2"}""", before.YouTrackKeys);
 
         // (a) A complete ZIP with its key: everything, accounts and the YouTrack configuration too.
@@ -66,7 +66,7 @@ public sealed class LinkedContentBackupTests
             }
             await SettleAsync(target.Host);
             var after = await StateAsync(target.Host.ConnectionString, seed, target.Restorer.Id);
-            Assert.Equal(before with { Suggestions = "", YouTrackKeys = null }, after);
+            Assert.Equal(before with { YouTrackKeys = null }, after);
             await AssertUsedAsync(target.Host, seed, target.Restorer.Id);
         }
     }
@@ -89,7 +89,8 @@ public sealed class LinkedContentBackupTests
         await InstallationFixture.ExecuteAsync(pages.Host.ConnectionString, """
             INSERT INTO "ContentResource"("Id","TypeId","Scope","SpaceId","OwnerId","Version","CreatedAt","CreatedBy","UpdatedAt","Title","Data") VALUES
               (@jana, 'atlas.contact', 'wiki', NULL, NULL, 1, now(), @writer, now(), 'Jana Nováková', '{"name": "Jana Nováková", "organization": "Modelsoft"}'),
-              -- The reader's account contact (directoryId) and a contact of the other writer's name: the sweep suggests that pair.
+              -- The reader's account contact (directoryId) and a contact of the other writer's name: the sweep gives that account its own
+              -- contact all the same (5.3.2), so no pair is left to suggest.
               (gen_random_uuid(), 'atlas.contact', 'wiki', NULL, NULL, 1, now(), @writer, now(), 'reader', jsonb_build_object('name', 'reader', 'directoryId', CAST(@reader AS text))),
               (gen_random_uuid(), 'atlas.contact', 'wiki', NULL, NULL, 1, now(), @writer, now(), 'other', '{"name": "other"}');
             -- The project keys with an empty token (cleared, or never entered): an empty protected value once failed the whole restore.

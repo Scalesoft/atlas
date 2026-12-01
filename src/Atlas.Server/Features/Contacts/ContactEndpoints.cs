@@ -41,6 +41,12 @@ public static class ContactEndpoints
             .Produces(204)
             .ProducesProblem(400)
             .ProducesProblem(403);
+        // The person of an account for the web (people model §5.1): its own contact, made on demand while the background job has not reached it.
+        app.MapGet("/api/people/by-account/{id:guid}", async (Guid id, IMessageBus bus, CancellationToken ct)
+                => Results.Ok(await bus.InvokeAsync<AccountPerson>(new EnsureAccountContact(id), ct)))
+            .RequireAuthorization()
+            .Produces<AccountPerson>()
+            .ProducesProblem(404);
         app.MapGet("/api/admin/contacts/link", async (IMessageBus bus, CancellationToken ct)
                 => await bus.InvokeAsync<ContactLinkRunView?>(new GetContactLinkRun(), ct) is { } run ? Results.Ok(run) : Results.NoContent())
             .RequireAuthorization()

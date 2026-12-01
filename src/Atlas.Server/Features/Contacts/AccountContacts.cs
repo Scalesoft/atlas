@@ -11,14 +11,15 @@ using ISession = NHibernate.ISession;
 namespace Atlas.Server.Features.Contacts;
 
 /// <summary>
-/// Every account has one directory contact (owner decision R3, 2026-10-31; audit engine §5 identity): the live wiki or space contact whose
-/// <c>directoryId</c> is the account's id, as the editor's account contact stores it, so <c>user:</c> and <c>directory:</c> are one person.
-/// Nothing beside the contacts is stored (owner decision: state lives in the data that carries it): the pairs a wiki admin decides are
-/// <see cref="Candidates"/>, computed when read. <see cref="SweepAsync"/> takes the active accounts without that contact, the installation's
-/// after the deploy and each new one (built-in invitation, first OIDC or Hub sign-in) a moment after it, in the background: exactly one
-/// candidate by e-mail is linked; no candidate at all gives the account its own wiki contact; anything else waits for the admin, whose
-/// „Není to on“ gives the account its own contact too (<see cref="CreateOwnAsync"/>), so it is never offered again. Two contacts are never
-/// merged here (the admin's „Propojit“ does, ResolveAccountContactHandler). A deactivated account keeps its contact and is not matched anew.
+/// Every active account has its own directory contact (owner decision R3, 2026-10-31; people model 5.3.2 §5.1): the live wiki or space
+/// contact whose <c>directoryId</c> is the account's id, as the editor's account contact stores it, so <c>user:</c> and <c>directory:</c> are
+/// one person. Nothing beside the contacts is stored: the pairs a wiki admin may still decide are <see cref="Candidates"/>, computed when
+/// read. <see cref="SweepAsync"/> takes the active accounts without that contact, the installation's after the deploy and each new one
+/// (built-in invitation, first OIDC or Hub sign-in) a moment after it, in the background: exactly one candidate by e-mail is linked; any
+/// other account gets its own wiki contact at once (a contact of the same name then shows as a pair in Možné duplicity, where a person
+/// merges it). It also puts each account's address on its own contact when the contact lacks it and no other contact holds it (§5.2).
+/// <see cref="EnsureAsync"/> does the same for one account on demand. Two contacts are never merged here (the admin's „Propojit“ does,
+/// ResolveAccountContactHandler). A deactivated account keeps its contact and is not matched anew.
 /// </summary>
 public sealed class AccountContacts(ISession session, IAtlasLocks locks, ContactObjectType contacts, Outbox outbox, ILogger<AccountContacts> logger)
 {
@@ -47,24 +48,82 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
             = btrim(regexp_replace(lower(public.unaccent(a."DisplayName")), '\s+', ' ', 'g')))
         """;
 
-    /// <summary>Links or creates the next accounts' contacts: an account without its contact with exactly one candidate by e-mail, or none at
-    /// all (an ambiguous one is the admin's); the accounts it matched, 0 when none is left or the directory refused them all (the job stops there).</summary>
-    public async Task<int> SweepAsync(CancellationToken ct)
+    /// <summary>Links or creates the next accounts' contacts (exactly one candidate by e-mail is linked, any other account gets its own)
+    /// and copies the next accounts' addresses onto their own contacts; the accounts it changed, 0 when none is left or the directory
+    /// refused them all (the job stops there).</summary>
+    public Task<int> SweepAsync(CancellationToken ct) => SweepAsync(null, ct);
+
+    /// <summary>The account's own contact, made now under the sweep's locks when it has none yet (the window before the job reaches a new
+    /// account); null for an account that does not exist, or an inactive one without a contact.</summary>
+    public async Task<Guid?> EnsureAsync(Guid accountId, CancellationToken ct)
+    {
+        if (await OwnContactIdAsync(session, accountId, ct) is { } own)
+        {
+            return own;
+        }
+        await SweepAsync(accountId, ct);
+        return await OwnContactIdAsync(session, accountId, ct);
+    }
+
+    /// <summary>The account's own contact (<see cref="OwnContact"/>), null when it has none.</summary>
+    public static Task<Guid?> OwnContactIdAsync(ISession session, Guid accountId, CancellationToken ct)
+        => session.CreateSQLQuery($"""SELECT ({OwnContact} ORDER BY o."Id" LIMIT 1) AS "Id" FROM "UserAccount" a WHERE a."Id" = :account""")
+            .AddScalar("Id", NHibernateUtil.Guid).SetParameter("account", accountId).UniqueResultAsync<Guid?>(ct);
+
+    /// <summary>The account's name and address on its own contact (people model §5.2), written by <paramref name="actor"/> after a rename or
+    /// a new address of the account: the name when its plain text differs, the address when the contact lacks it and no other contact holds
+    /// it. Nothing when the account has no contact yet (the sweep gives it one with both).</summary>
+    // shortcut: the profile's save holds the account row and then locks the contact's, an edit of the contact's name the other way round
+    // (ContactObjectType); the two saved by one person at the very same moment end one of them in a deadlock error, retry is the user's.
+    public async Task SyncOwnAsync(UserAccount actor, UserAccount account, CancellationToken ct)
+    {
+        if (await OwnContactIdAsync(session, account.Id, ct) is not { } id || await session.GetForUpdateAsync<ContentResource>(id, ct) is not { Data: { } json } envelope)
+        {
+            return;
+        }
+        var data = JsonNode.Parse(json)!.AsObject();
+        var fields = new JsonObject();
+        if (ContactFields.Title(data) != account.DisplayName)
+        {
+            fields["name"] = account.DisplayName;
+        }
+        if (await MissingEmailAsync(account, data, ct) is { } emails)
+        {
+            fields["emails"] = emails;
+        }
+        if (fields.Count > 0)
+        {
+            await WriteAsync(actor, envelope, fields, ct);
+        }
+    }
+
+    private async Task<int> SweepAsync(Guid? only, CancellationToken ct)
     {
         await locks.AcquireContentSharedAsync(ct);
         await locks.AcquireAdvisoryAsync("atlas.contact:account-sweep", ct);
         var accounts = await session.CreateSQLQuery($"""
                 WITH k AS ({Candidates})
-                SELECT a."Id", e."ContactId" FROM "UserAccount" a LEFT JOIN k e ON e."AccountId" = a."Id" AND e."ByEmail"
-                WHERE a."IsActive" AND NOT EXISTS ({OwnContact})
-                  AND (SELECT count(*) FROM k WHERE k."AccountId" = a."Id" AND k."ByEmail") = CASE WHEN e."ContactId" IS NULL THEN 0 ELSE 1 END
-                  AND (e."ContactId" IS NOT NULL OR NOT EXISTS (SELECT 1 FROM k WHERE k."AccountId" = a."Id"))
+                SELECT a."Id", CASE WHEN count(k."ContactId") = 1 THEN (array_agg(k."ContactId"))[1] END AS "ContactId"
+                FROM "UserAccount" a LEFT JOIN k ON k."AccountId" = a."Id" AND k."ByEmail"
+                WHERE a."IsActive" AND NOT EXISTS ({OwnContact}) AND (CAST(:only AS uuid) IS NULL OR a."Id" = :only)
+                GROUP BY a."Id" ORDER BY a."Id" LIMIT :batch
+                """)
+            .AddScalar("Id", NHibernateUtil.Guid).AddScalar("ContactId", NHibernateUtil.Guid).SetParameter("batch", SweepBatch)
+            .SetParameter("only", only, NHibernateUtil.Guid).ListAsync<object[]>(ct);
+        // The accounts whose own contact lacks their address, which no live contact holds (§5.2).
+        var addresses = await session.CreateSQLQuery($"""
+                SELECT a."Id", own."Id" AS "ContactId" FROM "UserAccount" a
+                JOIN "ContentResource" own ON own."Id" = ({OwnContact} ORDER BY o."Id" LIMIT 1)
+                WHERE a."IsActive" AND btrim(COALESCE(a."Email", '')) <> '' AND (CAST(:only AS uuid) IS NULL OR a."Id" = :only)
+                  AND NOT EXISTS (SELECT 1 FROM "ContentResource" r WHERE r."TypeId" = 'atlas.contact' AND r."TrashedAt" IS NULL AND r."Scope" <> 'private'
+                    AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(r."Data"->'emails', '[]')) e WHERE lower(btrim(e)) = lower(btrim(a."Email"))))
                 ORDER BY a."Id" LIMIT :batch
                 """)
-            .AddScalar("Id", NHibernateUtil.Guid).AddScalar("ContactId", NHibernateUtil.Guid).SetParameter("batch", SweepBatch).ListAsync<object[]>(ct);
+            .AddScalar("Id", NHibernateUtil.Guid).AddScalar("ContactId", NHibernateUtil.Guid).SetParameter("batch", SweepBatch)
+            .SetParameter("only", only, NHibernateUtil.Guid).ListAsync<object[]>(ct);
         // The batch's contacts in id order before the directory's lock, which its first link or creation takes for the whole transaction:
         // the order of an edit (its row, then the lock) and of a merge (both rows by id, then the lock); a row locked after it would deadlock.
-        foreach (var contact in accounts.Select(row => row[1]).OfType<Guid>().Distinct().Order())
+        foreach (var contact in accounts.Concat(addresses).Select(row => row[1]).OfType<Guid>().Distinct().Order())
         {
             await session.GetForUpdateAsync<ContentResource>(contact, ct);
         }
@@ -78,6 +137,16 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
                 matched++;
             }
         }
+        foreach (var row in addresses)
+        {
+            var account = (await session.GetAsync<UserAccount>((Guid)row[0], ct))!;
+            var envelope = (await session.GetAsync<ContentResource>((Guid)row[1], ct))!;
+            if (await MissingEmailAsync(account, JsonNode.Parse(envelope.Data!)!.AsObject(), ct) is { } emails
+                && await WriteAsync(account, envelope, new JsonObject { ["emails"] = emails }, ct))
+            {
+                matched++;
+            }
+        }
         return matched;
     }
 
@@ -87,19 +156,13 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
     {
         var data = new JsonObject { ["name"] = account.DisplayName.Trim(), ["directoryId"] = account.Id.ToString() };
         var email = account.Email?.Trim() ?? "";
-        if (email.Length > 0 && !await session.CreateSQLQuery("""
-                SELECT EXISTS (SELECT 1 FROM "ContentResource" r WHERE r."TypeId" = :type AND r."TrashedAt" IS NULL AND r."Scope" <> 'private'
-                  AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(r."Data"->'emails', '[]')) e WHERE lower(btrim(e)) = :email)) AS held
-                """)
-            .AddScalar("held", NHibernateUtil.Boolean).SetParameter("type", ContactObjectType.Id).SetParameter("email", email.ToLowerInvariant())
-            .UniqueResultAsync<bool>(ct))
+        if (email.Length > 0 && !await HeldAsync(email, ct))
         {
             data["emails"] = new JsonArray(email);
         }
         return await CreateAsync(account, data, ct);
     }
 
-    /// <summary>Writes the account into the contact's directoryId, as the account itself (it is that person); false when it is someone's meanwhile.</summary>
     /// <summary>A new account made from a contact (a profile's „Vytvořit účet“): that contact becomes the account's, under the sweep's locks;
     /// false when the contact cannot be (trashed, private, someone's already, refused by the directory).</summary>
     public async Task<bool> LinkNewAsync(UserAccount account, Guid contactId, CancellationToken ct)
@@ -109,6 +172,7 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
         return await LinkAsync(account, contactId, ct);
     }
 
+    /// <summary>Writes the account into the contact's directoryId, as the account itself (it is that person); false when it is someone's meanwhile.</summary>
     private async Task<bool> LinkAsync(UserAccount account, Guid contactId, CancellationToken ct)
     {
         // The row before the directory's lock (ContactObjectType.ApplyAsync), as every change of a contact takes them; SweepAsync locked it already.
@@ -117,26 +181,55 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
         {
             return false;
         }
-        var payload = new JsonObject { ["fields"] = new JsonObject { ["directoryId"] = account.Id.ToString() } };
+        return await WriteAsync(account, envelope, new JsonObject { ["directoryId"] = account.Id.ToString() }, ct);
+    }
+
+    /// <summary>The contact's addresses with the account's added; null when the account has none, the contact has it or another contact
+    /// holds it (one person per address, K1).</summary>
+    private async Task<JsonArray?> MissingEmailAsync(UserAccount account, JsonObject contact, CancellationToken ct)
+    {
+        var email = account.Email?.Trim() ?? "";
+        var have = (contact["emails"] as JsonArray ?? []).Select(x => x!.GetValue<string>()).ToList();
+        if (email.Length == 0 || have.Contains(email, StringComparer.OrdinalIgnoreCase) || await HeldAsync(email, ct))
+        {
+            return null;
+        }
+        return new JsonArray(have.Append(email).Select(value => (JsonNode)JsonValue.Create(value)).ToArray());
+    }
+
+    /// <summary>Whether a live wiki or space contact has the address.</summary>
+    private Task<bool> HeldAsync(string email, CancellationToken ct)
+        => session.CreateSQLQuery("""
+                SELECT EXISTS (SELECT 1 FROM "ContentResource" r WHERE r."TypeId" = :type AND r."TrashedAt" IS NULL AND r."Scope" <> 'private'
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(r."Data"->'emails', '[]')) e WHERE lower(btrim(e)) = :email)) AS held
+                """)
+            .AddScalar("held", NHibernateUtil.Boolean).SetParameter("type", ContactObjectType.Id).SetParameter("email", email.ToLowerInvariant())
+            .UniqueResultAsync<bool>(ct);
+
+    /// <summary>Changes fields of a contact whose row is locked, as <paramref name="actor"/>; false when the directory refuses it.</summary>
+    private async Task<bool> WriteAsync(UserAccount actor, ContentResource envelope, JsonObject fields, CancellationToken ct)
+    {
+        var payload = new JsonObject { ["fields"] = fields };
         ObjectWrite write;
         try
         {
-            write = await contacts.ApplyAsync(new ObjectChangeContext(envelope.Id, new ObjectActor(account), JsonNode.Parse(json)!.AsObject(), envelope.Scope, envelope.SpaceId),
+            write = await contacts.ApplyAsync(new ObjectChangeContext(envelope.Id, new ObjectActor(actor), JsonNode.Parse(envelope.Data!)!.AsObject(), envelope.Scope, envelope.SpaceId),
                 payload, ct);
         }
-        catch (ApiException)
+        catch (Exception error) when (error is ApiException or ObjectChangeRejected)
         {
-            // Another contact is the account's or holds the address meanwhile (K1): asked again next sweep.
+            // Another contact is the account's or holds the address meanwhile (K1), or a list is full: asked again next sweep.
             return false;
         }
         var now = DateTime.UtcNow;
         envelope.Version++;
         envelope.UpdatedAt = now;
+        envelope.Title = ObjectEnvelopes.Title(write.Title);
         envelope.Data = ObjectEnvelopes.Serialize(write.Data!);
         outbox.ObjectRevised(envelope.Id, envelope.TypeId);
         await session.SaveAsync(new ObjectChange
         {
-            ObjectId = envelope.Id, Version = envelope.Version, ChangeId = Guid.NewGuid(), AuthorId = account.Id, AppliedAt = now, PayloadJson = ObjectEnvelopes.Serialize(payload)
+            ObjectId = envelope.Id, Version = envelope.Version, ChangeId = Guid.NewGuid(), AuthorId = actor.Id, AppliedAt = now, PayloadJson = ObjectEnvelopes.Serialize(payload)
         }, ct);
         await session.FlushAsync(ct);
         return true;

@@ -18,5 +18,7 @@
   "Změna kontaktu nenastavuje žádné pole.": "The contact change sets no field.",
   "Neznámé pole kontaktu.": "Unknown contact field.",
   "Jméno kontaktu je povinné.": "The contact name is required.",
-  "Chybí kontakt (contact s polem name).": "The contact is missing (contact with a name field)."
+  "Chybí kontakt (contact s polem name).": "The contact is missing (contact with a name field).",
+  "Oba kontakty patří různým účtům, sloučit je nejde. Dva účty jednoho člověka vyřeší správce wiki deaktivací jednoho z nich.": "The two contacts belong to different accounts and cannot be merged. A wiki admin resolves two accounts of one person by deactivating one of them.",
+  "Účet nebyl nalezen.": "The account was not found."
 }

@@ -40,3 +40,6 @@ public sealed record AccountContactSuggestionList(IReadOnlyList<AccountContactSu
 /// <summary>A wiki admin's decision on a suggested pair; <see cref="MergedContactId"/> the account's own contact merged into the chosen one,
 /// <see cref="CreatedContactId"/> the account's own contact „Není to on“ created (restore with it undoes the dismissal).</summary>
 public sealed record ResolvedAccountContact(Guid AccountId, Guid ContactId, string Decision, Guid? MergedContactId = null, Guid? CreatedContactId = null);
+
+/// <summary>The person of an account: its own directory contact (<c>GET /api/people/by-account/{id}</c>).</summary>
+public sealed record AccountPerson(Guid ContactId);

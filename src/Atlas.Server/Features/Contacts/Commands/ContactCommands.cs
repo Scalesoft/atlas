@@ -228,9 +228,16 @@ public sealed class MergeContactsHandler(ISession session, IContentAccess access
     }
 
     /// <summary>The fields the target takes from the source: those it lacks, and the source's other addresses and phones; 409 when a
-    /// list would exceed <see cref="ContactFields.MaxEntries"/> (the MCP preview reads the same refusal).</summary>
+    /// list would exceed <see cref="ContactFields.MaxEntries"/>, or when both are contacts of different accounts: one account would lose
+    /// its contact (people model §5.1; two accounts of one person are a question of accounts). The MCP preview reads the same refusals.</summary>
     public static JsonObject Merged(JsonObject target, JsonObject source)
     {
+        if (target["directoryId"]?.GetValue<string>() is { } targetAccount && source["directoryId"]?.GetValue<string>() is { } sourceAccount
+            && !string.Equals(targetAccount, sourceAccount, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ApiException(409, "Oba kontakty patří různým účtům, sloučit je nejde. Dva účty jednoho člověka vyřeší správce wiki deaktivací jednoho z nich.",
+                "contacts_of_different_accounts");
+        }
         var fields = new JsonObject();
         foreach (var field in ContactDirectory.Fields.Append("aliases").Where(field => source[field] is not null))
         {

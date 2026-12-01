@@ -7,3 +7,6 @@ public sealed class AccountContactSuggestionMigration() : EmbeddedSchemaMigratio
 
 [Migration(2026110330, "Owner decision: the account-contact pairs are computed when read; the stored suggestions go")]
 public sealed class AccountContactSuggestionDropMigration() : EmbeddedSchemaMigration("2026110330_drop_account_contact_suggestion.sql");
+
+[Migration(2026120200, "5.3.2 people model: every active account gets its own contact (the contacts.accounts job)")]
+public sealed class AccountOwnContactsMigration() : EmbeddedSchemaMigration("2026120200_account_own_contacts.sql");

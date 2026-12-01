@@ -1,4 +1,7 @@
 using System.Text.Json.Nodes;
+using Atlas.Server.Features.Administration.Commands;
+using Atlas.Server.Features.Administration.Contracts;
+using Atlas.Server.Features.Administration.Queries;
 using Atlas.Server.Features.Auth.OpenIdConnect.Commands;
 using Atlas.Server.Features.Contacts;
 using Atlas.Server.Features.Contacts.Commands;
@@ -6,6 +9,9 @@ using Atlas.Server.Features.Contacts.Contracts;
 using Atlas.Server.Features.Contacts.LinkRun;
 using Atlas.Server.Features.Contacts.LinkRun.Commands;
 using Atlas.Server.Features.Contacts.Queries;
+using Atlas.Server.Features.Objects.Commands;
+using Atlas.Server.Features.Objects.Contracts;
+using Atlas.Server.Features.Objects.Queries;
 using Atlas.Server.Features.Relations.Contracts;
 using Atlas.Server.Features.Relations.Queries;
 using Atlas.Server.Platform.Jobs;
@@ -19,15 +25,16 @@ using Xunit;
 
 namespace Atlas.Server.Tests.Contacts;
 
-/// <summary>Every account has one directory contact (owner decision R3, 2026-10-31): matched in the background by address, created when
-/// there is no candidate, the rest computed as pairs for a wiki admin when read (nothing stored beside the contacts); the admin links a pair,
-/// or dismisses it by giving the account its own contact.</summary>
+/// <summary>Every active account has one directory contact (owner decision R3, 2026-10-31; people model 5.3.2 §5.1): matched in the
+/// background by a single address, otherwise created at once (a contact of the same name is then a pair in Možné duplicity); its address
+/// is copied onto it. Pairs of an account still without a contact are computed for a wiki admin when read; the admin links a pair, or
+/// dismisses it by giving the account its own contact.</summary>
 // Hosts of their own (RelationsFixture.CreateAsync, not SharedAsync): every test sweeps every account of the installation (SweepAccountContacts,
 // the job) and counts all contacts, which on the shared host would link and create contacts for other tests' accounts.
 public sealed class AccountContactTests
 {
     [PostgreSqlFact]
-    public async Task Every_account_is_linked_by_address_suggested_by_name_or_given_a_contact_and_a_second_sweep_changes_nothing()
+    public async Task Every_account_is_linked_by_a_single_address_or_given_its_own_contact_with_its_address_and_a_second_sweep_changes_nothing()
     {
         await using var f = await RelationsFixture.CreateAsync();
         var jana = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Jana Nováková", "jana@example.com");
@@ -45,6 +52,16 @@ public sealed class AccountContactTests
         var d = await AccountAsync(f, "Nikdo Nový", "nikdo@example.com");
         var e = await AccountAsync(f, "Ota Jiný", null);
         var inactive = await AccountAsync(f, "Bývalý Kolega", null, active: false);
+        // Accounts of 5.2/5.3 with their contact but not its address: copied, unless another contact holds it (one person per address, K1).
+        var g = await AccountAsync(f, "Gita Dlouhá", "gita@example.test");
+        var gContact = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Gita Dlouhá", "gita.old@example.test");
+        var h = await AccountAsync(f, "Hana Krátká", "hana@example.test");
+        var hContact = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Hana Krátká");
+        var hHeld = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Recepce", "hana@example.test");
+        foreach (var (contact, account) in new[] { (gContact, g), (hContact, h) })
+        {
+            await SqlAsync(f, $"""UPDATE "ContentResource" SET "Data" = jsonb_set("Data", '{"{"}directoryId{"}"}', '"{account}"') WHERE "Id" = '{contact}'""");
+        }
 
         await f.Host.InvokeAsync<int>(new SweepAccountContacts());
 
@@ -53,10 +70,19 @@ public sealed class AccountContactTests
         // The live contact a page and a board draw carries that account: both cards colour the internal person by it (D7).
         var live = (await f.As<LiveContactsResult>(f.Reader, new LiveContacts([jana]))).Items[jana];
         Assert.Equal(("ok", a.ToString()), (live.State, live.Contact!["directoryId"]!.GetValue<string>()));
-        // (b) the same name only and (c) several: offered as pairs when read, not linked.
+        // (b) the same name only and (c) several: the account's own contact at once; the contact of the same name stays nobody's and is a
+        // pair of Možné duplicity, where a person merges it; no account pair is left.
         Assert.Null(await DirectoryIdAsync(f, petr));
-        Assert.Equal($"{b}:{petr}:name", await PairsAsync(f, b));
-        Assert.Equal(string.Join(",", new[] { eva, eva2 }.Order().Select(id => $"{c}:{id}:name")), await PairsAsync(f, c));
+        var petrOwn = (await OwnAsync(f, b))!.Value;
+        Assert.Equal("Petr Svoboda|petr@example.test", await ScalarAsync(f, $"""SELECT "Title" || '|' || ("Data"->'emails'->>0) FROM "ContentResource" WHERE "Id" = '{petrOwn}'"""));
+        Assert.NotNull(await OwnAsync(f, c));
+        Assert.Equal("", await PairsAsync(f, b) + await PairsAsync(f, c));
+        var duplicates = (await f.As<ContactDuplicateList>(f.Admin, new ListContactDuplicates())).Pairs;
+        Assert.Contains(duplicates, pair => new[] { pair.A.ContactId, pair.B.ContactId }.Order().SequenceEqual(new[] { petr, petrOwn }.Order()));
+        // (g) the address added to the own contact beside the old one; (h) another contact has it: left out.
+        Assert.Equal("""["gita.old@example.test", "gita@example.test"]""", await ScalarAsync(f, $"""SELECT CAST("Data"->'emails' AS text) FROM "ContentResource" WHERE "Id" = '{gContact}'"""));
+        Assert.Equal(DBNull.Value, await ScalarAsync(f, $"""SELECT "Data"->>'emails' FROM "ContentResource" WHERE "Id" = '{hContact}'"""));
+        Assert.Null(await DirectoryIdAsync(f, hHeld));
         // (d) none: a wiki contact of the account with its name and address; the taken contact stays the other account's.
         Assert.Equal("Nikdo Nový|nikdo@example.com|wiki", await ScalarAsync(f,
             $"""SELECT "Title" || '|' || ("Data"->'emails'->>0) || '|' || "Scope" FROM "ContentResource" WHERE "Data"->>'directoryId' = '{d}'"""));
@@ -149,12 +175,14 @@ public sealed class AccountContactTests
     public async Task Only_a_wiki_admin_sees_and_decides_pairs_a_dismissal_gives_the_account_its_contact_and_is_undone_and_a_link_merges_it()
     {
         await using var f = await RelationsFixture.CreateAsync();
+        // The fixture's accounts get their contacts first; the two below are new accounts the sweep has not reached yet (it would give
+        // them their own contacts), whose pairs a wiki admin may decide meanwhile.
+        await f.Host.InvokeAsync<int>(new SweepAccountContacts());
         var petr = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Petr Svoboda");
         var eva = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Eva Malá", "eva@old.example.test");
         var eva2 = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Eva Malá");
         var b = await AccountAsync(f, "Petr Svoboda", "petr@example.test");
         var c = await AccountAsync(f, "Eva Malá", null);
-        await f.Host.InvokeAsync<int>(new SweepAccountContacts());
 
         Assert.Empty((await f.As<AccountContactSuggestionList>(f.Writer, new ListAccountContactSuggestions())).Items);
         await BoardsFixture.Refused(403, () => f.As(f.Writer, new ResolveAccountContact(b, petr, "link")), "forbidden");
@@ -171,10 +199,12 @@ public sealed class AccountContactTests
         await BoardsFixture.Refused(404, () => f.As(f.Admin, new ResolveAccountContact(b, petr, "dismiss")), "not_found");
 
         // „Není to on“ gives the account its own contact, so the decision is in the data: no pair of the account is offered and the sweep
-        // leaves it; „Zpět“ (restore with that contact) trashes it and the pairs are back.
+        // leaves it (only Petr's address goes onto the contact he was linked to); „Zpět“ (restore with that contact) trashes it and the
+        // pairs are back.
         var own = (await f.As<ResolvedAccountContact>(f.Admin, new ResolveAccountContact(c, eva, "dismiss"))).CreatedContactId!.Value;
         Assert.Equal(c.ToString(), await DirectoryIdAsync(f, own));
         Assert.Empty((await f.As<AccountContactSuggestionList>(f.Admin, new ListAccountContactSuggestions())).Items);
+        Assert.Equal(1, await f.Host.InvokeAsync<int>(new SweepAccountContacts()));
         Assert.Equal(0, await f.Host.InvokeAsync<int>(new SweepAccountContacts()));
         await BoardsFixture.Refused(404, () => f.As(f.Admin, new ResolveAccountContact(c, eva2, "dismiss")), "not_found");
         await f.As<ResolvedAccountContact>(f.Admin, new ResolveAccountContact(c, own, "restore"));
@@ -197,7 +227,7 @@ public sealed class AccountContactTests
     }
 
     [PostgreSqlFact]
-    public async Task After_migration_2026110190_the_existing_accounts_get_their_contacts_and_the_rest_is_offered()
+    public async Task After_migration_2026110190_the_existing_accounts_get_their_contacts()
     {
         await using var schema = await DisposableSchema.CreateAsync("atlas_account_contacts_");
         await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026110190);
@@ -213,16 +243,60 @@ public sealed class AccountContactTests
               ('{PetrContact}','atlas.contact','wiki',NULL,NULL,1,now(),'{Jana}',now(),'Petr Svoboda','{"{"}"name":"Petr Svoboda"{"}"}');
             """);
         await using var host = await AtlasTestHost.CreateAsync(schema, modules: TestModules.AllEnabled);
-        Assert.Equal(2, await host.InvokeAsync<int>(new SweepAccountContacts()));
+        Assert.Equal(3, await host.InvokeAsync<int>(new SweepAccountContacts()));
         Assert.Equal(Jana, await OutboxTests.ScalarAsync(host.ConnectionString, $"""SELECT "Data"->>'directoryId' FROM "ContentResource" WHERE "Id" = '{JanaContact}'"""));
-        using (var session = host.OpenSession())
-        {
-            host.Actor.Current = await session.GetAsync<UserAccount>(Guid.Parse(Jana));
-        }
-        var pair = Assert.Single((await host.InvokeAsync<AccountContactSuggestionList>(new ListAccountContactSuggestions())).Items);
-        Assert.Equal((Guid.Parse(Petr), Guid.Parse(PetrContact), "name"), (pair.AccountId, pair.Contact.ContactId, pair.Reason));
+        // Petr of the same name only: his own contact; Petr Svoboda of the directory stays nobody's (a pair of Možné duplicity).
+        Assert.Equal(DBNull.Value, await OutboxTests.ScalarAsync(host.ConnectionString, $"""SELECT "Data"->>'directoryId' FROM "ContentResource" WHERE "Id" = '{PetrContact}'"""));
+        Assert.Equal("Petr Svoboda", await OutboxTests.ScalarAsync(host.ConnectionString, $"""SELECT "Title" FROM "ContentResource" WHERE "Data"->>'directoryId' = '{Petr}'"""));
         Assert.Equal("Nikdo Nový", await OutboxTests.ScalarAsync(host.ConnectionString, $"""SELECT "Title" FROM "ContentResource" WHERE "Data"->>'directoryId' = '{Nikdo}'"""));
         Assert.Equal(0, await host.InvokeAsync<int>(new SweepAccountContacts()));
+    }
+
+    /// <summary>5.3.2 (migration 2026120200 queues contacts.accounts): the accounts of 5.3 each get their own contact and its address, nothing
+    /// existing is removed or overwritten, and a second run changes nothing.</summary>
+    [PostgreSqlFact]
+    public async Task After_migration_2026120200_every_active_account_has_its_own_contact_with_its_address_and_a_second_run_changes_nothing()
+    {
+        await using var schema = await DisposableSchema.CreateAsync("atlas_account_own_contacts_");
+        await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026120200);
+        const string Jana = "00000000-0000-0000-0000-000000000001", Petr = "00000000-0000-0000-0000-000000000002", Gita = "00000000-0000-0000-0000-000000000003",
+            Hana = "00000000-0000-0000-0000-000000000004", Old = "00000000-0000-0000-0000-000000000005";
+        const string JanaContact = "00000000-0000-0000-0000-0000000000c1", PetrContact = "00000000-0000-0000-0000-0000000000c2",
+            GitaContact = "00000000-0000-0000-0000-0000000000c3", Reception = "00000000-0000-0000-0000-0000000000c4", HanaContact = "00000000-0000-0000-0000-0000000000c5";
+        await OutboxTests.ExecuteAsync(schema.ConnectionString, $"""
+            INSERT INTO "UserAccount"("Id","Username","DisplayName","Email","IsWikiAdmin","IsActive","SecurityStamp") VALUES
+              ('{Jana}','jana','Jana Nováková','jana@example.test',true,true,'s1'),
+              ('{Petr}','petr','Petr Svoboda','petr@example.test',false,true,'s2'),
+              ('{Gita}','gita','Gita Dlouhá','gita@example.test',false,true,'s3'),
+              ('{Hana}','hana','Hana Krátká','hana@example.test',false,true,'s4'),
+              ('{Old}','old','Bývalý Kolega',NULL,false,false,'s5');
+            INSERT INTO "ContentResource"("Id","TypeId","Scope","SpaceId","OwnerId","Version","CreatedAt","CreatedBy","UpdatedAt","Title","Data") VALUES
+              ('{JanaContact}','atlas.contact','wiki',NULL,NULL,1,now(),'{Jana}',now(),'Jana Nováková','{"{"}"name":"Jana Nováková","emails":["Jana@Example.test"]{"}"}'),
+              ('{PetrContact}','atlas.contact','wiki',NULL,NULL,1,now(),'{Jana}',now(),'Petr Svoboda','{"{"}"name":"Petr Svoboda"{"}"}'),
+              ('{GitaContact}','atlas.contact','wiki',NULL,NULL,1,now(),'{Jana}',now(),'Gita Dlouhá','{"{"}"name":"Gita Dlouhá","directoryId":"{Gita}"{"}"}'),
+              ('{HanaContact}','atlas.contact','wiki',NULL,NULL,1,now(),'{Jana}',now(),'Hana Krátká','{"{"}"name":"Hana Krátká","directoryId":"{Hana}"{"}"}'),
+              ('{Reception}','atlas.contact','wiki',NULL,NULL,1,now(),'{Jana}',now(),'Recepce','{"{"}"name":"Recepce","emails":["hana@example.test"]{"}"}');
+            """);
+        await using var host = await AtlasTestHost.CreateAsync(schema, modules: TestModules.AllEnabled);
+        Assert.Equal("queued", await OutboxTests.ScalarAsync(host.ConnectionString, """SELECT "State" FROM "JobRun" WHERE "JobId" = 'contacts.accounts'"""));
+
+        var runner = host.Services.GetRequiredService<IJobRunner>();
+        await runner.RunToEndAsync(AccountContactsJob.JobId, "Test");
+
+        string Own(string account) => $"""SELECT "Title" || '|' || COALESCE(CAST("Data"->'emails' AS text), '-') FROM "ContentResource" WHERE "Data"->>'directoryId' = '{account}'""";
+        // Jana: the one contact of her address, linked. Petr: the same name only, his own contact (the pair is Možné duplicity's).
+        Assert.Equal("Jana Nováková|[\"Jana@Example.test\"]", await OutboxTests.ScalarAsync(host.ConnectionString, Own(Jana)));
+        Assert.Equal("Petr Svoboda|[\"petr@example.test\"]", await OutboxTests.ScalarAsync(host.ConnectionString, Own(Petr)));
+        Assert.Equal(DBNull.Value, await OutboxTests.ScalarAsync(host.ConnectionString, $"""SELECT "Data"->>'directoryId' FROM "ContentResource" WHERE "Id" = '{PetrContact}'"""));
+        // Gita's contact of 5.3 gets her address; Hana's leaves out the address Recepce has; the deactivated account gets nothing.
+        Assert.Equal("Gita Dlouhá|[\"gita@example.test\"]", await OutboxTests.ScalarAsync(host.ConnectionString, Own(Gita)));
+        Assert.Equal("Hana Krátká|-", await OutboxTests.ScalarAsync(host.ConnectionString, Own(Hana)));
+        Assert.Null(await OutboxTests.ScalarAsync(host.ConnectionString, Own(Old)));
+
+        const string State = """SELECT string_agg("Id" || ':' || "Version" || ':' || CAST("Data" AS text), ',' ORDER BY "Id") FROM "ContentResource" WHERE "TypeId" = 'atlas.contact'""";
+        var before = await OutboxTests.ScalarAsync(host.ConnectionString, State);
+        await runner.RunToEndAsync(AccountContactsJob.JobId, "Test");
+        Assert.Equal(before, await OutboxTests.ScalarAsync(host.ConnectionString, State));
     }
 
     [PostgreSqlFact]
@@ -245,7 +319,6 @@ public sealed class AccountContactTests
         await using var host = await AtlasTestHost.CreateAsync(schema, modules: TestModules.AllEnabled);
         Assert.Equal(0L, await OutboxTests.ScalarAsync(host.ConnectionString, """SELECT count(*) FROM information_schema.tables WHERE table_name = 'AccountContactSuggestion'"""));
         Assert.Equal(2L, await OutboxTests.ScalarAsync(host.ConnectionString, """SELECT count(*) FROM "ContentResource" WHERE "TypeId" = 'atlas.contact'"""));
-        Assert.Equal(0, await host.InvokeAsync<int>(new SweepAccountContacts()));
         using (var session = host.OpenSession())
         {
             host.Actor.Current = await session.GetAsync<UserAccount>(Guid.Parse(Admin));
@@ -253,12 +326,68 @@ public sealed class AccountContactTests
         Assert.Equal([Guid.Parse(PetrContact)], (await host.InvokeAsync<AccountContactSuggestionList>(new ListAccountContactSuggestions())).Items.Select(x => x.Contact.ContactId));
     }
 
+    [PostgreSqlFact]
+    public async Task The_person_of_an_account_is_made_on_demand_and_its_name_and_address_are_the_contacts_both_ways()
+    {
+        await using var f = await RelationsFixture.CreateAsync();
+        // Any signed-in user asks for an account the sweep has not reached: its own contact, made now, the same one again.
+        var newcomer = await AccountAsync(f, "Nový Kolega", "novy@example.test");
+        var person = (await f.As<AccountPerson>(f.Reader, new EnsureAccountContact(newcomer))).ContactId;
+        Assert.Equal(person, (await f.As<AccountPerson>(f.Writer, new EnsureAccountContact(newcomer))).ContactId);
+        Assert.Equal(newcomer.ToString(), await DirectoryIdAsync(f, person));
+        await BoardsFixture.Refused(404, () => f.As(f.Reader, new EnsureAccountContact(Guid.NewGuid())), "not_found");
+        var inactive = await AccountAsync(f, "Bývalý Kolega", null, active: false);
+        await BoardsFixture.Refused(404, () => f.As(f.Reader, new EnsureAccountContact(inactive)), "not_found");
+
+        // A reader writes no wiki contact but their own card: its name (Markdown) is the account's name (its plain text).
+        var own = (await f.As<AccountPerson>(f.Reader, new EnsureAccountContact(f.Reader.Id))).ContactId;
+        Assert.True((await f.As<ObjectDto>(f.Reader, new GetObject(own))).CanEdit);
+        Assert.False((await f.As<ObjectDto>(f.Reader, new GetObject(person))).CanEdit);
+        await f.As<ObjectChangeResult>(f.Reader, Change(own, new JsonObject { ["name"] = "**Čtenář** Nový" }));
+        Assert.Equal("Čtenář Nový", await ScalarAsync(f, $"""SELECT "DisplayName" FROM "UserAccount" WHERE "Id" = '{f.Reader.Id}'"""));
+        await BoardsFixture.Refused(403, () => f.As(f.Reader, Change(person, new JsonObject { ["name"] = "Někdo jiný" })));
+        // The link itself stays an admin's.
+        await BoardsFixture.Refused(400, () => f.As(f.Reader, Change(own, new JsonObject { ["directoryId"] = "" })), "invalid_object_change");
+
+        // A wiki admin's rename of the account is its contact's name; the profile's new address goes onto the own contact, unless another
+        // contact holds it.
+        var writer = (await f.As<AccountPerson>(f.Admin, new EnsureAccountContact(f.Writer.Id))).ContactId;
+        var summary = Assert.Single(await f.As<IReadOnlyList<UserSummary>>(f.Admin, new ListUsers(Id: f.Writer.Id)));
+        await f.As<UserSummary>(f.Admin, new SaveUser(f.Writer.Id, new("Pisatel Přejmenovaný", true, false, summary.Version)));
+        Assert.Equal("Pisatel Přejmenovaný", await ScalarAsync(f, $"""SELECT "Title" FROM "ContentResource" WHERE "Id" = '{writer}'"""));
+        var seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var profile = await f.As<ProfileAccount>(f.Reader, new GetProfileAccount(seconds, "builtin"));
+        profile = await f.As<ProfileAccount>(f.Reader, new SaveProfileAccount(seconds, "builtin", new("Čtenář Nový", "ctenar@example.test", profile.Version)));
+        await f.As<ProfileAccount>(f.Reader, new SaveProfileAccount(seconds, "builtin", new("Čtenář Nový", "novy@example.test", profile.Version)));
+        Assert.Equal("""["ctenar@example.test"]""", await ScalarAsync(f, $"""SELECT CAST("Data"->'emails' AS text) FROM "ContentResource" WHERE "Id" = '{own}'"""));
+        Assert.Equal("**Čtenář** Nový", await ScalarAsync(f, $"""SELECT "Data"->>'name' FROM "ContentResource" WHERE "Id" = '{own}'"""));
+    }
+
+    [PostgreSqlFact]
+    public async Task Contacts_of_two_accounts_are_never_merged()
+    {
+        await using var f = await RelationsFixture.CreateAsync();
+        var reader = (await f.As<AccountPerson>(f.Admin, new EnsureAccountContact(f.Reader.Id))).ContactId;
+        var writer = (await f.As<AccountPerson>(f.Admin, new EnsureAccountContact(f.Writer.Id))).ContactId;
+
+        await BoardsFixture.Refused(409, () => f.As(f.Admin, new MergeContacts(reader, writer)), "contacts_of_different_accounts");
+        Assert.Equal(DBNull.Value, await ScalarAsync(f, $"""SELECT "TrashedAt" FROM "ContentResource" WHERE "Id" = '{reader}'"""));
+        // A contact of nobody still merges into an account's.
+        var copy = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Čtenář kopie");
+        await f.As<MergedContacts>(f.Admin, new MergeContacts(copy, reader));
+    }
+
+    private static ApplyObjectChange Change(Guid id, JsonObject fields) => new(id, Guid.NewGuid(), null, new JsonObject { ["fields"] = fields });
+
     private static async Task<Guid> AccountAsync(RelationsFixture f, string name, string? email, bool active = true, Guid? id = null)
     {
         var account = new UserAccount { Id = id ?? Guid.NewGuid(), Username = "u" + Guid.NewGuid().ToString("N")[..8], DisplayName = name, Email = email, IsActive = active };
         await f.Host.SeedAsync(session => session.SaveAsync(account));
         return account.Id;
     }
+
+    private static async Task<Guid?> OwnAsync(RelationsFixture f, Guid account)
+        => await OutboxTests.ScalarAsync(f.Host.ConnectionString, $"""SELECT "Id" FROM "ContentResource" WHERE "TypeId" = 'atlas.contact' AND "Data"->>'directoryId' = '{account}'""") as Guid?;
 
     private static async Task<string?> DirectoryIdAsync(RelationsFixture f, Guid contact)
         => await OutboxTests.ScalarAsync(f.Host.ConnectionString, $"""SELECT "Data"->>'directoryId' FROM "ContentResource" WHERE "Id" = '{contact}'""") as string;
