@@ -172,7 +172,7 @@ describe('contact contextual management', () => {
     const { context, container, update, toolbar } = mount()
     const cleanup = await createContactsRuntime({ directory: { search, get: vi.fn() } }).render(context)
     expect(search).not.toHaveBeenCalled(); expect(container.querySelector('input')).toBeNull()
-    expect([...container.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Stáhnout vizitku'])
+    expect([...container.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual(['Stáhnout vizitku Nový kontakt'])
     toolbar.element.querySelector<HTMLButtonElement>('[aria-label="Přidat z adresáře"]')!.click()
     const panel = document.querySelector('.md-contact-directory')!
     const input = panel.querySelector('input')!
@@ -369,6 +369,26 @@ describe('contact contextual management', () => {
       expect(qrCode).toHaveBeenCalledWith(expect.stringContaining('N:Nováková;Jana;;;'))
       expect(kept.querySelector(`#${toggle.getAttribute('aria-controls')} .md-contact-qr-code svg`)).not.toBeNull()
     } finally { vi.useRealTimers() }
+  })
+  it('offers a card of the block its vCard and QR code as two quiet icons, the code unfolding in the card without editing the contact', async () => {
+    const qrCode = vi.fn(async () => ({ svg: '<svg data-qr></svg>', version: 10 }))
+    const { context, container, update } = mount([{ name: 'Jana Nováková', emails: ['jana@example.test'] }])
+    await createContactsRuntime({ qrCode }).render(context)
+    const card = container.querySelector<HTMLElement>('.md-contact-card')!
+    const icons = [...card.querySelectorAll<HTMLButtonElement>('.md-contact-card-share .md-contact-icon')]
+    expect(icons.map(icon => [icon.getAttribute('aria-label'), icon.textContent])).toEqual([['Stáhnout vizitku Jana Nováková', ''], ['QR kód vizitky Jana Nováková', '']])
+    const qr = icons[1]!
+    qr.click(); await tick()
+    expect(qr.getAttribute('aria-expanded')).toBe('true')
+    expect(card.querySelector(`#${qr.getAttribute('aria-controls')} .md-contact-qr-code svg`)).not.toBeNull()
+    // A click into the unfolded code is no click on the card: the contact does not open for editing.
+    card.querySelector<HTMLElement>('.md-contact-qr-code')!.click()
+    expect(document.querySelector('.md-contact-form, form')).toBeNull()
+    expect(update).not.toHaveBeenCalled()
+    // Without the host's drawing there is no QR icon, only the vCard.
+    const plain = mount([{ name: 'Ota' }])
+    await createContactsRuntime({}).render(plain.context)
+    expect(plain.container.querySelectorAll('.md-contact-card-share .md-contact-icon')).toHaveLength(1)
   })
   it('renders readonly telephone and e-mail actions without edit or directory controls', async () => {
     const { context, container } = mount([{ name: '<b>Jana</b>', phones: ['+420 123 456 789'], emails: ['jana@example.cz'] }])
