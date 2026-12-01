@@ -204,9 +204,9 @@ test('first install → editor/search/theme → account activation → group Rea
   const ownAccount = page.locator('[data-account]').filter({ hasText: 'browser-admin' })
   await ownAccount.locator('[data-open-account]').click()
   // On a wide screen the name opens the person's profile beside the table first (5.2), whose account part opens the whole card.
-  const peek = page.locator('[data-person-account]')
-  await expect(page.locator('[data-person-account], .settings-tabs [data-tab="account"]').first()).toBeVisible()
-  if (await peek.isVisible()) await peek.locator('[data-person-account-open]').click()
+  const peek = page.locator('[data-person-dock-account]')
+  await expect(page.locator('[data-person-dock-account], .settings-tabs [data-tab="account"]').first()).toBeVisible()
+  if (await peek.isVisible()) await peek.click()
   // The person's card opens on Přístupy; the API permission is on its Účet tab.
   await page.locator('.settings-tabs [data-tab="account"]').click()
   // The ceiling is a radio group (Bez API · Čtení · Zápis); the account starts without the API.

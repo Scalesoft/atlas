@@ -10,6 +10,8 @@ import { useToast } from "../../composables/useToast";
 import AtlasIcon from "../AtlasIcon.vue";
 import { Button } from "../ui/button";
 import SkillBars from "./SkillBars.vue";
+import PersonMoreLink from "./PersonMoreLink.vue";
+import ui from "../../i18n/contacts-ui";
 import SkillLevelDots from "./SkillLevelDots.vue";
 import SkillListEditor from "./SkillListEditor.vue";
 import ConfirmDialog from "../settings/ConfirmDialog.vue";
@@ -22,10 +24,11 @@ import { errorMessage } from "../../api";
  * s dotazem“ when a search opened it (the topic, the level dots and the product, a related topic or product and its similarity, the note,
  * when it was updated, the pages of the topic the person wrote or is mentioned on), then „Znalosti“: bars by category, inside by score, the
  * topics without a level on one line beneath. „Upravit znalosti“ puts the editor (SkillListEditor) in their place; for another person their
- * visible summary stays above it. No prompt to fill anything in: an empty profile shows the button only (plan §2.2). `api` is the gallery's.
+ * visible summary stays above it. No prompt to fill anything in: an empty profile shows the button only (plan §2.2). `more`: „Vše →“ in the
+ * heading of Znalosti, to the person page's section (the dock gives it, the page does not). `api` is the gallery's.
  */
-const props = withDefaults(defineProps<{ contactId: string; contact: ContactData; match?: PersonMatch | null; edit?: boolean;
-  api?: Pick<SkillApi, "contact" | "save" | "topics" | "categories" | "rate"> }>(), { match: null, edit: false, api: undefined });
+const props = withDefaults(defineProps<{ contactId: string; contact: ContactData; match?: PersonMatch | null; edit?: boolean; more?: string;
+  api?: Pick<SkillApi, "contact" | "save" | "topics" | "categories" | "rate"> }>(), { match: null, edit: false, more: undefined, api: undefined });
 const toaster = useToast();
 useTopicCategories(props.api ?? defaultApi);
 const skills = ref<ContactSkills | null>(null), failed = ref(false);
@@ -95,7 +98,7 @@ async function copy() {
     </section>
 
     <section class="person-knowledge-skills" :aria-label="t.knowledge" data-person-skills>
-      <h3>{{ t.knowledge }}</h3>
+      <div class="person-knowledge-heading"><h3>{{ t.knowledge }}</h3><PersonMoreLink v-if="more" :href="more" :label="ui.more.knowledge" /></div>
       <ErrorState v-if="failed" :title="t.loadFailed" @retry="load" />
       <LoadingSkeleton v-else-if="!skills" :rows="2" :label="t.loading" />
       <template v-else>
@@ -123,6 +126,8 @@ async function copy() {
 <style scoped>
 .person-knowledge { display: grid; gap: 18px; min-width: 0; }
 .person-knowledge h3 { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.person-knowledge-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.person-knowledge-heading h3 { margin: 0; }
 .person-knowledge-reach { display: flex; flex-wrap: wrap; gap: 8px; }
 .person-knowledge-reach a { text-decoration: none; }
 .person-knowledge-match { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface);

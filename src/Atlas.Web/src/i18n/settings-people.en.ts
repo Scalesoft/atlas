@@ -209,12 +209,6 @@ const en: SettingsPeopleMessages = {
     you: "You",
     openCard: "Manage account",
     lastSignIn: (date) => `Last signed in ${date}`,
-    noGroups: "Not a member of any group.",
-    spaceAccess: "Access to spaces",
-    directly: "directly",
-    noAccess: "No access",
-    noSpaces: "No spaces.",
-    more: (n) => `More access (${n}): pages, vaults, secrets`,
   },
   card: {
     tabAccount: "Account",

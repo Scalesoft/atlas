@@ -25,6 +25,8 @@ const cs = {
   untitled: "Bez názvu",
   leadsNowhere: "Odkaz nikam nevede",
   brokenLink: "rozbitý odkaz",
+  /** The person dock's tabs (ContentDetail of a contact). */
+  personTabs: { overview: "Přehled", activity: "Aktivita", mentions: "Výskyty", comments: "Diskuse" },
 };
 export type ObjectsMessages = typeof cs;
 

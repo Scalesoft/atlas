@@ -63,4 +63,17 @@ describe("person activity", () => {
     expect(wrapper.find("[data-change-row]").exists()).toBe(false);
     expect(wrapper.text()).toContain("Žádné změny stránek, které smíte číst");
   });
+
+  it("sums the year up in the dock's Přehled: one line and the three latest changes, no calendar, filter or more, „Vše →“ to the person page", async () => {
+    const changes = vi.fn(async () => ({ items: [change("a"), change("b"), change("c")], next: "c1" }));
+    wrapper = mount(PersonActivity, { props: { accountId: "acc-1", summary: true, more: "#/people/c-1/activity", source: { changes, days: async () => ({ days: year }) } }, attachTo: document.body });
+    await flushPromises();
+    expect(changes).toHaveBeenCalledWith("all", null, expect.any(AbortSignal), 3, { author: "acc-1", space: undefined });
+    expect(wrapper.get("[data-person-activity-summary]").text()).toContain("4 změny za rok");
+    expect(wrapper.findAll("[data-change-row]")).toHaveLength(3);
+    expect(wrapper.findComponent({ name: "ActivityHeatmap" }).exists()).toBe(false);
+    expect(wrapper.findComponent({ name: "FilterMenu" }).exists()).toBe(false);
+    expect(wrapper.find("[data-person-activity-more]").exists()).toBe(false);
+    expect(wrapper.get("[data-person-more]").attributes("href")).toBe("#/people/c-1/activity");
+  });
 });

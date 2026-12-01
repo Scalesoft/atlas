@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { DirectoryUser } from "../../../administration";
 import type { PrincipalAccess } from "../access/accessModel";
-import InviteAccountWizard from "./InviteAccountWizard.vue";
 import PersonAccount, { type PersonAccountSource } from "./PersonAccount.vue";
 
 let wrapper: VueWrapper | undefined;
@@ -20,7 +19,7 @@ function source(admin: boolean): PersonAccountSource & { [K in keyof PersonAccou
     create: vi.fn(async () => ({ token: "code", expiresAt: "2026-12-01T00:00:00Z", purpose: "invitation" as const })),
   };
 }
-const show = (props: { accountId?: string; contact: { id: string; name: string }; source: PersonAccountSource }) => {
+const show = (props: { accountId?: string; more?: string; source: PersonAccountSource }) => {
   wrapper = mount(PersonAccount, { props, attachTo: document.body });
   return flushPromises().then(() => wrapper!);
 };
@@ -28,43 +27,35 @@ const show = (props: { accountId?: string; contact: { id: string; name: string }
 describe("the account part of a person's profile", () => {
   it("is nothing and asks the admin endpoints nothing for anyone but a wiki administrator", async () => {
     const api = source(false);
-    const view = await show({ accountId: "acc-1", contact: { id: "c-1", name: "Eva Dvořáková" }, source: api });
+    const view = await show({ accountId: "acc-1", source: api });
     expect(view.find("[data-person-account]").exists()).toBe(false);
     expect(api.account).not.toHaveBeenCalled();
     expect(api.principal).not.toHaveBeenCalled();
   });
 
-  it("shows a wiki administrator the account, its groups and the way into its full card", async () => {
+  it("shows a wiki administrator the account in two lines and „Vše →“ to the person page, without its groups and spaces", async () => {
     const api = source(true);
-    const view = await show({ accountId: "acc-1", contact: { id: "c-1", name: "Eva Dvořáková" }, source: api });
+    const view = await show({ accountId: "acc-1", more: "#/people/c-1/account", source: api });
     expect(api.account).toHaveBeenCalledWith("acc-1");
-    expect(view.get("[data-person-account]").text()).toContain("Vývojáři");
-    expect(view.get("[data-person-account-open]").attributes("href")).toBe("#/settings/people/accounts/acc-1");
-    // One action: every change happens on the card.
-    expect(view.get("[data-person-account]").findAll(".person-peek-actions a").map(link => link.text())).toEqual(["Spravovat účet"]);
+    expect(view.get("[data-person-account]").text()).toContain("eva");
+    // Groups and spaces live on the person page (Přístupy, Skupiny); the dock's footer has Spravovat účet.
+    expect(view.get("[data-person-account]").text()).not.toContain("Vývojáři");
+    expect(view.get("[data-person-more]").attributes("href")).toBe("#/people/c-1/account");
     expect(view.find("[data-person-account-admin]").exists()).toBe(false);
-    // Nothing reached yet says so in the compact inline empty state, as elsewhere in settings.
-    expect(view.findAllComponents({ name: "EmptyState" }).map(state => state.props("title"))).toEqual(["Žádný prostor."]);
   });
 
   it("names the group a wiki administrator's role comes from when the account's own switch is off", async () => {
     const api = source(true);
     api.principal.mockResolvedValue({ ...access, principal: { ...access.principal, isWikiAdmin: true, wikiAdminGroups: [{ id: "g-admins", name: "Global-Admin" }] } });
-    const view = await show({ accountId: "acc-1", contact: { id: "c-1", name: "Eva Dvořáková" }, source: api });
+    const view = await show({ accountId: "acc-1", source: api });
     expect(view.get("[data-person-account-admin]").text()).toBe("Správce wiki ze skupiny Global-Admin");
   });
 
-  it("makes a wiki administrator an account of a contact without one, prefilled and linked to that contact", async () => {
+  it("says a contact has no account yet, without a link to a section it does not have", async () => {
     const api = source(true);
-    const view = await show({ contact: { id: "c-2", name: "Ota Novák" }, source: api });
+    const view = await show({ more: "#/people/c-2/account", source: api });
     expect(api.account).not.toHaveBeenCalled();
-    await view.get("[data-person-account-create]").trigger("click");
-    await flushPromises();
-    const wizard = view.findComponent(InviteAccountWizard);
-    expect(wizard.props("initial")).toEqual({ displayName: "Ota Novák" });
-    await wizard.props("submit")({ username: "ota", displayName: "Ota Novák", isWikiAdmin: false }, null);
-    expect(api.create).toHaveBeenCalledWith({ username: "ota", displayName: "Ota Novák", isWikiAdmin: false, contactId: "c-2" }, null);
-    wizard.vm.$emit("done", { token: "code", expiresAt: "", purpose: "invitation" });
-    expect(view.emitted("created")).toHaveLength(1);
+    expect(view.get("[data-person-account]").text()).toContain("Kontakt zatím nemá účet ve wiki.");
+    expect(view.find("[data-person-more]").exists()).toBe(false);
   });
 });

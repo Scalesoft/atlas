@@ -209,12 +209,6 @@ const cs = {
     you: "Vy",
     openCard: "Spravovat účet",
     lastSignIn: (date: string) => `Naposledy přihlášen(a) ${date}`,
-    noGroups: "Není členem žádné skupiny.",
-    spaceAccess: "Přístup k prostorům",
-    directly: "přímo",
-    noAccess: "Bez přístupu",
-    noSpaces: "Žádný prostor.",
-    more: (n: number) => `Další přístupy (${n}): stránky, trezory, hesla`,
   },
   card: {
     tabAccount: "Účet",

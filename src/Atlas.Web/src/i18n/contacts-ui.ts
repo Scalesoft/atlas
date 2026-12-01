@@ -2,6 +2,8 @@ import { plural, translate } from ".";
 
 /** Contacts (components/contacts/): the directory, cards, picker, duplicates, trash. The Czech source. */
 const cs = {
+  /** „Vše →“ in a heading of the person dock's Přehled: that block's section of the person page. */
+  more: { label: "Vše", knowledge: "Všechny znalosti na stránce osoby", activity: "Celá aktivita na stránce osoby", account: "Účet na stránce osoby" },
   activity: {
     title: "Aktivita",
     space: "Prostor",

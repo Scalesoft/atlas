@@ -2,6 +2,7 @@ import { plural } from ".";
 import type { ContactsUiMessages } from "./contacts-ui";
 
 const en: ContactsUiMessages = {
+  more: { label: "All", knowledge: "All knowledge on the person page", activity: "All activity on the person page", account: "Account on the person page" },
   activity: {
     title: "Activity",
     space: "Space",
