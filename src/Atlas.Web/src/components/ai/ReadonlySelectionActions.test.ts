@@ -87,3 +87,15 @@ it("leaves Alt+F10 alone while the bar is hidden",async()=>{
   const event=new KeyboardEvent("keydown",{key:"F10",altKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(event);
   expect(event.defaultPrevented).toBe(false);
 });
+
+it("stays at the selected text while the page scrolls: its anchor is the live range, the first rect only for a range gone",async()=>{
+  const text=document.createElement("p");text.textContent="Bezpečný text";document.body.append(text);
+  let rect=new DOMRect(200,200,160,20);const range={getBoundingClientRect:()=>rect,commonAncestorContainer:text.firstChild} as unknown as Range;
+  view=mount(ReadonlySelectionActions,{props:{enabled:true,selection:{text:"Bezpečný text",anchorRect:new DOMRect(200,200,160,20),range}},attachTo:document.body});await flushPromises();
+  const reference=view.findComponent({name:"PopoverAnchor"}).props("reference") as {getBoundingClientRect():DOMRect;contextElement?:Element};
+  expect(reference.contextElement).toBe(text);
+  rect=new DOMRect(200,80,160,20);
+  expect(reference.getBoundingClientRect().top).toBe(80);
+  rect=new DOMRect(0,0,0,0);
+  expect(reference.getBoundingClientRect().top).toBe(200);
+});

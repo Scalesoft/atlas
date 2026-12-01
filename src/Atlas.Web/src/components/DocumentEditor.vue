@@ -193,7 +193,7 @@ const emit = defineEmits<{
   /** Imported Markdown named the page while its title was empty. */
   importTitle: [title: string];
   aiAssistedApplied: [];
-  readonlySelection: [selection: { text: string | null; searchText: string | null; section?: string; anchorRect: DOMRect; sectionHref?: string } | null];
+  readonlySelection: [selection: { text: string | null; searchText: string | null; section?: string; anchorRect: DOMRect; range?: Range; sectionHref?: string } | null];
   /** „Kde se to ještě zmiňuje“ on a selection of the live editor (selectionActions). */
   findSelection: [text: string];
   /** The deployment summary's menu marked or unmarked the page as a catalog (the server answered); the page takes it as its flag. */
@@ -987,7 +987,8 @@ function readSelection() {
   const rendered = readerBar.value ? projectRenderedSelection() : null;
   if (!rendered) { emit('readonlySelection', null); return; }
   const { range, sectionHref, ...projected } = rendered;
-  emit('readonlySelection', { ...projected, anchorRect: range.getBoundingClientRect(), ...(sectionHref ? { sectionHref } : {}) });
+  // The range too: the bar follows the selected text while the page scrolls (a copy, the selection's own changes with each new one).
+  emit('readonlySelection', { ...projected, anchorRect: range.getBoundingClientRect(), range: range.cloneRange(), ...(sectionHref ? { sectionHref } : {}) });
 }
 onMounted(() => editorSurface.value?.ownerDocument.addEventListener('selectionchange', readSelection));
 onBeforeUnmount(() => { editorSurface.value?.ownerDocument.removeEventListener('selectionchange', readSelection); emit('readonlySelection', null); });

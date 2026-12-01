@@ -20,10 +20,17 @@ import aiQuota from "../../i18n/ai-quota";
  * actions stay. A selection inside a heading points at its section (`section`): the AI actions take the whole section, and the bar
  * names it in visible text before them (a title is invisible on touch and to the keyboard).
  */
-export interface ReadonlySelection {text:string|null;searchText?:string|null;section?:string;anchorRect:DOMRect;sectionHref?:string;}
+/** `range`: the selected text itself, so the bar stays at it while the page scrolls; `anchorRect` where it was, for a range gone. */
+export interface ReadonlySelection {text:string|null;searchText?:string|null;section?:string;anchorRect:DOMRect;range?:Range;sectionHref?:string;}
 const props=withDefaults(defineProps<{selection:ReadonlySelection|null;enabled:boolean;explainEnabled?:boolean}>(),{explainEnabled:true});
 const emit=defineEmits<{ask:[text:string];explain:[text:string];summarize:[text:string];find:[text:string];close:[]}>();
-const reference=computed(()=>props.selection ? {getBoundingClientRect:()=>props.selection!.anchorRect} : undefined);
+const reference=computed(()=>{
+  const selection=props.selection,range=selection?.range,node=range?.commonAncestorContainer;
+  if(!selection)return undefined;
+  // contextElement: the page's scrolling ancestors move the bar with the text (Floating UI listens to them).
+  return {getBoundingClientRect:()=>{const rect=range?.getBoundingClientRect();return rect&&(rect.width||rect.height)?rect:selection.anchorRect;},
+    contextElement:node instanceof Element?node:node?.parentElement??undefined};
+});
 // Above the selection like the writer's bar; a touch screen keeps it below, clear of the phone's own selection menu.
 const side=typeof matchMedia==="function"&&matchMedia("(pointer: fine)").matches?"top":"bottom";
 // Every button is a reading intent: the one rule makes them all depend on canAnswer (`explainEnabled`).
