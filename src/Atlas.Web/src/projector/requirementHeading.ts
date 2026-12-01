@@ -110,7 +110,7 @@ export const sectionUrl = (pageId: string, headingId: string) => `#/pages/${enco
 const atomText = (child: PMNode, facts = true) => child.type.name === "hardBreak" ? " " : child.type.name === "youtrackIssue" ? String(child.attrs.key ?? "").replace(/^ +| +$/g, "")
   : !facts ? "" : child.type.name === "contactInline" ? contactOf(child)?.name ?? "" : child.type.name === "pageReference" ? String(child.attrs.title ?? "") : "";
 /** The text of an inline run: text as it is (marks do not matter), atoms as atomText reads them. */
-function inlineText(node: PMNode, facts = true) {
+export function inlineText(node: PMNode, facts = true) {
   let result = "";
   node.forEach(child => { result += child.isText ? child.text! : atomText(child, facts); });
   return result;

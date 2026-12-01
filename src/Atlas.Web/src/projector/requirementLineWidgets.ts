@@ -255,10 +255,13 @@ function partyWidget(editor: Editor, id: string) {
       onSave: (party: string, contactId: string) => { write.pending = party !== now.party || contactId !== now.partyContactId ? () => setHeadingParty(editor, id, party, contactId) : undefined; },
       onLeave: leaving(editor, id, vue, () => widget, write, () => setAsked(editor, id, "party", false)) });
   }
+  // What the text shows: a redraw of the marks (typing in a title) leaves an unchanged line alone.
+  let drawn = "";
   const widget: LineWidget = { id, kind: "party", focus: activate, destroy: vue.destroy,
     refresh() {
-      const now = facts();
-      if (!now || vue.mounted) return;
+      const now = facts(), shows = now && `${now.party}\n${now.direction}\n${now.state}\n${editor.isEditable}`;
+      if (!now || vue.mounted || (shows === drawn && element.childElementCount)) return;
+      drawn = shows!;
       const name = now.party || "", doc = element.ownerDocument;
       const line = doc.createElement("span"), value = doc.createElement(editor.isEditable ? "button" : "span");
       line.className = "rq-party-line"; line.dataset.label = partyLabel(now.direction, now.state);
@@ -279,6 +282,7 @@ function partyWidget(editor: Editor, id: string) {
 function blockerWidget(editor: Editor, id: string) {
   const element = block(editor, id, "blocked"), vue = vueIn(editor, element, loadBlocker), write: { pending?: () => void } = {};
   const blocker = () => { const section = sectionOf(editor.state.doc, id); return section ? sectionBlocker(editor.state.doc, section)?.blocker ?? null : null; };
+  let drawn = "";
   function activate() {
     if (!editor.isEditable) return;
     vue.draw({ blocker: blocker(), today: today(), suggest: partySource(editor), editable: true, autofocus: true,
@@ -288,8 +292,10 @@ function blockerWidget(editor: Editor, id: string) {
   }
   const widget: LineWidget = { id, kind: "blocked", focus: activate, destroy: vue.destroy,
     refresh() {
-      if (vue.mounted) return;
-      const now = blocker(), doc = element.ownerDocument, line = doc.createElement(editor.isEditable ? "button" : "span");
+      const now = blocker(), shows = `${JSON.stringify(now)}\n${editor.isEditable}`;
+      if (vue.mounted || (shows === drawn && element.childElementCount)) return;
+      drawn = shows;
+      const doc = element.ownerDocument, line = doc.createElement(editor.isEditable ? "button" : "span");
       line.className = "rq-blocker-line"; line.dataset.label = t.lines.blocked;
       const who = doc.createElement("strong");
       who.textContent = now?.who || t.summary.unknownParty;
@@ -349,18 +355,19 @@ function removeButton(editor: Editor, id: string, target: { headingId: string; p
  */
 export function lineDecorations(editor: Editor, doc: PMNode, section: RequirementSection, dependents: number): Decoration[] {
   const { id, facts } = section, under = section.headingPos + doc.nodeAt(section.headingPos)!.nodeSize, found: Decoration[] = [];
-  const deps = section.depsPos === undefined ? null : doc.nodeAt(section.depsPos), afterDeps = deps ? section.depsPos! + deps.nodeSize : under;
+  const deps = section.depsPos === undefined ? null : doc.nodeAt(section.depsPos), afterDeps = deps ? section.depsPos! + deps.nodeSize : under, editable = editor.isEditable;
   if (facts.party || isAsked(editor, id, "party")) found.push(Decoration.widget(under, () => partyWidget(editor, id), widgetSpec(editor, `rq-line:party:${id}`, 1)));
   if (deps) {
     deps.forEach((child, offset) => {
       const target = child.type.name === "pageReference" ? linkTarget(child.attrs.id, child.attrs.url) ?? sectionTarget(child.attrs.url) : null;
-      if (!target || !editor.isEditable) return;
+      if (!target || !editable) return;
       const end = section.depsPos! + 1 + offset + child.nodeSize;
-      found.push(Decoration.widget(end, () => removeButton(editor, id, target, String(child.attrs.title ?? "")), { key: `rq-dep-x:${id}:${target.headingId}@${target.pageId}`, side: -1, ignoreSelection: true, stopEvent: () => true }));
+      found.push(Decoration.widget(end, () => removeButton(editor, id, target, String(child.attrs.title ?? "")), { key: `rq-dep-x:${id}:${target.headingId}@${target.pageId}:${editable}`, side: -1, ignoreSelection: true, stopEvent: () => true }));
     });
-    if (editor.isEditable) found.push(Decoration.widget(section.depsPos! + deps.nodeSize - 1, () => requiresField(editor, id), widgetSpec(editor, `rq-dep-field:${id}`, 1)));
-  } else if (isAsked(editor, id, "requires") && editor.isEditable) found.push(Decoration.widget(under, () => lineWidget(editor, id, "requires"), widgetSpec(editor, `rq-line:requires:${id}`, 2)));
-  if (dependents || isAsked(editor, id, "blocks")) found.push(Decoration.widget(afterDeps, () => lineWidget(editor, id, "blocks"), widgetSpec(editor, `rq-line:blocks:${id}`, 3)));
+    if (editable) found.push(Decoration.widget(section.depsPos! + deps.nodeSize - 1, () => requiresField(editor, id), widgetSpec(editor, `rq-dep-field:${id}`, 1)));
+  } else if (isAsked(editor, id, "requires") && editable) found.push(Decoration.widget(under, () => lineWidget(editor, id, "requires"), widgetSpec(editor, `rq-line:requires:${id}`, 2)));
+  // Its field and ×s are a writer's: the key names the right, so a lock toggle draws it anew.
+  if (dependents || isAsked(editor, id, "blocks")) found.push(Decoration.widget(afterDeps, () => lineWidget(editor, id, "blocks"), widgetSpec(editor, `rq-line:blocks:${id}:${editable}`, 3)));
   if (facts.state === "blocked") found.push(Decoration.widget(afterDeps, () => blockerWidget(editor, id), widgetSpec(editor, `rq-line:blocked:${id}`, 4)));
   return found;
 }
@@ -381,8 +388,8 @@ function addItems(editor: Editor, id: string) {
   const { facts } = section;
   return [
     ...(!facts.party && !isAsked(editor, id, "party") ? [{ id: "party", label: partyLabel(facts.direction, facts.state), icon: directionIcons[facts.direction] }] : []),
-    ...(section.depsPos === undefined && !isAsked(editor, id, "requires") ? [{ id: "requires", label: t.lines.requires, icon: "link" }] : []),
-    ...(!dependentsOf(doc, id, pageOf(editor)).length && !isAsked(editor, id, "blocks") ? [{ id: "blocks", label: t.lines.blocks, icon: "link" }] : []),
+    ...(pageOf(editor) && section.depsPos === undefined && !isAsked(editor, id, "requires") ? [{ id: "requires", label: t.lines.requires, icon: "link" }] : []),
+    ...(pageOf(editor) && !dependentsOf(doc, id, pageOf(editor)).length && !isAsked(editor, id, "blocks") ? [{ id: "blocks", label: t.lines.blocks, icon: "link" }] : []),
     { id: "note", label: t.lines.note, icon: "type" },
   ];
 }

@@ -50,7 +50,7 @@ export const CZECH_LITERAL_BASELINE: Record<string, number> = {
   "src/projector/RequirementCatalogPanel.vue": 1,
   "src/projector/composeDeploymentBoard.ts": 1,
   "src/projector/deploymentMap.ts": 2,
-  "src/projector/requirementHeadingView.ts": 2,
+  "src/projector/requirementHeadingView.ts": 1,
   "src/projector/requirementInline.ts": 1,
   "src/projector/requirementOverview.ts": 2,
   "src/projector/requirementPhrases.ts": 3,

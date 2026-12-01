@@ -17,7 +17,7 @@ import { touchesOutline } from "./requirementOverview";
 import { headingLevelAt } from "./requirementCommands";
 import { endOfRequirement } from "./fillMissingPrerequisites";
 import { factsOfText, headingFacts, readFacts, requirementSections } from "./requirementHeading";
-import { addHeadingDependency, headingIntentions, insertRequirementHeading, openAwaited, openDependencies, openStateMenu, recordHeading, renameHeadingId, setHeadingDeadline, setHeadingParty, setHeadingState, sizeTints, toggleDone } from "./requirementHeadingView";
+import { addHeadingDependency, blockHeading, headingIntentions, insertRequirementHeading, openAwaited, openDependencies, openStateMenu, recordHeading, renameHeadingId, setHeadingDeadline, setHeadingParty, setHeadingState, sizeTints, toggleDone } from "./requirementHeadingView";
 import type { ProjectorHost } from "./requirementsPlugin";
 import { readFileSync } from "node:fs";
 const headingCss = readFileSync("src/projector/requirementHeading.css", "utf8");
@@ -242,14 +242,14 @@ describe("the section card (a requirement's section ends at the next heading of 
     expect(editor.view.dom.querySelector("[data-rq-reason]")).toBeNull();
   });
 
-  it("prefers the PM's newest „Blokováno: …“ record over the note, and follows a record added by „Blokuje…“", async () => {
+  it("prefers the PM's newest „Blokováno: …“ record over the note, and follows a record the Blokováno line adds", async () => {
     const list = (...lines: string[]): Json => ({ type: "bulletList", content: lines.map(line => ({ type: "listItem", content: [p(line)] })) });
     const editor = await open(page(heading(2, "a", "Obojí", { state: "blocked" }), p("Poznámka pod nadpisem."), list("2. 11. 2026 — Blokováno: chybí prostup", "1. 11. 2026 — Blokováno: staré"),
       heading(2, "b", "Jen poznámka", { state: "blocked" }), p("Chybí certifikát.")));
     expect(reasons(editor)).toEqual(["chybí prostup", "Chybí certifikát."]);
     // The note stays as it is under the heading.
     expect(editor.view.dom.querySelector('[data-heading-id="a"] ~ p')!.textContent).toBe("Poznámka pod nadpisem.");
-    recordHeading(editor, "b", "blocked", "čeká se na firewall");
+    blockHeading(editor, "b", { who: "", reason: "čeká se na firewall", since: "2026-11-30" });
     expect(reasons(editor)).toEqual(["chybí prostup", "čeká se na firewall"]);
   });
 });

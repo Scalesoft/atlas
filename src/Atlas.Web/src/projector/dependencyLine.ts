@@ -68,8 +68,13 @@ export function createDependencyLine(options: DependencyLineOptions) {
     elements.forEach((chip, at) => chip.classList.toggle("is-selected", at === index));
     live.textContent = index >= 0 && chips[index] ? t.lines.selected(chips[index]!.title) : "";
   }
+  let drawn = "";
   function drawChips() {
-    chips = options.chips?.() ?? [];
+    const next = options.chips?.() ?? [], shows = next.map(chip => `${chip.key}\t${chip.title}\t${chip.state}\t${chip.page}\t${!!chip.remove}`).join("\n");
+    // A redraw of the marks (typing elsewhere) leaves unchanged chips alone; the callbacks of the new ones are the same functions of the same data.
+    chips = next;
+    if (shows === drawn && elements.length === chips.length) return;
+    drawn = shows;
     elements = chips.map(chip => {
       const box = doc.createElement("span");
       box.className = "rq-dep";

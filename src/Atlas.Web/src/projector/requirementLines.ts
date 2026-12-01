@@ -1,7 +1,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { historyStamp, historyText } from "./requirementHistory";
-import { headingRequirements, linkTarget, requirementSections, type RequirementSection } from "./requirementHeading";
+import { headingRequirements, inlineText, linkTarget, requirementSections, type RequirementSection } from "./requirementHeading";
 import { dependencyCycle } from "./requirementModel";
 import { blockedText, blockedWord, historyList } from "./requirementOverview";
 
@@ -32,18 +32,23 @@ export function readBlocker(record: string): Blocker | null {
   return { who: dash < 0 ? "" : body.slice(0, dash).trim(), reason: (dash < 0 ? body : body.slice(dash + 2)).trim(), since: stamp.date };
 }
 
-/** The newest „Blokováno“ record of a section (by its date and time, of equal ones the first: new records go on top) and where its text is. */
-export interface BlockerEntry { readonly blocker: Blocker; readonly time?: string; readonly from: number; readonly to: number }
+/**
+ * The newest „Blokováno“ record of a section (by its date and time, of equal ones the first: new records go on top) and where its text is.
+ * `plain`: the record is unmarked text only, so the line may rewrite it; one with a contact or marks keeps them and gets a new record on top.
+ */
+export interface BlockerEntry { readonly blocker: Blocker; readonly time?: string; readonly from: number; readonly to: number; readonly plain: boolean }
 export function sectionBlocker(doc: PMNode, section: RequirementSection): BlockerEntry | null {
   let found: BlockerEntry | null = null, at = "";
   const start = section.headingPos + doc.nodeAt(section.headingPos)!.nodeSize;
   doc.nodesBetween(start, section.end, (node, pos) => {
     if (historyList(node.type.name)) node.forEach((item, offset) => {
-      const line = item.firstChild, text = line?.textContent.trim() ?? "", blocker = readBlocker(text), stamp = blocker && historyStamp(text);
+      const line = item.firstChild, text = line ? inlineText(line).trim() : "", blocker = readBlocker(text), stamp = blocker && historyStamp(text);
       const when = stamp ? `${stamp.date} ${stamp.time ?? ""}` : "";
       if (!blocker || !line || (found && when <= at)) return;
       const from = pos + 1 + offset + 2;
-      found = { blocker, ...(stamp!.time ? { time: stamp!.time } : {}), from, to: from + line.content.size };
+      let plain = true;
+      line.forEach(child => { plain &&= child.isText && !child.marks.length; });
+      found = { blocker, ...(stamp!.time ? { time: stamp!.time } : {}), from, to: from + line.content.size, plain };
       at = when;
     });
     return false;
@@ -69,24 +74,25 @@ export function linkCycle(doc: PMNode, from: string, to: string, direction: Link
   return path && [holder, ...path].map(key => titles.get(key) ?? key);
 }
 
-/** Removes the link to `target` from requirement `holder`'s dependency line with the „, “ beside it; the line goes with its last link. */
+/**
+ * Removes the link to `target` from requirement `holder`'s dependency line with the „, “ after it (before it, for the last). Anything else in
+ * the line stays; the editor's rules then remove a line left without links or make one with text a note again (requirementHeadingView.ts Rules).
+ */
 export function removeDependency(tr: Transaction, holder: string, target: { headingId: string; pageId: string }) {
   const section = requirementSections(tr.doc).find(item => item.id === holder);
   const line = section?.depsPos === undefined ? null : tr.doc.nodeAt(section.depsPos);
   if (!section || !line) return false;
-  const links: { from: number; to: number }[] = [];
-  let index = -1;
-  line.forEach((child, offset) => {
-    const linked = child.type.name === "pageReference" ? linkTarget(child.attrs.id, child.attrs.url) : null;
-    if (!linked) return;
-    if (index < 0 && linked.headingId === target.headingId && linked.pageId === target.pageId.toLowerCase()) index = links.length;
-    links.push({ from: section.depsPos! + 1 + offset, to: section.depsPos! + 1 + offset + child.nodeSize });
+  let at = -1, index = -1;
+  line.forEach((child, offset, childIndex) => {
+    const linked = at < 0 && child.type.name === "pageReference" ? linkTarget(child.attrs.id, child.attrs.url) : null;
+    if (linked?.headingId === target.headingId && linked.pageId === target.pageId.toLowerCase()) { at = section.depsPos! + 1 + offset; index = childIndex; }
   });
-  if (index < 0) return false;
-  if (links.length === 1) { tr.delete(section.depsPos!, section.depsPos! + line.nodeSize); return true; }
-  // The separator before it (the one after the first link, for the first).
-  const own = links[index]!, range = index ? { from: links[index - 1]!.to, to: own.to } : { from: own.from, to: links[1]!.from };
-  tr.delete(range.from, range.to);
+  if (at < 0) return false;
+  const next = index + 1 < line.childCount ? line.child(index + 1) : null, previous = index ? line.child(index - 1) : null;
+  const size = line.child(index).nodeSize;
+  if (next?.isText && next.text!.startsWith(", ")) tr.delete(at, at + size + 2);
+  else if (previous?.isText && previous.text!.endsWith(", ")) tr.delete(at - 2, at + size);
+  else tr.delete(at, at + size);
   return true;
 }
 

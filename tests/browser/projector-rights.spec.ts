@@ -113,7 +113,7 @@ test("host s právem na jednu stránku nevidí katalog ani jiná nasazení", asy
     // The granted page: readable, with its blocks.
     await g.goto(`/#/pages/${mine.id}`);
     await expect(g.locator(PAGE_TEXT)).toContainText("Požadavek hosta");
-    await expect(partyOf(block(g, "Požadavek hosta"))).toHaveAttribute("data-label", "Od koho");
+    await expect(partyOf(block(g, "Požadavek hosta"))).toHaveAttribute("data-label", "Na koho čekáme"); // the field's name while it waits for input
     await expect(partyOf(block(g, "Požadavek hosta"))).toHaveText("Host");
     expect((await requirements(guest, mine.id)).blocks.map(item => item.key)).toEqual(["guest.item"]);
 

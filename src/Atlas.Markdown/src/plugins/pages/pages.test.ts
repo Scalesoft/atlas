@@ -171,7 +171,7 @@ describe('wiki page references', () => {
     expect(document.querySelector('[data-page-reference]')).toBeNull(); expect(c.getProjection().text).toBe('')
   })
   it('shows and opens a section link as a decoration tells it, and leaves a plain page link as it was', async () => {
-    let title = 'Sekce teď', icon = 'circle-check'
+    let title = 'Sekce teď', icon: string | undefined = 'circle-check'
     const open = vi.fn(), resolve = vi.fn(async (id: string) => ({ id, title: 'Název stránky', url: `/moved/${id}` }))
     // A host plugin's decoration: the reference whose url names a section is one.
     const sections: MarkdownPlugin = { id: 'sections-test', apiVersion: 1, create: () => ({ extensions: [Extension.create({ name: 'sectionsTest', addProseMirrorPlugins: () => [new Plugin({
@@ -190,7 +190,11 @@ describe('wiki page references', () => {
     expect(plain!.querySelector('.md-chip-media')?.outerHTML).not.toBe(drawn)
     title = 'Sekce přejmenovaná'; icon = 'octagon-x'; editor.view.dispatch(editor.state.tr.insertText('x', 1))
     expect(section!.textContent).toBe('Sekce přejmenovaná')
-    expect(section!.querySelector('.md-chip-media')!.outerHTML).not.toBe(drawn)
+    const changed = section!.querySelector('.md-chip-media')!.outerHTML
+    expect(changed).not.toBe(drawn)
+    // A part without an icon of its own (a requirement gone) shows none of the one it had.
+    icon = undefined; editor.view.dispatch(editor.state.tr.insertText('x', 1))
+    expect(section!.querySelector('.md-chip-media')?.outerHTML).not.toBe(changed)
     c.setEditable(false); section!.click()
     expect(open).toHaveBeenCalledOnce()
     expect(c.getProjection().rich.document).toMatchObject({ content: [{ content: [{}, { attrs: { title: 'Uložená sekce' } }, { attrs: { title: 'Uložená stránka' } }] }] })

@@ -104,7 +104,7 @@ function decorateLink(link: HTMLAnchorElement, page: MarkdownPageReference, opti
     const part = section(), label = part?.title || resolved?.title || page.title, href = part ? page.url : resolved?.url ?? page.url
     if (!available || shown === `${label}\n${href}\n${look(part)}`) return
     shown = `${label}\n${href}\n${look(part)}`
-    chip.update({ label, href, ...(resolved?.icon ? { icon: resolved.icon as MarkdownIconName } : {}), ...sectionLook(part, label) })
+    chip.update({ label, href, ...sectionLook(part, label), icon: (part?.icon ?? resolved?.icon) as MarkdownIconName | undefined })
   }
   if (options.source?.resolve) {
     void Promise.resolve().then(() => abort.signal.aborted ? null : options.source!.resolve!(page.id, { signal: abort.signal })).then(result => {

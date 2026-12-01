@@ -13,7 +13,7 @@ import type { ProjectorHost } from "./requirementsPlugin";
 /* The lines under a requirement heading (5.3): the rules of the text they read and write, and the editor's lines from the keyboard. */
 
 const PAGE = "0b5f3c1e-0000-4000-8000-0000000000a1", OTHER = "0b5f3c1e-0000-4000-8000-0000000000b2";
-type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
+type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string; marks?: Json[] };
 const text = (value: string): Json => ({ type: "text", text: value });
 const p = (value: string): Json => ({ type: "paragraph", ...(value ? { content: [text(value)] } : {}) });
 const link = (headingId: string, title: string, pageId = PAGE): Json => ({ type: "pageReference", attrs: { id: pageId, title, url: `#/pages/${pageId}?heading=${headingId}` } });
@@ -293,5 +293,40 @@ describe("pages saved by 5.2 (no data change: read in the new lines, written bac
     expect(after.content![install + 1]).toMatchObject({ type: "paragraph", attrs: { dependencies: true }, content: [link("vpn", "VPN", OTHER)] });
     expect(section(editor, "sms").facts).toMatchObject({ state: "blocked", stateLabel: "blokováno Staprem" });
     expect(json(editor)).not.toBe(JSON.stringify(before));
+  });
+});
+
+describe("review findings", () => {
+  it("unlinking takes only the link and its „, “: other text and plain page links in the line stay", async () => {
+    const plain: Json = { type: "pageReference", attrs: { id: OTHER, title: "Příručka", url: `#/pages/${OTHER}` } };
+    const editor = await open(page(heading(3, "a", "A", { state: "planned" }), heading(3, "b", "B", { state: "planned" }),
+      { type: "paragraph", attrs: { dependencies: true }, content: [link("a", "A"), text(", "), plain, text(", "), link("c", "C")] },
+      heading(3, "c", "C", { state: "planned" }), heading(3, "d", "D", { state: "planned" }), { type: "paragraph", attrs: { dependencies: true }, content: [link("a", "A"), text(" (viz mail)")] }));
+    unlinkHeadings(editor, "b", { headingId: "c", pageId: PAGE });
+    const line = (id: string) => { const json = editor.getJSON() as Json, at = json.content!.findIndex(node => node.attrs?.headingId === id); return json.content![at + 1]!; };
+    expect(line("b").content!.map(node => node.type === "text" ? node.text : node.attrs!.title)).toEqual(["A", ", ", "Příručka"]);
+    unlinkHeadings(editor, "d", { headingId: "a", pageId: PAGE });
+    // The line's own text stays, a note again (the editor's rule for a line left with text and no link).
+    expect(line("d")).toMatchObject({ type: "paragraph", attrs: { dependencies: false }, content: [{ type: "text", text: " (viz mail)" }] });
+  });
+
+  it("a record with marks keeps them: the line adds a new record on top instead of rewriting it", async () => {
+    const editor = await open(page(heading(3, "a", "A", { state: "blocked" }),
+      { type: "timedList", content: [{ type: "timedItem", content: [{ type: "paragraph", content: [text("25. 11. 2026 — Blokováno: Stapro — "), { type: "text", text: "chybí prostup", marks: [{ type: "bold" }] }] }] }] }));
+    expect(sectionBlocker(editor.state.doc, section(editor, "a"))).toMatchObject({ blocker: { who: "Stapro", reason: "chybí prostup" }, plain: false });
+    blockHeading(editor, "a", { who: "Stapro", reason: "prostup objednán", since: "2026-11-26" });
+    const json = JSON.stringify(editor.getJSON());
+    expect(json).toContain('"marks":[{"type":"bold"}]');
+    expect(sectionBlocker(editor.state.doc, section(editor, "a"))?.blocker).toEqual({ who: "Stapro", reason: "prostup objednán", since: "2026-11-26" });
+  });
+
+  it("a lock toggle draws the writer's controls of the lines away and back", async () => {
+    const editor = await open(sample()), controls = () => editor.view.dom.querySelectorAll(".rq-dep-input, .rq-dep-remove").length;
+    const writer = controls();
+    expect(writer).toBeGreaterThan(0);
+    editor.setEditable(false);
+    await vi.waitFor(() => expect(controls()).toBe(0));
+    editor.setEditable(true);
+    await vi.waitFor(() => expect(controls()).toBe(writer));
   });
 });

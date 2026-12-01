@@ -217,7 +217,7 @@ const beforeBlocked = new WeakMap<Editor, Map<string, { state: RequirementState;
  */
 export function blockHeading(editor: Editor, id: string, blocker: Blocker) {
   return change(editor, id, (tr, section) => {
-    const blocked = section.facts.state === "blocked", entry = blocked ? sectionBlocker(tr.doc, section) : null, now = pragueNow();
+    const blocked = section.facts.state === "blocked", found = blocked ? sectionBlocker(tr.doc, section) : null, entry = found?.plain ? found : null, now = pragueNow();
     if (!blocked) {
       (beforeBlocked.get(editor) ?? beforeBlocked.set(editor, new Map()).get(editor)!).set(id, { state: section.facts.state, stateLabel: section.facts.stateLabel });
       setAttrs(tr, section, { state: "blocked", stateLabel: "" });
@@ -288,13 +288,12 @@ export function renameHeadingId(editor: Editor, id: string, next: string) {
 const linkMark = (node: PMNode) => node.isText ? node.marks.find(mark => mark.type.name === "link") : undefined;
 
 /** A PM's record (plan 3.4 §3) as the old block's `record`: the state and a dated line at the top of the section's history list. */
-export function recordHeading(editor: Editor, id: string, action: "asked" | "urged" | "delivered" | "blocked", reason = "", asked?: { party: string; contactId: string }) {
+export function recordHeading(editor: Editor, id: string, action: "asked" | "urged" | "delivered", asked?: { party: string; contactId: string }) {
   const section = sectionOf(editor.state.doc, id);
   if (!section || !editor.isEditable) return false;
-  if (action === "asked" && !asked && !section.facts.party) { openStateMenu(editor, id, true, (party, contactId) => recordHeading(editor, id, "asked", "", { party, contactId })); return true; }
+  if (action === "asked" && !asked && !section.facts.party) { openStateMenu(editor, id, true, (party, contactId) => recordHeading(editor, id, "asked", { party, contactId })); return true; }
   const party = asked?.party ?? section.facts.party, named = (word: string) => party ? `${word}: ${party}` : word;
-  const [state, line] = ({ asked: ["waiting_for_input", named("Vyzváno")], urged: ["waiting_for_input", named("Urgováno")], delivered: ["done", named("Dodáno")],
-    blocked: ["blocked", reason ? `Blokováno: ${reason}` : "Blokováno"] } as const)[action];
+  const [state, line] = ({ asked: ["waiting_for_input", named("Vyzváno")], urged: ["waiting_for_input", named("Urgováno")], delivered: ["done", named("Dodáno")] } as const)[action];
   return change(editor, id, tr => {
     setAttrs(tr, sectionOf(tr.doc, id)!, { state, stateLabel: "" });
     if (asked) writeHeadingParty(tr, id, asked.party, asked.contactId);
@@ -699,6 +698,7 @@ const Marks = Extension.create({
           if (view.editable === editable) return;
           refreshLines(editor);
           editable = view.editable;
+          queueMicrotask(() => redrawMarks(editor));
           // The marks stay: only what the right changes on them is set (as the task checkboxes, core kit), not a redraw of every
           // requirement's widgets (a lock toggle on 150 requirements: 2.8 s at 4× CPU). Widgets made later read `view.editable`.
           view.dom.querySelectorAll<HTMLElement>("[data-rq-check]").forEach(input => editable ? input.removeAttribute("aria-disabled") : input.setAttribute("aria-disabled", "true"));
