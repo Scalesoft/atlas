@@ -22,12 +22,12 @@ public static class PageTagsEndpoints
         var set = group.MapPut("/pages/{id:guid}/tags", async (Guid id, SetPageTagsRequest request, IMessageBus bus, CancellationToken ct) =>
             Results.Ok(await bus.InvokeAsync<PageTagState>(new SetPageTags(id, request), ct)));
         var suggest = group.MapGet("/tags", async (string? q, IMessageBus bus, CancellationToken ct) =>
-            Results.Ok(await bus.InvokeAsync<TagSuggestions>(new SuggestTags(q), ct))).RequireRateLimiting("search");
+            Results.Ok(await bus.InvokeAsync<TagSuggestions>(new SuggestTags(q), ct))).RequireRateLimiting(personalApi ? "search" : "tag-suggestions");
         var pages = group.MapGet("/tags/{id:guid}/pages", async (Guid id, string? q, Guid? spaceId, string? content,
             string? changedWithin, string? sort, int? offset, int? limit, IMessageBus bus, CancellationToken ct) =>
             Results.Ok(await bus.InvokeAsync<SearchResponse>(new ListTaggedPages(id, q, spaceId, offset ?? 0, limit ?? 20,
                 new SearchOptions(content ?? "all", changedWithin ?? "any", sort ?? "relevance")), ct)))
-            .RequireRateLimiting("search");
+            .RequireRateLimiting(personalApi ? "search" : "interactive-search");
         if (!personalApi) return;
         const string Immediate = "Takes effect for readers at once, is not published and creates no document revision. Needs the write scope.";
         read.WithName("GetPageTags").Produces<PageTagState>().ProducesProblem(404)
