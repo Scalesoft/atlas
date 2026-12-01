@@ -43,7 +43,10 @@ test('a person found by knowledge opens in the person dock from Ctrl K and shows
     await expect.poll(() => dock.evaluate(panel => panel.contains(document.activeElement))).toBe(true);
     await expect(person.getByRole('link', { name: 'E-mail', exact: true })).toHaveAttribute('href', `mailto:${email}`);
 
-    // Knihovna → Lidé: the same topic by its own name lists the person.
+    // Esc closes the dock (the focus is in it); then Knihovna → Lidé: the same topic by its own name lists the person.
+    await page.keyboard.press('Escape');
+    await expect(dock).toBeHidden();
+    await page.getByRole('button', { name: 'Knihovna', exact: true }).click();
     await page.getByRole('navigation', { name: 'Části knihovny' }).getByRole('link', { name: 'Lidé', exact: true }).click();
     await expect(page).toHaveURL(/#\/library\/people$/);
     await page.locator('input[data-contact-search]').fill(`C# ${marker}`);
