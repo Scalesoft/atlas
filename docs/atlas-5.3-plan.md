@@ -350,9 +350,9 @@ Oprava odskakování stránky po volbě stavu z čipu je samostatná oprava do `
 
 ## 7c. Požadavky: Kanban
 
-Návrh, rozhodnutí vlastníka 1–14 a snímky: [projector-kanban-5.3.md](projector-kanban-5.3.md). Prototyp v galerii
-`#/gallery/projector53-kanban` (`src/Atlas.Web/src/components/dev/prototypes/projector-kanban/`). Staví na řádku požadavku
-a řádku „Blokováno“ z § 7b.
+Návrh, rozhodnutí vlastníka 1–14 a snímky: [projector-kanban-5.3.md](projector-kanban-5.3.md); **v produktu** (§ 7 dokumentu: kód, co se liší,
+co není hotové). Příklad v galerii `#/gallery/requirements-kanban` nahradil prototyp. Blokaci čte z dnešního záznamu „Blokováno: kdo — co“,
+který čtou i řádky požadavku z § 7b.
 
 - **Přepínač:** krok **K** na posuvníku Detail (Bez · S · M · K). Na úrovni K má Kanban celou šířku pracovní plochy.
 - **Sloupce:** Neřešeno → Čeká na vstup → Blokováno → Rozpracováno → Hotovo. Netýká se je sbalené pod tabulí. Sloupce jednoho pruhu
@@ -372,10 +372,11 @@ a řádku „Blokováno“ z § 7b.
 - **Data, editor, server a MCP se nemění.** Úroveň `kanban` v `requirementLevels`, přesun přes `setHeadingState` (bere i
   `stateLabel`), „Seskupit“ a vybraný sloupec patří do `RequirementViewPrefs`. Poloha ukazatele vztažená ke kartě je nové pole
   awareness, jen v prohlížeči.
-- Barvy karet jsou zatím jen v prototypu. Při implementaci se zapíšou do barev stavů produktu, aby seděly i v přehledu a v čipech.
+- Barvy karet jsou barvy stavů produktu (`--rq-solid-*` v `requirements.css`, odvozené z `--rq-tone-*`), takže sedí karta, čip i pruh souhrnu.
 - Mimo rozsah: ruční pořadí karet ve sloupci, přesun mezi sekcemi tažením, WIP limity, Kanban v Přehledu nasazení.
-- **Testy:** rozdělení do sloupců a pruhů (vitest jako `projector-kanban/data.test.ts`), přesun zapíše stav a slovo, Esc a Zpět,
-  úzká plocha z klávesnice, šířky 1280–3440 s dokem i bez něj a 390 px, omezený pohyb.
+- **Testy:** rozdělení do sloupců a pruhů (`requirementKanban.test.ts`), přesun zapíše stav a slovo, Esc a Zpět, úzká plocha z klávesnice
+  (`kanban/RequirementKanban.test.ts`), průchod v prohlížeči (`projector-kanban.spec.ts`); šířky 1280–3440 s dokem i bez něj, 390 px a omezený
+  pohyb ověřené v aplikaci.
 
 ## 7d. Značka Vivid Vanilla
 
@@ -404,7 +405,7 @@ Varianty, časová osa a pravidla: [vanilla-mark-5.3.md](vanilla-mark-5.3.md). G
 8. Požadavky (§ 7b): Kdo → závislosti → blokace v editoru Projectoru, prototyp `projector53` převést na příklady v galerii.
    Nezávisí na bodech 1–7.
 9. Kanban (§ 7c) po bodu 8: úroveň K, komponenta tabule nad přehledem požadavků, úzká plocha, přítomnost a balíček AI, barvy
-   stavů, prototyp `projector-kanban` převést na příklad.
+   stavů, prototyp `projector-kanban` převést na příklad. **Hotovo** (větev Kanbanu; bez V U H B a přechodu řádek → karta).
 10. Vydání **5.3 · Vivid Vanilla**: značka z § 7d (malé velikosti, úklid variant); `src/Atlas.Web/release-notes/5.3.0.md` a
     `.en.md` s `codename: Vivid Vanilla`, `mark: vanilla` a `### Hlavně`; CHANGELOG `## 5.3 · Vivid Vanilla`; verze podle AGENTS.md.
 
