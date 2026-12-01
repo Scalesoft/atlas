@@ -35,7 +35,7 @@ export type { MarkdownFileDropHandler } from '../features/images/fileDrop'
 export { copyMarkdownOverlayTheme } from './overlayTheme'
 export {
   animateMarkdownMotion, isMarkdownReducedMotion, markdownMotion, markdownMotionDefaults, markdownMotionFinished, markdownMotionTokens,
-  markdownConcealDefaults, markdownConcealMotion, markdownScrollBehavior, motionMilliseconds, MARKDOWN_CONCEAL_EASE, MARKDOWN_CONCEAL_EASE_ROLL, MARKDOWN_MOTION_EASE, MARKDOWN_MOTION_EASE_IN_OUT, REDUCED_MOTION_MAX_MS,
+  markdownConcealDefaults, markdownConcealMotion, markdownScrollBehavior, scrollMarkdownIntoView, motionMilliseconds, MARKDOWN_CONCEAL_EASE, MARKDOWN_CONCEAL_EASE_ROLL, MARKDOWN_MOTION_EASE, MARKDOWN_MOTION_EASE_IN_OUT, REDUCED_MOTION_MAX_MS,
 } from './motion'
 export type { MarkdownConcealDuration, MarkdownConcealMotion, MarkdownMotion, MarkdownMotionDuration } from './motion'
 export { createMarkdownSuggestionRenderer, closeMarkdownSuggestion, shouldShowMarkdownSuggestion, createSuggestionSearch, createSuggestionList, createSuggestionPopup, createSuggestionField, foldSearchText, pickNamedChoice, rankSuggestion, rankSuggestions } from '../features/suggestions'

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  animateMarkdownMotion, markdownConcealDefaults, markdownConcealMotion, markdownMotion, markdownMotionDefaults, markdownMotionTokens, markdownScrollBehavior,
+  animateMarkdownMotion, markdownConcealDefaults, markdownConcealMotion, markdownMotion, markdownMotionDefaults, markdownMotionTokens, markdownScrollBehavior, scrollMarkdownIntoView,
   MARKDOWN_CONCEAL_EASE, MARKDOWN_MOTION_EASE, MARKDOWN_MOTION_EASE_IN_OUT, REDUCED_MOTION_MAX_MS,
 } from './motion'
 import { dragMotion } from '../features/drag/motion'
@@ -147,5 +147,64 @@ describe('markdownConcealMotion', () => {
     expect(reduced.duration('aurora')).toBe(0)
     expect(reduced.ease).toBe('linear')
     expect(reduced.easeRoll).toBe('linear')
+  })
+})
+
+describe('scrollMarkdownIntoView', () => {
+  /** The page scroller with room to scroll, and a heading `offset()` pixels down the page. */
+  function longPage(offset: () => number) {
+    const root = (document.scrollingElement ?? document.documentElement) as HTMLElement
+    let top = 0
+    Object.defineProperties(root, {
+      scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = value } },
+      scrollHeight: { configurable: true, value: 100_000 },
+      clientHeight: { configurable: true, value: 800 },
+      scrollTo: { configurable: true, value: ({ top: to }: ScrollToOptions) => { top = to! } },
+    })
+    const heading = () => {
+      const node = document.body.appendChild(document.createElement('h2'))
+      node.getBoundingClientRect = () => ({ top: offset() - top }) as DOMRect
+      return node
+    }
+    return { root, heading }
+  }
+  afterEach(() => {
+    const root = document.scrollingElement ?? document.documentElement
+    for (const name of ['scrollTop', 'scrollHeight', 'clientHeight', 'scrollTo']) Reflect.deleteProperty(root, name)
+    vi.useRealTimers()
+  })
+  const reduced = { reducedMotion: () => true }
+
+  it('follows a heading the blocks above it push down while they render, then lets it be', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    let offset = 5000
+    const { root, heading } = longPage(() => offset)
+    scrollMarkdownIntoView(heading(), reduced)
+    expect(root.scrollTop).toBe(5000)
+    // The blocks scrolled past took their real height: the first scroll alone landed 4000 px short (the owner's second click).
+    offset = 9000
+    vi.advanceTimersToNextFrame()
+    expect(root.scrollTop).toBe(9000)
+    for (let frame = 0; frame < 12; frame++) vi.advanceTimersToNextFrame()
+    offset = 12_000
+    vi.advanceTimersToNextFrame()
+    expect(root.scrollTop).toBe(9000)
+  })
+
+  it('stops for the reader and keeps following the heading a swapped document shows', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    let offset = 3000
+    const { root, heading } = longPage(() => offset)
+    let current = heading()
+    scrollMarkdownIntoView(() => current, reduced)
+    current.remove()
+    current = heading()
+    offset = 3500
+    vi.advanceTimersToNextFrame()
+    expect(root.scrollTop).toBe(3500)
+    window.dispatchEvent(new Event('wheel'))
+    offset = 6000
+    vi.advanceTimersToNextFrame()
+    expect(root.scrollTop).toBe(3500)
   })
 })

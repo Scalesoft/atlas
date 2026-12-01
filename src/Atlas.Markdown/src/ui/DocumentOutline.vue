@@ -4,7 +4,7 @@ import type { Editor } from '@tiptap/core'
 import { editorOutlineSource, outlineWave, staticOutlineSource, type MarkdownOutlineOptions, type OutlineHeading, type OutlineSource } from './outline'
 import { createLiveOutlinePreview } from '../features/outline/livePreview'
 import { registerMarkdownOverlayForElement } from '../core/overlay'
-import { markdownMotion, markdownScrollBehavior } from '../core/motion'
+import { markdownMotion, scrollMarkdownIntoView } from '../core/motion'
 import { registerMarkdownPopover } from '../features/modules/popoverInteraction'
 import { OutlineIcon, PinIcon, CollapseOutlineIcon } from './icons'
 import { outlineStrings } from './strings/outline'
@@ -160,7 +160,7 @@ function focusOut(event: FocusEvent) {
 function jump(index: number) {
   const entry = headings.value[index]
   if (!entry || !source.root.contains(entry.element)) return
-  entry.element.scrollIntoView?.({ block: 'start', behavior: markdownScrollBehavior(entry.element) })
+  scrollMarkdownIntoView(entry.element)
   // The writer's caret goes into the heading (G2); a reader's navigation is view-only. Neither writes the document or its history.
   const editor = props.editor?.isEditable && !props.editor.isDestroyed ? props.editor : undefined
   if (!docked.value) close(!editor)

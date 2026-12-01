@@ -9,11 +9,11 @@ import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 import t from "../../i18n/projector";
 import tk from "../../i18n/projector-kanban";
 import { isAgentUser } from "../../live/agentUser";
-import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, RISE_IN_ROWS, riseIn, scrollBehavior, travelTiming } from "../../motion/aiMotion";
+import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, RISE_IN_ROWS, riseIn, travelTiming } from "../../motion/aiMotion";
 import { setOverviewLevel } from "../../overview/overviewKinds";
 import { foldAll } from "../../editor/foldState";
 import { headingKey } from "../../editor/headingFold";
-import { pragueNow } from "@atlas/markdown/core";
+import { pragueNow, scrollMarkdownIntoView } from "@atlas/markdown/core";
 import RequirementBlockerLine from "../RequirementBlockerLine.vue";
 import RequirementStateMenu from "../RequirementStateMenu.vue";
 import { stateIcons } from "../requirementLook";
@@ -301,7 +301,7 @@ function open(item: PageRequirement) {
     // after it, the opened requirement comes to the top. Earlier, the editor's scroll cut this one short.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const heading = root.value?.closest(".ProseMirror")?.querySelector<HTMLElement>(`[data-heading-id="${CSS.escape(item.id)}"]`);
-      heading?.scrollIntoView({ block: "start", behavior: scrollBehavior(heading) });
+      if (heading) scrollMarkdownIntoView(heading);
     }));
     return;
   }

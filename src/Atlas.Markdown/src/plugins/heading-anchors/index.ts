@@ -1,7 +1,7 @@
 import { UniqueID } from '@tiptap/extension-unique-id'
 import type { JSONContent } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
-import { createMarkdownContextToolbar, defineMarkdownAttributeValidator, markdownContextIcon, markdownScrollBehavior, isRichFormat, openMarkdownContextPopover, RICH_FORMAT, type MarkdownPlugin, type MarkdownRichInput, type MarkdownRichValue, type MarkdownContextToolbar } from '../../core'
+import { createMarkdownContextToolbar, defineMarkdownAttributeValidator, markdownContextIcon, scrollMarkdownIntoView, isRichFormat, openMarkdownContextPopover, RICH_FORMAT, type MarkdownPlugin, type MarkdownRichInput, type MarkdownRichValue, type MarkdownContextToolbar } from '../../core'
 import { headingAnchorsStrings } from './strings'
 
 export interface HeadingAnchorsOptions {
@@ -55,10 +55,15 @@ export function headingAnchorUrl(baseUrl: string, headingId: string): string {
 /** Resolve a share-link identity inside a specific mounted editor/renderer. */
 export function navigateToHeading(root: HTMLElement, headingId: string): boolean {
   if (!validId(headingId)) return false
-  const heading = [...root.querySelectorAll<HTMLElement>('h1[data-heading-id],h2[data-heading-id],h3[data-heading-id],h4[data-heading-id],h5[data-heading-id],h6[data-heading-id]')]
-    .find(element => element.dataset.headingId === headingId && !element.closest('[data-md-module]'))
+  // The one the reader sees: a host may build the live editor hidden over the rendered document and then swap them.
+  const find = () => {
+    const found = [...root.querySelectorAll<HTMLElement>('h1[data-heading-id],h2[data-heading-id],h3[data-heading-id],h4[data-heading-id],h5[data-heading-id],h6[data-heading-id]')]
+      .filter(element => element.dataset.headingId === headingId && !element.closest('[data-md-module]'))
+    return found.find(element => element.checkVisibility?.({ visibilityProperty: true }) ?? true) ?? found[0]
+  }
+  const heading = find()
   if (!heading) return false
-  heading.scrollIntoView?.({ block: 'start', behavior: markdownScrollBehavior(root) })
+  scrollMarkdownIntoView(find)
   // Chromium blurs a non-interactive heading as soon as tabindex is removed.
   // Keep its temporary focusability until focus leaves, then restore the DOM.
   restoreHeadingFocus.get(heading)?.()

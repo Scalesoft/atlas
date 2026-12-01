@@ -10,6 +10,7 @@ import { createLegacyEditorController } from '../../core/controller'
 import { editorForController } from '../../core/internal'
 import { collectOutlineHeadings } from '../../ui/outline'
 import { renderMarkdownValue } from '../../engine/staticRenderer'
+import { scrollMarkdownIntoView } from '../../core/motion'
 import { createHeadingAnchorsPlugin, headingAnchorUrl, migrateHeadingAnchors, navigateToHeading } from './index'
 
 const controllers: MarkdownEditorController[] = []
@@ -26,6 +27,9 @@ function mount(initial = value('existing'), editable = true, collaboration = fal
   const host = document.createElement('div'); document.body.append(host); controller.attachView(host, { ariaLabel: 'Headings' })
   return { editor, controller, host }
 }
+vi.mock('../../core/motion', async original => ({ ...await original<typeof import('../../core/motion')>(), scrollMarkdownIntoView: vi.fn() }))
+/** The elements the plugin scrolled to (a finder's current element). */
+const scrolledTo = () => vi.mocked(scrollMarkdownIntoView).mock.calls.map(([target]) => typeof target === 'function' ? target() : target)
 describe('persistent heading anchors', () => {
   it('copies a validated host route without replacing its page hash and rejects unsafe custom URLs', () => {
     let unsafe = false
@@ -144,13 +148,13 @@ describe('persistent heading anchors', () => {
     const first = mount(), second = mount()
     const a = first.host.querySelector('h1')!, b = second.host.querySelector('h1')!
     expect(a.id).toBeTruthy(); expect(a.id).not.toBe(b.id)
-    a.scrollIntoView = vi.fn(); b.scrollIntoView = vi.fn()
+    vi.mocked(scrollMarkdownIntoView).mockClear()
     expect(navigateToHeading(second.host, 'existing')).toBe(true)
     expect(b.getAttribute('tabindex')).toBe('-1')
     expect(navigateToHeading(second.host, 'existing')).toBe(true)
     const outside = document.createElement('button'); document.body.append(outside); outside.focus()
     expect(b.hasAttribute('tabindex')).toBe(false)
-    expect(b.scrollIntoView).toHaveBeenCalledTimes(2); expect(a.scrollIntoView).not.toHaveBeenCalled()
+    expect(scrolledTo()).toEqual([b, b])
     expect(headingAnchorUrl('https://wiki.example/page?view=read#old', 'existing')).toBe('https://wiki.example/page?view=read#heading=existing')
     expect(navigateToHeading(first.host, 'missing')).toBe(false)
     expect(collectOutlineHeadings(first.editor)[0]?.headingId).toBe('existing')

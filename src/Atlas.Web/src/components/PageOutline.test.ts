@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, nextTick } from "vue";
+import { scrollMarkdownIntoView } from "@atlas/markdown/core";
 import PageOutline from "./PageOutline.vue";
+
+vi.mock("@atlas/markdown/core", async (original) => ({ ...await original<typeof import("@atlas/markdown/core")>(), scrollMarkdownIntoView: vi.fn() }));
 
 function article() {
   const root = document.createElement("section");
@@ -21,10 +24,8 @@ describe("PageOutline", () => {
     const entries = wrapper.findAll(".page-outline-entry");
     expect(entries.map((entry) => [entry.text(), entry.attributes("data-level")])).toEqual([["Úvod", "0"], ["Podrobnosti", "1"], ["Závěr", "0"]]);
     const heading = root.querySelector<HTMLElement>("h3")!;
-    const scroll = vi.fn();
-    heading.scrollIntoView = scroll;
     await entries[1]!.trigger("click");
-    expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: expect.any(String) });
+    expect(scrollMarkdownIntoView).toHaveBeenCalledWith(heading);
     expect(document.activeElement).toBe(heading);
     expect(wrapper.emitted("navigate")).toHaveLength(1);
     wrapper.unmount();

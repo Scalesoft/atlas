@@ -4,6 +4,7 @@ import { collectTocHeadings, createTocNode, createTocPlugin, normalizeToc, type 
 import { tocRuntime } from './runtime'
 import { createMarkdownEditorController, type MarkdownPlugin, type MarkdownReadonlyJSONContent } from '../../core'
 import type { Editor } from '@tiptap/core'
+import { scrollMarkdownIntoView } from '../../core/motion'
 
 const data: MarkdownTocData = { version: 1, title: 'Obsah', minLevel: 1, maxLevel: 3 }
 const rich: MarkdownReadonlyJSONContent = { type: 'doc', content: [
@@ -11,7 +12,10 @@ const rich: MarkdownReadonlyJSONContent = { type: 'doc', content: [
   { type: 'heading', attrs: { level: 4 }, content: [{ type: 'text', text: 'Skrytý detail' }] },
   { type: 'blockquote', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Vnořený' }, { type: 'hardBreak' }, { type: 'text', text: 'nadpis' }] }] },
 ] }
-afterEach(() => { document.body.replaceChildren() })
+vi.mock('../../core/motion', async original => ({ ...await original<typeof import('../../core/motion')>(), scrollMarkdownIntoView: vi.fn() }))
+/** The elements the plugin scrolled to (a finder's current element). */
+const scrolledTo = () => vi.mocked(scrollMarkdownIntoView).mock.calls.map(([target]) => typeof target === 'function' ? target() : target)
+afterEach(() => { document.body.replaceChildren(); vi.mocked(scrollMarkdownIntoView).mockClear() })
 describe('table of contents', () => {
   it('collects nested headings in document order and retains indices across filtered levels', () => {
     expect(collectTocHeadings(rich, data)).toEqual([{ title: 'Úvod', level: 1, index: 0 }, { title: 'Vnořený nadpis', level: 2, index: 2 }])
@@ -29,12 +33,11 @@ describe('table of contents', () => {
     expect(collectTocHeadings(documentValue, data)[0]).toMatchObject({ headingId: 'first' })
     const root = document.createElement('div'); root.innerHTML = '<h1 data-heading-id="first">První</h1><h1 data-heading-id="second">Druhý</h1><section></section>'; document.body.append(root)
     const first = root.firstElementChild as HTMLElement, second = root.children[1] as HTMLElement
-    first.scrollIntoView = vi.fn(); second.scrollIntoView = vi.fn()
     const container = root.lastElementChild as HTMLElement
     await tocRuntime.render({ container, rootContainer: root, data, document: documentValue, signal: new AbortController().signal })
     root.insertBefore(second, first)
     container.querySelector<HTMLAnchorElement>('a')!.click()
-    expect(first.scrollIntoView).toHaveBeenCalledOnce(); expect(second.scrollIntoView).not.toHaveBeenCalled()
+    expect(scrolledTo()).toEqual([first])
   })
   it('scopes anchors to each readonly document and ignores rendered module headings', async () => {
     const roots: HTMLElement[] = []
@@ -46,8 +49,8 @@ describe('table of contents', () => {
       const links = [...container.querySelectorAll<HTMLAnchorElement>('a')]
       expect(links).toHaveLength(2)
       const nested = root.querySelector('blockquote h2') as HTMLElement
-      const scroll = vi.fn(); nested.scrollIntoView = scroll
-      links[1]!.click(); expect(scroll).toHaveBeenCalledOnce()
+      vi.mocked(scrollMarkdownIntoView).mockClear()
+      links[1]!.click(); expect(scrolledTo()).toEqual([nested])
       expect(document.activeElement).toBe(nested)
       expect(links[1]?.hash).toBe(`#${nested.id}`)
     }
@@ -59,8 +62,7 @@ describe('table of contents', () => {
     const container = root.lastElementChild as HTMLElement
     const abort = new AbortController()
     await tocRuntime.render({ container, rootContainer: root, data, document: rich, signal: abort.signal })
-    const heading = root.firstElementChild as HTMLElement; heading.scrollIntoView = vi.fn()
-    abort.abort(); container.querySelector('a')?.click(); expect(heading.scrollIntoView).not.toHaveBeenCalled()
+    abort.abort(); container.querySelector('a')?.click(); expect(scrollMarkdownIntoView).not.toHaveBeenCalled()
     await tocRuntime.render({ container, rootContainer: root, data, document: { type: 'doc' }, signal: new AbortController().signal })
     expect(container.textContent).toContain('Přidejte do dokumentu nadpisy')
     expect(container.querySelector('a')).toBeNull()
