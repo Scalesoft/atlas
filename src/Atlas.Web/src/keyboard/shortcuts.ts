@@ -46,7 +46,7 @@ export const appShortcuts: readonly AppShortcut[] = [
   { id: "goRecent", chord: "g n", get label() { return t.common.recent; }, group: "Přejít na" },
   { id: "goFavorites", chord: "g o", get label() { return t.common.favorites; }, group: "Přejít na" },
   { id: "goDrafts", chord: "g m", get label() { return t.common.myDrafts; }, group: "Přejít na" },
-  { id: "goContacts", chord: "g c", get label() { return t.cmd.contacts; }, group: "Přejít na" },
+  { id: "goContacts", chord: "g c", get label() { return t.cmd.people; }, group: "Přejít na" },
   { id: "goPersonal", chord: "g u", get label() { return t.common.mySpace; }, group: "Přejít na" },
   { id: "goShared", chord: "g d", get label() { return t.common.sharedWithMe; }, group: "Přejít na" },
   { id: "goNotifications", chord: "g i", get label() { return t.common.notifications; }, group: "Přejít na" },

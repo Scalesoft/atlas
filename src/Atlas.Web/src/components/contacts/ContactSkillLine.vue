@@ -35,7 +35,7 @@ function edit() {
   <div v-else-if="skills" class="contact-skill-line" data-contact-skills>
     <span class="contact-skill-line-title"><AtlasIcon name="lightbulb" :size="14" />{{ knowledge.knowledge }}</span>
     <a v-for="skill in skills.slice(0, limit)" :key="`${skill.tagId}:${skill.contextId ?? ''}`" class="contact-skill-line-chip" :href="topicUrl(skill.name)" :title="skill.selfNote ?? undefined">
-      {{ skillName(skill) }}<span v-if="dots(skill)" role="img" :aria-label="levelLabel(dots(skill))"><SkillLevelDots :level="dots(skill)" /></span>
+      {{ skillName(skill) }}<span v-if="dots(skill)" role="img" :aria-label="levelLabel(dots(skill))" :title="levelLabel(dots(skill))"><SkillLevelDots :level="dots(skill)" /></span>
     </a>
     <span v-if="skills.length > limit" class="contact-skill-line-more">+{{ skills.length - limit }}</span>
     <button type="button" class="contact-skill-line-rate" data-skill-edit @click="edit">{{ knowledge.edit }}</button>

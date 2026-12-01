@@ -16,7 +16,6 @@ const cs = {
     mostIn: "nejvíc v",
     calendar: "Kalendář změn za posledních 21 týdnů",
     open: "Aktivita",
-    openOf: (name: string) => `Aktivita: ${name}`,
   },
   card: {
     name: "Jméno",
@@ -56,10 +55,10 @@ const cs = {
     duplicates: "Možné duplicity",
     duplicatesTitle: "Dvojice kontaktů, které jsou možná jedna osoba",
     saveToDirectory: "Uložit do adresáře",
+    openPerson: (name: string) => `Detail osoby: ${name}`,
     loadFailed: "Kontakty se nepodařilo načíst",
     reload: "Načíst znovu",
     loading: "Načítání kontaktů…",
-    noMatch: "Žádný kontakt neodpovídá",
     emptyDirectory: "Adresář je zatím prázdný",
     noMatchText: "Zkuste jiné slovo. Adresář ukazuje jen uložené kontakty. Kontakt jen z vizitky na stránce najdete přes /kontakt v textu stránky.",
     emptyCanCreate: "Přidejte první kontakt tlačítkem Nový kontakt, nebo ho umístěte na tabuli.",
@@ -227,7 +226,6 @@ const cs = {
   skills: {
     loading: "Načítání znalostí…",
     title: "Znalosti",
-    levels: ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"] as readonly string[],
     suggested: "Z vaší práce",
     suggestedAdd: (topic: string) => `Přidat znalost ${topic}`,
     rateTitle: (name: string) => `Znalosti: ${name}`,

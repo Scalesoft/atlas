@@ -11,8 +11,8 @@ import { Input } from "../ui/input";
 /**
  * One topic by typing (skills spec §3, §7): the existing topics first — by name, alias or a similar spelling, so another spelling never
  * makes a new one —, the first preselected and Enter takes it; „Nové téma …“ only below them, and with nothing matching Enter takes the
- * typed text as a new topic (`allowNew`). Emits `take` with the name (and the topic when it exists). Used by the rating (SkillRatePanel)
- * and the topic's links (SkillExperts). Why not PageTags: that edits a page's tag set in a dialog; this picks one topic in place.
+ * typed text as a new topic (`allowNew`). Emits `take` with the name (and the topic when it exists). Used by the knowledge editor
+ * (SkillListEditor). Why not PageTags: that edits a page's tag set in a dialog; this picks one topic in place.
  */
 const props = withDefaults(defineProps<{ label: string; placeholder?: string; allowNew?: boolean; exclude?: readonly string[]; api?: Pick<SkillApi, "topics"> }>(),
   { placeholder: undefined, allowNew: true, exclude: () => [], api: undefined });

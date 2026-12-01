@@ -451,7 +451,7 @@ Postaveno podle § 0–7. Kde se stavba od návrhu liší, platí toto:
 - **Ctrl K:** skupina „Znalosti · téma“ je vlastní dotaz webu `GET /skills/people?q&limit=3` vedle hledání (jako dnešní kontakty), ne pole
   `SearchResponse`; vektor dotazu sdílí cache hledání. Osoba z palety (i z kontaktů) otevře dok osoby **nad tím, co čtenář měl otevřené**,
   bez přechodu do Knihovny. Focus předá zavírající se paleta doku (`lib/modalFocus.ts`: `AppDialog.finishHide` dá focus panelu, který si
-  o něj řekl, místo openera; `WorkspaceSidePanel` ho pod modálem žádá; `useWorkspacePanel().show` s focusem otevřený dok znovu zaměří).
+  o něj řekl, místo openera; `WorkspaceSidePanel` ho pod modálem žádá; `useWorkspacePanel().show` s `refocus`, který dává jen dok osoby, otevřený dok znovu zaměří).
 - **Knihovna → Lidé** je dosavadní adresář s jedním polem: prázdné = `SkillClusters`, téma = `PeopleResults`, jméno, funkce nebo
   organizace = **dosavadní řádky adresáře** (úpravy na místě, Koš, Aktivita), ne řádky „Osoby“ s nejlepším tématem; bez záznamů znalostí
   ukáže prázdné pole celý adresář. Filtry Úroveň a Organizace (`FilterMenu`); **filtr Kategorie není**. Záložka `#/library/people`,

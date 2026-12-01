@@ -47,5 +47,5 @@ it("adds several topics typed at once and a suggestion with one click; Esc with 
   expect(wrapper!.findAll("[data-skill-row]")).toHaveLength(5);
   await wrapper!.get("[data-skill-editor]").trigger("keydown", { key: "Escape" });
   expect(wrapper!.emitted("close")).toBeUndefined();
-  expect(document.body.textContent).toContain("Zahodit neuložené změny?");
+  expect(document.body.textContent).toContain("Neuložené změny");
 });

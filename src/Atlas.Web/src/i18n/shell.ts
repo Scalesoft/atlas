@@ -91,6 +91,7 @@ const cs = {
     favoritePages: "Oblíbené stránky",
     recentPages: "Nedávno navštívené stránky",
     contacts: "Kontakty",
+    people: "Lidé",
     showSidebar: "Zobrazit boční navigaci",
     collapseSidebar: "Sbalit boční navigaci",
     desktopLayout: "Rozložení na počítači",

@@ -129,7 +129,9 @@ Nástroje respektují vyloučení prostorů z AI (důkazy z nich se nevrací).
 |---|---|---|
 | `atlas_find_experts` (čtení) | `GET /skills/experts?topic&context&role` | dotaz § 5 |
 | `atlas_get_skills` (čtení) | `GET /contacts/{contactId}/skills` | co osoba umí (souhrny, vlastní hodnocení, podepsaná hodnocení, důkazy, u sebe návrhy) |
-| `atlas_rate_skill` (zápis) | `PUT /contacts/{contactId}/skills` | hodnocení jménem vlastníka tokenu: téma názvem (založí štítek), úroveň 1–5 nebo `null` = smazat, viditelnost, poznámka |
+| `atlas_rate_skill` (zápis) | `PUT /contacts/{contactId}/skills/batch` (5.3) | záznamy jménem vlastníka tokenu v jedné transakci: `items[]` `{topic, level?, context?, note?, visibility?, remove?}` (téma názvem založí štítek, úroveň nepovinná, `remove` záznam smaže); `removeForEveryone` odebere téma z osoby pro všechny (sám člověk nebo správce wiki). Zápis 5.1 jednoho tématu (`topic`, `level` 1–5 nebo `null` = smazat) zůstává |
+| `atlas_set_topic_category` (zápis, 5.3) | `PUT /skills/topics/{id}/category` | zařadí téma do kategorie (každý přihlášený), bez `categoryId` vlastní kategorii odebere |
+| `atlas_edit_topic_category` (zápis, 5.3) | `GET/POST/PUT/DELETE /skills/categories` | bez argumentů seznam kategorií; přidá, změní nebo smaže kategorii (jen správce wiki) |
 | `atlas_merge_topics` (zápis, `confirm`) | `POST /skills/topics/{id}/merge` | sloučení B → A po potvrzení člověkem |
 | `atlas_link_topics` (zápis) | `PUT /skills/topics/{id}/parents` | vazba `kind` part_of (je součástí) nebo related (souvisí), i smazání |
 | — (čtení) | `GET /skills/graph?spaceId` | graf kdo–co: uzly lidé a témata, hrany s úrovní (pod prahem bez čísla) a vazby témat |
@@ -216,7 +218,7 @@ nad existujícími štítky a stránkami a ověří, že nic nezměnila.
      **Přidat lidi** (víc kontaktů najednou, jedna úroveň); u každého člověka Ohodnotit s předvyplněným tématem.
    - **Návrhy z důkazů**: „Z vaší práce“ v panelu na vlastní kartě, klik/Enter vloží téma, uloží až potvrzení. Nikdy automaticky.
    - **AI a MCP**: `atlas_rate_skill` („zapiš, že Pavel Horák umí informované souhlasy 4/5“; contactId z `atlas_find_experts`
-     nebo `atlas_list_entities`), jen na pokyn uživatele.
+     nebo `atlas_list_entities`; od 5.3 `items[]` a `removeForEveryone`, viz § 6), jen na pokyn uživatele.
 
 7. **Před sloučením do 5.1** (týž den): dashboard tématu, graf vazeb kdo–co s filtry a seznamem na telefonu, vizualizace znalostí osoby
    a vazby „souvisí“ / „je součástí“ nastavitelné z UI — vše v existujících místech (§ 7).

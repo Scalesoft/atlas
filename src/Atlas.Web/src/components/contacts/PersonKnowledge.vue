@@ -5,6 +5,7 @@ import { ago, contextNote, levelLabel, similarityText, skillName, toneOf, useTop
 import { shownLevel, skillApi as defaultApi, type ContactSkills, type PersonMatch, type SkillApi } from "../../contacts/skillApi";
 import type { ContactData } from "../../contacts/contactData";
 import { pageLink } from "../../pageLinks";
+import { showTopicDock } from "../../contacts/topicDock";
 import { useToast } from "../../composables/useToast";
 import AtlasIcon from "../AtlasIcon.vue";
 import { Button } from "../ui/button";
@@ -12,6 +13,8 @@ import SkillBars from "./SkillBars.vue";
 import SkillLevelDots from "./SkillLevelDots.vue";
 import SkillListEditor from "./SkillListEditor.vue";
 import ConfirmDialog from "../settings/ConfirmDialog.vue";
+import ErrorState from "../settings/ErrorState.vue";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { errorMessage } from "../../api";
 
 /**
@@ -29,6 +32,7 @@ const skills = ref<ContactSkills | null>(null), failed = ref(false);
 const editing = ref(props.edit);
 const editor = ref<InstanceType<typeof SkillListEditor>>();
 async function load() {
+  failed.value = false;
   try { skills.value = await (props.api ?? defaultApi).contact(props.contactId); failed.value = false; }
   catch { failed.value = true; }
 }
@@ -46,7 +50,10 @@ const others = computed(() => (skills.value?.moderate ? [...new Set(skills.value
 const removing = ref(""), removeBusy = ref(false), removeError = ref("");
 async function removeForEveryone() {
   removeBusy.value = true; removeError.value = "";
-  try { skills.value = await (props.api ?? defaultApi).rate(props.contactId, { topic: removing.value, level: null, everyone: true }); removing.value = ""; }
+  try {
+    skills.value = await (props.api ?? defaultApi).rate(props.contactId, { topic: removing.value, level: null, everyone: true });
+    toaster.success(t.removedEveryone(removing.value)); removing.value = "";
+  }
   catch (failure) { removeError.value = errorMessage(failure); }
   finally { removeBusy.value = false; }
 }
@@ -68,7 +75,8 @@ async function copy() {
     <section v-if="match" class="person-knowledge-match" :aria-label="t.match" data-person-match>
       <h3>{{ t.match }}</h3>
       <div class="person-knowledge-match-head">
-        <span class="tag-chip" :data-tone="toneOf(match.skill!.categoryId)"><AtlasIcon name="hash" :size="12" />{{ match.skill!.name }}</span>
+        <button type="button" class="tag-chip" :data-tone="toneOf(match.skill!.categoryId)" :aria-label="t.openTopic(match.skill!.name)" @click="showTopicDock(match.skill!.tagId)">
+          <AtlasIcon name="hash" :size="12" />{{ match.skill!.name }}</button>
         <span v-if="match.skill!.level" role="img" :aria-label="levelLabel(match.skill!.level)" :title="levelLabel(match.skill!.level)"><SkillLevelDots :level="match.skill!.level" :size="8" /></span>
         <span v-if="match.skill!.contextName" class="tag-chip" :title="t.inProduct(match.skill!.contextName)">{{ match.skill!.contextName }}</span>
       </div>
@@ -88,20 +96,21 @@ async function copy() {
 
     <section class="person-knowledge-skills" :aria-label="t.knowledge" data-person-skills>
       <h3>{{ t.knowledge }}</h3>
-      <p v-if="failed" class="person-knowledge-muted">{{ t.loadFailed }}</p>
-      <template v-else-if="skills">
-        <template v-if="!editing || !skills.self">
+      <ErrorState v-if="failed" :title="t.loadFailed" @retry="load" />
+      <LoadingSkeleton v-else-if="!skills" :rows="2" :label="t.loading" />
+      <template v-else>
+        <div v-if="!editing || !skills.self" class="atlas-view-enter">
           <SkillBars v-if="rated.length" :skills="rated" :name="skills.name" />
           <p v-if="unrated.length" class="person-knowledge-muted person-knowledge-unrated">{{ t.unrated(unrated.join(" · ")) }}</p>
-        </template>
-        <SkillListEditor v-if="editing" ref="editor" :skills="skills" :api="api" @saved="skills = $event; editing = false" @close="editing = false" />
+        </div>
+        <SkillListEditor v-if="editing" ref="editor" class="atlas-view-enter" :skills="skills" :api="api" @saved="skills = $event; editing = false" @close="editing = false" />
         <div v-if="editing && others.length" class="person-knowledge-others" data-skill-others>
           <span class="person-knowledge-muted">{{ t.othersTitle }}</span>
           <button v-for="topic in others" :key="topic" type="button" class="tag-chip" :aria-label="t.removeEveryone(topic)" :title="t.removeEveryone(topic)" @click="removing = topic">
             {{ topic }}<AtlasIcon name="close" :size="12" />
           </button>
         </div>
-        <Button v-else variant="outline" size="sm" type="button" class="person-knowledge-edit" data-skill-edit @click="editing = true"><AtlasIcon name="pencil" :size="14" />{{ t.edit }}</Button>
+        <Button v-else-if="!editing" variant="outline" size="sm" type="button" class="person-knowledge-edit" data-skill-edit @click="editing = true"><AtlasIcon name="pencil" :size="14" />{{ t.edit }}</Button>
       </template>
     </section>
     <ConfirmDialog :open="!!removing" :title="t.removeEveryoneTitle" :confirm-label="t.removeEveryoneTitle" confirm-icon="trash" :busy="removeBusy" :error="removeError"
@@ -120,6 +129,7 @@ async function copy() {
   box-shadow: var(--refresh-card-shadow); animation: st-rise-in var(--atlas-motion-slow) var(--atlas-ease-out); }
 .person-knowledge-match h3 { margin: 0; }
 .person-knowledge-match-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.person-knowledge-match-head button.tag-chip { cursor: pointer; }
 .person-knowledge-facts { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .person-knowledge-facts li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .person-knowledge-facts li > :first-child { flex: none; margin-top: 3px; color: var(--muted); }
