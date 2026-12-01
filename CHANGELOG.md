@@ -41,6 +41,22 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 #### Opravy
 - Kanban na úrovni K: označený přehled požadavků (Esc po otevření karty, klik do záhlaví karty) kreslil obrys bloku (`.atlas-overview-node.ProseMirror-selectednode`), ale tabule bloku přečnívá do šířky pracovní plochy (`workspaceBleed.ts`). Obrys tak stál uvnitř tabule jako dvě svislé čáry přes celou její výšku. Na úrovni K nese obrys sama karta (`> .is-kanban`).
 
+### 5.3.2 — 2026-12-01
+
+#### Lidé: jeden interakční model (`docs/people-interaction-model.md`)
+- Osoba = kontakt + volitelný účet. Každý aktivní účet má vlastní kontakt: úloha `contacts.accounts` propojí jediný kontakt se shodnou adresou, jinak hned založí vlastní (kontakt stejného jména se stane dvojicí v Možných duplicitách) a přidá na něj adresu účtu. Migrace 2026120200 úlohu zařadí, úloha zůstává idempotentní přestavbou. `GET /api/people/by-account/{id}` vrací `{ contactId }` a chybějící kontakt založí na požádání; `/api/auth/me` nese `contactId`. Sloučení kontaktů dvou různých účtů server odmítne (409 `contacts_of_different_accounts`).
+- Jméno a adresa jsou na kontaktu. Nové jméno vlastního kontaktu je ve stejné transakci `DisplayName` účtu (zapsané v historii účtu). Přejmenovat účet přes kontakt smí jen člověk sám nebo správce wiki; ostatní údaje karty upraví každý, kdo smí kontakty upravovat. Účet smí upravit kartu svého kontaktu i bez role zapisovatele; propojení zůstává správcovo.
+- Dok osoby (`showPersonDetail`, i z id účtu) se otevírá z každého jména: vyhledávání, zmínka, tabule, Knihovna → Lidé, Správa wiki → Lidé, autor komentáře a verze, žádost o přístup, tokeny. Záložky Přehled · Aktivita · Výskyty (dřívější Vazby a Použito na) · Diskuse; pevná pata „Otevřít profil“, pro správce wiki „Spravovat účet“. Prázdná záložka Historie zmizela.
+- Stránka osoby `#/people/<kontakt>/<oddíl>` v rozvržení nastavení: Přehled, Znalosti, Aktivita, Výskyty pro každého; Přístupy, Skupiny, Tokeny, Účet a Záznam změn (dřívější Činnost, audit přístupů) pro správce wiki. Nahrazuje kartu `#/settings/people/accounts/<id>`, kterou přesměruje (i `…/account?oddil=api`). Správce prostoru má v Přístupech odkazy do svých prostorů a přístup osoby spravuje dál v nastavení prostoru.
+- Profil je vlastní stránka osoby (`#/profile/<oddíl>` zůstává): tlačítko „Profil a vzhled“ a holé `#/profile` dál otevírají Účet a vzhled, „Otevřít profil“ z vlastního doku Přehled; přibyly Přehled, Znalosti, Výskyty a vlastní Záznam změn (účet čte audit, kde je předmětem).
+- Správce wiki ze skupiny s vazbou na Hub (`EffectiveWikiAdmin`) nese odznak v seznamu Lidé, počítá se do filtru Správci (`UserSummary.IsHubWikiAdmin`) a stránka osoby jmenuje skupiny (`wikiAdminGroups`).
+- Knihovna → Lidé: klik na řádek otevře dok, úprava na místě klávesou F2 nebo z nabídky.
+- Rozpočet eager balíku 323,8 → 324,8 KiB: směrování osoby v shellu (0,8 KiB); kód doku zůstává mimo první načtení.
+
+#### Opravy
+- Kanban na úrovni K: požadavek otevřený z karty už nemá vlastní „vystouplou plochu“ složenou z nadpisu, řádkových widgetů a odstavců (okraje nesedily); vypadá jako na úrovni M s proužkem připnuté sekce. Posun k nadpisu běží snímek po odloženém posunu kurzoru editoru (`deferredScroll.ts`), který ho přerušoval.
+- Profil → API a MCP: jeden název sekce a jeden blok, když účet nemá oprávnění k osobnímu API; správce wiki dostane odkaz na sekci API a MCP svého účtu, ostatní text, o co požádat.
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
