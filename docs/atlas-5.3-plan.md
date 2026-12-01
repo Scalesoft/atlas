@@ -440,6 +440,16 @@ Postaveno podle § 0–7. Kde se stavba od návrhu liší, platí toto:
 - **MCP:** `atlas_find_experts` běží na novém řazení (vztah, podobnost, skóre, příbuzná témata), `atlas_rate_skill` má `items[]`
   a `removeForEveryone`, nové `atlas_set_topic_category` a `atlas_edit_topic_category`, `atlas_get_skill_graph` po kategoriích.
 - **Odstraněno:** `SkillGraph`, `SkillExperts`, `SkillRatePanel` a prototyp `people53`; `/skills/graph` a `/skills/experts` zůstávají v API.
+- **Hodnocení z 5.1/5.2 („potvrzení“ kolegů) po aktualizaci:** migrace je nemění, žádný převod dat není potřeba (všechna mají úroveň,
+  produkt NULL). Dál se počítají jako v 5.1 (anonymní od tří, po pásmech; podepsaná vždy) a tvoří úroveň, kterou čtenář vidí, a s ní
+  pořadí. 5.3 jen neukazuje jejich počty („potvrdilo 6 kolegů“). Každý hodnotitel svůj záznam upraví nebo smaže v editoru u osoby; sám
+  člověk nebo správce wiki téma zapsané ostatními odebere pro všechny v doku osoby („Zapsali ostatní“ v režimu úprav, s potvrzením,
+  protože to nejde vrátit), v API a MCP jako dřív.
+- **Dotaz bez celého názvu tématu:** slovo, které je slovem názvu tématu („souhlasy“), najde nejznámější takové téma. Klíč s #, + nebo
+  tečkou se porovnává s jedním až třemi slovy dotazu za sebou, ne s podřetězcem (Kubernetes není .NET); přesný název před shodou kmenem
+  (JavaScript před Java). Kategorii „Produkty a systémy“ nejde smazat (dává smysl dotazu „téma v produktu“), jen přejmenovat.
+- **První načtení:** kód a texty skupiny v Ctrl K se načtou až s prvním dotazem na téma; „Upravit znalosti“ z karty osoby žádá shell
+  událostí okna (`contacts/personDockEvent.ts`), aby žádný modul kontaktů neměl vlastní cestu k doku (rozpočet prvního načtení).
 
 **Nepostaveno (Později nebo další krok):** návrh kategorie nezařazeného tématu podle sousedů (§ 2.1), návrh „Existující téma: .NET · 0,90“
 podle významu v poli tématu a „Možný duplikát“ v editoru (§ 3; dok tématu ho ukazuje od 0,93), rozbor úrovně slovem kromě „expert“ (4+),
