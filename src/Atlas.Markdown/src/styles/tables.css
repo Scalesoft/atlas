@@ -155,7 +155,7 @@
 }
 
 /* Column reordering changes presentation during the gesture, then commits once.
-   Only neighbours interpolate; the grabbed column follows the pointer directly. */
+   Neighbours make room and the grabbed column's faded original moves into it; the drag card follows the pointer. */
 .md-editor .editor-body .tableWrapper:has([data-column-dragging]) table { overflow: visible; }
 .md-editor .editor-body [data-column-drag="neighbor"] {
   transition: transform var(--md-motion-target) var(--md-motion-ease);
@@ -163,7 +163,7 @@
 .md-editor .editor-body [data-column-drag="source"],
 .md-editor .editor-body .tableWrapper:has([data-column-dragging]) .selectedCell {
   z-index: 9;
-  transition: none;
+  transition: transform var(--md-motion-target) var(--md-motion-ease);
   cursor: grabbing;
   box-shadow: 0 3px 12px #163f4926, inset 0 0 0 1px var(--accent, #58a9b9);
 }
@@ -189,7 +189,7 @@
 .md-editor .editor-body [data-row-drag="source"],
 .md-editor .editor-body .tableWrapper:has([data-row-dragging]) .selectedCell {
   z-index: 9;
-  transition: none;
+  transition: transform var(--md-motion-target) var(--md-motion-ease);
   cursor: grabbing;
   box-shadow: 0 3px 12px #163f4926, inset 0 0 0 1px var(--accent, #58a9b9);
 }

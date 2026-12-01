@@ -86,10 +86,13 @@ export function createTableAxisDragSession(editor: Editor, onFinish: () => void,
         const before = preview.clear()
         const moved = commit && inside && commitMove(editor, tablePos, from, to, count)
         if (animate && !editor.isDestroyed && editor.isEditable) {
-          for (const animation of preview.settle(before, moved ? to : from)) {
+          const settling = preview.settle(before, moved ? to : from)
+          for (const animation of settling) {
             animations.add(animation)
             void animation.finished.then(() => animations.delete(animation), () => animations.delete(animation))
           }
+          // The rails measure the cells, which are still on their way: measure again where they settle.
+          if (settling.length) void Promise.allSettled(settling.map(animation => animation.finished)).then(onFinish)
         }
         if (commit && !editor.isDestroyed) editor.view.focus()
         onFinish()
