@@ -235,7 +235,8 @@ const block = (editor: Editor, id: string, kind: LineKind) => {
 };
 /** A line leaves as it came: its height and opacity fold, then `remove` writes what takes it away (the widget goes with the redraw). */
 function foldAway(editor: Editor, element: HTMLElement, remove: () => void) {
-  const done = () => { if (!editor.isDestroyed) remove(); };
+  // A line the change did not take after all (the editor locked meanwhile, an answer that keeps it) comes back.
+  const done = () => { if (!editor.isDestroyed) remove(); queueMicrotask(() => { if (element.isConnected) animation?.cancel(); }); };
   const animation = element.isConnected ? collapseHeight(element, undefined, false) : null;
   if (animation) void animation.finished.then(done, done); else done();
 }

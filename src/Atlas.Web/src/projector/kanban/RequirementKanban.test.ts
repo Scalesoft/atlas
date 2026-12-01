@@ -101,6 +101,8 @@ describe("the requirements Kanban", () => {
     const writes = board.writes.length;
     board.items.value = board.items.value.map(each => each.id === "ssl" ? item("ssl", { ...each.attrs, state: "done" }) : each);
     await nextTick();
+    // The dropped question's field saves as it closes (its blur): no answer, nothing written.
+    (board.popovers[0]!.props.onSave as (blocker: { who: string; reason: string; since: string }) => void)({ who: "", reason: "", since: "2026-12-01" });
     expect(board.writes).toHaveLength(writes);
     expect(board.state("ssl")).toBe("done");
   });

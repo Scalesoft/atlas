@@ -182,7 +182,8 @@ function ask(id: string) {
     now.close = now.state === "blocked"
       ? host.popover({ anchor: chip, title: t.lines.blockerQuestion, variant: "panel", component: RequirementBlockerLine, closed, className: "rq-line-panel is-wide-line",
         props: { blocker: null, today, suggest: host.suggest, editable: true, autofocus: true,
-          onSave: (blocker: Blocker) => { answered = true; host.block(id, blocker, { state: now.before.state, stateLabel: now.before.word }); } } })
+          // A question dropped meanwhile (its card moved by someone else, the board gone) blurs its field on closing: that is no answer.
+          onSave: (blocker: Blocker) => { if (pending.value?.id !== id) return; answered = true; host.block(id, blocker, { state: now.before.state, stateLabel: now.before.word }); } } })
       : host.popover({ anchor: chip, title: t.summary.waitingOn, variant: "panel", component: RequirementStateMenu, closed,
         props: { state: item.attrs.state, party: item.attrs.party, partyContactId: item.attrs.partyContactId, asking: true, suggest: host.suggest, focus: item.attrs.state,
           back: () => now.close?.(),

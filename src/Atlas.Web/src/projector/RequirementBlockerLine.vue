@@ -51,7 +51,8 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 // Leaving the line by Tab or a click saves it, as text is kept when the caret leaves it.
-function onFocusout(event: FocusEvent) { if (!form.value?.contains(event.relatedTarget as Node | null)) save("away"); }
+// The window losing the keys (another application) is no leaving.
+function onFocusout(event: FocusEvent) { if (!event.relatedTarget && !form.value?.ownerDocument.hasFocus()) return; if (!form.value?.contains(event.relatedTarget as Node | null)) save("away"); }
 function unblock() { done = true; emit("unblock"); props.close?.(); setTimeout(() => { done = false; }); }
 const focus = () => form.value?.querySelector<HTMLInputElement>("[data-requirement-party-input]")?.focus({ preventScroll: true });
 onMounted(() => { if (props.autofocus) focus(); });
