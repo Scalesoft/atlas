@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: '26'
       - name: Release and tooling rules
-        run: node --test tooling/release-version.test.mjs tooling/release-notes.test.mjs tooling/icon-pack/lib.test.mjs
+        run: node --test tooling/release-version.test.mjs tooling/release-notes.test.mjs tooling/site-releases.test.mjs tooling/icon-pack/lib.test.mjs
       # The editor (src/Atlas.Markdown) is a package of the frontend workspace: its dist, which Atlas imports, then its own
       # checks and suite, then the frontend.
       - name: Editor and web

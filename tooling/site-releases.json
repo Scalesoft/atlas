@@ -1,0 +1,69 @@
+{
+  "$comment": "Visitor wording for the promo page (tooling/site-releases.mjs): per named release a lead sentence and its highlights in plain words, in the order of the notes. `demo` names a recording in site/assets/demos (the notes' `demos:` line). A release missing here shows its notes' own highlights.",
+  "5.3": {
+    "lead": "See at a glance how work moves, who knows what, and what depends on what.",
+    "highlights": [
+      { "demo": "kanban", "title": "Requirements on a Kanban", "text": "A page's requirements become cards in columns by state. Move them with the mouse or the keyboard, and watch colleagues and AI move them live." },
+      { "demo": "people", "title": "Who knows what", "text": "Type a topic into search and see the people who know it, with their level. One click shows their contact and what else they know." },
+      { "demo": "depends", "title": "Dependencies and blockers", "text": "Every requirement says who it is for, what it depends on and what blocks it, written right under its heading." },
+      { "demo": "cover", "title": "Header images", "text": "A space gives its pages a drawing in the header, and any page can pick its own." },
+      { "title": "Knowledge in a moment", "text": "Record several topics for a person at once, with or without a level, and undo it in one step." }
+    ]
+  },
+  "5.2": {
+    "lead": "Content you can trust: every page shows who stands behind it and until when it holds.",
+    "highlights": [
+      { "demo": "verify", "title": "Verified pages", "text": "A page has an owner and a date until which it holds. Anyone who may edit it verifies it again with one click." },
+      { "demo": "health", "title": "Content health", "text": "See what is verified, what expires soon, what has no owner, and what people actually read." },
+      { "demo": "discussion", "title": "Discussion in place", "text": "A colleague's new comment shows for a moment under the avatars. Reply right there." },
+      { "demo": "color", "title": "Your own colour", "text": "Pick the colour your cursor and avatar show to others. Two people on one page never share one." },
+      { "title": "Reminders for owners", "text": "Two weeks before a page expires, its owner hears about it. Readers can flag a page as outdated." },
+      { "title": "AI knows what holds", "text": "The assistant and connected agents say so when a page they quote is no longer verified." }
+    ]
+  },
+  "5.1": {
+    "lead": "Together on one page: see where everyone is, what they write, and who knows what.",
+    "highlights": [
+      { "demo": "pointers", "title": "Live pointers", "text": "Everyone's mouse and cursor on a page or a board, in their own colour and with their name." },
+      { "demo": "agent", "title": "AI writes before your eyes", "text": "Text from the assistant or an agent appears word by word, with its own cursor." },
+      { "demo": "qr", "title": "Business cards with a QR code", "text": "Hover over a person to see their card, and scan it straight into your phone." },
+      { "demo": "graph", "title": "Knowledge map", "text": "Who knows what, rated by colleagues, with a graph of how people and topics connect." },
+      { "title": "A livelier history", "text": "A chart over the page history shows who wrote how much and when, AI included." }
+    ]
+  },
+  "5.0": {
+    "lead": "Atlas goes open source.",
+    "highlights": [
+      { "title": "Public repository", "text": "Anyone can read, run and change the code." },
+      { "title": "Contributions welcome", "text": "Fixes, ideas and new features go straight to the repository." },
+      { "title": "Nothing changes for users", "text": "Pages, boards, contacts and settings stay as they are." }
+    ]
+  },
+  "4.1": {
+    "lead": "An access overview that says who may go where, and why.",
+    "highlights": [
+      { "title": "Access overview", "text": "Everything a person may open, grouped by space, with the spaces' own icons and colours." },
+      { "title": "Why this access", "text": "Every access shows where it comes from and through which group." },
+      { "title": "Source one switch away", "text": "Switch a page between the document and its Markdown source, and back with Esc." }
+    ]
+  },
+  "4.0": {
+    "lead": "Pages open at once, you just type, and Atlas saves quietly.",
+    "highlights": [
+      { "title": "Fast pages", "text": "Pages load and switch much faster, even long ones." },
+      { "title": "Just start typing", "text": "No Edit and Save buttons: click into the text and write, and changes save themselves." },
+      { "title": "Publishing per page", "text": "Each page publishes by hand, automatically or live, with a clear sign of what readers see." },
+      { "title": "A clear history", "text": "One editing session is one version, with everyone who wrote in it." },
+      { "title": "Requirements as text", "text": "A requirement is a heading with its state, written like the rest of the page." },
+      { "title": "Czech and English", "text": "The whole tool in your language." }
+    ]
+  },
+  "3.5": {
+    "lead": "Snappier pages, and requirements you edit as one piece.",
+    "highlights": [
+      { "title": "Into editing in a blink", "text": "Switching to editing takes 126 ms, down from 441 ms." },
+      { "title": "Requirements as components", "text": "A calm row with its details, dependencies and notes in one place." },
+      { "title": "Find in page", "text": "Matches listed with their context, even in folded sections." }
+    ]
+  }
+}
