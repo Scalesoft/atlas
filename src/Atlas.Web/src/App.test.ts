@@ -2527,7 +2527,7 @@ describe('a person from the directory in wiki search', () => {
     const input = app.get('.omnisearch-input input');
     await input.setValue('Dvo'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
-    expect(people.map(person => person.attributes('href'))).toEqual(['#/library/people?contact=c-eva', '#/library/people?contact=c-ema', '#/library/people?contact=c-ext']);
+    expect(people.map(person => person.attributes('href'))).toEqual(['#/people/c-eva', '#/people/c-ema', '#/people/c-ext']);
     // What the query names comes before a page whose text only says it.
     expect(app.findAll('.search-group').map(group => group.attributes('aria-label'))).toEqual(['Kontakty', 'Stránky']);
     expect(people[0]!.text()).toContain('Vývojářka');
@@ -2580,7 +2580,7 @@ describe('a colleague in wiki search', () => {
     await input.setValue('Eva Dvořáková'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
     expect(people).toHaveLength(1);
-    expect(people[0]!.attributes('href')).toBe('#/library/people?contact=c-eva');
+    expect(people[0]!.attributes('href')).toBe('#/people/c-eva');
     expect(app.get('#search-result-0').text()).toContain('Eva Dvořáková');
     const before = location.hash;
     await input.trigger('keydown', { key: 'Enter' }); await flushPromises(); await vi.dynamicImportSettled();

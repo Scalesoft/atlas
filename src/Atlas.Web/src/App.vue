@@ -349,7 +349,7 @@ import type { EditorPluginAction } from "./editorActions";
 import { MarkdownIcon, type MarkdownIconName } from "@atlas/markdown/icons";
 import t from "./i18n/shell";
 import { formatNumber, rememberLanguage } from "./i18n";
-import { globalSettingsBase, globalSettingsHome, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
+import { globalSettingsBase, globalSettingsHome, personBase, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
 import { personHeading, settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
 import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
@@ -1085,12 +1085,12 @@ const searchGroups = computed(() => {
     detail: heading ? `${result.title} · ${result.spaceName}` : result.spaceName,
     href: pageLink(result.id, headingId ?? undefined), icon: heading ? 'hash' : 'page', color: heading ? 'green' : 'blue',
   }; });
-  // A person (a directory contact) is one person, not one hit per page: their row opens the person dock.
+  // A person (a directory contact) is one person, not one hit per page: their row opens the person dock, Ctrl+click their page.
   const widgetItems = (kind: SearchWidget['kind']) => results.value.flatMap(result => (result.widgets ?? [])
     .map((widget, index) => ({ widget, index })).filter(item => item.widget.kind === kind)
     .map(({ widget, index }) => ({ board: false, passage: undefined, semantic: undefined, key: kind === 'youtrack' && widget.url ? `issue-${widget.url}` : searchPerson(widget) ? `person-${searchPerson(widget)}` : `widget-${result.id}-${kind}-${index}`, widget, live: false,
       result: { ...result, headingId: widget.headingId }, mark: verificationMark(result.verificationState), title: widget.title,
-      detail: widget.detail, href: kind === 'youtrack' && widget.url ? widget.url : searchPerson(widget) ? buildShellHash({ view: 'library', tab: 'people', contact: searchPerson(widget) })
+      detail: widget.detail, href: kind === 'youtrack' && widget.url ? widget.url : searchPerson(widget) ? personBase(searchPerson(widget)!)
         : pageLink(result.id, widget.headingId ?? undefined),
       icon: kind === 'contact' ? 'users' : 'check', color: kind === 'contact' ? 'green' : 'blue',
     })));
@@ -1110,7 +1110,7 @@ const searchGroups = computed(() => {
   // Directory people first: a page's hit of the same person is then the same row.
   const people = searchPeople.value.map(widget => ({ board: false, passage: undefined, semantic: undefined, key: `person-${searchPerson(widget)}`, widget, live: false,
     result: { id: searchPerson(widget)!, spaceId: '', spaceName: '', title: widget.title, snippet: '' } as SearchResult, mark: undefined, title: widget.title,
-    detail: widget.detail, href: buildShellHash({ view: 'library', tab: 'people', contact: searchPerson(widget) }), icon: 'users', color: 'green' }));
+    detail: widget.detail, href: personBase(searchPerson(widget)!), icon: 'users', color: 'green' }));
   const known = new Set<string>();
   const once = (item: { key: string }) => { if (known.has(item.key)) return false; known.add(item.key); return true; };
   const issues = widgetItems('youtrack').filter(once);
@@ -1120,7 +1120,7 @@ const searchGroups = computed(() => {
   const knowledgeItems = knowledge?.topic ? [...knowledge.exact, ...knowledge.related].slice(0, 3).map(match => ({ board: false, passage: undefined, semantic: undefined,
     key: `person-${match.contactId}`, widget: undefined as SearchWidget | undefined, live: false, match,
     result: { id: match.contactId, spaceId: '', spaceName: '', title: match.contact.name, snippet: '' } as SearchResult, mark: undefined, title: knowledge.topic!.name,
-    detail: '', href: buildShellHash({ view: 'library', tab: 'people', contact: match.contactId }), icon: 'users', color: 'green' })).filter(once) : [];
+    detail: '', href: personBase(match.contactId), icon: 'users', color: 'green' })).filter(once) : [];
   // UX SB4-5: spaces are one more group under the same title-first rule, so a space named as the query leads and Enter opens it.
   const spaceItems = searchSpaces.value.map(space => ({ board: false, passage: undefined, semantic: undefined, key: `space-${space.id}`, live: false,
     widget: undefined as SearchWidget | undefined, result: { id: space.id, spaceId: space.id, spaceName: space.name, title: space.name, snippet: '' } as SearchResult,
@@ -5470,7 +5470,7 @@ onUnmounted(() => {
               <span class="space-icon" :data-color="item.color"><AtlasIcon :name="item.icon" :size="18" /></span>
               <span class="search-result-main"><span class="search-result-head"><strong class="search-result-title"><span v-if="item.widget?.key" class="search-issue-key">{{ item.widget.key }}</span><SearchHighlight :text="item.title" :query="query" /></strong>
                 <time v-if="!item.widget && item.result.changedAt" class="search-result-when" :datetime="item.result.changedAt" :title="`${item.result.isDraft ? t.search.saved : t.common.publishedShort} ${formatDateTime(item.result.changedAt)}`">{{ formatShortDate(item.result.changedAt) }}</time></span>
-                <small class="search-result-meta"><span class="search-result-context"><i class="search-space-dot" :data-color="spaces.find(s => s.id === item.result.spaceId)?.color" aria-hidden="true" /><SearchHighlight :text="item.detail" :query="query" /></span><PageStatusBadge v-if="item.result.isDraft" :is-published="false" :version="1" :published-version="null" /><AtlasIcon v-if="'mark' in item && item.mark" :name="item.mark.icon" :size="13" class="search-verification" :data-warn="item.mark.warn || undefined" role="img" :aria-label="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" :title="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" data-search-verification /><SemanticBadge v-if="item.semantic" />
+                <small class="search-result-meta"><span class="search-result-context"><i v-if="item.result.spaceId" class="search-space-dot" :data-color="spaces.find(s => s.id === item.result.spaceId)?.color" aria-hidden="true" /><SearchHighlight :text="item.detail" :query="query" /></span><PageStatusBadge v-if="item.result.isDraft" :is-published="false" :version="1" :published-version="null" /><AtlasIcon v-if="'mark' in item && item.mark" :name="item.mark.icon" :size="13" class="search-verification" :data-warn="item.mark.warn || undefined" role="img" :aria-label="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" :title="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" data-search-verification /><SemanticBadge v-if="item.semantic" />
                   <span v-if="item.board" class="search-live-label" data-search-type>{{ t.common.board }}</span>
                   <span v-else-if="item.widget && item.result.spaceName">{{ item.result.title }} · {{ item.result.spaceName }}<span v-if="item.widget.state"> · {{ item.widget.state }} {{ t.search.savedState }}</span></span>
                 </small>
