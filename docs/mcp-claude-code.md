@@ -235,7 +235,7 @@ Ikona (s barvou) a tagy jsou vlastnosti stránky, ne její text. Nikdy je nevkl�
 | Čtení | `atlas_list_appearance` (identifikátory ikon a barev) | `GET /appearance?q=&limit=&offset=` |
 | Čtení | `atlas_suggest_tags` (nabídka tagů, `query`) | `GET /tags?q=` |
 | Čtení | `atlas_find_pages_by_tag` (`tagId`, volitelně `spaceId`, `cursor`) | `GET /tags/{id}/pages?spaceId=` |
-| Zápis | `atlas_set_decoration` (`icon`, `color`, `expectedRevisionId`, `clear`) | `PUT /pages/{id}/decoration` |
+| Zápis | `atlas_set_decoration` (`icon`, `color`, `expectedRevisionId`, `clear`; obrázek v záhlaví `headerImage` Inherit/Catalog/Attachment/None, `headerCatalogKey`, `headerAttachmentId`, `headerTinted`) | `PUT /pages/{id}/decoration` |
 | Zápis | `atlas_set_tags` (`add`/`remove`, nebo `tags` + `expectedTagIds`) | `PUT /pages/{id}/tags` (celá sada), `POST /pages/{id}/tags/changes` (add/remove) |
 | Zápis | `atlas_apply_labels` (`changes`: až 100 stránek, vše nebo nic) | — (jednotlivě výše) |
 

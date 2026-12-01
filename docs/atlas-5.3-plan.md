@@ -285,15 +285,15 @@ Texty témat a kategorií jsou inline Markdown; hover jen barva a stín; fokus 2
 
 ## 7a. Obrázek v záhlaví stránky
 
-Specifikace, screenshoty a varianty: [page-header-cover.md](page-header-cover.md). Prototyp v galerii
-`/?gallery=1#/gallery/page-header` (`src/Atlas.Web/src/components/dev/prototypes/pageheader/`).
+Specifikace, screenshoty a varianty: [page-header-cover.md](page-header-cover.md). Postaveno (krok 8.7); příklad v galerii
+`/?gallery=1#/gallery/page-header` (`src/Atlas.Web/src/components/dev/PageHeaderExample.vue`).
 
 Obrázek leží za horní částí stránky, název stojí na jeho spodní části a obrázek se rozplývá do pozadí. Nikdy není povinný.
 Skládá existující komponenty (`SpaceCoverImage`, `SpaceCoverGallery`, `AppearancePicker`, `OptionPills`, `SettingsRow`,
 `InlineReveal`); nový výběr ani nové úložiště souborů nevzniká.
 
 - **Prostor** (Nastavení prostoru › Vzhled): „Obrázek v záhlaví stránek“ — **Vypnuto** (výchozí) · **Obrázek prostoru**.
-  Aktualizace tak žádnou existující stránku nezmění.
+  Aktualizace tak žádnou existující stránku nezmění. Ukládá se s formulářem Obecné (Uložit), ne hned jako obrázek prostoru.
 - **Stránka** (panel Vzhled, pod ikonou a barvou): **Podle prostoru** (výchozí) · **Vlastní obrázek** (kresba z katalogu, nebo
   obrázek z příloh stránky s přepínačem „Sladit do barev prostoru“) · **Bez obrázku**. Použít / Zrušit jako dnešní ikona.
 - **Vzhled:** šířka celé pracovní plochy se stropem `--atlas-page-max`, za ním se boky rozplynou; pevná výška
@@ -308,7 +308,10 @@ Skládá existující komponenty (`SpaceCoverImage`, `SpaceCoverGallery`, `Appea
 - **Testy:** migrace nad existujícími stránkami a prostory (nic se nezmění), handler dekorace (dědění z prostoru, smazaná příloha,
   cizí příloha odmítnuta), záloha a obnova prostoru, `PageIconPicker` z klávesnice, jeden průchod v prohlížeči
   (zapnout v prostoru → stránka má obrázek → přepsat na Bez obrázku).
-- **Před vydáním změřit** kontrast názvu na několika skutečných nahraných fotografiích a případně zesílit masku.
+- **Změřeno** na pěti skutečných fotografiích: kontrast názvu nejhůř 4,4 : 1 v jednotlivém pixelu, 5. percentil aspoň 5,1 : 1
+  (bez záře); maska se nezesiluje ([page-header-cover.md](page-header-cover.md#jak-je-to-postavené-53)).
+- **Navíc oproti plánu:** čtenář publikované stránky smí otevřít přílohu, která je jejím obrázkem v záhlaví, i když ji text
+  nepoužívá (jinak by ji viděl jen editor).
 
 Otevřené otázky (navrhované odpovědi; vlastník může změnit):
 
