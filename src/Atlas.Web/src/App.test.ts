@@ -16,7 +16,9 @@ import { jsonResponse as response, memoryStorage, mountApp as mountShell, quietR
 // These shell tests exercise local draft/publication responses. Transport and
 // editor collaboration lifecycle have their own component/integration tests.
 const showContactDetail = vi.hoisted(() => vi.fn());
-vi.mock("./contacts/contactDock", () => ({ showContactDetail }));
+// The person's own contact (people model 5.3.2): an account resolves to none here, so a person opened by account opens nothing.
+vi.mock("./contacts/contactDock", () => ({ showContactDetail, contactOfAccount: vi.fn(async () => undefined),
+  showPersonDetail: vi.fn(async (person: { contactId?: string }) => { if (person.contactId) showContactDetail(person.contactId); }) }));
 vi.mock("./collaboration", async (original) => ({
   ...await original<typeof import("./collaboration")>(),
   joinPageCollaboration: vi.fn(() => new Promise(() => {})),
