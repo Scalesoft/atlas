@@ -83,7 +83,8 @@ watch(() => !!props.image, () => {
     mask-composite: intersect;
   }
 }
-.atlas .page-header-cover-image { position: absolute; inset: 0; }
+/* Above SpaceCoverImage's own `.space-cover { position: relative }`, whichever of the two stylesheets the build puts later. */
+.atlas .page-header-cover > .page-header-cover-image { position: absolute; inset: 0; }
 .atlas .page-header-cover-image .space-cover-image { object-position: center 35%; }
 /* An image that fails to load leaves nothing, not the pattern of a space without an image. */
 .atlas .page-header-cover-image[data-cover="pattern"] { display: none; }

@@ -115,6 +115,10 @@ test('the header image follows the space and a page overrides it in Vzhled', asy
   const spaceId = fixtures[0]!.spaceId;
   const settingsUrl = `/api/spaces/${spaceId}/settings`;
   test.skip(!(await context.request.get(settingsUrl)).ok(), 'Needs the space Admin role.');
+  // The space needs an image to inherit: a space whose automatic image matches no drawing gets one for the test, and its choice back after.
+  const original = (await (await context.request.get(settingsUrl)).json()).cover;
+  const chosen = original.source === 'Upload' || original.catalogKey ? null : original.source;
+  if (chosen) expect((await context.request.put(`/api/spaces/${spaceId}/cover/choice`, { headers, data: { source: 'Catalog', catalogKey: 'it-backup' } })).ok()).toBe(true);
   const restore = async () => {
     const current = await (await context.request.get(settingsUrl)).json();
     const { name, icon, color, description, pinPolicy, version } = current;
@@ -127,7 +131,9 @@ test('the header image follows the space and a page overrides it in Vzhled', asy
     await expect(cover).toHaveCount(0);
     await page.goto(`/#/spaces/${spaceId}/settings/general`);
     await page.getByRole('radio', { name: 'Obrázek prostoru', exact: true }).check();
+    const saving = page.waitForResponse(r => r.url().endsWith(settingsUrl) && r.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Uložit nastavení', exact: true }).click();
+    expect((await saving).ok()).toBe(true);
     await page.goto(`/#/pages/${fixtures[0]!.id}`);
     await expect(cover).toBeVisible();
     // The title stands on the image's lower part: the header reserves 60 % of its height.
@@ -143,5 +149,8 @@ test('the header image follows the space and a page overrides it in Vzhled', asy
     await page.reload();
     await expect(page.locator('.document-header .document-title')).toBeVisible();
     await expect(cover).toHaveCount(0);
-  } finally { await restore(); }
+  } finally {
+    await restore();
+    if (chosen) await context.request.put(`/api/spaces/${spaceId}/cover/choice`, { headers, data: { source: chosen } });
+  }
 });
