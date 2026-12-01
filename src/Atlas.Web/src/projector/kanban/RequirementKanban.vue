@@ -104,8 +104,8 @@ let observer: ResizeObserver | undefined, measured = false;
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => { width.value = entry?.contentRect.width ?? 0; void nextTick(() => { measured = true; }); });
   if (root.value) observer.observe(root.value);
-  // The board arrives: its cards rise in as list rows do (40 ms apart, the first eight).
-  riseIn(cards(), { ms: RISE_IN_ROWS.ms, stagger: RISE_IN_ROWS.stagger, cap: RISE_IN_ROWS.cap });
+  // The board arrives: its cards rise in as list rows do (not while it is built hidden under the page it replaces, `.editor-hydrating`).
+  if (!root.value?.closest(".editor-hydrating")) riseIn(cards(), { ms: RISE_IN_ROWS.ms, stagger: RISE_IN_ROWS.stagger, cap: RISE_IN_ROWS.cap });
 });
 
 // One column at a time: the one chosen (kept in the page's view), a word column that went giving way to its state.
@@ -314,7 +314,7 @@ interface Tint { backgroundColor: string; borderColor: string; color: string }
 const tintOf = (element: HTMLElement): Tint => { const style = getComputedStyle(element); return { backgroundColor: style.backgroundColor, borderColor: style.borderTopColor, color: style.color }; };
 /** One column shown: copies of the cards that leave it for a column not shown, made before the change takes them away. */
 let leaving: { id: string; flyer: Flyer }[] = [];
-watch([() => props.items, () => view.value.group, () => view.value.sort, narrow, () => columns.value.map(each => each.id).join()], ([items], [previous]) => {
+watch([() => props.items, () => view.value.group, () => view.value.sort, narrow, () => columns.value.map(each => each.id).join(), column], ([items], [previous]) => {
   if (!root.value || !layer.value || !measured) return;
   const change = items !== previous ? host?.lastChange() : undefined, moved = items !== previous ? movedCards(previous, items) : [];
   // Someone else's bulk change (one update, several cards): the stack.
@@ -417,8 +417,8 @@ async function stack(ids: readonly string[], client?: number) {
     await Promise.all(flyers.map(({ flyer }) => flyTo(flyer, 0, 0, { duration: slow }, { opacity: 0 }).then(() => flyer.element.remove())));
     held.value = new Set();
     await nextTick();
-    ids.forEach((id, index) => setTimeout(() => { const card = cardOf(id); if (card) animateAtlas(card, [{ opacity: 0 }, { opacity: 1 }]); else { const item = props.items.find(each => each.id === id); if (item) bump(placed(item)); } },
-      Math.min(index, RISE_IN_ROWS.cap) * stagger));
+    // Reduced motion: every card fades in at once (no stagger).
+    ids.forEach(id => { const card = cardOf(id); if (card) animateAtlas(card, [{ opacity: 0 }, { opacity: 1 }]); else { const item = props.items.find(each => each.id === id); if (item) bump(placed(item)); } });
     await later(hold);
     await animateAtlas(count, [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards" })?.finished.catch(() => undefined);
     done();
@@ -428,7 +428,7 @@ async function stack(ids: readonly string[], client?: number) {
   flyers.forEach(({ flyer }, index) => { flyer.element.style.zIndex = String(index + 1); flyer.element.classList.add("is-stacked"); });
   placeCount(source); ride(slot(source, flyers.length - 1));
   animateAtlas(count, [{ opacity: 0, scale: .8 }, { opacity: 1, scale: 1 }], { duration: slow });
-  await Promise.all(flyers.map(({ flyer }, index) => { const to = offsetTo(flyer, slot(source, index)); return flyTo(flyer, to.x, to.y, { ...travelTiming(flyer.element, Math.hypot(to.x, to.y)), delay: index * stagger }); }));
+  await Promise.all(flyers.map(({ flyer }, index) => { const to = offsetTo(flyer, slot(source, index)); return flyTo(flyer, to.x, to.y, { ...travelTiming(flyer.element, Math.hypot(to.x, to.y)), delay: Math.min(index, RISE_IN_ROWS.cap - 1) * stagger }); }));
   await later(slow);
   if (token !== run) return;
   // Travel to where the cards are now (their places, or their columns' tabs).
@@ -472,10 +472,12 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
       :data-narrow="narrow || undefined" :style="{ '--kb-cols': columns.length }" @pointermove="pointed" @dragover="pointed" @pointerleave="presence.send(null)">
       <!-- One column at a time when the room is short (CSS shows it then): the columns with their counts, the shown one chosen. -->
       <OptionPills :model-value="column" class="kb-switch settings-ui" segmented hide-label :label="tk.switcher" :options="switcher" @update:model-value="setColumn" />
-      <p v-if="narrow && shownColumn" class="kb-shown" aria-hidden="true">
-        <AtlasIcon :name="shownColumn.word ? 'pencil' : stateIcons[shownColumn.state]" :size="14" />{{ columnLabel(shownColumn) }}
-        <span v-if="shownColumn.word" class="kb-count">· {{ t.card.countsAs(requirementStateLabel(shownColumn.state)) }}</span>
-      </p>
+      <Transition name="kb-fade" mode="out-in">
+        <p v-if="narrow && shownColumn" :key="shownColumn.id" class="kb-shown" aria-hidden="true">
+          <AtlasIcon :name="shownColumn.word ? 'pencil' : stateIcons[shownColumn.state]" :size="14" />{{ columnLabel(shownColumn) }}
+          <span v-if="shownColumn.word" class="kb-count">· {{ t.card.countsAs(requirementStateLabel(shownColumn.state)) }}</span>
+        </p>
+      </Transition>
       <section v-for="(lane, laneIndex) in lanes" :key="lane.key" class="kb-lane" :aria-label="view.group ? laneLabel(lane) : tk.board">
         <!-- Labels, not headings of the page: the page's outline lists the document's headings only. -->
         <div v-if="view.group" class="kb-lane-title">
@@ -496,7 +498,7 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
               :class="{ 'is-dragging': dimmed === item.id, 'is-held': held.has(item.id) }"
               @open="open(item)" @menu="chip => menu(item, chip)" @step="direction => walk(item.id, direction)" @move="by => step(item, by)"
               @dragstart="dragStart(item, lane.key, $event)" @dragend="dragEnd" />
-            <p v-if="dragging && dragging.lane === lane.key && !inColumn(lane.items, col).length" class="kb-drop-hint">{{ tk.dropHere }}</p>
+            <Transition name="kb-fade"><p v-if="dragging && dragging.lane === lane.key && !inColumn(lane.items, col).length" class="kb-drop-hint">{{ tk.dropHere }}</p></Transition>
             <!-- Not into Blokováno (it asks why), a word's column or Hotovo (the state menu dates what is done). -->
             <template v-if="editable && col.state !== 'blocked' && col.state !== 'done' && !col.word">
               <form v-if="adding === cellId(lane.key, col.id)" class="kb-add-form" @submit.prevent="add(lane, col)">
@@ -510,6 +512,7 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
       </section>
 
       <!-- Folded under the board: „netýká se“ (a drop there takes a card out of the flow; Alt+→ past the last column too). -->
+      <Transition name="kb-fade">
       <section v-if="folded.length || dragging" class="kb-fold" :data-kb-cell="cellId('fold', fold.id)" data-tone="not_applicable" :data-over="over === cellId('fold', fold.id) || undefined"
         @dragover="dragOver('fold', fold.id, $event)" @drop.prevent="drop(fold)">
         <button type="button" class="kb-fold-toggle" :aria-expanded="unfolded" @click="unfolded = !unfolded">
@@ -517,13 +520,14 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
         </button>
         <InlineReveal :open="unfolded">
           <div class="kb-fold-cards" :data-kb-cell="cellId('fold', 'cards')">
-            <KanbanCard v-for="item in unfolded ? folded : []" :key="item.id" :item="item" :editable="editable" :movable="editable && !narrow" :today="today" :section="sections.get(item.id) ?? ''"
+            <KanbanCard v-for="item in folded" :key="item.id" :item="item" :editable="editable" :movable="editable && !narrow" :today="today" :section="sections.get(item.id) ?? ''"
               :word="item.attrs.stateLabel.trim()" :blocker="noBlocker" :awaited="none" :render="host?.title"
               @open="open(item)" @menu="chip => menu(item, chip)" @step="direction => walk(item.id, direction)" @move="by => step(item, by)"
               @dragstart="dragStart(item, laneOf.get(item.id) ?? '', $event)" @dragend="dragEnd" />
           </div>
         </InlineReveal>
       </section>
+      </Transition>
       <p class="kb-said" aria-live="polite" data-kb-said>{{ said }}</p>
       <!-- Copies of cards on their way (a stack, a card leaving for a column not shown), then the others' pointers. -->
       <div ref="layer" class="kb-fly" aria-hidden="true" />
@@ -541,10 +545,13 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
 /* The stack's count: large, riding on the stack; an agent's in the AI look of its pointer. */
 .kb-fly :deep(.kb-stack-count) {
   position: absolute; z-index: 40; padding: 4px 14px; border-radius: 999px; font-size: 1.25rem; font-weight: 750; line-height: 1.4; white-space: nowrap;
-  color: var(--on-accent, #fff); background: var(--accent); box-shadow: 0 6px 18px rgb(0 0 0 / .2); font-variant-numeric: tabular-nums;
+  color: var(--on-accent); background: var(--accent); box-shadow: 0 6px 18px rgb(0 0 0 / .2); font-variant-numeric: tabular-nums;
 }
-.kb-fly :deep(.kb-stack-count[data-ai]) { color: #fff; background: var(--ai-gradient, var(--accent)); }
+.kb-fly :deep(.kb-stack-count[data-ai]) { color: var(--rq-solid-ink); background: var(--ai-gradient, var(--accent)); }
 .kb-switch { display: none; }
+/* What appears or goes on the board without travelling (the shown column's name, the drop hint, „netýká se“): a fade. */
+.kb-fade-enter-active { animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out) both; }
+.kb-fade-leave-active { animation: st-fade-out var(--atlas-motion-fast) var(--atlas-ease-in) both; }
 .kb-lane { display: grid; gap: 6px; min-width: 0; }
 /* A rolling number: the old one leaves upwards, the new one comes from below (the rise token, so reduced motion only fades). */
 .kb-tick { display: inline-grid; overflow: hidden; vertical-align: bottom; }
@@ -579,7 +586,7 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
 .kb-col-title.is-quiet { font-weight: 500; color: var(--text-dim, var(--muted)); }
 .kb-col-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-drop-hint { display: grid; place-items: center; min-height: 3rem; margin: 0; border: 1px dashed color-mix(in srgb, var(--tone) 45%, var(--line)); border-radius: 10px;
-  color: var(--text-dim, var(--muted)); font-size: 12.5px; animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
+  color: var(--text-dim, var(--muted)); font-size: 12.5px; }
 .kb-add { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
   color: var(--text-dim, var(--muted)); font: inherit; font-size: 13px; cursor: pointer;
   transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
@@ -601,7 +608,7 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
 .kb-fold-toggle[aria-expanded="true"] > :first-child { rotate: 0deg; }
 .kb-fold-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 8px; padding-top: 8px; }
 /* Short of room for the five states (`narrow`): the switcher and the chosen column, in every lane. */
-.kb[data-narrow] .kb-switch { display: grid; position: sticky; top: 0; z-index: 2; padding-block: 2px; background: var(--paper, var(--surface)); }
+.kb[data-narrow] .kb-switch { display: grid; position: sticky; top: var(--atlas-workspace-bar-height, var(--atlas-topbar-height, 52px)); z-index: 2; padding-block: 2px; background: var(--paper, var(--surface)); }
 .kb[data-narrow] .kb-switch :deep(.option-pills-group) { width: 100%; }
 .kb[data-narrow] .kb-switch :deep(.option-pill) { flex: 1 1 0; justify-content: center; min-width: 0; }
 .kb[data-narrow] .kb-switch :deep(.option-pill > span:not(.option-pill-badge)) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
