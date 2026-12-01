@@ -366,7 +366,8 @@ ani sloupec nevznikají.
 
 ### 5.4 Deaktivace
 
-Deaktivace účtu nemění kontakt (beze změny). Stránka osoby deaktivovaného člověka ukazuje kontakt, znalosti a aktivitu, oddíly
+Deaktivace účtu nemění kontakt (beze změny). Účet deaktivovaný dřív, než dostal kontakt, ho dostane, když osobu někdo otevře
+(`GET /api/people/by-account/{id}`, bez párování s kandidáty), takže jeho karta účtu zůstane dosažitelná jako v 5.3.1. Stránka osoby deaktivovaného člověka ukazuje kontakt, znalosti a aktivitu, oddíly
 účtu správci wiki se stavem „Neaktivní“ a „Aktivovat“. Kolega vidí u jména štítek „Neaktivní účet“, aby nepsal do prázdna.
 
 ---

@@ -12,6 +12,8 @@ const en: PeopleMessages = {
     unknownTitle: "This section is not here",
     unknownText: "The section does not exist or you cannot see it.",
     unknownAction: "Overview",
+    accountMissingTitle: "This account cannot be managed here",
+    accountMissingText: "The account is not in the People list, for example the author of restored content.",
   },
   groups: { person: "Person", access: "Access", account: "Account", own: "Only for you" },
   sections: {

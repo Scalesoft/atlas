@@ -25,13 +25,13 @@ const ops = { id: "ops", name: "Provoz", role: "Admin" } as Space;
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; });
 
-async function open(hash: string, contactId: string, context = testContext({ isWikiAdmin: false })) {
+async function open(hash: string, contactId: string, context = testContext({ isWikiAdmin: false }), account: DirectoryUser | null = jana) {
   history.replaceState(null, "", `/${hash}`);
   const store = createLiveObjects({ get: async (id) => objects[id]!, change: vi.fn() });
   const Host = defineComponent({
     setup() {
       provideSettingsSurface({ context, guard: createDirtyGuard(), base: `#/people/${contactId}` });
-      return () => h(PersonPage, { contactId, store, accountOf: async () => jana });
+      return () => h(PersonPage, { contactId, store, accountOf: async () => account ?? undefined });
     },
   });
   wrapper = mount(Host, { attachTo: document.body });
@@ -67,5 +67,9 @@ describe("the person page", () => {
     view = await open("#/people/c-jana/tokens", "c-jana");
     expect(view.text()).toContain("Tento oddíl tu není");
     expect(view.find("[data-card-part]").exists()).toBe(false);
+    wrapper!.unmount();
+    // An account Lidé does not list (a restored author): a note, not a load that never ends.
+    view = await open("#/people/c-jana/account", "c-jana", testContext({ isWikiAdmin: true }), null);
+    expect(view.find("[data-person-account-missing]").exists()).toBe(true);
   });
 });

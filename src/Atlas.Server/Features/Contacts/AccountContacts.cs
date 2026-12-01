@@ -19,7 +19,8 @@ namespace Atlas.Server.Features.Contacts;
 /// other account gets its own wiki contact at once (a contact of the same name then shows as a pair in Možné duplicity, where a person
 /// merges it). It also puts each account's address on its own contact when the contact lacks it and no other contact holds it (§5.2).
 /// <see cref="EnsureAsync"/> does the same for one account on demand. Two contacts are never merged here (the admin's „Propojit“ does,
-/// ResolveAccountContactHandler). A deactivated account keeps its contact and is not matched anew.
+/// ResolveAccountContactHandler). A deactivated account keeps its contact and is not matched anew; one without a contact gets its own when
+/// someone opens the person (<see cref="EnsureAsync"/>).
 /// </summary>
 public sealed class AccountContacts(ISession session, IAtlasLocks locks, ContactObjectType contacts, Outbox outbox, ILogger<AccountContacts> logger)
 {
@@ -54,7 +55,8 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
     public Task<int> SweepAsync(CancellationToken ct) => SweepAsync(null, ct);
 
     /// <summary>The account's own contact, made now under the sweep's locks when it has none yet (the window before the job reaches a new
-    /// account); null for an account that does not exist, or an inactive one without a contact.</summary>
+    /// account); null for an account that does not exist. A deactivated account asked for by name gets its own new contact too (no candidate
+    /// is matched for it): its person, account card included, stays reachable from Lidé, its comments and its versions.</summary>
     public async Task<Guid?> EnsureAsync(Guid accountId, CancellationToken ct)
     {
         if (await OwnContactIdAsync(session, accountId, ct) is { } own)
@@ -111,7 +113,7 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
                 WITH k AS ({Candidates})
                 SELECT a."Id", CASE WHEN count(k."ContactId") = 1 THEN (array_agg(k."ContactId"))[1] END AS "ContactId"
                 FROM "UserAccount" a LEFT JOIN k ON k."AccountId" = a."Id" AND k."ByEmail"
-                WHERE a."IsActive" AND NOT EXISTS ({OwnContact}) AND (CAST(:only AS uuid) IS NULL OR a."Id" = :only)
+                WHERE (a."IsActive" OR a."Id" = :only) AND NOT EXISTS ({OwnContact}) AND (CAST(:only AS uuid) IS NULL OR a."Id" = :only)
                 GROUP BY a."Id" ORDER BY a."Id" LIMIT :batch
                 """)
             .AddScalar("Id", NHibernateUtil.Guid).AddScalar("ContactId", NHibernateUtil.Guid).SetParameter("batch", SweepBatch)

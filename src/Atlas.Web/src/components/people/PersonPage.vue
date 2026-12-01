@@ -69,14 +69,17 @@ const subtitle = computed(() => (contact.value ? [contact.value.title, contact.v
 // The account as Správa wiki knows it: only a wiki administrator reads it (the sections of the former card need it).
 const account = ref<DirectoryUser>();
 const accountError = ref("");
+// An account the directory does not list (the placeholder author of restored content): nothing to manage, not a load that never ends.
+const accountMissing = ref(false);
 let accountRequest = 0;
 async function loadAccount() {
   const current = ++accountRequest;
   accountError.value = "";
+  accountMissing.value = false;
   if (!context.isWikiAdmin || !accountId.value) { account.value = undefined; return; }
   try {
     const found = await readAccount(accountId.value);
-    if (current === accountRequest) account.value = found;
+    if (current === accountRequest) { account.value = found; accountMissing.value = !found; }
   } catch (error) {
     if (current === accountRequest) accountError.value = errorMessage(error);
   }
@@ -140,6 +143,7 @@ function open(id: string, typeId: string) {
           <EmptyState v-else compact icon="book" :title="t.spaceAccess.none" />
         </template>
         <ErrorState v-else-if="accountError" :title="t.page.failedTitle" :text="accountError" @retry="loadAccount" />
+        <EmptyState v-else-if="accountMissing" compact icon="account" :title="t.page.accountMissingTitle" :text="t.page.accountMissingText" data-person-account-missing />
         <LoadingSkeleton v-else :rows="3" />
       </SettingsPage>
       <EmptyState v-else key="unknown" icon="compass" :title="t.page.unknownTitle" :text="t.page.unknownText">

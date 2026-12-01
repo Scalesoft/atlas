@@ -13,6 +13,8 @@ const cs = {
     unknownTitle: "Tento oddíl tu není",
     unknownText: "Oddíl neexistuje nebo ho nemůžete vidět.",
     unknownAction: "Přehled",
+    accountMissingTitle: "Účet tu nelze spravovat",
+    accountMissingText: "Účet není v seznamu Lidé, například autor obnoveného obsahu.",
   },
   groups: { person: "Osoba", access: "Přístup", account: "Účet", own: "Jen pro vás" },
   sections: {
