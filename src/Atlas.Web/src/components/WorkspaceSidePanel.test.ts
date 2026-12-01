@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { defineComponent, nextTick, ref } from "vue";
 import WorkspaceSidePanel from "./WorkspaceSidePanel.vue";
+import { takeFocusClaim } from "../lib/modalFocus";
 
 const KEY = "atlas:reading:u1:panel-width";
 
@@ -40,6 +41,20 @@ beforeEach(() => vi.stubGlobal("localStorage", storage));
 afterEach(() => { document.body.innerHTML = ""; memory.clear(); setViewport(1280); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("WorkspaceSidePanel", () => {
+  it("opened under a closing modal (a search result's dock), takes the focus the modal gives back instead of its opener", async () => {
+    const dialog = document.createElement("dialog"); dialog.setAttribute("open", ""); document.body.append(dialog);
+    const wrapper = host();
+    (wrapper.get("#opener").element as HTMLElement).focus();
+    await wrapper.get("#opener").trigger("click"); await nextTick(); await nextTick();
+    // The modal still owns the focus while it folds away; the panel asks for it instead of taking it.
+    expect(document.activeElement?.id).toBe("opener");
+    dialog.remove();
+    // AppDialog.finishHide: the claim instead of the modal's opener.
+    expect(takeFocusClaim()?.()).toBe(true);
+    expect(document.activeElement?.id).toBe("field");
+    wrapper.unmount();
+  });
+
   it('returns focus to the workspace when a breakpoint has made its opener inert', async () => {
     const main = document.createElement('main'); main.tabIndex = -1; document.body.append(main);
     const wrapper = host(KEY, main);
