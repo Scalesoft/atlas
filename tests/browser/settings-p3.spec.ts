@@ -110,7 +110,13 @@ const routes: [string, RegExp, Handler][] = [
     running: false, progress: null, pendingPages: 0, lastSyncAt: '2026-09-27T08:15:00Z', lastCommit: '4f2c9e1ab37d5c60e8f1a2b3c4d5e6f708192a3b', lastError: null, lastErrorAt: null, nextAttemptAt: null, warning: null,
   })],
   // People and access history
-  ['GET', /^\/api\/admin\/users$/, ({ model }) => model.users],
+  ['GET', /^\/api\/admin\/users$/, ({ model, url }) => model.users.filter((user) => !url.searchParams.has('id') || user.id === url.searchParams.get('id'))],
+  // People model 5.3.2: an account's own contact (`c-<name>` for `u-<name>`), the person page reads it as a live object.
+  ['GET', /^\/api\/people\/by-account\/u-([^/]+)$/, ({ match }) => ({ contactId: `c-${match[1]}` })],
+  ['GET', /^\/api\/objects\/c-([^/]+)$/, ({ model, match }) => {
+    const user = model.users.find((item) => item.id === `u-${match[1]}`);
+    return user ? { id: `c-${match[1]}`, typeId: 'atlas.contact', scope: 'wiki', title: user.displayName, version: 1, data: { name: user.displayName, directoryId: user.id }, canEdit: true, editingModel: 'fields' } : { status: 404, json: { detail: 'Nenalezeno.' } };
+  }],
   ['POST', /^\/api\/admin\/users$/, ({ model, body }) => {
     const user = { id: 'u-new', username: body.username, displayName: body.displayName, isActive: true, isWikiAdmin: body.isWikiAdmin, version: 'uvn', hasBuiltinCredential: true, source: 'builtin', credentialState: 'pending' };
     model.users.push(user);
@@ -406,11 +412,13 @@ for (const combo of combos) {
       await expect(page.locator('[data-account="u-new"]')).toContainText('Lucie Černá');
       expect(model.calls.find((call) => call.method === 'POST' && call.path === '/api/admin/users')?.body).toMatchObject({ username: 'lucie.cerna', displayName: 'Lucie Černá', isWikiAdmin: false });
 
+      // The former account card is the person page now: the old address opens the account's contact.
       await go(page, '#/settings/people/accounts/u-jana');
-      await expect(heading(page, 'Jana Nováková')).toBeVisible();
+      await expect(page).toHaveURL(/#\/people\/c-jana\/access$/);
+      await expect(heading(page, 'Přístupy')).toBeVisible();
       await expect(page.locator('[data-access-entry="space:provoz"]')).toContainText('Celý prostor');
       await shot('24-person-card');
-      await go(page, '#/settings/people/accounts/u-jana/account');
+      await go(page, '#/people/c-jana/account');
       await page.getByRole('radiogroup', { name: 'Úroveň osobního API', exact: true }).getByRole('radio', { name: 'Zápis', exact: true }).click();
       await shot('24-account-tab');
       await page.locator('[data-save-bar-save]').click();
@@ -496,8 +504,9 @@ for (const combo of combos) {
     test('profile in the settings shell', async ({ page }) => {
       const shot = shooter(page, combo);
       const model = await open(page, combo, '#/profile');
-      // The bare old address lands on its first section.
-      await expect(page).toHaveURL(/#\/profile\/account$/);
+      // The bare address lands on Přehled of one's own contact; the name form is in Účet.
+      await expect(page).toHaveURL(/#\/profile\/overview$/);
+      await go(page, '#/profile/account');
       // With the sections in the application rail the shell heading is for assistive technology only.
       await expect(page.getByRole('heading', { level: 1, name: 'Profil' })).toBeAttached();
       await shot('40-profile-account');
