@@ -20,7 +20,7 @@ test("Kanban: přepnout na K, přesunout kartu a stav je v dokumentu", async ({ 
     await openPage(page, target.id);
 
     // The fourth step of the Detail slider; the document hides the requirement sections and the card draws the board.
-    await summaryOf(page).locator('[data-requirement-density-switch] [title="K · kanban"]').click();
+    await summaryOf(page).locator('[data-requirement-density-switch] [title="Kanban podle stavu"]').click();
     const board = summaryOf(page).locator("[data-kanban]");
     await expect(board).toBeVisible();
     // Wide even beside the page's dock: all five columns side by side (one column at a time is the narrow board's).

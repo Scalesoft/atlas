@@ -45,9 +45,12 @@ const en: ProjectorMessages = {
   levels: {
     none: "NONE · no requirements",
     noneShort: "None",
-    s: "S · headings only",
-    m: "M · with notes",
-    kanban: "K · kanban",
+    s: "Requirement headings only",
+    sShort: "Headings",
+    m: "Whole requirements with lines and notes",
+    mShort: "Full",
+    kanban: "Kanban by state",
+    kanbanShort: "Kanban",
     outsideFilter: "Outside the filter for now",
     removed: (all, hidden, blocks, cards) => {
       const requirements = counts.requirements(all);

@@ -118,6 +118,12 @@ export function kindOfNode(type: string | undefined, attrs: Readonly<Record<stri
 const storageKey = (kind: string, pageId: string) => kind === "requirements" ? `atlas.overview.requirements.v2.${pageId}` : `atlas.overview.${kind}.${pageId}`;
 const levels = new Map<string, ShallowRef<string>>();
 const defaultLevel = (kind: string) => overviewKind(kind)?.defaultLevel ?? overviewKind(kind)?.levels?.[0]?.id ?? "";
+const isLevel = (kind: string, value: string | null) => !!overviewKind(kind)?.levels?.some(level => level.id === value);
+/** The reader's own default (5.3): the level last chosen on any page, for every page with no choice of its own; else the kind's. */
+const readerKey = (kind: string) => storageKey(kind, "default");
+function readerLevel(kind: string): string {
+  try { const value = localStorage.getItem(readerKey(kind)); return isLevel(kind, value) ? value! : defaultLevel(kind); } catch { return defaultLevel(kind); }
+}
 /**
  * An older requirements choice as the 3.6 level (model §2: NONE, S, M): Atlas 3.3's densities (each → M) and the 3.4 levels (S, the
  * table alone → NONE; M, L, XL → M). A 3.5 L or XL in the newer entry is no level any more and reads as the default, M.
@@ -140,7 +146,7 @@ function stored(kind: string, pageId: string): string {
       }
       if (value) { value = renamedLevels[value] ?? value; localStorage.setItem(storageKey(kind, pageId), value); }
     }
-    return overviewKind(kind)?.levels?.some(level => level.id === value) ? value! : defaultLevel(kind);
+    return isLevel(kind, value) ? value! : readerLevel(kind);
   } catch { return defaultLevel(kind); }
 }
 
@@ -155,14 +161,14 @@ export function overviewLevel(kind: string, pageId = ""): ShallowRef<string> {
   return found;
 }
 
-/** Sets the one state; the same level again changes nothing (no motion, no storage). */
+/** Sets the one state, kept for the page and as the reader's default for pages with no choice; the same level again changes nothing. */
 export function setOverviewLevel(kind: string, pageId: string, level: string) {
   const current = overviewLevel(kind, pageId);
   if (current.value === level) return;
   current.value = level;
   try {
-    if (level === defaultLevel(kind)) localStorage.removeItem(storageKey(kind, pageId));
-    else localStorage.setItem(storageKey(kind, pageId), level);
+    localStorage.setItem(storageKey(kind, pageId), level);
+    if (level === defaultLevel(kind)) localStorage.removeItem(readerKey(kind)); else localStorage.setItem(readerKey(kind), level);
   } catch { /* the view still changes, only for this visit */ }
 }
 

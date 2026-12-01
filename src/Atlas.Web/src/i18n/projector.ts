@@ -51,11 +51,15 @@ const cs = {
     changed: (by: string, ago: string) => `Upravil ${by}, ${ago}`,
   },
   levels: {
-    none: "NONE · bez požadavků",
+    // The slider's step names (a word each) and what the step shows, in its tooltip and for the screen reader.
+    none: "Bez požadavků, jen přehled",
     noneShort: "Bez",
-    s: "S · jen nadpisy",
-    m: "M · s poznámkami",
-    kanban: "K · kanban",
+    s: "Jen nadpisy požadavků",
+    sShort: "Nadpisy",
+    m: "Celé požadavky s řádky a poznámkami",
+    mShort: "Celé",
+    kanban: "Kanban podle stavu",
+    kanbanShort: "Kanban",
     outsideFilter: "Teď mimo filtr",
     /** „Odebráno 25 bloků, z toho 3 požadavky (1 skrytý).“, „Odebráno 3 požadavky, z toho 1 skrytý.“, „Odebrán přehled.“ */
     removed: (all: number, hidden: number, blocks: number, cards: number) => {

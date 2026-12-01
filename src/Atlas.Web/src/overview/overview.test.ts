@@ -189,6 +189,17 @@ describe("the level: one state per page or board and kind (owner, 2. 11.)", () =
     } finally { editor.destroy(); host.remove(); }
   });
 
+  // 5.3: the level last chosen is the reader's default; a page with a choice of its own keeps it.
+  it("a page with no choice takes the level the reader chose last, a page with one keeps it", () => {
+    localStorage.setItem("atlas.overview.test-first.page-own", "s");
+    setOverviewLevel("test-first", "page-a", "xl");
+    expect(overviewLevel("test-first", "page-new").value).toBe("xl");
+    expect(overviewLevel("test-first", "page-own").value).toBe("s");
+    setOverviewLevel("test-first", "page-a", "s");
+    expect(localStorage.getItem("atlas.overview.test-first.default")).toBeNull();
+    expect(overviewLevel("test-first", "page-later").value).toBe("s");
+  });
+
   it("walks the page for its kinds only when a transaction touched an overview, not on typing", () => {
     const editor = new Editor({ extensions: [Document, Paragraph, Text, OverviewNode.configure({ host: { pageId: () => "page-1" } })],
       content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Text" }] }, { type: "overview", attrs: { kind: "test-first" } }] } });

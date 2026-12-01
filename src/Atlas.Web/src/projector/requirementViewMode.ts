@@ -27,10 +27,10 @@ import { requirementStates, type RequirementAttributes, type RequirementState } 
 export const requirementLevels: readonly OverviewLevel[] = [
   // Getters: the label is read where the slider shows it, after the language of the tool has arrived.
   { id: "none", get label() { return t.levels.none; }, get short() { return t.levels.noneShort; } },
-  { id: "s", get label() { return t.levels.s; } },
-  { id: "m", get label() { return t.levels.m; } },
+  { id: "s", get label() { return t.levels.s; }, get short() { return t.levels.sShort; } },
+  { id: "m", get label() { return t.levels.m; }, get short() { return t.levels.mShort; } },
   // K (plan 5.3 § 7c): the document hides the requirements as NONE does, the overview card draws them as a board of their states.
-  { id: "kanban", get label() { return t.levels.kanban; }, short: "K" },
+  { id: "kanban", get label() { return t.levels.kanban; }, get short() { return t.levels.kanbanShort; } },
 ];
 /** NONE and K: the document hides every requirement and its section (the card shows them, as a summary or as the Kanban). */
 export const hidesRequirements = (level: string) => level === "none" || level === "kanban";

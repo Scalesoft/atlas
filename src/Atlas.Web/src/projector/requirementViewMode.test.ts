@@ -165,8 +165,9 @@ describe("the reader's view of the requirements", () => {
     expect(overviewLevel("requirements", "page-g").value).toBe("m");
     setOverviewLevel("requirements", "page-c", "s");
     expect(localStorage.getItem("atlas.overview.requirements.v2.page-c")).toBe("s");
+    // 5.3: M chosen on a page is that page's choice (another default the reader picks later does not move it).
     setOverviewLevel("requirements", "page-c", "m");
-    expect(localStorage.getItem("atlas.overview.requirements.v2.page-c")).toBeNull();
+    expect(localStorage.getItem("atlas.overview.requirements.v2.page-c")).toBe("m");
   });
 
   it("folds every requirement at S, also the one with the caret (no deferred fold; the heading fold's caret rules take it from there)", () => {
