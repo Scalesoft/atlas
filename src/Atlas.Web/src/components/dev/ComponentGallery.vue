@@ -149,7 +149,6 @@ import modulesSource from "./ModulesExample.vue?raw";
 import SpaceExample from "./SpaceExample.vue";
 import spaceSource from "./SpaceExample.vue?raw";
 import PeopleExample from "./PeopleExample.vue";
-import PeoplePrototype from "./prototypes/people53/PeoplePrototype.vue";
 import ApiTokensExample from "./ApiTokensExample.vue";
 import apiTokensSource from "./ApiTokensExample.vue?raw";
 import BrandMotionExample from "./BrandMotionExample.vue";
@@ -388,7 +387,7 @@ const navigation = [
   { path: "boards-all", label: "Tabule: všechny prvky" },
   { path: "contents", label: "Obsah prostoru a vazby" },
   { path: "contacts", label: "Kontakty a adresář" },
-  { path: "skills", label: "Mapa znalostí" },
+  { path: "skills", label: "Znalosti" },
   { path: "personal", label: "Osobní prostor a sdílení" },
   { path: "requirements", label: "Požadavky ve stránce" },
   { path: "requirements-model", label: "Požadavky: model v jednom editoru" },
@@ -410,7 +409,6 @@ const navigation = [
   { path: "vanilla-mark", label: "Prototyp 5.3: Značka Vivid Vanilla" },
   { path: "space", label: "Nastavení prostoru" },
   { path: "people", label: "Lidé" },
-  { path: "prototype-people", label: "Prototyp 5.3: Lidé a znalosti" },
   { path: "api-tokens", label: "Osobní API a tokeny" },
   { path: "security-center/people/jana", label: "Bezpečnostní centrum" },
   { path: "page-header", label: "Prototyp 5.3: Obrázek v záhlaví" },
@@ -817,7 +815,6 @@ const steps: FlowStep[] = [
       <SecurityCenterExample v-else-if="page === 'security-center'" />
 
       <!-- Prototyp 5.3 (docs/atlas-5.3-plan.md): the whole window, the shell drawn with the application's classes; local data only. -->
-      <PeoplePrototype v-else-if="page === 'prototype-people'" />
       <div v-else-if="page === 'people'">
         <PeopleExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ peopleSource }}</code></pre></details>

@@ -30,9 +30,10 @@ import { resolveSettingsHash, type SettingsLocation } from "./settingsRoutes";
  *   `settings/global/OverviewPage.vue` and `settings/space/DuplicatePagesSection.vue`.
  */
 
-/** Knihovna's tabs: the overview of all spaces, the personal lists the server keeps, the contact directory, and the personal space
- * (Můj prostor, Sdíleno se mnou; spec 2026-10-29), then the inbox Oznámení. */
-const libraryViews = ["spaces", "recent", "favorites", "drafts", "updates", "contacts", "personal", "shared", "notifications"] as const;
+/** Knihovna's tabs: the overview of all spaces, the personal lists the server keeps, Lidé (the people and their knowledge, 5.3; the contact
+ * directory was Kontakty, `#/library/contacts` still opens it), and the personal space (Můj prostor, Sdíleno se mnou; spec 2026-10-29), then
+ * the inbox Oznámení. */
+const libraryViews = ["spaces", "recent", "favorites", "drafts", "updates", "people", "personal", "shared", "notifications"] as const;
 export type LibraryView = (typeof libraryViews)[number];
 
 /** The sections of Váš profil. */
@@ -93,7 +94,7 @@ const id = "[a-zA-Z0-9-]+";
 const oneOf = (names: readonly string[]) => names.join("|");
 const spacePartPattern = new RegExp(`^#/spaces/(${id})/(${oneOf(pageCreationKinds)}|${pageTemplatesPart}|${oneOf(spaceTabs)})$`);
 const boardPattern = new RegExp(`^#/boards/(${id})$`);
-const libraryPattern = new RegExp(`^#/library/(${oneOf(libraryViews)})(?:\\?q=([^&]*)|\\?contact=(${id}))?$`);
+const libraryPattern = new RegExp(`^#/library/(${oneOf([...libraryViews, "contacts"])})(?:\\?q=([^&]*)|\\?contact=(${id}))?$`);
 const profilePattern = new RegExp(`^#/profile(?:/(${oneOf(profileTabs)}))?/?$`);
 const pageAccessPattern = new RegExp(`^#/pages/(${id})/access(?:/(${oneOf(pageAccessTabs.filter(tab => tab !== defaultPageAccessTab))}))?/?$`);
 const contentPattern = new RegExp(`^#/(pages|spaces)/(${id})(?:\\?(heading|block|comment)=([^&]+))?$`);
@@ -132,7 +133,8 @@ export function parseShellHash(hash: string): ShellRoute {
   const board = boardPattern.exec(hash);
   // Lower case: the server writes ids that way and names the live channel `board:<id>` after them.
   if (board) return { view: "board", boardId: board[1].toLowerCase() };
-  const libraryMatch = libraryPattern.exec(hash), library = member(libraryViews, libraryMatch?.[1]);
+  // Kontakty became Lidé (5.3): its old addresses (a bookmark, `?q=` of a topic, `?contact=`) open Lidé.
+  const libraryMatch = libraryPattern.exec(hash), library = member(libraryViews, libraryMatch?.[1] === "contacts" ? "people" : libraryMatch?.[1]);
   if (library) {
     const q = headingOf(libraryMatch?.[2]), contact = libraryMatch?.[3];
     return q ? { view: "library", tab: library, q } : contact ? { view: "library", tab: library, contact } : { view: "library", tab: library };

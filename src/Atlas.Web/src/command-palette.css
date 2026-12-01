@@ -300,3 +300,11 @@
   .atlas .app-dialog.search-dialog .search-load-more:not(.md-editor *) { margin-left: auto; }
   .atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { flex-wrap: wrap; overflow: visible; gap: 6px; }
 }
+/* Znalosti · téma (5.3): the person row (PersonCandidateRow, dense) is the option's whole content; its own padding and hover give way to the
+   option's. Below the rows, the related topics and „Zobrazit všechny výsledky“ as quiet lines. */
+.atlas .app-dialog.search-dialog .search-result.search-person:not(.md-editor *) { display: block; padding: 0; }
+.atlas .app-dialog.search-dialog .search-person .person-row { padding: 6px 12px; background: transparent; box-shadow: none; }
+.atlas .app-dialog.search-dialog .search-knowledge-near { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 12px 4px; color: var(--muted); font-size: var(--search-fs-meta); }
+.atlas .app-dialog.search-dialog .search-knowledge-all { display: inline-block; margin: 0 12px 6px; color: var(--accent); font-size: var(--search-fs-meta); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .atlas .app-dialog.search-dialog .search-knowledge-all:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.atlas .app-dialog.search-dialog .search-knowledge-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }

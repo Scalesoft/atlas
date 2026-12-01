@@ -26,7 +26,7 @@ it("lists people at once with their places and switches the scope of a space to 
   // „rozpracováno“ says what it means (UX1-14).
   expect(places[1]!.get(".contact-overview-draft").attributes("title")).toContain("pracovní verzi");
   expect(wrapper.findAll("[data-entity-scope] [data-value]").map(pill => pill.text())).toEqual(["Tento prostor", "Celá wiki"]);
-  expect(places[0]!.attributes("href")).toBe("#/library/contacts");
+  expect(places[0]!.attributes("href")).toBe("#/library/people");
   expect(places[1]!.attributes("href")).toContain("p1");
   expect(wrapper.get('[data-entity-export="vcard"]').attributes("href")).toBe("/api/entities/contact/export?scope=space&format=vcard&id=s1");
 
@@ -55,7 +55,7 @@ it("goes from the search to the first place with ↓; Enter takes nothing from a
     await flushPromises();
     expect(wrapper.find("[data-entity-row][data-first]").exists()).toBe(true);
     await search.trigger("keydown", { key: "Enter" });
-    expect(opened).toEqual(["#/library/contacts"]);
+    expect(opened).toEqual(["#/library/people"]);
   } finally { document.removeEventListener("click", onClick, true); vi.useRealTimers(); }
 });
 

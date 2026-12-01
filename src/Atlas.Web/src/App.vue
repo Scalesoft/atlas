@@ -116,6 +116,8 @@ const pageChrome = {
   dock: () => import("./components/PageSidePanel.vue"),
 };
 const PageTags = lazyComponent(pageChrome.tags);
+// Znalosti · téma in the palette (5.3): the person row loads with the first query that names a topic.
+const PersonCandidateRow = lazyComponent(() => import("./components/contacts/PersonCandidateRow.vue"));
 const PageIconPicker = lazyComponent(pageChrome.iconPicker);
 import type { PageDecoration } from './pageDecorations';
 import TagSearchSuggestions from "./components/TagSearchSuggestions.vue";
@@ -201,7 +203,7 @@ import SpaceHeader from "./components/library/SpaceHeader.vue";
 const ModuleSettingsHost = lazyComponent(() => import("./components/admin/ModuleSettingsHost.vue"), { loading: LoadingSkeleton });
 /** The library tab the address names; `#/` (none) shows Knihovna's first tab. */
 const libraryTab = ref<LibraryView>();
-/** The search a Knihovna address carries (`#/library/contacts?q=C%23`: who knows a topic). */
+/** The search a Knihovna address carries (`#/library/people?q=C%23`: who knows a topic). */
 const libraryQuery = ref("");
 const whatsNewOpen = ref(false);
 /** After an update: the last release the account had seen, until Co je nového has opened once (its splash); and how to close the notice. */
@@ -349,6 +351,8 @@ import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
 import { crossFade } from "./motion/crossFade";
 import LoadMoreButton from "./components/LoadMoreButton.vue";
+import type { PeopleResult, PersonMatch } from "./contacts/skillApi";
+import { EDIT_KNOWLEDGE_EVENT } from "./contacts/personDockEvent";
 let documentEditorModule: Promise<typeof import("./components/DocumentEditor.vue")> | undefined;
 // Starts the editor chunk, and through its module scope code highlighting, without rendering anything.
 // Opening a page and pointer or keyboard intent on a page link call it; application start only for an address that names a page.
@@ -959,7 +963,7 @@ const commands = computed<WikiCommand[]>(() => {
     { id: 'favorites', label: t.cmd.favoritePages, detail: t.common.library, icon: 'star', run: () => openLibrary('favorites') },
     { id: 'recent', label: t.cmd.recentPages, detail: t.common.library, icon: 'updates', run: () => openLibrary('recent') },
     { id: 'drafts', label: t.common.myDrafts, detail: t.common.library, icon: 'drafts', run: () => openLibrary('drafts') },
-    { id: 'contacts', label: t.cmd.contacts, detail: t.common.library, icon: 'users', keywords: ['adresář', 'lidé'], run: () => openLibrary('contacts') },
+    { id: 'contacts', label: t.cmd.contacts, detail: t.common.library, icon: 'users', keywords: ['adresář', 'lidé'], run: () => openLibrary('people') },
     { id: 'notifications', label: t.common.notifications, detail: t.common.library, icon: 'notifications', keywords: ['zmínky', 'inbox', 'upozornění'], run: () => openLibrary('notifications') },
     { id: 'sidebar', label: sidebarCollapsed.value ? t.cmd.showSidebar : t.cmd.collapseSidebar, detail: t.cmd.desktopLayout, icon: 'menu', run: toggleSidebar },
     { id: 'profile', label: t.cmd.profileAppearance, detail: t.cmd.profileDetail, icon: 'account', run: () => openProfile() },
@@ -1017,6 +1021,9 @@ const searchResources = ref<{ type: string; id: string; spaceId: string; spaceNa
   target?: { objectId: string; typeId: string; anchor: string | null } }[]>([]);
 /** The colleagues the query names in the contact directory (their account's contact, directoryId), whether a page holds them or not. */
 const searchPeople = ref<SearchWidget[]>([]);
+/** Znalosti · téma (5.3 plan §4.1): the people who know the topic the query names, a group of the ordinary results; null when it names none. */
+// Its texts load with the first query that names a topic (the first screen carries none of it), so they are made when the answer comes.
+const searchKnowledge = shallowRef<{ result: PeopleResult; title: string; notes: string[]; all: string } | null>(null);
 const { capabilities: aiCapabilities } = useAiCapabilities();
 /** The assistant panel opens with answers from the wiki or with the agent alone (the agent needs no index). */
 const assistantReachable = computed(() => aiCapabilities.value.assistant || aiCapabilities.value.agent);
@@ -1069,7 +1076,7 @@ const searchGroups = computed(() => {
     .map((widget, index) => ({ widget, index })).filter(item => item.widget.kind === kind)
     .map(({ widget, index }) => ({ board: false, passage: undefined, semantic: undefined, key: kind === 'youtrack' && widget.url ? `issue-${widget.url}` : searchPerson(widget) ? `person-${searchPerson(widget)}` : `widget-${result.id}-${kind}-${index}`, widget, live: false,
       result: { ...result, headingId: widget.headingId }, mark: verificationMark(result.verificationState), title: widget.title,
-      detail: widget.detail, href: kind === 'youtrack' && widget.url ? widget.url : searchPerson(widget) ? buildShellHash({ view: 'library', tab: 'contacts', contact: searchPerson(widget) })
+      detail: widget.detail, href: kind === 'youtrack' && widget.url ? widget.url : searchPerson(widget) ? buildShellHash({ view: 'library', tab: 'people', contact: searchPerson(widget) })
         : pageLink(result.id, widget.headingId ?? undefined),
       icon: kind === 'contact' ? 'users' : 'check', color: kind === 'contact' ? 'green' : 'blue',
     })));
@@ -1089,10 +1096,17 @@ const searchGroups = computed(() => {
   // Directory people first: a page's hit of the same person is then the same row.
   const people = searchPeople.value.map(widget => ({ board: false, passage: undefined, semantic: undefined, key: `person-${searchPerson(widget)}`, widget, live: false,
     result: { id: searchPerson(widget)!, spaceId: '', spaceName: '', title: widget.title, snippet: '' } as SearchResult, mark: undefined, title: widget.title,
-    detail: widget.detail, href: buildShellHash({ view: 'library', tab: 'contacts', contact: searchPerson(widget) }), icon: 'users', color: 'green' }));
+    detail: widget.detail, href: buildShellHash({ view: 'library', tab: 'people', contact: searchPerson(widget) }), icon: 'users', color: 'green' }));
   const known = new Set<string>();
   const once = (item: { key: string }) => { if (known.has(item.key)) return false; known.add(item.key); return true; };
   const issues = widgetItems('youtrack').filter(once);
+  // Three rows like any group: the best exact ones, a related one only when fewer than three know the topic itself. The title is the
+  // topic's, so the group orders as a match of the query does.
+  const knowledge = searchKnowledge.value?.result;
+  const knowledgeItems = knowledge?.topic ? [...knowledge.exact, ...knowledge.related].slice(0, 3).map(match => ({ board: false, passage: undefined, semantic: undefined,
+    key: `knowledge-${match.contactId}`, widget: undefined as SearchWidget | undefined, live: false, match,
+    result: { id: match.contactId, spaceId: '', spaceName: '', title: match.contact.name, snippet: '' } as SearchResult, mark: undefined, title: knowledge.topic!.name,
+    detail: '', href: buildShellHash({ view: 'library', tab: 'people', contact: match.contactId }), icon: 'users', color: 'green' })) : [];
   // UX SB4-5: spaces are one more group under the same title-first rule, so a space named as the query leads and Enter opens it.
   const spaceItems = searchSpaces.value.map(space => ({ board: false, passage: undefined, semantic: undefined, key: `space-${space.id}`, live: false,
     widget: undefined as SearchWidget | undefined, result: { id: space.id, spaceId: space.id, spaceName: space.name, title: space.name, snippet: '' } as SearchResult,
@@ -1103,6 +1117,7 @@ const searchGroups = computed(() => {
     { title: t.common.headings, kind: 'headings', rankFloor: 1, items: pageItems(true) },
     { title: t.search.boards, kind: 'boards', items: boards },
     { title: t.common.comments, kind: 'comments', items: comments },
+    { title: searchKnowledge.value?.title ?? '', kind: 'skills', items: knowledgeItems },
     { title: t.cmd.contacts, kind: 'contacts', items: [...people, ...widgetItems('contact')].filter(once) },
     { title: 'YouTrack', kind: 'youtrack', rankFloor: 3, items: issues },
     { title: t.common.spaces, kind: 'spaces', items: spaceItems },
@@ -1600,7 +1615,7 @@ function resetSessionState() {
   searchUrl(false);
   query.value = "";
   resetSearchFilters();
-  results.value = []; searchSpaces.value = []; searchResources.value = []; searchPeople.value = []; suggestedPages.value = [];
+  results.value = []; searchSpaces.value = []; searchResources.value = []; searchPeople.value = []; searchKnowledge.value = null; suggestedPages.value = [];
   searchNextOffset.value = null; hasMore.value = false; searchIndex.value = 0;
   searchError.value = ""; searchAttempted.value = false;
   searchViewToRestore = undefined;
@@ -3913,6 +3928,39 @@ async function findSearchPeople(text: string, version: number, signal: AbortSign
       contact: { objectId: item.id, directoryId: item.data!.directoryId as string } }));
   } catch { if (version === searchVersion && !signal.aborted) searchPeople.value = []; /* The people are a courtesy beside the pages. */ }
 }
+/** Znalosti · téma: asked beside the search (the same query, its vector shared by the server's cache); kept only when the query names a topic. */
+async function findSearchKnowledge(text: string, version: number, signal: AbortSignal) {
+  if (searchTag.value || searchContent.value !== 'all' || text.trim().length < 2) { searchKnowledge.value = null; return; }
+  try {
+    const [found, { default: words }, { similarityText }] = await Promise.all([
+      api<PeopleResult>(`/skills/people?q=${encodeURIComponent(text.trim())}&limit=3`, { signal }), import('./i18n/knowledge'), import('./contacts/knowledge')]);
+    if (version !== searchVersion) return;
+    const near = found.near.filter(topic => topic.similarity >= 0.8);
+    searchKnowledge.value = found.topic && found.exact.length + found.related.length ? { result: found,
+      title: words.group([found.topic.name, found.context?.name].filter(Boolean).join(' · ')),
+      notes: [found.meaning ? words.meaning(found.topic.name, similarityText(found.meaning)) : '',
+        near.length ? `${words.nearLine} ${near.map(topic => `${topic.name} ${similarityText(topic.similarity)}`).join(' · ')}` : ''].filter(Boolean),
+      all: words.showAll(found.total) } : null;
+  } catch { if (version === searchVersion && !signal.aborted) searchKnowledge.value = null; /* The people are a courtesy beside the pages. */ }
+}
+/** A person of Znalosti · téma: the person dock beside what the reader was on, with why they match; focus goes to the dock (AppDialog hand-over). */
+function openSearchKnowledge(event: MouseEvent, match: PersonMatch) {
+  if (!isPlainNavigationClick(event)) return;
+  event.preventDefault();
+  if (searchOpening.value) return;
+  rememberSearchView();
+  closeSearch();
+  void import("./contacts/contactDock").then(({ showContactDetail }) => showContactDetail(match.contactId, undefined, { match }));
+}
+/** The person of a Znalosti · téma row (the groups share one row shape). */
+const knowledgeMatch = (item: object) => (item as { match?: PersonMatch }).match;
+/** Zobrazit všechny výsledky: Knihovna → Lidé searched for the same query. */
+function openSearchKnowledgeAll(event: MouseEvent) {
+  if (!isPlainNavigationClick(event)) return;
+  event.preventDefault();
+  rememberSearchView();
+  openLibrary('people', false, query.value.trim());
+}
 /** The directory contact of a colleague's contact hit, or undefined for anyone else; an older entry linked to a colleague the directory
  *  named for this query (no account on it yet) is that colleague too. */
 function searchPerson(widget: SearchWidget | undefined) {
@@ -3924,7 +3972,9 @@ function openSearchPerson(event: MouseEvent, contact: string) {
   event.preventDefault();
   if (searchOpening.value) return;
   rememberSearchView();
-  openLibrary('contacts', false, '', contact);
+  // The person dock beside what the reader was on (the one person dock, 5.3): no navigation, the dock takes the focus.
+  closeSearch();
+  void import("./contacts/contactDock").then(({ showContactDetail }) => showContactDetail(contact));
 }
 function openSearchBoard(event: MouseEvent, result: SearchResult) {
   if (!isPlainNavigationClick(event)) return;
@@ -4022,6 +4072,7 @@ function scheduleSearch() {
   searching.value = true;
   let previewShown = false;
   void findSearchPeople(text, version, abort.signal);
+  void findSearchKnowledge(text, version, abort.signal);
   async function searchPass(prefixOnly: boolean) {
     try {
       const found = await api<{ items: SearchResult[]; hasMore: boolean; spaces?: typeof searchSpaces.value; resources?: typeof searchResources.value; nextOffset?: number | null; semantic?: boolean; didYouMean?: string; relaxed?: boolean }>(
@@ -4256,6 +4307,11 @@ function stopLanding() { landVersion++; stopLandingWait?.(); stopLandingWait = u
 // Every change of view, also from a header button, a card or a link (SH-1): landFocus moves only a reader whose focus went with the old view.
 watch(currentRoute, landAfterNavigation);
 // The page editor's own requests: Ctrl+/ in the text is the same help as outside it, Up at the start of the text goes to the title.
+/** „Upravit znalosti“ of a person's card (personDockEvent): the person dock with its knowledge editor. */
+function editKnowledgeAsked(event: Event) {
+  const contact = (event as CustomEvent<string>).detail;
+  void import("./contacts/contactDock").then(({ showContactDetail }) => showContactDetail(contact, undefined, { edit: true }));
+}
 function editorAsksHelp(event: Event) {
   if (document.querySelector("dialog[open]") && !keyboardHelpOpen.value) return;
   event.preventDefault();
@@ -4328,7 +4384,7 @@ function runShortcut(id: AppShortcutId, event: KeyboardEvent): boolean {
     case "goRecent": return go(() => openLibrary("recent"));
     case "goFavorites": return go(() => openLibrary("favorites"));
     case "goDrafts": return go(() => openLibrary("drafts"));
-    case "goContacts": return go(() => openLibrary("contacts"));
+    case "goContacts": return go(() => openLibrary("people"));
     case "goPersonal": return go(() => openLibrary("personal"));
     case "goShared": return go(() => openLibrary("shared"));
     case "goNotifications": return go(() => openLibrary("notifications"));
@@ -4436,6 +4492,7 @@ onMounted(() => {
   void initialize();
   window.addEventListener("keydown", globalKeys, true);
   window.addEventListener(MARKDOWN_SHORTCUT_HELP_EVENT, editorAsksHelp);
+  window.addEventListener(EDIT_KNOWLEDGE_EVENT, editKnowledgeAsked);
   window.addEventListener(MARKDOWN_LEAVE_START_EVENT, editorLeavesStart);
   window.addEventListener("beforeunload", beforeUnload);
   window.addEventListener("pagehide", leaveCheckpoint);
@@ -4470,6 +4527,7 @@ onUnmounted(() => {
   publishControlLoader.dispose();
   window.removeEventListener("keydown", globalKeys, true);
   window.removeEventListener(MARKDOWN_SHORTCUT_HELP_EVENT, editorAsksHelp);
+  window.removeEventListener(EDIT_KNOWLEDGE_EVENT, editKnowledgeAsked);
   window.removeEventListener(MARKDOWN_LEAVE_START_EVENT, editorLeavesStart);
   window.removeEventListener("beforeunload", beforeUnload);
   window.removeEventListener("pagehide", leaveCheckpoint);
@@ -5165,7 +5223,7 @@ onUnmounted(() => {
           :storage-key="pageDockTabs ? `atlas:reading:${user.id}:dock-width` : `atlas:reading:${user.id}:panel-width`"
           :tabs="pageDockTabs ?? workspacePanel.tabs.value" :active-tab="pageDockTabs ? pageDockActive : workspacePanel.activeTab.value"
           :min-width="pageDockTabs ? (pageDockTabs.length > 4 ? 392 : pageDockTabs.length > 3 ? 340 : 300) : 360" :default-width="pageDockTabs ? (pageDockTabs.length > 4 ? 392 : 340) : 400"
-          :auto-focus="workspacePanel.autoFocus.value"
+          :auto-focus="workspacePanel.autoFocus.value" :focus-request="workspacePanel.focusRequest.value"
           @update:active-tab="pageDockTabs ? selectPageDockTab($event) : (workspacePanel.activeTab.value = $event)" @close="pageDockClosed"
           ><template v-if="workspacePanel.header.value && !pageDockShown" #header><component :is="workspacePanel.header.value" /></template
           ><PageSidePanel v-if="pageDockShown && page" :tab="pageDockTab" :page-id="page.id" :space-id="page.spaceId" :page-title="page.title"
@@ -5348,7 +5406,18 @@ onUnmounted(() => {
         >
           <section v-for="group in searchGroups" :key="group.kind" class="search-group" role="group" :aria-label="group.title" :data-kind="group.kind">
             <h3 class="search-group-title">{{ group.title }}<span>{{ group.items.length }}</span></h3>
-            <template v-if="group.kind === 'spaces'">
+            <template v-if="group.kind === 'skills'">
+              <a v-for="item in group.items" :id="`search-result-${item.index}`" :key="item.key" :href="item.href" class="search-result search-person" role="option"
+                :tabindex="searchIndex === item.index ? 0 : -1" :aria-selected="searchIndex === item.index" :class="{ active: searchIndex === item.index }" data-search-knowledge
+                @mousedown.prevent @pointermove="selectSearchPointer($event, item.index)" @focus="searchIndex = item.index; searchResultChosen = true"
+                @click="knowledgeMatch(item) && openSearchKnowledge($event, knowledgeMatch(item)!)">
+                <PersonCandidateRow v-if="knowledgeMatch(item)" :match="knowledgeMatch(item)!" tag="span" dense :interactive="false" />
+              </a>
+              <p v-if="searchKnowledge?.notes.length" class="search-knowledge-near"><span v-for="note in searchKnowledge.notes" :key="note">{{ note }}</span></p>
+              <a v-if="(searchKnowledge?.result.total ?? 0) > group.items.length" class="search-knowledge-all" :href="buildShellHash({ view: 'library', tab: 'people', q: query.trim() })"
+                data-search-knowledge-all @mousedown.prevent @click="openSearchKnowledgeAll">{{ searchKnowledge!.all }}</a>
+            </template>
+            <template v-else-if="group.kind === 'spaces'">
               <a v-for="item in group.items" v-memo="[item, searchIndex === item.index, query]" :id="`search-result-${item.index}`" :key="item.key" :href="item.href" class="search-result" role="option" :tabindex="searchIndex === item.index ? 0 : -1" :aria-selected="searchIndex === item.index" :class="{ active: searchIndex === item.index }" @mousedown.prevent @pointermove="selectSearchPointer($event, item.index)" @focus="searchIndex = item.index" @click="openSearchSpaceLink($event, item.result.id)"><span class="space-icon" :data-color="item.color"><AtlasIcon :name="item.icon" :size="18" /></span><span><strong><SearchHighlight :text="item.title" :query="query" /></strong><small>{{ item.detail }}</small></span></a>
             </template>
             <template v-else>

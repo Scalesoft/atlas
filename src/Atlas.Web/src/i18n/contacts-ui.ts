@@ -226,8 +226,8 @@ const cs = {
   },
   skills: {
     loading: "Načítání znalostí…",
-    title: "Umí",
-    levels: ["Základy", "Pracuje s tím", "Samostatně", "Do hloubky", "Učí ostatní"] as readonly string[],
+    title: "Znalosti",
+    levels: ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"] as readonly string[],
     suggested: "Z vaší práce",
     suggestedAdd: (topic: string) => `Přidat znalost ${topic}`,
     rateTitle: (name: string) => `Znalosti: ${name}`,

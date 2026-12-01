@@ -5,12 +5,18 @@ import { buildShellHash, buildShellHashEncoded, parseShellHash, type ShellRoute 
 const home: ShellRoute = { view: "home" };
 
 describe("shell route grammar", () => {
+  it("opens Lidé for the old addresses of Kontakty (5.3): a bookmark, a topic's search and a person", () => {
+    expect(parseShellHash("#/library/contacts")).toEqual({ view: "library", tab: "people" });
+    expect(parseShellHash("#/library/contacts?q=C%23")).toEqual({ view: "library", tab: "people", q: "C#" });
+    expect(parseShellHash("#/library/contacts?contact=0a1b2c3d-0000-0000-0000-00000000000c")).toEqual({ view: "library", tab: "people", contact: "0a1b2c3d-0000-0000-0000-00000000000c" });
+  });
+
   it("reads every address form and writes the same address back", () => {
     const forms: [string, ShellRoute][] = [
       ["#/", home],
       ["#/library/favorites", { view: "library", tab: "favorites" }],
       ["#/library/updates", { view: "library", tab: "updates" }],
-      ["#/library/contacts?contact=0a1b2c3d-0000-0000-0000-00000000000c", { view: "library", tab: "contacts", contact: "0a1b2c3d-0000-0000-0000-00000000000c" }],
+      ["#/library/people?contact=0a1b2c3d-0000-0000-0000-00000000000c", { view: "library", tab: "people", contact: "0a1b2c3d-0000-0000-0000-00000000000c" }],
       ["#/spaces/space-1", { view: "space", spaceId: "space-1" }],
       ["#/spaces/space-1/about", { view: "space", spaceId: "space-1", tab: "about" }],
       ["#/spaces/space-1/boards", { view: "space", spaceId: "space-1", tab: "boards" }],

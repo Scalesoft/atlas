@@ -15,7 +15,7 @@ const cs = {
       favorites: { title: "Oblíbené", short: "" },
       drafts: { title: "Moje koncepty", short: "Koncepty" },
       updates: { title: "Poslední publikace", short: "Publikace" },
-      contacts: { title: "Kontakty", short: "" },
+      people: { title: "Lidé", short: "" },
       notifications: { title: "Oznámení", short: "" },
     },
     unread: (count: number) => `nepřečtených ${count}`,

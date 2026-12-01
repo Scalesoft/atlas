@@ -226,8 +226,8 @@ const en: ContactsUiMessages = {
   },
   skills: {
     loading: "Loading what the person knows…",
-    title: "Knows",
-    levels: ["Basics", "Works with it", "Independently", "In depth", "Teaches others"],
+    title: "Knowledge",
+    levels: ["Basics", "Practical", "Independent", "Advanced", "Expert"],
     suggested: "From your work",
     suggestedAdd: (topic: string) => `Add the topic ${topic}`,
     rateTitle: (name: string) => `What ${name} knows`,

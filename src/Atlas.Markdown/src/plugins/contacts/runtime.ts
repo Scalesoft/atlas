@@ -213,7 +213,7 @@ function businessCard(panel: HTMLElement, contact: MarkdownContact, options: Con
   toggle.className = 'md-contact-download md-contact-qr-toggle'; toggle.append(createIconElement(doc, 'qr-code', 15), contactsStrings.qrCode)
   toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', region.id)
 }
-/** „Umí“ in the reader card, right under the name, filled when the host answers; hidden until then, nothing for a person without topics. */
+/** „Znalosti“ in the reader card, right under the name, filled when the host answers; hidden until then, nothing for a person without topics. */
 function skillsOf(panel: HTMLElement, objectId: string, options: ContactsPluginOptions, signal: AbortSignal, rate?: () => void): void {
   const doc = panel.ownerDocument, section = doc.createElement('div'); section.className = 'md-contact-skills'; section.hidden = true; panel.append(section)
   void Promise.resolve().then(() => options.readerSkills!(objectId, { signal })).then(answer => {

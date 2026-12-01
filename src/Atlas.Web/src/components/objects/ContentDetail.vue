@@ -11,18 +11,18 @@ import { plainTitle, typeInfo, type DetailRow, type RelationsApi, type UsageApi 
 import AtlasIcon from "../AtlasIcon.vue";
 import CommentThread from "../comments/CommentThread.vue";
 import ContactCard from "../contacts/ContactCard.vue";
-import ContactSkillLine from "../contacts/ContactSkillLine.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import EmptyState from "../settings/EmptyState.vue";
 import { Button } from "../ui/button";
 import ObjectRelations from "./ObjectRelations.vue";
 import UsagePanel from "./UsagePanel.vue";
 import t from "../../i18n/components-objects";
+import type { PersonMatch } from "../../contacts/skillApi";
 import { lazyComponent } from "../../lazyComponent";
 
 // The parts of a person's profile load with it: the first load of the app carries none of them.
 const PersonActivity = lazyComponent(() => import("../contacts/PersonActivity.vue"), { loading: LoadingSkeleton });
-const SkillGraph = lazyComponent(() => import("../contacts/SkillGraph.vue"), { loading: LoadingSkeleton });
+const PersonKnowledge = lazyComponent(() => import("../contacts/PersonKnowledge.vue"));
 const PersonAccount = lazyComponent(() => import("../settings/people/PersonAccount.vue"));
 
 /**
@@ -31,12 +31,14 @@ const PersonAccount = lazyComponent(() => import("../settings/people/PersonAccou
  * Historie. It is BoardObjectDetail's sibling, not a copy: that one knows a card of a board, this one an object of a space.
  * A contact's Přehled is the one person profile (contactDock.ts opens it from search, the directory, Lidé, a board card, a tree node and the
  * page's person card): any contact's card, edited in place through the directory's live objects as everywhere else (an external person
- * too), and for the contact of an account (`directoryId`) their competences (SkillGraph of that person above the level bars) and Aktivita
+ * too), E-mail · Telefon, why the person matches the search that opened the dock (`match`) and their knowledge with „Upravit znalosti“
+ * (PersonKnowledge, 5.3: an external contact's knowledge as a colleague's), for the contact of an account (`directoryId`) Aktivita
  * (PersonActivity); the account part (PersonAccount) shows a wiki administrator the account, or „Vytvořit účet“ for a contact without one.
  * `graph`: the host has a graph to put the object into (Ukázat v grafu). `store` is replaced by tests.
  */
 const props = withDefaults(defineProps<{ row: DetailRow; tab: BoardDetailTab; api?: RelationsApi; usage?: UsageApi; graph?: boolean;
-  store?: Pick<LiveObjects, "get" | "load" | "refresh" | "edit"> }>(), { api: undefined, usage: undefined, graph: true, store: () => liveObjects });
+  store?: Pick<LiveObjects, "get" | "load" | "refresh" | "edit">; match?: PersonMatch | null; editSkills?: boolean }>(),
+  { api: undefined, usage: undefined, graph: true, store: () => liveObjects, match: null, editSkills: false });
 const emit = defineEmits<{ open: [id: string, typeId: string]; focus: [id: string]; comments: [objectId: string, count: number] }>();
 
 const type = computed(() => typeInfo(props.row.typeId));
@@ -80,10 +82,7 @@ async function change(patch: ContactPatch) {
       <template v-else-if="contact?.status === 'ready'">
         <ContactCard :contact="contact.data" :editable="contact.canEdit" :upload="contact.canEdit ? file => uploadContactPhoto(row.id, file) : undefined" @change="change" />
         <p v-if="editError" class="content-detail-error" role="alert">{{ editError }}</p>
-        <template v-if="person">
-          <SkillGraph :key="`${row.id}:skills`" :contact-id="row.id" />
-          <ContactSkillLine :key="row.id" :contact-id="row.id" bars :name="title" />
-        </template>
+        <PersonKnowledge :key="`${row.id}:knowledge`" :contact-id="row.id" :contact="contact.data" :match="match?.contactId === row.id ? match : null" :edit="editSkills" />
       </template>
       <dl v-if="contact?.status !== 'ready'" class="content-detail-facts">
         <dt>{{ t.detail.kind }}</dt><dd>{{ type.label }}</dd>

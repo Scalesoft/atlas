@@ -32,9 +32,10 @@ it("shows any contact's profile: its card, edited in place through the directory
   await flushPromises();
   expect(change).toHaveBeenCalledWith(id, { fields: { title: "Obchodník" } });
   expect(store.get(id)?.data).toMatchObject({ title: "Obchodník" });
-  // Someone outside the company: no activity or competences, which only an account has; the account part decides by itself who sees it.
+  // Someone outside the company: no activity, which only an account has; their knowledge (colleagues record it) and the account part
+  // decide by themselves what they show.
   expect(app.findComponent({ name: "PersonActivity" }).exists()).toBe(false);
-  expect(app.findComponent({ name: "SkillGraph" }).exists()).toBe(false);
+  expect(app.findComponent({ name: "PersonKnowledge" }).props("contactId")).toBe(id);
   expect(app.findComponent({ name: "PersonAccount" }).props()).toMatchObject({ accountId: undefined, contact: { id, name: "Ota Dodavatel" } });
   // Every contact's profile names them once (the card) and has no object facts (Druh: Kontakt).
   expect(app.find(".content-detail-head").exists()).toBe(false);
@@ -44,11 +45,11 @@ it("shows any contact's profile: its card, edited in place through the directory
   expect(app.find("[data-content-detail-focus]").exists()).toBe(false);
 });
 
-it("shows a colleague's competences graph, activity and account part, reads them again once an account is made, and opens their pages", async () => {
+it("shows a colleague's knowledge, activity and account part, reads them again once an account is made, and opens their pages", async () => {
   const { store, get } = directory({ name: "Eva Dvořáková", directoryId: "acc-1" });
   const app = await show(contactRow("Eva Dvořáková"), store);
   expect(app.findComponent(ContactCard).props("editable")).toBe(false);
-  expect(app.findComponent({ name: "SkillGraph" }).props("contactId")).toBe(id);
+  expect(app.findComponent({ name: "PersonKnowledge" }).props("contactId")).toBe(id);
   const activity = app.findComponent({ name: "PersonActivity" });
   expect(activity.props("accountId")).toBe("acc-1");
   activity.vm.$emit("open", "page-1");
