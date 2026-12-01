@@ -36,6 +36,11 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 ### Značka
 - Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).
 
+### 5.3.1 — 2026-12-01
+
+#### Opravy
+- Kanban na úrovni K: označený přehled požadavků (Esc po otevření karty, klik do záhlaví karty) kreslil obrys bloku (`.atlas-overview-node.ProseMirror-selectednode`), ale tabule bloku přečnívá do šířky pracovní plochy (`workspaceBleed.ts`). Obrys tak stál uvnitř tabule jako dvě svislé čáry přes celou její výšku. Na úrovni K nese obrys sama karta (`> .is-kanban`).
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
