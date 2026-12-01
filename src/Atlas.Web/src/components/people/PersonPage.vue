@@ -5,7 +5,7 @@ import { errorMessage } from "../../api";
 import { contactTypeId, type ContactData } from "../../contacts/contactData";
 import t from "../../i18n/people";
 import { lazyComponent } from "../../lazyComponent";
-import { liveObjects } from "../../objects/liveObjects";
+import { liveObjects as liveStore, type LiveObjects } from "../../objects/liveObjects";
 import { plainTitle } from "../../objects/relationsApi";
 import { spaceSettingsHash } from "../../settingsRoutes";
 import { buildShellHash } from "../../shellRoute";
@@ -40,7 +40,11 @@ const PersonCard = section(() => import("../settings/people/PersonCard.vue"));
  * manage. One's own person is the profile (App.vue sends `#/people/<own contact>` there). The contact is the directory's live
  * object, so what the page edits is what every card of it shows; the account is the contact's `directoryId`.
  */
-const props = defineProps<{ contactId: string }>();
+// `store` and `accountOf` are replaced by the gallery (no backend there).
+const props = withDefaults(defineProps<{ contactId: string; store?: Pick<LiveObjects, "load" | "get">; accountOf?: (id: string) => Promise<DirectoryUser | undefined> }>(),
+  { store: () => liveStore, accountOf: undefined });
+const readAccount = (id: string) => (props.accountOf ? props.accountOf(id) : adminApi.users({ id }).then((users) => users[0]));
+const liveObjects = props.store;
 const router = useSettingsRoute();
 const context = useSettingsContext();
 const flash = useSettingsFlash();
@@ -64,7 +68,7 @@ let accountRequest = 0;
 async function loadAccount() {
   const current = ++accountRequest;
   if (!context.isWikiAdmin || !accountId.value) { account.value = undefined; return; }
-  const found = (await adminApi.users({ id: accountId.value }).catch(() => []))[0];
+  const found = await readAccount(accountId.value).catch(() => undefined);
   if (current === accountRequest) account.value = found;
 }
 watch(accountId, () => void loadAccount(), { immediate: true });
