@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PageRequirement } from "./requirementModel";
 import type { OutlineEntry } from "./requirementOverview";
-import { awaitedOf, blockerOf, blockerRecord, dealUnits, kanbanColumns, kanbanLanes, movedCards, placeOf, stepColumn, wordRoom } from "./requirementKanban";
+import { awaitedOf, dealUnits, kanbanColumns, kanbanLanes, movedCards, placeOf, stepColumn, wordRoom } from "./requirementKanban";
 import { requirementDefaults, type RequirementAttributes } from "./requirementTypes";
 
 const item = (id: string, attrs: Partial<RequirementAttributes> = {}): PageRequirement =>
@@ -43,14 +43,6 @@ describe("requirements Kanban", () => {
     expect(kanbanLanes(page, "section", entries).map(lane => [lane.label, lane.items.length])).toEqual([["Portál", 3], ["Dotazníky", 5]]);
     expect(kanbanLanes(page, "party", entries).map(lane => lane.label)).toEqual(["IT nemocnice", "Tým", ""]);
     expect(kanbanLanes(page, "", entries)).toHaveLength(1);
-  });
-
-  it("reads who blocks from the record „Blokováno: kdo — co“ and writes it back the same way", () => {
-    expect(blockerOf("IT nemocnice — chybí certifikát")).toEqual({ who: "IT nemocnice", reason: "chybí certifikát" });
-    expect(blockerOf("chybí certifikát")).toEqual({ who: "", reason: "chybí certifikát" });
-    expect(blockerOf("Blokováno: IT nemocnice — chybí certifikát").who).toBe("IT nemocnice");
-    expect(blockerRecord(" IT nemocnice ", "chybí certifikát")).toBe("IT nemocnice — chybí certifikát");
-    expect(blockerRecord("", "chybí certifikát")).toBe("chybí certifikát");
   });
 
   it("knows what a card waits for and which cards an update moved", () => {

@@ -6,7 +6,7 @@ import tk from "../../i18n/projector-kanban";
 import { formatShortDate } from "../../formatDate";
 import { directionIcons, stateIcons } from "../requirementLook";
 import { requirementName, type PageRequirement } from "../requirementModel";
-import { partyName, partyPrefix, requirementStateLabel } from "../requirementSummary";
+import { partyName, partyPrefix, requirementStateLabel, unknownParty } from "../requirementSummary";
 
 /**
  * A requirement heading as a Kanban card (plan 5.3 § 7c). It wears its state (owner's decision 14: filled with the state's colour,
@@ -26,7 +26,7 @@ const props = defineProps<{
   section: string;
   /** Its word of „Vlastní…“ when the word has no column of its own: a chip. */
   word: string;
-  /** Who blocks, from the record „Blokováno: kdo — co“ (a blocked card). */
+  /** Who blocks and what (a blocked card), as the „Blokováno“ line reads its record. */
   blocker: { who: string; reason: string };
   /** The prerequisites it still waits for. */
   awaited: readonly PageRequirement[];
@@ -93,8 +93,7 @@ function keys(event: KeyboardEvent) {
         <AtlasIcon class="md-chip-media" name="calendar" :size="12" /><span class="md-chip-label">{{ overdue ? tk.late(shortDate(deadline)) : tk.due(shortDate(deadline)) }}</span></span>
       <span v-if="item.attrs.state === 'blocked'" class="md-chip md-chip--tag rq-chip" :title="[blocker.who, blocker.reason].filter(Boolean).join(' — ') || undefined">
         <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
-        <template v-if="blocker.who"><span class="md-chip-label">{{ tk.blockedBy }}</span><span class="md-chip-label rq-chip-value">{{ blocker.who }}</span></template>
-        <span v-else class="md-chip-label">{{ tk.blocked }}</span></span>
+        <span class="md-chip-label">{{ t.lines.blockedChip }}</span><span class="md-chip-label rq-chip-value">{{ partyName(blocker.who || unknownParty) }}</span></span>
       <span v-else-if="awaited.length" class="md-chip md-chip--tag rq-chip" :title="awaited.map(requirementName).join(', ')">
         <AtlasIcon class="md-chip-media" name="hourglass" :size="12" /><span class="md-chip-label rq-chip-value">{{ awaitedText }}</span></span>
       <span v-if="section" class="kb-section" :title="section">{{ section }}</span>
@@ -116,7 +115,7 @@ function keys(event: KeyboardEvent) {
 }
 .kb-card[data-filled] {
   --card-bg: var(--solid); --card-image: radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / .28), transparent 55%), linear-gradient(135deg, transparent 0%, var(--solid-to) 100%);
-  --card-border: transparent; --card-shadow: 0 12px 26px -12px var(--solid-to), inset 0 1px 0 rgb(255 255 255 / .35); --mark-ink: #fff; --mark-opacity: .24; color: #fff;
+  --card-border: transparent; --card-shadow: 0 12px 26px -12px var(--solid-to), inset 0 1px 0 rgb(255 255 255 / .35); --mark-ink: var(--rq-solid-ink); --mark-opacity: .24; color: var(--rq-solid-ink);
 }
 .kb-card > :not(.kb-mark) { position: relative; z-index: 1; }
 .kb-mark {
@@ -134,10 +133,14 @@ function keys(event: KeyboardEvent) {
   .kb-card:hover .kb-mark { rotate: -4deg; scale: 1.08; opacity: calc(var(--mark-opacity) + .06); }
   .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: -14deg; }
   .kb-title:hover { color: var(--accent-ink, var(--accent)); }
-  .kb-card[data-filled] .kb-title:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .kb-card[data-filled] .kb-title:hover { color: var(--rq-solid-ink); text-decoration: underline; text-underline-offset: 3px; }
   .kb-state:not(:disabled):hover { background: color-mix(in srgb, var(--tone, var(--text)) 22%, transparent); }
   .kb-card[data-filled] .kb-state:not(:disabled):hover { background: rgb(255 255 255 / .34); }
 }
+/* Reduced motion: the hover's decorative turn and growth stay still, only the icon's opacity answers. */
+@media (prefers-reduced-motion: reduce) { .kb-card:hover .kb-mark { rotate: -14deg; scale: 1; } .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: none; } }
+[data-atlas-reduced-motion] .kb-card:hover .kb-mark { rotate: -14deg; scale: 1; }
+[data-atlas-reduced-motion] .kb-card:hover .kb-state:not(:disabled) :deep(svg) { rotate: none; }
 .kb-title {
   min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .9rem; font-weight: 600; line-height: 1.3; text-align: left;
   overflow-wrap: anywhere; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out);
@@ -147,21 +150,21 @@ function keys(event: KeyboardEvent) {
   display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent;
   color: var(--text-dim, var(--muted)); cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
-.kb-card[data-filled] .kb-state { border-color: transparent; background: rgb(255 255 255 / .24); color: #fff; }
+.kb-card[data-filled] .kb-state { border-color: transparent; background: rgb(255 255 255 / .24); color: var(--rq-solid-ink); }
 .kb-state:active:not(:disabled) { scale: var(--atlas-press); }
 .kb-state :deep(svg) { transition: rotate var(--atlas-motion-base) var(--atlas-ease-out); }
 .kb-state:disabled { cursor: default; }
 .kb-state:focus-visible, .kb-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.kb-card[data-filled] :is(.kb-title, .kb-state):focus-visible { outline-color: #fff; }
+.kb-card[data-filled] :is(.kb-title, .kb-state):focus-visible { outline-color: var(--rq-solid-ink); }
 .kb-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .kb-chips .rq-chip { margin: 0; max-width: 100%; min-width: 0; }
 .kb-lead { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 /* In a narrow card the value gives way („od IT nemoc…“), never the word before it. */
 .kb-chips .rq-chip > :not(.rq-chip-value) { flex: none; }
 .kb-chips .rq-chip[data-late] { --md-chip-ink: var(--rq-tone-blocked); }
-.kb-card[data-filled] .rq-chip { --md-chip-bg: rgb(255 255 255 / .2); --md-chip-hover-bg: rgb(255 255 255 / .28); --md-chip-ink: rgb(255 255 255 / .92); }
-.kb-card[data-filled] .rq-chip :deep(.md-chip-media), .kb-card[data-filled] .rq-chip .rq-chip-value { color: #fff; }
-.kb-card[data-filled] .rq-chip[data-late] { --md-chip-ink: #fff; font-weight: 650; }
+.kb-card[data-filled] .rq-chip { --md-chip-bg: rgb(255 255 255 / .2); --md-chip-hover-bg: rgb(255 255 255 / .28); --md-chip-ink: color-mix(in srgb, var(--rq-solid-ink) 92%, transparent); }
+.kb-card[data-filled] .rq-chip :deep(.md-chip-media), .kb-card[data-filled] .rq-chip .rq-chip-value { color: var(--rq-solid-ink); }
+.kb-card[data-filled] .rq-chip[data-late] { --md-chip-ink: var(--rq-solid-ink); font-weight: 650; }
 .kb-section { align-self: center; overflow: hidden; color: var(--text-dimmer, var(--muted)); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .kb-card[data-filled] .kb-section { color: rgb(255 255 255 / .82); }
 @media (pointer: coarse) { .kb-state { width: 32px; height: 32px; } }

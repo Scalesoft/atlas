@@ -208,7 +208,7 @@ Pořadí implementace: 3 (nejmenší), 1, 2. Žádný z návrhů nemění data a
 ## 6. Prototyp
 
 Prototyp sloužil k posouzení; v galerii ho nahradil příklad se skutečným editorem `/?gallery=1#/gallery/requirement-lines` (Detail M/S
-v kartě souhrnu, Úpravy/Čtení, řádky samostatně). Ze složky prototypu zbyly jen soubory, ze kterých čte prototyp Kanbanu (§ 7c plánu).
+v kartě souhrnu, Úpravy/Čtení, řádky samostatně). Prototypy (i Kanbanu, § 7c plánu) jsou v 5.3 smazané.
 
 Kód prototypu (smazán v 5.3, nahradily ho `projector/requirementLines.ts` a příklad `RequirementLinesExample.vue`): `projector53` (`data.ts` s pravidly a testem, `DependencyLine.vue`,
 `BlockerLine.vue`, `BlockerForm.vue`, `ProtoRequirementRow.vue`, `ProjectorPrototype.vue`). Řádek

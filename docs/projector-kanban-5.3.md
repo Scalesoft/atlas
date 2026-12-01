@@ -274,8 +274,8 @@ zůstávají jako záznam návrhu. Místo něj je v galerii příklad **„Kanba
 
 ## 7. V produktu (5.3)
 
-- **Kód:** pravidla `projector/requirementKanban.ts` (sloupce, slova, pruhy, místo, blokace ze záznamu, rozdávání), tabule
-  `projector/kanban/RequirementKanban.vue` s kartou `KanbanCard.vue`, otázkou `KanbanBlockerForm.vue`, náhledem `RequirementPreview.vue` a dokem
+- **Kód:** pravidla `projector/requirementKanban.ts` (sloupce, slova, pruhy, místo, rozdávání; blokaci čte a píše jako řádek Blokováno, `requirementLines.ts`), tabule
+  `projector/kanban/RequirementKanban.vue` s kartou `KanbanCard.vue`, otázkou na blokaci řádkem `RequirementBlockerLine.vue` (jako v nadpisu), náhledem `RequirementPreview.vue` a dokem
   `KanbanDock.vue` (texty ve vlastním slovníku `i18n/projector-kanban.ts`); zápis do stránky `kanban/kanbanHost.ts` (`setHeadingState`, `setHeadingParty`, `recordHeading`), ukazatele
   `kanban/kanbanPresence.ts`, šířka `kanban/workspaceBleed.ts`. Karta přehledu (`RequirementSummaryCard.vue`) na úrovni K nechá nadpis a pruh
   souhrnu, schová legendu a části a pod patičkou nakreslí tabuli. Tabule je v chunku karty (editoru): vlastní líný chunk uvnitř něj

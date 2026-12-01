@@ -37,6 +37,8 @@
    `data-tone` takes them as --solid and --solid-to; „neřešeno“ and „netýká se“ have none (they stay neutral). */
 :where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) {
   --rq-depth: 100%;
+  /* The ink on a filled state (the solids are made deep enough for it). */
+  --rq-solid-ink: #fff;
   --rq-solid-done: color-mix(in oklab, var(--rq-tone-done) var(--rq-depth), #000);
   --rq-solid-in_progress: color-mix(in oklab, var(--rq-tone-in_progress) var(--rq-depth), #000);
   --rq-solid-waiting_for_input: color-mix(in oklab, var(--rq-tone-waiting_for_input) var(--rq-depth), #000);

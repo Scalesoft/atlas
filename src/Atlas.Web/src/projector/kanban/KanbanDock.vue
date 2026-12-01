@@ -16,7 +16,8 @@ const preview = computed(() => props.read());
 <template>
   <div class="kb-dock">
     <template v-if="preview">
-      <RequirementPreview v-bind="preview" />
+      <!-- Another card opened in the dock: its preview arrives anew. -->
+      <RequirementPreview :key="preview.item.id" v-bind="preview" class="atlas-view-enter" />
       <p class="kb-dock-note">{{ tk.dockNote }}</p>
       <Button variant="outline" size="sm" class="kb-dock-action" data-kb-show @click="show()"><AtlasIcon name="eye" :size="14" />{{ tk.showInPage }}</Button>
     </template>

@@ -16,7 +16,14 @@ import { capital, partyLabel, partyName, requirementStateLabel } from "../requir
 const props = defineProps<{
   item: PageRequirement; today: string; section: string; blocker: { who: string; reason: string };
   awaited: readonly PageRequirement[]; waitedBy: readonly PageRequirement[]; notes: readonly string[];
+  /** A heading's title as the page shows it (inline Markdown, kanbanHost.ts title), else the plain title. */
+  render?: (id: string) => DocumentFragment | null;
 }>();
+// Every title is the heading's inline Markdown, as on the card.
+const vTitle = (element: HTMLElement, { value }: { value: PageRequirement }) => {
+  const fragment = props.render?.(value.id);
+  if (fragment?.textContent?.trim()) element.replaceChildren(fragment); else element.textContent = requirementName(value);
+};
 const days = computed(() => props.item.attrs.date ? Math.round((Date.parse(props.item.attrs.date) - Date.parse(props.today)) / 86_400_000) : 0);
 const when = computed(() => {
   if (!props.item.attrs.date || props.item.attrs.state === "done") return "";
@@ -34,7 +41,7 @@ const when = computed(() => {
         <span v-if="item.attrs.stateLabel" class="kb-peek-word"><AtlasIcon name="pencil" :size="11" />{{ item.attrs.stateLabel }}</span>
         <span v-if="section" class="kb-peek-section" :title="section"><AtlasIcon name="file-text" :size="12" />{{ section }}</span>
       </header>
-      <p class="kb-peek-title">{{ requirementName(item) }}</p>
+      <p v-title="item" class="kb-peek-title" />
       <div v-if="notes.length" class="kb-peek-notes"><p v-for="(note, index) in notes" :key="index">{{ note }}</p></div>
       <p v-else class="kb-peek-notes is-empty">{{ tk.noNotes }}</p>
       <dl class="kb-peek-facts">
@@ -51,12 +58,12 @@ const when = computed(() => {
           <dd><strong>{{ blocker.who || t.summary.unknownParty }}</strong><span v-if="blocker.reason" class="kb-peek-reason">{{ blocker.reason }}</span></dd>
         </div>
         <div v-if="awaited.length">
-          <dt><AtlasIcon name="link" :size="12" />{{ tk.dependsOn }}</dt>
-          <dd><ul class="kb-peek-links"><li v-for="other in awaited" :key="other.id" :data-tone="other.attrs.state"><AtlasIcon :name="stateIcons[other.attrs.state]" :size="12" />{{ requirementName(other) }}</li></ul></dd>
+          <dt><AtlasIcon name="link" :size="12" />{{ t.lines.requires }}</dt>
+          <dd><ul class="kb-peek-links"><li v-for="other in awaited" :key="other.id" :data-tone="other.attrs.state"><AtlasIcon :name="stateIcons[other.attrs.state]" :size="12" /><span v-title="other" /></li></ul></dd>
         </div>
         <div v-if="waitedBy.length">
-          <dt><AtlasIcon name="arrow-right" :size="12" />{{ tk.waitedBy }}</dt>
-          <dd><ul class="kb-peek-links"><li v-for="other in waitedBy" :key="other.id" :data-tone="other.attrs.state"><AtlasIcon :name="stateIcons[other.attrs.state]" :size="12" />{{ requirementName(other) }}</li></ul></dd>
+          <dt><AtlasIcon name="arrow-right" :size="12" />{{ t.lines.blocks }}</dt>
+          <dd><ul class="kb-peek-links"><li v-for="other in waitedBy" :key="other.id" :data-tone="other.attrs.state"><AtlasIcon :name="stateIcons[other.attrs.state]" :size="12" /><span v-title="other" /></li></ul></dd>
         </div>
       </dl>
     </div>
@@ -74,6 +81,7 @@ const when = computed(() => {
 .kb-peek-state { color: color-mix(in srgb, var(--tone) 80%, var(--text)); background: color-mix(in srgb, var(--tone) 15%, transparent); }
 .kb-peek-word { color: var(--text-dim, var(--muted)); border: 1px dashed color-mix(in srgb, var(--tone) 45%, var(--line)); }
 .kb-peek-section { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-left: auto; overflow: hidden; color: var(--text-dim, var(--muted)); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.kb-peek-title :deep(code) { font-size: .85em; }
 .kb-peek-title { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; color: var(--text); }
 .kb-peek-notes { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 4%, transparent); line-height: 1.5; }
 .kb-peek-notes p { margin: 0; }

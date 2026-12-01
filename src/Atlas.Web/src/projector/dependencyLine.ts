@@ -1,5 +1,6 @@
-import { createMarkdownChip, createSuggestionList } from "@atlas/markdown/core";
+import { createIconElement, createMarkdownChip, createSuggestionList } from "@atlas/markdown/core";
 import { foldText } from "../lib/foldText";
+import { dismissOut, softGlow } from "../motion/aiMotion";
 import t from "../i18n/projector";
 import { stateIcons } from "./requirementLook";
 import type { RequirementState } from "./requirementTypes";
@@ -68,36 +69,54 @@ export function createDependencyLine(options: DependencyLineOptions) {
     elements.forEach((chip, at) => chip.classList.toggle("is-selected", at === index));
     live.textContent = index >= 0 && chips[index] ? t.lines.selected(chips[index]!.title) : "";
   }
-  let drawn = "";
+  let drawn = "", painted = false, boxes = new Map<string, { box: HTMLElement; line: string }>();
   function drawChips() {
-    const next = options.chips?.() ?? [], shows = next.map(chip => `${chip.key}\t${chip.title}\t${chip.state}\t${chip.page}\t${!!chip.remove}`).join("\n");
+    const next = options.chips?.() ?? [], line = (chip: DependencyChip) => `${chip.key}\t${chip.title}\t${chip.state}\t${chip.page}\t${!!chip.remove}`, shows = next.map(line).join("\n");
     // A redraw of the marks (typing elsewhere) leaves unchanged chips alone; the callbacks of the new ones are the same functions of the same data.
     chips = next;
+    const first = !painted, was = boxes;
+    painted = true;
     if (shows === drawn && elements.length === chips.length) return;
-    drawn = shows;
+    drawn = shows; boxes = new Map();
+    // A chip that stays is kept, one that changed is drawn anew in its place, a new one glows once, a removed one leaves (dismissOut).
     elements = chips.map(chip => {
-      const box = doc.createElement("span");
-      box.className = "rq-dep";
-      if (chip.state) box.dataset.tone = chip.state;
-      const open = createMarkdownChip(doc, { tag: "button", label: chip.title, ...(chip.state ? { icon: stateIcons[chip.state] } : {}), ...(chip.page ? { detail: chip.page } : {}),
-        title: chip.page && !chip.remove ? t.lines.readOnly(chip.page) : chip.title, className: "rq-dep-open" }).element as HTMLButtonElement;
-      open.type = "button"; open.tabIndex = options.editable ? -1 : 0;
-      open.addEventListener("mousedown", event => { if (options.editable) event.preventDefault(); });
-      open.addEventListener("click", event => { event.preventDefault(); chip.open(); });
-      box.append(open);
-      if (options.editable && chip.remove) {
-        const remove = doc.createElement("button");
-        remove.type = "button"; remove.className = "rq-dep-remove"; remove.tabIndex = -1; remove.title = t.lines.removeTitle; remove.textContent = "×";
-        remove.setAttribute("aria-label", t.lines.remove(chip.title));
-        remove.addEventListener("mousedown", event => event.preventDefault());
-        remove.addEventListener("click", event => { event.preventDefault(); chip.remove!(); });
-        box.append(remove);
-      }
+      const old = was.get(chip.key);
+      was.delete(chip.key);
+      const box = old?.line === line(chip) ? old.box : chipBox(chip);
+      if (!old && !first) softGlow(box);
+      boxes.set(chip.key, { box, line: line(chip) });
       return box;
     });
+    const order = [...chipsBox.children];
     chipsBox.replaceChildren(...elements);
+    was.forEach(({ box }) => {
+      chipsBox.insertBefore(box, order.slice(order.indexOf(box) + 1).find(other => other.parentNode === chipsBox) ?? null);
+      const out = dismissOut(box);
+      if (out) void out.finished.then(() => box.remove(), () => box.remove()); else box.remove();
+    });
     if (selected >= chips.length) select(chips.length - 1); else select(selected);
   }
+  function chipBox(chip: DependencyChip) {
+    const box = doc.createElement("span");
+    box.className = "rq-dep";
+    if (chip.state) box.dataset.tone = chip.state;
+    const open = createMarkdownChip(doc, { tag: "button", label: chip.title, ...(chip.state ? { icon: stateIcons[chip.state] } : {}), ...(chip.page ? { detail: chip.page } : {}),
+      title: chip.page && !chip.remove ? t.lines.readOnly(chip.page) : chip.title, className: "rq-dep-open" }).element as HTMLButtonElement;
+    open.type = "button"; open.tabIndex = options.editable ? -1 : 0;
+    open.addEventListener("mousedown", event => { if (options.editable) event.preventDefault(); });
+    open.addEventListener("click", event => { event.preventDefault(); chip.open(); });
+    box.append(open);
+    if (options.editable && chip.remove) {
+      const remove = doc.createElement("button");
+      remove.type = "button"; remove.className = "rq-dep-remove"; remove.tabIndex = -1; remove.title = t.lines.removeTitle; remove.append(createIconElement(doc, "x", 13));
+      remove.setAttribute("aria-label", t.lines.remove(chip.title));
+      remove.addEventListener("mousedown", event => event.preventDefault());
+      remove.addEventListener("click", event => { event.preventDefault(); chip.remove!(); });
+      box.append(remove);
+    }
+    return box;
+  }
+
 
   const input = doc.createElement("input"), host = doc.createElement("span");
   let list: ReturnType<typeof createSuggestionList> | undefined, open = false, others: readonly DependencyCandidate[] = [], abort: AbortController | undefined, timer: ReturnType<typeof setTimeout> | undefined;

@@ -346,8 +346,9 @@ const share = (value: number) => `${value * 100}%`;
           <span v-for="entry in barEntries" :key="entry.key" class="summary-fill summary-segment" :data-tone="entry.state" :data-custom="entry.label ? '' : undefined"
             :data-open="open === stateKey(entry) || undefined" :style="{ width: share(entry.share) }" @click="!board && !kanbanLevel && toggle(stateKey(entry))"><b>{{ entry.count }}</b></span>
         </div>
-        <!-- At K the board below says what the legend and the parts say: the headline and the bar stay. -->
-        <template v-if="!kanbanLevel || printing">
+        <!-- At K the board below says what the legend and the parts say: the headline and the bar stay (the rest folds away and back). -->
+        <Transition :css="false" @enter="unfold" @leave="fold">
+        <div v-if="!kanbanLevel || printing" class="summary-detail">
         <div class="summary-figure">
           <div v-if="items.length" class="summary-counts" data-summary-counts>
             <component :is="press" v-for="entry in entries" :key="entry.key" :type="pressType" data-go :data-tone="entry.state" :data-custom="entry.label ? '' : undefined"
@@ -455,7 +456,8 @@ const share = (value: number) => `${value * 100}%`;
             </div>
           </section>
         </Transition>
-        </template>
+        </div>
+        </Transition>
       </div>
     </Transition>
     <!-- What acts on the requirements under the card (their level, the state filter) and on its sorted list (the order), at their boundary. -->
@@ -464,7 +466,9 @@ const share = (value: number) => `${value * 100}%`;
       <RequirementViewBar :page-id="viewPage!" part="level" :board="board" />
       <RequirementViewBar v-if="menus" :page-id="viewPage!" part="menus" :parties="partyOptions" :kanban="kanbanLevel" />
     </footer>
-    <RequirementKanban v-if="kanbanLevel && !printing" :items="scoped" :entries="outline.entries" :notes="outline.notes" :page-id="viewPage!" :editor="editor" :show="show" />
+    <Transition :css="false" @enter="unfold" @leave="fold">
+      <RequirementKanban v-if="kanbanLevel && !printing" :items="scoped" :entries="outline.entries" :notes="outline.notes" :page-id="viewPage!" :editor="editor" :show="show" />
+    </Transition>
     <!-- The chosen order as a list of links (the document keeps its own), under the menus that set it: Tab reaches the filter first. -->
     <Transition :css="false" @enter="unfold" @leave="fold">
       <section v-if="sorted.length && !printing && !kanbanLevel" class="summary-part summary-sorted" data-summary-sorted>
@@ -503,7 +507,7 @@ const share = (value: number) => `${value * 100}%`;
   background: transparent; color: var(--text); font: inherit; font-size: .8125rem; cursor: pointer;
   transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 .summary-menu { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.summary-progress { display: grid; gap: .75rem; }
+.summary-progress, .summary-detail { display: grid; gap: .75rem; }
 .summary-headline { margin: 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; color: var(--text); font-variant-numeric: tabular-nums; text-wrap: balance; }
 .summary-headline-done { color: var(--rq-tone-done); }
 .summary-headline-blocked { color: var(--rq-tone-blocked); }
