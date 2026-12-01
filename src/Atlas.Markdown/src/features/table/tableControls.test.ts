@@ -258,6 +258,17 @@ describe('table control ownership and transactions', () => {
       await Promise.resolve(); await Promise.resolve()
       renderFrame()
       expect([...element.querySelectorAll<HTMLElement>('.tt-table-col-chip')].map(chip => chip.style.left)).toEqual(['0px', '100px', '300px'])
+      // A drop leaves the moved, selected column's grip over the column, not where the column was.
+      element.querySelector<HTMLElement>('.tt-table-col-chip')!.dispatchEvent(at('pointerdown', 50))
+      document.dispatchEvent(at('pointermove', 340))
+      document.dispatchEvent(at('pointerup', 340))
+      renderFrame()
+      settling.splice(0).forEach(done => done())
+      await Promise.resolve(); await Promise.resolve()
+      renderFrame()
+      const chips = [...element.querySelectorAll<HTMLElement>('.tt-table-col-chip')]
+      expect(chips.map(chip => chip.style.left)).toEqual(['0px', '200px', '250px'])
+      expect(chips.map(chip => chip.dataset.selected === 'true')).toEqual([false, false, true])
     } finally {
       delete (HTMLElement.prototype as { animate?: unknown }).animate
     }
