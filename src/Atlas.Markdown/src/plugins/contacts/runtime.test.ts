@@ -66,15 +66,23 @@ describe('contact contextual management', () => {
     Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true })
     const { context, container } = mount([{ name: 'Jana', objectId: '8e0d3c1e-0000-4000-8000-000000000001', phones: ['+420 123'], emails: ['jana@example.cz'] }])
     delete context.editor; delete context.update
-    const cleanup = await createContactsRuntime({ readerUsage, directoryUrl: () => '#/library/contacts' }, true).render(context)
+    const openContact = vi.fn()
+    const cleanup = await createContactsRuntime({ readerUsage, openContact, directoryUrl: () => '#/library/contacts' }, true).render(context)
     container.querySelector<HTMLButtonElement>('.md-contact-name')!.click()
     const panel = document.querySelector<HTMLElement>('.md-contact-reader')!
     panel.querySelectorAll<HTMLButtonElement>('.md-contact-copy')[1]!.click()
     expect(writeText).toHaveBeenCalledWith('jana@example.cz')
-    expect(panel.querySelector<HTMLAnchorElement>('a[href="#/library/contacts"]')).not.toBeNull()
+    const open = panel.querySelector<HTMLAnchorElement>('a[href="#/library/contacts"]')!
     await vi.waitFor(() => expect(panel.querySelector('.md-contact-used')!.hasAttribute('hidden')).toBe(false))
     expect(panel.querySelector('.md-contact-used a')!.getAttribute('href')).toBe('#/pages/p1')
     expect(panel.querySelector('.md-contact-used')!.textContent).toContain('a dalších 3')
+    // Ctrl keeps the address (a new tab); a plain click opens the person beside the page and closes the card.
+    open.addEventListener('click', event => event.preventDefault(), { once: true })
+    open.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+    expect(openContact).not.toHaveBeenCalled()
+    open.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(openContact).toHaveBeenCalledWith('8e0d3c1e-0000-4000-8000-000000000001')
+    await vi.waitFor(() => expect(document.querySelector('.md-contact-reader')).toBeNull())
     typeof cleanup === 'function' ? cleanup() : cleanup?.destroy()
   })
   it('a click on a reader block card opens the read-only card; its own links keep their action', async () => {

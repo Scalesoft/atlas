@@ -69,6 +69,8 @@ export interface ContactsPluginOptions {
   link?: (contact: MarkdownContact, context: { signal: AbortSignal; insert?: { editor: Editor; anchor: () => DOMRect } }) => Promise<MarkdownContact | null>
   /** Where the directory contact behind an objectId is changed; the contact form of a linked contact edits only the page's own role and display and links there. */
   directoryUrl?: (objectId: string) => string
+  /** Opens the person behind an objectId beside the page (the host's person dock): the read-only card's „Otevřít“ calls it on a plain click instead of following `directoryUrl`. */
+  openContact?: (objectId: string) => void
   /** The places a linked contact is used (host: GET /api/usage/{id}), for the read-only card: title, where, and the address to open. Not used without it. */
   readerUsage?: (objectId: string, context: { signal: AbortSignal }) => Promise<{ places: readonly { title: string; detail?: string; url: string }[]; more: number } | null>
   /** A person's colour (their caret's, the host's palette) for an internal contact's chip; without it the editor's own (markdownUserColor). */

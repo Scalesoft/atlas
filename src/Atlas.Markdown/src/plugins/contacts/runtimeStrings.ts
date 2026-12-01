@@ -61,5 +61,5 @@ export const contactsStrings: MarkdownStrings['contacts'] = registerMarkdownStri
   refreshFailed: 'Aktualizace se nezdařila. Zkuste to znovu.',
   linkFailed: 'Kontakt se zatím nepodařilo propojit s adresářem.',
   directoryFieldsNote: 'Jméno, telefon, e-mail a další údaje se mění v adresáři kontaktů.',
-  openInDirectory: 'Otevřít adresář',
+  openInDirectory: 'Otevřít osobu',
 } satisfies Omit<MarkdownStrings['contacts'], ContactsEntryKey>)

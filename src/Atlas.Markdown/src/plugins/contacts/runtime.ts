@@ -145,7 +145,7 @@ function appendRole(parent: HTMLElement, contact: MarkdownContact, unavailable: 
  * do and where, mail and call at hand, each phone, e-mail, website and address on its own row with a copy button, where it is used, the
  * business card (the .vcf to download and, with the host's `qrCode`, its QR code unfolded in the card) and the directory.
  */
-function fillContactReader(panel: HTMLElement, contact: MarkdownContact, identity: MarkdownInternalContactUser | undefined, unavailable: boolean, options: ContactsPluginOptions, download: (contacts: readonly MarkdownContact[]) => void, signal: AbortSignal, rate?: () => void): void {
+function fillContactReader(panel: HTMLElement, contact: MarkdownContact, identity: MarkdownInternalContactUser | undefined, unavailable: boolean, options: ContactsPluginOptions, download: (contacts: readonly MarkdownContact[]) => void, signal: AbortSignal, rate?: () => void, open?: () => void): void {
   const doc = panel.ownerDocument
   identity ??= contact.internalUser
   const header = doc.createElement('div'); header.className = 'md-contact-reader-profile'
@@ -181,7 +181,12 @@ function fillContactReader(panel: HTMLElement, contact: MarkdownContact, identit
   if (unavailable) return
   if (contact.objectId && options.readerUsage) usedOn(panel, contact.objectId, options, signal)
   businessCard(panel, contact, options, download)
-  if (contact.objectId && options.directoryUrl) { const footer = doc.createElement('div'); footer.className = 'md-contact-reader-footer'; panel.append(footer); link(contactsStrings.openInDirectory, options.directoryUrl(contact.objectId), footer) }
+  if (contact.objectId && options.directoryUrl) {
+    const footer = doc.createElement('div'); footer.className = 'md-contact-reader-footer'; panel.append(footer)
+    // A plain click opens the person beside the page (the host's dock); Ctrl or the middle button still follow the address.
+    const directory = link(contactsStrings.openInDirectory, options.directoryUrl(contact.objectId), footer)
+    if (open) directory.addEventListener('click', event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); open() } })
+  }
 }
 /**
  * „Vizitka“: the contact for a phone, two ways side by side: the .vcf to download, or its QR code unfolded right in the card (drawn on the
@@ -275,7 +280,8 @@ function renderInlineContact(context: Context, snapshot: MarkdownContact, parent
       surface.addEventListener('focusin', () => { hovered = false })
     }
     fillContactReader(panel, contact, identity, unavailable, options, download, context.signal,
-      options.rateSkills && contact.objectId ? () => { closeReader?.(); options.rateSkills!(contact.objectId!, { anchor: trigger, signal: context.signal }) } : undefined)
+      options.rateSkills && contact.objectId ? () => { closeReader?.(); options.rateSkills!(contact.objectId!, { anchor: trigger, signal: context.signal }) } : undefined,
+      options.openContact && contact.objectId ? () => { closeReader?.(); options.openContact!(contact.objectId!) } : undefined)
     return () => { hovered = false }
   }, hover)
   const enter = (event: PointerEvent) => {
@@ -534,7 +540,8 @@ export function createContactsRuntime(options: ContactsPluginOptions, inline = f
           card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-haspopup', 'dialog'); card.setAttribute('aria-label', contactsStrings.contactDetailsAriaLabel(contact.name))
           let closeCard: (() => void) | undefined
           const openCard = () => { closeCard?.(); closeCard = openContactReader(context, card, contactsStrings.readerTitle(view[index]!.name), panel => fillContactReader(panel, view[index]!, undefined, false, options, download, signal,
-            options.rateSkills && view[index]!.objectId ? () => { closeCard?.(); options.rateSkills!(view[index]!.objectId!, { anchor: card, signal }) } : undefined)) }
+            options.rateSkills && view[index]!.objectId ? () => { closeCard?.(); options.rateSkills!(view[index]!.objectId!, { anchor: card, signal }) } : undefined,
+            options.openContact && view[index]!.objectId ? () => { closeCard?.(); options.openContact!(view[index]!.objectId!) } : undefined)) }
           card.addEventListener('click', event => { const selection = doc.getSelection(); if (!(event.target as Element).closest('a, button') && !(selection && !selection.isCollapsed && card.contains(selection.anchorNode))) openCard() })
           card.addEventListener('keydown', event => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openCard() } })
           cleanups.push(() => closeCard?.())

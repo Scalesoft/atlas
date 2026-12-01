@@ -261,7 +261,7 @@ const plugins: Plugins = {
     refreshFailed: "The refresh failed. Try again.",
     linkFailed: "The contact could not be linked to the directory yet.",
     directoryFieldsNote: "The name, phone, email and other details are changed in the contact directory.",
-    openInDirectory: "Open the directory",
+    openInDirectory: "Open person",
   },
   diagrams: {
     title: "Diagram",
