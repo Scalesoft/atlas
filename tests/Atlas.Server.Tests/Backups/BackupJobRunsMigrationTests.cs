@@ -14,7 +14,7 @@ public sealed class BackupJobRunsMigrationTests
         await using var schema = await DisposableSchema.CreateAsync("atlas_backup_job_runs_upgrade_");
         await ApplyBeforeAsync(schema.ConnectionString, 2026110460);
         await ExecuteAsync(schema.ConnectionString, """
-            UPDATE "BackupSettings" SET "Enabled" = true, "Mode" = 'full', "Destination" = '/srv/backups', "NextRunAt" = '2026-12-01Z' WHERE "Id" = 1;
+            UPDATE "BackupSettings" SET "Enabled" = true, "Mode" = 'full', "Destination" = '/srv/backups', "NextRunAt" = '2099-12-01Z' WHERE "Id" = 1;
             UPDATE "GitBackupSettings" SET "Enabled" = true, "Failures" = 3, "NextAttemptAt" = now(), "LastError" = 'Push byl odmítnut.' WHERE "Id" = 1;
             INSERT INTO "BackupRun"("Id","SettingsId","StartedAt","FinishedAt","Status","Trigger","Mode","Destination","ContentToken","FileName","Size","Message") VALUES
               ('00000000-0000-0000-0000-000000000001', 1, '2026-10-01Z', '2026-10-01 00:01Z', 'succeeded', 'scheduled', 'full', '/srv/backups', 't1', 'wiki-1.zip', 10, 'Záloha byla úspěšně vytvořena.'),
@@ -37,10 +37,10 @@ public sealed class BackupJobRunsMigrationTests
                   coalesce("Error", ''), coalesce("Log"->0->>'message', '')), ';' ORDER BY "Id")
                 FROM "JobRun" WHERE "JobId" = 'backups.zip'
                 """));
-        // The interrupted check is failed in BackupRun too, and the next one is due now, not in December.
+        // The interrupted check is failed in BackupRun too, and the next one is due now, not at its far planned date.
         Assert.Equal("succeeded,skipped,failed,failed", await ScalarAsync(schema.ConnectionString,
             """SELECT string_agg("Status", ',' ORDER BY "Id") FROM "BackupRun" """));
-        Assert.Equal(true, await ScalarAsync(schema.ConnectionString, """SELECT "NextRunAt" < '2026-12-01Z' FROM "BackupSettings" """));
+        Assert.Equal(true, await ScalarAsync(schema.ConnectionString, """SELECT "NextRunAt" < '2099-12-01Z' FROM "BackupSettings" """));
         // The archive keeps its file for the download; the Git backup keeps its last error, its retry counter is gone.
         Assert.Equal("wiki-1.zip", await ScalarAsync(schema.ConnectionString, """SELECT "FileName" FROM "BackupRun" WHERE "Status" = 'succeeded'"""));
         Assert.Equal("Push byl odmítnut.|0", await ScalarAsync(schema.ConnectionString, """
@@ -54,11 +54,11 @@ public sealed class BackupJobRunsMigrationTests
     {
         await using var schema = await DisposableSchema.CreateAsync("atlas_backup_job_runs_empty_");
         await ApplyBeforeAsync(schema.ConnectionString, 2026110460);
-        await ExecuteAsync(schema.ConnectionString, """UPDATE "BackupSettings" SET "Enabled" = true, "Destination" = '/srv/backups', "NextRunAt" = '2026-12-01Z'""");
+        await ExecuteAsync(schema.ConnectionString, """UPDATE "BackupSettings" SET "Enabled" = true, "Destination" = '/srv/backups', "NextRunAt" = '2099-12-01Z'""");
 
         await AtlasMigrations.MigrateAsync(schema.ConnectionString);
 
         Assert.Equal(0L, await ScalarAsync(schema.ConnectionString, """SELECT count(*) FROM "JobRun" WHERE "JobId" = 'backups.zip'"""));
-        Assert.Equal(true, await ScalarAsync(schema.ConnectionString, """SELECT "NextRunAt" = '2026-12-01Z' FROM "BackupSettings" """));
+        Assert.Equal(true, await ScalarAsync(schema.ConnectionString, """SELECT "NextRunAt" = '2099-12-01Z' FROM "BackupSettings" """));
     }
 }

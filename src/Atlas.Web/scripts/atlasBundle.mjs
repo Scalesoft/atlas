@@ -123,9 +123,7 @@ export function atlasBundle(options = {}) {
   // and its names left the eager set for the picker. The owner accepted the localization cost (decision 2026-11-07): the dictionaries
   // ride in content-hashed immutable chunks, so the browser caches them and a change invalidates only its own.
   // Measured 314.4 KiB gzip, plus the 3 % margin.
-  // 5.3 (2026-12-01, page header image): +0.5 KiB for what the shell must know before the page's chrome arrives, so the title stands where
-  // the image will be (which image a page shows, its reserved room); the layer itself is lazy. 323.5 → 324.0 KiB measured. Owner to confirm.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 0.5;
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03;
   let chunks = new Map();
   let root = process.cwd();
   return {
