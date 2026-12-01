@@ -157,6 +157,7 @@ import BrandMotionExample from "./BrandMotionExample.vue";
 import AiGalleryPage from "./AiGalleryPage.vue";
 import RefreshGalleryPage from "./RefreshGalleryPage.vue";
 import PageHeaderExample from "./PageHeaderExample.vue";
+import pageHeaderSource from "./PageHeaderExample.vue?raw";
 import { applyGalleryMotion } from "./galleryMotion";
 import peopleSource from "./PeopleExample.vue?raw";
 import SecurityCenterExample from "./SecurityCenterExample.vue";
@@ -562,7 +563,10 @@ const steps: FlowStep[] = [
       <BrandMotionExample v-else-if="page === 'brand'" />
       <AiGalleryPage v-else-if="page === 'ai'" />
       <RefreshGalleryPage v-else-if="page === 'refresh'" />
-      <PageHeaderExample v-else-if="page === 'page-header'" />
+      <div v-else-if="page === 'page-header'">
+        <PageHeaderExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ pageHeaderSource }}</code></pre></details>
+      </div>
       <SettingsPage v-else-if="page === 'states'" title="Stavy a odezva" description="Stav sděluje text a ikona, nikoli samotná barva.">
         <CollaborationMotionExample />
         <SettingsSection title="Badge + StatusBadge" description="ui/badge · settings/StatusBadge.vue — štítek versus stav s významem.">

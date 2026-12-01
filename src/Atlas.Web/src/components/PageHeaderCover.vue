@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { Space } from "../api";
-import { animateAtlas, motionMs, prefersReducedMotion } from "../motion/aiMotion";
+import { animateAtlas, motionEasing, motionMs, prefersReducedMotion } from "../motion/aiMotion";
 import type { PageHeaderImage } from "../pageHeader/pageHeaderImage";
 import SpaceCoverImage from "./library/SpaceCoverImage.vue";
 
@@ -14,8 +14,9 @@ import SpaceCoverImage from "./library/SpaceCoverImage.vue";
  *
  * Mount it as the first child of the page's header, always: it renders the image only when there is one. When the image comes or goes on
  * the same page (the Vzhled panel), the header's room changes at once and its title and the text after it glide from where they were
- * (FLIP on `translate`; animating padding-top would lay the whole article out every frame). Opening a page animates nothing: the host
- * keys this layer by the page, so another page mounts it anew.
+ * (FLIP on `translate`; animating padding-top would lay the whole article out every frame). A change from the open Vzhled panel scrolls
+ * the window by the change instead, so the panel stays under the pointer; only what scrolling cannot absorb (the top of the page) glides.
+ * Opening a page animates nothing: the host keys this layer by the page, so another page mounts it anew.
  */
 const props = defineProps<{ space: Pick<Space, "id" | "icon" | "color">; image: PageHeaderImage | null }>();
 const root = ref<HTMLElement>();
@@ -36,13 +37,19 @@ watch(() => !!props.image, () => {
 }, { flush: "pre" });
 watch(() => !!props.image, () => {
   const parts = moving();
-  if (before === undefined || !parts[0]) return;
-  const delta = before - parts[0].getBoundingClientRect().top;
+  const first = parts[0];
+  if (before === undefined || !first) return;
+  let delta = before - first.getBoundingClientRect().top;
+  // The open Vzhled panel (PageIconPicker) made the change: keep it under the pointer.
+  if (delta && root.value?.parentElement?.querySelector('[data-inline-reveal][data-state="open"] > * > .page-icon-picker')) {
+    window.scrollBy({ top: -delta, behavior: "instant" });
+    delta = before - first.getBoundingClientRect().top;
+  }
   before = undefined;
   if (!delta) return;
-  const reduced = prefersReducedMotion(parts[0]);
+  const reduced = prefersReducedMotion(first);
   const frames: Keyframe[] = [{ translate: `0 ${delta}px`, ...(reduced ? { opacity: 0.4 } : {}) }, { translate: "0 0", ...(reduced ? { opacity: 1 } : {}) }];
-  const options = { duration: motionMs(parts[0], "--atlas-motion-slow"), easing: getComputedStyle(parts[0]).getPropertyValue("--atlas-ease-inout") || undefined };
+  const options = { duration: motionMs(first, "--atlas-motion-slow"), easing: motionEasing(first, "--atlas-ease-inout") };
   for (const part of parts) animateAtlas(part, frames, options);
 }, { flush: "post" });
 </script>
@@ -60,7 +67,10 @@ watch(() => !!props.image, () => {
    image (a leaving one too) is the header its stacking context: a header without one keeps its 5.2 box. */
 .atlas .document-header:has(> .page-header-cover > *) { position: relative; isolation: isolate; }
 /* A halo in the page's own colour: the lines of a drawing or a busy photo never cut through the letters. */
-@media screen { .atlas .document-header[data-header-image] :is(.document-title-text, h1) { text-shadow: 0 0 18px var(--surface), 0 0 4px var(--surface); } }
+@media screen {
+  .atlas .document-header :is(.document-title-text, h1) { transition: text-shadow var(--atlas-motion-slow) var(--atlas-ease-out); }
+  .atlas .document-header[data-header-image] :is(.document-title-text, h1) { text-shadow: 0 0 18px var(--surface), 0 0 4px var(--surface); }
+}
 .atlas .page-header-cover {
   position: absolute;
   z-index: -1;

@@ -182,7 +182,7 @@ const cs = {
       source: "Odkud",
       catalog: "Kresba z katalogu",
       attachments: "Obrázek z příloh stránky",
-      loadingAttachments: "Načítám přílohy…",
+      loadingAttachments: "Načítání příloh…",
       attachmentsHelp: "Obrázky, které už jsou přílohou stránky. Nový obrázek přidáte jako přílohu přetažením do stránky.",
       noAttachments: "Stránka zatím nemá žádný obrázek v přílohách. Přidáte ho přetažením do stránky.",
       tinted: "Sladit do barev prostoru",

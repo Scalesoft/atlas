@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Space } from "../../api";
-import { headerDraftOf, headerRequestOf, type PageHeaderDraft } from "../../pageHeader/pageHeaderDraft";
 import { pageHeaderImage, type SpacePageHeaderImage } from "../../pageHeader/pageHeaderImage";
+import type { PageDecoration } from "../../pageDecorations";
 import type { SpaceCover } from "../../spaceCover";
 import AtlasIcon from "../AtlasIcon.vue";
 import PageHeaderCover from "../PageHeaderCover.vue";
-import PageHeaderImageField from "../PageHeaderImageField.vue";
+import PageIconPicker from "../PageIconPicker.vue";
 import WorkspaceSidePanel from "../WorkspaceSidePanel.vue";
-import InlineReveal from "../settings/InlineReveal.vue";
 import OptionPills from "../settings/OptionPills.vue";
 import SettingsPage from "../settings/SettingsPage.vue";
 import SettingsRow from "../settings/SettingsRow.vue";
 import SettingsSection from "../settings/SettingsSection.vue";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
+import { useGalleryFetch } from "./refresh/galleryFetch";
 import { galleryDrawing } from "./refresh/libraryGalleryData";
 
-// Gallery example of the page header image (5.3): the real PageHeaderCover behind a page's header and the real PageHeaderImageField of
-// the Vzhled panel, on local data. Nothing is fetched or saved; the attachments are handed in, „Automaticky“ has no server to ask.
+// Gallery example of the page header image (5.3): the real PageHeaderCover behind a page's header and the real Vzhled panel
+// (PageIconPicker with its PageHeaderImageField), on local data. Its requests are answered locally (useGalleryFetch); nothing is saved.
 
 /** A stand-in for an uploaded photo: colourful, so the untinted case is honest. Real photos were measured (docs/page-header-cover.md). */
 function photo(hue: number) {
@@ -38,32 +38,33 @@ const spaces: DemoSpace[] = [
   { id: "office", name: "Kancelář Brno", icon: "building", color: "indigo-2", cover: upload(false), src: photo(210), label: "Fotografie" },
   { id: "office-tint", name: "Kancelář Brno", icon: "building", color: "violet-2", cover: upload(true), src: photo(210), label: "Fotografie · sladěná" },
 ];
-/** The page's image as the app resolves it; a demo upload has no server address, so its stand-in replaces the URL. */
-function imageOf(space: DemoSpace, setting: SpacePageHeaderImage, draft: PageHeaderDraft) {
-  const image = pageHeaderImage({ ...space, pageHeaderImage: setting }, { revisionId: "", icon: null, color: null, ...headerRequestOf(draft) });
-  if (image && draft.mode === "Inherit" && space.src) return { ...image, src: space.src };
-  if (image && draft.mode === "Custom" && draft.source === "Attachment") return { ...image, src: attachments.find(file => file.id === draft.attachmentId)?.url ?? image.src };
+/** The page's image as the app resolves it; a demo upload or attachment has no server address, so its stand-in replaces the URL. */
+function imageOf(space: DemoSpace, setting: SpacePageHeaderImage, decoration: PageDecoration | null) {
+  const image = pageHeaderImage({ ...space, pageHeaderImage: setting }, decoration);
+  const mode = decoration?.headerImage ?? "Inherit";
+  if (image && mode === "Inherit" && space.src) return { ...image, src: space.src };
+  if (image && mode === "Attachment") return { ...image, src: attachments.find(file => file.id === decoration?.headerAttachmentId)?.url ?? image.src };
   return image;
 }
 
 const spaceId = ref("ops");
 const space = computed(() => spaces.find(item => item.id === spaceId.value)!);
 const setting = ref<SpacePageHeaderImage>("SpaceCover");
-const settingOptions = [{ value: "Off", label: "Vypnuto" }, { value: "SpaceCover", label: "Obrázek prostoru" }];
+const settingOptions = [{ value: "Off", label: "Bez obrázku" }, { value: "SpaceCover", label: "Obrázek prostoru" }];
 const attachments = [
   { id: "photo", name: "serverovna.jpg", isImage: true, url: photo(195) },
   { id: "diagram", name: "schema-zaloh.png", isImage: true, url: galleryDrawing("servers") },
 ];
-const saved = ref<PageHeaderDraft>(headerDraftOf(null));
-const draft = ref<PageHeaderDraft>(headerDraftOf(null));
-const panelOpen = ref(false);
-const shown = computed(() => (panelOpen.value ? draft.value : saved.value));
-const image = computed(() => imageOf(space.value, setting.value as SpacePageHeaderImage, shown.value));
-function togglePanel() {
-  if (!panelOpen.value) draft.value = { ...saved.value };
-  panelOpen.value = !panelOpen.value;
-}
-function apply() { if (headerRequestOf(draft.value)) { saved.value = { ...draft.value }; panelOpen.value = false; } }
+// The panel's requests: the attachments, „Automaticky“ of the drawings and Použít, which answers with what it was sent.
+useGalleryFetch({
+  "/auth/csrf": () => ({ token: "gallery" }),
+  "/attachments": () => ({ items: attachments }),
+  "/space-covers/match": () => ({ catalogKey: "it-backup" }),
+  "/decoration": init => ({ decoration: { ...JSON.parse(String(init?.body ?? "{}")), revisionId: "gallery" } }),
+});
+const saved = ref<PageDecoration | null>(null);
+const preview = ref<PageDecoration>();
+const image = computed(() => imageOf(space.value, setting.value as SpacePageHeaderImage, preview.value ?? saved.value));
 
 // Demo controls. The stage is the workspace: the screen without the sidebar (280 px), none on a phone; wider ones are scaled to fit.
 const mode = ref<"light" | "dark">("light");
@@ -96,12 +97,11 @@ const previews = [
   { mode: "light", space: spaces[3]!, note: "Fotografie sladěná, světlý" },
   { mode: "dark", space: spaces[1]!, note: "Kresba jantarová, tmavý" },
 ] as const;
-const inherit = headerDraftOf(null);
 </script>
 
 <template>
-  <SettingsPage title="Obrázek v záhlaví stránky" description="PageHeaderCover leží za horní částí stránky: název stojí na jeho spodní části a obrázek se rozplývá maskou do pozadí, bez barvy navíc. Místo mu hostitel rezervuje jen podle šířky pracovní plochy (data-header-image na hlavičce), takže pozdní obrázek se prolne a nic neposkočí. Zapíná ho prostor (Obecné › Obrázek v záhlaví stránek: Vypnuto, nebo Obrázek prostoru) a stránka ho mění v panelu Vzhled (PageIconPicker s PageHeaderImageField: Podle prostoru, Vlastní obrázek, Bez obrázku). Obrázek prostoru vedle karty a hlavy prostoru je SpaceCoverImage; výběr kresby je SpaceCoverGallery. Data jsou ukázková a nic se neukládá.">
-    <SettingsSection title="Stránka" icon="file-text" description="Vzhled otevře panel; změna je hned vidět na stránce, Použít ji ponechá, Zrušit vrátí. Zapnutí a vypnutí obrázek prolne a hlavičku i text posune na nové místo (FLIP na translate); s omezeným pohybem zůstane jen krátké prolnutí. Na telefonu (místo užší než 480 px) je pás nižší.">
+  <SettingsPage title="Obrázek v záhlaví stránky" description="PageHeaderCover leží za horní částí stránky: název stojí na jeho spodní části a obrázek se rozplývá maskou do pozadí, bez barvy navíc. Místo mu hostitel rezervuje jen podle šířky pracovní plochy (data-header-image na hlavičce), takže pozdní obrázek se prolne a nic neposkočí. Zapíná ho prostor (Obecné › Obrázek v záhlaví stránek: Bez obrázku, nebo Obrázek prostoru) a stránka ho mění v panelu Vzhled (PageIconPicker s PageHeaderImageField: Podle prostoru, Vlastní obrázek, Bez obrázku). Kdy použít: PageHeaderCover jen jako první dítě hlavičky stránky (document-header), za jejím názvem. Kdy ne: obrázek prostoru na jeho kartě a v přehledu prostoru je SpaceCoverImage a SpaceHeader; PageHeaderCover ho jen používá k vykreslení. Výběr kresby je SpaceCoverGallery. Data jsou ukázková a nic se neukládá.">
+    <SettingsSection title="Stránka" icon="file-text" description="Skutečný PageIconPicker: Vzhled otevře panel; změna je hned vidět na stránce, Použít ji ponechá, Zrušit vrátí. Zapnutí a vypnutí obrázek prolne a hlavičku i text posune na nové místo (FLIP na translate); změna z otevřeného panelu místo toho posune okno o rozdíl, takže panel zůstane pod ukazatelem. S omezeným pohybem zůstane jen krátké prolnutí. Na telefonu (místo užší než 480 px) je pás nižší.">
       <div class="page-header-example-controls">
         <OptionPills v-model="spaceId" :options="spaces.map(item => ({ value: item.id, label: item.label }))" label="Obrázek prostoru" />
         <OptionPills v-model="setting" :options="settingOptions" label="Prostor: Obrázek v záhlaví stránek" segmented />
@@ -119,17 +119,9 @@ const inherit = headerDraftOf(null);
               <h1 class="document-title"><span class="document-title-text">Zálohování serverů</span></h1>
               <div class="document-meta">
                 <time>Upraveno 27. 11. 2026 14:05</time>
-                <button type="button" class="page-header-example-look" aria-controls="page-header-example-panel" :aria-expanded="panelOpen" @click="togglePanel"><AtlasIcon name="palette" :size="14" />Vzhled</button>
+                <PageIconPicker page-id="gallery" user-id="gallery" can-edit :decoration="saved" title="Zálohování serverů" :space="{ ...space, pageHeaderImage: setting as SpacePageHeaderImage }"
+                  @saved="saved = $event" @preview="preview = $event" />
               </div>
-              <InlineReveal id="page-header-example-panel" :open="panelOpen">
-                <section class="page-header-example-panel settings-ui" aria-label="Vzhled stránky" @keydown.esc.stop="panelOpen = false" @keydown.ctrl.enter.prevent="apply">
-                  <PageHeaderImageField v-model="draft" page-id="demo" title="Zálohování serverů" icon="database-backup" :space="{ ...space, pageHeaderImage: setting as SpacePageHeaderImage }" :attachments="attachments" />
-                  <div class="page-header-example-actions">
-                    <Button :disabled="!headerRequestOf(draft)" @click="apply"><AtlasIcon name="check" :size="15" />Použít</Button>
-                    <Button variant="ghost" @click="panelOpen = false">Zrušit</Button>
-                  </div>
-                </section>
-              </InlineReveal>
             </div>
             <section class="document-body page-header-example-body">
               <p>Postup pro denní a týdenní zálohy aplikačních serverů a databází, obnovení ze zálohy a kontrolu, že zálohy skutečně proběhly.</p>
@@ -151,7 +143,7 @@ const inherit = headerDraftOf(null);
             <div class="atlas settings-ui page-header-example-mini" :data-mode="item.mode" :style="{ transform: `scale(${previewScale})` }">
               <div class="workspace-content page-header-example-content">
                 <div class="document-header" data-header-image>
-                  <PageHeaderCover :space="item.space" :image="imageOf(item.space, 'SpaceCover', inherit)" />
+                  <PageHeaderCover :space="item.space" :image="imageOf(item.space, 'SpaceCover', null)" />
                   <h1 class="document-title"><span class="document-title-text">Zálohování serverů</span></h1>
                   <div class="document-meta"><time>Upraveno 27. 11. 2026 14:05</time></div>
                 </div>
@@ -164,7 +156,7 @@ const inherit = headerDraftOf(null);
       </div>
     </SettingsSection>
 
-    <SettingsSection title="Nastavení prostoru" icon="settings" description="V Obecné pod obrázkem prostoru (SpaceProfileFields, řádek se ukládá s formulářem). Výchozí je Vypnuto, takže aktualizace žádnou stránku nezmění; domovská stránka prostoru se SpaceHeader obrázek v záhlaví nemá.">
+    <SettingsSection title="Nastavení prostoru" icon="settings" description="V Obecné pod obrázkem prostoru (SpaceProfileFields, řádek se ukládá s formulářem). Výchozí je Bez obrázku, takže aktualizace žádnou stránku nezmění; domovská stránka prostoru se SpaceHeader obrázek v záhlaví nemá.">
       <SettingsRow label="Obrázek v záhlaví stránek" help="Obrázek prostoru nad názvem stránek, který se rozplývá do stránky. Každá stránka to může změnit ve svém vzhledu." stacked :label-for="false">
         <OptionPills v-model="setting" :options="settingOptions" label="Obrázek v záhlaví stránek" hide-label />
       </SettingsRow>
@@ -184,12 +176,6 @@ const inherit = headerDraftOf(null);
 .page-header-example-content { flex: 1; min-width: 0; height: 100%; overflow: auto; background: var(--surface); }
 .page-header-example-body { padding-block: 12px 32px; font-size: 15px; line-height: 1.65; }
 .page-header-example-body > * { width: calc(100% - 80px); max-width: 740px; margin-inline: auto; }
-.page-header-example-look { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); padding: 2px 4px; font: inherit; font-size: 12px; border-radius: 5px; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), scale var(--atlas-motion-fast) var(--atlas-ease-out); }
-.page-header-example-look:active { scale: var(--atlas-press); }
-@media (hover: hover) and (pointer: fine) { .page-header-example-look:hover { color: var(--accent); background: var(--accent-soft); } }
-.page-header-example-look:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.page-header-example-panel { display: grid; gap: 14px; width: calc(100% - 80px); max-width: 740px; margin: 10px auto 6px; padding: 16px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg); background: var(--surface); font-size: 13px; }
-.page-header-example-actions { display: flex; gap: 8px; }
 .page-header-example-outline { margin: 0; padding: 12px 16px 12px 32px; line-height: 2; font-size: 13px; }
 .page-header-example-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 452px), 1fr)); }
 .page-header-example-cell { margin: 0; display: grid; gap: 6px; min-width: 0; }

@@ -291,7 +291,8 @@ Obrázek leží za horní částí stránky, název stojí na jeho spodní čás
 Skládá existující komponenty (`SpaceCoverImage`, `SpaceCoverGallery`, `AppearancePicker`, `OptionPills`, `SettingsRow`,
 `InlineReveal`); nový výběr ani nové úložiště souborů nevzniká.
 
-- **Prostor** (Nastavení prostoru › Vzhled): „Obrázek v záhlaví stránek“ — **Vypnuto** (výchozí) · **Obrázek prostoru**.
+- **Prostor** (Nastavení prostoru › Obecné, pod obrázkem prostoru): „Obrázek v záhlaví stránek“ — **Bez obrázku** (výchozí) ·
+  **Obrázek prostoru**.
   Aktualizace tak žádnou existující stránku nezmění. Ukládá se s formulářem Obecné (Uložit), ne hned jako obrázek prostoru.
 - **Stránka** (panel Vzhled, pod ikonou a barvou): **Podle prostoru** (výchozí) · **Vlastní obrázek** (kresba z katalogu, nebo
   obrázek z příloh stránky s přepínačem „Sladit do barev prostoru“) · **Bez obrázku**. Použít / Zrušit jako dnešní ikona.
@@ -503,7 +504,7 @@ obrazovka číselníku kategorií pro správce, filtr Kategorie, průchod v proh
 13. **Znalost v produktu:** téma v produktu („Informované souhlasy v Portálu pacienta“) je samostatná znalost s vlastní úrovní;
     produkty se překrývají a hledání to bere v úvahu (týž produkt nahoře, příbuzný produkt podle embeddingu hned za ním, § 2.4).
 
-14. **Obrázek v záhlaví stránky** patří do 5.3 (§ 7a): volitelný, v prostoru výchozí Vypnuto, stránka ho může přepsat;
+14. **Obrázek v záhlaví stránky** patří do 5.3 (§ 7a): volitelný, v prostoru výchozí Bez obrázku, stránka ho může přepsat;
     šířka celé pracovní plochy se stropem `--atlas-page-max`.
 
 15. **Bez potvrzování, bez tlaku (kolo 9):** evidence znalostí je nepovinná a jen zaznamenává, kdo na jakých tématech pracoval.
