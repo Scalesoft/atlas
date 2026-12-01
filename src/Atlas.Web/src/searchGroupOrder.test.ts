@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { orderSearchGroups, titleMatch } from "./searchGroupOrder";
 
-const group = (kind: string, ...titles: string[]) => ({ kind, rankFloor: undefined as number | undefined, items: titles.map(title => ({ title })) });
+const group = (kind: string, ...titles: string[]) => ({ kind, rankFloor: undefined as number | undefined, named: undefined as boolean | undefined, items: titles.map(title => ({ title })) });
 const order = (groups: ReturnType<typeof group>[], query: string) =>
   orderSearchGroups(groups, query).map(g => `${g.kind}: ${g.items.map(item => item.title).join(", ")}`);
 
@@ -23,12 +23,12 @@ describe("orderSearchGroups", () => {
   });
 
   it("never lets YouTrack issues outrank page content, even when an issue's title is the whole query", () => {
-    const groups = [group("pages", "Serverová strana"), { ...group("youtrack", "Server"), rankFloor: 3 }];
+    const groups = [group("pages", "Serverová strana"), { ...group("youtrack", "Server"), rankFloor: 4 }];
     expect(order(groups, "server")[0]).toBe("pages: Serverová strana");
   });
 
   it("puts YouTrack last, after spaces that do not match the query either", () => {
-    const groups = [{ ...group("youtrack", "Server"), rankFloor: 3 }, group("spaces", "Provoz")];
+    const groups = [{ ...group("youtrack", "Server"), rankFloor: 4 }, group("spaces", "Provoz")];
     expect(order(groups, "server")).toEqual(["spaces: Provoz", "youtrack: Server"]);
   });
 
@@ -49,6 +49,20 @@ describe("orderSearchGroups", () => {
   it("compares titles as the server does", () => {
     expect(titleMatch("Začínáme", "zacinam")).toBe(1);
     expect(titleMatch("C# / .NET", "c net")).toBe(0);
-    expect(titleMatch("Cokoli", "  ")).toBe(2);
+    expect(titleMatch("Cokoli", "  ")).toBe(3);
+    expect(titleMatch("Nasazení portálu v Hranicích", "portal nasaz")).toBe(2);
+    expect(titleMatch("Nasazení portálu", "portal hranice")).toBe(3);
+  });
+
+  it("puts what the query names (a person, a space, a title with every word) before pages that only say it in their text (5.3)", () => {
+    const pages = group("pages", "Zakázka D58", "Zakázka D70"), people = { ...group("contacts", "Nikola Melicharová"), named: true };
+    expect(order([pages, group("headings", "Účty"), people], "melicharovou").map(line => line.split(":")[0])).toEqual(["contacts", "pages", "headings"]);
+    // A title that names every word ties with the person: the earlier group leads.
+    expect(order([group("pages", "Zakázka D58", "Melicharová a předávací protokol"), people], "melicharova")).toEqual([
+      "pages: Melicharová a předávací protokol, Zakázka D58",
+      "contacts: Nikola Melicharová",
+    ]);
+    // A whole or starting title still leads whatever its kind.
+    expect(order([people, group("pages", "Melicharová")], "melicharova")[0]).toBe("pages: Melicharová");
   });
 });

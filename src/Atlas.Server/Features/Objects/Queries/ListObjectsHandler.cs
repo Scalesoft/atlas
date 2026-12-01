@@ -78,10 +78,10 @@ public sealed class ListObjectsHandler
         {
             filter = filter.And(x => x.SpaceId == spaceId);
         }
-        // Every typed word somewhere in the title or a field, diacritics and case aside („kovarik“ finds „Kovařík“).
+        // Every typed word somewhere in the title or a field, diacritics and case aside („kovarik“ finds „Kovařík“), by its stem („melicharovou“ finds „Melicharová“).
         foreach (var word in SearchText.LookupWords(query.Q))
         {
-            var pattern = "%" + Escape(word) + "%";
+            var pattern = "%" + Escape(SearchText.Stem(word)) + "%";
             filter = filter.And(Expression.Sql("""(lower(public.unaccent({alias}."Title")) LIKE ? OR EXISTS (SELECT 1 FROM jsonb_each_text({alias}."Data") field WHERE lower(public.unaccent(field.value)) LIKE ?))""",
                 [pattern, pattern], [NHibernateUtil.String, NHibernateUtil.String]));
         }

@@ -1030,7 +1030,7 @@ const results = ref<SearchResult[]>([]);
 const searchResources = ref<{ type: string; id: string; spaceId: string; spaceName: string; title: string; snippet: string;
   /** A comment's object and place (its own group „Komentáře“, comments spec §4). */
   target?: { objectId: string; typeId: string; anchor: string | null } }[]>([]);
-/** The colleagues the query names in the contact directory (their account's contact, directoryId), whether a page holds them or not. */
+/** The people the query names in the contact directory (by name, an alias or a field), whether a page holds them or not. */
 const searchPeople = ref<SearchWidget[]>([]);
 /** Znalosti · téma (5.3 plan §4.1): the people who know the topic the query names, a group of the ordinary results; null when it names none. */
 // Its texts load with the first query that names a topic (the first screen carries none of it), so they are made when the answer comes.
@@ -1083,7 +1083,7 @@ const searchGroups = computed(() => {
     detail: heading ? `${result.title} · ${result.spaceName}` : result.spaceName,
     href: pageLink(result.id, headingId ?? undefined), icon: heading ? 'hash' : 'page', color: heading ? 'green' : 'blue',
   }; });
-  // A colleague (a contact of an account) is one person, not one hit per page: their row opens their card and activity.
+  // A person (a directory contact) is one person, not one hit per page: their row opens the person dock.
   const widgetItems = (kind: SearchWidget['kind']) => results.value.flatMap(result => (result.widgets ?? [])
     .map((widget, index) => ({ widget, index })).filter(item => item.widget.kind === kind)
     .map(({ widget, index }) => ({ board: false, passage: undefined, semantic: undefined, key: kind === 'youtrack' && widget.url ? `issue-${widget.url}` : searchPerson(widget) ? `person-${searchPerson(widget)}` : `widget-${result.id}-${kind}-${index}`, widget, live: false,
@@ -1129,10 +1129,10 @@ const searchGroups = computed(() => {
     { title: t.common.headings, kind: 'headings', rankFloor: 1, items: pageItems(true) },
     { title: t.search.boards, kind: 'boards', items: boards },
     { title: t.common.comments, kind: 'comments', items: comments },
-    { title: searchKnowledge.value?.title ?? '', kind: 'skills', items: knowledgeItems },
-    { title: t.cmd.contacts, kind: 'contacts', items: [...people, ...widgetItems('contact')].filter(once) },
-    { title: 'YouTrack', kind: 'youtrack', rankFloor: 3, items: issues },
-    { title: t.common.spaces, kind: 'spaces', items: spaceItems },
+    { title: searchKnowledge.value?.title ?? '', kind: 'skills', named: true, items: knowledgeItems },
+    { title: t.cmd.contacts, kind: 'contacts', named: true, items: [...people, ...widgetItems('contact')].filter(once) },
+    { title: 'YouTrack', kind: 'youtrack', rankFloor: 4, items: issues },
+    { title: t.common.spaces, kind: 'spaces', named: true, items: spaceItems },
   ].filter(group => group.items.length), searchQuestion.value);
   // splice(-1) without the group takes the last one and puts it back: nothing moves.
   if (searchKnowledge.value?.late) ordered.push(...ordered.splice(ordered.findIndex(group => group.kind === 'skills'), 1));
@@ -3932,15 +3932,15 @@ function openSearchResult(event: MouseEvent, result: SearchResult) {
   event.preventDefault();
   if (!searchOpening.value) void openPage(result.id, false, false, result.headingId ?? undefined);
 }
-/** The colleagues a query names in the contact directory, as contact hits; only the whole wiki's search (no tag or other content). */
+/** The people a query names in the contact directory, as contact hits; only the whole wiki's search (no tag or other content). */
 async function findSearchPeople(text: string, version: number, signal: AbortSignal) {
   if (searchTag.value || searchContent.value !== 'all' || text.trim().length < 2) { searchPeople.value = []; return; }
   try {
     const list = await api<ObjectList>(`/objects?type=atlas.contact&scope=wiki&q=${encodeURIComponent(text.trim())}`, { signal });
     if (version !== searchVersion) return;
-    searchPeople.value = list.items.filter(item => typeof item.data?.directoryId === 'string').slice(0, 5).map(item => ({ kind: 'contact', title: item.title,
-      detail: [item.data!.title, item.data!.department, item.data!.organization].filter(part => typeof part === 'string' && part).join(' · '),
-      contact: { objectId: item.id, directoryId: item.data!.directoryId as string } }));
+    searchPeople.value = list.items.slice(0, 5).map(item => ({ kind: 'contact', title: item.title,
+      detail: [item.data?.title, item.data?.department, item.data?.organization].filter(part => typeof part === 'string' && part).join(' · '),
+      contact: { objectId: item.id } }));
   } catch { if (version === searchVersion && !signal.aborted) searchPeople.value = []; /* The people are a courtesy beside the pages. */ }
 }
 /** Znalosti · téma: asked beside the search (the same query, its vector shared by the server's cache); kept only when the query names a topic. */
@@ -3976,12 +3976,8 @@ function openSearchKnowledgeAll(event: MouseEvent) {
   rememberSearchView();
   openLibrary('people', false, query.value.trim());
 }
-/** The directory contact of a colleague's contact hit, or undefined for anyone else; an older entry linked to a colleague the directory
- *  named for this query (no account on it yet) is that colleague too. */
-function searchPerson(widget: SearchWidget | undefined) {
-  const id = widget?.kind === 'contact' ? widget.contact?.objectId : undefined;
-  return id && (widget!.contact!.directoryId || searchPeople.value.some(person => person.contact?.objectId === id)) ? id : undefined;
-}
+/** The directory contact of a contact hit (one row per person, the person dock opens it, 5.3), or undefined for a card no contact backs. */
+function searchPerson(widget: SearchWidget | undefined) { return widget?.kind === 'contact' ? widget.contact?.objectId || undefined : undefined; }
 function openSearchPerson(event: MouseEvent, contact: string) {
   if (!isPlainNavigationClick(event)) return;
   event.preventDefault();

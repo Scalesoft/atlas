@@ -2495,24 +2495,24 @@ describe('embedded widgets in wiki search', () => {
     expect(issue.attributes('href')).toBe('https://tracker.example/issue/OC-8');
     expect(issue.attributes('target')).toBe('_blank');
     expect(issue.text()).toContain('OC-8'); expect(issue.text()).toContain('Open');
-    // Content leads, YouTrack comes last even when an issue title starts with the query (owner 2026-11-05): Stránky, Kontakty, YouTrack.
-    expect(app.get('#search-result-0').text()).toContain(page.title);
-    expect(app.get('#search-result-1').text()).toContain('Jana Nová');
+    // What the query names leads (5.3: a person before a page's text), YouTrack comes last even when an issue title starts with the query
+    // (owner 2026-11-05): Kontakty, Stránky, YouTrack.
+    expect(app.get('#search-result-0').text()).toContain('Jana Nová');
+    expect(app.get('#search-result-1').text()).toContain(page.title);
     expect(app.get('#search-result-2').text()).toContain('OC-8');
-    await input.trigger('keydown', { key: 'ArrowDown' });
-    expect(input.attributes('aria-activedescendant')).toBe('search-result-1');
+    expect(input.attributes('aria-activedescendant')).toBe('search-result-0');
     await input.trigger('keydown', { key: 'Enter' }); await flushPromises();
     expect(location.hash).toContain('heading=team');
   });
 });
 
-describe('a colleague from the directory in wiki search', () => {
-  it('is found by name though no page holds them, once beside a page that does, and only a colleague', async () => {
+describe('a person from the directory in wiki search', () => {
+  it('is found by name though no page holds them, once beside a page that does, with or without an account, before the pages that only say the name', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const fetchMock = requestMock(path => path.startsWith('/api/search?') ? Promise.resolve(response({ items: [
       { ...page, id: 'page-a', title: 'Tým', spaceName: space.name, snippet: '', widgets: [
         { kind: 'contact', title: 'Eva Dvořáková', detail: 'Vývoj', headingId: null, contact: { objectId: 'c-eva', directoryId: 'acc-eva' } },
-        // An older entry of a colleague, linked to their contact before it knew the account.
+        // A contact without an account is a person too (the one person dock, 5.3).
         { kind: 'contact', title: 'Ema Dvorská', detail: '', headingId: null, contact: { objectId: 'c-ema' } }] },
     ], hasMore: false }))
       : path.startsWith('/api/objects?type=atlas.contact&scope=wiki&q=') ? Promise.resolve(response({ items: [
@@ -2525,7 +2525,9 @@ describe('a colleague from the directory in wiki search', () => {
     const input = app.get('.omnisearch-input input');
     await input.setValue('Dvo'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
-    expect(people.map(person => person.attributes('href'))).toEqual(['#/library/people?contact=c-eva', '#/library/people?contact=c-ema']);
+    expect(people.map(person => person.attributes('href'))).toEqual(['#/library/people?contact=c-eva', '#/library/people?contact=c-ema', '#/library/people?contact=c-ext']);
+    // What the query names comes before a page whose text only says it.
+    expect(app.findAll('.search-group').map(group => group.attributes('aria-label'))).toEqual(['Kontakty', 'Stránky']);
     expect(people[0]!.text()).toContain('Vývojářka');
     // A person from the directory is in no page or space.
     expect(people[0]!.text()).not.toContain(' · ');

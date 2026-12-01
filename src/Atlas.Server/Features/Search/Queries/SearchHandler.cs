@@ -122,8 +122,9 @@ public sealed class SearchHandler
         int strictCount, bool hybrid, CancellationToken ct)
     {
         var items = rows.Select(row => MapHit(row, normalized, query.Options.Content == "drafts")).ToList();
-        // Review U3-2: a fragment that cannot show the hit beside a requirement summary is cut again from the page's text.
-        var recut = items.Select((item, i) => (item, i)).Where(x => !x.item.Semantic && SearchText.NeedsPageText((string)rows[x.i][4], normalized)).ToArray();
+        // Review U3-2: a fragment that cannot show the hit is cut again from the page's text (not for a hit its title shows: the body need not name it).
+        var recut = items.Select((item, i) => (item, i))
+            .Where(x => !x.item.Semantic && SearchText.NeedsPageText((string)rows[x.i][4], normalized) && !SearchText.Shows(x.item.Title, normalized)).ToArray();
         if (recut.Length > 0)
         {
             var texts = await m_sql.PageTextsAsync(recut.Select(x => (x.item.Id, x.item.IsDraft)).ToArray(), ct);
