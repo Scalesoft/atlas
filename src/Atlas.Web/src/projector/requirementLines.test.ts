@@ -297,6 +297,21 @@ describe("pages saved by 5.2 (no data change: read in the new lines, written bac
 });
 
 describe("review findings", () => {
+  it("„Blokuje“ shows other pages' requirements that depend on one with none of this page's, once their answer arrives", async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    host.api.dependents = async (_page, blockId) => { await answered; return { key: blockId, rows: blockId === "souhlasy"
+      ? [{ pageId: OTHER, pageTitle: "Nasazení B", requirement: { blockId: "x", key: "pilot", title: "Pilotní provoz", state: "planned" } }] : [] }; };
+    try {
+      const editor = await open(sample()), remote = () => [...editor.view.dom.querySelectorAll(".rq-line--blocks")].filter(line => line.textContent!.includes("Pilotní provoz"));
+      // The consents have no dependent on this page: their „Blokuje“ comes when the server has answered, without holding the page up.
+      expect(remote()).toHaveLength(0);
+      answer();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(remote()).toHaveLength(1);
+    } finally { delete host.api.dependents; }
+  });
+
   it("unlinking takes only the link and its „, “: other text and plain page links in the line stay", async () => {
     const plain: Json = { type: "pageReference", attrs: { id: OTHER, title: "Příručka", url: `#/pages/${OTHER}` } };
     const editor = await open(page(heading(3, "a", "A", { state: "planned" }), heading(3, "b", "B", { state: "planned" }),

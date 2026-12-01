@@ -2,10 +2,10 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Decoration } from "@tiptap/pm/view";
-import { createMarkdownChip, historyStampText, openMarkdownContextPopover, openMarkdownRowMenu, pragueNow } from "@atlas/markdown/core";
+import { createIconElement, createMarkdownChip, historyStampText, openMarkdownContextPopover, openMarkdownRowMenu, pragueNow } from "@atlas/markdown/core";
 import { h, render, type AppContext, type Component } from "vue";
 import t from "../i18n/projector";
-import { glow } from "../motion/aiMotion";
+import { collapseHeight, glow } from "../motion/aiMotion";
 import { createDependencyLine, type DependencyCandidate, type DependencyChip } from "./dependencyLine";
 import { lazyVueComponent, openVuePopover } from "./openVuePopover";
 import { partySource } from "./partySource";
@@ -172,18 +172,22 @@ function requiresChips(editor: Editor, id: string): DependencyChip[] {
   });
 }
 
-/** Other pages' requirements that depend on one of this page, as the server reads them; asked once per requirement (R2: read only). */
+/**
+ * Other pages' requirements that depend on one of this page, as the server reads them; asked once per requirement (R2: read only).
+ * `drawn` runs when an answer with any arrives.
+ */
 const remoteDependents = new WeakMap<Editor, Map<string, { rows: DependencyChip[] } | Promise<void>>>();
 function othersBlocked(editor: Editor, id: string, drawn: () => void): DependencyChip[] {
   const host = storageOf(editor)?.host, page = pageOf(editor), all = remoteDependents.get(editor) ?? remoteDependents.set(editor, new Map()).get(editor)!;
   const known = all.get(id);
   if (known && !(known instanceof Promise)) return known.rows;
-  // shortcut: one request per requirement whose „Blokuje“ shows, kept for the editor's life; a page-wide answer when pages grow.
+  // shortcut: one request per open requirement, kept for the editor's life; a page-wide answer when pages grow.
   if (!known && host?.api.dependents && page) all.set(id, host.api.dependents(page, id).then(answer => {
-    all.set(id, { rows: answer.rows.filter(row => row.pageId.toLowerCase() !== page.toLowerCase()).map(row => ({ key: `${row.requirement.key}@${row.pageId}`,
+    const rows = answer.rows.filter(row => row.pageId.toLowerCase() !== page.toLowerCase()).map(row => ({ key: `${row.requirement.key}@${row.pageId}`,
       title: row.requirement.title || row.requirement.key, state: row.requirement.state as RequirementState, page: row.pageTitle,
-      open: () => editor.view.dom.ownerDocument.defaultView?.location.assign(sectionUrl(row.pageId, row.requirement.key)) })) });
-    drawn();
+      open: () => editor.view.dom.ownerDocument.defaultView?.location.assign(sectionUrl(row.pageId, row.requirement.key)) }));
+    all.set(id, { rows });
+    if (rows.length && !editor.isDestroyed) drawn();
   }, () => { all.set(id, { rows: [] }); }));
   return [];
 }
@@ -200,6 +204,10 @@ function unlinkLocal(editor: Editor, holder: string, target: string) {
   const dependency = sectionOf(editor.state.doc, holder)?.facts.dependencies.find(item => item.headingId === target);
   if (dependency) unlinkHeadings(editor, holder, dependency);
 }
+
+/** Whether other pages' requirements depend on `id`: asked on its first drawing, an answer with any draws its „Blokuje“ line. */
+const remoteBlocks = (editor: Editor, id: string) => othersBlocked(editor, id, () => redrawMarks(editor)).length > 0;
+const hasBlocks = (editor: Editor, id: string) => dependentsOf(editor.state.doc, id, pageOf(editor)).length > 0 || remoteBlocks(editor, id);
 
 /** How many it depends on and how many depend on it, for the folded requirement's chip. */
 export function dependencyCounts(editor: Editor, doc: PMNode, section: RequirementSection) {
@@ -225,6 +233,12 @@ const block = (editor: Editor, id: string, kind: LineKind) => {
   if (next?.id === id && next.kind === kind) element.classList.add("is-entering");
   return element;
 };
+/** A line leaves as it came: its height and opacity fold, then `remove` writes what takes it away (the widget goes with the redraw). */
+function foldAway(editor: Editor, element: HTMLElement, remove: () => void) {
+  const done = () => { if (!editor.isDestroyed) remove(); };
+  const animation = element.isConnected ? collapseHeight(element, undefined, false) : null;
+  if (animation) void animation.finished.then(done, done); else done();
+}
 const widgetSpec = (editor: Editor, key: string, side: number) => ({ key, side, ignoreSelection: true, stopEvent: () => true, destroy: destroyWidget(editor) });
 
 /**
@@ -251,9 +265,12 @@ function partyWidget(editor: Editor, id: string) {
   function activate() {
     const now = facts();
     if (!now || !editor.isEditable) return;
+    let kept = now.party, left = false;
+    const leave = leaving(editor, id, vue, () => widget, write, () => setAsked(editor, id, "party", false));
     vue.draw({ label: partyLabel(now.direction, now.state), party: now.party, contactId: now.partyContactId, suggest: partySource(editor), editable: true, autofocus: true,
-      onSave: (party: string, contactId: string) => { write.pending = party !== now.party || contactId !== now.partyContactId ? () => setHeadingParty(editor, id, party, contactId) : undefined; },
-      onLeave: leaving(editor, id, vue, () => widget, write, () => setAsked(editor, id, "party", false)) });
+      onSave: (party: string, contactId: string) => { kept = party; write.pending = party !== now.party || contactId !== now.partyContactId ? () => setHeadingParty(editor, id, party, contactId) : undefined; },
+      // Left without a name (asked for and left empty, or cleared): the line folds away before the change that takes it.
+      onLeave: (how: string) => { if (left) return; left = true; if (kept) leave(how); else foldAway(editor, element, () => leave(how)); } });
   }
   // What the text shows: a redraw of the marks (typing in a title) leaves an unchanged line alone.
   let drawn = "";
@@ -285,10 +302,14 @@ function blockerWidget(editor: Editor, id: string) {
   let drawn = "";
   function activate() {
     if (!editor.isEditable) return;
+    // Unblocked: the line folds away first; a field left meanwhile (its removal) saves nothing.
+    let ended = false;
+    const leave = leaving(editor, id, vue, () => widget, write);
     vue.draw({ blocker: blocker(), today: today(), suggest: partySource(editor), editable: true, autofocus: true,
-      onSave: (next: Blocker) => { write.pending = () => blockHeading(editor, id, next); },
-      onUnblock: () => queueMicrotask(() => { write.pending = undefined; vue.unmount(); unblockHeading(editor, id); caretToTitle(editor, id); }),
-      onLeave: leaving(editor, id, vue, () => widget, write) });
+      onSave: (next: Blocker) => { if (!ended) write.pending = () => blockHeading(editor, id, next); },
+      onUnblock: () => { ended = true; write.pending = undefined;
+        queueMicrotask(() => foldAway(editor, element, () => { vue.unmount(); unblockHeading(editor, id); caretToTitle(editor, id); })); },
+      onLeave: (how: string) => { if (!ended) leave(how); } });
   }
   const widget: LineWidget = { id, kind: "blocked", focus: activate, destroy: vue.destroy,
     refresh() {
@@ -315,7 +336,12 @@ function blockerWidget(editor: Editor, id: string) {
 /** „Závisí na“ before the requirement has a dependency line (asked by the „+“), and „Blokuje“: a line of their own under the heading. */
 function lineWidget(editor: Editor, id: string, direction: LinkDirection) {
   const element = block(editor, id, direction);
-  const leave = (how: "escape" | "away") => { setAsked(editor, id, direction, false); if (how === "escape") caretToTitle(editor, id); };
+  // Left as asked, with nothing in it: it folds away before it goes.
+  const holds = () => direction === "requires" ? sectionOf(editor.state.doc, id)?.depsPos !== undefined : hasBlocks(editor, id);
+  const leave = (how: "escape" | "away") => {
+    const go = () => { setAsked(editor, id, direction, false); if (how === "escape") caretToTitle(editor, id); };
+    if (!isAsked(editor, id, direction) || holds()) go(); else foldAway(editor, element, go);
+  };
   const line = dependencyLine(editor, id, direction, { chips: direction === "blocks", leave }, () => line.refresh());
   element.append(line.element);
   return register(editor, element, { id, kind: direction, refresh: line.refresh, destroy: line.destroy, focus: line.focus });
@@ -342,7 +368,7 @@ function requiresField(editor: Editor, id: string) {
 /** The × after each link of the document's „Závisí na“ (its keys: select the link, Backspace). */
 function removeButton(editor: Editor, id: string, target: { headingId: string; pageId: string }, title: string) {
   const button = editor.view.dom.ownerDocument.createElement("button");
-  button.type = "button"; button.className = "rq-dep-remove"; button.tabIndex = -1; button.contentEditable = "false"; button.textContent = "×";
+  button.type = "button"; button.className = "rq-dep-remove"; button.tabIndex = -1; button.contentEditable = "false"; button.append(createIconElement(button.ownerDocument, "x", 13));
   button.title = t.lines.removeTitle; button.setAttribute("aria-label", t.lines.remove(title));
   button.addEventListener("mousedown", event => event.preventDefault());
   button.addEventListener("click", event => { event.preventDefault(); unlinkHeadings(editor, id, target); });
@@ -367,7 +393,7 @@ export function lineDecorations(editor: Editor, doc: PMNode, section: Requiremen
     if (editable) found.push(Decoration.widget(section.depsPos! + deps.nodeSize - 1, () => requiresField(editor, id), widgetSpec(editor, `rq-dep-field:${id}`, 1)));
   } else if (isAsked(editor, id, "requires") && editable) found.push(Decoration.widget(under, () => lineWidget(editor, id, "requires"), widgetSpec(editor, `rq-line:requires:${id}`, 2)));
   // Its field and ×s are a writer's: the key names the right, so a lock toggle draws it anew.
-  if (dependents || isAsked(editor, id, "blocks")) found.push(Decoration.widget(afterDeps, () => lineWidget(editor, id, "blocks"), widgetSpec(editor, `rq-line:blocks:${id}:${editable}`, 3)));
+  if (dependents || isAsked(editor, id, "blocks") || remoteBlocks(editor, id)) found.push(Decoration.widget(afterDeps, () => lineWidget(editor, id, "blocks"), widgetSpec(editor, `rq-line:blocks:${id}:${editable}`, 3)));
   if (facts.state === "blocked") found.push(Decoration.widget(afterDeps, () => blockerWidget(editor, id), widgetSpec(editor, `rq-line:blocked:${id}`, 4)));
   return found;
 }

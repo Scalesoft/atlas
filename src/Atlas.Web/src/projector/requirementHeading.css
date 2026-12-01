@@ -211,24 +211,27 @@ form.rq-party-line, form.rq-blocker-line { margin: 0; }
 .rq-dep-inline .rq-dep-line, .rq-dep-inline .rq-dep-field { display: inline-flex; min-width: 0; }
 .rq-dep-input { box-sizing: border-box; width: 100%; }
 /* At the paragraph's end the field is as wide as what is typed (a short empty room after the last link), so it stays on the links' row. */
-.rq-dep-inline input.rq-dep-input { width: auto; min-width: 3.5rem; max-width: min(24rem, 60vw); field-sizing: content; }
+.rq-dep-inline input.rq-dep-input { width: auto; min-width: 3.5rem; max-width: min(24rem, 60cqi); field-sizing: content; }
 /* The suggestions unfold from the field as the search palette from its trigger: in at .98 and 200 ms, out in 160 ms. */
 /* Under the line (positioned while it holds the keys), in its text column, never past the line's right edge; closed it leaves the layout
    once it has faded (display, a discrete transition). */
 .rq-dep-list { position: absolute; z-index: 5; top: calc(100% + 4px); left: min(var(--rq-label-width, 7.5rem), 30%); width: min(24rem, 100% - min(var(--rq-label-width, 7.5rem), 30%));
-  transform-origin: top left; transition: opacity var(--atlas-motion-base) var(--atlas-ease-out), scale var(--atlas-motion-base) var(--atlas-ease-out), display var(--atlas-motion-base) allow-discrete; }
+  transform-origin: top left; transition: opacity var(--atlas-motion-menu) var(--atlas-ease-out), scale var(--atlas-motion-menu) var(--atlas-ease-out), display var(--atlas-motion-menu) allow-discrete; }
 @starting-style { .rq-dep-line.is-open .rq-dep-list { opacity: 0; scale: var(--atlas-press); } }
 .rq-dep-line:not(.is-open) .rq-dep-list { display: none; opacity: 0; scale: var(--atlas-press);
   transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out), scale var(--atlas-motion-surface) var(--atlas-ease-out), display var(--atlas-motion-surface) allow-discrete; }
-.rq-dep-list .md-suggestion-list { position: static; width: 100%; max-width: none; }
+/* The wrapper unfolds; the editor's list inside does not play its own entrance a second time. */
+.rq-dep-list .md-suggestion-list { position: static; width: 100%; max-width: none; animation: none; }
 /* A line holding the keys lifts out of the paper's containment so its suggestions are not clipped and lie over the blocks after it. */
 .md-editor .editor-body .ProseMirror > :is(.rq-line, p[data-dependencies]):focus-within { position: relative; z-index: 3; contain: none; content-visibility: visible; }
 /* A line just asked for rises and fades in (motion.css st-rise-in; reduced motion: a fade). */
 .rq-line.is-entering { animation: st-rise-in var(--atlas-motion-slow) var(--atlas-ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .rq-line.is-entering { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out) both; } }
 [data-atlas-reduced-motion] .rq-line.is-entering { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out) both; }
-/* The view's filter hides a section's blocks (requirements.css): its lines go with them. */
-.ProseMirror > .is-filtered-out + .rq-line, .ProseMirror > .is-filtered-out + .rq-line + .rq-line, .ProseMirror > .is-filtered-out + .rq-line + .rq-line + .rq-line { display: none; }
+/* The view's filter hides a section's blocks (requirements.css): its lines go with them (at most four in a row: Kdo, an asked Závisí na,
+   Blokuje, Blokováno). */
+.ProseMirror > .is-filtered-out + .rq-line, .ProseMirror > .is-filtered-out + .rq-line + .rq-line, .ProseMirror > .is-filtered-out + .rq-line + .rq-line + .rq-line,
+.ProseMirror > .is-filtered-out + .rq-line + .rq-line + .rq-line + .rq-line { display: none; }
 /* In a panel of Detail S the same lines: the label over the line (the panel is narrow), the field a row of its own, the suggestions in
    the flow (the popover would clip them). The popover's own buttons have a frame and padding: the chips and the × keep their look. */
 .rq-line-panel .rq-line { margin: 0 0 8px; font-size: .9375rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
