@@ -85,8 +85,9 @@ Cesty jsou pod `src/Atlas.Server/`.
   správce** (jen shoda jména, víc kandidátů). „Vytvořit účet“ z kontaktu propojí hned (`CreateUserHandler.cs:70`). Kdo smí psát
   v adresáři, smí si přivlastnit kontakt nikoho; cizí vazbu mění jen správce wiki (`ContactObjectType.cs:102–112`).
 - **Dvojí „Martin Mudra“** v Knihovně → Lidé jsou dva *kontakty* (adresář čte jen kontakty: `GET /api/objects?type=atlas.contact`,
-  `GET /api/skills/people`). Pravděpodobně úloha založila vlastní kontakt, protože druhý kontakt v tu chvíli neodpovídal e-mailem
-  (vestavěný účet nemá e-mail, `CreateUserHandler.cs:48–56`), nebo jde o dva účty jednoho člověka (vestavěný + OIDC). Obojí se
+  `GET /api/skills/people`). Ten, který vlastník vidí jako „účet bez kontaktních údajů“, je téměř jistě vlastní kontakt, který
+  úloha založila jen se jménem a `directoryId`: druhý (plný) kontakt v tu chvíli neodpovídal e-mailem (vestavěný účet nemá e-mail,
+  `CreateUserHandler.cs:48–56`). Druhá možnost jsou dva účty jednoho člověka (vestavěný + OIDC). Obojí se
   ukáže jako dvojice „stejné jméno“ v Možných duplicitách (`ContactCommands.cs:90–92`). Konkrétní řádky jsem v databázi neověřoval.
 - **Sloučení** (`ContactCommands.cs:115–228`) nic neztrácí: cíl převezme chybějící pole včetně `directoryId` a sjednocení e-mailů,
   telefonů a přezdívek, zdroj jde do koše s `mergedInto`, karty tabulí a odkazy stromu se přesměrují, znalosti se přesunou
@@ -188,12 +189,12 @@ i karta účtu — sjednocujeme dvě existující SettingsShell plochy do jedné
 | **Osoba** | **Přehled** | `ContactCard` (úprava podle `canEdit`), E-mail · Telefon · Kopírovat, krátce Znalosti, Aktivita a (správci) stav účtu | 👁 (✔ dle práv adresáře) | ✔ | 👁 | ✔ | dok › Přehled |
 | | **Znalosti** | `SkillBars` + seznam záznamů; `SkillListEditor` | 👁 + hodnotit (jako dnes v doku) | ✔ | 👁 | 👁 | dok |
 | | **Aktivita** | Změny stránek a tabulí: kalendář roku (`ActivityHeatmap`), filtr prostoru, seznam (`ChangeRow`); server filtruje podle čtenáře | 👁 | 👁 + „Nejčtenější stránky“ (dnes v `ProfileActivity`) | 👁 | 👁 | dok `PersonActivity`, Profil `ProfileActivity` |
-| | **Výskyty** | Použito na (`UsagePanel`), Vazby (`ObjectRelations`), Diskuse o osobě (`CommentThread`) | 👁 | 👁 | 👁 | 👁 | záložky doku |
+| | **Výskyty** | Použito na (`UsagePanel`), Vazby (`ObjectRelations`), Diskuse o osobě (`CommentThread`); dole „Změny karty“ — kdo kdy upravil kontakt (`ObjectChange`, server je už ukládá; dnešní prázdná záložka Historie) | 👁 | 👁 | 👁 | 👁 | záložky doku |
 | **Přístup** (jen s účtem) | **Přístupy** | Výsledné přístupy a odkud (`PrincipalAccess`), Přidat přístup, Odebrat vše… | — | 👁 (`MyAccess`, Hub stav) | ✔ jen jeho prostory (`?spaceId=`) | ✔ | karta › Přístupy, Profil › Moje přístupy |
 | | **Skupiny** | Členství, původ (ruční / Hub) | — | 👁 | — | ✔ | karta › Skupiny |
 | | **Žádosti** | Moje žádosti o přístup | — | ✔ | — | — | Profil › Moje žádosti |
 | | **Tokeny** | Osobní API a MCP tokeny | — | ✔ | — | ✔ odvolat | karta › Tokeny, Profil › API a MCP |
-| **Účet** (jen s účtem) | **Účet** | Uživatelské jméno, zdroj, aktivní, Správce wiki (vlastní přepínač + „Ze skupiny …“ z `EffectiveWikiAdmin`), oprávnění API, reset hesla, Deaktivovat | — | 👁 (jméno a e-mail se mění v Přehledu na kontaktu) | — | ✔ | karta › Účet, Profil › Účet a vzhled |
+| **Účet** (jen s účtem) | **Účet** | Uživatelské jméno, zdroj, aktivní, Správce wiki (vlastní přepínač + „Ze skupiny …“ z `EffectiveWikiAdmin`), úroveň API a MCP, výjimky a kvóty AI, reset hesla, Deaktivovat (vše dnešní `AccountDetail`) | — | 👁 (jméno a e-mail se mění v Přehledu na kontaktu) | — | ✔ | karta › Účet, Profil › Účet a vzhled |
 | | **Záznam změn** | Audit přístupů a účtu, kde je osoba aktérem nebo předmětem (`AuditActivityPanel`) | — | 👁 (nové, jen záznamy, kde je předmětem) | — | 👁 | karta › Činnost |
 | **Jen já** | Zabezpečení · Předvolby AI · Vzhled · Historie návštěv | beze změny z Profilu | — | ✔ | — | — | Profil |
 
@@ -280,6 +281,9 @@ kontakt (`User` z `/auth/me` dostane `contactId`, ostatní přes `GET /api/peopl
 | Strana požadavku (Kdo), Na co čekáme | editor strany (`requirementLineWidgets.ts:263`), záhlaví strany (`WaitingList.vue:68`) | beze změny při psaní; záhlaví strany v Na co čekáme = dok |
 | Vlastní avatar (rail) | Profil `#/profile/account` (`App.vue:4772`) | moje stránka osoby `#/profile/overview` |
 | Kontakty v panelu stránky | jen `mailto` (`PageContactsCard.vue:61`) | jméno = dok |
+| Prostor › Kontakty (katalog, export) | nic, odkaz do adresáře bez id kontaktu (`ContactOverview.vue:167`) | jméno = dok |
+| Správa wiki → Žádosti, Přehled (dlaždice), Profil › API a MCP (správce) | text, resp. karta účtu | jméno = dok; dlaždice dál vedou do seznamů |
+| Čtecí karta zmínky: „Upravit znalosti“ a „Otevřít v adresáři“ | první otevře dok, druhé odejde do Knihovny (`readerPopover.ts`, `contactLinking.ts`) | obě otevřou dok (jedna cesta, bez odchodu ze stránky) |
 
 Kde je avatar uvnitř většího odkazu (řádek změny, oznámení), dostane vlastní cíl jen tehdy, když řádek nese i jméno osoby jako
 samostatný prvek; jinak by klik na řádek měl dvě různé odpovědi podle toho, kam přesně padl.
@@ -441,7 +445,7 @@ Cíl: vrátit ztracené a přestat mást, nic nového nestavět.
 
 1. **Správa wiki → Lidé otevírá dok** (chování 5.3.1 zůstává; zamítnutá změna z `claude/people-admin-ux-d9e59d` se nevydává).
    Účet, jehož kontakt čeká na správce, vede dál na kartu, dokud § 5.1 nezajistí kontakt každému účtu.
-2. **Původ správce wiki ze skupiny Hub** (serverová část `7b1147eb7`/`5e3e2afe6`: `WikiAdminGroups`, `IsHubWikiAdmin` v seznamu,
+2. **Původ správce wiki ze skupiny Hub** (serverová část `7b1147eb7`/`5e3e2afe6`, na `hotfix/5.3.1` jako `bcc6bc314`/`233cf87d3`: `WikiAdminGroups`, `IsHubWikiAdmin` v seznamu,
    filtru a počtech, „Ze skupiny …“ u přepínače). Je to oprava zobrazení nezávislá na zamítnutém kliknutí; převzít cherry-pickem
    jen tyto části.
 3. **Dok správci ukáže jedno „Spravovat účet“** místo tří tlačítek (`PersonAccount.vue`), odkaz na kartu.
@@ -488,7 +492,7 @@ Kroky 2–5 závisí na 1 (převod účtu na kontakt); 4 a 5 až po 3. Kroky 6 a
 7. **Vazby a Použito na v jedné záložce „Výskyty“:** souhlasíte, nebo nechat obě záložky?
 8. **Úprava v Knihovně → Lidé:** klik na řádek přestane editovat na místě a otevře dok. Stačí úprava přes F2, menu nebo v doku?
 9. **Co vzít do 5.3.x:** návrh jsou body § 8.1 (bez dat). Patří tam i serverová část zobrazení Správce wiki ze skupiny Hub
-   (`7b1147eb7`, `5e3e2afe6`, bez změny kliku), nebo počká na 5.4?
+   (`7b1147eb7`, `5e3e2afe6`; na `hotfix/5.3.1` `bcc6bc314`, `233cf87d3`, bez změny kliku), nebo počká na 5.4?
 
 ---
 
