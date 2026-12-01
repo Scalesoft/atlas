@@ -127,7 +127,7 @@ const en: SettingsSpaceMessages = {
     pinHelp: "Whether everyone with access to the space sees it in the sidebar. Everyone pins an unpinned one themselves; a required pin cannot be unpinned.",
     pageHeader: "Header image of pages",
     pageHeaderHelp: "The space image above the page titles, fading into the page. Each page can change it in its appearance.",
-    pageHeaderOff: "Off",
+    pageHeaderOff: "No image",
     pageHeaderCover: "Space image",
     pinLabel: "Pinning the space in the sidebar",
   },

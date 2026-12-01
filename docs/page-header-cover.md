@@ -21,10 +21,9 @@ nahraná fotografie bez sladění), `SpaceCoverGallery` (výběr kresby), `Appea
 
 ## Model nastavení
 
-**Prostor** (Nastavení prostoru › Vzhled, nový řádek pod obrázkem prostoru): „Obrázek v záhlaví stránek“ s volbami
-**Vypnuto** (výchozí) a **Obrázek prostoru**. Je v Obecné pod obrázkem prostoru a ukládá se s formulářem (Uložit),
-jako ostatní nastavení prostoru; obrázek prostoru sám se dál ukládá hned. Výchozí Vypnuto znamená, že aktualizace žádnou
-existující stránku nezmění.
+**Prostor** (Nastavení prostoru › Obecné, nový řádek pod obrázkem prostoru): „Obrázek v záhlaví stránek“ s volbami
+**Bez obrázku** (výchozí) a **Obrázek prostoru**. Ukládá se s formulářem (Uložit), jako ostatní nastavení prostoru;
+obrázek prostoru sám se dál ukládá hned. Výchozí Bez obrázku znamená, že aktualizace žádnou existující stránku nezmění.
 
 ![Nastavení prostoru](prototypes/page-header-cover/14-nastaveni-prostoru.png)
 
@@ -59,7 +58,9 @@ má prostor zapnuto „Obrázek prostoru“ a nějaký obrázek má, jinak nic. 
   přes plovoucí dok zůstane celý.
 - **Telefon 390 px.** Nižší pás, název 28 px, obrázek se ořízne na střed.
 - **Pohyb.** Zapnutí a vypnutí prolne obrázek (`--atlas-motion-slow` / `base`) a posune hlavičku na nové místo.
-  S omezeným pohybem zůstane jen krátké prolnutí. Při běžném otevření stránky se nic neanimuje, obrázek tam je od
+  Změna z otevřeného panelu Vzhled místo toho posune okno o rozdíl výšky, takže panel i volba, na kterou čtenář právě
+  klikl, zůstanou pod ukazatelem; plynule se posune jen to, co posunutí okna nepokryje (stránka na úplném začátku).
+  Záře kolem názvu se prolne spolu s obrázkem. S omezeným pohybem zůstane jen krátké prolnutí. Při běžném otevření stránky se nic neanimuje, obrázek tam je od
   prvního snímku spolu se stránkou.
 - **Tisk a PDF.** Export do PDF kreslí vlastní dokument (`print/PrintDocument.vue`), obrázek v něm není. Pro tisk
   z prohlížeče má obrázek `@media print { display: none }` a hlavička vrátí odsazení (ověřeno emulací tisku).

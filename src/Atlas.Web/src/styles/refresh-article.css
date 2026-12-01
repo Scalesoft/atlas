@@ -294,6 +294,6 @@
 @container workspace-content (max-width: 480px) { .atlas .document-header { --page-header-cover-height: 132px; } }
 /* The title stands on the lower, dissolving part of the image. Screen only: in print the image is gone and the header keeps its own room. */
 @media screen {
-  /* Above the open document's own padding (`.atlas[data-document-open] .workspace-content > .document-header`, shell.css). */
+  /* Above the open document's own padding (`.atlas[data-document-open] .workspace-content > .document-header`, section B of this file). */
   .atlas .workspace-content > .document-header[data-header-image]:not(.md-editor):not(.md-editor *) { padding-top: calc(var(--page-header-cover-height) * .6); }
 }

@@ -7,6 +7,8 @@ import type { PageHeaderDraft } from "../pageHeader/pageHeaderDraft";
 import { spaceCoverApi, type SpaceCoverChoice } from "../spaceCover";
 import { spaceCoverEntries } from "../spaceCoverCatalog";
 import SpaceCoverGallery from "./library/SpaceCoverGallery.vue";
+import { useStageHeight } from "./library/stageHeight";
+import ErrorState from "./settings/ErrorState.vue";
 import InlineReveal from "./settings/InlineReveal.vue";
 import LoadingNote from "./settings/LoadingNote.vue";
 import OptionPills from "./settings/OptionPills.vue";
@@ -65,6 +67,10 @@ watch(() => [draft.value.mode, draft.value.source] as const, ([value, from]) => 
   else void loadAttachments();
 }, { immediate: true });
 
+// Katalog / Přílohy and the attachments arriving cross-fade in one grid cell that eases its height, so Použít below never jumps.
+const stage = ref<HTMLElement>();
+const { onBeforeLeave, onEnter } = useStageHeight(stage);
+
 const modeRow = ref<{ $el: HTMLElement }>();
 // „Bez obrázku“ in the gallery closes it, so arrows only walk over it (they select in a radio group): a click, Enter or Space takes it,
 // and the focus moves to the mode it switched instead of falling out of the collapsed gallery.
@@ -88,22 +94,24 @@ function chooseDrawing(choice: SpaceCoverChoice, byKey: boolean) {
     <InlineReveal :open="draft.mode === 'Custom'">
       <div class="page-header-custom">
         <OptionPills v-model="source" :options="sourceOptions" :label="tt.source" hide-label segmented :disabled="disabled" data-page-header-source />
-        <Transition name="st-fade" mode="out-in">
-          <SpaceCoverGallery v-if="draft.source === 'Catalog'" :space="tintSpace" :cover="{ source: 'Catalog', catalogKey: draft.catalogKey }" :auto-key="autoKey" :disabled="disabled"
-            @choose="chooseDrawing" @confirm="(choice) => choice.source === 'None' && chooseNone()" />
-          <div v-else class="page-header-attachments">
-            <LoadingNote v-if="!attachments && !attachmentsError" :label="tt.loadingAttachments" />
-            <p v-else-if="attachmentsError" class="notice error" role="alert">{{ attachmentsError }}</p>
-            <RadioGroupRoot v-else-if="attachments?.length" :model-value="draft.attachmentId ?? ''" class="page-header-attachment-options" :aria-label="tt.attachments" :disabled="disabled" loop
-              data-page-header-attachments @update:model-value="update({ attachmentId: String($event) })">
-              <RadioGroupItem v-for="file in attachments" :key="file.id" :value="file.id" class="page-header-attachment" :data-value="file.id" :title="file.name">
-                <img :src="file.url" alt="" loading="lazy" decoding="async" /><span>{{ file.name }}</span>
-              </RadioGroupItem>
-            </RadioGroupRoot>
-            <p class="page-header-note">{{ attachments?.length === 0 ? tt.noAttachments : tt.attachmentsHelp }}</p>
-            <label v-if="attachments?.length" class="page-header-tint"><Switch v-model="tinted" :disabled="disabled" data-page-header-tinted />{{ tt.tinted }}</label>
-          </div>
-        </Transition>
+        <div ref="stage" class="page-header-stage">
+          <Transition name="st-fade" @before-leave="onBeforeLeave" @enter="onEnter">
+            <SpaceCoverGallery v-if="draft.source === 'Catalog'" :space="tintSpace" :cover="{ source: 'Catalog', catalogKey: draft.catalogKey }" :auto-key="autoKey" :disabled="disabled"
+              @choose="chooseDrawing" @confirm="(choice) => choice.source === 'None' && chooseNone()" />
+            <LoadingNote v-else-if="!attachments && !attachmentsError" :label="tt.loadingAttachments" />
+            <ErrorState v-else-if="attachmentsError" :title="attachmentsError" @retry="loadAttachments" />
+            <div v-else class="page-header-attachments">
+              <RadioGroupRoot v-if="attachments?.length" :model-value="draft.attachmentId ?? ''" class="page-header-attachment-options" :aria-label="tt.attachments" :disabled="disabled" loop
+                data-page-header-attachments @update:model-value="update({ attachmentId: String($event) })">
+                <RadioGroupItem v-for="file in attachments" :key="file.id" :value="file.id" class="page-header-attachment" :data-value="file.id" :title="file.name">
+                  <img :src="file.url" alt="" loading="lazy" decoding="async" /><span>{{ file.name }}</span>
+                </RadioGroupItem>
+              </RadioGroupRoot>
+              <p class="page-header-note">{{ attachments?.length === 0 ? tt.noAttachments : tt.attachmentsHelp }}</p>
+              <label v-if="attachments?.length" class="page-header-tint"><Switch v-model="tinted" :disabled="disabled" data-page-header-tinted />{{ tt.tinted }}</label>
+            </div>
+          </Transition>
+        </div>
       </div>
     </InlineReveal>
   </div>
@@ -112,6 +120,9 @@ function chooseDrawing(choice: SpaceCoverChoice, byKey: boolean) {
 <style scoped>
 .page-header-field { display: grid; gap: 10px; min-width: 0; }
 .page-header-custom { display: grid; gap: 10px; padding-top: 2px; min-width: 0; }
+.page-header-stage { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.page-header-stage > * { grid-area: 1 / 1; align-self: start; min-width: 0; }
+.page-header-stage > .st-fade-leave-active { pointer-events: none; }
 .page-header-attachments { display: grid; gap: 10px; min-width: 0; }
 .page-header-attachment-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; min-width: 0; }
 .page-header-attachment {
