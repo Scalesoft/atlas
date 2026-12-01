@@ -33,7 +33,7 @@ public sealed class GetAccessAuditHandler
             before = value;
         }
         var actor = await m_access.LockActorAsync(null, ct);
-        if (!await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
+        if (!query.Mine && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
         {
             throw new ApiException(403, "Audit přístupů je dostupný pouze správci wiki.");
         }
@@ -42,7 +42,11 @@ public sealed class GetAccessAuditHandler
         {
             rows = rows.Where(x => x.Id < boundary);
         }
-        if (query.UserId is { } user)
+        if (query.Mine)
+        {
+            rows = rows.Where(x => x.UserId == actor.Id);
+        }
+        else if (query.UserId is { } user)
         {
             rows = rows.Where(x => x.ActorId == user || x.UserId == user);
         }

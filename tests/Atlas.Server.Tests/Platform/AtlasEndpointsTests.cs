@@ -279,6 +279,7 @@ public sealed class AtlasEndpointsTests
         "GET /api/access/candidates",
         "GET /api/access/kinds",
         "GET /api/access/me",
+        "GET /api/access/me/audit",
         "GET /api/access/principals/user/{id:guid}/revoke-all",
         "GET /api/access/principals/{kind}/{id:guid}",
         "GET /api/access/resources",
