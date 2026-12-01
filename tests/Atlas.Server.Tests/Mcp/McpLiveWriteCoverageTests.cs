@@ -53,6 +53,8 @@ public sealed class McpLiveWriteCoverageTests
         ["atlas_rate_skill"] = "a person's skill is a rating of a contact, not a page",
         ["atlas_merge_topics"] = "the topic catalog (tags), not a page document",
         ["atlas_link_topics"] = "the topic catalog (tags), not a page document",
+        ["atlas_set_topic_category"] = "the topic catalog (tags), not a page document",
+        ["atlas_edit_topic_category"] = "the categories of topics, not a page document",
         ["atlas_create_board"] = "a board has its own operations, not a page document",
         ["atlas_edit_board"] = "a board has its own operations, not a page document",
         ["atlas_delete_board"] = "a board has its own operations, not a page document",

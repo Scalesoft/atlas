@@ -78,6 +78,11 @@ public sealed class ModuleCommandCoverageTests
         [typeof(Atlas.Server.Features.Skills.Commands.RateSkill)] = ("atlas_rate_skill", "PUT /api/v1/contacts/{id:guid}/skills"),
         [typeof(Atlas.Server.Features.Skills.Commands.MergeTopics)] = ("atlas_merge_topics", "POST /api/v1/skills/topics/{id:guid}/merge"),
         [typeof(Atlas.Server.Features.Skills.Commands.LinkTopics)] = ("atlas_link_topics", "PUT /api/v1/skills/topics/{id:guid}/parents"),
+        // Znalosti 5.3: the editor's rows at once, a topic's category and the categories (a wiki admin's).
+        [typeof(Atlas.Server.Features.Skills.Commands.SaveSkills)] = ("atlas_rate_skill", "PUT /api/v1/contacts/{id:guid}/skills/batch"),
+        [typeof(Atlas.Server.Features.Skills.Commands.CategorizeTopic)] = ("atlas_set_topic_category", "PUT /api/v1/skills/topics/{id:guid}/category"),
+        [typeof(Atlas.Server.Features.Skills.Commands.SaveTopicCategory)] = ("atlas_edit_topic_category", "POST /api/v1/skills/categories"),
+        [typeof(Atlas.Server.Features.Skills.Commands.DeleteTopicCategory)] = ("atlas_edit_topic_category", "DELETE /api/v1/skills/categories/{id:guid}"),
         [typeof(UndoRevisionChange)] = ("atlas_undo_change", "POST /api/v1/pages/{id:guid}/history/{revisionId:guid}/undo"),
         [typeof(SetPagePublication)] = ("atlas_set_publication", "PUT /api/v1/pages/{id:guid}/publication"),
         // 5.2 Ověřený obsah (plan §7).
