@@ -68,14 +68,15 @@ export const insertPageReference = defineMarkdownCommand<MarkdownPageReference>(
  * (none: its own stored url) instead of `navigate`; the resolver then only checks that the page can be opened. Without such a
  * decoration a reference is a plain page link. `page` names the page a part of another page is on, after the title and in what the
  * chip says; `missing` says why the part is gone, and the chip is greyed with it as its tooltip, as a page that cannot be opened.
+ * `icon` is the part's own (a requirement's state) instead of the page's.
  */
-export interface MarkdownPageSection { readonly title: string; readonly open?: () => void; readonly page?: string; readonly missing?: string }
+export interface MarkdownPageSection { readonly title: string; readonly open?: () => void; readonly page?: string; readonly missing?: string; readonly icon?: MarkdownIconName }
 export const pageSectionSpec = 'pageSection'
 const sectionOf = (decorations: readonly { spec: Record<string, unknown> }[]) =>
   decorations.map(decoration => decoration.spec[pageSectionSpec] as MarkdownPageSection | undefined).find(Boolean)
 /** What a section adds to its chip (undefined clears it again): its page as the detail, a gone part greyed with why. */
 const sectionLook = (part: MarkdownPageSection | undefined, label: string): Partial<MarkdownChipOptions> => ({
-  detail: part?.page, state: part?.missing ? 'muted' : undefined, title: part?.missing || (part?.page ? `${label} · ${part.page}` : undefined),
+  ...(part?.icon ? { icon: part.icon } : {}), detail: part?.page, state: part?.missing ? 'muted' : undefined, title: part?.missing || (part?.page ? `${label} · ${part.page}` : undefined),
   ariaLabel: part?.page || part?.missing ? [label, part.page, part.missing].filter(Boolean).join(', ') : undefined,
 })
 
@@ -94,7 +95,7 @@ function decorateLink(link: HTMLAnchorElement, page: MarkdownPageReference, opti
     else if (!part && options.navigate) { event.preventDefault(); options.navigate(page.id) }
   }
   link.addEventListener('click', click)
-  const look = (part: MarkdownPageSection | undefined) => `${part?.page ?? ''}\n${part?.missing ?? ''}`
+  const look = (part: MarkdownPageSection | undefined) => `${part?.page ?? ''}\n${part?.missing ?? ''}\n${part?.icon ?? ''}`
   let resolved: MarkdownPageReference | undefined, available = true, shown = `${first}\n${page.url}\n${look(section())}`
   // A page the reader cannot open shows why instead of its saved title (a private space's title must not leak), greyed, without a link.
   const unavailable = (why: string) => { available = false; chip.update({ label: why, detail: undefined, ariaLabel: undefined, state: 'muted', title: why, editable: false }); link.removeAttribute('href'); link.setAttribute('aria-disabled', 'true') }

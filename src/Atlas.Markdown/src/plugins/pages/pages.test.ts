@@ -171,12 +171,12 @@ describe('wiki page references', () => {
     expect(document.querySelector('[data-page-reference]')).toBeNull(); expect(c.getProjection().text).toBe('')
   })
   it('shows and opens a section link as a decoration tells it, and leaves a plain page link as it was', async () => {
-    let title = 'Sekce teď'
+    let title = 'Sekce teď', icon = 'circle-check'
     const open = vi.fn(), resolve = vi.fn(async (id: string) => ({ id, title: 'Název stránky', url: `/moved/${id}` }))
     // A host plugin's decoration: the reference whose url names a section is one.
     const sections: MarkdownPlugin = { id: 'sections-test', apiVersion: 1, create: () => ({ extensions: [Extension.create({ name: 'sectionsTest', addProseMirrorPlugins: () => [new Plugin({
       props: { decorations: state => { const found: Decoration[] = []; state.doc.descendants((node, pos) => {
-        if (node.type.name === 'pageReference' && String(node.attrs.url).includes('heading=')) found.push(Decoration.node(pos, pos + 1, {}, { [pageSectionSpec]: { title, open } }))
+        if (node.type.name === 'pageReference' && String(node.attrs.url).includes('heading=')) found.push(Decoration.node(pos, pos + 1, {}, { [pageSectionSpec]: { title, open, icon } }))
       }); return DecorationSet.create(state.doc, found) } } })] })] }) }
     const c = mount([createPagesPlugin({ source: { search: async () => [], resolve } }), sections]), editor = editorForController(c)!
     c.dispatch(insertPageReference({ id: 'p1', title: 'Uložená sekce', url: '#/pages/p1?heading=a' }))
@@ -185,8 +185,12 @@ describe('wiki page references', () => {
     expect(section!.textContent).toBe('Sekce teď')
     await vi.waitFor(() => expect(plain!.textContent).toBe('Název stránky'))
     expect(section!.textContent).toBe('Sekce teď'); expect(section!.getAttribute('href')).toBe('#/pages/p1?heading=a'); expect(plain!.getAttribute('href')).toBe('/moved/p2')
-    title = 'Sekce přejmenovaná'; editor.view.dispatch(editor.state.tr.insertText('x', 1))
+    // The part's own icon (a requirement's state) instead of the page's, redrawn when it changes.
+    const drawn = section!.querySelector('.md-chip-media')!.outerHTML
+    expect(plain!.querySelector('.md-chip-media')?.outerHTML).not.toBe(drawn)
+    title = 'Sekce přejmenovaná'; icon = 'octagon-x'; editor.view.dispatch(editor.state.tr.insertText('x', 1))
     expect(section!.textContent).toBe('Sekce přejmenovaná')
+    expect(section!.querySelector('.md-chip-media')!.outerHTML).not.toBe(drawn)
     c.setEditable(false); section!.click()
     expect(open).toHaveBeenCalledOnce()
     expect(c.getProjection().rich.document).toMatchObject({ content: [{ content: [{}, { attrs: { title: 'Uložená sekce' } }, { attrs: { title: 'Uložená stránka' } }] }] })
