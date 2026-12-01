@@ -281,11 +281,12 @@ pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38
 .releases > .also { margin: 26px 0 -8px 4px; }
 .cut { display: grid; align-content: start; gap: 6px; }
 .cut-main {
-  display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; padding: 12px 14px 12px 10px; border-radius: 14px; text-decoration: none;
+  display: grid; grid-template-columns: 60px 1fr; gap: 8px; align-items: center; padding: 10px 14px 10px 6px; border-radius: 14px; text-decoration: none;
   background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px var(--line); transition: background .25s, box-shadow .25s;
 }
-.cut-main .mark { width: 44px; overflow: visible; }
-.cut-main .mark svg { width: 160%; height: 160%; margin: -30%; }     /* the fruit fills half its square: trim the margin */
+/* every fruit in the same square, the whole mark inside it (contain), so a wide one never runs under the number */
+.cut-main .mark { width: 60px; height: 60px; overflow: hidden; }
+.cut-main .mark svg { width: 100%; height: 100%; }
 .cut-main b { display: block; font: 700 28px/1 'DM Sans', sans-serif; letter-spacing: -.03em; color: var(--ink); }
 .cut-main em { display: block; margin-top: 4px; font: 600 13.5px/1.2 'Fraunces', serif; font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cut-main small { display: block; margin-top: 3px; font: 500 10.5px/1.3 var(--mono); color: var(--dim); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -413,8 +414,8 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
   .patch-name small { display: block; margin: 6px 0 0; }
   .pager { grid-template-columns: 1fr; }
   .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cut-main { grid-template-columns: 32px 1fr; gap: 8px; padding: 10px 10px 10px 8px; }
-  .cut-main .mark { width: 32px; }
+  .cut-main { grid-template-columns: 44px 1fr; gap: 6px; padding: 10px 10px 10px 4px; }
+  .cut-main .mark { width: 44px; height: 44px; }
   .cut-main b { font-size: 24px; }
   .cut-main em { white-space: normal; }
   .rel-head { grid-template-columns: 72px 1fr; gap: 16px; }
