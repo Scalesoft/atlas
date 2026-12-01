@@ -11,6 +11,8 @@ const label = ref("");
 const content = shallowRef<Component | null>(null);
 /** Optional `header` slot of the panel (a title with its own menu); without it the panel shows its label. */
 const header = shallowRef<Component | null>(null);
+/** Optional fixed footer of the panel (WorkspaceSidePanel `footer` slot), bound to the same props as the content: the person dock's actions. */
+const footer = shallowRef<Component | null>(null);
 const contentProps = shallowRef<Record<string, unknown>>({});
 /** Whether opening moves focus into the panel; a dock the reader did not ask for just now (a remembered one) keeps it. */
 const autoFocus = ref(true);
@@ -22,15 +24,15 @@ const focusRequest = ref(0);
 
 export function useWorkspacePanel() {
   return {
-    open, label, content, contentProps, header, autoFocus, tabs, activeTab, focusRequest,
-    show(next: { label: string; content: Component; props?: Record<string, unknown>; header?: Component; focus?: boolean; refocus?: boolean; tabs?: WorkspacePanelTab[]; activeTab?: string }) {
-      label.value = next.label; content.value = next.content; contentProps.value = next.props ?? {}; header.value = next.header ?? null;
+    open, label, content, contentProps, header, footer, autoFocus, tabs, activeTab, focusRequest,
+    show(next: { label: string; content: Component; props?: Record<string, unknown>; header?: Component; footer?: Component; focus?: boolean; refocus?: boolean; tabs?: WorkspacePanelTab[]; activeTab?: string }) {
+      label.value = next.label; content.value = next.content; contentProps.value = next.props ?? {}; header.value = next.header ?? null; footer.value = next.footer ?? null;
       autoFocus.value = next.focus ?? true; tabs.value = next.tabs; activeTab.value = next.activeTab ?? next.tabs?.[0]?.id;
       if (open.value && next.refocus) focusRequest.value++;
       open.value = true;
     },
     hide() { open.value = false; },
     /** Test and sign-out reset: forgets the panel together with its content. */
-    reset() { open.value = false; label.value = ""; content.value = null; contentProps.value = {}; header.value = null; autoFocus.value = true; tabs.value = undefined; activeTab.value = undefined; },
+    reset() { open.value = false; label.value = ""; content.value = null; contentProps.value = {}; header.value = null; footer.value = null; autoFocus.value = true; tabs.value = undefined; activeTab.value = undefined; },
   };
 }

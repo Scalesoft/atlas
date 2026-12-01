@@ -53,12 +53,18 @@
 @media (hover: hover) and (pointer: fine) { .md-contact-reader-footer a:hover, .md-contact-reader .md-contact-details a:hover { text-decoration: underline; } }
 .md-contact-list { container: contact-list / inline-size; min-width: 0; }
 .md-contact-body strong { overflow-wrap: anywhere; }
-.md-contact-list .md-contact-download > svg { display: none; flex-shrink: 0; }
+/* The card's vCard and QR code: two quiet icons as on the person's card in the app (ContactCard), the code unfolded under the card. */
+.md-contact-list .md-contact-card { flex-wrap: wrap; }
+.md-contact-card-share { display: inline-flex; flex: none; gap: 2px; margin-left: auto; align-self: center; }
+.md-contact-list .md-contact-icon { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted, #657b80);
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease); }
+@media (hover: hover) and (pointer: fine) { .md-contact-list .md-contact-icon:hover { background: var(--hover, var(--accent-soft, #e5f5f8)); color: var(--text, #12333a); } }
+.md-contact-list .md-contact-icon[aria-expanded=true] { background: var(--accent-soft, #e5f5f8); color: var(--accent-strong, #26758a); }
+.md-contact-list .md-contact-icon:focus-visible { outline: 2px solid var(--accent, #4f9fb1); outline-offset: 2px; }
+.md-contact-card > .md-contact-qr { flex: 1 0 100%; }
 @container contact-list (max-width: 440px) {
-  .md-contact-card { display: grid; grid-template-columns: 36px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 10px; }
-  .md-contact-list .md-contact-download { width: 44px; height: 44px; padding: 0; justify-content: center; }
-  .md-contact-list .md-contact-download > svg { display: block; }
-  .md-contact-download-label { display: none; }
+  .md-contact-card { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; }
+  .md-contact-card > .md-contact-qr { grid-column: 1 / -1; }
 }
 .md-contact-username-label { color: var(--muted, #657b80); }
 .md-contact-role, .md-contact-unavailable { color: var(--muted, #657b80); font-size: 12px; line-height: 1.4; }
@@ -86,6 +92,7 @@
   .md-contact-name { position: relative; }
   .md-contact-name::before { content: ''; position: absolute; inset: -12px -4px; }
   .md-contact-details a, .md-contact-download { min-height: 44px; display: inline-flex; align-items: center; }
+  .md-contact-list .md-contact-icon { width: 44px; height: 44px; }
 }
 
 /* Reader card: the copy buttons beside a phone or an e-mail, and the places that use the contact. */

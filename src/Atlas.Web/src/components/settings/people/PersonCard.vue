@@ -29,10 +29,12 @@ import { useSettingsFlash } from "../flash";
 import { locale } from "../../../i18n";
 import t from "../../../i18n/settings-people";
 import type { ImpactItem, SettingsTab } from "../types";
-import { useSettingsRoute } from "../useSettingsRoute";
+import { buildSettingsHash, useSettingsRoute } from "../useSettingsRoute";
+import { globalSettingsBase } from "../../../settingsRoutes";
+import pt from "../../../i18n/people";
 import AccountDetail from "./AccountDetail.vue";
 import ApiTokensPanel from "./ApiTokensPanel.vue";
-import { accountStatus, accountStatusLabels } from "./accountStatus";
+import { accountStatus, accountStatusLabels, wikiAdminLabel } from "./accountStatus";
 
 /**
  * A person's card in Nastavení wiki → Lidé (`people/accounts/{id}[/tab]`): Přístupy (everything the person reaches and
@@ -40,13 +42,22 @@ import { accountStatus, accountStatusLabels } from "./accountStatus";
  * Tokeny and Činnost (the audit narrowed to the person). Přidat přístup is its own route (`…/new`, PrincipalGrantFlow);
  * Odebrat vše… shows what it would close (revoke-all preview) and confirms with a fresh sign-in.
  */
-const props = defineProps<{ account: DirectoryUser; part?: string; currentUserId: string; reload: () => Promise<void> }>();
+/**
+ * `embedded`: one section of the person page (`#/people/<contact>/<section>`, people model 5.3.2) instead of the card with tabs: the
+ * page's navigation picks the part (access, account, groups, tokens, audit, new), the router's base is the person, and links into
+ * Správa wiki (groups, the audit, a space's access) are absolute.
+ */
+const props = defineProps<{ account: DirectoryUser; part?: string; currentUserId: string; reload: () => Promise<void>; embedded?: boolean }>();
 const emit = defineEmits<{ saved: [account: DirectoryUser] }>();
 const router = useSettingsRoute();
 const flash = useSettingsFlash();
 
-const path = computed(() => `people/accounts/${props.account.id}`);
-const tab = computed(() => props.part ?? "access");
+const path = computed(() => (props.embedded ? "access" : `people/accounts/${props.account.id}`));
+const tab = computed(() => (props.embedded && props.part === "audit" ? "activity" : props.part ?? "access"));
+/** Správa wiki's own pages (a group, the audit, a space's access) from wherever the card is hosted. */
+const settingsHref = (target: string, query?: Record<string, string>) => (props.embedded ? buildSettingsHash(globalSettingsBase, target, query) : router.href(target, query));
+const newHref = computed(() => router.href(props.embedded ? "access/new" : `${path.value}/new`));
+const sectionTitle = computed(() => ({ access: t.common.access, account: t.card.tabAccount, groups: t.common.groups, tokens: t.card.tabTokens, activity: pt.sections.audit }[tab.value] ?? props.account.displayName));
 const access = ref<PrincipalAccess>();
 const loading = ref(false);
 const error = ref("");
@@ -75,17 +86,17 @@ const tabs = computed<SettingsTab[]>(() => [
   { id: "account", label: t.card.tabAccount, icon: "account", href: router.href(`${path.value}/account`) },
   { id: "groups", label: t.common.groups, icon: "users", count: access.value ? groups.value.length : undefined, href: router.href(`${path.value}/groups`) },
   { id: "tokens", label: t.card.tabTokens, icon: "key-round", href: router.href(`${path.value}/tokens`) },
-  { id: "activity", label: t.common.activity, icon: "scroll-text", href: router.href(`${path.value}/activity`) },
+  { id: "activity", label: pt.sections.audit, icon: "scroll-text", href: router.href(`${path.value}/activity`) },
 ]);
 const description = computed(() => {
   const status = accountStatusLabels[accountStatus(props.account)].label;
   const signIn = access.value?.principal.lastSignInAt ? t.card.lastSignedIn(formatDateTime(access.value.principal.lastSignInAt)) : undefined;
   const member = groups.value.length ? t.card.groups(groups.value.map((group) => group.name).join(", ")) : undefined;
-  return [props.account.username, status, props.account.isWikiAdmin ? t.common.wikiAdmin : undefined, signIn, member].filter(Boolean).join(" · ");
+  return [props.account.username, status, wikiAdminLabel(props.account, access.value?.principal), signIn, member].filter(Boolean).join(" · ");
 });
 const spaces = computed(() => new Map((access.value?.entries ?? []).map((entry) => [entryKey(entry), entry.spaceId])));
-const rowHref = computed(() => globalRowHref(router, path.value, (row) => spaces.value.get(row.key)));
-const groupHref = (id: string) => router.href(`people/groups/${id}`);
+const rowHref = computed(() => globalRowHref(router, props.embedded ? "" : path.value, (row) => spaces.value.get(row.key), settingsHref));
+const groupHref = (id: string) => settingsHref(`people/groups/${id}`);
 
 function granted(message: string) {
   router.navigate(path.value);
@@ -155,13 +166,14 @@ async function revokeAll(proof: string | null) {
     </SettingsSection>
   </SettingsPage>
 
-  <SettingsPage v-else key="card" :title="account.displayName" icon="account" :description="description" :back="{ href: router.href('people/accounts'), label: t.card.allPeople }" data-person-card>
-    <template #actions>
-      <Button size="sm" as-child><a :href="router.href(`${path}/new`)" data-person-grant><AtlasIcon name="plus" :size="15" />{{ t.common.addAccess }}</a></Button>
+  <SettingsPage v-else key="card" :title="embedded ? sectionTitle : account.displayName" icon="account" :description="embedded && tab !== 'access' ? undefined : description"
+    :back="embedded ? undefined : { href: router.href('people/accounts'), label: t.card.allPeople }" data-person-card>
+    <template v-if="!embedded || tab === 'access'" #actions>
+      <Button size="sm" as-child><a :href="newHref" data-person-grant><AtlasIcon name="plus" :size="15" />{{ t.common.addAccess }}</a></Button>
       <Button v-if="account.id !== currentUserId" variant="outline" size="sm" type="button" class="person-danger" data-revoke-all @click="askRevokeAll"><AtlasIcon name="trash" :size="15" />{{ t.card.revokeAllButton }}</Button>
     </template>
     <ConflictNote v-if="revokeConflict" :text="revokeConflict" data-revoke-all-conflict @dismiss="revokeConflict = ''" />
-    <SettingsTabs :options="tabs" :model-value="tab" :label="t.card.parts" />
+    <SettingsTabs v-if="!embedded" :options="tabs" :model-value="tab" :label="t.card.parts" />
 
     <!-- The part under the tabs changes like the parts of the other settings pages: the old one leaves, the new one rises in. -->
     <Transition name="st-step" mode="out-in">
@@ -172,7 +184,7 @@ async function revokeAll(proof: string | null) {
           <PrincipalAccessEditor v-if="access" :access="access" :reload="load" :row-href="rowHref" :group-href="groupHref" :empty-text="t.card.emptyAccess" />
         </template>
 
-        <AccountDetail v-else-if="tab === 'account'" :key="account.id" :account="account" :current-user-id="currentUserId" :reload="reload" @saved="emit('saved', $event)" />
+        <AccountDetail v-else-if="tab === 'account'" :key="account.id" :account="account" :admin-groups="access?.principal.isWikiAdmin ? access.principal.wikiAdminGroups ?? undefined : undefined" :current-user-id="currentUserId" :reload="reload" @saved="emit('saved', $event)" />
 
         <SettingsSection v-else-if="tab === 'groups'" :title="t.common.groups" icon="users" :count="access ? groups.length : undefined" :description="t.card.groupsDescription">
           <LoadingNote v-if="!access && !error" :label="t.card.loadingGroups" />
@@ -194,8 +206,9 @@ async function revokeAll(proof: string | null) {
           :key="`activity-${account.id}`"
           :filter="{ userId: account.id }"
           :label="t.card.activityLabel"
+          :title="embedded ? pt.sections.audit : undefined"
           :description="t.card.activityDescription"
-          :history-href="router.href('security/audit', { kdo: account.id })"
+          :history-href="settingsHref('security/audit', { kdo: account.id })"
         />
 
         <EmptyState v-else icon="compass" :title="t.card.missing" compact>

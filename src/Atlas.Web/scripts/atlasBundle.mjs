@@ -122,8 +122,9 @@ export function atlasBundle(options = {}) {
   // 4.1 (2026-11-07, English tool texts): the shell's Czech texts are message objects now (4.0 shipped 306.3 KiB gzip); the icon catalog
   // and its names left the eager set for the picker. The owner accepted the localization cost (decision 2026-11-07): the dictionaries
   // ride in content-hashed immutable chunks, so the browser caches them and a change invalidates only its own.
-  // Measured 314.4 KiB gzip, plus the 3 % margin.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03;
+  // Measured 314.4 KiB gzip, plus the 3 % margin. 5.3.2 (2026-12-01, people model): 5.3.1 left no headroom (323.8 of 323.8 KiB); the
+  // person page's addresses and the person dock's footer in the shell add 0.8 KiB, everything else of it loads on demand. Raised by 1 KiB.
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 1;
   let chunks = new Map();
   let root = process.cwd();
   return {

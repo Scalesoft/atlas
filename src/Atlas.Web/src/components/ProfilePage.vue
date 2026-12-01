@@ -7,6 +7,12 @@ import { locale, type LanguageChoice } from "../i18n";
 import { markdownInitials } from "@atlas/markdown/core/userColor";
 import { themedUserColor } from "../live/collaboratorColors";
 import t from "../i18n/profile";
+import pt from "../i18n/people";
+import { liveObjects } from "../objects/liveObjects";
+import { hideObjectDetail, openDetailId } from "../objects/objectDetail";
+import { contactTypeId, type ContactData } from "../contacts/contactData";
+import { loadOwnAccessAudit } from "./settings/auditActivity";
+import { buildShellHash } from "../shellRoute";
 import AtlasVersionInfo from "./AtlasVersionInfo.vue";
 import { profilePageOf, themeAccents, type ProfileAccount, type ProfileTab, type ReadingWidth } from "../profile";
 import type { AuthMethods } from "../administration";
@@ -55,6 +61,11 @@ const ProfileActivity = lazy(() => import("./ProfileActivity.vue"));
 const MyAccessRequests = lazy(() => import("./settings/requests/MyAccessRequests.vue"));
 const MyAccess = lazy(() => import("./settings/access/MyAccess.vue"));
 const ProfileHubStatus = lazy(() => import("./settings/access/ProfileHubStatus.vue"));
+// One's own person (people model 5.3.2): the same sections the person page shows a colleague, read from the own contact.
+const ContentDetail = lazy(() => import("./objects/ContentDetail.vue"));
+const PersonKnowledge = lazy(() => import("./contacts/PersonKnowledge.vue"));
+const PersonMentions = lazy(() => import("./people/PersonMentions.vue"));
+const AuditActivityPanel = lazy(() => import("./settings/AuditActivityPanel.vue"));
 const hubAccessRefresh = ref(0);
 
 /**
@@ -75,28 +86,35 @@ const props = withDefaults(defineProps<{
   isWikiAdmin?: boolean;
   /** The server's release ("4.0.0+commit"); shown in the rail footer as the link to Co je nového. */
   version?: string;
-}>(), { readingWidth: "comfortable", username: "", userId: "", isWikiAdmin: false });
+  /** The account's own contact: Přehled, Znalosti and Výskyty show it (undefined on an older server or while it is created). */
+  contactId?: string;
+}>(), { readingWidth: "comfortable", username: "", userId: "", isWikiAdmin: false, contactId: undefined });
 const emit = defineEmits<{
   navigate: [tab: ProfileTab]; back: []; preview: [value: Appearance]; previewReadingWidth: [value: ReadingWidth]; saveAppearance: []; cancelAppearance: [];
   dirty: [value: boolean]; busy: [value: boolean]; accountSaved: [name: string]; sessionChanged: []; accessChanged: []; selectPage: [id: string, type?: "page" | "board"]; logout: []; openConversations: []; aiPreferencesSaved: [];
 }>();
 
 /**
- * The sections in the groups of board 12: Účet (Účet a vzhled, Zabezpečení, Předvolby AI), Přístup (Moje přístupy,
- * Moje žádosti, Osobní API tokeny) and Činnost (Aktivita, Historie návštěv). Vzhled has no entry of its own: it is the
- * second half of Účet a vzhled, and `#/profile/appearance` lands on that half.
+ * The profile is one's own person page (people model 5.3.2), so its groups are the person page's: Osoba (Přehled, Znalosti,
+ * Aktivita, Výskyty, Historie návštěv), Přístup (Moje přístupy, Moje žádosti, API a MCP) and Účet (Účet a vzhled, Zabezpečení,
+ * Předvolby AI, Záznam změn). Vzhled has no entry of its own: it is the second half of Účet a vzhled, and
+ * `#/profile/appearance` lands on that half.
  */
-type SectionGroup = "account" | "access" | "activity";
-const sectionGroups: { id: SectionGroup; label: string }[] = [{ id: "account", label: ct.profilePage.navAccount }, { id: "access", label: ct.profilePage.navAccess }, { id: "activity", label: ct.profilePage.navActivity }];
+type SectionGroup = "person" | "access" | "account";
+const sectionGroups: { id: SectionGroup; label: string }[] = [{ id: "person", label: pt.groups.person }, { id: "access", label: ct.profilePage.navAccess }, { id: "account", label: ct.profilePage.navAccount }];
 const sections: { id: ProfileTab; label: string; icon: string; description: string; group?: SectionGroup }[] = [
+  { id: "overview", label: pt.sections.overview, icon: "layout-dashboard", group: "person", description: pt.descriptions.overview },
+  { id: "knowledge", label: pt.sections.knowledge, icon: "star", group: "person", description: pt.descriptions.knowledge },
+  { id: "activity", label: ct.profilePage.activity, icon: "activity", group: "person", description: ct.profilePage.activityDescription },
+  { id: "mentions", label: pt.sections.mentions, icon: "link", group: "person", description: pt.descriptions.mentions },
+  { id: "visits", label: ct.profilePage.visits, icon: "history", group: "person", description: ct.profilePage.visitsDescription },
   { id: "account", label: ct.profilePage.accountAndAppearance, icon: "account", group: "account", description: ct.profilePage.accountDescription },
   { id: "security", label: ct.profilePage.security, icon: "shield-check", group: "account", description: ct.profilePage.securityDescription },
   { id: "ai", label: ct.profilePage.aiPreferences, icon: "lightbulb", group: "account", description: ct.profilePage.aiDescription },
   { id: "access", label: ct.profilePage.myAccess, icon: "key-round", group: "access", description: ct.profilePage.myAccessDescription },
   { id: "requests", label: ct.profilePage.myRequests, icon: "user-check", group: "access", description: ct.profilePage.myRequestsDescription },
   { id: "api", label: ct.profilePage.apiTokens, icon: "code-xml", group: "access", description: ct.profilePage.apiTokensDescription },
-  { id: "activity", label: ct.profilePage.activity, icon: "activity", group: "activity", description: ct.profilePage.activityDescription },
-  { id: "visits", label: ct.profilePage.visits, icon: "history", group: "activity", description: ct.profilePage.visitsDescription },
+  { id: "audit", label: pt.sections.audit, icon: "scroll-text", group: "account", description: pt.descriptions.ownAudit },
   { id: "appearance", label: ct.profilePage.navAppearance, icon: "palette", description: ct.profilePage.appearanceDescription },
 ];
 // The AI section exists only while an AI capability is available (AI-24). If the AI disappears during an edit, the open
@@ -126,10 +144,11 @@ onMounted(() => { void loadApiCatalog(); });
 const navSections = computed(() => sections.flatMap((item) => {
   if (!item.group) return [];
   if (item.id === "ai" && !aiAvailable.value) return [];
-  if (item.id === "api" && apiCatalog.value && !apiCatalog.value.mcpEnabled && !apiCatalog.value.canIssueTokens && !apiCatalog.value.tokens.length) return [];
-  if (item.id !== "api" || !apiCatalog.value?.mcpEnabled) return [item];
-  return [{ ...item, label: apiCatalog.value.canIssueTokens ? "API a MCP" : "MCP", description: ct.profilePage.mcpDescription }];
+  // A wiki admin keeps the entry: it says the permission is separate and links to where they grant it themselves.
+  if (item.id === "api" && apiCatalog.value && !props.isWikiAdmin && !apiCatalog.value.mcpEnabled && !apiCatalog.value.canIssueTokens && !apiCatalog.value.tokens.length) return [];
+  return [item];
 }));
+const ownAccountHref = computed(() => (props.isWikiAdmin && props.userId ? `#/settings/people/accounts/${encodeURIComponent(props.userId)}/account?oddil=api` : undefined));
 /** Účet and Vzhled are one page (Účet a vzhled); every other section is a page of its own. */
 const pageTab = computed(() => profilePageOf(props.tab));
 // The sections swap with the shared page hooks (settings/pageSwap.ts): the new one starts at the top, the old one fades where the reader saw it.
@@ -343,6 +362,24 @@ function revealAppearance() {
 onMounted(revealAppearance);
 watch(() => props.tab, revealAppearance);
 watch(loading, (value, was) => { if (was && !value) revealAppearance(); });
+// The own contact (Přehled, Znalosti, Výskyty): the directory's live object, as every card of it. Without one known yet (a new account,
+// the upgrade's job still running) the page asks for it by the account, which makes it.
+const contactId = ref(props.contactId);
+watch(() => props.contactId, (id) => { if (id) contactId.value = id; });
+onMounted(() => {
+  if (!contactId.value && props.userId) void import("../contacts/contactDock").then((dock) => dock.contactOfAccount(props.userId)).then((id) => { contactId.value ??= id; });
+});
+watch(contactId, (id) => { if (id) void liveObjects.load(id); }, { immediate: true });
+// One's own dock left open on the way here would repeat the profile's Přehled beside it.
+watch(contactId, (id) => { if (id && openDetailId() === id) hideObjectDetail(); }, { immediate: true });
+const ownContact = computed(() => {
+  const object = contactId.value ? liveObjects.get(contactId.value) : undefined;
+  return object?.available && object.data ? { id: contactId.value!, title: object.title, data: object.data as unknown as ContactData } : undefined;
+});
+function openFromPerson(id: string, typeId: string) {
+  if (typeId === "atlas.page") emit("selectPage", id);
+  else if (typeId === "atlas.board") emit("selectPage", id, "board");
+}
 // Historie návštěv: the page's own Aktualizovat reloads the embedded list.
 const visitsRefresh = ref(0);
 
@@ -507,9 +544,9 @@ async function saveAndLeave() {
               <SettingsRow v-slot="{ id, describedBy }" icon="account" :label="ct.profilePage.displayName" :help="account.canEditDisplayName ? ct.profilePage.nameHelpEditable : ct.profilePage.nameHelpManaged">
                 <Input :id="id" v-model="name" autocomplete="name" required maxlength="200" :readonly="!account.canEditDisplayName" :aria-describedby="describedBy" :disabled="pending || loading" data-profile-name />
               </SettingsRow>
-              <SettingsRow v-slot="{ id, describedBy }" icon="megaphone" :label="ct.profilePage.contactEmail" :help="ct.profilePage.contactEmailHelp">
-                <Input :id="id" v-model="email" type="email" autocomplete="email" maxlength="254" :placeholder="ct.profilePage.emailPlaceholder" :readonly="!account.canEditEmail" :aria-describedby="describedBy" :disabled="pending || loading" />
-              </SettingsRow>
+              <!-- E-mail and phone are the person's, on the own contact (people model 5.3.2): one place for how to reach someone. -->
+              <p class="st-note" data-profile-contact-note><AtlasIcon name="info" :size="15" />{{ ct.profilePage.contactOnPerson }}
+                <a class="st-link" :href="buildShellHash({ view: 'profile', tab: 'overview' })" @click.prevent="guardedNavigate('overview')">{{ pt.sections.overview }}</a></p>
               <p v-if="account.source !== 'builtin'" class="st-note"><AtlasIcon name="info" :size="15" />{{ ct.profilePage.externalNote }}</p>
             </SettingsSection>
             <SaveBar :dirty="changed" :saving="pending" :error="saveError || undefined" :save-label="ct.profilePage.saveDetails" @save="saveAccount" @cancel="cancelAccount" />
@@ -581,6 +618,13 @@ async function saveAndLeave() {
           <MyAccess :key="hubAccessRefresh" />
         </template>
         <MyAccessRequests v-else-if="tab === 'requests'" />
+        <template v-else-if="tab === 'overview' || tab === 'knowledge' || tab === 'mentions'">
+          <LoadingSkeleton v-if="!ownContact" :rows="3" />
+          <ContentDetail v-else-if="tab === 'overview'" :row="{ id: ownContact.id, typeId: contactTypeId, title: ownContact.title, spaceId: '' }" tab="overview" :graph="false" page @open="openFromPerson" />
+          <PersonKnowledge v-else-if="tab === 'knowledge'" :key="`${ownContact.id}:knowledge`" :contact-id="ownContact.id" :contact="ownContact.data" />
+          <PersonMentions v-else :contact-id="ownContact.id" @open="openFromPerson" />
+        </template>
+        <AuditActivityPanel v-else-if="tab === 'audit'" :filter="{}" :source="loadOwnAccessAudit" :title="pt.sections.audit" :label="pt.sections.audit" :description="pt.descriptions.ownAudit" />
         <PersonalLibraryPanel v-else-if="tab === 'visits'" tab="recent" embedded :refresh-key="visitsRefresh" @select="(id: string, type: 'page' | 'board') => emit('selectPage', id, type)">
           <template #empty="{ text }"><EmptyState icon="history" :title="ct.profilePage.noVisits" :text="text" /></template>
           <template #error="{ message, busy: retrying, retry }"><ErrorState :title="ct.profilePage.visitsFailed" :text="message" :busy="retrying" @retry="retry" /></template>
@@ -591,7 +635,7 @@ async function saveAndLeave() {
 
         <LoadingNote v-else-if="apiCatalogLoading && !apiCatalog" :label="ct.profilePage.loadingApi" />
         <ErrorState v-else-if="apiCatalogError && !apiCatalog" :title="ct.profilePage.apiFailed" :text="apiCatalogError" :busy="apiCatalogLoading" @retry="loadApiCatalog" />
-        <PersonalApiTokens v-else :initial-catalog="apiCatalog" @catalog-updated="apiCatalog = $event" @dirty="childDirty.tokens = $event" @busy="childBusy.tokens = $event" />
+        <PersonalApiTokens v-else :initial-catalog="apiCatalog" :account-href="ownAccountHref" @catalog-updated="apiCatalog = $event" @dirty="childDirty.tokens = $event" @busy="childBusy.tokens = $event" />
       </SettingsPage>
       </Transition>
     </SettingsShell>

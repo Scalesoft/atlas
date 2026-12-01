@@ -1,7 +1,9 @@
 /**
- * Hash routes of the two settings levels (plan 2026-09-27):
+ * Hash routes of the settings surfaces (plan 2026-09-27):
  * - global settings for the wiki administrator: `#/settings/<group>/<section>`,
- * - space settings for a space administrator (or the wiki administrator): `#/spaces/<spaceId>/settings/<section>`.
+ * - space settings for a space administrator (or the wiki administrator): `#/spaces/<spaceId>/settings/<section>`,
+ * - the person page for everyone (people model 5.3.2): `#/people/<contactId>/<section>`; `#/people/account/<accountId>/<section>`
+ *   names the person by an account and the shell resolves it to the account's own contact.
  * The application shell only needs to recognise them; the settings surface parses the rest itself.
  * Old links keep working: `#/settings` and the former tab names redirect to their new sections.
  */
@@ -30,12 +32,24 @@ const legacySections: Record<string, string> = {
   "security/access": "people/accounts",
 };
 
+export function personBase(contactId: string) {
+  return `#/people/${encodeURIComponent(contactId)}`;
+}
+
 export type SettingsLocation =
   | { scope: "global"; hash: string; redirect: boolean }
-  | { scope: "space"; spaceId: string; hash: string; redirect: boolean };
+  | { scope: "space"; spaceId: string; hash: string; redirect: boolean }
+  /** `accountId`: the person is named by an account (also the former account card); people/personRoute.ts resolves the hash. */
+  | { scope: "person"; contactId: string; hash: string; redirect: boolean }
+  | { scope: "person"; accountId: string; hash: string; redirect: boolean };
 
 /** Which settings surface a hash belongs to, and the canonical hash when it has to be redirected. */
 export function resolveSettingsHash(hash: string): SettingsLocation | undefined {
+  // The former account card (`people/accounts/<id>[/tab]`, also `…/account?oddil=api`) is the person page now.
+  const account = /^#\/(?:settings\/people\/accounts\/(?!new(?:[/?]|$))|people\/account\/)([a-zA-Z0-9-]+)/.exec(hash);
+  if (account) return { scope: "person", accountId: account[1]!, hash, redirect: true };
+  const person = /^#\/people\/([a-zA-Z0-9-]+)(?:[/?]|$)/.exec(hash);
+  if (person) return { scope: "person", contactId: person[1]!, hash, redirect: false };
   const global = /^#\/settings(?:\/([^?]*))?(\?.*)?$/.exec(hash);
   if (global) {
     const path = (global[1] ?? "").replace(/\/+$/, "");
@@ -65,8 +79,9 @@ export function sameSectionInSpace(hash: string, spaceId: string) {
   return spaceSettingsHash(spaceId, spaceSettingsSection(hash));
 }
 
-/** True when both hashes are on the same settings surface (global, or the same space). */
+/** True when both hashes are on the same settings surface (global, the same space, or the same person). */
 export function sameSettingsSurface(a: SettingsLocation | undefined, b: SettingsLocation | undefined) {
   if (!a || !b || a.scope !== b.scope) return false;
-  return a.scope === "global" || (b.scope === "space" && a.spaceId === b.spaceId);
+  if (a.scope === "person") return "contactId" in a && "contactId" in b && a.contactId === b.contactId;
+  return a.scope === "global" || (b.scope === "space" && a.scope === "space" && a.spaceId === b.spaceId);
 }

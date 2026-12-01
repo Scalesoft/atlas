@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using Atlas.Server.Features.Administration.Contracts;
 using Atlas.Server.Features.Administration.Queries;
+using Atlas.Server.Features.Contacts;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Administration.Commands;
@@ -12,9 +13,11 @@ public sealed class SaveProfileAccountHandler
     private readonly AdministrationAccess m_access;
     private readonly ICurrentActor m_currentActor;
     private readonly IAtlasLocks m_locks;
+    private readonly AccountContacts m_contacts;
 
-    public SaveProfileAccountHandler(ISession session, AdministrationAccess access, ICurrentActor currentActor, IAtlasLocks locks)
+    public SaveProfileAccountHandler(ISession session, AdministrationAccess access, ICurrentActor currentActor, IAtlasLocks locks, AccountContacts contacts)
     {
+        m_contacts = contacts;
         m_session = session;
         m_access = access;
         m_currentActor = currentActor;
@@ -44,6 +47,8 @@ public sealed class SaveProfileAccountHandler
             actor.Email = email;
             await AccountHistory.RecordAsync(m_session, actor, actor.Id, ct);
             await AdministrationReads.RefreshAsync(m_session, ct);
+            // The person's name and address are their contact's (people model §5.2): the new ones go onto the own contact too.
+            await m_contacts.SyncOwnAsync(actor, actor, current.DisplayName != name, current.Email != email, ct);
         }
         // RefreshAsync cleared the identity map, so the actor instance is detached; claimed.Id is the same value.
         return await ProfileAccountReader.ReadAsync(m_session, claimed.Id, command.AuthTime, command.AuthenticationMethod, ct);

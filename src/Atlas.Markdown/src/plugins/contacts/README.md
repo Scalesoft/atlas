@@ -53,7 +53,9 @@ v nastavení kontaktu a přežije výslovnou aktualizaci údajů z adresáře.
 Interní kontakt se v textu vykreslí jako malá zmínka se jménem a 18px avatarem,
 barvou inspirovanou avatary spolupráce. Externí kontakt zachovává vizitkovou
 podobu. Obě varianty otevřou telefon, e-mail a vCard v panelu. Blokový seznam
-zachovává plné kontaktní karty.
+zachovává plné kontaktní karty; každá nabízí vizitku dvěma tichými ikonami jako
+karta osoby v aplikaci: stažení `.vcf` a QR kód rozbalený v kartě (jen s
+hostitelovým `qrCode`).
 
 Volitelná služba `directory.resolveInternal(contact, { signal })` vrací
 `MarkdownInternalContactUser | null`, tedy `{ id: string, name?: string,
@@ -79,9 +81,10 @@ zachovají pro starší kontakty externí vzhled.
 `serializeVCard(contact | contacts)` vytváří UTF-8 vCard 4.0 podle
 [RFC 6350](https://www.rfc-editor.org/rfc/rfc6350.html), včetně CRLF, escapování
 a zalamování po nejvýše 75 bajtech bez rozdělení vícebajtových znaků. Tlačítko
-„Uložit kontakt“ stáhne `.vcf`; import dokončuje aplikace uživatele.
+„Stáhnout vizitku“ stáhne `.vcf`; import dokončuje aplikace uživatele.
 Relativní adresy fotografie a webu zůstávají v dokumentu, ale nevstupují do
-URI položek vCard. QR přenos tato verze neobsahuje.
+URI položek vCard. QR kód nese celou vizitku (vCard 3.0, `contactQr`), kreslí ho
+hostitel (`qrCode`).
 
 Pro skládání dokumentů jsou dostupné `contactNode(contact | contacts)` a
 `inlineContactNode(contact)`. U ručně sestaveného rich dokumentu uveďte

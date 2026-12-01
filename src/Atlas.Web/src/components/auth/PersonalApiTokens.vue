@@ -77,7 +77,8 @@ export interface TokenSource {
   issue: (body: { name: string; scopes: string[]; channels: string[]; expiresInDays: number }, proof: string | null) => Promise<{ token: TokenInfo; secret: string }>;
   revoke: (id: string) => Promise<unknown>;
 }
-const props = withDefaults(defineProps<{ source?: TokenSource; initialCatalog?: TokenCatalog }>(), {
+/** accountHref: the caller's own account in Správa wiki, given to a wiki admin, who can grant the permission to themselves there. */
+const props = withDefaults(defineProps<{ source?: TokenSource; initialCatalog?: TokenCatalog; accountHref?: string }>(), {
   source: () => ({
     list: () => api<TokenCatalog>("/profile/api-tokens"),
     issue: (body, proof) => securityChange<{ token: TokenInfo; secret: string }>("/profile/api-tokens", "POST", body, proof),
@@ -404,19 +405,21 @@ onUnmounted(() => {
       </SettingsSection>
 
       <div v-else key="lists" class="token-lists">
+        <!-- The one place that says why tokens cannot be issued and what to do about it, whether MCP is on or not. -->
+        <EmptyState v-if="!catalog.canIssueTokens" compact icon="lock" :title="t.tokens.notAllowed" :text="accountHref ? t.tokens.notAllowedAdmin : t.tokens.notAllowedAsk" data-api-permission>
+          <Button v-if="accountHref" size="sm" as-child><a :href="accountHref" data-api-permission-link><AtlasIcon name="account" :size="15" />{{ t.tokens.openOwnAccount }}</a></Button>
+        </EmptyState>
         <SettingsSection v-if="mcpOn" :title="t.tokens.connectMcp" icon="plug" :description="t.tokens.connectMcpDescription" data-mcp-profile-guide>
-          <p v-if="!catalog.canIssueTokens" class="st-note" role="note" data-mcp-permission><AtlasIcon name="lock" :size="15" />{{ t.tokens.needRead }}</p>
           <ol class="mcp-setup-steps">
             <li v-if="catalog.canIssueTokens">{{ t.tokens.mcpStepCreate }}</li>
             <li v-else>{{ t.tokens.mcpStepAfter }}</li>
-            <li>{{ t.tokens.mcpStepTool }} <code class="st-mono">Authorization: Bearer &lt;{{ t.tokens.yourToken }}&gt;</code>{{ t.tokens.mcpStepToolEnd }}</li>
+            <li>{{ t.tokens.mcpStepTool }} <code class="st-mono">Authorization: Bearer {{ t.tokens.yourToken }}</code>{{ t.tokens.mcpStepToolEnd }}</li>
           </ol>
           <CopyField v-if="catalog.mcpUrl" :label="t.tokens.mcpAddress" :value="catalog.mcpUrl" :copy-label="t.tokens.copyAddress" :value-attrs="{ 'data-mcp-profile-url': '' }" />
           <p v-else class="st-note">{{ t.tokens.mcpAddressFailed }}</p>
           <p class="st-note">{{ t.tokens.claudeCodeFile }}</p>
         </SettingsSection>
         <ResultBanner v-if="result" :message="result" @dismiss="result = ''" />
-        <EmptyState v-if="!catalog.canIssueTokens && !catalog.tokens.length && !mcpOn" compact icon="lock" :title="t.tokens.notAllowed" :text="t.tokens.notAllowedText" />
         <SettingsSection v-if="catalog.canIssueTokens || catalog.tokens.length" :title="t.tokens.active" icon="key-round" :count="active.length" :description="t.tokens.activeDescription(levelNote)">
           <!-- The actions are a toolbar line of the list, so they wrap under each other on a phone. -->
           <div class="st-actions token-toolbar">

@@ -8,6 +8,8 @@ export interface DirectoryUser {
   displayName: string;
   isActive: boolean;
   isWikiAdmin: boolean;
+  /** A wiki admin right now through a group of the Hub, apart from the account's own isWikiAdmin (the switch). */
+  isHubWikiAdmin?: boolean;
   version: string;
   hasBuiltinCredential: boolean;
   source: "builtin" | "external";

@@ -18,7 +18,6 @@ import EmptyState from "../settings/EmptyState.vue";
 import ErrorState from "../settings/ErrorState.vue";
 import InlineReveal from "../settings/InlineReveal.vue";
 import SearchField from "../settings/SearchField.vue";
-import { focusFirst } from "../../lib/pickEnter";
 import { useSearchKeys } from "../../lib/searchKeys";
 import { useToast } from "../../composables/useToast";
 import { rowKeys } from "../../keyboard/navigation";
@@ -40,6 +39,8 @@ import type { ContactApi } from "../../contacts/contactApi";
 import "../settings/settings.css";
 import LoadMoreButton from "../LoadMoreButton.vue";
 import { showContactDetail } from "../../contacts/contactDock";
+import { personHref } from "../../contacts/personHref";
+import { isPlainNavigationClick } from "../../pageLinks";
 
 /**
  * Knihovna → Lidé (5.3 plan §4.2; Kontakty before): one field „Hledat podle znalostí“ and no views. Empty, it shows the knowledge clusters by
@@ -47,18 +48,21 @@ import { showContactDetail } from "../../contacts/contactDock";
  * exact ones before related ones (PeopleResults, filters Úroveň and Organizace), a person opening the person dock with why they match; a
  * name, function or organization shows the directory below. The directory (objects spec §2.3) is the wiki's contacts. Every contact once, whether a page or a board shows it or
  * not; found by any of its fields, newest change first, 50 at a time. Who may add a contact (a WikiAdmin, anyone who writes in a
- * space) adds one with the contact form revealed under the toolbar (InlineReveal) and edits each field in place (ContactCard);
+ * space) adds one with the contact form revealed under the toolbar (InlineReveal) and edits a row's fields in place (ContactCard) after F2 or
+ * its menu's „Upravit“, until the keyboard leaves the row (or in the person dock);
  * an address the directory has already brings up that contact instead. Moving a contact to the trash asks first when it is used (it
  * leaves every board that shows it too); one nobody uses goes at once, both with the toast „Kontakt … je v koši“ whose Zpět restores
- * it. Typing preselects the first contact (`data-first`) and Enter edits it where it is (its name opens); the first Esc empties the
+ * it. Typing preselects the first contact (`data-first`) and Enter opens it in the person dock; the first Esc empties the
  * search. Rows rise in staggered, a trashed one fades out; the rows are the tab's live objects (liveObjects),
  * so what a board changes shows here and the other way round. Koš (for who may add contacts) swaps the directory for its trash
  * (ContactTrash) and back, focus on the Koš button again; Možné duplicity (ContactDuplicates) the same way, for merging two contacts
- * of one person. Every row opens the person dock (contactDock.ts), with a colleague's Aktivita (the contact of an account, `directoryId`).
+ * of one person. A row is a link to the person page (Ctrl or the middle button: a new tab) that a plain click or Enter opens in the person
+ * dock (contactDock.ts; docs/people-interaction-model.md §4); ↑/↓ walk the rows, F2 edits, Delete moves to the trash (RowActionsMenu).
  * `source`, `store` and `contacts` are replaced by the gallery.
  */
 const props = defineProps<{ source?: Pick<ObjectApi, "list" | "create" | "trash" | "trashList" | "restore" | "purge">; store?: LiveObjects; contacts?: Pick<ContactApi, "duplicates" | "merge" | "accountSuggestions" | "resolveAccount">; usage?: Pick<UsageApi, "count">;
-  /** The search from the address (`#/library/people?q=C%23`: who knows a topic). */ initialQuery?: string; skills?: Pick<SkillApi, "people" | "map" | "categories"> }>();
+  /** The search from the address (`#/library/people?q=C%23`: who knows a topic). */ initialQuery?: string; skills?: Pick<SkillApi, "people" | "map" | "categories">;
+  /** The reader's account: their own card is theirs to edit even where they create no contacts (people model 5.3.2). */ userId?: string }>();
 const toaster = useToast();
 const source = computed(() => props.source ?? objectApi);
 const store = computed(() => props.store ?? defaultStore);
@@ -103,7 +107,9 @@ const trashOpen = ref(false), duplicatesOpen = ref(false);
 const restored = ref(false);
 
 function show(list: ObjectList, more: boolean) {
-  for (const item of list.items) store.value.seed({ id: item.id, typeId: item.typeId, version: item.version, title: item.title, data: item.data, canEdit: list.canCreate, available: true });
+  // The list says whether the reader writes contacts at all; their own card they always do (the server's rule, ContactObjectType).
+  const own = (item: ObjectList["items"][number]) => !!props.userId && item.data?.directoryId === props.userId;
+  for (const item of list.items) store.value.seed({ id: item.id, typeId: item.typeId, version: item.version, title: item.title, data: item.data, canEdit: list.canCreate || own(item), available: true });
   ids.value = more ? [...new Set([...ids.value, ...list.items.map(item => item.id)])] : list.items.map(item => item.id);
   total.value = list.total; page.value = list.page; canCreate.value = list.canCreate;
 }
@@ -152,13 +158,11 @@ async function more() {
 const rows = computed(() => ids.value.flatMap(id => { const object = store.value.get(id); return object?.available && object.data ? [{ id, object, contact: object.data as unknown as ContactData }] : []; }));
 /** The contact Enter takes once something is typed: the first one shown, marked `data-first`. */
 const first = computed(() => (query.value.trim() ? rows.value[0] : undefined));
-/** Taking a contact is editing it where it is shown (P1): its name opens for editing; a contact the reader may not change gets the keyboard. */
+/** Taking a contact is opening it, as its row does: the person dock. */
 function openFirst() {
   if (topicResult.value) { if (firstPerson.value) void openPerson(firstPerson.value); return !!firstPerson.value; }
-  const row = first.value && root.value?.querySelector<HTMLElement>(`[data-contact-row="${CSS.escape(first.value.id)}"]`);
-  if (!row || !first.value) return false;
-  if (first.value.object.canEdit) row.querySelector<HTMLElement>('[data-contact-field="name"]')?.click();
-  else focusFirst(row, '[tabindex="0"], a[href], button');
+  if (!first.value) return false;
+  void showContactDetail(first.value.id, store.value);
 }
 // Enter takes the first contact (one typed while the list still loads waits for it); the first Esc empties the search (P3, P8). Tab goes on to the cards.
 const keys = useSearchKeys({ text: () => query.value, clear: () => { query.value = ""; }, waiting: () => loading.value || searchingPeople.value, tab: false, take: openFirst });
@@ -207,11 +211,25 @@ async function change(id: string, patch: ContactPatch) {
   catch (failure) { note.value = errorMessage(failure); }
 }
 
-/** „Co s tím jde dělat“ of a contact's row (P2): what its name and its trash button do. */
+/** „Co s tím jde dělat“ of a contact's row (P2): editing it in place (F2) and its trash button. */
 const rowActions: ActionMenuItem[] = [{ id: "edit", label: t.directory.edit, icon: "pencil", shortcut: "F2" }, { id: "trash", label: t.directory.delete, icon: "trash", shortcut: "Delete", destructive: true, group: "trash" }];
-function rowAction(id: string, action: string) {
-  if (action === "trash") void askTrash(id);
-  else root.value?.querySelector<HTMLElement>(`[data-contact-row="${CSS.escape(id)}"] [data-contact-field="name"]`)?.click();
+/** The row whose card is being edited in place; the others are links to the person. */
+const editingRow = ref<string | null>(null);
+async function rowAction(id: string, action: string) {
+  if (action === "trash") { void askTrash(id); return; }
+  editingRow.value = id;
+  await nextTick();
+  root.value?.querySelector<HTMLElement>(`[data-contact-row="${CSS.escape(id)}"] [data-contact-field="name"]`)?.click();
+}
+/** Editing ends once the keyboard has left the row and no field of it is open. */
+function leftRow(id: string, event: FocusEvent) {
+  const row = event.currentTarget as HTMLElement;
+  setTimeout(() => { if (editingRow.value === id && !row.contains(document.activeElement) && !row.querySelector(".is-editing")) editingRow.value = null; });
+}
+function openRow(id: string, event: MouseEvent) {
+  if (!isPlainNavigationClick(event)) return;
+  event.preventDefault();
+  void showContactDetail(id, store.value);
 }
 
 const trashed = computed(() => (trashing.value ? store.value.get(trashing.value) : undefined));
@@ -320,12 +338,10 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
         :text="query.trim() ? t.directory.noMatchText : canCreate ? t.directory.emptyCanCreate : t.directory.emptyReader" />
       <TransitionGroup v-if="rows.length" tag="ul" name="contact-row" class="contact-directory-items" :aria-label="t.directory.contacts" @before-leave="leaveInPlace" @keydown="rowKeys($event, '[data-contact-row]')">
         <li v-for="(row, index) in rows" :key="row.id" :style="{ '--i': Math.min(index, 8) }" :class="{ 'is-highlighted': highlighted === row.id }" :data-contact-row="row.id"
-          :data-first="row === first || undefined">
-          <ContactCard :contact="row.contact" :editable="row.object.canEdit" :upload="file => uploadContactPhoto(row.id, file)" @change="change(row.id, $event)" />
-          <Button variant="ghost" size="sm" type="button" class="contact-directory-open" :aria-label="t.directory.openPerson(row.object.title)"
-            :title="t.directory.openPerson(row.object.title)" data-contact-open @click="showContactDetail(row.id, store)">
-            <AtlasIcon name="user" :size="15" />
-          </Button>
+          :data-first="row === first || undefined" :data-editing="editingRow === row.id || undefined" @focusout="leftRow(row.id, $event)">
+          <a v-if="editingRow !== row.id" class="contact-directory-open" :href="personHref(row.id)" :aria-label="t.directory.openPerson(row.object.title)"
+            data-contact-open @click="openRow(row.id, $event)" />
+          <ContactCard :contact="row.contact" :editable="row.object.canEdit && editingRow === row.id" :upload="file => uploadContactPhoto(row.id, file)" @change="change(row.id, $event)" />
           <Button v-if="row.object.canEdit" variant="ghost" size="sm" type="button" class="contact-directory-trash" :aria-label="t.directory.moveToTrashOf(row.object.title)"
             :title="t.directory.moveToTrashOf(row.object.title)" data-contact-trash @click="askTrash(row.id)">
             <AtlasIcon name="trash" :size="15" />
@@ -360,13 +376,22 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
 .contact-directory-new { padding: 14px 16px 2px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .contact-directory-note { margin: 0; color: var(--muted); font-size: 13px; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
 .contact-directory-items { position: relative; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
-.contact-directory-items > li { display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px 12px 16px; transition: background-color var(--atlas-motion-slow) var(--atlas-ease-out); }
+.contact-directory-items > li { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px 12px 16px; transition: background-color var(--atlas-motion-slow) var(--atlas-ease-out); }
 .contact-directory-items > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 50%, var(--surface)); }
-.contact-directory-items > li > :first-child { flex: 1; min-width: 0; }
+.contact-directory-items > li > [data-contact-card] { flex: 1; min-width: 0; }
+/* The row is one link to the person (over the whole row, under the card); the card's own links and the row's buttons stay above it. */
+.contact-directory-open { position: absolute; inset: 0; z-index: 0; }
+.contact-directory-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.contact-directory-items > li > :not(.contact-directory-open) { position: relative; z-index: 1; }
+.contact-directory-items > li:not([data-editing]) > [data-contact-card] { pointer-events: none; }
+.contact-directory-items > li:not([data-editing]) > [data-contact-card] :deep(:is(a, button)) { pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .contact-directory-items > li:has(> .contact-directory-open:hover) { background: var(--hover); }
+}
 .contact-directory-items > li.is-highlighted { background: var(--accent-soft); }
 /* The contact Enter takes, while the search has the focus (P8). */
 .contact-directory:has(input[data-contact-search]:focus) .contact-directory-items > li[data-first] { background: var(--state-active-row-bg); box-shadow: var(--state-active-row-mark); }
-.contact-directory-trash, .contact-directory-open { flex: none; color: var(--muted); }
+.contact-directory-trash { flex: none; color: var(--muted); }
 /* Rows rise in staggered (first eight), a trashed one fades out where it was while the rest close up. */
 .contact-row-enter-active { animation: st-rise-in var(--atlas-motion-slow) var(--atlas-ease-out) backwards; animation-delay: calc(var(--i, 0) * var(--st-stagger)); }
 .contact-row-leave-active { position: absolute; animation: st-fade-out var(--atlas-motion-fast) var(--atlas-ease-in) both; pointer-events: none; }

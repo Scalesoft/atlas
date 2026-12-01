@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import PersonLink from "./contacts/PersonLink.vue";
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { api, ApiError, errorMessage, type Appearance, type Page } from '../api';
 import { historyApi, type PageRevision } from '../history';
@@ -296,7 +297,7 @@ void load();
       <TransitionGroup v-if="items.length" tag="div" name="approval" class="approval-rows atlas-stagger" :class="{ 'bulk-selecting': selection.count > 0 }" @keydown="rowKeys($event, '.approval-row')">
         <article v-for="item in items" :key="item.id" class="approval-row bulk-row">
           <span class="approval-check"><Checkbox :model-value="selection.has(item.id)" class="bulk-box" :aria-label="t.approval.select(item.title)" :disabled="busy || !!failure[item.id]" @update:model-value="selection.toggle(item.id)" /></span>
-          <div class="approval-identity"><strong>{{ item.title }}</strong><small>{{ item.authorName }} · {{ formatDateTime(item.changedAt) }} · v{{ item.version }}</small></div>
+          <div class="approval-identity"><strong>{{ item.title }}</strong><small><PersonLink :account-id="item.authorId">{{ item.authorName }}</PersonLink> · {{ formatDateTime(item.changedAt) }} · v{{ item.version }}</small></div>
           <span class="approval-kind">{{ item.publishedRevisionId ? t.approval.kindChanges : t.approval.kindNew }}</span>
           <span v-if="beingEdited(item)" class="approval-live" data-being-edited>{{ t.approval.beingEdited }}</span>
           <Button variant="outline" size="sm" :aria-label="t.approval.previewOf(item.title)" :disabled="busy" @click="showPreview(item)">{{ t.approval.preview }}</Button>

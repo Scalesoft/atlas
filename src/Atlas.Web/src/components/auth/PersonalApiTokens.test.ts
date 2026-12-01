@@ -58,7 +58,7 @@ describe("personal API permission boundaries", () => {
     expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("HTTP");
     expect(wrapper.get("[data-mcp-profile-url]").text()).toBe("https://wiki.example/mcp");
     expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("Authorization: Bearer");
-    expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("kanálem MCP");
+    expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("Kanály vyberte MCP");
     expect(wrapper.find("[data-token-new]").exists()).toBe(true);
   });
 
@@ -66,11 +66,20 @@ describe("personal API permission boundaries", () => {
     vi.mocked(api).mockResolvedValue(catalog(false, [], { mcpEnabled: true, mcpUrl: "https://wiki.example/mcp" }));
     wrapper = mount(PersonalApiTokens, { attachTo: document.body });
     await flushPromises();
-    expect(wrapper.get("[data-mcp-profile-guide]").text()).toContain("Správce wiki");
+    // A member is told whom to ask and for what; there is nothing to open.
+    expect(wrapper.get("[data-api-permission]").text()).toContain("Požádejte správce wiki, ať vám je zapne pro Čtení, nebo Zápis.");
+    expect(wrapper.find("[data-api-permission-link]").exists()).toBe(false);
     expect(wrapper.find("[data-token-new]").exists()).toBe(false);
     expect(wrapper.find("[data-api-docs]").exists()).toBe(false);
     expect(wrapper.find("[data-token-revoke]").exists()).toBe(false);
     expect(wrapper.find("[data-mcp-profile-url]").exists()).toBe(true);
+  });
+  it("tells a wiki admin to turn it on in their own account and links there", async () => {
+    vi.mocked(api).mockResolvedValue(catalog(false, [], { mcpEnabled: true, mcpUrl: "https://wiki.example/mcp" }));
+    wrapper = mount(PersonalApiTokens, { props: { accountHref: "#/settings/people/accounts/me" }, attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get("[data-api-permission]").text()).toContain("Zapněte si je ve svém účtu ve Správě wiki.");
+    expect(wrapper.get("[data-api-permission-link]").attributes("href")).toBe("#/settings/people/accounts/me");
   });
   it("revokes through the owner endpoint after a destructive confirmation and keeps a failure in the dialog", async () => {
     vi.mocked(api).mockResolvedValueOnce(catalog(false)).mockRejectedValueOnce(new Error("Server je dočasně nedostupný."));
@@ -91,7 +100,7 @@ describe("personal API permission boundaries", () => {
     wrapper = mount(PersonalApiTokens, { attachTo: document.body });
     await flushPromises();
     expect(wrapper.find("[data-token-new]").exists()).toBe(false);
-    expect(wrapper.text()).toContain("ani správce wiki");
+    expect(wrapper.text()).toContain("Dříve vydané můžete zneplatnit");
     await wrapper.get("[data-token-revoke]").trigger("click");
     await wrapper.get("[data-confirm-cancel]").trigger("click");
     expect(api).toHaveBeenCalledTimes(1);

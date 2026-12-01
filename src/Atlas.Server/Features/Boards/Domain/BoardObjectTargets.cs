@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Atlas.Server.Features.Boards.Contracts;
+using Atlas.Server.Features.Contacts;
 using Atlas.Server.Features.Mcp;
 using Atlas.Server.Features.Relations.Domain;
 using Atlas.Server.Features.Relations.Persistence;
@@ -50,7 +51,9 @@ public sealed class BoardObjectTargets
         foreach (var envelope in visible)
         {
             var title = envelope.Title ?? (await m_types.Find(envelope.TypeId)!.ProjectAsync(envelope.Id, ct))?.Title;
-            var canEdit = nodes[envelope.Id].CanEdit || envelope.Scope == ObjectScopes.Wiki && wikiWriters.Contains(envelope.TypeId);
+            // Everyone writes their own contact card too (ContactObjectType.AuthorizeAsync), on a board as in the dock.
+            var canEdit = nodes[envelope.Id].CanEdit || envelope.Scope == ObjectScopes.Wiki && wikiWriters.Contains(envelope.TypeId)
+                || envelope.TypeId == ContactObjectType.Id && account.IsActive && ContactObjectType.IsOwn(envelope.Data, account.Id);
             result[envelope.Id] = new BoardTargetDto(envelope.TypeId, envelope.Id, title, null, null, true)
             {
                 Version = envelope.Version, CanEdit = canEdit, Data = envelope.Data is { } data ? JsonNode.Parse(data)!.AsObject() : null

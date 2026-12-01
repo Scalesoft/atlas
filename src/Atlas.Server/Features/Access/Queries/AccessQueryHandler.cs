@@ -233,7 +233,8 @@ public sealed class AccessQueryHandler
         if (who.Account is { } account)
         {
             DateTime? lastSignIn = null;
-            IReadOnlyList<AccessGroupRef>? groups = null;
+            IReadOnlyList<AccessGroupRef>? groups = null, adminGroups = null;
+            var admin = await EffectiveWikiAdmin.IsAdminAsync(m_session, account, ct);
             if (wide)
             {
                 lastSignIn = await m_session.QueryOver<UserSignIn>().Where(s => s.UserId == account.Id)
@@ -242,9 +243,11 @@ public sealed class AccessQueryHandler
                     .Select(m => m.GroupId).ListAsync<Guid>(ct);
                 groups = (await AccessGrantRows.GroupNamesAsync(m_session, memberOf.Cast<Guid?>(), ct))
                     .OrderBy(g => g.Value, StringComparer.CurrentCulture).Select(g => new AccessGroupRef(g.Key, g.Value)).ToArray();
+                var granting = admin ? await EffectiveWikiAdmin.HubGroupsAsync(m_session, account.Id, ct) : [];
+                adminGroups = groups.Where(g => granting.Contains(g.Id)).ToArray();
             }
             return new AccessPrincipalView(AccessPrincipal.User, account.Id, account.DisplayName, account.Username, account.IsActive,
-                await EffectiveWikiAdmin.IsAdminAsync(m_session, account, ct), lastSignIn is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, groups);
+                admin, lastSignIn is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null, groups, adminGroups);
         }
         var group = (await m_session.GetAsync<UserGroup>(who.Id, ct))!;
         var activeMembers = QueryOver.Of<UserAccount>().Where(u => u.IsActive).Select(u => u.Id);

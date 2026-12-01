@@ -21,6 +21,7 @@ import "./settings/settings.css";
 import { periodQuery, type Readership, type ReadershipItem } from "../activity";
 import { pragueNow } from "@atlas/markdown/core";
 import LoadMoreButton from "./LoadMoreButton.vue";
+import PersonLink from "./contacts/PersonLink.vue";
 
 /**
  * Čtenost stránky, the side panel (AppDialog size="side") of the page's "…" menu like Historie: the year's calendar of views (the ActivityHeatmap of
@@ -116,11 +117,13 @@ onUnmounted(() => { summaryRequest?.abort(); logRequest?.abort(); });
               <SettingsList v-if="log.items.length" :key="selected || year" :label="t.readership.pageVisits" class="readership-fade">
                 <template v-for="(item, index) in log.items" :key="item.kind + ':' + item.userId + ':' + item.at + ':' + index">
                   <SettingsListRow v-if="item.kind === 'secret'" :title="item.userName" class="readership-secret" data-kind="secret">
+                    <template #title><PersonLink :account-id="item.userId" @open="dialogOpen = false">{{ item.userName }}</PersonLink></template>
                     <template #leading><span class="st-icon-tile readership-secret-icon" data-tone="warning"><AtlasIcon name="key-round" :size="14" /></span></template>
                     <template #description><time :datetime="item.at">{{ secretDetail(item) }}</time></template>
                     <template #meta><StatusBadge tone="warning" size="sm" icon="key-round" :label="item.operation === 'copy' ? t.readership.secretCopied : t.readership.secretShown" /></template>
                   </SettingsListRow>
                   <SettingsListRow v-else :title="item.userName" data-kind="view">
+                    <template #title><PersonLink :account-id="item.userId" @open="dialogOpen = false">{{ item.userName }}</PersonLink></template>
                     <template #leading><SubjectAvatar kind="user" :name="item.userName" :user-id="item.userId" size="sm" /></template>
                     <template #description><time :datetime="item.at">{{ formatActivityTime(item.at) }}</time></template>
                   </SettingsListRow>

@@ -66,4 +66,15 @@ describe("settings routes", () => {
     expect(sameSettingsSurface(global, provoz)).toBe(false);
     expect(sameSettingsSurface(undefined, global)).toBe(false);
   });
+  it("knows the person page, the former account card and an account-named person (people model 5.3.2; personRoute.ts resolves them)", () => {
+    expect(resolveSettingsHash("#/people/c-1")).toEqual({ scope: "person", contactId: "c-1", hash: "#/people/c-1", redirect: false });
+    expect(resolveSettingsHash("#/people/c-1/access/new")).toEqual({ scope: "person", contactId: "c-1", hash: "#/people/c-1/access/new", redirect: false });
+    expect(resolveSettingsHash("#/settings/people/accounts/u-1/account?oddil=api")).toEqual({ scope: "person", accountId: "u-1", hash: "#/settings/people/accounts/u-1/account?oddil=api", redirect: true });
+    expect(resolveSettingsHash("#/people/account/u-1/knowledge")).toMatchObject({ scope: "person", accountId: "u-1" });
+    // The list and the invitation stay in Správa wiki.
+    expect(resolveSettingsHash("#/settings/people/accounts/new")).toMatchObject({ scope: "global" });
+    expect(resolveSettingsHash("#/settings/people/accounts?osoba=u-1")).toMatchObject({ scope: "global" });
+    expect(sameSettingsSurface(resolveSettingsHash("#/people/c-1/overview"), resolveSettingsHash("#/people/c-1/knowledge"))).toBe(true);
+    expect(sameSettingsSurface(resolveSettingsHash("#/people/c-1/overview"), resolveSettingsHash("#/people/c-2/overview"))).toBe(false);
+  });
 });

@@ -1,3 +1,5 @@
+using Atlas.Server.Features.AccessAudit.Contracts;
+using Atlas.Server.Features.AccessAudit.Queries;
 using Atlas.Server.Features.Access.Commands;
 using Atlas.Server.Features.Access.Contracts;
 using Atlas.Server.Features.Access.Queries;
@@ -27,6 +29,9 @@ public static class AccessEndpoints
         });
         access.MapGet("/me", async (IMessageBus bus, CancellationToken ct)
             => Results.Ok(await bus.InvokeAsync<PrincipalAccess>(new GetMyAccess(), ct)));
+        // The account's own access audit (people model, Přístupy of one's own page): the admin audit's shape, only the events about the caller.
+        access.MapGet("/me/audit", async (string? beforeId, int? limit, IMessageBus bus, CancellationToken ct)
+            => Results.Ok(await bus.InvokeAsync<AccessAuditList>(new GetAccessAudit(beforeId, limit ?? 50, Mine: true), ct)));
         access.MapGet("/principals/{kind}/{id:guid}", async (string kind, Guid id, Guid? spaceId, IMessageBus bus, CancellationToken ct)
             => Results.Ok(await bus.InvokeAsync<PrincipalAccess>(new GetPrincipalAccess(kind, id, spaceId), ct)));
         access.MapGet("/principals/user/{id:guid}/revoke-all", async (Guid id, IMessageBus bus, CancellationToken ct)

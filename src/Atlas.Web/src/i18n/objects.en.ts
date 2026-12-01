@@ -24,6 +24,7 @@ const en: ObjectsMessages = {
   untitled: "Untitled",
   leadsNowhere: "The link leads nowhere",
   brokenLink: "broken link",
+  personTabs: { overview: "Overview", activity: "Activity", mentions: "Mentions", comments: "Discussion" },
 };
 
 export default en;

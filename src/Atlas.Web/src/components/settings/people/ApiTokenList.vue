@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonLink from "../../contacts/PersonLink.vue";
 import t from "../../../i18n/settings-people";
 import { computed } from "vue";
 import AtlasIcon from "../../AtlasIcon.vue";
@@ -19,10 +20,9 @@ import { expiringSoon } from "../access/accessView";
  * (Čtení, Zápis), channels (REST API, MCP), owner, issue date and end, each revocable (`revoke`, the page confirms); revoked and expired ones collapsed below.
  * Store-free. A token never acts beyond its owner's current access, so it has no access of its own to change here.
  */
-const props = withDefaults(defineProps<{ tokens: AdminApiToken[]; showUser?: boolean; busy?: boolean; userHref?: (userId: string) => string | undefined; now?: number }>(), {
+const props = withDefaults(defineProps<{ tokens: AdminApiToken[]; showUser?: boolean; busy?: boolean; now?: number }>(), {
   showUser: true,
   busy: false,
-  userHref: undefined,
   now: () => Date.now(),
 });
 const emit = defineEmits<{ revoke: [token: AdminApiToken] }>();
@@ -47,7 +47,7 @@ const detail = (token: AdminApiToken) => [props.showUser ? token.userName : unde
         <SettingsListRow v-for="token in active" :key="token.id" :title="token.name" icon="key-round" icon-tone="neutral" :data-api-token="token.id"
           :menu="[{ id: 'revoke', label: t.tokens.revoke, icon: 'ban', destructive: true, disabled: busy }]" :menu-label="t.tokens.revokeToken(token.name)" @select="emit('revoke', token)">
           <template #description>
-            <template v-if="showUser"><a v-if="userHref?.(token.userId)" class="st-link" :href="userHref(token.userId)">{{ token.userName }}</a><template v-else>{{ token.userName }}</template> · </template>{{ usage(token) }}
+            <template v-if="showUser"><PersonLink :account-id="token.userId">{{ token.userName }}</PersonLink> · </template>{{ usage(token) }}
           </template>
           <template #meta>
             <StatusBadge v-bind="scope(token)" size="sm" data-token-scope />

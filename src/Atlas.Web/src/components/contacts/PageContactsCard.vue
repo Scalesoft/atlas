@@ -9,6 +9,7 @@ import type { OverviewCardAction, OverviewHost } from "../../overview/overviewKi
 import OverviewActions from "../../overview/OverviewActions.vue";
 import OverviewLevelSlider from "../../overview/OverviewLevelSlider.vue";
 import AtlasIcon from "../AtlasIcon.vue";
+import PersonLink from "./PersonLink.vue";
 import { Button } from "../ui/button";
 import "../settings/settings.css";
 
@@ -58,7 +59,7 @@ async function copyEmails() {
       <h4>{{ group.organization || t.pageCard.noOrganization }}</h4>
       <ul>
         <li v-for="person in group.people" :key="person.objectId ?? `${person.name}|${person.emails?.[0] ?? ''}`" data-page-contact>
-          <strong>{{ person.name }}</strong><span v-if="person.title"> · {{ person.title }}</span>
+          <strong><PersonLink :contact-id="person.objectId">{{ person.name }}</PersonLink></strong><span v-if="person.title"> · {{ person.title }}</span>
           <a v-if="person.emails?.[0]" :href="`mailto:${person.emails[0]}`">{{ person.emails[0] }}</a>
         </li>
       </ul>

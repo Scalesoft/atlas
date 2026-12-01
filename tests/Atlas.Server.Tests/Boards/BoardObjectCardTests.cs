@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.Queries;
 using Atlas.Server.Features.Contacts;
+using Atlas.Server.Features.Contacts.Contracts;
+using Atlas.Server.Features.Contacts.LinkRun.Commands;
 using Atlas.Server.Features.Objects.Commands;
 using Atlas.Server.Features.Objects.Contracts;
 using Atlas.Server.Features.Objects.Queries;
@@ -37,6 +39,12 @@ public sealed class BoardObjectCardTests
             read.Target.CanEdit, read.Target.Version));
         Assert.Equal("**Jana**", read.Target.Data!["name"]!.GetValue<string>());
         Assert.True(Assert.Single((await f.As<BoardDto>(f.Writer, new GetBoard(board))).Items, item => item.Id == card).Target!.CanEdit);
+
+        // Everyone writes their own card (people model 5.3.2): the reader's own contact on the board is theirs to edit.
+        var own = (await f.As<AccountPerson>(f.Reader, new EnsureAccountContact(f.Reader.Id))).ContactId;
+        var ownCard = Guid.NewGuid();
+        await f.ApplyAsync(f.Writer, board, Place(ownCard, own));
+        Assert.True(Assert.Single((await f.As<BoardDto>(f.Reader, new GetBoard(board))).Items, item => item.Id == ownCard).Target!.CanEdit);
 
         // The board's view session holds the object, so its changes reach the board.
         var members = await f.As<ViewMemberList>(f.Writer, new GetViewMembers("board", board));

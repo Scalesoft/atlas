@@ -50,6 +50,10 @@ const cs = {
     showInGraph: "Ukázat v grafu",
     historyTitle: "Historie objektu zatím není",
     historyText: "Verze objektu a jeho změny přijdou s jádrem objektů.",
+    usedOn: "Použito na",
+    relations: "Vazby",
+    openProfile: "Otevřít profil",
+    personActions: "Akce osoby",
   },
   relations: {
     untitled: "Bez názvu",

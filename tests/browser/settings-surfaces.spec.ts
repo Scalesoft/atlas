@@ -56,10 +56,10 @@ test('settings rows keep labels, switches and actions visible from phone to desk
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // A click on the name shows the person's profile in the dock; its account part opens the full card, on Přístupy; the switches are on its Účet tab.
+  // A click on the name opens the person dock (5.3.2); its „Spravovat účet“ opens the person page at Účet, where the switches are.
   await ownRow.locator('[data-open-account]').click();
-  await page.locator('[data-person-account-open]').click();
-  await page.locator('.settings-tabs [data-tab="account"]').click();
+  await page.locator('[data-person-dock-account]').click();
+  await expect(page).toHaveURL(/#\/people\/[^/]+\/account$/);
   for (const label of ['Účet je aktivní', 'Správce wiki'])
     await expectSwitchRow(page.getByRole('switch', { name: label, exact: true }));
   // Personal API tokens are a level (OptionPills), not a switch.

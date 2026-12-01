@@ -429,3 +429,21 @@ describe("Stav obsahu for a space's editors", () => {
     expect(location.hash).toBe("#/");
   });
 });
+
+describe("the person page", () => {
+  // A colleague's contact with an account, as a space administrator of space-1 reads it (people model 5.3.2).
+  const contact = { id: "contact-2", typeId: "atlas.contact", scope: "wiki", spaceId: null, title: "Kolega Test", version: 1, updatedAt: "2026-12-01T09:00:00Z",
+    data: { name: "Kolega Test", directoryId: "user-3" }, ownerId: null, createdAt: "2026-12-01T09:00:00Z", createdBy: null, editingModel: "fields", canEdit: false };
+  const routes: Route = path => {
+    if (path === "/api/objects/contact-2") return response(contact);
+    if (path === "/api/people/by-account/user-3") return response({ contactId: "contact-2" });
+  };
+  it("follows a link that names the person by an account while the page of that person is open", async () => {
+    const app = await start("#/people/contact-2/knowledge", { user: member, routes });
+    expect(app.find('[data-person-section="knowledge"]').exists()).toBe(true);
+    // A comment's author or a group member names only the account: the shell resolves it and the open page moves to the section.
+    await visit("#/people/account/user-3/access"); await settle();
+    expect(location.hash).toBe("#/people/contact-2/access");
+    expect(app.find('[data-person-section="access"]').exists()).toBe(true);
+  });
+});

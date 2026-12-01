@@ -1,4 +1,5 @@
 import type { ContactsPluginOptions, LiveContact, MarkdownContact } from "@atlas/markdown/plugins/contacts";
+import { personHref } from "./personHref";
 import t from "../i18n/contacts";
 import type { Editor } from "@tiptap/core";
 import { h, shallowRef } from "vue";
@@ -10,7 +11,7 @@ import { objectApi } from "../objects/objectApi";
 import { usageApi, type UsageApi, type UsageCount, type UsagePage } from "../objects/relationsApi";
 import { openVuePopover } from "../projector/openVuePopover";
 import { metaLine, skillName } from "./knowledge";
-import { editKnowledge } from "./personDockEvent";
+import { editKnowledge, openPersonDock } from "./personDockEvent";
 import { shownLevel, skillApi, type ContactSkill } from "./skillApi";
 import { buildShellHashEncoded } from "../shellRoute";
 import { contactApi, linkedSnapshot, type ContactCandidate, type ContactConflict, type ContactPlace } from "./contactApi";
@@ -196,7 +197,7 @@ export const withAccount = (live: LiveContact): LiveContact => live.state === "o
   ? { ...live, contact: { ...live.contact, internalUser: { id: live.contact.directoryId, name: live.contact.name } } } : live;
 
 /** The contacts plugin's host options (§3, §4, K2): live contacts always; linking and the last-usage question where the document is a place. */
-export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOptions, "live" | "link" | "remove" | "directoryUrl" | "editLinked" | "readerUsage" | "qrCode" | "readerSkills" | "rateSkills" | "userColor"> {
+export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOptions, "live" | "link" | "remove" | "directoryUrl" | "openContact" | "editLinked" | "readerUsage" | "qrCode" | "readerSkills" | "rateSkills" | "userColor"> {
   return {
     qrCode: drawContactQr,
     // A person's chip in their caret's colour (one colour per person in pages, boards and history).
@@ -205,7 +206,10 @@ export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOpt
     editLinked: (contact, { editor, anchor, signal, save }) =>
       openVuePopover({ editor, anchor, signal, title: `Kontakt ${contact.name}`, variant: "panel", component: PageContactEditor, props: { snapshot: contact, save } }),
     // The contact's dock over the directory: its card, and a colleague's activity.
-    directoryUrl: objectId => buildShellHashEncoded({ view: "library", tab: "people", contact: objectId }),
+    // „Otevřít osobu“: a plain click opens the dock (openContact), Ctrl or the middle button the person page in a new tab.
+    directoryUrl: objectId => personHref(objectId),
+    // „Otevřít osobu“ of the read-only card: the person dock beside the page, without leaving it (the shell answers, personDockEvent).
+    openContact: openPersonDock,
     // „Použito na“ of the read-only card: the first few places the reader may see, the rest as a number.
     readerUsage: (objectId, { signal }) => usedOn(objectId, signal, undefined, host?.place()?.id),
     // „Znalosti“ of the read-only card and its „Upravit znalosti“ (the person dock with the editor).

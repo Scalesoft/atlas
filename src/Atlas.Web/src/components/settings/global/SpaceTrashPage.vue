@@ -41,7 +41,7 @@ async function purge(space: Row) {
 }
 const twins = computed(() => tellTwins(items.value, space => space.name, () => undefined));
 const pages = t.counts.pages;
-const detail = (space: Row, index: number) => [twins.value[index], pages(space.pageCount), t.trash.trashedAt(formatDateTimeSeconds(space.trashedAt)), space.trashedByName].filter(Boolean).join(" · ");
+const detail = (space: Row, index: number) => [twins.value[index], pages(space.pageCount), t.trash.trashedAt(formatDateTimeSeconds(space.trashedAt))].filter(Boolean).join(" · ");
 
 // Čištění osiřelých prvků (spec §4b): either every space decides for itself (default) or this one rule holds everywhere.
 const scope = ref("space"), mode = ref("manual"), days = ref("60");
@@ -85,7 +85,7 @@ void rule.load();
         <SaveBar :dirty="rule.dirty.value" :saving="rule.saving.value" :error="rule.saveError.value || undefined" :save-label="t.trash.saveRule" @save="saveRule" @cancel="resetRule" />
       </template>
     </SettingsSection>
-    <TrashList v-model:items="items" :label="t.trash.listLabel" :icon="space => space.icon" :detail="detail" :restore="restore" :purge="purge"
+    <TrashList v-model:items="items" :label="t.trash.listLabel" :icon="space => space.icon" :detail="detail" :by="item => ({ id: item.trashedById, name: item.trashedByName })" :restore="restore" :purge="purge"
       :purge-title="t.trash.purgeTitle" :confirm-name="space => space.name" :loaded="loaded" :loading="loading" :error="loadError"
       :fallback="focusFallback"
       :empty-title="t.trash.emptyTitle" :empty-text="t.trash.emptyText" @retry="load">

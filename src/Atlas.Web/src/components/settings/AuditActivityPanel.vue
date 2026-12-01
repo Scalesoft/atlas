@@ -16,7 +16,9 @@ import LoadMoreButton from "../LoadMoreButton.vue";
  * Činnost of one person, group or space: the access audit narrowed on the server (userId as actor or subject, groupId,
  * spaceId), newest first, older pages on request, and a link to the whole audit. Wiki administrators only (the API).
  */
-const props = withDefaults(defineProps<{ filter: AccessAuditFilter; label: string; description?: string; historyHref?: string; emptyText?: string }>(), {
+// `source`: where the entries come from; one's own Záznam změn (the profile) reads loadOwnAccessAudit.
+const props = withDefaults(defineProps<{ filter: AccessAuditFilter; label: string; description?: string; historyHref?: string; emptyText?: string; source?: typeof loadAccessAudit; title?: string }>(), {
+  title: undefined,
   description: undefined,
   historyHref: undefined,
   emptyText: undefined,
@@ -34,7 +36,7 @@ async function load(more = false) {
   loading.value = true;
   error.value = "";
   try {
-    const page = await loadAccessAudit({ limit: 50, beforeId: more ? cursor.value : null, ...props.filter }, current.signal);
+    const page = await (props.source ?? loadAccessAudit)({ limit: 50, beforeId: more ? cursor.value : null, ...props.filter }, current.signal);
     const known = new Set(more ? items.value.map((item) => item.id) : []);
     items.value = [...(more ? items.value : []), ...page.items.map(auditActivity).filter((item) => !known.has(item.id))];
     cursor.value = page.nextBeforeId;
@@ -50,7 +52,7 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-  <SettingsSection :title="t.panel.title" icon="scroll-text" :description="description" data-audit-panel>
+  <SettingsSection :title="title ?? t.panel.title" icon="scroll-text" :description="description" data-audit-panel>
     <LoadingSkeleton v-if="loading && !items.length" :rows="4" row-height="52px" :label="t.panel.loading" />
     <ErrorState v-else-if="error && !items.length" :title="t.panel.failed" :text="error" :busy="loading" @retry="load()" />
     <ActivityTimeline v-else :items="items" :label="label" :empty-title="t.panel.emptyTitle" :empty-text="emptyText ?? t.panel.emptyText" />

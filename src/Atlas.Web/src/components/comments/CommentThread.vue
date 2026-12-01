@@ -18,6 +18,7 @@ import BoardMarkdown from "../boards/text/BoardMarkdown.vue";
 import ConfirmDialog from "../settings/ConfirmDialog.vue";
 import EmptyState from "../settings/EmptyState.vue";
 import SubjectAvatar from "../settings/SubjectAvatar.vue";
+import PersonLink from "../contacts/PersonLink.vue";
 import { Button } from "../ui/button";
 import CommentComposer from "./CommentComposer.vue";
 import t from "../../i18n/components-search";
@@ -217,10 +218,10 @@ const hidden = () => status.value === "missing" || (!!props.title && status.valu
         </div>
       </li>
       <li v-for="comment in items" :key="comment.id" class="comment" :data-comment-id="comment.id" :data-deleted="comment.deleted || undefined" :data-target="highlighted === comment.id || undefined" tabindex="-1">
-        <SubjectAvatar kind="user" :name="comment.authorName" :color="themedUserColor(comment.authorId)" size="sm" />
+        <PersonLink :account-id="comment.authorId" tabindex="-1" aria-hidden="true" class="comment-avatar"><SubjectAvatar kind="user" :name="comment.authorName" :color="themedUserColor(comment.authorId)" size="sm" /></PersonLink>
         <div class="comment-main">
           <div class="comment-meta">
-            <strong class="comment-author" :title="comment.authorName">{{ comment.authorName }}</strong>
+            <strong class="comment-author" :title="comment.authorName"><PersonLink :account-id="comment.authorId">{{ comment.authorName }}</PersonLink></strong>
             <RelativeTime class="comment-time" :value="comment.createdAt" />
             <span v-if="comment.editedAt && !comment.deleted" class="comment-edited" :title="t.comments.editedTitle(formatDateTime(comment.editedAt))" data-comment-edited>{{ t.comments.edited }}</span>
             <button v-if="comment.anchor && !comment.deleted" type="button" class="comment-anchor" data-comment-anchor @click="emit('anchor', comment.anchor)">
@@ -275,6 +276,7 @@ const hidden = () => status.value === "missing" || (!!props.title && status.valu
 .comment-main { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 /* One line even in the dock: the author's name gives way (ellipsis) before the time or the actions wrap under it. */
 .comment-meta { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; font-size: 13px; white-space: nowrap; }
+.comment-avatar { flex: none; align-self: flex-start; border-radius: 999px; }
 .comment-author { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comment-time, .comment-edited { flex-shrink: 0; color: var(--muted); font-size: 12px; }
 .comment-anchor { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer;

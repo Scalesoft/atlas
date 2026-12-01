@@ -8,7 +8,8 @@ import type { AccessRow } from "./accessView";
  * Přístupy in the space settings, a page to its Kdo má přístup, a plugin resource to its kind's page, the wiki role and
  * API tokens to the card's own tabs. `spaceOf` gives the space of a row (the card knows it from the entry).
  */
-export function globalRowHref(router: SettingsRouter, cardPath: string, spaceOf: (row: AccessRow) => string | null | undefined) {
+/** `settingsHref`: links into Správa wiki when the card is hosted elsewhere (the person page). */
+export function globalRowHref(router: SettingsRouter, cardPath: string, spaceOf: (row: AccessRow) => string | null | undefined, settingsHref: SettingsRouter["href"] = router.href) {
   return (row: AccessRow): string | undefined => {
     const space = spaceOf(row);
     switch (row.kind) {
@@ -17,7 +18,7 @@ export function globalRowHref(router: SettingsRouter, cardPath: string, spaceOf:
       case "token":
         return router.href(`${cardPath}/tokens`);
       case "space":
-        return router.href(`access/spaces/${row.resourceId}`);
+        return settingsHref(`access/spaces/${row.resourceId}`);
       case "vault":
         return space ? spaceSettingsHash(space, `vaults/${row.resourceId}/access`) : undefined;
       case "page":
@@ -25,9 +26,9 @@ export function globalRowHref(router: SettingsRouter, cardPath: string, spaceOf:
       case "secret":
         return undefined;
       case "youtrack":
-        return router.href("access/youtrack");
+        return settingsHref("access/youtrack");
       default:
-        return router.href(`access/${row.kind}/${row.resourceId}`);
+        return settingsHref(`access/${row.kind}/${row.resourceId}`);
     }
   };
 }

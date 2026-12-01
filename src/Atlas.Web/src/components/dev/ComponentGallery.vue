@@ -109,6 +109,7 @@ import BoardEditorExample from "./BoardEditorExample.vue";
 import BoardAllItemsExample from "./BoardAllItemsExample.vue";
 import boardAllItemsSource from "./BoardAllItemsExample.vue?raw";
 import ContactsExample from "./ContactsExample.vue";
+import PeoplePageExample from "./PeoplePageExample.vue";
 import SkillsExample from "./SkillsExample.vue";
 import OverviewExample from "./OverviewExample.vue";
 import RequirementsExample from "./RequirementsExample.vue";
@@ -132,6 +133,7 @@ import editorKeyboardSource from "./EditorKeyboardExample.vue?raw";
 import requirementsSource from "./RequirementsExample.vue?raw";
 import requirementsModelSource from "./RequirementsModelExample.vue?raw";
 import contactsSource from "./ContactsExample.vue?raw";
+import peoplePageSource from "./PeoplePageExample.vue?raw";
 import skillsSource from "./SkillsExample.vue?raw";
 import overviewSource from "./OverviewExample.vue?raw";
 import PersonalExample from "./PersonalExample.vue";
@@ -390,6 +392,7 @@ const navigation = [
   { path: "boards-all", label: "Tabule: všechny prvky" },
   { path: "contents", label: "Obsah prostoru a vazby" },
   { path: "contacts", label: "Knihovna → Lidé: adresář" },
+  { path: "people-page", label: "Lidé: stránka osoby" },
   { path: "skills", label: "Znalosti" },
   { path: "personal", label: "Osobní prostor a sdílení" },
   { path: "requirements", label: "Požadavky ve stránce" },
@@ -921,6 +924,10 @@ const steps: FlowStep[] = [
       <div v-else-if="page === 'contacts'">
         <ContactsExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ contactsSource }}</code></pre></details>
+      </div>
+      <div v-else-if="page === 'people-page'">
+        <PeoplePageExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ peoplePageSource }}</code></pre></details>
       </div>
       <div v-else-if="page === 'skills'">
         <SkillsExample />

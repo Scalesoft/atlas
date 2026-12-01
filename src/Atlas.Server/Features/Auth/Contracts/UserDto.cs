@@ -8,6 +8,10 @@ public sealed record UserDto(Guid Id, string Username, string DisplayName, bool 
 {
     /// <summary>The release whose notes („Co je nového“) the account has seen; null for a new account, which takes the running one silently.</summary>
     public string? ReleaseNotesSeen { get; init; }
+
+    /// <summary>The account's own directory contact (people model §3.1); null until the background sweep or
+    /// <c>GET /api/people/by-account/{id}</c> made it.</summary>
+    public Guid? ContactId { get; init; }
 }
 
 public sealed record UserFeatures(

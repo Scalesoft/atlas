@@ -101,6 +101,13 @@ export function loadAccessAudit(options: { limit?: number; beforeId?: string | n
   return api<AccessAuditPage>(`/admin/access-audit?${query}`, { signal });
 }
 
+/** One's own Záznam změn (people model 5.3.2): the access history where the caller is the subject, `GET /api/access/me/audit`. */
+export function loadOwnAccessAudit(options: { limit?: number; beforeId?: string | null } = {}, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: String(options.limit ?? 50) });
+  if (options.beforeId) query.set("beforeId", options.beforeId);
+  return api<AccessAuditPage>(`/access/me/audit?${query}`, { signal });
+}
+
 /** `GET /api/admin/activity-summary` (ActivitySummary on the server): page edits, page opens and API, MCP and assistant tool calls. */
 export interface ActivityCount { key: string; count: number }
 export interface ActivityPerson { userId: string; name: string; count: number }

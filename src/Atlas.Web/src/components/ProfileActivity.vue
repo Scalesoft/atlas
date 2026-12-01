@@ -23,6 +23,7 @@ import { isPlainNavigationClick, pageLink } from "../pageLinks";
 import { periodQuery, shiftDay, validPeriod, type ActivitySummary, type ActivityChanges, type ActivityChange, type PopularPage } from "../activity";
 import { pragueNow } from "@atlas/markdown/core";
 import LoadMoreButton from "./LoadMoreButton.vue";
+import PersonLink from "./contacts/PersonLink.vue";
 
 /**
  * Aktivita (profile): the calendar of saved changes for a year, the changes of a chosen day and the
@@ -167,6 +168,7 @@ onUnmounted(() => { summaryRequest?.abort(); detailRequest?.abort(); popularRequ
         <SettingsList :key="summaryKey" :label="t.activity.topAuthors" class="activity-fade">
           <SettingsListRow v-for="author in authors" :key="author.userId" :title="author.userName" :description="`${t.activity.changes(author.revisions)} · ${t.activity.pages(author.pages)}`">
             <template #leading><SubjectAvatar kind="user" :name="author.userName" :user-id="author.userId" /></template>
+            <template #title><PersonLink :account-id="author.userId">{{ author.userName }}</PersonLink></template>
           </SettingsListRow>
         </SettingsList>
       </SettingsSection>

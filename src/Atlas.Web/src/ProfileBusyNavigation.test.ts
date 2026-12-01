@@ -6,7 +6,8 @@ let wrapper: VueWrapper | undefined;
 // The profile is a chunk the shell imports on demand, cold on its first use in this file: import it up front, so the
 // wait below measures the shell and not the transform of the module.
 beforeAll(() => import('./components/ProfilePage.vue'));
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
+// The profile's person parts load lazily (5.3.2): let them land before the environment goes.
+afterEach(async () => { await vi.dynamicImportSettled(); wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 describe('profile history while saving', () => {
   it('restores the visible profile URL when browser history tries another tab during a save', async () => {
     let finish!: (response: Response) => void;

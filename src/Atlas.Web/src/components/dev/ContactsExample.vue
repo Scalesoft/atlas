@@ -29,6 +29,14 @@ import ContactDirectory from "../contacts/ContactDirectory.vue";
 import ContactOverview from "../contacts/ContactOverview.vue";
 import PageContactEditor from "../contacts/PageContactEditor.vue";
 import PersonActivity from "../contacts/PersonActivity.vue";
+import PersonDockFooter from "../contacts/PersonDockFooter.vue";
+import PersonLink from "../contacts/PersonLink.vue";
+import ContentDetail from "../objects/ContentDetail.vue";
+import WorkspaceSidePanel from "../WorkspaceSidePanel.vue";
+import { personTabs, type DetailTab } from "../../objects/objectDetail";
+import type { ContactSkill } from "../../contacts/skillApi";
+import type { DirectoryUser } from "../../administration";
+import type { PrincipalAccess } from "../settings/access/accessModel";
 import type { RecentChange } from "../home/homeApi";
 import type { EntityApi, EntityItem } from "../../entities/entityApi";
 import SettingsPage from "../settings/SettingsPage.vue";
@@ -275,6 +283,45 @@ const activitySource = {
     spaceName: index % 7 === 0 ? "Provoz" : "Vývoj", changes: 1 + (index % 4) })) }),
 };
 const activityOpened = ref("");
+
+// The person dock (ContentDetail of a contact in WorkspaceSidePanel with its tabs and fixed footer), as a wiki administrator or a colleague sees
+// a colleague or an external contact. The contacts are seeded into the gallery's live objects; every source answers locally.
+const dockReader = ref<"admin" | "colleague">("admin");
+const dockPerson = ref<"c-eva" | "c-ota">("c-eva");
+const dockReaders = [{ value: "admin", label: "Správce wiki" }, { value: "colleague", label: "Kolega" }];
+const dockPeople = [{ value: "c-eva", label: "Kolegyně s účtem" }, { value: "c-ota", label: "Externí kontakt" }];
+const dockTab = ref<DetailTab>("overview");
+const dockOpen = ref(true);
+store.seed({ id: "c-eva", typeId: "atlas.contact", version: 1, title: "Eva Dvořáková", canEdit: true, available: true,
+  data: { name: "Eva Dvořáková", title: "Vedoucí provozu", organization: "Modelsoft", emails: ["eva.dvorakova@example.test"], phones: ["+420 777 000 111"], directoryId: "acc-eva" } });
+store.seed({ id: "c-ota", typeId: "atlas.contact", version: 1, title: "Ota Dodavatel", canEdit: true, available: true,
+  data: { name: "Ota Dodavatel", organization: "Partner s.r.o.", emails: ["ota@example.test"] } });
+const dockRow = computed(() => ({ id: dockPerson.value, typeId: "atlas.contact", title: dockPerson.value === "c-eva" ? "Eva Dvořáková" : "Ota Dodavatel", spaceId: "" }));
+const dockTabs = computed(() => personTabs(dockPerson.value === "c-eva"));
+const sampleSkill = (tagId: string, name: string, level: number | null): ContactSkill => ({ tagId, name, score: level, level, self: level, peers: 0, fewPeers: false, raters: [], evidence: 0,
+  categoryId: "tech", updatedAt: now, selfRecorded: true });
+const dockSkills = async (id: string) => ({ contactId: id, name: dockRow.value.title, self: false, suggested: [],
+  skills: id === "c-eva" ? [sampleSkill("pg", "PostgreSQL", 4), sampleSkill("backup", "Zálohy", 5), sampleSkill("k8s", "Kubernetes", null)] : [] });
+const dockAccount: DirectoryUser = { id: "acc-eva", username: "eva.dvorakova", displayName: "Eva Dvořáková", isActive: true, isWikiAdmin: false, version: "v1",
+  hasBuiltinCredential: false, source: "builtin", credentialState: "active" };
+const dockPrincipal = { principal: { kind: "user", id: "acc-eva", name: "Eva Dvořáková", detail: "eva.dvorakova", isActive: true, isWikiAdmin: true, lastSignInAt: "2026-11-30T07:40:00Z",
+  groups: [], wikiAdminGroups: [{ id: "g-admin", name: "Global-Admin" }] }, scope: "wiki", canManage: true, entries: [] } as unknown as PrincipalAccess;
+const dockSources = computed(() => ({
+  skills: { contact: dockSkills, rate: dockSkills, save: dockSkills, topics: async () => ({ items: [] }), categories: async () => [{ id: "tech", name: "Technologie", tone: "blue" as const, order: 1 }] },
+  activity: activitySource,
+  account: { me: async () => ({ id: "me", isWikiAdmin: dockReader.value === "admin" }), account: async () => dockAccount, principal: async () => dockPrincipal,
+    create: async () => ({ token: "UKAZKA-1234", expiresAt: "2026-12-31T00:00:00Z", purpose: "invitation" as const }) },
+}));
+const dockUsage = { usage: async (objectId: string) => ({ objectId, total: 1, nextCursor: null, items: [{ placeId: "p-ops", placeTypeId: "atlas.page", placeTitle: "Postup zálohování", spaceId: "s-ops",
+  spaceName: "Provoz", kind: "mention" as const, count: 2, draft: false }] }), count: async (objectId: string) => ({ objectId, total: 1, hidden: false }) };
+const personOpened = ref("");
+function personClicked(event: MouseEvent) {
+  const link = (event.target as HTMLElement).closest("a");
+  if (!link) return;
+  event.preventDefault();
+  personOpened.value = event.ctrlKey || event.metaKey ? `stránka osoby ${link.getAttribute("href")} v nové kartě` : `dok osoby ${link.textContent}`;
+}
+const dockRelations = { contents: async () => { throw new Error("Ukázka nemá obsah prostoru."); }, relations: async () => null };
 </script>
 
 <template>
@@ -304,7 +351,29 @@ const activityOpened = ref("");
       <div v-if="pageEditorOpen" class="contacts-example-card" data-example-page-contact><PageContactEditor :snapshot="pageSnapshot" :save="pageSave" :store="store" :usage="pageUsage" :forget="() => {}" /></div>
       <p class="st-muted" data-example-page-stored>Zapsáno do stránky: {{ pageStored }}</p>
     </SettingsSection>
-    <SettingsSection title="PersonActivity" description="Aktivita kolegy: interní osoba (kontakt propojený s účtem, directoryId) je tentýž člověk jako účet, takže v detailu kontaktu (ContentDetail: Obsah, uzel stromu, karta na tabuli, Knihovna → Kontakty → ikona Aktivita u kolegy, odkaz Otevřít v adresáři z karty osoby ve stránce) je pod kartou (a pod jeho kompetencemi, ContactSkillLine) jeho rok v kostce: kolik změn, kdy naposledy, kde nejvíc, kalendář změn (ActivityHeatmap jako v Profilu, GET /api/me/changes/days) a co naposledy změnil. Je to Co se změnilo zúžené na jeden účet (GET /api/me/changes?author=, MCP atlas_list_recent_changes s authorId) se stejnými řádky (ChangeRow), nejnovější první (bez omezení na 30 dní), filtrem prostoru (FilterMenu s hledáním) a Načíst další. Ukáže jen stránky, které divák smí číst, nic nepočítá ze skrytých a nikdy neříká, kdo co četl. Řádek otevře stránku; historie se otevírá ze stránky. Proč ne RecentChangesCard: ta je karta domovské stránky s filtry Vše / AI / Moje; tady je jeden člověk v detailu.">
+    <SettingsSection title="Dok osoby" description="Jeden dok pro každou osobu, odkudkoli (docs/people-interaction-model.md §3.4): ContentDetail kontaktu ve WorkspaceSidePanel (objectDetail.ts showObjectDetail, contactDock.ts showContactDetail / showPersonDetail). Záložky Přehled · Aktivita (jen osoba s účtem) · Výskyty (Použito na a Vazby) · Diskuse; Historie u osoby není. Přehled: karta kontaktu, E-mail · Telefon · Kopírovat, Shoda s dotazem (jen z hledání), Znalosti, jeden řádek Aktivity se třemi posledními změnami (PersonActivity summary) a správci wiki účet ve dvou řádcích (PersonAccount); nadpis každého bloku má „Vše →“ do oddílu stránky osoby (PersonMoreLink). Pevná pata (slot footer panelu, PersonDockFooter): Otevřít profil a podle role čtenáře Spravovat účet, nebo u externího kontaktu Vytvořit účet. Pata se neposouvá s obsahem; na telefonu dok zakryje obrazovku a pata zůstává dole. Diskuse v ukázce nic nenačítá. Stránka osoby ukazuje tentýž Přehled s page (bez „Vše →“ a bez účtu).">
+      <div class="contacts-example-dock-controls">
+        <OptionPills v-model="dockReader" :options="dockReaders" label="Čtenář" />
+        <OptionPills v-model="dockPerson" :options="dockPeople" label="Osoba" />
+        <Button variant="outline" size="sm" type="button" @click="dockOpen = !dockOpen">{{ dockOpen ? "Zavřít dok" : "Otevřít dok" }}</Button>
+      </div>
+      <div class="contacts-example-dock" data-example-person-dock>
+        <article class="contacts-example-dock-page"><p>Text stránky zůstává vedle doku čitelný a ovladatelný.</p></article>
+        <WorkspaceSidePanel :key="`${dockReader}:${dockPerson}`" v-model:open="dockOpen" label="Detail objektu" :tabs="dockTabs" :active-tab="dockTabs.some(tab => tab.id === dockTab) ? dockTab : 'overview'"
+          :auto-focus="false" @update:active-tab="dockTab = $event as DetailTab">
+          <p v-if="dockTab === 'comments'" class="st-muted contacts-example-dock-note">Diskuse o osobě (CommentThread) v ukázce nic nenačítá.</p>
+          <ContentDetail v-else :row="dockRow" :tab="dockTabs.some(tab => tab.id === dockTab) ? dockTab : 'overview'" :store="store" :graph="false" :sources="dockSources"
+            :usage="dockUsage" :api="dockRelations" />
+          <template #footer><PersonDockFooter :row="dockRow" :store="store" :source="dockSources.account" /></template>
+        </WorkspaceSidePanel>
+      </div>
+    </SettingsSection>
+    <SettingsSection title="PersonLink" description="Jméno nebo avatar osoby všude, kde ji Atlas ukazuje (autor komentáře, verze, čtenost, koš, žádosti, členové skupiny, řádky přístupů, tokeny, kontakty stránky, strany v Na co čekáme): skutečný odkaz na stránku osoby (#/people/<kontakt> nebo #/people/account/<účet>), takže Ctrl nebo prostřední tlačítko ji otevře v nové kartě, a prostý klik otevře dok osoby vedle práce (showPersonDetail). Hover jen změní barvu a podtrhne, nic se nepohne. Událost open dá vědět modálnímu oknu, které jméno drží (Historie, Čtenost), aby se zavřelo a dok byl vidět. Kde je jméno uvnitř většího odkazu (řádek změny, oznámení), zůstává textem. Proč ne Button nebo st-link: ty nevedou na osobu a neotevírají dok.">
+      <!-- The gallery stops the click before the link (no backend): it only says what would open. -->
+      <p data-example-person-link @click.capture="personClicked">Komentář napsala <PersonLink contact-id="c-eva">Eva Dvořáková</PersonLink>, verzi uložil <PersonLink account-id="acc-jan">Jan Minařík</PersonLink>.</p>
+      <p class="st-muted">Otevřelo by se: {{ personOpened || "nic" }}</p>
+    </SettingsSection>
+    <SettingsSection title="PersonActivity" description="Aktivita kolegy: interní osoba (kontakt propojený s účtem, directoryId) je tentýž člověk jako účet, takže v detailu kontaktu (ContentDetail: Obsah, uzel stromu, karta na tabuli, Knihovna → Kontakty → ikona Aktivita u kolegy, odkaz Otevřít v adresáři z karty osoby ve stránce) je pod kartou (a pod jeho kompetencemi, ContactSkillLine) jeho rok v kostce: kolik změn, kdy naposledy, kde nejvíc, kalendář změn (ActivityHeatmap jako v Profilu, GET /api/me/changes/days) a co naposledy změnil. Je to Co se změnilo zúžené na jeden účet (GET /api/me/changes?author=, MCP atlas_list_recent_changes s authorId) se stejnými řádky (ChangeRow), nejnovější první (bez omezení na 30 dní), filtrem prostoru (FilterMenu s hledáním) a Načíst další. Ukáže jen stránky, které divák smí číst, nic nepočítá ze skrytých a nikdy neříká, kdo co četl. Řádek otevře stránku; historie se otevírá ze stránky. V Přehledu doku osoby je táž komponenta se summary: řádek roku a tři poslední změny bez kalendáře, filtru a Načíst další, s „Vše →“ do oddílu Aktivita stránky osoby; celá je záložkou Aktivita doku. Proč ne RecentChangesCard: ta je karta domovské stránky s filtry Vše / AI / Moje; tady je jeden člověk v detailu.">
       <div class="contacts-example-card" data-example-person-activity><PersonActivity account-id="acc-eva" :source="activitySource" @open="activityOpened = $event" /></div>
       <p class="st-muted">Otevřeno: {{ activityOpened || "nic" }}</p>
     </SettingsSection>
@@ -313,7 +382,7 @@ const activityOpened = ref("");
       <p class="st-muted" data-example-picked>Vloženo: {{ picked }}</p>
       <p class="st-muted" data-example-learned>Naučená zkratka: {{ learned }}</p>
     </SettingsSection>
-    <SettingsSection title="ContactDirectory" description="Knihovna → Kontakty → Adresář: adresář wiki, v Knihovně jako Adresář přehledu kontaktů (slot directory komponenty ContactOverview). Hledá podle libovolného pole, Nový kontakt odkryje formulář pod lištou (InlineReveal) a kontakt s adresou, kterou adresář už má, místo druhého ukáže ten existující (zkuste jana.novakova@example.cz). Řádky přibývají po 40 ms, smazaný řádek se prolne ven a do koše jde nepoužitý kontakt hned, použitý po varování s počtem míst a seznamem „Použito na“ (Zrušit je výchozí, Esc ruší); oznámení „Kontakt … je v koši“ má tlačítko Zpět, které kontakt vrátí na začátek seznamu. Po napsání je první kontakt předvybraný (proužek vlevo), Enter ho upraví tam, kde je (otevře se jeho jméno), a první Esc hledání vymaže; ↓ vstoupí do seznamu. Řádek má také „Co s tím jde dělat“ (P2: Ctrl+mezerník, Alt+Enter, Shift+F10, pravé tlačítko; Upravit a Smazat, sdílený RowActionsMenu). Řádky jsou živé objekty karty (liveObjects), takže změna z tabule se ukáže i tady. Koš (ContactTrash, jen pro toho, kdo smí kontakty přidávat) nahradí adresář košem kontaktů ve sdíleném seznamu koše (TrashList, jako všechny koše): kdo a kdy kontakt odstranil, Obnovit vrátí kontakt beze změny a Smazat trvale ho po potvrzení odstraní i s historií a komentáři. ContactTrash přidá jen záhlaví, Zpět na adresář a načítání po 50; Esc a Zpět vrátí fokus na Koš.">
+    <SettingsSection title="ContactDirectory" description="Knihovna → Kontakty → Adresář: adresář wiki, v Knihovně jako Adresář přehledu kontaktů (slot directory komponenty ContactOverview). Hledá podle libovolného pole, Nový kontakt odkryje formulář pod lištou (InlineReveal) a kontakt s adresou, kterou adresář už má, místo druhého ukáže ten existující (zkuste jana.novakova@example.cz). Řádky přibývají po 40 ms, smazaný řádek se prolne ven a do koše jde nepoužitý kontakt hned, použitý po varování s počtem míst a seznamem „Použito na“ (Zrušit je výchozí, Esc ruší); oznámení „Kontakt … je v koši“ má tlačítko Zpět, které kontakt vrátí na začátek seznamu. Řádek je odkaz na osobu: klik nebo Enter otevře dok osoby, Ctrl nebo prostřední tlačítko stránku osoby v nové kartě; ↑/↓ chodí po řádcích. Úprava polí na místě je až po F2 nebo „Upravit“ v „Co s tím jde dělat“ (P2: Ctrl+mezerník, Alt+Enter, Shift+F10, pravé tlačítko; sdílený RowActionsMenu) a skončí, když klávesnice řádek opustí; Delete přesune do koše. Po napsání je první kontakt předvybraný (proužek vlevo), Enter ho otevře v doku a první Esc hledání vymaže; ↓ vstoupí do seznamu. Řádky jsou živé objekty karty (liveObjects), takže změna z tabule se ukáže i tady. Koš (ContactTrash, jen pro toho, kdo smí kontakty přidávat) nahradí adresář košem kontaktů ve sdíleném seznamu koše (TrashList, jako všechny koše): kdo a kdy kontakt odstranil, Obnovit vrátí kontakt beze změny a Smazat trvale ho po potvrzení odstraní i s historií a komentáři. ContactTrash přidá jen záhlaví, Zpět na adresář a načítání po 50; Esc a Zpět vrátí fokus na Koš.">
       <!-- As Knihovna → Kontakty shows it: the directory in ContactOverview's Adresář, Celá wiki one click away. -->
       <ContactOverview :source="entitySource"><template #directory><ContactDirectory :source="source" :store="store" :contacts="duplicates" :usage="{ count: async id => ({ objectId: id, total: 2, hidden: false }) }" /></template></ContactOverview>
     </SettingsSection>
@@ -352,6 +421,12 @@ const activityOpened = ref("");
 </template>
 
 <style scoped>
+.contacts-example-dock-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.contacts-example-dock { display: flex; height: 640px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg); overflow: hidden; background: var(--surface); }
+.contacts-example-dock-page { flex: 1; min-width: 0; padding: 16px; }
+.contacts-example-dock-note { padding: 16px; }
+/* The demo column sits in the box instead of the viewport (in the app it is sticky at 100dvh). */
+.contacts-example-dock :deep(.workspace-panel:not(.is-overlay)) { position: relative; height: auto; align-self: stretch; }
 .contacts-example-picker { max-width: 380px; padding: 12px; border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); }
 .contacts-example-overview { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
 .contacts-example-switch { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 14px; }

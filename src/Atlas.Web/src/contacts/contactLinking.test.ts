@@ -176,6 +176,11 @@ it("gives the editor a contact linked to an account as that internal person, so 
   expect(withAccount({ state: "hidden" })).toEqual({ state: "hidden" });
 });
 
-it("leads the read-only card's „Otevřít v adresáři“ to that contact's dock, where a colleague's activity is", () => {
-  expect(contactPluginOptions().directoryUrl!("0a1b2c3d-0000-0000-0000-00000000000c")).toBe("#/library/people?contact=0a1b2c3d-0000-0000-0000-00000000000c");
+it("opens the read-only card's person in the dock beside the page, the address still leading to that contact's dock", () => {
+  expect(contactPluginOptions().directoryUrl!("0a1b2c3d-0000-0000-0000-00000000000c")).toBe("#/people/0a1b2c3d-0000-0000-0000-00000000000c");
+  const asked = vi.fn();
+  window.addEventListener("atlas:open-person", asked);
+  contactPluginOptions().openContact!("c1");
+  window.removeEventListener("atlas:open-person", asked);
+  expect((asked.mock.calls[0]![0] as CustomEvent<string>).detail).toBe("c1");
 });

@@ -39,10 +39,10 @@ export const overviewApi = {
     return { ...answer, pages: answer.pages.map(page => ({ ...page, cells: page.cells.map(cell => ({ ...emptyCell, requires: [], ...cell })) })) };
   },
   waiting: (spaceId: string, signal?: AbortSignal) => api<WaitingList>(`${space(spaceId)}/waiting`, { signal }),
-  /** The contacts of the directory named exactly as one of `parties`, by party, in one request. */
-  async contacts(parties: readonly string[], signal?: AbortSignal): Promise<Map<string, ContactData>> {
+  /** The contacts of the directory named exactly as one of `parties`, by party, in one request; `id` opens the person dock. */
+  async contacts(parties: readonly string[], signal?: AbortSignal): Promise<Map<string, ContactData & { id?: string }>> {
     const { items } = await objectApi.list({ type: contactTypeId, scope: "wiki", name: parties }, signal);
-    const byName = new Map(items.flatMap(item => { const data = item.data as ContactData | null; return data?.name ? [[data.name.trim().toLocaleLowerCase("cs"), data] as const] : []; }));
+    const byName = new Map(items.flatMap(item => { const data = item.data as ContactData | null; return data?.name ? [[data.name.trim().toLocaleLowerCase("cs"), { ...data, id: item.id }] as const] : []; }));
     return new Map(parties.flatMap(party => { const match = byName.get(party.trim().toLocaleLowerCase("cs")); return match ? [[party, match] as const] : []; }));
   },
 };

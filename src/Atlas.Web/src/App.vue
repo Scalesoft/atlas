@@ -349,14 +349,14 @@ import type { EditorPluginAction } from "./editorActions";
 import { MarkdownIcon, type MarkdownIconName } from "@atlas/markdown/icons";
 import t from "./i18n/shell";
 import { formatNumber, rememberLanguage } from "./i18n";
-import { globalSettingsBase, globalSettingsHome, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
-import { settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
+import { globalSettingsBase, globalSettingsHome, personBase, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
+import { personHeading, settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
 import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
 import { crossFade } from "./motion/crossFade";
 import LoadMoreButton from "./components/LoadMoreButton.vue";
 import type { PeopleResult, PersonMatch } from "./contacts/skillApi";
-import { EDIT_KNOWLEDGE_EVENT } from "./contacts/personDockEvent";
+import { EDIT_KNOWLEDGE_EVENT, OPEN_PERSON_EVENT } from "./contacts/personDockEvent";
 let documentEditorModule: Promise<typeof import("./components/DocumentEditor.vue")> | undefined;
 // Starts the editor chunk, and through its module scope code highlighting, without rendering anything.
 // Opening a page and pointer or keyboard intent on a page link call it; application start only for an address that names a page.
@@ -818,6 +818,8 @@ const profileDirty = ref(false);
 const profileBusy = ref(false);
 /** Where the profile's way back leads; the rail says it in words (settingsPlaces.ts). */
 const profileReturnRoute = ref(buildShellHash({ view: "home" }));
+/** Where the person page's way back leads: the view it was opened from (Knihovna → Lidé, Správa wiki → Lidé, a page). */
+const personReturnRoute = ref(buildShellHash({ view: "home" }));
 /** Where Správa wiki's way back leads: the address it was opened from (the gear, the link in space settings), for one return; Knihovna otherwise. The rail says a return to space settings in words. */
 const wikiReturnRoute = ref(buildShellHash({ view: "home" }));
 const appearance = reactive<Appearance>({
@@ -1083,12 +1085,12 @@ const searchGroups = computed(() => {
     detail: heading ? `${result.title} · ${result.spaceName}` : result.spaceName,
     href: pageLink(result.id, headingId ?? undefined), icon: heading ? 'hash' : 'page', color: heading ? 'green' : 'blue',
   }; });
-  // A person (a directory contact) is one person, not one hit per page: their row opens the person dock.
+  // A person (a directory contact) is one person, not one hit per page: their row opens the person dock, Ctrl+click their page.
   const widgetItems = (kind: SearchWidget['kind']) => results.value.flatMap(result => (result.widgets ?? [])
     .map((widget, index) => ({ widget, index })).filter(item => item.widget.kind === kind)
     .map(({ widget, index }) => ({ board: false, passage: undefined, semantic: undefined, key: kind === 'youtrack' && widget.url ? `issue-${widget.url}` : searchPerson(widget) ? `person-${searchPerson(widget)}` : `widget-${result.id}-${kind}-${index}`, widget, live: false,
       result: { ...result, headingId: widget.headingId }, mark: verificationMark(result.verificationState), title: widget.title,
-      detail: widget.detail, href: kind === 'youtrack' && widget.url ? widget.url : searchPerson(widget) ? buildShellHash({ view: 'library', tab: 'people', contact: searchPerson(widget) })
+      detail: widget.detail, href: kind === 'youtrack' && widget.url ? widget.url : searchPerson(widget) ? personBase(searchPerson(widget)!)
         : pageLink(result.id, widget.headingId ?? undefined),
       icon: kind === 'contact' ? 'users' : 'check', color: kind === 'contact' ? 'green' : 'blue',
     })));
@@ -1108,7 +1110,7 @@ const searchGroups = computed(() => {
   // Directory people first: a page's hit of the same person is then the same row.
   const people = searchPeople.value.map(widget => ({ board: false, passage: undefined, semantic: undefined, key: `person-${searchPerson(widget)}`, widget, live: false,
     result: { id: searchPerson(widget)!, spaceId: '', spaceName: '', title: widget.title, snippet: '' } as SearchResult, mark: undefined, title: widget.title,
-    detail: widget.detail, href: buildShellHash({ view: 'library', tab: 'people', contact: searchPerson(widget) }), icon: 'users', color: 'green' }));
+    detail: widget.detail, href: personBase(searchPerson(widget)!), icon: 'users', color: 'green' }));
   const known = new Set<string>();
   const once = (item: { key: string }) => { if (known.has(item.key)) return false; known.add(item.key); return true; };
   const issues = widgetItems('youtrack').filter(once);
@@ -1118,7 +1120,7 @@ const searchGroups = computed(() => {
   const knowledgeItems = knowledge?.topic ? [...knowledge.exact, ...knowledge.related].slice(0, 3).map(match => ({ board: false, passage: undefined, semantic: undefined,
     key: `person-${match.contactId}`, widget: undefined as SearchWidget | undefined, live: false, match,
     result: { id: match.contactId, spaceId: '', spaceName: '', title: match.contact.name, snippet: '' } as SearchResult, mark: undefined, title: knowledge.topic!.name,
-    detail: '', href: buildShellHash({ view: 'library', tab: 'people', contact: match.contactId }), icon: 'users', color: 'green' })).filter(once) : [];
+    detail: '', href: personBase(match.contactId), icon: 'users', color: 'green' })).filter(once) : [];
   // UX SB4-5: spaces are one more group under the same title-first rule, so a space named as the query leads and Enter opens it.
   const spaceItems = searchSpaces.value.map(space => ({ board: false, passage: undefined, semantic: undefined, key: `space-${space.id}`, live: false,
     widget: undefined as SearchWidget | undefined, result: { id: space.id, spaceId: space.id, spaceName: space.name, title: space.name, snippet: '' } as SearchResult,
@@ -1437,12 +1439,12 @@ const settingsMode = computed(() => !!user.value && (profileOpen.value || admini
 // article (settings → article: 116–129 → 90–94 ms, 674–713 → 451–472 ms on a CPU four times slower).
 const SidebarWikiNavigation = defineComponent({ name: "SidebarWikiNavigation", setup: (_, { slots }) => () => slots.default?.() });
 // Settings of a space the account does not know have no overview to return to: that surface is Správa wiki's place.
-const settingsPlace = computed<SettingsPlace>(() => profileOpen.value ? "profile" : settingsSpace.value ? "space" : "wiki");
+const settingsPlace = computed<SettingsPlace>(() => profileOpen.value ? "profile" : settingsLocation.value?.scope === "person" ? "person" : settingsSpace.value ? "space" : "wiki");
 const settingsSpace = computed(() => {
   const location = settingsLocation.value;
   return location?.scope === "space" ? spaces.value.find(item => item.id === location.spaceId) : undefined;
 });
-const settingsBackLabel = computed(() => settingsReturnLabel(settingsPlace.value, settingsPlace.value === "wiki" ? wikiReturnRoute.value : profileReturnRoute.value));
+const settingsBackLabel = computed(() => settingsReturnLabel(settingsPlace.value, settingsPlace.value === "wiki" ? wikiReturnRoute.value : settingsPlace.value === "person" ? personReturnRoute.value : profileReturnRoute.value));
 /** The spaces the switcher of space settings moves between: those the account manages. */
 const switcherSpaces = computed(() => managedSpaces({ spaces: spaces.value, isWikiAdmin: !!user.value?.isWikiAdmin }));
 /** The same section of another space is another settings surface, so `openSettings` asks about a draft before it moves. */
@@ -1453,19 +1455,21 @@ function leaveSettingsSurface() {
   if (profileOpen.value) { void cancelProfile(); return; }
   const space = settingsSpace.value;
   if (space) { void selectSpace(space); return; }
-  // Správa wiki returns where the administrator came from. A draft is asked about before the address moves (Zahodit
-  // comes back here); the view that address names then opens as a history navigation.
+  // Správa wiki and the person page return where the reader came from. A draft is asked about before the address moves
+  // (Zahodit comes back here); the view that address names then opens as a history navigation.
   if (!guardNavigation(false, leaveSettingsSurface)) return;
   // The remembered address serves this one return: a later arrival by address must not lead back to it.
-  const target = wikiReturnRoute.value;
-  wikiReturnRoute.value = buildShellHash({ view: "home" });
+  const returnRoute = settingsPlace.value === "person" ? personReturnRoute : wikiReturnRoute;
+  const target = returnRoute.value;
+  returnRoute.value = buildShellHash({ view: "home" });
   history.pushState(null, "", target);
   void historyNavigation();
 }
 function canOpenSettings(target: SettingsLocation) {
   const owner = user.value;
   if (!owner) return false;
-  if (owner.isWikiAdmin) return true;
+  // The person page is everyone's: what a section shows is the server's decision (people model 5.3.2).
+  if (owner.isWikiAdmin || target.scope === "person") return true;
   if (target.scope !== "space") return false;
   // Stav obsahu is also the space writers' (the server asks for an editor): they get that one section of the space settings.
   const contentHealth = /\/settings\/content-health(?:[/?]|$)/.test(target.hash);
@@ -1479,6 +1483,18 @@ function canOpenSettings(target: SettingsLocation) {
  */
 function openSettings(hash: string, fromHistory = false, remember = !fromHistory) {
   const target = resolveSettingsHash(hash);
+  // A person named by an account (also the former account card) opens at the account's own contact, one's own person as the profile
+  // (a wiki administrator's own account sections stay on the person page: personRoute.ts).
+  const ownAccountPart = /^#\/people\/[^/]+\/(?:access|groups|tokens|account|audit)/.test(hash) && user.value?.isWikiAdmin;
+  if (target?.scope === "person" && ("accountId" in target || (target.contactId === user.value?.contactId && !ownAccountPart))) {
+    void import("./people/personRoute").then(route => route.personTarget(target.hash, { contactId: user.value?.contactId, isWikiAdmin: user.value?.isWikiAdmin })).then(next => {
+      history.replaceState(null, "", next ?? buildShellHash({ view: "home" }));
+      if (!next) toaster.error(t.toast.personMissing);
+      // A popstate, not historyNavigation() alone: an open person page's router follows the replaced address too.
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    return true;
+  }
   if (!target || !canOpenSettings(target)) {
     // A settings link the account may not open lands on the home page, not on a blank surface, and says why (AD5-2).
     if (fromHistory) {
@@ -1493,6 +1509,8 @@ function openSettings(hash: string, fromHistory = false, remember = !fromHistory
     // Opened by a control (the gear, "Správa wiki" in space settings), Správa wiki remembers where. Reached by its address
     // (the browser's way back, also out of space settings, and the profile's way back into it), it keeps what it remembered.
     if (target.scope === "global" && remember) wikiReturnRoute.value = currentRoute();
+    // The person page always leads back to where the reader was: a person is opened by a link far more often than by a control.
+    if (target.scope === "person") personReturnRoute.value = currentRoute();
     navigationVersion++;
     openingPage.value = false;
     libraryTab.value = undefined;
@@ -3074,6 +3092,8 @@ const pageDockTabs = computed(() => documentOpen.value && page.value ? [
   { id: "access", label: t.common.access },
 ] : undefined);
 const pageDockActive = computed(() => pageDockShown.value ? pageDockTab.value : assistant.open.value ? "assistant" : undefined);
+// The page's tabs belong to the page's own panel and the assistant; another dock over a page (a person, an object) keeps its own tabs.
+const panelPageTabs = computed(() => (pageDockShown.value || assistant.open.value ? pageDockTabs.value : undefined));
 const pageDockOpen = computed(() => workspacePanel.open.value && !!pageDockTabs.value && (pageDockShown.value || assistant.open.value));
 // The discussion is open while the dock shows its Diskuse: then the peek under the avatars hands over to it (never both).
 const discussionOpen = computed(() => pageDockOpen.value && pageDockShown.value && pageDockTab.value === "comments");
@@ -3149,7 +3169,7 @@ function togglePageDock() {
   if (pageDockOpen.value) { workspacePanel.hide(); rememberPageDock(false); }
   else { showPageDock(pageDockTab.value); rememberPageDock(true); }
 }
-function pageDockClosed() { if (pageDockTabs.value) rememberPageDock(false); }
+function pageDockClosed() { if (panelPageTabs.value) rememberPageDock(false); }
 /** „Číst“ of the phone bar: back to the top of the article, its title focused. */
 function readFromTop() {
   const heading = workspace.value?.querySelector<HTMLElement>(".document-header h1, .document-title-input");
@@ -3783,6 +3803,7 @@ async function saveProfileLeaveGuard() {
     profileLeaveSaving.value = false;
   }
 }
+// „Profil a vzhled“ (the account button, Ctrl K, the shortcut) opens what it names; Přehled, one's own person, is a section of it.
 async function openProfile(tab: ProfileTab = "account", fromHistory = false) {
   if (moduleSetup.value || pending.value || profilePending.value || profileBusy.value) {
     if (fromHistory) history.pushState(null, "", currentRoute());
@@ -4319,6 +4340,11 @@ function stopLanding() { landVersion++; stopLandingWait?.(); stopLandingWait = u
 watch(currentRoute, landAfterNavigation);
 // The page editor's own requests: Ctrl+/ in the text is the same help as outside it, Up at the start of the text goes to the title.
 /** „Upravit znalosti“ of a person's card (personDockEvent): the person dock with its knowledge editor. */
+/** „Otevřít osobu“ of a person's card in a page: the person dock beside the page (contacts/personDockEvent.ts). */
+function openPersonAsked(event: Event) {
+  const person = (event as CustomEvent<string | { accountId: string }>).detail;
+  void import("./contacts/contactDock").then(({ showPersonDetail }) => showPersonDetail(typeof person === "string" ? { contactId: person } : person));
+}
 function editKnowledgeAsked(event: Event) {
   const contact = (event as CustomEvent<string>).detail;
   void import("./contacts/contactDock").then(({ showContactDetail }) => showContactDetail(contact, undefined, { edit: true }));
@@ -4504,6 +4530,7 @@ onMounted(() => {
   window.addEventListener("keydown", globalKeys, true);
   window.addEventListener(MARKDOWN_SHORTCUT_HELP_EVENT, editorAsksHelp);
   window.addEventListener(EDIT_KNOWLEDGE_EVENT, editKnowledgeAsked);
+  window.addEventListener(OPEN_PERSON_EVENT, openPersonAsked);
   window.addEventListener(MARKDOWN_LEAVE_START_EVENT, editorLeavesStart);
   window.addEventListener("beforeunload", beforeUnload);
   window.addEventListener("pagehide", leaveCheckpoint);
@@ -4539,6 +4566,7 @@ onUnmounted(() => {
   window.removeEventListener("keydown", globalKeys, true);
   window.removeEventListener(MARKDOWN_SHORTCUT_HELP_EVENT, editorAsksHelp);
   window.removeEventListener(EDIT_KNOWLEDGE_EVENT, editKnowledgeAsked);
+  window.removeEventListener(OPEN_PERSON_EVENT, openPersonAsked);
   window.removeEventListener(MARKDOWN_LEAVE_START_EVENT, editorLeavesStart);
   window.removeEventListener("beforeunload", beforeUnload);
   window.removeEventListener("pagehide", leaveCheckpoint);
@@ -4644,7 +4672,7 @@ onUnmounted(() => {
             <Button variant="ghost" size="icon-sm" class="sidebar-close text-muted-foreground" :aria-label="t.nav.closeMenu" @click="closeMobileSidebar"><AtlasIcon name="close" :size="18" /></Button>
           </div>
           <div class="settings-sidebar-scope">
-            <span class="settings-sidebar-title">{{ settingsPlaceHeading[settingsPlace] }}</span>
+            <span class="settings-sidebar-title" :title="settingsPlace === 'person' ? personHeading : undefined">{{ settingsPlace === 'person' && personHeading ? personHeading : settingsPlaceHeading[settingsPlace] }}</span>
           </div>
           <div v-if="settingsSpace" class="settings-switcher-slot"><SpaceSwitcher :current="settingsSpace" :spaces="switcherSpaces" @switch="switchSettingsSpace" /></div>
           <div id="atlas-settings-rail" v-scroll-edges class="settings-sidebar-rail"></div>
@@ -4826,7 +4854,7 @@ onUnmounted(() => {
                   <!-- A space's name can be longer than the bar: like every other crumb that ellipsises, it shows its full text. -->
                   <span class="breadcrumb-separator" aria-hidden="true">/</span
                   ><Tooltip v-if="settingsSpaceName"><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page">{{ t.nav.spaceSettingsOf(settingsSpaceName) }}</span></TooltipTrigger><TooltipContent>{{ t.nav.spaceSettingsOf(settingsSpaceName) }}</TooltipContent></Tooltip
-                  ><span v-else class="breadcrumb-title" aria-current="page">{{ t.common.wikiAdmin }}</span>
+                  ><span v-else class="breadcrumb-title" aria-current="page">{{ settingsPlace === 'person' ? personHeading || t.place.person : t.common.wikiAdmin }}</span>
                 </li>
                 <li v-else-if="showSpaceForm">
                   <span class="breadcrumb-separator" aria-hidden="true">/</span
@@ -5007,7 +5035,7 @@ onUnmounted(() => {
         </div>
         <!-- The workspace row under the top bar: the view, and beside it the one side panel (boards 03, 18). -->
         <div class="workspace-body">
-        <ProfilePage v-if="profileOpen" :key="user.id" :tab="profileTab" :appearance="appearance"
+        <ProfilePage v-if="profileOpen" :key="user.id" :tab="profileTab" :appearance="appearance" :contact-id="user.contactId ?? undefined"
           :username="user.username" :user-id="user.id" :is-wiki-admin="user.isWikiAdmin" :version="status?.version"
           :appearance-dirty="appearanceDirty" :appearance-pending="profilePending" :appearance-error="profileError" :back-label="settingsBackLabel"
           :reading-width="readingWidth" @preview-reading-width="readingWidth = $event"
@@ -5032,9 +5060,10 @@ onUnmounted(() => {
           @dirty="templateDirty = $event" @busy="templateBusy = $event" />
         <SettingsHost
           v-else-if="administrationOpen && settingsLocation"
-          :key="settingsLocation.scope === 'space' ? `space:${user.id}:${settingsLocation.spaceId}` : `global:${user.id}`"
+          :key="settingsLocation.scope === 'space' ? `space:${user.id}:${settingsLocation.spaceId}` : settingsLocation.scope === 'person' && 'contactId' in settingsLocation ? `person:${user.id}:${settingsLocation.contactId}` : `global:${user.id}`"
           :scope="settingsLocation.scope"
           :space-id="settingsLocation.scope === 'space' ? settingsLocation.spaceId : undefined"
+          :contact-id="settingsLocation.scope === 'person' && 'contactId' in settingsLocation ? settingsLocation.contactId : undefined"
           :user-id="user.id"
           :is-wiki-admin="user.isWikiAdmin"
           :spaces="spaces"
@@ -5232,12 +5261,13 @@ onUnmounted(() => {
         </div>
         <!-- One panel: the assistant anywhere, and on a page the dock whose tabs switch between the page tools and the assistant. -->
         <WorkspaceSidePanel v-if="workspacePanel.content.value" ref="workspaceSidePanel" v-model:open="workspacePanel.open.value" :label="workspacePanel.label.value"
-          :storage-key="pageDockTabs ? `atlas:reading:${user.id}:dock-width` : `atlas:reading:${user.id}:panel-width`"
-          :tabs="pageDockTabs ?? workspacePanel.tabs.value" :active-tab="pageDockTabs ? pageDockActive : workspacePanel.activeTab.value"
-          :min-width="pageDockTabs ? (pageDockTabs.length > 4 ? 392 : pageDockTabs.length > 3 ? 340 : 300) : 360" :default-width="pageDockTabs ? (pageDockTabs.length > 4 ? 392 : 340) : 400"
+          :storage-key="panelPageTabs ? `atlas:reading:${user.id}:dock-width` : `atlas:reading:${user.id}:panel-width`"
+          :tabs="panelPageTabs ?? workspacePanel.tabs.value" :active-tab="panelPageTabs ? pageDockActive : workspacePanel.activeTab.value"
+          :min-width="panelPageTabs ? (panelPageTabs.length > 4 ? 392 : panelPageTabs.length > 3 ? 340 : 300) : 360" :default-width="panelPageTabs ? (panelPageTabs.length > 4 ? 392 : 340) : 400"
           :auto-focus="workspacePanel.autoFocus.value" :focus-request="workspacePanel.focusRequest.value"
-          @update:active-tab="pageDockTabs ? selectPageDockTab($event) : (workspacePanel.activeTab.value = $event)" @close="pageDockClosed"
+          @update:active-tab="panelPageTabs ? selectPageDockTab($event) : (workspacePanel.activeTab.value = $event)" @close="pageDockClosed"
           ><template v-if="workspacePanel.header.value && !pageDockShown" #header><component :is="workspacePanel.header.value" /></template
+          ><template v-if="workspacePanel.footer.value && !pageDockShown" #footer><component :is="workspacePanel.footer.value" v-bind="workspacePanel.contentProps.value" /></template
           ><PageSidePanel v-if="pageDockShown && page" :tab="pageDockTab" :page-id="page.id" :space-id="page.spaceId" :page-title="page.title"
             :document-root="documentBody" :document="documentValue" :version="shownVersion" :is-published="page.isPublished" :published-version="nothingToPublish && page.publishedVersion !== null ? shownVersion : page.publishedVersion"
             :updated-at="page.activeFrom" :host="pageCommentHost" @comments="discussionButton?.set($event)" @anchor="revealCitedHeading($event)" @publication="value => { publication = value; }" :verification="verification" :readers="pageReaders" :can-edit="pageCanWrite && browserOnline" @verification="value => { verification = value; }" @open-readership="readershipOpen = true" @open-verification="verificationChip?.openSteward()" :related-enabled="aiCapabilities.related" :refresh-key="libraryRefresh"
@@ -5440,7 +5470,7 @@ onUnmounted(() => {
               <span class="space-icon" :data-color="item.color"><AtlasIcon :name="item.icon" :size="18" /></span>
               <span class="search-result-main"><span class="search-result-head"><strong class="search-result-title"><span v-if="item.widget?.key" class="search-issue-key">{{ item.widget.key }}</span><SearchHighlight :text="item.title" :query="query" /></strong>
                 <time v-if="!item.widget && item.result.changedAt" class="search-result-when" :datetime="item.result.changedAt" :title="`${item.result.isDraft ? t.search.saved : t.common.publishedShort} ${formatDateTime(item.result.changedAt)}`">{{ formatShortDate(item.result.changedAt) }}</time></span>
-                <small class="search-result-meta"><span class="search-result-context"><i class="search-space-dot" :data-color="spaces.find(s => s.id === item.result.spaceId)?.color" aria-hidden="true" /><SearchHighlight :text="item.detail" :query="query" /></span><PageStatusBadge v-if="item.result.isDraft" :is-published="false" :version="1" :published-version="null" /><AtlasIcon v-if="'mark' in item && item.mark" :name="item.mark.icon" :size="13" class="search-verification" :data-warn="item.mark.warn || undefined" role="img" :aria-label="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" :title="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" data-search-verification /><SemanticBadge v-if="item.semantic" />
+                <small class="search-result-meta"><span class="search-result-context"><i v-if="item.result.spaceId" class="search-space-dot" :data-color="spaces.find(s => s.id === item.result.spaceId)?.color" aria-hidden="true" /><SearchHighlight :text="item.detail" :query="query" /></span><PageStatusBadge v-if="item.result.isDraft" :is-published="false" :version="1" :published-version="null" /><AtlasIcon v-if="'mark' in item && item.mark" :name="item.mark.icon" :size="13" class="search-verification" :data-warn="item.mark.warn || undefined" role="img" :aria-label="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" :title="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" data-search-verification /><SemanticBadge v-if="item.semantic" />
                   <span v-if="item.board" class="search-live-label" data-search-type>{{ t.common.board }}</span>
                   <span v-else-if="item.widget && item.result.spaceName">{{ item.result.title }} · {{ item.result.spaceName }}<span v-if="item.widget.state"> · {{ item.widget.state }} {{ t.search.savedState }}</span></span>
                 </small>

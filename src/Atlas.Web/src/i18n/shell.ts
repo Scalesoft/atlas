@@ -193,6 +193,7 @@ const cs = {
     backupUnknown: "Stav zálohování se nepodařilo ověřit.",
     pageWasPublished: "Stránka byla publikována.",
     spaceInTrash: "Prostor je v koši.",
+    personMissing: "Tento účet nemá v adresáři osobu.",
     spaceBack: "Prostor je zpět.",
     pageBack: "Stránka je zpět.",
     boardBack: "Tabule je zpět.",
@@ -401,6 +402,7 @@ const cs = {
   },
   place: {
     profile: "Profil",
+    person: "Osoba",
     backToSpace: "Zpět do prostoru",
     backToSpaceSettings: "Zpět do nastavení prostoru",
     backToWiki: "Zpět do wiki",

@@ -123,11 +123,13 @@ describe('profile is a workspace page', () => {
     const confirm = vi.spyOn(window, 'confirm');
     await app.get('.profile-launch').trigger('click'); await flushPromises();
     await vi.waitFor(() => expect(app.find('.profile-page').exists()).toBe(true));
+    // „Profil a vzhled“ opens what it names, Účet a vzhled; Přehled (one's own person, 5.3.2) is a section of it.
     expect(location.hash).toBe('#/profile/account');
     expect(app.get('#profile-heading').text()).toBe('Profil');
     expect(app.find('dialog[aria-label="Profil"]').exists()).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
-    // Vzhled is the second half of Účet a vzhled, where the profile opens.
+    // The profile opens at Přehled (one's own person); Vzhled is the second half of Účet a vzhled.
+    await app.get('nav a[href="#/profile/account"]').trigger('click'); await flushPromises();
     await app.get('[data-appearance="mode"] [data-value="dark"]').trigger('click');
     // The theme lives on <html> now: Tailwind's dark variant is keyed to the root
     // element, and overlays portalled to document.body inherit only from above.
@@ -207,7 +209,8 @@ describe('profile is a workspace page', () => {
     const app = await start();
     await vi.waitFor(() => expect(app.find('textarea').exists()).toBe(true));
     await app.get('.profile-launch').trigger('click'); await flushPromises();
-    // Vzhled is the second half of Účet a vzhled, where the profile opens.
+    // The profile opens at Přehled (one's own person); Vzhled is the second half of Účet a vzhled.
+    await app.get('nav a[href="#/profile/account"]').trigger('click'); await flushPromises();
     // Saving is explicit and offered once something changed.
     await app.get('[data-appearance="mode"] [data-value="dark"]').trigger('click'); await flushPromises();
     await app.get('[data-profile-section="appearance"] [data-save-bar-save]').trigger('click'); await flushPromises();

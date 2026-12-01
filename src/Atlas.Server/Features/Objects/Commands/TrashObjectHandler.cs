@@ -37,7 +37,10 @@ public sealed class TrashObjectHandler
         {
             throw ObjectErrors.NotFound();
         }
-        switch (await type.AuthorizeAsync(new ObjectActor(actor), envelope.Id, ct))
+        // A contact's own card is its account's to edit, not to trash (ContactObjectType.AuthorizeDirectoryAsync).
+        switch (type is Contacts.ContactObjectType contacts
+                    ? await contacts.AuthorizeDirectoryAsync(new ObjectActor(actor), envelope.Id, ct)
+                    : await type.AuthorizeAsync(new ObjectActor(actor), envelope.Id, ct))
         {
             case ObjectAccess.None:
                 throw ObjectErrors.NotFound();

@@ -6,6 +6,7 @@ import { lazySettings } from "./lazySettings";
 // settings again, or switching scope or space, renders the surface at once.
 const GlobalSettings = lazySettings(() => import("./global/GlobalSettings.vue"));
 const SpaceSettings = lazySettings(() => import("./space/SpaceSettings.vue"));
+const PersonPage = lazySettings(() => import("../people/PersonPage.vue"));
 </script>
 
 <script setup lang="ts">
@@ -13,7 +14,7 @@ import { ref, watch } from "vue";
 import UnsavedChangesDialog from "../UnsavedChangesDialog.vue";
 import type { Space } from "../../api";
 import type { SpaceSettings as SpaceSettingsValue } from "../../spaceSettings";
-import { globalSettingsBase, spaceSettingsBase } from "../../settingsRoutes";
+import { globalSettingsBase, personBase, spaceSettingsBase } from "../../settingsRoutes";
 import { provideSettingsContext, type SettingsContext } from "./context";
 import { createDirtyGuard, provideDirtyGuard } from "./dirtyGuard";
 import { createSettingsFlash, provideSettingsFlash } from "./flash";
@@ -27,13 +28,14 @@ import { createAccessRequestFeed, provideAccessRequestFeed } from "./requests/ac
 /**
  * The lazily loaded entry of the real settings (plan 2026-09-27): global settings for the wiki
  * administrator at `#/settings/<group>/<section>` and space settings at
- * `#/spaces/<id>/settings/<section>`. It owns what every page below shares: the hash router of
+ * `#/spaces/<id>/settings/<section>`, and the person page for everyone at `#/people/<contact>/<section>`. It owns what every page below shares: the hash router of
  * the surface, the unsaved-changes guard (it asks instead of blocking), the result line and the
  * vault registry. The application shell mounts one host per surface and keys it by that surface.
  */
 const props = defineProps<{
-  scope: "global" | "space";
+  scope: "global" | "space" | "person";
   spaceId?: string;
+  contactId?: string;
   userId: string;
   isWikiAdmin: boolean;
   spaces: Space[];
@@ -60,7 +62,7 @@ const guard = createDirtyGuard();
 provideDirtyGuard(guard);
 const pending = ref<string>();
 const saving = ref(false);
-const router = provideSettingsRoute(props.scope === "global" ? globalSettingsBase : spaceSettingsBase(props.spaceId ?? ""), {
+const router = provideSettingsRoute(props.scope === "global" ? globalSettingsBase : props.scope === "person" ? personBase(props.contactId ?? "") : spaceSettingsBase(props.spaceId ?? ""), {
   guard: (target) => {
     if (!guard.dirty.value) return true;
     pending.value = target;
@@ -154,6 +156,7 @@ async function saveAndLeave() {
 <template>
   <div class="settings-host" data-settings-host :data-scope="scope">
     <GlobalSettings v-if="scope === 'global'" />
+    <PersonPage v-else-if="scope === 'person' && contactId" :key="contactId" :contact-id="contactId" />
     <SpaceSettings v-else-if="spaceId" :key="spaceId" :space-id="spaceId" />
     <UnsavedChangesDialog :open="!!pending" :saving="saving" :can-save="guard.canSave.value" @stay="pending = undefined" @discard="discardAndLeave" @save="saveAndLeave" />
   </div>

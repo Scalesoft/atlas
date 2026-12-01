@@ -55,6 +55,8 @@ import SidebarSpace from "../components/SidebarSpace.vue";
 import SpacePageList from "../components/SpacePageList.vue";
 import CatalogPicker from "../projector/CatalogPicker.vue";
 import PartyInput from "../projector/PartyInput.vue";
+import { detail as objectDetail } from "../objects/objectDetail";
+import { useWorkspacePanel } from "../composables/useWorkspacePanel";
 
 /*
  * Area C of the interaction contract (docs/interaction-rules.md P3, P6, P7, P8, P13, P17): the pickers, searches and lists of the
@@ -311,7 +313,11 @@ async function openDirectory() {
   fake();
   mountDirectory();
   await flush(300);
-  return session({ field: find<HTMLInputElement>("[data-contact-search]")!, rows: all("[data-contact-row]"), pre: () => find("[data-contact-row][data-first]"), taken: () => [...document.querySelectorAll("[data-contact-row] .is-editing")].map(words) });
+  // Taking a contact opens the person dock (docs/people-interaction-model.md §4): what it took is the person the dock shows.
+  const panel = useWorkspacePanel();
+  panel.reset(); objectDetail.row = null;
+  return session({ field: find<HTMLInputElement>("[data-contact-search]")!, rows: all("[data-contact-row]"), pre: () => find("[data-contact-row][data-first]"),
+    taken: () => (panel.open.value && objectDetail.row ? [objectDetail.row.title] : []) });
 }
 
 const entity = (name: string): EntityItem => ({ identityKey: `email:${name}`, kind: "contact", attributes: { name, emails: [] },

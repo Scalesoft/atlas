@@ -10,6 +10,8 @@ public class AdministrationUserView
     public virtual string DisplayName { get; set; } = "";
     public virtual bool IsActive { get; set; }
     public virtual bool IsWikiAdmin { get; set; }
+    /// <summary>A wiki admin right now through a group whose Hub binding grants it (EffectiveWikiAdmin), apart from IsWikiAdmin.</summary>
+    public virtual bool IsHubWikiAdmin { get; set; }
     public virtual DateTime ActiveFrom { get; set; }
     public virtual bool HasBuiltinCredential { get; set; }
     public virtual bool HasPassword { get; set; }
@@ -21,6 +23,6 @@ public class AdministrationUserView
         var state = HasBuiltinCredential ? HasPassword ? "active" : "pending" : "none";
         var source = HasBuiltinCredential ? "builtin" : "external";
         return new UserSummary(Id, Username, DisplayName, IsActive, IsWikiAdmin, HasBuiltinCredential,
-            state, source, AdministrationVersion.Format(ActiveFrom), ContactId);
+            state, source, AdministrationVersion.Format(ActiveFrom), ContactId, IsHubWikiAdmin);
     }
 }

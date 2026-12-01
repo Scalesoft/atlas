@@ -5,7 +5,8 @@ import { contactTypeId, type ContactData, type ContactPatch } from "../../contac
 import { uploadContactPhoto } from "../../contacts/contactPhoto";
 import { liveObjects, type LiveObjects } from "../../objects/liveObjects";
 import { pageCommentHost } from "../../comments/pageCommentHost";
-import type { BoardDetailTab } from "../../boards/boardDetail";
+import type { DetailTab } from "../../objects/objectDetail";
+import { personHref } from "../../contacts/personHref";
 import { formatDateTime } from "../../formatDate";
 import { plainTitle, typeInfo, type DetailRow, type RelationsApi, type UsageApi } from "../../objects/relationsApi";
 import AtlasIcon from "../AtlasIcon.vue";
@@ -17,7 +18,9 @@ import { Button } from "../ui/button";
 import ObjectRelations from "./ObjectRelations.vue";
 import UsagePanel from "./UsagePanel.vue";
 import t from "../../i18n/components-objects";
-import type { PersonMatch } from "../../contacts/skillApi";
+import type { PersonMatch, SkillApi } from "../../contacts/skillApi";
+import type { homeApi, personActivityDays } from "../home/homeApi";
+import type { PersonAccountSource } from "../settings/people/PersonAccount.vue";
 import { lazyComponent } from "../../lazyComponent";
 
 // The parts of a person's profile load with it: the first load of the app carries none of them.
@@ -29,16 +32,20 @@ const PersonAccount = lazyComponent(() => import("../settings/people/PersonAccou
  * The detail of one row of Obsah in the dock (WorkspaceSidePanel with the tabs of the board's object detail, minus Popis): Přehled
  * from the row, Vazby from the relations endpoint for any object (ObjectRelations), Použito na from the usage service (UsagePanel), Diskuse (CommentThread) and
  * Historie. It is BoardObjectDetail's sibling, not a copy: that one knows a card of a board, this one an object of a space.
- * A contact's Přehled is the one person profile (contactDock.ts opens it from search, the directory, Lidé, a board card, a tree node and the
- * page's person card): any contact's card, edited in place through the directory's live objects as everywhere else (an external person
- * too), E-mail · Telefon, why the person matches the search that opened the dock (`match`) and their knowledge with „Upravit znalosti“
- * (PersonKnowledge, 5.3: an external contact's knowledge as a colleague's), for the contact of an account (`directoryId`) Aktivita
- * (PersonActivity); the account part (PersonAccount) shows a wiki administrator the account, or „Vytvořit účet“ for a contact without one.
- * `graph`: the host has a graph to put the object into (Ukázat v grafu). `store` is replaced by tests.
+ * A contact is the person dock (docs/people-interaction-model.md §3.4; contactDock.ts opens it from every place that shows a person), with
+ * the tabs Přehled · Aktivita · Výskyty · Diskuse. Přehled: any contact's card, edited in place through the directory's live objects (an
+ * external person too), E-mail · Telefon, why the person matches the search that opened the dock (`match`), their knowledge with „Upravit
+ * znalosti“ (PersonKnowledge), for the contact of an account (`directoryId`) one line of their Aktivita (PersonActivity `summary`), and for a
+ * wiki administrator the account in two lines (PersonAccount); each block's heading links „Vše →“ to its section of the person page.
+ * Aktivita is PersonActivity in full; Výskyty is Použito na and Vazby. The dock's footer is PersonDockFooter (objectDetail.ts).
+ * `page`: the person page's Přehled shows this too, without the „Vše →“ links and the account (the page has its own Účet).
+ * `graph`: the host has a graph to put the object into (Ukázat v grafu). `store` and `sources` are replaced by tests and the gallery.
  */
-const props = withDefaults(defineProps<{ row: DetailRow; tab: BoardDetailTab; api?: RelationsApi; usage?: UsageApi; graph?: boolean;
-  store?: Pick<LiveObjects, "get" | "load" | "refresh" | "edit">; match?: PersonMatch | null; editSkills?: boolean }>(),
-  { api: undefined, usage: undefined, graph: true, store: () => liveObjects, match: null, editSkills: false });
+const props = withDefaults(defineProps<{ row: DetailRow; tab: DetailTab; api?: RelationsApi; usage?: UsageApi; graph?: boolean;
+  store?: Pick<LiveObjects, "get" | "load" | "refresh" | "edit">; match?: PersonMatch | null; editSkills?: boolean; page?: boolean;
+  sources?: { skills?: Pick<SkillApi, "contact" | "save" | "topics" | "categories" | "rate">; activity?: { changes: typeof homeApi.changes; days: typeof personActivityDays };
+    account?: PersonAccountSource } }>(),
+  { api: undefined, usage: undefined, graph: true, store: () => liveObjects, match: null, editSkills: false, page: false, sources: () => ({}) });
 const emit = defineEmits<{ open: [id: string, typeId: string]; focus: [id: string]; comments: [objectId: string, count: number] }>();
 
 const type = computed(() => typeInfo(props.row.typeId));
@@ -62,6 +69,8 @@ const contact = computed(() => {
 // The contact of an account (a colleague): competences, activity and the account. Any contact's card names them and says what they do,
 // so a profile has no object head or facts.
 const person = computed(() => (contact.value?.status === "ready" ? contact.value.data.directoryId : undefined));
+/** „Vše →“ of a block: its section of the person page; none on that page itself. */
+const more = (section: string) => (props.page ? undefined : personHref(props.row.id, section));
 const editError = ref("");
 async function change(patch: ContactPatch) {
   editError.value = "";
@@ -82,7 +91,8 @@ async function change(patch: ContactPatch) {
       <template v-else-if="contact?.status === 'ready'">
         <ContactCard :contact="contact.data" :editable="contact.canEdit" :upload="contact.canEdit ? file => uploadContactPhoto(row.id, file) : undefined" @change="change" />
         <p v-if="editError" class="content-detail-error" role="alert">{{ editError }}</p>
-        <PersonKnowledge :key="`${row.id}:knowledge`" :contact-id="row.id" :contact="contact.data" :match="match?.contactId === row.id ? match : null" :edit="editSkills" />
+        <PersonKnowledge :key="`${row.id}:knowledge`" :contact-id="row.id" :contact="contact.data" :match="match?.contactId === row.id ? match : null" :edit="editSkills"
+          :more="more('knowledge')" :api="sources.skills" />
       </template>
       <dl v-if="contact?.status !== 'ready'" class="content-detail-facts">
         <dt>{{ t.detail.kind }}</dt><dd>{{ type.label }}</dd>
@@ -97,10 +107,24 @@ async function change(patch: ContactPatch) {
         <Button v-if="openable" size="sm" type="button" data-content-detail-open @click="emit('open', row.id, row.typeId)"><AtlasIcon name="external" :size="15" />{{ t.detail.open }}</Button>
         <Button v-if="graph" variant="outline" size="sm" type="button" data-content-detail-focus @click="emit('focus', row.id)"><AtlasIcon name="network" :size="15" />{{ t.detail.showInGraph }}</Button>
       </div>
-      <PersonActivity v-if="person" :key="person" :account-id="person"
+      <PersonActivity v-if="person" :key="person" :account-id="person" summary :more="more('activity')" :source="sources.activity"
         @open="emit('open', $event, 'atlas.page')" />
-      <PersonAccount v-if="contact?.status === 'ready'" :key="`${row.id}:${person ?? ''}`" :account-id="person" :contact="{ id: row.id, name: contact.name }"
-        @created="store.refresh(row.id)" />
+      <PersonAccount v-if="contact?.status === 'ready' && !page" :key="`${row.id}:${person ?? ''}`" :account-id="person" :more="more('account')" :source="sources.account" />
+    </template>
+
+    <template v-else-if="tab === 'activity'">
+      <PersonActivity v-if="person" :key="person" :account-id="person" :source="sources.activity" @open="emit('open', $event, 'atlas.page')" />
+      <LoadingSkeleton v-else-if="contact?.status === 'loading'" :rows="3" :label="t.detail.loading" />
+    </template>
+    <template v-else-if="tab === 'mentions'">
+      <section class="content-detail-part" :aria-label="t.detail.usedOn">
+        <h4>{{ t.detail.usedOn }}</h4>
+        <UsagePanel :key="`${row.id}:usage`" :object-id="row.id" :api="usage" @open="(id, typeId) => emit('open', id, typeId)" />
+      </section>
+      <section class="content-detail-part" :aria-label="t.detail.relations">
+        <h4>{{ t.detail.relations }}</h4>
+        <ObjectRelations :key="`${row.id}:relations`" :object-id="row.id" :api="api" @open="(id, typeId) => emit('open', id, typeId)" />
+      </section>
     </template>
 
     <ObjectRelations v-else-if="tab === 'relations'" :key="`${row.id}:relations`" :object-id="row.id" :api="api" @open="(id, typeId) => emit('open', id, typeId)" />
@@ -109,7 +133,7 @@ async function change(patch: ContactPatch) {
     <CommentThread v-else-if="tab === 'comments'" :key="row.id" :object-id="row.id" :view-key="`object:${row.id}`" :host="pageCommentHost(row.id, row.spaceId)" :lazy="false"
       @count="emit('comments', row.id, $event)" />
 
-    <EmptyState v-else icon="history" :title="t.detail.historyTitle" :text="t.detail.historyText" />
+    <EmptyState v-else-if="tab === 'history'" icon="history" :title="t.detail.historyTitle" :text="t.detail.historyText" />
   </div>
 </template>
 
@@ -122,5 +146,7 @@ async function change(patch: ContactPatch) {
 .content-detail-facts dt { color: var(--muted); }
 .content-detail-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .content-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.content-detail-part { display: grid; gap: 8px; min-width: 0; }
+.content-detail-part h4 { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
 .content-detail-error { margin: 0; color: var(--error); font-size: 12.5px; }
 </style>

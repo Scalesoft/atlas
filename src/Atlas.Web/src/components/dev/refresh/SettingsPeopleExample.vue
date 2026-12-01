@@ -17,21 +17,24 @@ const preview: PrincipalAccess = {
     { kind: "vault", resourceId: "v-1", title: "Servery", spaceId: "runbooks", level: "read", sources: [{ via: "direct", label: "Přímo", level: "read", effective: true }] },
   ],
 };
-const spaces = [{ id: "hp", color: "violet" }, { id: "runbooks", color: "coral" }, { id: "wiki", color: "blue" }];
+// Wiki admin through a Hub group: the account's own switch is off, the badge names the group.
+const jan: DirectoryUser = { ...account, id: "u-jan", username: "jan.minarik", displayName: "Jan Minařík", isWikiAdmin: false };
+const janPreview: PrincipalAccess = { ...preview, principal: { ...preview.principal, id: "u-jan", name: "Jan Minařík", detail: "jan.minarik", groups: [{ id: "g-admin", name: "Global-Admin" }], wikiAdminGroups: [{ id: "g-admin", name: "Global-Admin" }] } };
 // A wiki administrator looking (the part shows nobody else anything); creating answers with a made-up activation code.
 const source: PersonAccountSource = {
   me: async () => ({ id: "u-other", isWikiAdmin: true }),
-  account: async () => account,
-  principal: async () => preview,
+  account: async (id) => (id === "u-jan" ? jan : account),
+  principal: async (id) => (id === "u-jan" ? janPreview : preview),
   create: async () => ({ token: "UKAZKA-1234", expiresAt: "2026-12-31T00:00:00Z", purpose: "invitation" }),
 };
 </script>
 
 <template>
   <div class="settings-ui settings-people-example" data-settings-people-example>
-    <p class="st-note">PersonAccount (people/PersonAccount.vue): část Účet v profilu člověka (ContentDetail kontaktu), jen pro správce wiki – stav účtu, skupiny a přístup k prostorům, a cesta do plné karty (Přístupy, Účet, Skupiny, Tokeny, Činnost). Nahradila samostatný panel PersonPeek: klik na jméno v Lidé otevře profil člověka (jeho kontakt) se stejnou částí, jeden profil pro všechny. Kontakt bez účtu nabídne „Vytvořit účet“: pozvánka z Lidé (InviteAccountWizard) se jménem kontaktu, nový účet se s kontaktem propojí v témže požadavku. Ostatní lidé část nevidí a správcovské endpointy se neptají.</p>
-    <div class="settings-people-example-peek"><PersonAccount account-id="u-jana" :contact="{ id: 'c-jana', name: 'Jana Nováková' }" :spaces="spaces" :source="source" /></div>
-    <div class="settings-people-example-peek"><PersonAccount :contact="{ id: 'c-ota', name: 'Ota Dodavatel' }" :source="source" /></div>
+    <p class="st-note">PersonAccount (people/PersonAccount.vue): část Účet v Přehledu doku osoby (ContentDetail kontaktu), jen pro správce wiki a jen ke čtení, ve dvou řádcích: jméno a zdroj účtu, stav, Správce wiki i se skupinou, ze které plyne, a poslední přihlášení. Nadpis má „Vše →“ do oddílu Účet stránky osoby. Skupiny a prostory dok neukazuje (jsou na stránce osoby v Přístupech a Skupinách); „Spravovat účet“ a pro kontakt bez účtu „Vytvořit účet“ jsou v pevné patě doku (PersonDockFooter, ukázka Dok osoby v Kontaktech). Ostatní lidé část nevidí a správcovské endpointy se neptají.</p>
+    <div class="settings-people-example-peek"><PersonAccount account-id="u-jana" more="#/people/c-jana/account" :source="source" /></div>
+    <div class="settings-people-example-peek"><PersonAccount account-id="u-jan" more="#/people/c-jan/account" :source="source" /></div>
+    <div class="settings-people-example-peek"><PersonAccount :source="source" /></div>
   </div>
 </template>
 

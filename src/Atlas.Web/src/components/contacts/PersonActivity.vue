@@ -12,6 +12,7 @@ import RelativeTime from "../RelativeTime.vue";
 import EmptyState from "../settings/EmptyState.vue";
 import ErrorState from "../settings/ErrorState.vue";
 import FilterMenu from "../settings/FilterMenu.vue";
+import PersonMoreLink from "./PersonMoreLink.vue";
 import type { ChoiceOption } from "../settings/types";
 import { rowKeys } from "../../keyboard/navigation";
 import t from "../../i18n/contacts-ui";
@@ -21,10 +22,11 @@ import t from "../../i18n/contacts-ui";
  * mostly), its calendar (ActivityHeatmap, as Profil → Aktivita), and Co se změnilo narrowed to that account's changes, newest first,
  * with its rows (ChangeRow) and „Načíst další“. The space filter offers the spaces they work in and narrows both the calendar and the
  * list. The server decides what the viewer may read, as on the home dashboard; nobody's reading is shown. Use it wherever a person's
- * card stands in a detail (ContentDetail); the home card stays RecentChangesCard. `source` is replaced by the gallery and tests.
+ * card stands in a detail (ContentDetail); the home card stays RecentChangesCard. `summary`: the person dock's Přehled, the year in one line and
+ * the three latest changes, no calendar, filter or „Načíst další“; `more` its „Vše →“ to the person page's Aktivita. `source` is replaced by the gallery and tests.
  */
-const props = withDefaults(defineProps<{ accountId: string; source?: { changes: typeof homeApi.changes; days: typeof personActivityDays } }>(),
-  { source: () => ({ changes: homeApi.changes, days: personActivityDays }) });
+const props = withDefaults(defineProps<{ accountId: string; summary?: boolean; more?: string; source?: { changes: typeof homeApi.changes; days: typeof personActivityDays } }>(),
+  { summary: false, more: undefined, source: () => ({ changes: homeApi.changes, days: personActivityDays }) });
 const emit = defineEmits<{ open: [pageId: string] }>();
 
 // The calendar shows the last 21 weeks, as many as the dock fits without scrolling; the summary counts the whole year.
@@ -54,7 +56,7 @@ async function load(append = false) {
   const controller = abort = new AbortController();
   loading.value = true; error.value = "";
   try {
-    const result = await props.source.changes("all", append ? next.value : null, controller.signal, 10, { author: props.accountId, space: space.value || undefined });
+    const result = await props.source.changes("all", append ? next.value : null, controller.signal, props.summary ? 3 : 10, { author: props.accountId, space: space.value || undefined });
     if (controller.signal.aborted) return;
     // The dock has no page history to open a change in: the row opens the page.
     const rows = result.items.map(item => ({ ...item, canOpenHistory: false }));
@@ -80,23 +82,26 @@ onBeforeUnmount(() => abort?.abort());
   <section class="person-activity" :aria-label="t.activity.title" data-person-activity>
     <header class="person-activity-head">
       <h4>{{ t.activity.title }}</h4>
-      <FilterMenu v-if="spaces.length > 1" v-model="space" :label="t.activity.space" :options="options" :search-label="t.activity.searchSpace" data-person-activity-space />
+      <PersonMoreLink v-if="more" :href="more" :label="t.more.activity" />
+      <FilterMenu v-if="!summary && spaces.length > 1" v-model="space" :label="t.activity.space" :options="options" :search-label="t.activity.searchSpace" data-person-activity-space />
     </header>
     <p v-if="year && total" class="person-activity-summary" data-person-activity-summary>
       <span>{{ t.activity.year(total) }}</span>
       <span v-if="items[0]">{{ t.activity.last }} <RelativeTime :value="items[0].at" /></span>
       <span v-if="!space && spaces[0]">{{ t.activity.mostIn }} {{ spaces.slice(0, 2).map(each => each.name).join(", ") }}</span>
     </p>
-    <LoadingSkeleton v-if="!year" :rows="1" row-height="104px" :label="t.activity.loading" />
-    <ActivityHeatmap v-else-if="total" :days="calendar" :from="from" :to="today" :label="t.activity.calendar" />
+    <template v-if="!summary">
+      <LoadingSkeleton v-if="!year" :rows="1" row-height="104px" :label="t.activity.loading" />
+      <ActivityHeatmap v-else-if="total" :days="calendar" :from="from" :to="today" :label="t.activity.calendar" />
+    </template>
     <ErrorState v-if="error && !items.length" :title="t.activity.failed" :text="error" :busy="loading" @retry="load()" />
-    <LoadingSkeleton v-else-if="!loaded" :rows="3" row-height="60px" :label="t.activity.loading" />
+    <LoadingSkeleton v-else-if="!loaded" :rows="summary ? 1 : 3" row-height="60px" :label="t.activity.loading" />
     <EmptyState v-else-if="!items.length" compact icon="history" :title="t.activity.empty" :text="t.activity.emptyText" />
     <template v-else>
       <ul class="person-activity-list atlas-stagger" @keydown="rowKeys($event, '.change-row a')">
         <li v-for="change in items" :key="change.pageId"><ChangeRow :change="change" @open="emit('open', $event.pageId)" /></li>
       </ul>
-      <LoadMoreButton v-if="next || error" :busy="loading" :failed="!!error" data-person-activity-more @click="load(true)" />
+      <LoadMoreButton v-if="!summary && (next || error)" :busy="loading" :failed="!!error" data-person-activity-more @click="load(true)" />
     </template>
   </section>
 </template>

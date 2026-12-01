@@ -277,7 +277,7 @@ describe("people", () => {
     await typingPause();
     expect(calls.some((call) => call.method === "GET" && call.path === "/admin/users?q=nov")).toBe(true);
     expect(view.findAll("[data-account]").map((row) => row.attributes("data-account"))).toEqual(["u-jana"]);
-    expect(view.get("[data-open-account]").attributes("href")).toBe("#/settings/people/accounts/u-jana");
+    expect(view.get("[data-open-account]").attributes("href")).toBe("#/people/account/u-jana/account");
     wrapper!.unmount();
     fakeApi();
     const reader = await open("#/settings/people/accounts", false);
@@ -314,7 +314,7 @@ describe("people", () => {
     vi.mocked(showContactDetail).mockClear();
     const again = await open("#/settings/people/accounts");
     const petr = again.get('[data-account="u-petr"] [data-open-account]');
-    expect(petr.attributes("href")).toBe("#/settings/people/accounts/u-petr");
+    expect(petr.attributes("href")).toBe("#/people/account/u-petr/account");
     // The page leaves the click to the link (recorded, then stopped here so the test does not navigate).
     let followed = false;
     const record = (event: Event) => { followed = !event.defaultPrevented; event.preventDefault(); };
@@ -324,6 +324,14 @@ describe("people", () => {
     expect(followed).toBe(true);
     expect(showContactDetail).not.toHaveBeenCalled();
     panel.reset();
+  });
+
+  it("marks and filters a wiki admin through a Hub group like one with the account's own switch", async () => {
+    state.users = state.users.map((item) => (item.id === "u-hub" ? { ...item, isHubWikiAdmin: true } : item));
+    const view = await open("#/settings/people/accounts");
+    expect(view.find('[data-account="u-hub"] [data-account-wiki-admin]').exists()).toBe(true);
+    await pick("[data-account-filter]", "admin");
+    expect(view.findAll("[data-account]").map((row) => row.attributes("data-account"))).toEqual(["u-admin", "u-hub"]);
   });
 
   it("counts one set while searching and reads the directory's tallies once beside Nastavení wiki's", async () => {
@@ -567,6 +575,15 @@ describe("person card", () => {
     expect(view.find("[data-account-conflict]").exists()).toBe(false);
   });
 
+  it("says where the wiki admin role comes from when a group gives it and the account's own switch is off", async () => {
+    state.principals["u-jana"]!.principal = { ...janaAccess().principal, isWikiAdmin: true, wikiAdminGroups: [{ id: "g-admins", name: "Global-Admin" }] };
+    const view = await open("#/settings/people/accounts/u-jana/account");
+    expect(view.text()).toContain("Správce wiki ze skupiny Global-Admin");
+    expect(view.get("[data-account-admin]").attributes("aria-checked")).toBe("false");
+    expect(view.get("[data-account-admin-from]").text()).toBe("Ze skupiny Global-Admin");
+    expect(view.text()).toContain("Správcem wiki už je díky skupině.");
+  });
+
   it("turns Správce wiki on only after a fresh sign-in and sends the proof", async () => {
     const view = await open("#/settings/people/accounts/u-jana/account");
     await click("[data-account-admin]");
@@ -614,6 +631,13 @@ describe("person card", () => {
     expect(calls.filter((call) => call.path === state.reauth).at(-1)?.proof).toBe("proof-1");
     expect(view.find("[data-reset-code]").exists()).toBe(true);
     expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("brings the API a MCP section into view for the profile's link (?oddil=api)", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await open("#/settings/people/accounts/u-jana/account?oddil=api");
+    expect(scroll.mock.contexts.map((element) => (element as HTMLElement).hasAttribute("data-account-api"))).toEqual([true]);
+    scroll.mockRestore();
   });
 
   it("changes the personal API token permission; revoking asks first and sends the observed version", async () => {
@@ -673,7 +697,8 @@ describe("API tokeny", () => {
     expect(view.findAll('[data-api-token="t-2"] [data-token-channel]').map((badge) => badge.text())).toEqual(["REST API", "MCP"]);
     expect(view.findAll('[data-api-token="t-1"] [data-token-channel]').map((badge) => badge.text())).toEqual(["REST API"]);
     expect(view.find("[data-levels-review]").exists()).toBe(false);
-    expect(view.get('[data-api-token="t-2"] a').attributes("href")).toBe("#/settings/people/accounts/u-petr/tokens");
+    // The owner is the person: a plain click opens their dock, Ctrl or the middle button their page.
+    expect(view.get('[data-api-token="t-2"] a').attributes("href")).toBe("#/people/account/u-petr");
     await click('[data-api-token="t-1"] [data-token-revoke]');
     expect(calls.some((call) => call.method === "DELETE")).toBe(false);
     expect(document.body.textContent).toContain("přestane platit hned");

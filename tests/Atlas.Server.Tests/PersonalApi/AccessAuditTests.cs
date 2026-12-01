@@ -20,4 +20,16 @@ public sealed class AccessAuditTests
         Assert.Equal(new bool?[] { true, true, false }, events.Select(x => x.CanIssueTokens));
         Assert.All(events, x => Assert.Equal(f.Admin.Id, x.ActorId));
     }
+
+    /// <summary>The own audit (Přístupy of one's own page): no admin needed, only the events about the caller, not those they made.</summary>
+    [PostgreSqlFact]
+    public async Task The_own_audit_lists_the_events_about_the_caller_only()
+    {
+        await using var f = await PersonalApiFixture.CreateAsync();
+        await f.SetLevel("write");
+        var mine = await f.As<AccessAuditList>(f.Owner, new GetAccessAudit(null, 50, Mine: true));
+        Assert.Contains(mine.Items, x => x.Action == "api_permission.enabled" && x.ActorId == f.Admin.Id);
+        Assert.All(mine.Items, x => Assert.Equal(f.Owner.Id, x.UserId));
+        Assert.DoesNotContain((await f.As<AccessAuditList>(f.Admin, new GetAccessAudit(null, 50, Mine: true))).Items, x => x.UserId == f.Owner.Id);
+    }
 }

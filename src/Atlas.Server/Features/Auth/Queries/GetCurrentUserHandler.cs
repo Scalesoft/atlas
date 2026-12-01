@@ -35,7 +35,8 @@ public sealed class GetCurrentUserHandler
             })
         {
             ReleaseNotesSeen = await m_session.CreateSQLQuery("""SELECT "SeenVersion" FROM "UserReleaseNotes" WHERE "UserId" = :user""")
-                .SetParameter("user", user.Id).UniqueResultAsync<string?>(ct)
+                .SetParameter("user", user.Id).UniqueResultAsync<string?>(ct),
+            ContactId = await Contacts.AccountContacts.OwnContactIdAsync(m_session, user.Id, ct)
         };
     }
 }

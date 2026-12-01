@@ -101,6 +101,9 @@ const routes: [string, RegExp, Handler][] = [
   // The person's card (access layer, docs/access-model.md §3): Jana reaches the vault directly and through Provoz tým.
   ['GET', /^\/api\/access\/kinds$/, () => []],
   ['GET', /^\/api\/admin\/users$/, () => [{ id: 'u-jana', username: 'jana.novakova', displayName: 'Jana Nováková', isActive: true, isWikiAdmin: false, version: 'u1', hasBuiltinCredential: true, source: 'builtin', credentialState: 'active' }]],
+  // People model 5.3.2: the card is a section of Jana's person page, which reads her contact as a live object.
+  ['GET', /^\/api\/people\/by-account\/u-jana$/, () => ({ contactId: 'c-jana' })],
+  ['GET', /^\/api\/objects\/c-jana$/, () => ({ id: 'c-jana', typeId: 'atlas.contact', scope: 'wiki', title: 'Jana Nováková', version: 1, data: { name: 'Jana Nováková', directoryId: 'u-jana' }, canEdit: true, editingModel: 'fields' })],
   ['GET', /^\/api\/access\/principals\/user\/u-jana$/, () => ({
     principal: { kind: 'user', id: 'u-jana', name: 'Jana Nováková', detail: 'jana.novakova', isActive: true, groups: [{ id: 'g-ops', name: 'Provoz tým' }] },
     scope: 'wiki',
@@ -280,8 +283,8 @@ for (const combo of combos) {
 
     test('why someone has access, a password release in the audit and approving a request', async ({ page }) => {
       const shot = shooter(page, combo);
-      // Přehled práv became the person's card: every access with where it comes from.
-      const model = await open(page, combo, '#/settings/people/accounts/u-jana');
+      // Přehled práv became Přístupy of the person page: every access with where it comes from.
+      const model = await open(page, combo, '#/people/c-jana/access');
       const vault = page.locator('[data-access-entry="vault:v-1"]');
       await expect(vault).toContainText('Přímý přístup a 1 další cesta');
       await expect(vault.locator('.level-badge')).toContainText('Čte');

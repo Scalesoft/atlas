@@ -22,7 +22,7 @@
   "Živý stav stránek": "Live page state",
   "Připraví na serveru živý stav každé stránky, které chybí, aby se editor otevřel rovnou z něj.": "Prepares the live state on the server for every page that lacks it, so the editor opens straight from it.",
   "Kontakty účtů": "Account contacts",
-  "Dá každému aktivnímu účtu jeho kontakt v adresáři: propojí ten se stejnou adresou, jinak založí vlastní.": "Gives every active account its contact in the directory: links the one with the same address, otherwise creates its own.",
+  "Dá každému aktivnímu účtu jeho kontakt v adresáři (propojí jediný se stejnou adresou, jinak založí vlastní) a doplní do něj e-mail účtu.": "Gives every active account its contact in the directory (links the only one with the same address, otherwise creates its own) and adds the account's e-mail to it.",
   "Propojení kontaktů ve stránkách": "Linking contacts in pages",
   "Propojí kontakty zapsané ve stránkách jen jako text s adresářem a pro neznámé osoby založí kontakty; spouští ji správce wiki.": "Links contacts written in pages only as text to the directory and creates contacts for unknown people; started by a wiki admin.",
   "Přestavba zmínek kontaktů ve stránkách": "Rebuild of contact mentions in pages",

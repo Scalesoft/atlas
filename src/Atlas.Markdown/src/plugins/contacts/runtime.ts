@@ -145,7 +145,7 @@ function appendRole(parent: HTMLElement, contact: MarkdownContact, unavailable: 
  * do and where, mail and call at hand, each phone, e-mail, website and address on its own row with a copy button, where it is used, the
  * business card (the .vcf to download and, with the host's `qrCode`, its QR code unfolded in the card) and the directory.
  */
-function fillContactReader(panel: HTMLElement, contact: MarkdownContact, identity: MarkdownInternalContactUser | undefined, unavailable: boolean, options: ContactsPluginOptions, download: (contacts: readonly MarkdownContact[]) => void, signal: AbortSignal, rate?: () => void): void {
+function fillContactReader(panel: HTMLElement, contact: MarkdownContact, identity: MarkdownInternalContactUser | undefined, unavailable: boolean, options: ContactsPluginOptions, download: (contacts: readonly MarkdownContact[]) => void, signal: AbortSignal, rate?: () => void, open?: () => void): void {
   const doc = panel.ownerDocument
   identity ??= contact.internalUser
   const header = doc.createElement('div'); header.className = 'md-contact-reader-profile'
@@ -181,7 +181,12 @@ function fillContactReader(panel: HTMLElement, contact: MarkdownContact, identit
   if (unavailable) return
   if (contact.objectId && options.readerUsage) usedOn(panel, contact.objectId, options, signal)
   businessCard(panel, contact, options, download)
-  if (contact.objectId && options.directoryUrl) { const footer = doc.createElement('div'); footer.className = 'md-contact-reader-footer'; panel.append(footer); link(contactsStrings.openInDirectory, options.directoryUrl(contact.objectId), footer) }
+  if (contact.objectId && options.directoryUrl) {
+    const footer = doc.createElement('div'); footer.className = 'md-contact-reader-footer'; panel.append(footer)
+    // A plain click opens the person beside the page (the host's dock); Ctrl or the middle button still follow the address.
+    const directory = link(contactsStrings.openInDirectory, options.directoryUrl(contact.objectId), footer)
+    if (open) directory.addEventListener('click', event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); open() } })
+  }
 }
 /**
  * „Vizitka“: the contact for a phone, two ways side by side: the .vcf to download, or its QR code unfolded right in the card (drawn on the
@@ -191,9 +196,16 @@ function businessCard(panel: HTMLElement, contact: MarkdownContact, options: Con
   const doc = panel.ownerDocument, actions = doc.createElement('div'); actions.className = 'md-contact-share'; panel.append(actions)
   const save = button(actions, '', () => download([contact])); save.className = 'md-contact-download'; save.append(createIconElement(doc, 'download', 15), contactsStrings.downloadCard)
   save.setAttribute('aria-label', contactsStrings.downloadCardAriaLabel(contact.name)); save.title = contactsStrings.downloadCardTitle
-  if (!options.qrCode) return
+  const toggle = qrToggle(panel, actions, contact, options)
+  if (toggle) { toggle.className = 'md-contact-download md-contact-qr-toggle'; toggle.append(createIconElement(doc, 'qr-code', 15), contactsStrings.qrCode) }
+}
+/** The contact's QR code unfolded at the bottom of `host`, toggled by a button added to `actions` (the reader card, a card of the block);
+ *  none without the host's `qrCode`. */
+function qrToggle(host: HTMLElement, actions: HTMLElement, contact: MarkdownContact, options: ContactsPluginOptions): HTMLButtonElement | undefined {
+  if (!options.qrCode) return undefined
+  const doc = host.ownerDocument
   const region = doc.createElement('div'); region.className = 'md-contact-qr'; region.id = `md-contact-qr-${Math.random().toString(36).slice(2, 8)}`; region.inert = true
-  const inner = doc.createElement('div'); inner.className = 'md-contact-qr-inner'; region.append(inner); panel.append(region)
+  const inner = doc.createElement('div'); inner.className = 'md-contact-qr-inner'; region.append(inner); host.append(region)
   // One listener for the card's life (none piles up when reduced motion has no transition to end).
   region.addEventListener('transitionend', event => { if (event.target === region && region.dataset.open === 'true') inner.scrollIntoView({ block: 'nearest' }) })
   const toggle = button(actions, '', () => {
@@ -210,8 +222,8 @@ function businessCard(panel: HTMLElement, contact: MarkdownContact, options: Con
       if (drawn.omitted.length) hint.textContent = `${contactsStrings.qrHint} ${contactsStrings.qrOmitted(drawn.omitted.map(field => (field === 'address' ? contactsStrings.fieldAddress : contactsStrings.web)).join(', '))}`
     }).catch(() => { hint.textContent = contactsStrings.qrFailed })
   })
-  toggle.className = 'md-contact-download md-contact-qr-toggle'; toggle.append(createIconElement(doc, 'qr-code', 15), contactsStrings.qrCode)
   toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', region.id)
+  return toggle
 }
 /** „Znalosti“ in the reader card, right under the name, filled when the host answers; hidden until then, nothing for a person without topics. */
 function skillsOf(panel: HTMLElement, objectId: string, options: ContactsPluginOptions, signal: AbortSignal, rate?: () => void): void {
@@ -275,7 +287,8 @@ function renderInlineContact(context: Context, snapshot: MarkdownContact, parent
       surface.addEventListener('focusin', () => { hovered = false })
     }
     fillContactReader(panel, contact, identity, unavailable, options, download, context.signal,
-      options.rateSkills && contact.objectId ? () => { closeReader?.(); options.rateSkills!(contact.objectId!, { anchor: trigger, signal: context.signal }) } : undefined)
+      options.rateSkills && contact.objectId ? () => { closeReader?.(); options.rateSkills!(contact.objectId!, { anchor: trigger, signal: context.signal }) } : undefined,
+      options.openContact && contact.objectId ? () => { closeReader?.(); options.openContact!(contact.objectId!) } : undefined)
     return () => { hovered = false }
   }, hover)
   const enter = (event: PointerEvent) => {
@@ -508,9 +521,12 @@ export function createContactsRuntime(options: ContactsPluginOptions, inline = f
         if (contact.website) link(contactsStrings.web, contact.website)
         if (contact.address) { const address = doc.createElement('span'); address.textContent = contact.address; detail.append(address) }
         if (unavailable) return
-        const save = button(card, '', () => download([contact])); save.className = 'md-contact-download'; save.setAttribute('aria-label', contactsStrings.downloadCardAriaLabel(contact.name)); save.title = contactsStrings.downloadCardTitle
-        const label = doc.createElement('span'); label.className = 'md-contact-download-label'; label.textContent = contactsStrings.downloadCard
-        save.append(createIconElement(doc, 'download', 18), label)
+        // The vCard and the QR code as the person's card in the app offers them (ContactCard): two quiet icons, the code unfolded in the card.
+        const share = doc.createElement('span'); share.className = 'md-contact-card-share'; card.append(share)
+        const save = button(share, '', () => download([contact])); save.className = 'md-contact-icon md-contact-card-vcf'; save.setAttribute('aria-label', contactsStrings.downloadCardAriaLabel(contact.name)); save.title = contactsStrings.downloadCardTitle
+        save.append(createIconElement(doc, 'download', 15))
+        const qr = qrToggle(card, share, contact, options)
+        if (qr) { qr.className = 'md-contact-icon md-contact-card-qr'; qr.setAttribute('aria-label', contactsStrings.qrCodeLabel(contact.name)); qr.title = contactsStrings.qrCode; qr.append(createIconElement(doc, 'qr-code', 15)) }
       }
       context.data.contacts.forEach((contact, index) => {
         if (inline) { cleanups.push(renderInlineContact(context, contact, root, options, download)); return }
@@ -523,7 +539,7 @@ export function createContactsRuntime(options: ContactsPluginOptions, inline = f
           card.addEventListener('click', event => {
             // A mouse selection of a name or number in the card, to copy it, is no click to edit.
             const selection = doc.getSelection()
-            if ((event.target as Element).closest('a, button') || (selection && !selection.isCollapsed && card.contains(selection.anchorNode)) || !editable(context)) return
+            if ((event.target as Element).closest('a, button, .md-contact-qr') || (selection && !selection.isCollapsed && card.contains(selection.anchorNode)) || !editable(context)) return
             event.preventDefault()
             const position = context.getPos?.(); if (position !== undefined) context.editor!.commands.setNodeSelection(position)
             cleanups.push(editContact({ ...context, anchor: card }, index, options))
@@ -534,8 +550,9 @@ export function createContactsRuntime(options: ContactsPluginOptions, inline = f
           card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-haspopup', 'dialog'); card.setAttribute('aria-label', contactsStrings.contactDetailsAriaLabel(contact.name))
           let closeCard: (() => void) | undefined
           const openCard = () => { closeCard?.(); closeCard = openContactReader(context, card, contactsStrings.readerTitle(view[index]!.name), panel => fillContactReader(panel, view[index]!, undefined, false, options, download, signal,
-            options.rateSkills && view[index]!.objectId ? () => { closeCard?.(); options.rateSkills!(view[index]!.objectId!, { anchor: card, signal }) } : undefined)) }
-          card.addEventListener('click', event => { const selection = doc.getSelection(); if (!(event.target as Element).closest('a, button') && !(selection && !selection.isCollapsed && card.contains(selection.anchorNode))) openCard() })
+            options.rateSkills && view[index]!.objectId ? () => { closeCard?.(); options.rateSkills!(view[index]!.objectId!, { anchor: card, signal }) } : undefined,
+            options.openContact && view[index]!.objectId ? () => { closeCard?.(); options.openContact!(view[index]!.objectId!) } : undefined)) }
+          card.addEventListener('click', event => { const selection = doc.getSelection(); if (!(event.target as Element).closest('a, button, .md-contact-qr') && !(selection && !selection.isCollapsed && card.contains(selection.anchorNode))) openCard() })
           card.addEventListener('keydown', event => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openCard() } })
           cleanups.push(() => closeCard?.())
         }
@@ -543,7 +560,9 @@ export function createContactsRuntime(options: ContactsPluginOptions, inline = f
           view[index] = next.contact
           // The live answer usually equals the snapshot: repaint only what changed, fading in, so the card never jumps.
           const draft = doc.createElement('article'); draft.className = card.className; fill(draft, next.contact, next.unavailable)
-          if (draft.className === card.className && draft.innerHTML === card.innerHTML) return
+          // The QR region's id is new with every drawing: it is no change of the contact.
+          const markup = (element: HTMLElement) => element.innerHTML.replace(/md-contact-qr-[a-z0-9]{6}/g, '')
+          if (draft.className === card.className && markup(draft) === markup(card)) return
           fill(card, next.contact, next.unavailable); card.classList.add('md-contact-refreshed')
         })
       })

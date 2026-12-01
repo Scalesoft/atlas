@@ -66,6 +66,17 @@ describe('profile navigation state', () => {
     expect(wrapper.find(tab('api')).exists()).toBe(false);
   });
 
+  it('keeps the API entry for a wiki admin without the permission and links to their own account', async () => {
+    configure();
+    const base = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, options) =>
+      path === '/profile/api-tokens' ? { ...catalog, canIssueTokens: false, level: 'none', mcpEnabled: false } : base(path, options));
+    wrapper = mount(ProfilePage, { props: { ...props, tab: 'api', isWikiAdmin: true, userId: 'admin-id' } }); await flushPromises();
+    expect(wrapper.get(tab('api')).text()).toContain('API a MCP');
+    await vi.waitFor(() => expect(wrapper!.find('[data-api-permission-link]').exists()).toBe(true));
+    expect(wrapper.get('[data-api-permission-link]').attributes('href')).toBe('#/settings/people/accounts/admin-id/account?oddil=api');
+  });
+
   it('keeps MCP and owned-token access visible with issuance denied and reuses the navigation catalog', async () => {
     configure();
     const base = vi.mocked(api).getMockImplementation()!;
@@ -73,7 +84,7 @@ describe('profile navigation state', () => {
     vi.mocked(api).mockImplementation(async (path, options) =>
       path === '/profile/api-tokens' ? { ...catalog, canIssueTokens: false, level: 'none', mcpEnabled: true, mcpUrl: 'https://wiki.example/mcp', tokens: [owned] } : base(path, options));
     wrapper = mount(ProfilePage, { props: { ...props, tab: 'api' } }); await flushPromises();
-    expect(wrapper.get(tab('api')).text()).toContain('MCP');
+    expect(wrapper.get(tab('api')).text()).toContain('API a MCP');
     await vi.waitFor(() => expect(wrapper!.find('[data-token-revoke]').exists()).toBe(true));
     expect(wrapper.find('[data-token-new]').exists()).toBe(false);
     expect(vi.mocked(api).mock.calls.filter(([path]) => path === '/profile/api-tokens')).toHaveLength(1);
@@ -195,7 +206,7 @@ describe('profile navigation state', () => {
     wrapper = mount(ProfilePage, { props }); await flushPromises();
     const items = wrapper.get('.settings-shell-rail nav[aria-label="Nastavení profilu"]').findAll('a');
     const names = items.map(item => item.find('svg').attributes('data-icon') ?? item.html());
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(11);
     expect(new Set(names).size).toBe(names.length);
   });
 
@@ -312,9 +323,9 @@ describe('profile navigation semantics', () => {
     configure();
     wrapper = mount(ProfilePage, { props }); await flushPromises();
     const nav = wrapper.get('.settings-shell-rail nav[aria-label="Nastavení profilu"]');
-    // Grouped as on board 12; Vzhled is the second half of Účet a vzhled, so it has no entry of its own.
-    expect(nav.findAll('.settings-nav-heading').map(heading => heading.text())).toEqual(['Účet', 'Přístup', 'Činnost']);
-    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['account', 'security', 'access', 'requests', 'api', 'activity', 'visits'].map(id => `#/profile/${id}`));
+    // The groups of the person page (people model 5.3.2); Vzhled is the second half of Účet a vzhled, so it has no entry of its own.
+    expect(nav.findAll('.settings-nav-heading').map(heading => heading.text())).toEqual(['Osoba', 'Přístup', 'Účet']);
+    expect(nav.findAll('a').map(link => link.attributes('href'))).toEqual(['overview', 'knowledge', 'activity', 'mentions', 'visits', 'access', 'requests', 'api', 'account', 'security', 'audit'].map(id => `#/profile/${id}`));
     expect(wrapper.get(`.settings-shell-rail ${tab('account')}`).attributes('aria-current')).toBe('page');
     expect(wrapper.get(`.settings-shell-rail ${tab('security')}`).attributes('aria-current')).toBeUndefined();
     expect(wrapper.get('h1').attributes('id')).toBe('profile-heading');

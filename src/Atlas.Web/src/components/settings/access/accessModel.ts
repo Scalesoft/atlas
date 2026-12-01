@@ -80,6 +80,8 @@ export interface AccessPrincipal {
   lastSignInAt?: string | null;
   /** null on a space-scoped card (principals?spaceId=). */
   groups?: { id: string; name: string }[] | null;
+  /** The groups whose Hub binding makes the person a wiki admin right now; null on a space-scoped card. */
+  wikiAdminGroups?: { id: string; name: string }[] | null;
 }
 
 export interface PrincipalAccess {

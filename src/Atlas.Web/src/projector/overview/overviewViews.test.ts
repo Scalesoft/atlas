@@ -213,7 +213,10 @@ describe("WaitingList", () => {
     expect(list).toHaveBeenCalledTimes(1);
     expect(groups[0]!.text()).toContain("IT KBN");
     expect(groups[1]!.find(".subject-avatar").text()).toBe("");
-    const items = groups[0]!.findAll("a[href]");
+    // A known contact's name opens their person dock; a party without one stays text.
+    expect(groups[0]!.get("h3 a").attributes("href")).toBe("#/people/c1");
+    expect(groups[1]!.find("h3 a").exists()).toBe(false);
+    const items = groups[0]!.findAll(".waiting-items a[href]");
     expect(items.map(item => item.attributes("href"))).toEqual(["#/pages/kbn?heading=b1", "#/pages/pri?heading=b9"]);
     expect(items[0]!.text()).toContain("26 dní");
     expect(items[1]!.text()).toContain("7 dní");

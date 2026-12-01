@@ -1,5 +1,6 @@
 using Atlas.Server.Features.Administration.Contracts;
 using Atlas.Server.Features.Administration.Queries;
+using Atlas.Server.Features.Contacts;
 using Atlas.Server.Features.Contacts.LinkRun;
 using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Jobs;
@@ -16,11 +17,13 @@ public sealed class SaveUserHandler
     private readonly ISecurityChangeGuard m_guard;
     private readonly IJobRequests m_jobs;
     private readonly Outbox m_outbox;
+    private readonly AccountContacts m_contacts;
 
     public SaveUserHandler(ISession session, AdministrationAccess access, IAtlasLocks locks, AccessChanges accessChanges, ISecurityChangeGuard guard, IJobRequests jobs,
-        Outbox outbox)
+        Outbox outbox, AccountContacts contacts)
     {
         m_outbox = outbox;
+        m_contacts = contacts;
         m_session = session;
         m_access = access;
         m_locks = locks;
@@ -77,8 +80,11 @@ public sealed class SaveUserHandler
                 user.OidcAdminIssuer = null;
             }
             user.IsWikiAdmin = request.IsWikiAdmin;
+            var renamed = current.DisplayName != name;
             await AccountHistory.RecordAsync(m_session, user, actor.Id, ct);
             await AdministrationReads.RefreshAsync(m_session, ct);
+            // The person's name is their contact's (people model §5.2): a rename is the own contact's too.
+            await m_contacts.SyncOwnAsync(actor, user, renamed, false, ct);
         }
         return await AdministrationReads.UserAsync(m_session, command.UserId, ct);
     }
