@@ -19,6 +19,8 @@ describe("PageSidePanel Diskuse", () => {
     const api = { page: vi.fn(async () => ({ items: [], hasMore: false, count: 0, canPost: true })), post: vi.fn(), edit: vi.fn(), remove: vi.fn(), counts: vi.fn(async () => ({})) };
     const views = { open: vi.fn(() => ({ watch: () => () => {}, viewport() {}, presence() {}, close() {} })) };
     const wrapper = mount(PageSidePanel, { props: { ...base, tab: "comments", commentApi: api, views }, attachTo: document.body });
+    // The thread is a lazy chunk (with its person links since 5.3.2): wait for the import itself, not a time a loaded machine exceeds.
+    await vi.dynamicImportSettled(); await flushPromises();
     await vi.waitFor(() => expect(wrapper.find("[data-comment-thread]").exists()).toBe(true));
     await flushPromises();
     expect(api.page).toHaveBeenCalledWith("p1");
