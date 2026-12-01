@@ -192,8 +192,12 @@ public sealed class ProjectorLinksTests
         Assert.Equal([reference], (await f.As<PageRequirements>(f.Reader, new GetPageRequirements(page))).Blocks[0].WaitingOn);
         var prerequisite = Assert.Single(await f.As<IReadOnlyList<RequirementPrerequisite>>(f.Reader, new GetRequirementPrerequisites([reference])));
         Assert.Equal((true, "VPN", "planned", "Infrastruktura"), (prerequisite.Readable, prerequisite.Title, prerequisite.State, prerequisite.PageTitle));
-        var dependents = await f.As<RequirementDependents>(f.Reader, new GetRequirementDependents(source));
+        var dependents = await f.As<PageDependents>(f.Reader, new GetPageDependents(source));
         Assert.Equal([("vpn", page, B1)], dependents.Rows.Select(x => (x.Key, x.Row.PageId, x.Row.Requirement.BlockId)));
+        // The released per-block read: the same rows, kept to the block's key.
+        var ofBlock = await f.As<RequirementDependents>(f.Reader, new GetRequirementDependents(source, S1));
+        Assert.Equal("vpn", ofBlock.Key);
+        Assert.Equal([(page, B1)], ofBlock.Rows.Select(x => (x.PageId, x.Requirement.BlockId)));
 
         // The way back from the source to the page closes a cycle: refused with its path, and the check says the same.
         var version = await VersionAsync(f, source);
@@ -214,7 +218,7 @@ public sealed class ProjectorLinksTests
         Assert.Equal([reference], (await f.As<PageRequirements>(f.Reader, new GetPageRequirements(page))).Blocks[0].WaitingOn);
         prerequisite = Assert.Single(await f.As<IReadOnlyList<RequirementPrerequisite>>(f.Reader, new GetRequirementPrerequisites([reference])));
         Assert.Equal((false, null, null), (prerequisite.Readable, prerequisite.Title, prerequisite.State));
-        Assert.Empty((await f.As<RequirementDependents>(f.Reader, new GetRequirementDependents(page))).Rows);
+        Assert.Empty((await f.As<PageDependents>(f.Reader, new GetPageDependents(page))).Rows);
     }
 
     /// <summary>„Blokuje“ of a whole page in one read (R2): other pages' requirements naming any of its keys, as key@pageId or
@@ -230,15 +234,15 @@ public sealed class ProjectorLinksTests
         var portal = await f.PageAsync("Portál", Json(RequirementHeading("go-live", "Spuštění"), Dependencies((page, "portal.dns"), (page, "portal.ssl"))));
         await f.OwnAccessAsync(await f.PageAsync("Tajné", Json(Block(D1, "audit", "Audit", requires: $"portal.dns@{page:D}"))));
 
-        var dependents = await f.As<RequirementDependents>(f.Reader, new GetRequirementDependents(page));
+        var dependents = await f.As<PageDependents>(f.Reader, new GetPageDependents(page));
         Assert.Equal([("portal.ssl", infra, "vpn"), ("portal.dns", portal, "go-live"), ("portal.ssl", portal, "go-live")],
             dependents.Rows.Select(x => (x.Key, x.Row.PageId, x.Row.Requirement.Key)));
     }
 
     /// <summary>Review P2-5: a reader of a live page (3.6-I Živě) reads its working version in every requirement read, as the page itself
-    /// shows it: the list and the cycle check agree; on a Ručně page both read only the publication.</summary>
+    /// shows it: the list, the dependents of a new block and the cycle check agree; on a Ručně page all of them read only the publication.</summary>
     [PostgreSqlFact]
-    public async Task A_reader_of_a_live_page_reads_its_saved_requirements_in_the_list_and_the_cycle_check()
+    public async Task A_reader_of_a_live_page_reads_its_saved_requirements_in_the_list_the_dependents_and_the_cycle_check()
     {
         await using var f = await ProjectorFixture.CreateAsync();
         var source = await f.PageAsync("Infrastruktura", Json(Block(S1, "vpn", "VPN")));
@@ -249,10 +253,13 @@ public sealed class ProjectorLinksTests
 
         await f.As<PagePublicationState>(f.Writer, new SetPagePublication(source, new("Live")));
         Assert.Equal([S1, B2], (await f.As<PageRequirements>(f.Reader, new GetPageRequirements(source))).Blocks.Select(x => x.BlockId));
+        Assert.Equal("dns", (await f.As<RequirementDependents>(f.Reader, new GetRequirementDependents(source, B2))).Key);
         Assert.Equal(["dns", $"portal.ssl@{page:D}", "vpn", "dns"], (await f.As<RequirementCycle>(f.Reader, check)).Path);
 
         await f.As<PagePublicationState>(f.Writer, new SetPagePublication(source, new("Manual")));
         Assert.Equal([S1], (await f.As<PageRequirements>(f.Reader, new GetPageRequirements(source))).Blocks.Select(x => x.BlockId));
+        Assert.Equal("requirement_not_found",
+            (await Assert.ThrowsAsync<ApiException>(() => f.As<RequirementDependents>(f.Reader, new GetRequirementDependents(source, B2)))).Code);
         Assert.Null((await f.As<RequirementCycle>(f.Reader, check)).Path);
     }
 

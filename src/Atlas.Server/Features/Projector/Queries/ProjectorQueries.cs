@@ -63,7 +63,11 @@ public sealed record GetRequirementPrerequisites(IReadOnlyList<string> Reference
 }
 
 /// <summary>„Co to blokuje“: the blocks of other pages the actor may read that require any requirement of the page, in one read.</summary>
-public sealed record GetRequirementDependents(Guid PageId);
+public sealed record GetPageDependents(Guid PageId);
+
+/// <summary>„Co to blokuje“ of one block (the released API; the editor asks <see cref="GetPageDependents"/>): the blocks of other pages
+/// the actor may read that require block <paramref name="BlockId"/> of the page.</summary>
+public sealed record GetRequirementDependents(Guid PageId, string BlockId);
 
 /// <summary>The cycle block <paramref name="Key"/> of the page would close by requiring <paramref name="Requires"/>, through other pages,
 /// over the page's revision the actor reads (an editor's working one); what a picker asks before it writes.</summary>

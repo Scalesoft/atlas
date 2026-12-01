@@ -77,7 +77,7 @@ public sealed class CrossPageRequirements(ISession session, IRequestChannel chan
     /// <paramref name="pageId"/> (<c>key@pageId</c> of a block, <c>pageId#headingId</c> of a requirement heading), each with the key of
     /// this page it requires (a row requiring two keys comes twice), in the order of their pages' titles. Any page may depend on it: the
     /// caller has made every page's index fresh first, in the transaction's first refresh (<c>ProjectorIndex.EnsureFreshAsync</c> without
-    /// pages, GetRequirementDependentsHandler), so its page locks are taken in one order.</summary>
+    /// pages, GetPageDependentsHandler), so its page locks are taken in one order.</summary>
     public async Task<IReadOnlyList<RequirementDependent>> DependentsAsync(UserAccount actor, Guid pageId, CancellationToken ct)
     {
         // The candidates first (strpos on the raw lists of the cross-page rows, their partial indexes of migrations 2026103196 and 2026110820),

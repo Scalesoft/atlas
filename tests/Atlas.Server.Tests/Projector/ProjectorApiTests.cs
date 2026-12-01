@@ -24,6 +24,7 @@ public sealed class ProjectorApiTests
         "GET /api/v1/projector/pages/{pageId:guid}/dependents",
         "GET /api/v1/projector/pages/{pageId:guid}/requirements",
         "GET /api/v1/projector/pages/{pageId:guid}/requirements/cycle",
+        "GET /api/v1/projector/pages/{pageId:guid}/requirements/{blockId}/dependents",
         "GET /api/v1/projector/pages/{pageId:guid}/requirements/{blockId}/history",
         "GET /api/v1/projector/prerequisites",
         "GET /api/v1/projector/spaces/{spaceId:guid}/catalog",

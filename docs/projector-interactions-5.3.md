@@ -197,7 +197,8 @@ Pořadí implementace: 3 (nejmenší), 1, 2. Žádný z návrhů nemění data a
 - **R1** ~~Závislosti: A, nebo B?~~ Rozhodnuto: obojí podle Detailu (M řádky, S čip s panelem).
 - **R2** ~~„Blokuje“ na požadavek jiné stránky?~~ Rozhodnuto (2026-12-01): jen číst, do cizí stránky se nezapisuje. Editor se ptá
   jednou za stránku (`GET /projector/pages/{pageId}/dependents`: požadavky jiných stránek, které čtenář smí číst a které závisí na
-  kterémkoli požadavku stránky, každý s klíčem, na kterém závisí), až se kreslí první požadavek, a stránku tím nezdrží.
+  kterémkoli požadavku stránky, každý s klíčem, na kterém závisí), až se kreslí první požadavek, a stránku tím nezdrží. Dotaz na jeden
+  požadavek (`…/requirements/{blockId}/dependents`) zůstává pro klienty API jako filtr téhož čtení.
 - **R3** ~~Blokace A: jak ukládat?~~ Rozhodnuto (2026-11-30): jako dnes, textový záznam „Blokováno: …“; mění se jen UI. Cíl je, aby
   vše zůstalo volně upravitelné, jen lépe se to ovládalo.
 - **R4** ~~Blokace: jedna strana, nebo víc?~~ Rozhodnuto (2026-11-30): jedno volné pole bez typování. Adresář jen nabízí, napsat jde

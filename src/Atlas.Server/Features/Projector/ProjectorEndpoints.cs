@@ -87,11 +87,16 @@ public static class ProjectorEndpoints
                 "versions with who saved them when (kind state).")
             .Produces<RequirementHistory>().ProducesProblem(400).ProducesProblem(404);
         group.MapGet("/pages/{pageId:guid}/dependents", async (Guid pageId, IMessageBus bus, CancellationToken ct)
-                => Results.Ok(await bus.InvokeAsync<RequirementDependents>(new GetRequirementDependents(pageId), ct)))
-            .WithName(prefix + "GetRequirementDependents")
+                => Results.Ok(await bus.InvokeAsync<PageDependents>(new GetPageDependents(pageId), ct)))
+            .WithName(prefix + "GetPageDependents")
             .WithSummary("What the page's requirements block on other pages, in one read: the blocks the owner may read whose requires name one of " +
                 "them (key@pageId or pageId#headingId), each row with the key of this page it requires.")
-            .Produces<RequirementDependents>().ProducesProblem(404);
+            .Produces<PageDependents>().ProducesProblem(404);
+        group.MapGet("/pages/{pageId:guid}/requirements/{blockId}/dependents", async (Guid pageId, string blockId, IMessageBus bus, CancellationToken ct)
+                => Results.Ok(await bus.InvokeAsync<RequirementDependents>(new GetRequirementDependents(pageId, blockId), ct)))
+            .WithName(prefix + "GetRequirementDependents")
+            .WithSummary("What a requirement blocks on other pages: the blocks the owner may read whose requires name it as key@pageId.")
+            .Produces<RequirementDependents>().ProducesProblem(400).ProducesProblem(404);
         group.MapGet("/pages/{pageId:guid}/requirements/cycle", async (Guid pageId, string key, string[]? requires, IMessageBus bus, CancellationToken ct)
                 => Results.Ok(await bus.InvokeAsync<RequirementCycle>(new CheckRequirementCycle(pageId, key, requires ?? []), ct)))
             .WithName(prefix + "CheckRequirementCycle")

@@ -60,7 +60,7 @@ public sealed class ProjectorIndexOutboxTests
         }
         // Saved under the held lock: another test's read across every page (DependentsAsync) cannot refresh the page before this read.
         await f.SaveWorkingAsync(page, Json(Block(B1, "portal.ssl", "SSL"), Block(B2, "portal.dns", "DNS", requires: $"vpn@{target:D}")));
-        var read = f.As<RequirementDependents>(f.Writer, new GetRequirementDependents(target));
+        var read = f.As<PageDependents>(f.Writer, new GetPageDependents(target));
         Assert.NotSame(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromMilliseconds(500))));
         await transaction.CommitAsync();
 

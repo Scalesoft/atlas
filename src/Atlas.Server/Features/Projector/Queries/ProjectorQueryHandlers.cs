@@ -334,15 +334,32 @@ public sealed class GetRequirementPrerequisitesHandler(IContentAccess access, Cr
 }
 
 /// <summary>Through PageGate (404 for a page the actor may not read); one read for all of the page's requirements.</summary>
-public sealed class GetRequirementDependentsHandler(PageGate gate, CrossPageRequirements cross, ISession session)
+public sealed class GetPageDependentsHandler(PageGate gate, CrossPageRequirements cross, ISession session)
 {
-    public async Task<RequirementDependents> Handle(GetRequirementDependents query, CancellationToken ct)
+    public async Task<PageDependents> Handle(GetPageDependents query, CancellationToken ct)
     {
         var page = await ProjectorPages.ReadAsync(gate, query.PageId, ct);
         // Every page's index (DependentsAsync reads them all) in one pass in page order: refreshing one page first and the rest after let
         // two readers each hold a page the other's pass then waited for (40P01).
         await ProjectorIndex.EnsureFreshAsync(session, null, ct);
-        return new RequirementDependents(page.Page.Id, await cross.DependentsAsync(page.Actor, page.Page.Id, ct));
+        return new PageDependents(page.Page.Id, await cross.DependentsAsync(page.Actor, page.Page.Id, ct));
+    }
+}
+
+/// <summary>The released per-block read: the page-wide one kept to the block's key in the revision the reader is shown.</summary>
+public sealed class GetRequirementDependentsHandler(PageGate gate, RequirementIndex index, CrossPageRequirements cross, ISession session)
+{
+    public async Task<RequirementDependents> Handle(GetRequirementDependents query, CancellationToken ct)
+    {
+        var page = await ProjectorPages.ReadAsync(gate, query.PageId, ct);
+        // Every page's index first, the page's own among them, in one pass in page order (40P01, as GetPageDependentsHandler).
+        await ProjectorIndex.EnsureFreshAsync(session, null, ct);
+        var blockId = ProjectorPages.BlockId(query.BlockId);
+        var block = (await index.PageAsync(page.Page.Id, await ProjectorPublishedReads.WorkingAsync(session, page, ct), ct)).FirstOrDefault(x => x.BlockId == blockId)
+            ?? throw new ApiException(404, "Požadavek na stránce není; načtěte požadavky stránky znovu.", "requirement_not_found");
+        var rows = block.Key.Length == 0 ? [] : (await cross.DependentsAsync(page.Actor, page.Page.Id, ct))
+            .Where(x => x.Key == block.Key).Select(x => x.Row).ToArray();
+        return new RequirementDependents(page.Page.Id, block.Key, rows);
     }
 }
 
