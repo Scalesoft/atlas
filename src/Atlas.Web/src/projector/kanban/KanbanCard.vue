@@ -12,7 +12,8 @@ import { partyName, partyPrefix, requirementStateLabel, unknownParty } from "../
  * A requirement heading as a Kanban card (plan 5.3 § 7c). It wears its state (owner's decision 14: filled with the state's colour,
  * `--solid` of requirements.css, white ink; „neřešeno“ stays neutral), its icon large in the background. The title takes the card's
  * whole width, rendered as the heading's inline Markdown; under it the heading's chips in a compact form, led by the state chip (its
- * menu: the keyboard's and the narrow board's way to move a card). The title's click (Enter) opens the requirement's preview in the page's dock. ↑↓←→ walk the cards, Alt+←/→ moves this one a column (the drag's keyboard alternative).
+ * menu: the keyboard's and the narrow board's way to move a card). A click anywhere on it (its title: Enter too) opens the requirement:
+ * the piece of the page itself to one who may change it, its preview in the dock to a reader. ↑↓←→ walk the cards, Alt+←/→ moves this one a column (the drag's keyboard alternative).
  * No author stays on a card (owner's decision 13): who changed what is the page history's.
  */
 const props = defineProps<{
@@ -70,7 +71,7 @@ function keys(event: KeyboardEvent) {
 
 <template>
   <article class="kb-card" :data-kb-key="item.id" :data-tone="item.attrs.state" :data-filled="filled || undefined" :draggable="movable"
-    @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')">
+    @dragstart="emit('dragstart', $event)" @dragend="emit('dragend')" @click="event => (event.target as Element).closest('button') || emit('open')">
     <span class="kb-mark" aria-hidden="true"><AtlasIcon :name="stateIcons[item.attrs.state]" :size="84" /></span>
     <button type="button" class="kb-title" :aria-label="tk.card(requirementName(item))" data-kb-title @click="emit('open')" @keydown="keys">
           <span ref="text" class="kb-title-text" />

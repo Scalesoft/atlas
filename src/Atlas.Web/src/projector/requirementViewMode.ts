@@ -1,5 +1,5 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, Selection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { readStored, removeStored, writeStored } from "../lib/browserStorage";
 import { effectScope, shallowRef, watch, type ShallowRef } from "vue";
@@ -141,7 +141,7 @@ type ViewState = { prefs: RequirementViewPrefs; level: string; layout: Decoratio
 /** The reader's own document changes so far: the notice's Zpět undoes only while there was none since (a colleague's do not count). */
 const ownEdits = new WeakMap<EditorView, number>();
 const viewKey = new PluginKey<ViewState>("requirementViewMode");
-const levelMeta = "requirementLevel", refreshMeta = "requirementRelayout";
+const levelMeta = "requirementLevel", refreshMeta = "requirementRelayout", unpinMeta = "requirementUnpin";
 
 /** The section around the caret, a section already pinned keeping its state; null before the first heading. */
 function caretPin(state: EditorState, before: Pinned | null): Pinned | null {
@@ -194,9 +194,11 @@ function layout(doc: PMNode, view: RequirementViewPrefs, level: string, pinned: 
   sections.forEach((section, index) => {
     const pin = pinned?.id === section.id && bare[index];
     if (!hidden[index] && !pin) return;
-    const look = pin ? { class: "is-pinned" } : { class: "is-filtered-out" };
+    // At K the pin is the requirement a card opened (requirements.css `is-opened`: raised, the rest of the page dimmed).
+    const look = pin ? { class: level === "kanban" ? "is-pinned is-opened" : "is-pinned" } : { class: "is-filtered-out" };
     doc.nodesBetween(section.from, section.to, (node, pos) => {
-      decorations.push(Decoration.node(pos, pos + node.nodeSize, pos === section.from && pin ? { ...look, title: t.levels.outsideFilter } : look, { hidden: !pin }));
+      // Opened from the Přehled or a Kanban card (NONE, K) it is no filter's: no „Teď mimo filtr“.
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, pos === section.from && pin && !none ? { ...look, title: t.levels.outsideFilter } : look, { hidden: !pin }));
       return false;
     });
   });
@@ -348,7 +350,7 @@ export function playViewChange(root: HTMLElement, change: () => void) {
 /** The view's state after a transaction (requirementViewPlugin). */
 function applyView(tr: Transaction, value: ViewState, after: EditorState): ViewState {
   // Only a caret someone placed pins its section (a click, a key, typing), not the selection a page opens with.
-  const pinned = tr.selectionSet || value.pinned ? caretPin(after, value.pinned) : null;
+  const pinned = tr.getMeta(unpinMeta) ? null : tr.selectionSet || value.pinned ? caretPin(after, value.pinned) : null;
   const next = tr.getMeta(viewKey) as RequirementViewPrefs | undefined, prefs = next ?? value.prefs;
   const level = (tr.getMeta(levelMeta) as string | undefined) ?? value.level;
   const laid = (stale: ViewState["stale"]): ViewState => { const { set, propped } = layout(tr.doc, prefs, level, pinned); return { prefs, level, layout: set, propped, pinned, stale }; };
@@ -392,6 +394,16 @@ export function requirementViewPlugin(pageId: () => string | undefined) {
     props: {
       // Without a page (a board's block, a catalog) no view: every section shows as written.
       decorations: state => pageId() ? viewKey.getState(state)!.layout : null,
+      // At K a requirement opened from its card (pinned, the page dimmed around it: requirements.css) closes with Esc: the caret goes to
+      // the Přehled card with the board, the section hides again.
+      handleKeyDown(view, event) {
+        const state = viewKey.getState(view.state), card = overviewPositions(view.state.doc).find(each => each.kind === "requirements")?.pos;
+        if (event.key !== "Escape" || state?.level !== "kanban" || !state.pinned) return false;
+        // The card with the board, or (a board drawn outside the document: the gallery) the page's start.
+        const back = card === undefined ? Selection.atStart(view.state.doc) : NodeSelection.create(view.state.doc, card);
+        view.dispatch(view.state.tr.setSelection(back).setMeta(unpinMeta, true).scrollIntoView());
+        return true;
+      },
     },
     view: editorView => {
       views.set(editorView.dom, editorView);

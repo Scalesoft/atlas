@@ -11,6 +11,8 @@ import tk from "../../i18n/projector-kanban";
 import { isAgentUser } from "../../live/agentUser";
 import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, RISE_IN_ROWS, riseIn, travelTiming } from "../../motion/aiMotion";
 import { setOverviewLevel } from "../../overview/overviewKinds";
+import { foldAll } from "../../editor/foldState";
+import { headingKey } from "../../editor/headingFold";
 import { pragueNow } from "@atlas/markdown/core";
 import RequirementBlockerLine from "../RequirementBlockerLine.vue";
 import RequirementStateMenu from "../RequirementStateMenu.vue";
@@ -282,7 +284,8 @@ function add(lane: KanbanLane, target: KanbanColumn) {
   title.value = "";
 }
 
-// ——— The dock: a card opens there as its requirement (no dialog of its own). ———
+// ——— A card opens its requirement: one who may change the page gets that piece of the page itself (5.3: the section as at M, the page
+// dimmed around it, requirements.css; Esc or leaving it returns to the board); a reader its preview in the dock. ———
 const panel = useWorkspacePanel();
 function previewOf(id: string) {
   const item = props.items.find(each => each.id === id);
@@ -290,6 +293,12 @@ function previewOf(id: string) {
     waitedBy: waitedBy.value.get(id) ?? none, notes: host?.notes(id) ?? [], render: host?.title };
 }
 function open(item: PageRequirement) {
+  if (host?.editable()) {
+    if (panel.content.value === KanbanDock) panel.hide();
+    foldAll([headingKey(item.id, props.pageId)], false);
+    props.show(item);
+    return;
+  }
   panel.show({ label: tk.dock, content: KanbanDock, props: { read: () => previewOf(item.id), show: () => showInPage(item.id) } });
 }
 /** „Ukázat ve stránce (M)“: the level M, then the heading. */

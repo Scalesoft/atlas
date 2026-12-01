@@ -342,6 +342,20 @@ describe("the requirements overview in the one editor", () => {
     editor.commands.setTextSelection(1);
     await vi.waitFor(() => expect(block(2).classList).toContain("is-filtered-out"));
   });
+  // 5.3: a Kanban card opens its requirement as the piece of the page (the caret in it); Esc returns to the card with the board.
+  it("at K shows the requirement the caret went to as opened, and Esc hides it again with the caret on the Přehled", async () => {
+    await open(page(summary, p("Úvod"), req("a", "A"), p("pa"), req("b", "B"), p("pb")));
+    playRequirementLevel(editor.view.dom, () => setOverviewLevel("requirements", "page-1", "kanban"));
+    await vi.waitFor(() => expect(block(2).classList).toContain("is-filtered-out"));
+    editor.commands.setTextSelection(at(3) - 1);
+    await vi.waitFor(() => expect([...block(2).classList, ...block(3).classList]).toEqual(expect.arrayContaining(["is-opened"])));
+    expect(block(2).title).toBe("");
+    expect(block(4).classList).toContain("is-filtered-out");
+    editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(block(2).classList).toContain("is-filtered-out"));
+    expect(editor.state.selection.from).toBe(at(0));
+  });
+
   it("goes into the card by Tab from the text above it and by Shift+Tab from the text below, out below by Tab, never looping; Esc after a jump returns (§4.2)", async () => {
     await open(page(p("Úvod"), summary, plain(2, "mpi", "MPI"), req("a", "Portál", "blocked"), req("b", "Brána")));
     const keydown = (target: Element, key: string, shiftKey = false) => target.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
