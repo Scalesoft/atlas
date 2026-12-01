@@ -234,8 +234,21 @@ export const waitingOf = (item: Locator) => item.locator('[data-rq-chip="ready"]
 export async function emptyLineAtEnd(page: Page) {
   const editor = editorOf(page);
   await editor.focus();
-  await page.waitForTimeout(60); // ProseMirror re-applies its own selection right after the editor gains focus
-  await editor.press("Control+End");
+  // ProseMirror puts its stored selection back from a timer after the editor gains focus; under load that can land after Ctrl+End,
+  // so the caret is taken to the end until no text follows it on two reads in a row.
+  const atEnd = () => editor.evaluate(root => {
+    const selection = root.ownerDocument.getSelection();
+    if (!selection?.rangeCount || !root.contains(selection.focusNode)) return false;
+    const after = root.ownerDocument.createRange();
+    after.setStart(selection.focusNode!, selection.focusOffset);
+    after.setEnd(root, root.childNodes.length);
+    return after.toString() === "";
+  });
+  await expect.poll(async () => {
+    if (!await atEnd()) await editor.press("Control+End");
+    await page.waitForTimeout(60);
+    return await atEnd() && (await page.waitForTimeout(60), await atEnd());
+  }).toBe(true);
   await editor.press("Enter");
 }
 
