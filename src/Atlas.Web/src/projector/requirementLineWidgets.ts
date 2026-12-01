@@ -409,7 +409,8 @@ function addButton(editor: Editor, id: string, folded: boolean) {
   element.contentEditable = "false";
   const pick = (choice: string) => {
     if (choice === "note") addNote(editor, id);
-    else askLine(editor, id, choice as LineKind);
+    // After the menu has given the keys back to the text (a row closes it, then runs): the line takes them then.
+    else setTimeout(() => askLine(editor, id, choice as LineKind));
   };
   const plain = createMarkdownChip(page, { tag: "button", label: "", icon: "plus", title: t.lines.addTitle, ariaLabel: t.lines.add, className: "rq-chip rq-add" }).element as HTMLButtonElement;
   plain.type = "button"; plain.tabIndex = -1; plain.dataset.rqChip = "add"; plain.setAttribute("aria-haspopup", "menu"); plain.setAttribute("aria-expanded", "false");
