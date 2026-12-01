@@ -66,6 +66,17 @@ describe('profile navigation state', () => {
     expect(wrapper.find(tab('api')).exists()).toBe(false);
   });
 
+  it('keeps the API entry for a wiki admin without the permission and links to their own account', async () => {
+    configure();
+    const base = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, options) =>
+      path === '/profile/api-tokens' ? { ...catalog, canIssueTokens: false, level: 'none', mcpEnabled: false } : base(path, options));
+    wrapper = mount(ProfilePage, { props: { ...props, tab: 'api', isWikiAdmin: true, userId: 'admin-id' } }); await flushPromises();
+    expect(wrapper.get(tab('api')).text()).toContain('API a MCP');
+    await vi.waitFor(() => expect(wrapper!.find('[data-api-permission-link]').exists()).toBe(true));
+    expect(wrapper.get('[data-api-permission-link]').attributes('href')).toBe('#/settings/people/accounts/admin-id');
+  });
+
   it('keeps MCP and owned-token access visible with issuance denied and reuses the navigation catalog', async () => {
     configure();
     const base = vi.mocked(api).getMockImplementation()!;
@@ -73,7 +84,7 @@ describe('profile navigation state', () => {
     vi.mocked(api).mockImplementation(async (path, options) =>
       path === '/profile/api-tokens' ? { ...catalog, canIssueTokens: false, level: 'none', mcpEnabled: true, mcpUrl: 'https://wiki.example/mcp', tokens: [owned] } : base(path, options));
     wrapper = mount(ProfilePage, { props: { ...props, tab: 'api' } }); await flushPromises();
-    expect(wrapper.get(tab('api')).text()).toContain('MCP');
+    expect(wrapper.get(tab('api')).text()).toContain('API a MCP');
     await vi.waitFor(() => expect(wrapper!.find('[data-token-revoke]').exists()).toBe(true));
     expect(wrapper.find('[data-token-new]').exists()).toBe(false);
     expect(vi.mocked(api).mock.calls.filter(([path]) => path === '/profile/api-tokens')).toHaveLength(1);

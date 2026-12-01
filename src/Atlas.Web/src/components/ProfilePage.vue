@@ -83,7 +83,7 @@ const emit = defineEmits<{
 
 /**
  * The sections in the groups of board 12: Účet (Účet a vzhled, Zabezpečení, Předvolby AI), Přístup (Moje přístupy,
- * Moje žádosti, Osobní API tokeny) and Činnost (Aktivita, Historie návštěv). Vzhled has no entry of its own: it is the
+ * Moje žádosti, API a MCP) and Činnost (Aktivita, Historie návštěv). Vzhled has no entry of its own: it is the
  * second half of Účet a vzhled, and `#/profile/appearance` lands on that half.
  */
 type SectionGroup = "account" | "access" | "activity";
@@ -126,10 +126,11 @@ onMounted(() => { void loadApiCatalog(); });
 const navSections = computed(() => sections.flatMap((item) => {
   if (!item.group) return [];
   if (item.id === "ai" && !aiAvailable.value) return [];
-  if (item.id === "api" && apiCatalog.value && !apiCatalog.value.mcpEnabled && !apiCatalog.value.canIssueTokens && !apiCatalog.value.tokens.length) return [];
-  if (item.id !== "api" || !apiCatalog.value?.mcpEnabled) return [item];
-  return [{ ...item, label: apiCatalog.value.canIssueTokens ? "API a MCP" : "MCP", description: ct.profilePage.mcpDescription }];
+  // A wiki admin keeps the entry: it says the permission is separate and links to where they grant it themselves.
+  if (item.id === "api" && apiCatalog.value && !props.isWikiAdmin && !apiCatalog.value.mcpEnabled && !apiCatalog.value.canIssueTokens && !apiCatalog.value.tokens.length) return [];
+  return [item];
 }));
+const ownAccountHref = computed(() => (props.isWikiAdmin && props.userId ? `#/settings/people/accounts/${encodeURIComponent(props.userId)}` : undefined));
 /** Účet and Vzhled are one page (Účet a vzhled); every other section is a page of its own. */
 const pageTab = computed(() => profilePageOf(props.tab));
 // The sections swap with the shared page hooks (settings/pageSwap.ts): the new one starts at the top, the old one fades where the reader saw it.
@@ -591,7 +592,7 @@ async function saveAndLeave() {
 
         <LoadingNote v-else-if="apiCatalogLoading && !apiCatalog" :label="ct.profilePage.loadingApi" />
         <ErrorState v-else-if="apiCatalogError && !apiCatalog" :title="ct.profilePage.apiFailed" :text="apiCatalogError" :busy="apiCatalogLoading" @retry="loadApiCatalog" />
-        <PersonalApiTokens v-else :initial-catalog="apiCatalog" @catalog-updated="apiCatalog = $event" @dirty="childDirty.tokens = $event" @busy="childBusy.tokens = $event" />
+        <PersonalApiTokens v-else :initial-catalog="apiCatalog" :account-href="ownAccountHref" @catalog-updated="apiCatalog = $event" @dirty="childDirty.tokens = $event" @busy="childBusy.tokens = $event" />
       </SettingsPage>
       </Transition>
     </SettingsShell>

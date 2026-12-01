@@ -45,6 +45,7 @@ const trimmed = sample("read", true, [
 const noModule = sample("write", false, [
   { ...base, id: "m1", name: "Claude Code – notebook", scopes: ["read", "write"], channels: ["mcp"], effectiveScopes: ["read", "write"], usable: false },
 ]);
+const denied = sample("none", true, []);
 const adminTokens: AdminApiToken[] = [
   { id: "a1", userId: "u1", userName: "Jana Nováková", name: "Nasazení dokumentace", scopes: ["read", "write"], channels: ["rest"], createdAt: ago(20), expiresAt: inDays(70), lastUsedAt: null, revokedAt: null },
   { id: "a2", userId: "u2", userName: "Petr Svoboda", name: "Claude Code", scopes: ["read"], channels: ["mcp"], createdAt: ago(5), expiresAt: inDays(25), lastUsedAt: null, revokedAt: null },
@@ -69,6 +70,10 @@ const saved: ApiLevel = "write";
 
     <SettingsSection title="PersonalApiTokens — MCP bez zapnutého modulu" description="Kanál MCP jde zvolit i dřív, než správce zapne modul; volba to vysvětluje. Token jen s MCP je do té doby „Nepoužitelný“ a řádek říká proč.">
       <PersonalApiTokens :source="noModule" />
+    </SettingsSection>
+
+    <SettingsSection title="PersonalApiTokens — bez oprávnění" description="Účet má úroveň Bez API. Jediný blok nahoře řekne, že jde o samostatné oprávnění účtu a o jakou úroveň (Čtení, nebo Zápis) požádat. Správci wiki (prop account-href) místo toho řekne, že si ho může povolit, a odkáže na vlastní účet ve Správě wiki › Lidé; role správce wiki oprávnění nezahrnuje.">
+      <PersonalApiTokens :source="denied" account-href="#/gallery/settings" />
     </SettingsSection>
 
     <SettingsSection title="ApiTokenList — pohled správce" description="settings/people/ApiTokenList.vue — všechny tokeny wiki s rozsahem a kanály. Správce tokeny jen zneplatňuje; rozsah ani kanál tokenu nemění.">
