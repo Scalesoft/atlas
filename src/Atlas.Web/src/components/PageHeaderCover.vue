@@ -62,7 +62,8 @@ watch(() => !!props.image, () => {
 .atlas .document-header:has(> .page-header-cover) { position: relative; isolation: isolate; }
 /* The title stands on the lower, dissolving part of the image. Screen only: in print the image is gone and the header keeps its own room. */
 @media screen {
-  .atlas .document-header[data-header-image]:not(.md-editor):not(.md-editor *) { padding-top: calc(var(--page-header-cover-height) * .6); }
+  /* Above the open document's own padding (`.atlas[data-document-open] .workspace-content > .document-header`, shell.css). */
+  .atlas .workspace-content > .document-header[data-header-image]:not(.md-editor):not(.md-editor *) { padding-top: calc(var(--page-header-cover-height) * .6); }
   /* A halo in the page's own colour: the lines of a drawing or a busy photo never cut through the letters. */
   .atlas .document-header[data-header-image] :is(.document-title-text, h1) { text-shadow: 0 0 18px var(--surface), 0 0 4px var(--surface); }
 }

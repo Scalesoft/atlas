@@ -31,7 +31,7 @@ const open = ref(false), busy = ref(false), conflict = ref(false), error = ref('
 const icon = ref<string | null>(null), color = ref<string | null>(null), original = ref<PageDecoration | null>(null);
 const header = ref<PageHeaderDraft>(headerDraftOf(null));
 const headerRequest = computed(() => headerRequestOf(header.value));
-const panel = ref<HTMLElement>();
+const panel = ref<HTMLElement>(), trigger = ref<HTMLButtonElement>();
 let request: AbortController | undefined, generation = 0, refreshAfterInterrupt = false;
 // The picker needs a value; a page without an icon shows none selected until one is picked.
 const pickIcon = computed({ get: () => icon.value ?? '', set: (value: string) => { icon.value = value || null; color.value ??= 'slate-2'; } });
@@ -57,6 +57,9 @@ function clear() { icon.value = null; color.value = null; }
 async function save() {
   if (!props.canEdit || busy.value || !changed.value || conflict.value || !headerRequest.value) return;
   const controller = request = new AbortController(), current = ++generation;
+  // The disabled Použít loses the focus while saving: the panel gives it back to Vzhled once it closes.
+  const hadFocus = !!panel.value?.contains(document.activeElement);
+  let saved = false;
   busy.value = true; error.value = '';
   try {
     const result = await api<{ decoration: PageDecoration | null }>(`/pages/${props.pageId}/decoration`, {
@@ -64,11 +67,12 @@ async function save() {
       body: JSON.stringify({ icon: icon.value, color: color.value, expectedRevisionId: original.value?.revisionId ?? null, ...headerRequest.value }),
     });
     if (current !== generation || controller.signal.aborted) return;
-    emit('saved', result.decoration); open.value = false;
+    emit('saved', result.decoration); open.value = false; saved = true;
   } catch (failure) {
     if (current !== generation || controller.signal.aborted) return;
     error.value = errorMessage(failure); conflict.value = failure instanceof ApiError && failure.status === 409;
   } finally { if (current === generation) busy.value = false; }
+  if (saved && hadFocus) { await nextTick(); trigger.value?.focus({ preventScroll: true }); }
 }
 async function reload() {
   const controller = request = new AbortController(), current = ++generation;
@@ -89,7 +93,7 @@ watch(() => props.canEdit, value => {
 onBeforeUnmount(() => { stop(); emit('preview', undefined); });
 </script>
 <template>
-  <button v-if="canEdit" type="button" class="page-icon-edit" :aria-expanded="open" :aria-controls="panelId" :disabled="busy" @pointerenter="loadPicker" @focus="loadPicker" @click="show"><AtlasIcon name="palette" :size="14" />{{ t.icon.appearance }}</button>
+  <button v-if="canEdit" ref="trigger" type="button" class="page-icon-edit" :aria-expanded="open" :aria-controls="panelId" :disabled="busy" @pointerenter="loadPicker" @focus="loadPicker" @click="show"><AtlasIcon name="palette" :size="14" />{{ t.icon.appearance }}</button>
   <span v-if="error && !open" class="page-icon-error" role="alert">{{ error }} <Button variant="outline" type="button" :disabled="busy || !canEdit" @click="reload">{{ t.icon.retry }}</Button></span>
   <InlineReveal :id="panelId" :open="open">
     <section ref="panel" class="page-icon-picker settings-ui" :aria-label="t.icon.appearanceLabel" @keydown.esc.stop="close" @keydown.ctrl.enter.prevent="save">

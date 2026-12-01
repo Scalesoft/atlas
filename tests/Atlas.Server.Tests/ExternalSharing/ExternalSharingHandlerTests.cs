@@ -3,6 +3,7 @@ using Atlas.Server.Features.ExternalSharing.Commands;
 using Atlas.Server.Features.ExternalSharing.Contracts;
 using Atlas.Server.Features.ExternalSharing.Domain;
 using Atlas.Server.Features.ExternalSharing.Queries;
+using Atlas.Server.Features.PageDecorations;
 using Atlas.Server.Features.Pages.Commands;
 using Atlas.Server.Tests.Platform;
 using Xunit;
@@ -147,6 +148,35 @@ public sealed class ExternalSharingHandlerTests
         Assert.Equal(["Provozní řád", "Odkaz na stránku", "Odkaz na stránku"], texts);
         foreach (var hidden in new[] { "Propouštění", "Osobní tabule", "Starý řád", open.Id.ToString(), draft.Id.ToString(), board.ToString(), "pageReference" })
             Assert.DoesNotContain(hidden, page.ContentJson, StringComparison.Ordinal);
+    }
+
+    /// <summary>5.3 header image on a public link: a drawing is shown, an attachment only when the shared revision uses it (plan §7a, question 5).</summary>
+    [PostgreSqlFact]
+    public async Task A_public_link_shows_a_header_drawing_and_an_attachment_only_when_it_is_public()
+    {
+        await using var fixture = await SharingFixture.CreateAsync();
+        await fixture.Enable();
+        fixture.Host.Actor.Current = fixture.Admin;
+        var issued = await fixture.Host.InvokeAsync<IssuedShareLink>(fixture.Create());
+        var photo = Guid.NewGuid();
+        await fixture.Host.SeedAsync(session => session.CreateSQLQuery("""
+            INSERT INTO "Attachment"("Id","PageId","UploadedBy","Name","MimeType","Size","Sha256","IsImage","ActiveFrom")
+            VALUES (:id,:page,:writer,'foto.png','image/png',1,repeat('a',64),true,clock_timestamp())
+            """).SetParameter("id", photo).SetParameter("page", fixture.PageId).SetParameter("writer", fixture.Writer.Id).ExecuteUpdateAsync());
+        fixture.Host.Actor.Current = fixture.Writer;
+        var own = await fixture.Host.InvokeAsync<PageDecorationState>(new SetPageDecoration(fixture.PageId,
+            new(null, null, null, "Attachment", null, photo)));
+        fixture.Host.Actor.Current = null;
+        Assert.Null((await fixture.Host.InvokeAsync<SharedPageDto>(new OpenSharedPage(ShareSecret.Hash(issued.Secret)))).HeaderImage);
+
+        fixture.Host.Actor.Current = fixture.Writer;
+        var drawing = Atlas.Server.Features.SpaceCovers.Domain.CoverCatalog.Entries[0].Id;
+        await fixture.Host.InvokeAsync<PageDecorationState>(new SetPageDecoration(fixture.PageId,
+            new(null, null, own.Decoration!.RevisionId, "Catalog", drawing)));
+        fixture.Host.Actor.Current = null;
+        var shared = await fixture.Host.InvokeAsync<SharedPageDto>(new OpenSharedPage(ShareSecret.Hash(issued.Secret)));
+        Assert.Equal(("Catalog", drawing), (shared.HeaderImage!.Source, shared.HeaderImage.CatalogKey));
+        Assert.NotNull(shared.HeaderColor);
     }
 
     private static async Task Denied(int status, Func<Task> action) => Assert.Equal(status, (await Assert.ThrowsAsync<ApiException>(action)).Status);

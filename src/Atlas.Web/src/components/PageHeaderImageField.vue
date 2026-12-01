@@ -18,7 +18,10 @@ import { Switch } from "./ui/switch";
  * progressive disclosure for the custom image: a drawing of the cover catalogue (SpaceCoverGallery, as the space chooses its own) or an
  * image already attached to the page, optionally blended into the space's colours. It edits a draft only; PageIconPicker saves it on Použít.
  */
-const props = defineProps<{ pageId: string; title: string; icon: string | null; space?: Pick<Space, "id" | "icon" | "color" | "pageHeaderImage">; disabled?: boolean }>();
+export interface ImageAttachment { id: string; name: string; isImage: boolean; url: string }
+/** `attachments`: the page's attachments when the host has them already (the gallery); otherwise they are fetched when needed. */
+const props = defineProps<{ pageId: string; title: string; icon: string | null; space?: Pick<Space, "id" | "icon" | "color" | "pageHeaderImage">; disabled?: boolean;
+  attachments?: ImageAttachment[] }>();
 const draft = defineModel<PageHeaderDraft>({ required: true });
 const tt = t.icon.header;
 
@@ -44,17 +47,17 @@ async function match() {
   if (draft.value.mode === "Custom" && !draft.value.catalogKey) update({ catalogKey: autoKey.value ?? spaceCoverEntries[0]?.id ?? null });
 }
 
-interface ImageAttachment { id: string; name: string; isImage: boolean; url: string }
-const attachments = ref<ImageAttachment[]>();
+const attachments = ref<ImageAttachment[] | undefined>(props.attachments?.filter(item => item.isImage));
 const attachmentsError = ref("");
+/** Fetched once; the first image is preselected, so Použít has a choice to save. */
 async function loadAttachments() {
-  if (attachments.value) return;
-  attachmentsError.value = "";
-  try {
-    const result = await api<{ items: ImageAttachment[] }>(`/pages/${encodeURIComponent(props.pageId)}/attachments`);
-    attachments.value = result.items.filter(item => item.isImage);
-    if (draft.value.mode === "Custom" && draft.value.source === "Attachment" && !draft.value.attachmentId && attachments.value[0]) update({ attachmentId: attachments.value[0].id });
-  } catch (failure) { attachmentsError.value = errorMessage(failure); }
+  if (!attachments.value) {
+    attachmentsError.value = "";
+    try { attachments.value = (await api<{ items: ImageAttachment[] }>(`/pages/${encodeURIComponent(props.pageId)}/attachments`)).items.filter(item => item.isImage); }
+    catch (failure) { attachmentsError.value = errorMessage(failure); return; }
+  }
+  const first = attachments.value[0];
+  if (draft.value.mode === "Custom" && draft.value.source === "Attachment" && !draft.value.attachmentId && first) update({ attachmentId: first.id });
 }
 watch(() => [draft.value.mode, draft.value.source] as const, ([value, from]) => {
   if (value !== "Custom") return;
