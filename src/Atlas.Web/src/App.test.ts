@@ -2533,7 +2533,7 @@ describe('a colleague from the directory in wiki search', () => {
 });
 
 describe('Znalosti · téma in wiki search (5.3)', () => {
-  it('is a group of the results when the query names a topic: at most three people, the first takes Enter into the person dock with why they match', async () => {
+  it('is a group of the results when the query names a topic: at most three people, each once, the first takes Enter into the person dock with why they match', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const person = (id: string, name: string, level: number | null) => ({ contactId: id, contact: { name, title: 'vývojář', organization: 'Medisoft' }, account: true,
       skill: { tagId: 't-cs', name: 'C#', score: level, level, peers: 0, fewPeers: false, raters: [], evidence: 0 }, relation: 'exact', score: 1, inContext: false, pages: [] });
@@ -2541,7 +2541,11 @@ describe('Znalosti · téma in wiki search (5.3)', () => {
       exact: [person('c-1', 'Martin Šimek', 5), person('c-2', 'David Kučera', null), person('c-3', 'Ondřej Černý', 3)], related: [person('c-4', 'Petr Vlček', 5)],
       byName: [], total: 7, organizations: [] };
     const fetchMock = requestMock(path => path.startsWith('/api/search?') ? Promise.resolve(response({ items: [], hasMore: false }))
-      : path.startsWith('/api/skills/people?') ? Promise.resolve(response(found)) : undefined);
+      : path.startsWith('/api/skills/people?') ? Promise.resolve(response(found))
+      // The same colleague found by name too: one row, in Znalosti.
+      : path.startsWith('/api/objects?type=atlas.contact&scope=wiki&q=') ? Promise.resolve(response({ items: [
+        { id: 'c-1', typeId: 'atlas.contact', scope: 'wiki', spaceId: null, title: 'Martin Šimek', version: 1, updatedAt: '', data: { name: 'Martin Šimek', directoryId: 'acc-1' } },
+      ], total: 1, page: 1, pageSize: 50, canCreate: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
     const input = app.get('.omnisearch-input input');
@@ -2549,6 +2553,7 @@ describe('Znalosti · téma in wiki search (5.3)', () => {
     const group = app.get('[role=group][aria-label="Znalosti · C#"]');
     const rows = group.findAll('[role=option]');
     expect(rows.map(row => row.get('.person-row-name').text())).toEqual(['Martin Šimek', 'David Kučera', 'Ondřej Černý']);
+    expect(app.find('[role=group][aria-label="Kontakty"]').exists()).toBe(false);
     expect(group.text()).toContain('Příbuzná témata: .NET 0,90');
     expect(group.get('[data-search-knowledge-all]').text()).toBe('Zobrazit všechny výsledky (7)');
     expect(input.attributes('aria-activedescendant')).toBe('search-result-0');
