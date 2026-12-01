@@ -6,7 +6,7 @@
 //   node tooling/site-demos.mjs                 every demo a `demos:` line of the notes names that has no recording yet
 //   node tooling/site-demos.mjs kanban people   these demos, recorded again
 // Then run tooling/site-releases.mjs. It serves a small page from the Vite dev server for the time of the recording (written into
-// src/Atlas.Web and removed again) that shows one demo in English, in the promo page's colours, at 960 × 480.
+// src/Atlas.Web and removed again) that shows one demo in English, in the promo page's colours, at the size of the splash's demo cards and twice the pixels.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -14,9 +14,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const root = process.cwd(), web = resolve(root, 'src/Atlas.Web'), out = resolve(root, 'site/assets/demos');
-const port = 5199, W = 960, H = 480, FPS = 30;
-/** CSS zoom of a demo in the 960 × 480 frame; a few need more room than the splash card they were made for. */
-const zoom = { kanban: 1.9, graph: 2 };
+const port = 5199, FPS = 30, SCALE = 2;
+/** The sizes of the splash's demo cards (ReleaseSplash): every demo as a card; the first of a release's `demos:` also twice as wide. */
+const SIZES = { '': [360, 160], '-wide': [730, 160] };
 
 const harnessHtml = `<!doctype html>
 <html lang="en" data-mode="dark"><head><meta charset="UTF-8"><title>demo</title></head>
@@ -37,11 +37,13 @@ import { releaseDemos } from "./whatsNew/releaseDemos";
 import { textsLoaded } from "./i18n";
 
 const q = new URLSearchParams(location.search);
-const zoom = Number(q.get("zoom") ?? 2.2), still = q.has("still");
+const still = q.has("still");
 const style = document.createElement("style");
 style.textContent = \`html,body{margin:0;height:100%;overflow:hidden;background:#0b1533}#app{position:fixed;inset:0}
-.cap{width:calc(100vw / \${zoom});height:calc(100vh / \${zoom});zoom:\${zoom};font-family:'DM Sans Variable',system-ui,sans-serif;color:var(--text);
---surface:#16224a;--line:rgba(160,175,255,.2);--text:#eef2ff;--muted:#a7b1d6;--accent:#89b5ff;--on-accent:#0b1030;background:#0d1736}\`;
+.cap{width:100vw;height:100vh;font-family:'DM Sans Variable',system-ui,sans-serif;color:var(--text);
+--surface:#16224a;--line:rgba(160,175,255,.2);--text:#eef2ff;--muted:#a7b1d6;--accent:#89b5ff;--on-accent:#0b1030;background:#0d1736}
+:where(.cap,.cap *){box-sizing:border-box;border:0 solid var(--line)}\`;
+// the box model the application gives everything inside .atlas (shell.css, tailwind.css), as inside the splash
 document.head.append(style);
 // The round: useDemoLoop schedules a round's steps and, last in the same tick, the next round.
 const calls: { t: number; d: number }[] = [];
@@ -49,8 +51,9 @@ const plain = window.setTimeout.bind(window);
 window.setTimeout = ((fn: TimerHandler, d?: number, ...rest: unknown[]) => { calls.push({ t: performance.now(), d: d ?? 0 }); return plain(fn, d, ...rest); }) as typeof setTimeout;
 plain(() => {
   const first = calls.find((c) => calls.filter((o) => Math.abs(o.t - c.t) < 4).length >= 3)!;
-  const batch = calls.filter((c) => c.t >= first.t && c.t - first.t < 4);
-  Object.assign(window, { roundStart: first.t, roundMs: batch.at(-1)!.d });
+  // the round's length is the longest delay it schedules (its next round); the tick can take a while when a step measures layout
+  const batch = calls.filter((c) => c.t >= first.t && c.t - first.t < 40);
+  Object.assign(window, { roundStart: first.t, roundMs: Math.max(...batch.map((c) => c.d)) });
 }, 1500);
 const Demo = await releaseDemos[q.get("demo")!]!();
 await textsLoaded();
@@ -67,11 +70,13 @@ function ffmpegPath() {
   throw new Error('Playwright ffmpeg not found: run npx playwright install chromium in tests/browser');
 }
 
+/** [demo, suffix] pairs to record: the named ones (both sizes where they lead), or every one the notes name that has no recording. */
 function wanted() {
-  if (process.argv.length > 2) return process.argv.slice(2);
   const notes = resolve(web, 'release-notes');
-  const named = readdirSync(notes).flatMap((file) => /^demos: *(.+)$/m.exec(readFileSync(join(notes, file), 'utf8'))?.[1].split(/\s+/) ?? []);
-  return [...new Set(named)].filter((demo) => demo !== '-' && !existsSync(join(out, `${demo}.webm`)));
+  const lines = readdirSync(notes).map((file) => /^demos: *(.+)$/m.exec(readFileSync(join(notes, file), 'utf8'))?.[1].split(/\s+/).filter((demo) => demo !== '-')).filter((line) => line?.length);
+  const all = [...new Set(lines.flat())].flatMap((demo) => [[demo, ''], ...(lines.some((line) => line[0] === demo) ? [[demo, '-wide']] : [])]);
+  if (process.argv.length > 2) return all.filter(([demo]) => process.argv.slice(2).includes(demo));
+  return all.filter(([demo, suffix]) => !existsSync(join(out, `${demo}${suffix}.webm`)));
 }
 
 async function run(code, args, options) {
@@ -80,19 +85,20 @@ async function run(code, args, options) {
   return new Promise((ok, fail) => child.on('close', (status) => (status ? fail(new Error(`${code} exited ${status}`)) : ok())));
 }
 
-async function record(browser, ffmpeg, name) {
-  const context = await browser.newContext({ viewport: { width: W, height: H }, colorScheme: 'dark', locale: 'en-US' });
+async function record(browser, ffmpeg, name, suffix) {
+  const [W, H] = SIZES[suffix], file = `${name}${suffix}`;
+  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, colorScheme: 'dark', locale: 'en-US' });
   await context.addCookies([{ name: 'atlas-language', value: 'en', url: `http://127.0.0.1:${port}` }]);
-  const page = await context.newPage(), url = `http://127.0.0.1:${port}/site-demo.html?demo=${name}&zoom=${zoom[name] ?? 2.2}`;
+  const page = await context.newPage(), url = `http://127.0.0.1:${port}/site-demo.html?demo=${name}`;
   await page.goto(`${url}&still`);
   await page.waitForFunction(() => window.ready, null, { timeout: 60000 });
   await page.waitForTimeout(800);
-  await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 82 });
+  await page.screenshot({ path: join(out, `${file}.jpg`), type: 'jpeg', quality: 82 });
   // the round, frame by frame from the screencast, one exact round long so the loop is seamless
   const cdp = await context.newCDPSession(page), frames = [];
   cdp.on('Page.screencastFrame', (frame) => { frames.push({ t: frame.metadata.timestamp * 1000, data: frame.data }); cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {}); });
   await page.goto('about:blank');
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: W * SCALE, maxHeight: H * SCALE, everyNthFrame: 1 });
   await page.goto(url);
   await page.waitForFunction(() => window.roundMs > 0, null, { timeout: 60000 });
   const { start, ms } = await page.evaluate(() => ({ start: performance.timeOrigin + window.roundStart, ms: window.roundMs }));
@@ -104,14 +110,14 @@ async function record(browser, ffmpeg, name) {
     while (i + 1 < frames.length && frames[i + 1].t <= t) i++;
     sequence.push(Buffer.from(frames[i].data, 'base64'));
   }
-  const tmp = join(out, `${name}.mjpeg`);
+  const tmp = join(out, `${file}.mjpeg`);
   writeFileSync(tmp, Buffer.concat(sequence));
   try {
     await run(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', tmp,
-      '-c:v', 'libvpx-vp9', '-crf', '38', '-b:v', '0', '-pix_fmt', 'yuv420p', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-an', join(out, `${name}.webm`)]);
+      '-c:v', 'libvpx-vp9', '-crf', '38', '-b:v', '0', '-pix_fmt', 'yuv420p', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-an', join(out, `${file}.webm`)]);
   } finally { unlinkSync(tmp); }
   await context.close();
-  console.log(`recorded ${name} (${ms} ms)`);
+  console.log(`recorded ${file} (${ms} ms)`);
 }
 
 const demos = wanted();
@@ -131,7 +137,7 @@ try {
     vite.on('close', (status) => fail(new Error(`Vite exited ${status}`)));
   });
   browser = await chromium.launch();
-  for (const demo of demos) await record(browser, ffmpeg, demo);
+  for (const [demo, suffix] of demos) await record(browser, ffmpeg, demo, suffix);
 } finally {
   await browser?.close();
   vite.kill();

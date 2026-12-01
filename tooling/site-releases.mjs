@@ -101,30 +101,21 @@ export function readReleases(root) {
 const releaseUrl = (version) => `${github}/tag/v${version}`;
 const isPublic = (version) => compare(version, firstPublic) >= 0;
 
-/** The highlights of a release: those with a recorded demo as tabs beside one large preview, the others as points. */
-function highlights(release, assets, demoExists, id) {
-  const shown = release.highlights.filter((item) => item.demo && demoExists(item.demo));
-  const rest = release.highlights.filter((item) => !shown.includes(item));
-  let html = '';
-  if (shown.length) {
-    const tabs = shown.map((item, index) => `<button role="tab" id="${id}-h-${item.demo}" aria-controls="${id}-d-${item.demo}" aria-selected="${index === 0}"${index ? ' tabindex="-1"' : ''}><b>${inline(item.title)}${item.key ? ` <kbd>${esc(item.key)}</kbd>` : ''}</b><span><span>${inline(item.text)}</span></span></button>`);
-    const panels = shown.map((item, index) => `<div role="tabpanel" id="${id}-d-${item.demo}" aria-labelledby="${id}-h-${item.demo}"${index ? ' hidden' : ''}><video muted loop playsinline preload="none" width="960" height="480" poster="${assets}demos/${item.demo}.jpg" aria-label="${esc(item.title)}: a short demo"><source src="${assets}demos/${item.demo}.webm" type="video/webm"></video></div>`);
-    html += `<div class="show">
-          <div class="hl" role="tablist" aria-orientation="vertical" aria-label="${esc(release.codename)}: highlights">
-            ${tabs.join('\n            ')}
-          </div>
-          <div class="stage">
-            ${panels.join('\n            ')}
-          </div>
-        </div>`;
-  }
-  if (rest.length) {
-    html += `${shown.length ? '\n        <div class="also">Also in this release</div>' : ''}
-        <ul class="points"${release.lang === 'cs' ? ' lang="cs"' : ''}>
-          ${rest.map((item) => `<li><span><b>${inline(item.title)}${item.key ? ` <kbd>${esc(item.key)}</kbd>` : ''}</b>${inline(item.text)}</span></li>`).join('\n          ')}
+/** The highlights of a release as cards, as on the app's What's new splash: a recorded demo on top where there is one, the first such
+ *  card twice as wide (its wide recording; the narrow one on a phone). Keyboard shortcuts stay in the full notes. */
+function highlights(release, assets, demoExists) {
+  const video = (file, title, extra = '') => `<video${extra} muted loop playsinline preload="none" width="${file.endsWith('-wide') ? 730 : 360}" height="160" poster="${assets}demos/${file}.jpg" aria-label="${esc(title)}: a short demo"><source src="${assets}demos/${file}.webm" type="video/webm"></video>`;
+  const cards = release.highlights.map((item, index) => {
+    const demo = item.demo && demoExists(item.demo) ? item.demo : undefined;
+    const wide = demo && index === 0 && demoExists(`${demo}-wide`);
+    const media = !demo ? '' : wide
+      ? `<div class="hcard-demo">${video(`${demo}-wide`, item.title, ' class="v-wide"')}${video(demo, item.title, ' class="v-narrow"')}</div>`
+      : `<div class="hcard-demo">${video(demo, item.title)}</div>`;
+    return `<li class="hcard${wide ? ' wide' : ''}">${media}<b>${inline(item.title)}</b><span>${inline(item.text)}</span></li>`;
+  });
+  return `<ul class="hcards"${release.lang === 'cs' && !release.visitor ? ' lang="cs"' : ''}>
+          ${cards.join('\n          ')}
         </ul>`;
-  }
-  return html;
 }
 
 /** One shortcut per named release, its patches small beneath; `current` marks the release of the page. */
@@ -158,7 +149,7 @@ export function homeSection(releases, demoExists) {
             ${latest.lead ? `<p class="say">${inline(latest.lead)}</p>` : ''}
           </div>
         </header>
-        ${highlights(latest, 'assets/', demoExists, 'home')}
+        ${highlights(latest, 'assets/', demoExists)}
         <p class="rel-more"><a href="${page(latest)}">Everything in ${latest.line}${latest.patches.length ? ` and ${latest.patches.map((patch) => patch.version).join(', ')}` : ''} <span aria-hidden="true">→</span></a></p>
       </article>
 
@@ -206,12 +197,12 @@ ${nav}
       <div>
         <div class="ver">${index === 0 ? '<span class="badge">Latest</span>' : ''}<span>Atlas ${release.line} · ${release.date.long}</span></div>
         <h1>${esc(release.codename)}</h1>
-        ${release.lead ? `<p class="say"${cs}>${inline(release.lead)}</p>` : ''}
+        ${release.lead ? `<p class="say"${release.visitor ? '' : cs}>${inline(release.lead)}</p>` : ''}
       </div>
     </header>
 
-    <section class="page-block rv"${cs}>
-      ${highlights(release, '../../assets/', demoExists, 'page')}
+    <section class="page-block rv">
+      ${highlights(release, '../../assets/', demoExists)}
     </section>
 
     ${release.body ? `<section class="page-block rv">
@@ -250,8 +241,18 @@ ${footer}
 }
 
 /** Writes the home page's section and every release page; returns the paths written. */
+/** The visitor wording of tooling/site-releases.json in place of the notes' lead and highlights, where a release has it. */
+export function withVisitorWording(releases, wording) {
+  return releases.map((release) => {
+    const visitor = wording[release.line];
+    return visitor ? { ...release, lead: visitor.lead ?? release.lead, highlights: visitor.highlights ?? release.highlights, visitor: true } : release;
+  });
+}
+
 export function writeSite(root) {
-  const releases = readReleases(root);
+  const wordingPath = resolve(root, 'tooling/site-releases.json');
+  const releases = withVisitorWording(readReleases(root), existsSync(wordingPath) ? JSON.parse(readFileSync(wordingPath, 'utf8')) : {});
+  for (const release of releases.filter((item) => !item.visitor)) console.warn(`${release.line} ${release.codename}: no visitor wording in tooling/site-releases.json, the notes' highlights are shown`);
   const demoExists = (demo) => existsSync(resolve(root, 'site/assets/demos', `${demo}.webm`));
   const homePath = resolve(root, 'site/index.html');
   const home = readFileSync(homePath, 'utf8');

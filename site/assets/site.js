@@ -23,7 +23,7 @@ const onScreen = new IntersectionObserver(es => es.forEach(e => {
   const v = e.target;
   if (e.isIntersecting && !still) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause();
 }), { threshold: .3 });
-document.querySelectorAll('.stage video').forEach(v => onScreen.observe(v));
+document.querySelectorAll('.hcard video').forEach(v => onScreen.observe(v));
 
 // tabs, each list on its own, with arrow keys, Home and End
 document.querySelectorAll('[role=tablist]').forEach(list => {
