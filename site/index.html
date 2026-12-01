@@ -14,402 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<style>
-@font-face { font-family: 'DM Sans'; src: url('assets/fonts/dm-sans-latin-wght-normal.woff2') format('woff2'); font-weight: 100 1000; font-display: swap; }
-@font-face { font-family: 'DM Sans'; src: url('assets/fonts/dm-sans-latin-ext-wght-normal.woff2') format('woff2'); font-weight: 100 1000; font-display: swap; unicode-range: U+0100-024F, U+1E00-1EFF; }
-@font-face { font-family: 'Fraunces'; src: url('assets/fonts/fraunces-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
-
-:root {
-  --bg: #060b1f; --bg2: #0b1533; --ink: #eef2ff; --muted: #a7b1d6; --dim: #6f7aa6;
-  --line: rgba(160, 175, 255, .16); --glass: rgba(255, 255, 255, .045);
-  --violet: #bd9cff; --blue: #89b5ff; --teal: #63dfd3; --neon: #8f9cff;
-  --jane: #b08cff; --anna: #ff6fb0; --emma: #5fa2ff; --martin: #ffb547;
-  --grad: linear-gradient(90deg, var(--violet), var(--blue) 50%, var(--teal));
-  --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
-  --r: 18px;
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0; background: var(--bg); color: var(--ink);
-  font: 400 17px/1.6 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden;
-}
-/* the film's world: a deep-blue room, a faint grid, coloured light in the corners */
-body::before {
-  content: ''; position: fixed; inset: 0; z-index: -2; pointer-events: none;
-  background:
-    radial-gradient(60vw 50vh at 12% 8%, rgba(112, 88, 222, .28), transparent 70%),
-    radial-gradient(55vw 50vh at 92% 30%, rgba(21, 157, 170, .18), transparent 70%),
-    radial-gradient(70vw 60vh at 50% 110%, rgba(63, 125, 255, .22), transparent 70%),
-    var(--bg);
-}
-body::after {
-  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .55;
-  background-image: linear-gradient(rgba(130, 150, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(130, 150, 255, .07) 1px, transparent 1px);
-  background-size: 64px 64px;
-  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
-}
-a { color: inherit; }
-img { max-width: 100%; display: block; }
-.wrap { width: min(1160px, 100% - 32px); margin-inline: auto; }
-.grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
-
-/* glass with neon in its edge (the film's tablets) */
-.glass {
-  position: relative; border-radius: var(--r);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .02) 40%, rgba(255, 255, 255, .03));
-  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 24px 70px rgba(0, 0, 0, .45), 0 0 50px rgba(110, 130, 255, .10);
-}
-.glass::before {                       /* the neon rim */
-  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: linear-gradient(135deg, rgba(189, 156, 255, .75), rgba(137, 181, 255, .25) 35%, rgba(99, 223, 211, .15) 65%, rgba(99, 223, 211, .7));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-}
-
-/* ---------- nav ---------- */
-.nav { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid transparent; transition: background .3s, border-color .3s; }
-.nav.solid { background: rgba(6, 11, 31, .72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-color: var(--line); }
-.nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 600 24px/1 'Fraunces', serif; letter-spacing: .01em; }
-.brand img { width: 30px; height: 30px; }
-.nav nav { display: flex; gap: 22px; margin-left: auto; font-size: 15px; color: var(--muted); }
-.nav nav a { text-decoration: none; } .nav nav a:hover { color: var(--ink); }
-.btn {
-  display: inline-flex; align-items: center; gap: 9px; padding: 12px 20px; border-radius: 999px; text-decoration: none;
-  font-weight: 600; font-size: 15px; white-space: nowrap; transition: transform .2s, box-shadow .2s, background .2s;
-}
-.btn:hover { transform: translateY(-1px); }
-.btn.primary { color: #0b1030; background: var(--grad); box-shadow: 0 0 0 1px rgba(255, 255, 255, .25) inset, 0 8px 30px rgba(137, 181, 255, .35); }
-.btn.primary:hover { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35) inset, 0 10px 40px rgba(137, 181, 255, .5); }
-.btn.ghost { color: var(--ink); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--line); }
-.btn.ghost:hover { background: rgba(255, 255, 255, .1); }
-.btn svg { width: 18px; height: 18px; }
-.nav .btn { padding: 9px 16px; }
-
-/* ---------- hero ---------- */
-.hero { position: relative; padding: 88px 0 40px; text-align: center; isolation: isolate; }
-.backword {                             /* the giant word behind the window */
-  position: absolute; left: 50%; transform: translateX(-50%); z-index: -1; pointer-events: none; user-select: none;
-  font: 600 clamp(140px, 26vw, 360px)/.8 'Fraunces', serif; letter-spacing: -.02em; white-space: nowrap;
-  background: linear-gradient(180deg, rgba(200, 210, 255, .18), rgba(200, 210, 255, 0) 80%); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.film .backword { top: auto; bottom: 58%; background: linear-gradient(180deg, rgba(200, 210, 255, .3), rgba(200, 210, 255, 0) 75%); -webkit-background-clip: text; background-clip: text; font-size: clamp(120px, 22vw, 300px); }   /* half hidden behind the glass frame */
-.film .frame { position: relative; z-index: 1; }
-.kicker {
-  display: inline-flex; gap: 10px; align-items: center; padding: 7px 14px; border-radius: 999px; font-size: 13.5px; color: var(--muted);
-  background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line);
-}
-.kicker b { color: var(--teal); font-weight: 600; }
-.kicker i { width: 4px; height: 4px; border-radius: 50%; background: var(--dim); }
-h1 { margin: 22px auto 0; max-width: 15ch; font: 700 clamp(44px, 7.4vw, 92px)/1.02 'DM Sans', sans-serif; letter-spacing: -.035em; }
-.lead { margin: 22px auto 0; max-width: 40ch; font-size: clamp(19px, 2.2vw, 23px); color: var(--ink); }
-.sub { margin: 12px auto 0; max-width: 58ch; color: var(--muted); }
-.ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 32px; }
-
-/* light columns (NeuraFlow) */
-.columns { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-.columns span {
-  position: absolute; top: -10%; bottom: -10%; width: 2px; background: linear-gradient(180deg, transparent, #9fc0ff 30%, #cfe0ff 50%, #9fc0ff 70%, transparent);
-  box-shadow: 0 0 18px 4px rgba(90, 134, 240, .55), 0 0 80px 18px rgba(90, 134, 240, .22); opacity: .7; animation: breathe 6s ease-in-out infinite;
-}
-.columns span:nth-child(1) { left: 14%; animation-delay: -1s; }
-.columns span:nth-child(2) { left: 50%; opacity: .45; animation-delay: -3s; }
-.columns span:nth-child(3) { right: 14%; animation-delay: -4.5s; }
-@keyframes breathe { 50% { opacity: .35; } }
-
-/* the film */
-.film { position: relative; margin: 56px auto 0; max-width: 1000px; }
-.film .frame { padding: 10px; }
-.film button {
-  position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; overflow: hidden; cursor: pointer;
-  aspect-ratio: 16 / 9; background: #0b1533 center / cover no-repeat;
-}
-.film button img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s, filter .6s; }
-.film button:hover img { transform: scale(1.015); filter: brightness(1.08); }
-.film .play {
-  position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%;
-  display: grid; place-items: center; background: rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4), 0 0 40px rgba(137, 181, 255, .55); transition: transform .25s;
-}
-.film button:hover .play { transform: scale(1.06); }
-.film .play svg { width: 30px; height: 30px; margin-left: 4px; fill: #fff; }
-.film .soon { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); color: var(--ink); font-size: 15px; white-space: nowrap; padding: 10px 18px; border-radius: 999px; font-weight: 600; background: rgba(6, 11, 31, .6); box-shadow: inset 0 0 0 1px var(--line); }
-.film iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; }
-.film figcaption { margin-top: 14px; color: var(--dim); font-size: 14px; }
-
-/* dimension lines: the exact, engineered feel */
-.dim { position: absolute; display: flex; align-items: center; gap: 8px; color: var(--dim); font: 500 11px/1 var(--mono); letter-spacing: .08em; pointer-events: none; }
-.dim::before, .dim::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(167, 177, 214, .5), rgba(167, 177, 214, .5)); }
-.dim.h { left: 10px; right: 10px; top: -22px; }
-.dim.h::before { box-shadow: -1px 0 0 0 rgba(167, 177, 214, .7); border-left: 1px solid rgba(167, 177, 214, .7); height: 9px; background: linear-gradient(rgba(167, 177, 214, .5), rgba(167, 177, 214, .5)) center / 100% 1px no-repeat; }
-.dim.h::after { border-right: 1px solid rgba(167, 177, 214, .7); height: 9px; background: linear-gradient(rgba(167, 177, 214, .5), rgba(167, 177, 214, .5)) center / 100% 1px no-repeat; }
-.dim.v { top: 10px; bottom: 10px; right: -30px; flex-direction: column; writing-mode: vertical-rl; }
-.dim.v::before, .dim.v::after { width: 9px; height: auto; flex: 1; background: linear-gradient(rgba(167, 177, 214, .5), rgba(167, 177, 214, .5)) center / 1px 100% no-repeat; }
-.dim.v::before { border-top: 1px solid rgba(167, 177, 214, .7); }
-.dim.v::after { border-bottom: 1px solid rgba(167, 177, 214, .7); }
-.corner { position: absolute; width: 14px; height: 14px; border-color: rgba(167, 177, 214, .55); border-style: solid; border-width: 0; pointer-events: none; }
-.corner.tl { left: -8px; top: -8px; border-left-width: 1px; border-top-width: 1px; }
-.corner.br { right: -8px; bottom: -8px; border-right-width: 1px; border-bottom-width: 1px; }
-
-/* ---------- sections ---------- */
-section { position: relative; }
-.sec { padding: 120px 0 0; }
-.eyebrow { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--teal); }
-h2 { margin: 14px 0 0; font: 700 clamp(32px, 4.6vw, 56px)/1.08 'DM Sans', sans-serif; letter-spacing: -.03em; max-width: 22ch; }
-.intro { margin-top: 18px; max-width: 62ch; color: var(--muted); font-size: 18px; }
-
-/* the story: four questions, four answers */
-.steps { display: grid; gap: 28px; margin-top: 56px; }
-.step { display: grid; grid-template-columns: 1fr 1.25fr; gap: 40px; align-items: center; padding: 28px; }
-.step:nth-child(even) { grid-template-columns: 1.25fr 1fr; }
-.step:nth-child(even) .txt { order: 2; }
-.step .n { font: 500 12px/1 var(--mono); color: var(--dim); letter-spacing: .1em; }
-.ask {
-  display: inline-flex; align-items: center; margin-top: 14px; padding: 9px 16px; border-radius: 12px; font-weight: 700; font-size: 20px;
-  background: rgba(10, 16, 44, .7); box-shadow: inset 0 0 0 1px var(--line), 0 0 24px rgba(143, 156, 255, .15);
-}
-.ask::after { content: ''; width: 2px; height: 1.1em; margin-left: 4px; background: var(--c, var(--jane)); animation: caret 1.05s steps(1) infinite; }
-@keyframes caret { 50% { opacity: 0; } }
-.answer { margin: 16px 0 0; font: 700 clamp(28px, 3.4vw, 40px)/1.1 'DM Sans', sans-serif; letter-spacing: -.025em; }
-.step p { color: var(--muted); margin: 12px 0 0; }
-.shot { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 20px 50px rgba(0, 0, 0, .5); }
-.shot img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-.step.turn { background: radial-gradient(120% 140% at 80% 50%, rgba(47, 230, 210, .10), transparent 60%); }
-
-/* features */
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 56px; }
-.card { padding: 26px; }
-.card .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: rgba(143, 156, 255, .12); box-shadow: inset 0 0 0 1px rgba(143, 156, 255, .35), 0 0 22px rgba(143, 156, 255, .2); }
-.card .ic svg { width: 22px; height: 22px; stroke: #cdd5ff; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.card h3 { margin: 18px 0 0; font-size: 20px; letter-spacing: -.01em; }
-.card p { margin: 8px 0 0; color: var(--muted); font-size: 16px; }
-.wide { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
-.wide figure { margin: 0; padding: 14px; }
-.wide figcaption { padding: 16px 8px 6px; }
-.wide figcaption b { display: block; font-size: 19px; letter-spacing: -.01em; }
-.wide figcaption span { color: var(--muted); font-size: 15.5px; }
-.who { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 26px; }
-.who span { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 13.5px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line); }
-.who span::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
-
-/* AI-native */
-.ai-two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 56px; }
-.ai-two .card { padding: 30px; overflow: hidden; }
-.ai-two .card::after {                                  /* a soft light from the corner, local teal, remote violet */
-  content: ''; position: absolute; width: 340px; height: 340px; right: -120px; top: -140px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, var(--glow), transparent); opacity: .35;
-}
-.ai-two .local { --glow: #2fe6d2; } .ai-two .remote { --glow: #8b6cff; }
-.badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font: 600 12.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
-.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 10px var(--glow); }
-.local .badge { color: #9ff3e8; background: rgba(47, 230, 210, .1); box-shadow: inset 0 0 0 1px rgba(47, 230, 210, .35); }
-.remote .badge { color: #d3c4ff; background: rgba(139, 108, 255, .12); box-shadow: inset 0 0 0 1px rgba(139, 108, 255, .4); }
-.ai-two h3 { margin: 18px 0 0; font-size: 26px; letter-spacing: -.02em; }
-.ai-two p { margin: 10px 0 0; color: var(--muted); }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.chips span { padding: 6px 12px; border-radius: 10px; font-size: 14px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line); }
-.ai-two ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.ai-two li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; color: var(--muted); font-size: 15.5px; }
-.ai-two li::before { content: ''; width: 8px; height: 8px; margin-top: 8px; border-radius: 2px; background: var(--glow); box-shadow: 0 0 8px var(--glow); }
-.does { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 20px; }
-.does > div { padding: 24px 26px; border-top: 1px solid var(--line); }
-.does > div:nth-child(3n + 2), .does > div:nth-child(3n + 3) { border-left: 1px solid var(--line); }
-.does > div:nth-child(-n + 3) { border-top: 0; }
-.does h4 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 10px; }
-.does h4 kbd { font: 600 12px/1 var(--mono); padding: 4px 7px; border-radius: 6px; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px var(--line); color: #dfe5ff; }
-.does p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
-
-/* developers */
-.dev { display: grid; grid-template-columns: 1fr 1.15fr; gap: 40px; margin-top: 56px; align-items: start; }
-.dev ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 18px; }
-.dev li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; color: var(--muted); }
-.dev li::before { content: ''; width: 10px; height: 10px; margin-top: 8px; border-radius: 3px; background: var(--grad); box-shadow: 0 0 12px rgba(137, 181, 255, .7); }
-.dev li b { color: var(--ink); font-weight: 600; }
-pre code { padding: 0; background: none; font-size: inherit; border-radius: 0; }
-code { font-family: var(--mono); font-size: .9em; padding: .1em .35em; border-radius: 6px; background: rgba(255, 255, 255, .07); color: #dfe5ff; }
-.term { overflow: hidden; }
-.tabs { display: flex; gap: 4px; padding: 10px 10px 0; border-bottom: 1px solid var(--line); }
-.tabs button {
-  border: 0; background: none; color: var(--muted); font: 600 14px 'DM Sans', sans-serif; padding: 10px 14px; border-radius: 10px 10px 0 0; cursor: pointer;
-  border-bottom: 2px solid transparent;
-}
-.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--teal); background: rgba(255, 255, 255, .04); }
-.tabs .dots { margin-right: 8px; display: flex; gap: 6px; align-items: center; padding-left: 4px; }
-.tabs .dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, .18); }
-pre {
-  position: relative; margin: 0; padding: 22px 84px 24px 22px; overflow-x: auto; font: 14px/1.7 var(--mono); color: #dfe5ff; tab-size: 2;
-  white-space: pre-wrap; overflow-wrap: anywhere;                       /* long commands wrap instead of scrolling */
-  scrollbar-width: thin; scrollbar-color: rgba(160, 175, 255, .35) transparent;
-}
-pre::-webkit-scrollbar { height: 6px; }
-pre::-webkit-scrollbar-track { background: transparent; }
-pre::-webkit-scrollbar-thumb { background: rgba(160, 175, 255, .3); border-radius: 6px; }
-pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38a; } pre .p { color: var(--violet); }
-.copy {
-  position: absolute; top: 12px; right: 12px; border: 0; cursor: pointer; padding: 6px 11px; border-radius: 8px; font: 600 12px 'DM Sans', sans-serif;
-  color: var(--muted); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px var(--line);
-}
-.copy:hover { color: var(--ink); }
-.panel[hidden] { display: none; }
-.note { font-size: 13.5px; color: var(--dim); padding: 0 22px 18px; margin: -6px 0 0; }
-
-/* releases: the newest open with its demos, the earlier ones folded; every named release has its fruit, drawn when you reach it */
-.releases { display: grid; gap: 22px; margin-top: 56px; }
-.mark { display: block; aspect-ratio: 1; pointer-events: none; }
-.mark svg { display: block; width: 100%; height: 100%; }
-.latest { padding: 32px; }
-.rel-head { display: grid; grid-template-columns: 112px 1fr; gap: 28px; align-items: center; }
-.rel-head .mark { width: 112px; }
-.ver { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 500 12px/1 var(--mono); color: var(--dim); letter-spacing: .1em; text-transform: uppercase; }
-.ver a { color: var(--muted); text-decoration: none; } .ver a:hover { color: var(--ink); }
-.ver .badge { --glow: #2fe6d2; color: #9ff3e8; background: rgba(47, 230, 210, .1); box-shadow: inset 0 0 0 1px rgba(47, 230, 210, .35); }
-.latest h3 { margin: 12px 0 0; font: 600 clamp(30px, 3.4vw, 42px)/1.1 'Fraunces', serif; letter-spacing: -.01em; }
-.say { margin: 10px 0 0; max-width: 62ch; color: var(--muted); font-size: 18px; }
-/* a highlight picked on the left plays its demo on the right */
-.show { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 1.85fr); gap: 28px; margin-top: 30px; align-items: start; }
-.hl { display: grid; gap: 4px; }
-.hl button {
-  display: grid; grid-template-columns: 20px 1fr; gap: 10px; width: 100%; padding: 13px 14px; border: 0; border-radius: 12px; text-align: left; cursor: pointer;
-  font: inherit; color: var(--muted); background: transparent; transition: background .25s, box-shadow .25s;
-}
-.hl button::before { content: ''; width: 9px; height: 9px; margin-top: 7px; border-radius: 3px; background: rgba(167, 177, 214, .35); transition: background .25s, box-shadow .25s; }
-.hl button b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink); font-weight: 600; font-size: 16px; }
-.hl button > span { grid-column: 2; display: grid; grid-template-rows: 0fr; opacity: 0; font-size: 14.5px; line-height: 1.5; transition: grid-template-rows .45s cubic-bezier(.22, 1, .36, 1), opacity .45s ease; }
-.hl button > span > span { overflow: hidden; }
-.hl button[aria-selected="true"] > span { grid-template-rows: 1fr; opacity: 1; }
-.hl button kbd { font: 600 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px var(--line); color: #dfe5ff; }
-.hl button[aria-selected="true"] { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--line); }
-.hl button[aria-selected="true"]::before { background: var(--grad); box-shadow: 0 0 12px rgba(137, 181, 255, .7); }
-@media (hover: hover) and (pointer: fine) { .hl button:hover:not([aria-selected="true"]) { background: rgba(255, 255, 255, .035); } }
-.hl button:focus-visible { outline-offset: -2px; }
-.stage { position: relative; aspect-ratio: 2 / 1; border-radius: 12px; overflow: hidden; background: #0d1736; box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 20px 50px rgba(0, 0, 0, .5); }
-.stage > [role="tabpanel"] { position: absolute; inset: 0; opacity: 1; transition: opacity .45s ease; }
-@starting-style { .stage > [role="tabpanel"] { opacity: 0; } }
-.stage video { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* folds: patch releases and the earlier releases open smoothly (script below) */
-.fold > summary { list-style: none; cursor: pointer; }
-.fold > summary::-webkit-details-marker { display: none; }
-.fold-body { overflow: hidden; }
-.chev { width: 10px; height: 10px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-3px) rotate(45deg); transition: transform .35s ease; }
-.fold[open]:not([data-dir="close"]) > summary .chev { transform: translateY(2px) rotate(225deg); }
-.fixes { margin-top: 26px; border-top: 1px solid var(--line); }
-.fixes > summary { display: flex; align-items: center; gap: 12px; padding: 18px 2px 0; width: fit-content; font: 500 12.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-@media (hover: hover) and (pointer: fine) { .fixes > summary:hover { color: var(--ink); } }
-.patches { display: grid; gap: 8px; padding-top: 16px; font-size: 14.5px; color: var(--muted); }
-.patches p { margin: 0; display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; }
-.patches a { font: 500 12.5px/1.9 var(--mono); color: var(--dim); text-decoration: none; letter-spacing: .04em; } .patches a:hover { color: var(--ink); }
-.earlier { display: grid; gap: 12px; margin-top: 18px; }
-.earlier-title { font: 600 12.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px 4px; }
-.rel > summary { display: grid; grid-template-columns: 48px minmax(150px, 16em) 1fr 14px; gap: 20px; align-items: center; padding: 14px 24px 14px 18px; color: var(--muted); border-radius: var(--r); }
-.rel .mark { width: 48px; overflow: visible; }
-.rel .mark svg { width: 160%; height: 160%; margin: -30%; }     /* the fruit fills half its square: trim the margin */
-.rel-name b { display: block; font: 600 20px/1.2 'Fraunces', serif; color: var(--ink); transition: color .2s; }
-.rel-name small { display: block; margin-top: 5px; font: 500 11.5px/1.4 var(--mono); color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
-.rel-say { font-size: 15.5px; transition: opacity .3s; }
-.rel[open]:not([data-dir="close"]) .rel-say { opacity: 0; }
-@media (hover: hover) and (pointer: fine) { .rel > summary:hover .rel-name b { color: var(--blue); } }
-.rel > summary:focus-visible { outline-offset: -2px; }
-.rel .fold-body > * { margin-inline: 24px; }
-.rel .fold-body > .say { margin-top: 0; }
-.rel .fold-body > :last-child { margin-bottom: 24px; }
-.rel .show { margin-top: 22px; }
-.rel .patches { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
-.points { list-style: none; padding: 0; margin: 20px 24px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 32px; }
-.points li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; color: var(--muted); font-size: 15.5px; }
-.points li::before { content: ''; width: 9px; height: 9px; margin-top: 7px; border-radius: 3px; background: var(--grad); box-shadow: 0 0 12px rgba(137, 181, 255, .7); }
-.points li b { display: block; color: var(--ink); font-weight: 600; }
-.rel-link { margin-top: 18px; font-size: 14.5px; color: var(--dim); }
-.rel-link a { color: var(--muted); text-decoration: none; } .rel-link a:hover { color: var(--ink); }
-.releases .more { display: flex; justify-content: center; margin-top: 10px; }
-
-/* deploy */
-.deploy { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; margin-top: 56px; align-items: start; }
-.ol { counter-reset: s; display: grid; gap: 16px; }
-.ol > div { counter-increment: s; position: relative; padding: 22px 22px 22px 70px; }
-.ol > div::after {
-  content: counter(s, decimal-leading-zero); position: absolute; left: 22px; top: 22px; font: 600 14px/1 var(--mono); color: var(--teal);
-  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: rgba(99, 223, 211, .1); box-shadow: inset 0 0 0 1px rgba(99, 223, 211, .35);
-}
-.ol h3 { margin: 4px 0 0; font-size: 18px; }
-.ol p { margin: 6px 0 10px; color: var(--muted); font-size: 15.5px; }
-.ol pre { padding: 14px 64px 14px 16px; margin-top: 10px; border-radius: 10px; background: rgba(4, 8, 24, .6); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
-.ol pre .copy { top: 8px; right: 8px; }
-.side { display: grid; gap: 16px; position: sticky; top: 84px; }
-.side .card h3 { margin-top: 0; }
-.side ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 15.5px; }
-.side li { margin: 6px 0; }
-.spec { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; margin-top: 12px; font-size: 15px; }
-.spec dt { color: var(--dim); } .spec dd { margin: 0; }
-
-/* finale */
-.finale { position: relative; text-align: center; padding: 160px 0 230px; margin-top: 80px; isolation: isolate; overflow: hidden; }
-.finale .backword { top: 40px; }
-.finale h2 { margin-inline: auto; font-size: clamp(42px, 7vw, 84px); max-width: none; }
-.finale p { color: var(--muted); font-size: 20px; margin: 16px 0 0; }
-.horizon { position: absolute; left: -10%; right: -10%; bottom: -60vw; height: 70vw; border-radius: 50%; z-index: -1;
-  background: radial-gradient(closest-side, #0c1a46, #081233 90%, transparent 100%);
-  box-shadow: 0 -2px 0 rgba(160, 200, 255, .9), 0 -12px 40px rgba(63, 160, 255, .6), 0 -40px 120px rgba(63, 125, 255, .35); }
-.finale .ctas { margin-top: 36px; }
-footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--dim); font-size: 14.5px; }
-footer .wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-footer img.flower { width: 54px; height: auto; }
-footer .slogan { color: var(--muted); }
-footer nav { margin-left: auto; display: flex; gap: 18px; }
-footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); }
-
-/* grid/flex children must be allowed to shrink, or long code lines widen the page */
-.step > *, .dev > *, .deploy > *, .ol > div, .wide > *, .grid > *, .ai-two > *, .does > *, .term, .show > *, .rel-head > *, .rel > summary > * { min-width: 0; }
-
-/* reveal on scroll */
-.rv { opacity: 0; transform: translateY(18px); transition: opacity .8s ease, transform .8s ease; }
-.rv.in { opacity: 1; transform: none; }
-
-@media (max-width: 980px) {
-  .grid { grid-template-columns: 1fr 1fr; }
-  .step, .step:nth-child(even) { grid-template-columns: 1fr; gap: 22px; }
-  .step:nth-child(even) .txt { order: 0; }
-  .dev, .deploy, .wide, .ai-two { grid-template-columns: 1fr; }
-  .does { grid-template-columns: 1fr 1fr; }
-  .does > div { border-left: 0 !important; border-top: 1px solid var(--line) !important; }
-  .does > div:nth-child(-n + 2) { border-top: 0 !important; }
-  .does > div:nth-child(even) { border-left: 1px solid var(--line) !important; }
-  .side { position: static; }
-  .dim.v { display: none; }
-  .show { grid-template-columns: 1fr; gap: 18px; }
-  .stage { order: -1; }
-  .rel > summary { grid-template-columns: 48px 1fr 14px; }
-  .rel-say { display: none; }
-}
-@media (max-width: 680px) {
-  body { font-size: 16px; }
-  pre, .ol pre { padding-top: 46px; padding-right: 16px; }
-  .nav nav { display: none; }
-  .nav .wrap { gap: 12px; } .nav .btn { margin-left: auto; }
-  .grid, .does { grid-template-columns: 1fr; }
-  .does > div { border-left: 0 !important; }
-  .does > div:nth-child(2) { border-top: 1px solid var(--line) !important; }
-  .hero { padding-top: 56px; }
-  .step { padding: 18px; }
-  .ol > div { padding: 18px 16px 18px 58px; }
-  .ol > div::after { left: 14px; top: 18px; }
-  .film .play { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
-  footer nav { margin-left: 0; }
-  .latest { padding: 22px 18px; }
-  .rel-head { grid-template-columns: 72px 1fr; gap: 16px; }
-  .rel-head .mark { width: 72px; }
-  .hl button { padding: 11px 10px; }
-  .patches p { grid-template-columns: 1fr; gap: 0; }
-  .rel > summary { gap: 14px; padding: 12px 16px 12px 12px; }
-  .rel .fold-body > * { margin-inline: 16px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .rv { opacity: 1; transform: none; }
-}
-</style>
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
 
@@ -686,183 +291,81 @@ curl --header <span class="s">"Authorization: Bearer $ATLAS_TOKEN"</span> \
   </div>
 </section>
 
-<!-- ================= releases ================= -->
+<!-- releases:start (written by tooling/site-releases.mjs) -->
 <section class="sec" id="releases">
   <div class="wrap">
     <div class="eyebrow">Releases</div>
     <h2>A new fruit <span class="grad">every few days.</span></h2>
-    <p class="intro">Every named release gets a codename, a fruit and the next letter of the alphabet. Here is what the latest one brought, and the ones before it.</p>
+    <p class="intro">Every named release gets a codename, a fruit and the next letter of the alphabet. Here is what the latest one brought; every release has a page of its own.</p>
 
     <div class="releases">
-      <article class="latest glass rv" aria-labelledby="r-vanilla">
+      <article class="latest glass rv" aria-labelledby="r-latest">
         <header class="rel-head">
           <span class="mark" data-mark="vanilla" aria-hidden="true"></span>
           <div>
-            <div class="ver"><span class="badge">Latest</span><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.0">Atlas 5.3 · 1 Dec 2026</a></div>
-            <h3 id="r-vanilla">Vivid Vanilla</h3>
-            <p class="say">See at a glance how work moves, who knows what, and what depends on what.</p>
+            <div class="ver"><span class="badge">Latest</span><a href="releases/5.3/">Atlas 5.3 · 1 Dec 2026</a></div>
+            <h3 id="r-latest">Vivid Vanilla</h3>
+            <p class="say">A more colourful Atlas: you see at once how work moves, who knows what and what depends on what.</p>
           </div>
         </header>
         <div class="show">
-            <div class="hl" role="tablist" aria-orientation="vertical" aria-label="Vivid Vanilla: highlights">
-              <button role="tab" id="h-kanban" aria-controls="d-kanban" aria-selected="true"><b>Requirements on a Kanban <kbd>Alt ←/→</kbd></b><span><span>A page&#x27;s requirements become cards in columns by state. Move them with the mouse or the keyboard, and watch colleagues and AI move them live.</span></span></button>
-              <button role="tab" id="h-people" aria-controls="d-people" aria-selected="false" tabindex="-1"><b>Who knows what</b><span><span>Type a topic into search and see the people who know it, with their level. One click opens their contact and what else they know.</span></span></button>
-              <button role="tab" id="h-depends" aria-controls="d-depends" aria-selected="false" tabindex="-1"><b>Dependencies and blockers</b><span><span>Every requirement says who it is for, what it depends on and what blocks it, typed right under its heading.</span></span></button>
-              <button role="tab" id="h-cover" aria-controls="d-cover" aria-selected="false" tabindex="-1"><b>Header images</b><span><span>A space gives its pages a drawing in the header, and any page can pick its own.</span></span></button>
-            </div>
-            <div class="stage">
-              <div role="tabpanel" id="d-kanban" aria-labelledby="h-kanban"><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/kanban.jpg" aria-label="Requirements on a Kanban: a short demo"><source src="assets/demos/kanban.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-people" aria-labelledby="h-people" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/people.jpg" aria-label="Who knows what: a short demo"><source src="assets/demos/people.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-depends" aria-labelledby="h-depends" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/depends.jpg" aria-label="Dependencies and blockers: a short demo"><source src="assets/demos/depends.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-cover" aria-labelledby="h-cover" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/cover.jpg" aria-label="Header images: a short demo"><source src="assets/demos/cover.webm" type="video/webm"></video></div>
-            </div>
+          <div class="hl" role="tablist" aria-orientation="vertical" aria-label="Vivid Vanilla: highlights">
+            <button role="tab" id="home-h-kanban" aria-controls="home-d-kanban" aria-selected="true"><b>Requirements Kanban <kbd>Alt ←/→</kbd></b><span><span>At level K of the Detail slider a page's requirements are cards in columns by state. Move them with the mouse, the keyboard or the state menu, and see colleagues' and AI changes live.</span></span></button>
+            <button role="tab" id="home-h-people" aria-controls="home-d-people" aria-selected="false" tabindex="-1"><b>Who knows what</b><span><span>Type a topic into search and the Knowledge group shows people with their level, exact matches first, then related topics. The person dock shows what else they know and offers their e-mail.</span></span></button>
+            <button role="tab" id="home-h-depends" aria-controls="home-d-depends" aria-selected="false" tabindex="-1"><b>Dependencies and blockers</b><span><span>Under a requirement's heading are the lines Who, Depends on, Blocks and Blocked. You type into them directly and pick dependencies like tags.</span></span></button>
+            <button role="tab" id="home-h-cover" aria-controls="home-d-cover" aria-selected="false" tabindex="-1"><b>Header image</b><span><span>A space gives its pages a drawing in the header; a page picks its own image in Appearance, or none.</span></span></button>
           </div>
-        <details class="fold fixes">
-          <summary><span>Patch releases 5.3.1 – 5.3.2</span><i class="chev" aria-hidden="true"></i></summary>
-          <div class="fold-body">
-            <div class="patches">
-              <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.2">5.3.2 · 1 Dec</a><span>One place for every person: click anyone, anywhere, and their contact, knowledge and recent work open beside the page, with a full person page one click further.</span></p>
-              <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.1">5.3.1 · 1 Dec</a><span>A small fix for the Kanban.</span></p>
-            </div>
+          <div class="stage">
+            <div role="tabpanel" id="home-d-kanban" aria-labelledby="home-h-kanban"><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/kanban.jpg" aria-label="Requirements Kanban: a short demo"><source src="assets/demos/kanban.webm" type="video/webm"></video></div>
+            <div role="tabpanel" id="home-d-people" aria-labelledby="home-h-people" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/people.jpg" aria-label="Who knows what: a short demo"><source src="assets/demos/people.webm" type="video/webm"></video></div>
+            <div role="tabpanel" id="home-d-depends" aria-labelledby="home-h-depends" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/depends.jpg" aria-label="Dependencies and blockers: a short demo"><source src="assets/demos/depends.webm" type="video/webm"></video></div>
+            <div role="tabpanel" id="home-d-cover" aria-labelledby="home-h-cover" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/cover.jpg" aria-label="Header image: a short demo"><source src="assets/demos/cover.webm" type="video/webm"></video></div>
           </div>
-        </details>
+        </div>
+        <div class="also">Also in this release</div>
+        <ul class="points">
+          <li><span><b>Knowledge, quickly</b>In the person dock you record several topics at once, the level is optional and „Undo“ returns the whole edit. Library → People shows everyone's knowledge by category.</span></li>
+        </ul>
+        <p class="rel-more"><a href="releases/5.3/">Everything in 5.3 and 5.3.2, 5.3.1 <span aria-hidden="true">→</span></a></p>
       </article>
 
-      <div class="earlier">
-        <div class="earlier-title">Earlier releases</div>
-        <details class="fold rel glass rv">
-          <summary>
-            <span class="mark" data-mark="ume" data-still aria-hidden="true"></span>
-            <span class="rel-name"><b>Unerring Ume</b><small>5.2 · 26 Nov 2026 · 2 patches</small></span>
-            <span class="rel-say">Content you can trust: every page shows who stands behind it and until when it holds.</span>
-            <i class="chev" aria-hidden="true"></i>
-          </summary>
-          <div class="fold-body">
-            <p class="say">Content you can trust: every page shows who stands behind it and until when it holds.</p>
-            <div class="show">
-            <div class="hl" role="tablist" aria-orientation="vertical" aria-label="Unerring Ume: highlights">
-              <button role="tab" id="h-verify" aria-controls="d-verify" aria-selected="true"><b>Verified pages <kbd>V</kbd></b><span><span>A page has an owner and a date until which it holds. Anyone who may edit it verifies it again with one click.</span></span></button>
-              <button role="tab" id="h-health" aria-controls="d-health" aria-selected="false" tabindex="-1"><b>Content health</b><span><span>See what is verified, what expires soon, what has no owner, and what people actually read.</span></span></button>
-              <button role="tab" id="h-discussion" aria-controls="d-discussion" aria-selected="false" tabindex="-1"><b>Discussion in place <kbd>Alt C</kbd></b><span><span>A colleague&#x27;s new comment shows for a moment under the avatars. Reply right there.</span></span></button>
-              <button role="tab" id="h-color" aria-controls="d-color" aria-selected="false" tabindex="-1"><b>Your own colour</b><span><span>Pick the colour your cursor and avatar show to others. Two people on one page never share one.</span></span></button>
-            </div>
-            <div class="stage">
-              <div role="tabpanel" id="d-verify" aria-labelledby="h-verify"><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/verify.jpg" aria-label="Verified pages: a short demo"><source src="assets/demos/verify.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-health" aria-labelledby="h-health" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/health.jpg" aria-label="Content health: a short demo"><source src="assets/demos/health.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-discussion" aria-labelledby="h-discussion" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/discussion.jpg" aria-label="Discussion in place: a short demo"><source src="assets/demos/discussion.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-color" aria-labelledby="h-color" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/color.jpg" aria-label="Your own colour: a short demo"><source src="assets/demos/color.webm" type="video/webm"></video></div>
-            </div>
-          </div>
-            <div class="patches">
-              <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.2.2">5.2.2 · 27 Nov</a><span>AI agents can look up exactly how to write every part of a page; calmer menus and a quieter save indicator.</span></p>
-              <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.2.1">5.2.1 · 26 Nov</a><span>A tab left open during an update picks up the new version on its own.</span></p>
-            </div>
-            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.2.0">Release notes on GitHub <span aria-hidden="true">↗</span></a></p>
-          </div>
-        </details>
-        <details class="fold rel glass rv">
-          <summary>
-            <span class="mark" data-mark="tangerine" data-still aria-hidden="true"></span>
-            <span class="rel-name"><b>Tandem Tangerine</b><small>5.1 · 24 Nov 2026 · 1 patch</small></span>
-            <span class="rel-say">Together on one page: see where everyone is, what they write, and who knows what.</span>
-            <i class="chev" aria-hidden="true"></i>
-          </summary>
-          <div class="fold-body">
-            <p class="say">Together on one page: see where everyone is, what they write, and who knows what.</p>
-            <div class="show">
-            <div class="hl" role="tablist" aria-orientation="vertical" aria-label="Tandem Tangerine: highlights">
-              <button role="tab" id="h-pointers" aria-controls="d-pointers" aria-selected="true"><b>Live pointers</b><span><span>Everyone&#x27;s mouse and cursor on a page or a board, in their own colour and with their name.</span></span></button>
-              <button role="tab" id="h-agent" aria-controls="d-agent" aria-selected="false" tabindex="-1"><b>AI writes before your eyes</b><span><span>Text from the assistant or an agent appears word by word, with its own cursor.</span></span></button>
-              <button role="tab" id="h-qr" aria-controls="d-qr" aria-selected="false" tabindex="-1"><b>Business cards with a QR code</b><span><span>Hover over a person to see their card, and scan it straight into your phone.</span></span></button>
-              <button role="tab" id="h-graph" aria-controls="d-graph" aria-selected="false" tabindex="-1"><b>Knowledge map</b><span><span>Who knows what, rated by colleagues, with a graph of how people and topics connect.</span></span></button>
-            </div>
-            <div class="stage">
-              <div role="tabpanel" id="d-pointers" aria-labelledby="h-pointers"><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/pointers.jpg" aria-label="Live pointers: a short demo"><source src="assets/demos/pointers.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-agent" aria-labelledby="h-agent" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/agent.jpg" aria-label="AI writes before your eyes: a short demo"><source src="assets/demos/agent.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-qr" aria-labelledby="h-qr" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/qr.jpg" aria-label="Business cards with a QR code: a short demo"><source src="assets/demos/qr.webm" type="video/webm"></video></div>
-              <div role="tabpanel" id="d-graph" aria-labelledby="h-graph" hidden><video muted loop playsinline preload="none" width="960" height="480" poster="assets/demos/graph.jpg" aria-label="Knowledge map: a short demo"><source src="assets/demos/graph.webm" type="video/webm"></video></div>
-            </div>
-          </div>
-            <div class="patches">
-              <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.1.1">5.1.1 · 24 Nov</a><span>PDF export on a newer Chromium and updated libraries.</span></p>
-            </div>
-            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.1.0">Release notes on GitHub <span aria-hidden="true">↗</span></a></p>
-          </div>
-        </details>
-        <details class="fold rel glass rv">
-          <summary>
-            <span class="mark" data-mark="strawberry" data-still aria-hidden="true"></span>
-            <span class="rel-name"><b>Shared Strawberry</b><small>5.0 · 15 Nov 2026</small></span>
-            <span class="rel-say">Atlas goes open source.</span>
-            <i class="chev" aria-hidden="true"></i>
-          </summary>
-          <div class="fold-body">
-            <p class="say">Atlas goes open source.</p>
-            <ul class="points">
-              <li><span><b>Public repository</b>Anyone can read, run and change the code.</span></li>
-              <li><span><b>Contributions welcome</b>Fixes, ideas and new features go straight to the repository.</span></li>
-              <li><span><b>Nothing changes for users</b>Pages, boards, contacts and settings stay as they are.</span></li>
-            </ul>
-            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.0.0">Release notes on GitHub <span aria-hidden="true">↗</span></a></p>
-          </div>
-        </details>
-        <details class="fold rel glass rv">
-          <summary>
-            <span class="mark" data-mark="raspberry" data-still aria-hidden="true"></span>
-            <span class="rel-name"><b>Radiant Raspberry</b><small>4.1 · 14 Nov 2026</small></span>
-            <span class="rel-say">An access overview that says who may go where, and why.</span>
-            <i class="chev" aria-hidden="true"></i>
-          </summary>
-          <div class="fold-body">
-            <p class="say">An access overview that says who may go where, and why.</p>
-            <ul class="points">
-              <li><span><b>Access overview</b>Grouped by space, with the spaces&#x27; own icons and colours.</span></li>
-              <li><span><b>Why this access</b>Every access shows where it comes from and through which group.</span></li>
-              <li><span><b>Document | Source</b>A page&#x27;s Markdown source is one switch away, and Esc brings you back.</span></li>
-            </ul>
-            <p class="rel-link"><span>Released before Atlas went open source.</span></p>
-          </div>
-        </details>
-        <details class="fold rel glass rv">
-          <summary>
-            <span class="mark" data-mark="quince" data-still aria-hidden="true"></span>
-            <span class="rel-name"><b>Quiet Quince</b><small>4.0 · 12 Nov 2026</small></span>
-            <span class="rel-say">Pages open at once, you just type, and Atlas saves quietly.</span>
-            <i class="chev" aria-hidden="true"></i>
-          </summary>
-          <div class="fold-body">
-            <p class="say">Pages open at once, you just type, and Atlas saves quietly.</p>
-            <ul class="points">
-              <li><span><b>Fast pages</b>Pages load and switch much faster, even long ones.</span></li>
-              <li><span><b>No Edit button</b>Click into the text and write. Changes save themselves.</span></li>
-              <li><span><b>Publishing per page</b>Manual, Automatic or Live, with a clear sign of what readers see.</span></li>
-              <li><span><b>Czech and English</b>The whole tool in your language.</span></li>
-            </ul>
-            <p class="rel-link"><span>Released before Atlas went open source.</span></p>
-          </div>
-        </details>
-        <details class="fold rel glass rv">
-          <summary>
-            <span class="mark" data-mark="pear" data-still aria-hidden="true"></span>
-            <span class="rel-name"><b>Performant Pear</b><small>3.5 · 2 Nov 2026</small></span>
-            <span class="rel-say">Snappier pages, and requirements you edit as one piece.</span>
-            <i class="chev" aria-hidden="true"></i>
-          </summary>
-          <div class="fold-body">
-            <p class="say">Snappier pages, and requirements you edit as one piece.</p>
-            <ul class="points">
-              <li><span><b>Into editing in 126 ms</b>Down from 441 ms, with a smooth switch.</span></li>
-              <li><span><b>Requirements as components</b>A calm row with its details, dependencies and notes in one place.</span></li>
-              <li><span><b>Find in page</b>Ctrl F lists the matches with their context, even in folded sections.</span></li>
-            </ul>
-            <p class="rel-link"><span>Released before Atlas went open source.</span></p>
-          </div>
-        </details>
-      </div>
+      <div class="also">All named releases</div>
+      <nav class="shortcuts" aria-label="All named releases">
+        <div class="cut">
+          <a class="cut-main" href="releases/5.3/"><span class="mark" data-mark="vanilla" data-still aria-hidden="true"></span><span><b>Vivid Vanilla</b><small>5.3 · 1 Dec 2026</small></span></a>
+          <span class="cut-patches"><a href="releases/5.3/#v5.3.2">5.3.2</a><a href="releases/5.3/#v5.3.1">5.3.1</a></span>
+        </div>
+        <div class="cut">
+          <a class="cut-main" href="releases/5.2/"><span class="mark" data-mark="ume" data-still aria-hidden="true"></span><span><b>Unerring Ume</b><small>5.2 · 26 Nov 2026</small></span></a>
+          <span class="cut-patches"><a href="releases/5.2/#v5.2.2">5.2.2</a><a href="releases/5.2/#v5.2.1">5.2.1</a></span>
+        </div>
+        <div class="cut">
+          <a class="cut-main" href="releases/5.1/"><span class="mark" data-mark="tangerine" data-still aria-hidden="true"></span><span><b>Tandem Tangerine</b><small>5.1 · 24 Nov 2026</small></span></a>
+          <span class="cut-patches"><a href="releases/5.1/#v5.1.1">5.1.1</a></span>
+        </div>
+        <div class="cut">
+          <a class="cut-main" href="releases/5.0/"><span class="mark" data-mark="strawberry" data-still aria-hidden="true"></span><span><b>Shared Strawberry</b><small>5.0 · 15 Nov 2026</small></span></a>
+          
+        </div>
+        <div class="cut">
+          <a class="cut-main" href="releases/4.1/"><span class="mark" data-mark="raspberry" data-still aria-hidden="true"></span><span><b>Radiant Raspberry</b><small>4.1 · 14 Nov 2026</small></span></a>
+          
+        </div>
+        <div class="cut">
+          <a class="cut-main" href="releases/4.0/"><span class="mark" data-mark="quince" data-still aria-hidden="true"></span><span><b>Quiet Quince</b><small>4.0 · 12 Nov 2026</small></span></a>
+          <span class="cut-patches"><a href="releases/4.0/#v4.0.1">4.0.1</a></span>
+        </div>
+        <div class="cut">
+          <a class="cut-main" href="releases/3.5/"><span class="mark" data-mark="pear" data-still aria-hidden="true"></span><span><b>Performant Pear</b><small>3.5 · 2 Nov 2026</small></span></a>
+          <span class="cut-patches"><a href="releases/3.5/#v3.5.2">3.5.2</a><a href="releases/3.5/#v3.5.1">3.5.1</a></span>
+        </div>
+      </nav>
       <div class="more rv"><a class="btn ghost" href="https://github.com/Scalesoft/atlas/releases">All releases on GitHub <span aria-hidden="true">→</span></a></div>
     </div>
   </div>
 </section>
+
+<!-- releases:end -->
 
 <!-- ================= deploy ================= -->
 <section class="sec" id="deploy">
@@ -950,92 +453,6 @@ docker compose up -d</code></pre>
   </div>
 </footer>
 
-<script>
-// sticky nav gets its glass once you scroll
-const nav = document.querySelector('.nav');
-addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > 10), { passive: true });
-
-// the film: a poster until clicked, then the privacy-friendly YouTube player
-const film = document.getElementById('film'), id = film.dataset.youtube.trim();
-if (!id) {
-  film.querySelector('.play').remove();
-  film.querySelector('button').insertAdjacentHTML('beforeend', '<span class="soon">Film coming soon</span>');
-  film.querySelector('button').disabled = true;
-} else {
-  film.querySelector('button').addEventListener('click', () => {
-    film.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0" title="Atlas film" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
-  });
-}
-
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-// release demos: a video plays only while its panel is on screen, never under reduced motion (its poster is the finished picture)
-const onScreen = new IntersectionObserver(es => es.forEach(e => {
-  const v = e.target;
-  if (e.isIntersecting && !still) { v.preload = 'auto'; v.play().catch(() => {}); } else v.pause();
-}), { threshold: .3 });
-document.querySelectorAll('.stage video').forEach(v => onScreen.observe(v));
-
-// tabs, each list on its own, with arrow keys, Home and End
-document.querySelectorAll('[role=tablist]').forEach(list => {
-  const tabs = [...list.querySelectorAll('[role=tab]')];
-  const show = t => tabs.forEach(b => {
-    const on = b === t, panel = document.getElementById(b.getAttribute('aria-controls')), video = panel.querySelector('video');
-    b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; panel.hidden = !on;
-    if (video && on) video.currentTime = 0;       // a picked highlight tells its story from the start
-  });
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => show(t));
-    t.addEventListener('keydown', e => {
-      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-      const n = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs.at(-1) : d ? tabs[(i + d + tabs.length) % tabs.length] : null;
-      if (n) { e.preventDefault(); show(n); n.focus(); }
-    });
-  });
-});
-
-// folds open and close by height and opacity; one reversed midway turns back from where it is
-document.querySelectorAll('details.fold').forEach(d => {
-  const body = d.querySelector(':scope > .fold-body');
-  let anim = null;
-  d.querySelector(':scope > summary').addEventListener('click', e => {
-    e.preventDefault();
-    const open = anim ? d.dataset.dir === 'close' : !d.open;
-    const height = d.open ? body.getBoundingClientRect().height : 0, opacity = anim ? +getComputedStyle(body).opacity : open ? 0 : 1;
-    anim?.cancel();
-    d.dataset.dir = open ? 'open' : 'close';
-    d.open = true;
-    const frames = still ? [{ opacity }, { opacity: open ? 1 : 0 }]
-      : [{ height: `${height}px`, opacity }, { height: `${open ? body.scrollHeight : 0}px`, opacity: open ? 1 : 0 }];
-    anim = body.animate(frames, { duration: still ? 150 : 420, easing: 'cubic-bezier(.22, 1, .36, 1)' });
-    anim.onfinish = () => { anim = null; d.open = open; delete d.dataset.dir; };
-  });
-});
-
-// copy buttons on every code block
-document.querySelectorAll('pre').forEach(pre => {
-  const b = document.createElement('button');
-  b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
-  b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(pre.querySelector('code').innerText); b.textContent = 'Copied'; }
-    catch { b.textContent = 'Select & copy'; }
-    setTimeout(() => (b.textContent = 'Copy'), 1600);
-  });
-  pre.appendChild(b);
-});
-
-// reveal on scroll
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
-document.querySelectorAll('.rv').forEach(el => io.observe(el));
-
-// release fruits: drawn inline once in view, so the mark's own intro plays when you see it (an <img> would have finished it)
-const marks = new IntersectionObserver(es => es.forEach(async e => {
-  if (!e.isIntersecting) return;
-  marks.unobserve(e.target);
-  if (still) e.target.dataset.still = '';
-  try { const r = await fetch(`assets/marks/${e.target.dataset.mark}.svg`); if (r.ok) e.target.innerHTML = await r.text(); } catch { /* decoration only */ }
-}), { rootMargin: '0px 0px -15% 0px' });
-document.querySelectorAll('[data-mark]').forEach(el => marks.observe(el));
-</script>
+<script src="assets/site.js"></script>
 </body>
 </html>
