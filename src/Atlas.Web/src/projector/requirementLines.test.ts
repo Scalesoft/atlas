@@ -297,11 +297,12 @@ describe("pages saved by 5.2 (no data change: read in the new lines, written bac
 });
 
 describe("review findings", () => {
-  it("„Blokuje“ shows other pages' requirements that depend on one with none of this page's, once their answer arrives", async () => {
+  it("„Blokuje“ shows other pages' requirements that depend on one with none of this page's, once the page's one answer arrives", async () => {
     let answer!: () => void;
     const answered = new Promise<void>(resolve => { answer = resolve; });
-    host.api.dependents = async (_page, blockId) => { await answered; return { key: blockId, rows: blockId === "souhlasy"
-      ? [{ pageId: OTHER, pageTitle: "Nasazení B", requirement: { blockId: "x", key: "pilot", title: "Pilotní provoz", state: "planned" } }] : [] }; };
+    let asked = 0;
+    host.api.dependents = async () => { asked++; await answered; return { rows: [{ key: "souhlasy",
+      row: { pageId: OTHER, pageTitle: "Nasazení B", requirement: { blockId: "x", key: "pilot", title: "Pilotní provoz", state: "planned" } } }] }; };
     try {
       const editor = await open(sample()), remote = () => [...editor.view.dom.querySelectorAll(".rq-line--blocks")].filter(line => line.textContent!.includes("Pilotní provoz"));
       // The consents have no dependent on this page: their „Blokuje“ comes when the server has answered, without holding the page up.
@@ -309,6 +310,8 @@ describe("review findings", () => {
       answer();
       await new Promise(resolve => setTimeout(resolve, 0));
       expect(remote()).toHaveLength(1);
+      // One question for the whole page, not one per requirement.
+      expect(asked).toBe(1);
     } finally { delete host.api.dependents; }
   });
 

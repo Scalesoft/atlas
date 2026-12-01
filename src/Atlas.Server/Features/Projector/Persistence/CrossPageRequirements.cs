@@ -73,20 +73,24 @@ public sealed class CrossPageRequirements(ISession session, IRequestChannel chan
             """, "TRUE", query => query.SetParameter("ids", string.Join(',', ids)), ct);
     }
 
-    /// <summary>„Co to blokuje“: the blocks the actor may read that require <paramref name="key"/> of <paramref name="pageId"/> from
-    /// another page (<c>key@pageId</c> of a block, <c>pageId#headingId</c> of a requirement heading), in the order of their pages' titles.
-    /// Any page may depend on it: the caller has made every page's index fresh first, in the transaction's first refresh
-    /// (<c>ProjectorIndex.EnsureFreshAsync</c> without pages, GetRequirementDependentsHandler), so its page locks are taken in one order.</summary>
-    public async Task<IReadOnlyList<RequirementRow>> DependentsAsync(UserAccount actor, Guid pageId, string key, CancellationToken ct)
+    /// <summary>„Co to blokuje“ of a whole page: the blocks the actor may read on other pages that require any key of
+    /// <paramref name="pageId"/> (<c>key@pageId</c> of a block, <c>pageId#headingId</c> of a requirement heading), each with the key of
+    /// this page it requires (a row requiring two keys comes twice), in the order of their pages' titles. Any page may depend on it: the
+    /// caller has made every page's index fresh first, in the transaction's first refresh (<c>ProjectorIndex.EnsureFreshAsync</c> without
+    /// pages, GetRequirementDependentsHandler), so its page locks are taken in one order.</summary>
+    public async Task<IReadOnlyList<RequirementDependent>> DependentsAsync(UserAccount actor, Guid pageId, CancellationToken ct)
     {
         // The candidates first (strpos on the raw lists of the cross-page rows, their partial indexes of migrations 2026103196 and 2026110820),
         // so the access is decided for those pages only.
-        return await ReadAsync(actor, """
+        var rows = await ReadAsync(actor, """
             wanted AS (SELECT DISTINCT "PageId" AS "Id" FROM "ProjectorRequirementIndex"
-              WHERE ("Requires" LIKE '%@%' AND strpos("Requires",:reference)>0 OR "Requires" LIKE '%#%' AND strpos("Requires",:heading)>0) AND "PageId"<>:page)
-            """, """string_to_array(i."Requires",',') && ARRAY[CAST(:reference AS text),CAST(:heading AS text)]""",
-            query => query.SetParameter("reference", RequirementAttributes.Reference(key, pageId))
-                .SetParameter("heading", Platform.Content.RequirementHeadings.Reference(pageId, key)).SetParameter("page", pageId), ct);
+              WHERE ("Requires" LIKE '%@%' AND strpos("Requires",:block)>0 OR "Requires" LIKE '%#%' AND strpos("Requires",:heading)>0) AND "PageId"<>:page)
+            """, """(strpos(i."Requires",:block)>0 OR strpos(i."Requires",:heading)>0)""",
+            query => query.SetParameter("block", $"@{pageId:D}").SetParameter("heading", $"{pageId:D}#").SetParameter("page", pageId), ct);
+        return rows.SelectMany(row => row.Requirement.Requires
+            .Select(x => RequirementAttributes.CrossPage(x) is { } block && block.PageId == pageId ? block.Key
+                : Platform.Content.RequirementHeadings.CrossPage(x) is { } heading && heading.Page == pageId ? heading.HeadingId : null)
+            .OfType<string>().Distinct(StringComparer.Ordinal).Select(key => new RequirementDependent(key, row))).ToArray();
     }
 
     /// <summary>

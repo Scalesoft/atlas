@@ -333,20 +333,16 @@ public sealed class GetRequirementPrerequisitesHandler(IContentAccess access, Cr
     }
 }
 
-/// <summary>Through PageGate (404 for a page the actor may not read); the block's key in the revision the reader is shown.</summary>
-public sealed class GetRequirementDependentsHandler(PageGate gate, RequirementIndex index, CrossPageRequirements cross, ISession session)
+/// <summary>Through PageGate (404 for a page the actor may not read); one read for all of the page's requirements.</summary>
+public sealed class GetRequirementDependentsHandler(PageGate gate, CrossPageRequirements cross, ISession session)
 {
     public async Task<RequirementDependents> Handle(GetRequirementDependents query, CancellationToken ct)
     {
         var page = await ProjectorPages.ReadAsync(gate, query.PageId, ct);
-        // Every page's index (DependentsAsync reads them all), the page's own among them, in one pass in page order: refreshing the page
-        // first and the rest after let two readers each hold a page the other's pass then waited for (40P01).
+        // Every page's index (DependentsAsync reads them all) in one pass in page order: refreshing one page first and the rest after let
+        // two readers each hold a page the other's pass then waited for (40P01).
         await ProjectorIndex.EnsureFreshAsync(session, null, ct);
-        var blockId = ProjectorPages.BlockId(query.BlockId);
-        var block = (await index.PageAsync(page.Page.Id, await ProjectorPublishedReads.WorkingAsync(session, page, ct), ct)).FirstOrDefault(x => x.BlockId == blockId)
-            ?? throw new ApiException(404, "Požadavek na stránce není; načtěte požadavky stránky znovu.", "requirement_not_found");
-        var rows = block.Key.Length == 0 ? [] : await cross.DependentsAsync(page.Actor, page.Page.Id, block.Key, ct);
-        return new RequirementDependents(page.Page.Id, block.Key, rows);
+        return new RequirementDependents(page.Page.Id, await cross.DependentsAsync(page.Actor, page.Page.Id, ct));
     }
 }
 

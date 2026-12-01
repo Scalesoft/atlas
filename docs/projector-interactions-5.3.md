@@ -21,7 +21,7 @@ stránky nasazení (85 požadavků; jen lokálně, do repozitáře nepatří) a 
 | Požadavek | Nadpis se stavem: atributy `state`, `stateLabel`, `kind`, `party`, `partyContact`, `system`, `from` | `/Požadavek`, čipy v nadpisu |
 | Strana („kdo“, „od“, „pro“) | Atribut nadpisu `party` (+ `partyContact` = kontakt adresáře) | Čip druhu → výběr; volný text i „Nový kontakt“ |
 | Závislost | Odstavec pod nadpisem s příznakem `dependencies`, v něm odkazy na sekce (`atlas://pages/<id>?heading=<klíč>`); popisek „Závislosti:“ kreslí CSS | Jen Ctrl+. → „+ závislost“ (výběr existujících požadavků) |
-| Opačný směr („blokuje“) | Neukládá se; index ho zná (API `dependents`) | Nikde se nezobrazuje u požadavku, který blokuje |
+| Opačný směr („blokuje“) | Neukládá se; index ho zná (API `dependents` stránky) | Nikde se nezobrazuje u požadavku, který blokuje |
 | Blokace | Stav `blocked`, volitelně vlastní slovo `stateLabel` | Čip stavu → „blokováno“ (na nic se neptá) |
 | Důvod blokace | Nejnovější řádek historie „Blokováno: …“, jinak první odstavec poznámky | Ctrl+. → „Blokuje…“ nebo B na čipu stavu, jedno textové pole |
 | Kdo blokuje | **Nikde.** Píše se do vlastního slova stavu nebo do poznámek | Text |
@@ -195,7 +195,9 @@ Pořadí implementace: 3 (nejmenší), 1, 2. Žádný z návrhů nemění data a
 ## 5. Rozhodnutí pro vlastníka
 
 - **R1** ~~Závislosti: A, nebo B?~~ Rozhodnuto: obojí podle Detailu (M řádky, S čip s panelem).
-- **R2** ~~„Blokuje“ na požadavek jiné stránky?~~ Rozhodnuto (2026-12-01): jen číst, do cizí stránky se nezapisuje.
+- **R2** ~~„Blokuje“ na požadavek jiné stránky?~~ Rozhodnuto (2026-12-01): jen číst, do cizí stránky se nezapisuje. Editor se ptá
+  jednou za stránku (`GET /projector/pages/{pageId}/dependents`: požadavky jiných stránek, které čtenář smí číst a které závisí na
+  kterémkoli požadavku stránky, každý s klíčem, na kterém závisí), až se kreslí první požadavek, a stránku tím nezdrží.
 - **R3** ~~Blokace A: jak ukládat?~~ Rozhodnuto (2026-11-30): jako dnes, textový záznam „Blokováno: …“; mění se jen UI. Cíl je, aby
   vše zůstalo volně upravitelné, jen lépe se to ovládalo.
 - **R4** ~~Blokace: jedna strana, nebo víc?~~ Rozhodnuto (2026-11-30): jedno volné pole bez typování. Adresář jen nabízí, napsat jde

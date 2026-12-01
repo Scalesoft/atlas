@@ -56,7 +56,7 @@ const host = {
   spaceId: () => "gallery", pageId: () => pageId, parentId: () => null, pageTitle: () => "Nemocnice Horní Lhota — zakázka 2026", open: () => {}, isCatalog: () => false,
   api: { catalog: empty, definitions: empty, setCatalogPage: async (id: string, isCatalog: boolean) => ({ pageId: id, isCatalog }),
     createDeployment: async () => ({ id: "x", title: "x" }), pageRequirements: async () => ({ blocks: [] }), prerequisites: async () => [],
-    dependents: async () => ({ key: "", rows: [] }), cycle: async () => ({ path: null }), searchRequirements: async () => [] },
+    dependents: async () => ({ rows: [] }), cycle: async () => ({ path: null }), searchRequirements: async () => [] },
 } as unknown as ProjectorHost;
 let editor: Editor | undefined;
 const probe: MarkdownPlugin = { id: "kanban-example-probe", apiVersion: 1, create: () => ({ onCreate: context => { editor = context.editor; } }) };

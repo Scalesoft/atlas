@@ -23,6 +23,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 ### AI a API
 - MCP: `atlas_find_experts` řadí podle úrovně a čerstvosti; `atlas_rate_skill` přijímá `items[]` (zápis jednoho tématu funguje dál); nové `atlas_set_topic_category` a `atlas_edit_topic_category`; `atlas_set_decoration` a `atlas_list_appearance` znají obrázek v záhlaví.
 - `/api` i `/api/v1`: `GET /skills/people`, `GET|POST /skills/categories`, `PUT|DELETE /skills/categories/{id}`, `PUT /skills/topics/{id}/category`.
+- `/api` i `/api/v1`: „Co to blokuje“ je jeden dotaz za stránku `GET /projector/pages/{pageId}/dependents` (řádky `{ key, row }` pro všechny její požadavky); `GET /projector/pages/{pageId}/requirements/{blockId}/dependents` končí.
 
 ### Značka
 - Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).

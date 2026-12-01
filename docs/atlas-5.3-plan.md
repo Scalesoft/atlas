@@ -363,7 +363,7 @@ Jak to dopadlo proti návrhu (doplňuje [projector-interactions-5.3.md](projecto
 - „Odblokovat“ vrací stav, který měl požadavek před „blokováno“ v tomto sezení, jinak „neřešeno“.
 - Čip druhu v M bez strany dál otevírá druh (směr); stranu přidá „+ → Kdo“. V S čip pojmenuje pole a otevře řádek Kdo.
 - Jeden čip přesýpacích hodin: „čeká na blokované: …“ má přednost před „čeká na N prerekvizit“.
-- „Blokuje“ jiných stránek se čte za požadavek, až když se jeho řádek ukáže (jeden dotaz `dependents` na požadavek).
+- „Blokuje“ jiných stránek se čte jednou za stránku, až se kreslí první požadavek (jeden dotaz `GET /projector/pages/{pageId}/dependents` pro všechny požadavky stránky).
 - Poznámky jsou odstavce editoru (Enter, Backspace, Esc jsou jeho klávesy); prázdná poznámka se při odchodu sama nemaže.
 - Řádek se při objevení zvedne (`st-rise-in`), při zmizení ho editor odebere bez animace.
 - „+“ otevírá výběrové menu editoru (jako ostatní čipy nadpisu: bez titulku, šipky, Enter, Esc), ne `ActionMenu`: uvnitř dokumentu jsou

@@ -32,7 +32,7 @@ const host = {
   api: { catalog: empty, definitions: empty, setCatalogPage: async (id: string, isCatalog: boolean) => ({ pageId: id, isCatalog }), createDeployment: async () => ({ id: "x", title: "x" }),
     prerequisites: async () => [], cycle: async () => ({ path: null }), searchRequirements: async () => [],
     // „Blokuje“ of another page reads as the server answers it (R2: read only).
-    dependents: async (_page: string, id: string) => ({ key: id, rows: id === "portal.install" ? [{ pageId: "00000000-0000-4000-8000-0000000000ac", pageTitle: "Nemocnice B — nasazení", requirement: { blockId: "b", key: "provoz", title: "Spuštění provozu", state: "planned" } }] : [] }) },
+    dependents: async () => ({ rows: [{ key: "portal.install", row: { pageId: "00000000-0000-4000-8000-0000000000ac", pageTitle: "Nemocnice B — nasazení", requirement: { blockId: "b", key: "provoz", title: "Spuštění provozu", state: "planned" } } }] }) },
 } as unknown as ProjectorHost;
 const plugins = [createHeadingAnchorsPlugin(), createHeadingFoldPlugin(() => pageId), ...createDocumentWidgets({ kind: "edit" }).filter(plugin => plugin.id !== "atlas-requirements"),
   createRequirementsPlugin({ host, offered: () => true })];

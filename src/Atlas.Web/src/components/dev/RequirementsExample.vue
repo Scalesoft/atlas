@@ -86,7 +86,7 @@ const host: ProjectorHost = {
     prerequisites: async refs => refs.map(reference => reference === `infra.vpn@${otherPage}`
       ? { reference, pageId: otherPage, key: "infra.vpn", readable: true, title: "VPN koncentrátor nemocnic", state: "in_progress", pageTitle: "Sdílená infrastruktura" }
       : { reference, pageId: reference.split("@")[1]!, key: reference.split("@")[0]!, readable: false }),
-    dependents: async () => ({ key: "portal.core", rows: [{ pageId: otherPage, pageTitle: "Sdílená infrastruktura", requirement: { blockId: "x", key: "infra.monitoring", title: "Monitoring portálů", state: "planned" } }] }),
+    dependents: async () => ({ rows: [{ key: "vpn", row: { pageId: otherPage, pageTitle: "Sdílená infrastruktura", requirement: { blockId: "x", key: "infra.monitoring", title: "Monitoring portálů", state: "planned" } } }] }),
     cycle: async () => ({ path: null }),
     searchRequirements: async () => [
       { pageId: otherPage, pageTitle: "Sdílená infrastruktura", requirement: { blockId: "a", key: "infra.vpn", title: "VPN koncentrátor nemocnic", state: "in_progress" } },

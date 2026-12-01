@@ -84,9 +84,9 @@ export const projectorApi = {
   /** The blocks of other pages these references name, as this reader may read them. */
   prerequisites: (refs: readonly string[], signal?: AbortSignal) =>
     api<RequirementPrerequisite[]>(`/projector/prerequisites?${refs.map(ref => `refs=${encodeURIComponent(ref)}`).join("&")}`, { signal }),
-  /** „Co to blokuje“: the blocks of other pages that require this one. */
-  dependents: (pageId: string, blockId: string, signal?: AbortSignal) =>
-    api<{ key: string; rows: RequirementRowJson[] }>(`/projector/pages/${encodeURIComponent(pageId)}/requirements/${encodeURIComponent(blockId)}/dependents`, { signal }),
+  /** „Co to blokuje“ of a whole page: the blocks of other pages that require one of its requirements, each with the `key` it requires. */
+  dependents: (pageId: string, signal?: AbortSignal) =>
+    api<{ rows: { key: string; row: RequirementRowJson }[] }>(`/projector/pages/${encodeURIComponent(pageId)}/dependents`, { signal }),
   /** The cycle the block `key` would close through other pages by requiring `requires`; null path when none. */
   cycle: (pageId: string, key: string, requires: readonly string[], signal?: AbortSignal) =>
     api<{ path: string[] | null }>(`/projector/pages/${encodeURIComponent(pageId)}/requirements/cycle?key=${encodeURIComponent(key)}${requires.map(ref => `&requires=${encodeURIComponent(ref)}`).join("")}`, { signal }),

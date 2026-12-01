@@ -173,31 +173,32 @@ function requiresChips(editor: Editor, id: string): DependencyChip[] {
 }
 
 /**
- * Other pages' requirements that depend on one of this page, as the server reads them; asked once per requirement (R2: read only).
- * `drawn` runs when an answer with any arrives.
+ * Other pages' requirements that depend on one of this page, as the server reads them (R2: read only): asked once per editor for the
+ * whole page, on the first requirement drawn, without holding it up; an answer with any draws the marks and lines again.
  */
-const remoteDependents = new WeakMap<Editor, Map<string, { rows: DependencyChip[] } | Promise<void>>>();
-function othersBlocked(editor: Editor, id: string, drawn: () => void): DependencyChip[] {
-  const host = storageOf(editor)?.host, page = pageOf(editor), all = remoteDependents.get(editor) ?? remoteDependents.set(editor, new Map()).get(editor)!;
-  const known = all.get(id);
-  if (known && !(known instanceof Promise)) return known.rows;
-  // shortcut: one request per open requirement, kept for the editor's life; a page-wide answer when pages grow.
-  if (!known && host?.api.dependents && page) all.set(id, host.api.dependents(page, id).then(answer => {
-    const rows = answer.rows.filter(row => row.pageId.toLowerCase() !== page.toLowerCase()).map(row => ({ key: `${row.requirement.key}@${row.pageId}`,
+const remoteDependents = new WeakMap<Editor, Map<string, DependencyChip[]> | Promise<void>>();
+function othersBlocked(editor: Editor, id: string): DependencyChip[] {
+  const known = remoteDependents.get(editor);
+  if (known instanceof Map) return known.get(id) ?? [];
+  const host = storageOf(editor)?.host, page = pageOf(editor);
+  // shortcut: one answer kept for the editor's life; another page's new dependency shows on the next open.
+  if (!known && host?.api.dependents && page) remoteDependents.set(editor, host.api.dependents(page).then(answer => {
+    const byKey = new Map<string, DependencyChip[]>();
+    for (const { key, row } of answer.rows) byKey.set(key, [...byKey.get(key) ?? [], { key: `${row.requirement.key}@${row.pageId}`,
       title: row.requirement.title || row.requirement.key, state: row.requirement.state as RequirementState, page: row.pageTitle,
-      open: () => editor.view.dom.ownerDocument.defaultView?.location.assign(sectionUrl(row.pageId, row.requirement.key)) }));
-    all.set(id, { rows });
-    if (rows.length && !editor.isDestroyed) drawn();
-  }, () => { all.set(id, { rows: [] }); }));
+      open: () => editor.view.dom.ownerDocument.defaultView?.location.assign(sectionUrl(row.pageId, row.requirement.key)) }]);
+    remoteDependents.set(editor, byKey);
+    if (byKey.size) redrawMarks(editor);
+  }, () => { remoteDependents.set(editor, new Map()); }));
   return [];
 }
 
 /** „Blokuje“ as chips: the requirements of this page whose dependency line names this one (unlinked from there), then other pages' (read only, R2). */
-function blocksChips(editor: Editor, id: string, drawn: () => void): DependencyChip[] {
+function blocksChips(editor: Editor, id: string): DependencyChip[] {
   const page = pageOf(editor), doc = editor.state.doc;
   return [...dependentsOf(doc, id, page).map(other => ({ key: other.id, title: other.facts.title || other.id, state: other.facts.state, open: () => goToHeading(editor, other.id),
     remove: () => { if (page) unlinkHeadings(editor, other.id, { headingId: id, pageId: page }); else unlinkLocal(editor, other.id, id); } })),
-  ...othersBlocked(editor, id, drawn)];
+  ...othersBlocked(editor, id)];
 }
 /** Without a host page (the gallery) a link to this page's heading is any link with its id. */
 function unlinkLocal(editor: Editor, holder: string, target: string) {
@@ -206,7 +207,7 @@ function unlinkLocal(editor: Editor, holder: string, target: string) {
 }
 
 /** Whether other pages' requirements depend on `id`: asked on its first drawing, an answer with any draws its „Blokuje“ line. */
-const remoteBlocks = (editor: Editor, id: string) => othersBlocked(editor, id, () => redrawMarks(editor)).length > 0;
+const remoteBlocks = (editor: Editor, id: string) => othersBlocked(editor, id).length > 0;
 const hasBlocks = (editor: Editor, id: string) => dependentsOf(editor.state.doc, id, pageOf(editor)).length > 0 || remoteBlocks(editor, id);
 
 /** How many it depends on and how many depend on it, for the folded requirement's chip. */
@@ -214,10 +215,10 @@ export function dependencyCounts(editor: Editor, doc: PMNode, section: Requireme
   return { requires: section.facts.dependencies.length, blocks: dependentsOf(doc, section.id, pageOf(editor)).length };
 }
 
-function dependencyLine(editor: Editor, id: string, direction: LinkDirection, own: { chips: boolean; edge?: () => void; leave?: (how: "escape" | "away") => void }, drawn: () => void = () => undefined) {
+function dependencyLine(editor: Editor, id: string, direction: LinkDirection, own: { chips: boolean; edge?: () => void; leave?: (how: "escape" | "away") => void }) {
   const editable = editor.isEditable;
   return createDependencyLine({ document: editor.view.dom.ownerDocument, label: direction === "requires" ? t.lines.requires : t.lines.blocks, editable,
-    ...(own.chips ? { chips: () => direction === "requires" ? requiresChips(editor, id) : blocksChips(editor, id, drawn) } : {}),
+    ...(own.chips ? { chips: () => direction === "requires" ? requiresChips(editor, id) : blocksChips(editor, id) } : {}),
     candidates: () => candidates(editor, id), ...(direction === "requires" ? { search: searchOthers(editor, id) } : {}),
     take: candidate => take(editor, id, direction, candidate), create: title => create(editor, id, direction, title),
     ...(own.edge ? { edge: own.edge } : {}), ...(own.leave ? { leave: own.leave } : {}) });
@@ -343,7 +344,7 @@ function lineWidget(editor: Editor, id: string, direction: LinkDirection) {
     const go = () => { setAsked(editor, id, direction, false); if (how === "escape") caretToTitle(editor, id); };
     if (!isAsked(editor, id, direction) || holds()) go(); else foldAway(editor, element, go);
   };
-  const line = dependencyLine(editor, id, direction, { chips: direction === "blocks", leave }, () => line.refresh());
+  const line = dependencyLine(editor, id, direction, { chips: direction === "blocks", leave });
   element.append(line.element);
   return register(editor, element, { id, kind: direction, refresh: line.refresh, destroy: line.destroy, focus: line.focus });
 }
@@ -500,7 +501,7 @@ export function openDependencyPanel(editor: Editor, id: string) {
     readonly: !editor.isEditable, trackSelection: false,
     render(container, close) {
       const leave = (how: "escape" | "away") => { if (how === "escape") close(); };
-      const requires = dependencyLine(editor, id, "requires", { chips: true, leave }), blocks = dependencyLine(editor, id, "blocks", { chips: true, leave }, () => blocks.refresh());
+      const requires = dependencyLine(editor, id, "requires", { chips: true, leave }), blocks = dependencyLine(editor, id, "blocks", { chips: true, leave });
       const rows = [requires, blocks].map(line => { const row = container.ownerDocument.createElement("div"); row.className = "rq-line rq-line--panel"; row.append(line.element); return row; });
       container.append(...rows);
       const update = () => { requires.refresh(); blocks.refresh(); };

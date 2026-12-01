@@ -41,11 +41,12 @@ public sealed class ProjectorIndexOutboxTests
     }
 
     /// <summary>Review P2-4: a read that finds the index of a page behind while another transaction holds the page's refresh (the outbox's,
-    /// here a bare lock) waits for it and refreshes the page itself: a just-saved requirement is found, never a 404 from the stale index.</summary>
+    /// here a bare lock) waits for it and refreshes the page itself: a just-saved requirement is found, never a stale answer.</summary>
     [PostgreSqlFact]
     public async Task A_read_waits_for_a_refresh_another_transaction_holds_and_finds_the_saved_requirement()
     {
         await using var f = await ProjectorFixture.CreateAsync();
+        var target = await f.PageAsync("Infrastruktura", Json(Block(B1, "vpn", "VPN")));
         var page = await f.PageAsync("KBN", Json(Block(B1, "portal.ssl", "SSL")));
         await f.FreshIndexAsync();
 
@@ -58,12 +59,12 @@ public sealed class ProjectorIndexOutboxTests
             await command.ExecuteNonQueryAsync();
         }
         // Saved under the held lock: another test's read across every page (DependentsAsync) cannot refresh the page before this read.
-        await f.SaveWorkingAsync(page, Json(Block(B1, "portal.ssl", "SSL"), Block(B2, "portal.dns", "DNS")));
-        var read = f.As<RequirementDependents>(f.Writer, new GetRequirementDependents(page, B2));
+        await f.SaveWorkingAsync(page, Json(Block(B1, "portal.ssl", "SSL"), Block(B2, "portal.dns", "DNS", requires: $"vpn@{target:D}")));
+        var read = f.As<RequirementDependents>(f.Writer, new GetRequirementDependents(target));
         Assert.NotSame(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromMilliseconds(500))));
         await transaction.CommitAsync();
 
-        Assert.Equal("portal.dns", (await read.WaitAsync(TimeSpan.FromSeconds(30))).Key);
+        Assert.Equal([("vpn", B2)], (await read.WaitAsync(TimeSpan.FromSeconds(30))).Rows.Select(x => (x.Key, x.Row.Requirement.BlockId)));
     }
 
     /// <summary>4.0 first start (a deadlock on every run): the requirement conversion holds its page (FOR UPDATE) and later drops the page's

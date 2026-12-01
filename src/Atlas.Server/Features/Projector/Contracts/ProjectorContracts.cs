@@ -70,8 +70,12 @@ public sealed record RequirementPrerequisite(string Reference, Guid PageId, stri
     public string? Direction { get; init; }
 }
 
-/// <summary>„Co to blokuje“: the blocks of other pages the reader may read that require this one (<c>key@pageId</c>).</summary>
-public sealed record RequirementDependents(Guid PageId, string Key, IReadOnlyList<RequirementRow> Rows);
+/// <summary>„Co to blokuje“ of a page: the blocks of other pages the reader may read that require one of its requirements, each with the
+/// <see cref="RequirementDependent.Key"/> of this page it requires.</summary>
+public sealed record RequirementDependents(Guid PageId, IReadOnlyList<RequirementDependent> Rows);
+
+/// <summary>A block of another page (<see cref="Row"/>) that requires <see cref="Key"/> of the page (<c>key@pageId</c> or <c>pageId#headingId</c>).</summary>
+public sealed record RequirementDependent(string Key, RequirementRow Row);
 
 /// <summary>The cycle a new dependency would close, as references (<c>key</c> on the page, <c>key@pageId</c> elsewhere), or none.</summary>
 public sealed record RequirementCycle(IReadOnlyList<string>? Path);
