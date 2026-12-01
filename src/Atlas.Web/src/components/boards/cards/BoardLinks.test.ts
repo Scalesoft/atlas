@@ -10,7 +10,7 @@ import BoardLinks from "./BoardLinks.vue";
 import { openPersonDock } from "../../../contacts/personDockEvent";
 
 // The shell opens the dock on this event (personDockEvent.ts).
-vi.mock("../../../contacts/personDockEvent", () => ({ openPersonDock: vi.fn() }));
+vi.mock("../../../contacts/personDockEvent", async (original) => ({ ...(await original<object>()), openPersonDock: vi.fn() }));
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers(); vi.restoreAllMocks(); document.body.replaceChildren(); });

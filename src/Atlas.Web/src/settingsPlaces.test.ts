@@ -4,7 +4,7 @@ import { settingsPlaceHeading, settingsReturnLabel } from "./settingsPlaces";
 
 describe("settings places", () => {
   it("names each place in the rail", () => {
-    expect(settingsPlaceHeading).toEqual({ profile: "Profil", space: "Nastavení prostoru", wiki: "Správa wiki" });
+    expect(settingsPlaceHeading).toEqual({ profile: "Profil", space: "Nastavení prostoru", wiki: "Správa wiki", person: "Osoba" });
   });
 
   it("says the way back of space settings and Správa wiki the same wherever they were opened from, but for Správa wiki opened from space settings", () => {

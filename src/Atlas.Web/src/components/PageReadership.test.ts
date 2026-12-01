@@ -3,10 +3,11 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import PageReadership from "./PageReadership.vue";
 import AppDialog from "./AppDialog.vue";
 import { api } from "../api";
-import { showPersonDetail } from "../contacts/contactDock";
+import { openPersonDock } from "../contacts/personDockEvent";
 import { pragueNow } from "@atlas/markdown/core";
 vi.mock("../api", async original => ({ ...(await original<typeof import("../api")>()), api: vi.fn() }));
-vi.mock("../contacts/contactDock", () => ({ showPersonDetail: vi.fn() }));
+// The shell opens the dock on this event (personDockEvent.ts).
+vi.mock("../contacts/personDockEvent", async (original) => ({ ...(await original<object>()), openPersonDock: vi.fn() }));
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.resetAllMocks(); document.body.innerHTML = ""; });
 
@@ -83,9 +84,9 @@ it("opens a reader's person dock beside the page and closes itself; Ctrl keeps t
   name.addEventListener("click", event => event.preventDefault(), { once: true });
   name.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
   await vi.dynamicImportSettled();
-  expect(showPersonDetail).not.toHaveBeenCalled();
+  expect(openPersonDock).not.toHaveBeenCalled();
   name.click();
   await vi.dynamicImportSettled();
-  expect(showPersonDetail).toHaveBeenCalledWith({ accountId: "jana" });
+  expect(openPersonDock).toHaveBeenCalledWith({ accountId: "jana" });
   expect(wrapper!.findComponent(AppDialog).props("open")).toBe(false);
 });
