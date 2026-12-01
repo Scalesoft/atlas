@@ -31,6 +31,8 @@ export interface User {
   features?: { editorAssist?: boolean; mcp?: boolean; disabledSuggestionTypes?: string[] };
   /** The release whose notes („Co je nového“) the account has seen; null for a new account (whatsNew/notice.ts). */
   releaseNotesSeen?: string | null;
+  /** The account's own contact (5.3.2): the person the profile shows; missing on an older server or while it is being created. */
+  contactId?: string | null;
 }
 export interface Space {
   description?: string;
