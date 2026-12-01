@@ -1,7 +1,9 @@
-# Obrázek v záhlaví stránky (prototyp pro 5.3)
+# Obrázek v záhlaví stránky (5.3)
 
-Stav: **prototyp v galerii, v produktu nic není.** Otevřete `/?gallery=1#/gallery/page-header` na Vite serveru
-(`pnpm dev` v `src/Atlas.Web`, galerie nepotřebuje server). Kód je v `src/Atlas.Web/src/components/dev/prototypes/pageheader/`.
+Stav: **v produktu** (5.3, plán § 7a). Příklad v galerii: `/?gallery=1#/gallery/page-header` na Vite serveru
+(`src/Atlas.Web/src/components/dev/PageHeaderExample.vue`, galerie nepotřebuje server). Kód: `PageHeaderCover.vue` (vrstva
+za hlavičkou), `PageHeaderImageField.vue` (řádek v panelu Vzhled, `PageIconPicker`), `pageHeaderImage.ts` (který obrázek
+stránka ukáže), na serveru `PageDecorations` a `Space.PageHeaderImage`. Snímky níže jsou z prototypu, podle kterého se stavělo.
 
 ## Co to je
 
@@ -20,8 +22,9 @@ nahraná fotografie bez sladění), `SpaceCoverGallery` (výběr kresby), `Appea
 ## Model nastavení
 
 **Prostor** (Nastavení prostoru › Vzhled, nový řádek pod obrázkem prostoru): „Obrázek v záhlaví stránek“ s volbami
-**Vypnuto** (výchozí) a **Obrázek prostoru**. Ukládá se hned, jako obrázek prostoru. Výchozí Vypnuto znamená, že
-aktualizace žádnou existující stránku nezmění.
+**Vypnuto** (výchozí) a **Obrázek prostoru**. Je v Obecné pod obrázkem prostoru a ukládá se s formulářem (Uložit),
+jako ostatní nastavení prostoru; obrázek prostoru sám se dál ukládá hned. Výchozí Vypnuto znamená, že aktualizace žádnou
+existující stránku nezmění.
 
 ![Nastavení prostoru](prototypes/page-header-cover/14-nastaveni-prostoru.png)
 
@@ -80,7 +83,7 @@ Plocha bez stropu se na 3440 px nevyplatí: kresba 32 : 11 se zvětší na rozma
 ne jako obrázek vložený do textu, a na širokém monitoru se chová jako rámec. Užší rámec (960 px) vypadá jako ilustrace
 nad textem a s otevřeným dokem nebo úzkým oknem je od plné šířky k nerozeznání.
 
-## Datový model (nic z toho není implementované)
+## Datový model (5.3, migrace 2026120160)
 
 - **Prostor:** jeden sloupec na `Space` (`PageHeaderImage`: `Off` / `SpaceCover`), jako `PublicationMode`. Migrace s
   výchozí `Off`, záloha prostoru ho nese s sebou, starší záloha bez něj znamená `Off`.
@@ -99,7 +102,27 @@ nad textem a s otevřeným dokem nebo úzkým oknem je od plné šířky k neroz
   `SpaceCoverField` (nový řádek), `PageIconPicker` (nový řádek, název tlačítka „Vzhled“ místo „Změnit ikonu“),
   `App.vue` (záhlaví stránky), `print` beze změny.
 
-## Otevřené otázky
+## Jak je to postavené (5.3)
+
+- **Rozhodnuté otázky:** duotón v barvách prostoru; prostor má jen Obrázek prostoru; domovská stránka prostoru se
+  `SpaceHeader` záhlaví nemá (je to přehled prostoru, ne stránka); jedna pevná výška; veřejný odkaz ukáže kresbu a přílohu
+  jen tehdy, když ji sdílená verze používá (stejné pravidlo jako u příloh odkazu), nahraný obrázek prostoru nikdy.
+- **Příloha jako obrázek v záhlaví** musí být obrázek přiložený k té stránce (jinak 400). Čtenář publikované stránky ji smí
+  otevřít, i když ji text nepoužívá: obrázek v záhlaví k němu dorazí hned jako ikona (`AttachmentCatalog`). Smazaná
+  příloha se čte jako Bez obrázku. Nová stránka zdědí po rodiči nebo šabloně jen ikonu a barvu, obrázek v záhlaví ne.
+- **Strom stránek** nese v `Decoration` volbu stránky; kostra příchodu stránky z ní a z prostoru spočítá obrázek a rezervuje
+  mu místo. Prostor nese `pageHeaderImage` v seznamu prostorů, takže po uložení Obecné se otevřená stránka změní hned.
+- **MCP:** `atlas_set_decoration` přijímá `headerImage`, `headerCatalogKey`, `headerAttachmentId`, `headerTinted` (samotné
+  `headerImage` ikonu ponechá), `atlas_get_labels` ho vypíše a `atlas_list_appearance` nabízí kresby.
+- **Záloha:** záloha instalace nese oba sloupce (tabulky `Space` a `PageDecoration`); archiv obsahu (ZIP) nastavení prostoru
+  ani vzhled stránek nenese, ani dosud.
+- **Kontrast názvu, změřeno na pěti skutečných fotografiích** (tapety Windows, nahrané jako přílohy, bez sladění): fotografie
+  složená přes masku, ořez `center 35%` a v tmavém motivu ztlumení, poměr barvy textu ke každému pixelu v obdélníku názvu,
+  bez započtení záře. Šířky 1168 px (výška 222), 1600 px (280) a telefon (132). Nejhorší pixel 4,4 : 1 (tmavý motiv,
+  1600 px), 5. percentil všude aspoň 5,1 : 1, medián 6,9–11,6 : 1. Název je velké písmo (stačí 3 : 1, běžný text 4,5 : 1),
+  takže maska zůstává, jak je.
+
+## Otevřené otázky (rozhodnuto, viz výše)
 
 1. **Barva duotónu:** prostor, nebo barva stránky, když ji stránka má? Duotón v barvě stránky by odlišil stránky téhož
    prostoru; v prostoru s obrázkem by ale stránky přestaly vypadat jako jeden celek.

@@ -37,8 +37,13 @@ public sealed class AttachmentCatalog
         // One statement for the publication only: the image of an article is opened on every use (AttachmentHttpTests' budget).
         var published = page.PublishedRevisionId is { } revision && await m_session.QueryOver<PageRevisionAttachment>()
             .Where(x => x.RevisionId == revision && x.AttachmentId == attachment.Id).RowCountAsync(ct) > 0;
+        // The header image of a published page (5.3) reaches its readers like the page's icon: at once, without a publication. Asked only
+        // for an image the publication does not use, so an article's images keep their one statement.
+        var header = !published && page.PublishedRevisionId is not null
+            && await m_session.GetAsync<PageDecorations.Domain.PageDecoration>(page.Id, ct) is { HeaderImage: PageDecorations.Domain.PageHeaderImage.Attachment } decoration
+            && decoration.HeaderAttachmentId == attachment.Id;
         var grants = await new ResourceGrantSnapshots(m_session).ForPageAsync(actor, page, ct);
-        var (allowed, until) = Authority(page, canEdit, published, grants, DateTimeOffset.UtcNow);
+        var (allowed, until) = Authority(page, canEdit, published || header, grants, DateTimeOffset.UtcNow);
         if (!allowed)
         {
             throw AttachmentPageGuard.Missing();

@@ -125,6 +125,10 @@ const cs = {
     icons: "Ikona prostoru",
     pin: "Připnutí pro všechny",
     pinHelp: "Zda prostor uvidí v postranním panelu všichni, kdo do něj mají přístup. Nepřipnutý si každý připne sám, povinně připnutý nejde odepnout.",
+    pageHeader: "Obrázek v záhlaví stránek",
+    pageHeaderHelp: "Obrázek prostoru nad názvem stránek, který se rozplývá do stránky. Každá stránka to může změnit ve svém vzhledu.",
+    pageHeaderOff: "Vypnuto",
+    pageHeaderCover: "Obrázek prostoru",
     pinLabel: "Připnutí prostoru v postranním panelu",
   },
   gaps: {

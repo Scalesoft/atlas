@@ -50,7 +50,7 @@ describe('page icon picker', () => {
     expect(app.find('[data-appearance-preview] [data-icon="database"]').exists()).toBe(true);
     expect(vi.mocked(api)).not.toHaveBeenCalled();
     await app.get('.page-icon-save').trigger('click'); await flushPromises();
-    expect(JSON.parse(vi.mocked(api).mock.calls[0]![1]!.body as string)).toEqual({ icon: 'database', color: 'violet-3', expectedRevisionId: null });
+    expect(JSON.parse(vi.mocked(api).mock.calls[0]![1]!.body as string)).toEqual({ icon: 'database', color: 'violet-3', expectedRevisionId: null, headerImage: 'Inherit', headerCatalogKey: null, headerAttachmentId: null, headerTinted: false });
     expect(app.emitted('saved')).toEqual([[saved]]);
   });
   it('cancels a removal and can explicitly save no icon with the current token', async () => {
@@ -62,7 +62,7 @@ describe('page icon picker', () => {
     await app.get('.page-icon-edit').trigger('click'); await vi.dynamicImportSettled(); await flushPromises();
     expect(checked(icon(app, 'folder'))).toBe(true);
     await app.get('.page-icon-clear').trigger('click'); await app.get('.page-icon-save').trigger('click'); await flushPromises();
-    expect(JSON.parse(vi.mocked(api).mock.calls[0]![1]!.body as string)).toEqual({ icon: null, color: null, expectedRevisionId: 'revision-1' });
+    expect(JSON.parse(vi.mocked(api).mock.calls[0]![1]!.body as string)).toEqual({ icon: null, color: null, expectedRevisionId: 'revision-1', headerImage: 'Inherit', headerCatalogKey: null, headerAttachmentId: null, headerTinted: false });
     expect(app.emitted('saved')).toEqual([[cleared]]);
   });
   it('keeps the selection after failure and reloads a conflicting server state before another save', async () => {
@@ -75,6 +75,32 @@ describe('page icon picker', () => {
     await app.get('.page-icon-reload').trigger('click'); await flushPromises();
     expect(checked(icon(app, 'star'))).toBe(true);
     expect(app.emitted('saved')?.[0]?.[0]).toEqual({ revisionId: 'other', icon: 'star', color: 'amber' });
+  });
+  it('chooses the header image from the keyboard without arrows committing Bez obrázku, and returns focus to Vzhled', async () => {
+    vi.mocked(api).mockImplementation(async (path, options) => options?.method === 'PUT' ? { decoration: { ...original, revisionId: 'saved', headerImage: 'None' } }
+      : String(path).includes('/space-covers/match') ? { catalogKey: null } : {});
+    const app = wrapper = mount(PageIconPicker, { attachTo: document.body, props: { pageId: 'page-1', userId: 'user-1', canEdit: true, decoration: original, title: 'Zálohy',
+      space: { id: 'space-1', icon: 'server', color: 'teal-2', pageHeaderImage: 'SpaceCover' } } });
+    const button = app.get('.page-icon-edit');
+    expect(button.text()).toBe('Vzhled');
+    expect(document.getElementById(button.attributes('aria-controls')!)).not.toBeNull();
+    await button.trigger('click'); await vi.dynamicImportSettled(); await flushPromises();
+    expect(app.get('[data-page-header-field]').text()).toContain('Podle prostoru: obrázek prostoru.');
+    await app.get('[data-page-header-mode] [data-value="Custom"]').trigger('click'); await vi.dynamicImportSettled(); await flushPromises();
+    const none = app.get('[data-space-cover-options] [data-value=":none"]');
+    // An arrow walks onto Bez obrázku and selects it in the radio group: the custom image stays.
+    await none.trigger('keydown', { key: 'ArrowRight' }); await none.trigger('click'); await flushPromises();
+    expect(app.find('[data-space-cover-gallery]').exists()).toBe(true);
+    expect(app.emitted('preview')?.at(-1)?.[0]).toMatchObject({ headerImage: 'Catalog' });
+    // Enter takes it and the focus moves to the mode it switched.
+    await none.trigger('keydown', { key: 'Enter' }); await flushPromises();
+    expect(app.get('[data-page-header-mode] [data-value="None"]').attributes('data-state')).toBe('checked');
+    expect(document.activeElement).toBe(app.get('[data-page-header-mode] [data-value="None"]').element);
+    await app.get('.page-icon-picker').trigger('keydown', { key: 'Enter', ctrlKey: true }); await flushPromises();
+    expect(JSON.parse(vi.mocked(api).mock.calls.find(call => call[1]?.method === 'PUT')![1]!.body as string))
+      .toEqual({ icon: 'folder', color: 'blue', expectedRevisionId: 'revision-1', headerImage: 'None', headerCatalogKey: null, headerAttachmentId: null, headerTinted: false });
+    expect(document.activeElement).toBe(button.element);
+    expect(app.emitted('preview')?.at(-1)?.[0]).toBeUndefined();
   });
   it('does not expose editing to readers', () => {
     expect(render(original, false).find('.page-icon-edit').exists()).toBe(false);

@@ -57,6 +57,15 @@ public sealed class SaveSpaceSettingsHandler
                 : PageVerifications.Domain.PageVerificationStates.Intervals.Contains(months) ? (short)months
                 : throw new ApiException(400, "Vyberte interval ověření 3, 6 nebo 12 měsíců, nebo ověřování vypněte.");
         }
+        if (request.PageHeaderImage is { } header)
+        {
+            space.PageHeaderImage = header switch
+            {
+                nameof(SpacePageHeaderImage.Off) => SpacePageHeaderImage.Off,
+                nameof(SpacePageHeaderImage.SpaceCover) => SpacePageHeaderImage.SpaceCover,
+                _ => throw new ApiException(400, "Obrázek v záhlaví stránek je buď vypnutý, nebo je to obrázek prostoru.")
+            };
+        }
         // Flush now so the metadata revision is written (ContentRowEffects) before we read it back.
         await m_session.FlushAsync(ct);
         return await CurrentSettings.ReadAsync(m_session, command.SpaceId, ct);

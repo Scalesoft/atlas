@@ -116,6 +116,9 @@ export interface SharedPage {
   expiresAt: string;
   /** The link follows a live page (Publikace Živě): the revision is its latest save, not a publication. */
   live?: boolean;
+  /** 5.3: the page's header image when it is public (a drawing, or an attachment the shared revision references), tinted in `headerColor`. */
+  headerImage?: { source: "Catalog" | "Attachment"; catalogKey: string | null; attachmentId: string | null; tinted: boolean } | null;
+  headerColor?: string | null;
 }
 export interface SharingPolicy { enabled: boolean; version: string | null }
 /** The longest validity of a new anonymous link, in days: PageShareLink.MaxValidityDays on the server (sharing.test.ts keeps them equal). */

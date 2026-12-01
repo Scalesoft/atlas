@@ -35,7 +35,7 @@ test.beforeEach(async ({ context, page }) => {
     expect(result.ok()).toBe(true); fixtures.push(await result.json());
   }
   await page.goto(`/#/pages/${fixtures[0]!.id}`);
-  await expect(page.getByRole('button', { name: 'Přidat ikonu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vzhled', exact: true })).toBeVisible();
 });
 test.afterEach(async ({ context }) => {
   for (const fixture of [...fixtures].reverse()) {
@@ -45,8 +45,8 @@ test.afterEach(async ({ context }) => {
     expect(result.ok(), 'Remove synthetic icon fixtures').toBe(true);
   }
 });
-// The picker's icon grid is a region named „Ikona stránky“ too; the picker itself is the one with the save button.
-const picker = (page: Page) => page.getByRole('region', { name: 'Ikona stránky', exact: true })
+// The panel is the region „Vzhled stránky“ (icon, colour and header image), the one with the save button.
+const picker = (page: Page) => page.getByRole('region', { name: 'Vzhled stránky', exact: true })
   .filter({ has: page.getByRole('button', { name: 'Použít', exact: true }) });
 async function save(page: Page) {
   const response = page.waitForResponse(r => r.url().endsWith(`/api/pages/${fixtures[0]!.id}/decoration`) && r.request().method() === 'PUT');
@@ -56,10 +56,10 @@ async function save(page: Page) {
 }
 test('a parent page icon and color persist in heading and tree and can be removed on mobile', async ({ page, context }, info) => {
   const fixture = fixtures[0]!;
-  const titleIcon = page.locator('.document-header h1 .page-decoration-icon');
+  const titleIcon = page.locator('.document-header .document-title .page-decoration-icon');
   const treeLink = page.locator(`.tree-page[href$="/pages/${fixture.id}"]`);
   const treeIcon = treeLink.locator('.page-decoration-icon');
-  await page.getByRole('button', { name: 'Přidat ikonu', exact: true }).click();
+  await page.getByRole('button', { name: 'Vzhled', exact: true }).click();
   // The picker unfolds in place under the title (no dialog since 2026-09-28).
   const dialog = picker(page);
   // The search over the whole icon set opens under „Další ikony (N)“; the option „Složka“ is the icon folder.
@@ -81,7 +81,7 @@ test('a parent page icon and color persist in heading and tree and can be remove
   const editOnPhone = () => setLocked(page, false);
   await page.setViewportSize({ width: 390, height: 844 });
   await editOnPhone();
-  await page.getByRole('button', { name: 'Změnit ikonu', exact: true }).click();
+  await page.getByRole('button', { name: 'Vzhled', exact: true }).click();
   // Tones other than the ten quick colours are in the palette.
   await dialog.getByRole('button', { name: 'Další barvy a tóny (60)', exact: true }).click();
   await dialog.getByRole('radio', { name: 'Fialová · sytá', exact: true }).check();
@@ -90,14 +90,14 @@ test('a parent page icon and color persist in heading and tree and can be remove
   await page.screenshot({ path: info.outputPath('page-icon-picker-mobile.png'), animations: 'disabled' });
   await save(page); await page.reload(); await expect(titleIcon).toHaveAttribute('data-color', 'violet-3');
   await editOnPhone();
-  await page.getByRole('button', { name: 'Změnit ikonu', exact: true }).click();
+  await page.getByRole('button', { name: 'Vzhled', exact: true }).click();
   await dialog.getByRole('button', { name: 'Bez ikony', exact: true }).click(); await save(page);
   await page.reload(); await expect(titleIcon).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 }); await expect(treeIcon).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Přidat ikonu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vzhled', exact: true })).toBeVisible();
 });
 test('a conflicting icon edit preserves the other writer choice and offers a reload', async ({ page, context }) => {
-  await page.getByRole('button', { name: 'Přidat ikonu', exact: true }).click();
+  await page.getByRole('button', { name: 'Vzhled', exact: true }).click();
   const dialog = picker(page);
   await dialog.getByRole('radio', { name: 'Složka', exact: true }).check();
   const other = await context.request.put(`/api/pages/${fixtures[0]!.id}/decoration`, { headers, data: { icon: 'star', color: 'amber', expectedRevisionId: null } });
@@ -105,8 +105,52 @@ test('a conflicting icon edit preserves the other writer choice and offers a rel
   const failed = page.waitForResponse(r => r.url().endsWith('/decoration') && r.request().method() === 'PUT');
   await dialog.getByRole('button', { name: 'Použít', exact: true }).click(); expect((await failed).status()).toBe(409);
   await expect(dialog.getByRole('alert')).toBeVisible(); await expect(dialog.getByRole('button', { name: 'Použít', exact: true })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Načíst aktuální ikonu', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Načíst aktuální vzhled', exact: true }).click();
   await expect(dialog.getByRole('radio', { name: 'Hvězda', exact: true })).toBeChecked();
   await dialog.getByRole('button', { name: 'Zrušit', exact: true }).click();
-  await expect(page.locator('.document-header h1 .page-decoration-icon')).toHaveAttribute('data-icon', 'star');
+  await expect(page.locator('.document-header .document-title .page-decoration-icon')).toHaveAttribute('data-icon', 'star');
+});
+// 5.3 (plan §7a): the space switches the header image on, its page shows it, the page overrides it with Bez obrázku.
+test('the header image follows the space and a page overrides it in Vzhled', async ({ page, context }) => {
+  const spaceId = fixtures[0]!.spaceId;
+  const settingsUrl = `/api/spaces/${spaceId}/settings`;
+  test.skip(!(await context.request.get(settingsUrl)).ok(), 'Needs the space Admin role.');
+  // The space needs an image to inherit: a space whose automatic image matches no drawing gets one for the test, and its choice back after.
+  const original = (await (await context.request.get(settingsUrl)).json()).cover;
+  const chosen = original.source === 'Upload' || original.catalogKey ? null : original.source;
+  if (chosen) expect((await context.request.put(`/api/spaces/${spaceId}/cover/choice`, { headers, data: { source: 'Catalog', catalogKey: 'it-backup' } })).ok()).toBe(true);
+  const restore = async () => {
+    const current = await (await context.request.get(settingsUrl)).json();
+    const { name, icon, color, description, pinPolicy, version } = current;
+    await context.request.put(settingsUrl, { headers, data: { name, icon, color, description, pinPolicy, pageHeaderImage: 'Off', expectedVersion: version } });
+  };
+  const cover = page.locator('.document-header > .page-header-cover img');
+  try {
+    await restore(); await page.reload();
+    await expect(page.locator('.document-header .document-title')).toBeVisible();
+    await expect(cover).toHaveCount(0);
+    await page.goto(`/#/spaces/${spaceId}/settings/general`);
+    await page.getByRole('radio', { name: 'Obrázek prostoru', exact: true }).check();
+    const saving = page.waitForResponse(r => r.url().endsWith(settingsUrl) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Uložit nastavení', exact: true }).click();
+    expect((await saving).ok()).toBe(true);
+    await page.goto(`/#/pages/${fixtures[0]!.id}`);
+    await expect(cover).toBeVisible();
+    // The title stands on the image's lower part: the header reserves 60 % of its height.
+    const header = page.locator('.document-header[data-header-image]');
+    await expect(header).toBeVisible();
+
+    await page.getByRole('button', { name: 'Vzhled', exact: true }).click();
+    const panel = picker(page);
+    await panel.getByRole('radio', { name: 'Bez obrázku', exact: true }).check();
+    await expect(cover).toHaveCount(0);
+    await save(page);
+    await expect(page.getByRole('button', { name: 'Vzhled', exact: true })).toBeFocused();
+    await page.reload();
+    await expect(page.locator('.document-header .document-title')).toBeVisible();
+    await expect(cover).toHaveCount(0);
+  } finally {
+    await restore();
+    if (chosen) await context.request.put(`/api/spaces/${spaceId}/cover/choice`, { headers, data: { source: chosen } });
+  }
 });

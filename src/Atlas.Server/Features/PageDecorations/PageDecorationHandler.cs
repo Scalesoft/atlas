@@ -1,6 +1,8 @@
-﻿using Atlas.Server.Features.PageDecorations.Domain;
+﻿using Atlas.Server.Features.Attachments.Domain;
+using Atlas.Server.Features.PageDecorations.Domain;
 using Atlas.Server.Features.PageOrganization.Domain;
 using Atlas.Server.Features.PersonalLibrary.Domain;
+using Atlas.Server.Features.SpaceCovers.Domain;
 using Atlas.Server.Platform.Validation;
 using ISession = NHibernate.ISession;
 
@@ -21,7 +23,7 @@ public sealed class PageDecorationHandler(ISession session, PersonalPageGuard gu
     public async Task<PageDecorationState> Handle(SetPageDecoration command, CancellationToken ct)
     {
         // A readable page without EditContent answers 403, anything else 404.
-        await locks.LockPageAsync(command.PageId, false, AccessOperation.EditContent, ct);
+        var (page, _) = await locks.LockPageAsync(command.PageId, false, AccessOperation.EditContent, ct);
         var request = command.Request;
         if ((request.Icon is null) != (request.Color is null)
             || request.Icon is not null && (!Icons.Contains(request.Icon) || !Colors.Contains(request.Color!)))
@@ -29,25 +31,44 @@ public sealed class PageDecorationHandler(ISession session, PersonalPageGuard gu
 
         var current = await session.GetAsync<PageDecoration>(command.PageId, ct);
         if (current?.RevisionId != request.ExpectedRevisionId)
-            throw new ApiException(409, "Ikona stránky byla změněna. Načtěte ji znovu.", "decoration_changed");
-        if (current?.Icon == request.Icon && current?.Color == request.Color)
-            return new(current is null ? null : PageDecorationReader.Describe(current));
+            throw new ApiException(409, "Vzhled stránky byl změněn. Načtěte ho znovu.", "decoration_changed");
+        var header = request.HeaderImage is null
+            ? (current?.HeaderImage ?? PageHeaderImage.Inherit, current?.HeaderCatalogKey, current?.HeaderAttachmentId, current?.HeaderTinted ?? false)
+            : await HeaderAsync(page.Id, request, ct);
+        if (current is not null && current.Icon == request.Icon && current.Color == request.Color
+            && (current.HeaderImage, current.HeaderCatalogKey, current.HeaderAttachmentId, current.HeaderTinted) == header
+            || current is null && request.Icon is null && header.Item1 == PageHeaderImage.Inherit)
+            return await StateAsync(current, ct);
 
         if (current is null)
         {
-            current = new PageDecoration
-            {
-                PageId = command.PageId, RevisionId = Guid.CreateVersion7(), Icon = request.Icon, Color = request.Color
-            };
+            current = new PageDecoration { PageId = command.PageId };
             await session.SaveAsync(current, ct);
         }
-        else
-        {
-            current.Icon = request.Icon;
-            current.Color = request.Color;
-            current.RevisionId = Guid.CreateVersion7();
-        }
+        current.Icon = request.Icon;
+        current.Color = request.Color;
+        (current.HeaderImage, current.HeaderCatalogKey, current.HeaderAttachmentId, current.HeaderTinted) = header;
+        current.RevisionId = Guid.CreateVersion7();
         await session.FlushAsync(ct);
-        return new(PageDecorationReader.Describe(current));
+        return await StateAsync(current, ct);
+    }
+
+    private async Task<PageDecorationState> StateAsync(PageDecoration? row, CancellationToken ct) =>
+        new(row is null ? null : PageDecorationReader.Describe(row, await PageDecorationReader.AttachmentGoneAsync(session, row, ct)));
+
+    /// <summary>The requested header image, checked: a drawing the catalog knows, or an image attached to this very page.</summary>
+    private async Task<(PageHeaderImage, string?, Guid?, bool)> HeaderAsync(Guid pageId, SetPageDecorationRequest request, CancellationToken ct)
+    {
+        var mode = Enum.GetValues<PageHeaderImage>().Where(x => x.ToString() == request.HeaderImage).Cast<PageHeaderImage?>().FirstOrDefault()
+            ?? throw new ApiException(400, "Vyberte obrázek v záhlaví: podle prostoru, kresbu z katalogu, obrázek z příloh stránky, nebo bez obrázku.");
+        if ((request.HeaderCatalogKey is not null) != (mode == PageHeaderImage.Catalog) || (request.HeaderAttachmentId is not null) != (mode == PageHeaderImage.Attachment))
+            throw new ApiException(400, "Kresba patří jen k volbě Catalog, příloha jen k volbě Attachment.");
+        if (mode == PageHeaderImage.Catalog && !CoverCatalog.Knows(request.HeaderCatalogKey))
+            throw new ApiException(400, "Tato kresba v katalogu není. Vyberte jinou.");
+        // Ownership as for images in the content: another page's attachment, a deleted one or a file that is no image is refused.
+        if (mode == PageHeaderImage.Attachment && await session.GetAsync<Attachment>(request.HeaderAttachmentId!.Value, ct) is var attachment
+            && (attachment is not { ActiveTo: null, IsImage: true } || attachment.PageId != pageId))
+            throw new ApiException(400, "Vyberte obrázek z příloh této stránky.");
+        return (mode, request.HeaderCatalogKey, request.HeaderAttachmentId, mode == PageHeaderImage.Attachment && request.HeaderTinted);
     }
 }

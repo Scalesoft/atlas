@@ -84,7 +84,7 @@ describe("Obecné", () => {
     expect(view.get("[data-appearance-preview] [data-color]").attributes("data-color")).toBe("green-3");
     await view.get("[data-space-save] [data-save-bar-save]").trigger("click");
     await flushPromises();
-    expect(puts()[0]!.body).toEqual({ name: "Provoz IT", icon: "compass", color: "green-3", description: "Servery", pinPolicy: "Required", commentsEnabled: true, publicationMode: "Automatic", verificationIntervalMonths: 0, expectedVersion: "v1" });
+    expect(puts()[0]!.body).toEqual({ name: "Provoz IT", icon: "compass", color: "green-3", description: "Servery", pinPolicy: "Required", commentsEnabled: true, publicationMode: "Automatic", verificationIntervalMonths: 0, pageHeaderImage: "Off", expectedVersion: "v1" });
     expect(context.spaceChanged).toHaveBeenCalledWith(expect.objectContaining({ name: "Provoz IT", version: "v2" }));
     expect(guard.dirty.value).toBe(false);
   });

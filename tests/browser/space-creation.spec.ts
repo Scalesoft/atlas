@@ -123,8 +123,8 @@ test('a space and a page take an icon of the icon pack and keep it after a reloa
   const wikiPage = await pageResponse.json();
   await page.goto(`/#/pages/${wikiPage.id}`);
   await page.reload();
-  await page.getByRole('button', { name: 'Přidat ikonu', exact: true }).click();
-  const panel = page.getByRole('region', { name: 'Ikona stránky', exact: true });
+  await page.getByRole('button', { name: 'Vzhled', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Vzhled stránky', exact: true });
   await panel.getByRole('button', { name: /^Další ikony \(/ }).click();
   await panel.getByRole('searchbox', { name: 'Hledat ikonu' }).fill('dog');
   await panel.getByRole('listbox', { name: 'Ikony' }).locator('[data-value="dog"]').click();

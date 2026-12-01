@@ -1,5 +1,6 @@
 using NHibernate;
 using NHibernate.Criterion;
+using Atlas.Server.Features.Attachments.Domain;
 using Atlas.Server.Features.ExternalSharing.Contracts;
 using Atlas.Server.Features.PageLinks;
 using ISession = NHibernate.ISession;
@@ -8,7 +9,8 @@ namespace Atlas.Server.Features.ExternalSharing.Queries;
 
 // Only one-way hashes cross Wolverine's message boundary, never bearer secrets or token URLs.
 public sealed record OpenSharedPage(string TokenHash);
-public sealed class OpenSharedPageHandler(ISession session, ExternalSharingAccess access, Pages.Domain.RequirementPageConversion conversion)
+public sealed class OpenSharedPageHandler(ISession session, ExternalSharingAccess access, Pages.Domain.RequirementPageConversion conversion,
+    PageDecorations.PageDecorationReader decorations)
 {
     public async Task<SharedPageDto> Handle(OpenSharedPage query, CancellationToken ct)
     {
@@ -26,7 +28,13 @@ public sealed class OpenSharedPageHandler(ISession session, ExternalSharingAcces
         if (shown != link.RevisionId) publishedAt = revision.ActiveFrom;
         await PageAccess.PageAccessAudit.RecordOpeningAsync(session, link.PageId, revision.Id, null, link.Id, null, ct);
         var content = SharedDocument.ForPublic(revision.ContentJson, await SharedPagesAsync(revision.ContentJson, link.SpaceId, ct));
-        return new SharedPageDto(revision.Title, content, revision.Version, publishedAt.Value, link.ExpiresAt, shown != link.RevisionId);
+        var header = await decorations.ResolveAsync(link.SpaceId, await decorations.ReadAsync(link.PageId, ct), ct, publicOnly: true);
+        // An attachment is public only where the shared revision references it (OpenSharedAttachment answers it then, and only then).
+        if (header?.AttachmentId is { } attachment && await session.QueryOver<PageRevisionAttachment>()
+                .Where(x => x.PageId == link.PageId && x.RevisionId == shown && x.AttachmentId == attachment).RowCountAsync(ct) == 0)
+            header = null;
+        return new SharedPageDto(revision.Title, content, revision.Version, publishedAt.Value, link.ExpiresAt, shown != link.RevisionId,
+            header, header is null ? null : (await session.GetAsync<Space>(link.SpaceId, ct))?.Color);
     }
 
     /// <summary>

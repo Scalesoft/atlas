@@ -10,6 +10,7 @@ import OptionPills from "../OptionPills.vue";
 import SpaceCoverField from "../../library/SpaceCoverField.vue";
 import { bindSegmentedThumb } from "../../library/segmentedThumb";
 import type { SpaceCover } from "../../../spaceCover";
+import type { SpacePageHeaderImage } from "../../../pageHeader/pageHeaderImage";
 import SettingsRow from "../SettingsRow.vue";
 import SettingsSection from "../SettingsSection.vue";
 import type { ChoiceOption } from "../types";
@@ -29,6 +30,13 @@ const description = defineModel<string>("description", { required: true });
 const icon = defineModel<string>("icon", { required: true });
 const color = defineModel<string>("color", { required: true });
 const pinPolicy = defineModel<SpacePinPolicy>("pinPolicy", { required: true });
+/** 5.3 „Obrázek v záhlaví stránek“: only Obecné binds it (Nový prostor starts with Off), saved with the form. */
+const pageHeaderImage = defineModel<SpacePageHeaderImage>("pageHeaderImage");
+const pageHeaderOptions: ChoiceOption[] = [
+  { value: "Off", label: t.profile.pageHeaderOff },
+  { value: "SpaceCover", label: t.profile.pageHeaderCover },
+];
+const pageHeaderChoice = computed({ get: () => pageHeaderImage.value ?? "Off", set: (value) => (pageHeaderImage.value = value as SpacePageHeaderImage) });
 
 // Whether the space shows in everyone's sidebar.
 const pinPolicyOptions: ChoiceOption[] = [
@@ -71,6 +79,9 @@ defineExpose({ focusName: () => fieldElement(nameInput.value)?.focus() });
     <div class="space-appearance-cover">
       <SpaceCoverField :space="previewSpace" :cover="cover" :match-input="{ name, description, icon }" :deferred="deferred" :disabled="disabled" @change="(value, file) => emit('coverChange', value, file)" />
     </div>
+    <SettingsRow v-if="pageHeaderImage !== undefined" :label="t.profile.pageHeader" :help="t.profile.pageHeaderHelp" stacked :label-for="false">
+      <OptionPills v-model="pageHeaderChoice" :options="pageHeaderOptions" :label="t.profile.pageHeader" hide-label :disabled="disabled" data-space-page-header />
+    </SettingsRow>
   </SettingsSection>
 
   <SettingsSection :label="t.profile.pin">

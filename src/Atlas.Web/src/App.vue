@@ -96,6 +96,7 @@ import StatusBadge from "./components/settings/StatusBadge.vue";
 import SubjectAvatar from "./components/settings/SubjectAvatar.vue";
 import CollaboratorAvatars from "./components/CollaboratorAvatars.vue";
 import DocumentTitle from "./components/DocumentTitle.vue";
+import { pageHeaderImage } from "./pageHeader/pageHeaderImage";
 import type { MarkdownRichValue } from "@atlas/markdown/core";
 import { MARKDOWN_LEAVE_START_EVENT, MARKDOWN_SHORTCUT_HELP_EVENT } from "./keyboard/editorEvents";
 import SearchHighlight from "./components/SearchHighlight.vue";
@@ -114,9 +115,12 @@ const pageChrome = {
     return import("./components/comments/CommentThread.vue");
   }),
   dock: () => import("./components/PageSidePanel.vue"),
+  // The header image layer; its room is eager CSS (refresh-article.css), so the title stands in place before it comes.
+  headerCover: () => import("./components/PageHeaderCover.vue"),
 };
 const PageTags = lazyComponent(pageChrome.tags);
 const PageIconPicker = lazyComponent(pageChrome.iconPicker);
+const PageHeaderCover = lazyComponent(pageChrome.headerCover);
 import type { PageDecoration } from './pageDecorations';
 import TagSearchSuggestions from "./components/TagSearchSuggestions.vue";
 import { tagTone, type PageTag } from "./pageTags";
@@ -563,7 +567,7 @@ async function focusEditorWhenEditable() {
 }
 const editorMountVersion = ref(0);
 /** The page being opened, as the tree names it (3.6-G N4): shown in place of the previous page until its own content arrives. */
-const arriving = shallowRef<{ id: string; title: string }>();
+const arriving = shallowRef<{ id: string; title: string; spaceId: string; decoration?: PageDecoration | null }>();
 /** The page whose title `arriving` already showed: it takes its place as it is, without the arrival's fade from nothing (UX open blink).
  *  Read once by the page's arrival (the page-id watcher), which clears it. */
 let arrivedShown: string | undefined;
@@ -765,13 +769,15 @@ const settingsSpaceName = computed(() => {
   const target = settingsLocation.value;
   return target?.scope === "space" ? spaces.value.find(item => item.id === target.spaceId)?.name : undefined;
 });
-function spaceMetadataChanged(updated: { id: string; name: string; icon: string; color: string; description: string; pinPolicy?: SpacePinPolicy; cover?: Space["cover"]; verificationIntervalMonths?: number | null }) {
+function spaceMetadataChanged(updated: { id: string; name: string; icon: string; color: string; description: string; pinPolicy?: SpacePinPolicy; cover?: Space["cover"]; verificationIntervalMonths?: number | null; pageHeaderImage?: Space["pageHeaderImage"] }) {
   const previous = spaces.value.find(item => item.id === updated.id);
   const { id, name, icon, color, description } = updated;
   // The card image (refresh 2.5) is saved on its own; Knihovna shows it as soon as settings report it.
   spaces.value = spaces.value.map(item => item.id === id ? { ...item, name, icon, color, description, pinPolicy: updated.pinPolicy ?? item.pinPolicy, ...(updated.cover !== undefined ? { cover: updated.cover } : {}),
     // Switching verification on in Obecné brings Stav obsahu into the space's menus at once.
-    ...(updated.verificationIntervalMonths !== undefined ? { verificationOn: !!updated.verificationIntervalMonths } : {}) } : item);
+    ...(updated.verificationIntervalMonths !== undefined ? { verificationOn: !!updated.verificationIntervalMonths } : {}),
+    // The header image of its pages (5.3) follows at once, on the page open beside the settings too.
+    ...(updated.pageHeaderImage !== undefined ? { pageHeaderImage: updated.pageHeaderImage } : {}) } : item);
   // The effective pin combines the new rule with the account's own choice, which only the server knows.
   if (previous && updated.pinPolicy && updated.pinPolicy !== previous.pinPolicy) void refreshAccess();
 }
@@ -833,6 +839,11 @@ const currentSpace = computed(() =>
     (space) => space.id === (page.value?.spaceId ?? selectedSpace.value),
   ),
 );
+/** The Vzhled panel's draft while it is open: the page shows it at once (PageIconPicker `preview`), Použít saves it. */
+const decorationPreview = shallowRef<PageDecoration | null>();
+/** 5.3: the header image of the open page, and whether the page on its way has one (its arrival reserves the room from the tree's decoration). */
+const pageHeader = computed(() => page.value ? pageHeaderImage(currentSpace.value, decorationPreview.value ?? page.value.decoration) : null);
+const arrivingHeader = computed(() => arriving.value ? pageHeaderImage(spaces.value.find(space => space.id === arriving.value!.spaceId), arriving.value.decoration) : null);
 /** Every space in the order of the pickers: pinned by the administrator, the account's own pins, then the rest. */
 const spacesPinnedFirst = computed(() => pinnedFirst(spaces.value));
 /** The sidebar's spaces: pinned by the administrator first, then the account's own pins, each by name. */
@@ -2474,7 +2485,7 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
   // ready: the title and skeleton stand in only once the read outlasts the defer token. Opened from a page (or the tree), it is a calm swap.
   const calm = !!listed || !!page.value;
   arriving.value = undefined;
-  const arrivalTimer = listed ? setTimeout(() => { if (version !== navigationVersion) return; arrivingSince = performance.now(); arriving.value = { id, title: listed.title }; }, motionMs(document.documentElement, "--atlas-motion-defer")) : undefined;
+  const arrivalTimer = listed ? setTimeout(() => { if (version !== navigationVersion) return; arrivingSince = performance.now(); arriving.value = { id, title: listed.title, spaceId: listed.spaceId, decoration: listed.decoration }; }, motionMs(document.documentElement, "--atlas-motion-defer")) : undefined;
   void loadDocumentEditor().catch(() => {});
   void loadPageChrome();
   const fromSearch = searchIsOpen.value;
@@ -4506,7 +4517,7 @@ onUnmounted(() => {
     :data-reading-space="readingSpaceWidth < 1184 ? 'compact' : 'spacious'"
   >
     <a class="skip-link" href="#main">{{ t.nav.skipLink }}</a>
-    <PublicSharedPage v-if="publicToken" :state="publicShare" @retry="loadPublicShare" />
+    <PublicSharedPage v-if="publicToken" :token="publicToken" :state="publicShare" @retry="loadPublicShare" />
     <main v-else-if="!user" id="main" class="entry-shell" :data-connecting="connecting || undefined">
       <SetupWizard
         v-if="!loading && status?.databaseReady && status.requiresSetup"
@@ -4995,11 +5006,12 @@ onUnmounted(() => {
         </LibraryPage>
         <!-- A page on its way (3.6-G N4): its title from the tree at once, the body's skeleton after the defer token (LoadingSkeleton). -->
         <template v-else-if="arriving"
-          ><div class="document-header" data-page-arrival><h1 class="document-title">{{ arriving.title }}</h1><div class="document-meta" :data-writable="canWrite || undefined" aria-hidden="true" /></div>
+          ><div class="document-header" data-page-arrival :data-header-image="arrivingHeader ? '' : undefined"><h1 class="document-title">{{ arriving.title }}</h1><div class="document-meta" :data-writable="canWrite || undefined" aria-hidden="true" /></div>
           <section class="document-body" aria-busy="true"><LoadingSkeleton :rows="6" :label="t.nav.loadingPage" /></section></template>
         <PageSharingView v-else-if="page && pageAccessTab" :key="`access:${user.id}:${page.id}`" :page-id="page.id" :page-title="page.title" :tab="pageAccessTab" />
         <template v-else-if="page && documentValue"
-          ><PageUndoWedge v-if="pageCanWrite" :editable="editable" :can-undo="pageCanUndo" @undo="editor?.undo()" /><div class="document-header">
+          ><PageUndoWedge v-if="pageCanWrite" :editable="editable" :can-undo="pageCanUndo" @undo="editor?.undo()" /><div class="document-header" :data-header-image="pageHeader ? '' : undefined">
+            <PageHeaderCover :key="page.id" :space="currentSpace ?? { id: page.spaceId, icon: '', color: '' }" :image="pageHeader" />
             <DocumentTitle
               v-model="titleDraft"
               :decoration="page.decoration"
@@ -5025,7 +5037,7 @@ onUnmounted(() => {
               <PagePdfExportStatus v-if="pageCanWrite && afterContent" :key="`pdf:${user.id}:${page.id}`" :page-id="page.id" :version="page.version" :dirty="dirty" :settings-open="pdfExportOpen" @download="pdfDownloadOpen = true" />
               <Tooltip v-if="lastChangedAt && pageCanWrite"><TooltipTrigger as-child><button type="button" class="document-updated history-entry" :disabled="pending" :aria-label="t.nav.showHistory" @click="openPageHistory"><AtlasIcon name="updates" :size="13" /><time :datetime="lastChangedAt">{{ t.nav.editedAt(formatDateTime(lastChangedAt)) }}</time></button></TooltipTrigger><TooltipContent>{{ t.nav.showHistoryShort }}</TooltipContent></Tooltip>
               <time v-else-if="lastChangedAt" class="document-updated" :datetime="lastChangedAt">{{ t.nav.editedAt(formatDateTime(lastChangedAt)) }}</time>
-              <PageIconPicker :key="`icon:${user.id}:${page.id}`" :page-id="page.id" :user-id="user.id" :can-edit="editable && browserOnline" :decoration="page.decoration" :title="title" @saved="pageDecorationSaved" />
+              <PageIconPicker :key="`icon:${user.id}:${page.id}`" :page-id="page.id" :user-id="user.id" :can-edit="editable && browserOnline" :decoration="page.decoration" :title="title" :space="currentSpace" @saved="pageDecorationSaved" @preview="decorationPreview = $event" />
               <PageTags :key="`${user.id}:${page.id}`" :page-id="page.id" :user-id="user.id" :page-version="page.version" :initial="page.bundle?.tags?.tags" :can-edit="editable && browserOnline" :can-write="pageCanWrite" @select-tag="openTagSearch" />
               <!-- A writer's row keeps the save state's slot from the first frame: „Ukládám…“ arriving never wraps the row (F1, CLS). -->
               <span v-if="pageCanWrite || saveState" class="document-save-state"><SaveState v-if="saveState" :state="saveState" :error="checkpointError" data-page-save-state /></span>
