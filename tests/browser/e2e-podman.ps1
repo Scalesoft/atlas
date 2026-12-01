@@ -578,7 +578,7 @@ try {
     if ($status.requiresSetup) { throw 'First installation did not complete; later phases need the installed wiki.' }
 
     if (-not $InstallOnly) {
-        $acceptanceFlags = @('ATLAS_E2E_ALLOW_COLLAB', 'ATLAS_E2E_ALLOW_UPLOADS', 'ATLAS_E2E_ALLOW_IMPORT')
+        $acceptanceFlags = @('ATLAS_E2E_ALLOW_COLLAB', 'ATLAS_E2E_ALLOW_UPLOADS', 'ATLAS_E2E_ALLOW_IMPORT', 'ATLAS_E2E_ALLOW_ICONS')
         if ($Spec) {
             $batches = @(, $specsToRun)
         } else {
