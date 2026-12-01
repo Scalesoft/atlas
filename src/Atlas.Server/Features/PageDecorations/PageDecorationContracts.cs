@@ -6,12 +6,12 @@ namespace Atlas.Server.Features.PageDecorations;
 public sealed record PageDecorationDto(Guid RevisionId, string? Icon, string? Color, string HeaderImage = "Inherit", string? HeaderCatalogKey = null,
     Guid? HeaderAttachmentId = null, bool HeaderTinted = false);
 
-/// <summary>The image a page shows above its title, its own or the space's: Source Catalog (a built-in drawing, CatalogKey, always in the
+/// <summary>The image a page shows above its title on a public link (OpenSharedPage), its own or the space's: Source Catalog (a built-in drawing, CatalogKey, always in the
 /// space's colours), Attachment (an image of the page, AttachmentId) or SpaceCover (the image uploaded to the space, /api/spaces/{id}/cover?v=Version).
 /// Null when it shows none.</summary>
 public sealed record PageHeaderImageDto(string Source, string? CatalogKey, Guid? AttachmentId, string? Version, bool Tinted);
 
-public sealed record PageDecorationState(PageDecorationDto? Decoration, PageHeaderImageDto? HeaderImage = null);
+public sealed record PageDecorationState(PageDecorationDto? Decoration);
 
 /// <param name="HeaderImage">Inherit, Catalog, Attachment or None; null keeps the current choice (and ignores the other header members).</param>
 public sealed record SetPageDecorationRequest(string? Icon, string? Color, Guid? ExpectedRevisionId, string? HeaderImage = null,

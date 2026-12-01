@@ -35,17 +35,13 @@ public sealed class AttachmentCatalog
         }
         var (page, actor, canEdit) = await m_guard.RequirePageAsync(attachment.PageId, AccessOperation.ReadContent, AttachmentPageLock.Shared, ct);
         // One statement for the publication only: the image of an article is opened on every use (AttachmentHttpTests' budget).
-        // The header image of a published page (5.3) reaches its readers like the page's icon: at once, without a publication.
-        var (published, header) = (false, false);
-        if (page.PublishedRevisionId is { } revision)
-        {
-            var row = await m_session.CreateSQLQuery("""
-                SELECT EXISTS(SELECT 1 FROM "PageRevisionAttachment" WHERE "RevisionId"=:revision AND "AttachmentId"=:id) AS "Published",
-                  EXISTS(SELECT 1 FROM "PageDecoration" WHERE "PageId"=:page AND "HeaderImage"='Attachment' AND "HeaderAttachmentId"=:id) AS "Header"
-                """).AddScalar("Published", NHibernate.NHibernateUtil.Boolean).AddScalar("Header", NHibernate.NHibernateUtil.Boolean)
-                .SetParameter("revision", revision).SetParameter("id", attachment.Id).SetParameter("page", page.Id).UniqueResultAsync<object[]>(ct);
-            (published, header) = ((bool)row[0], (bool)row[1]);
-        }
+        var published = page.PublishedRevisionId is { } revision && await m_session.QueryOver<PageRevisionAttachment>()
+            .Where(x => x.RevisionId == revision && x.AttachmentId == attachment.Id).RowCountAsync(ct) > 0;
+        // The header image of a published page (5.3) reaches its readers like the page's icon: at once, without a publication. Asked only
+        // for an image the publication does not use, so an article's images keep their one statement.
+        var header = !published && page.PublishedRevisionId is not null
+            && await m_session.GetAsync<PageDecorations.Domain.PageDecoration>(page.Id, ct) is { HeaderImage: PageDecorations.Domain.PageHeaderImage.Attachment } decoration
+            && decoration.HeaderAttachmentId == attachment.Id;
         var grants = await new ResourceGrantSnapshots(m_session).ForPageAsync(actor, page, ct);
         var (allowed, until) = Authority(page, canEdit, published || header, grants, DateTimeOffset.UtcNow);
         if (!allowed)

@@ -3,7 +3,7 @@ import t from "../i18n/components-b";
 import { computed, nextTick, ref, watch } from "vue";
 import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 import { api, errorMessage, type Space } from "../api";
-import type { PageHeaderDraft } from "../pageHeader/pageHeaderImage";
+import type { PageHeaderDraft } from "../pageHeader/pageHeaderDraft";
 import { spaceCoverApi, type SpaceCoverChoice } from "../spaceCover";
 import { spaceCoverEntries } from "../spaceCoverCatalog";
 import SpaceCoverGallery from "./library/SpaceCoverGallery.vue";

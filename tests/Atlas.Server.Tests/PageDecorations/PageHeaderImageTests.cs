@@ -23,24 +23,25 @@ public sealed class PageHeaderImageTests
         var drawing = CoverCatalog.Entries[0].Id;
         await f.As<SpaceCoverChange>(f.Admin, new ChooseSpaceCover(f.SpaceId, "Catalog", drawing));
         // Off by default: the space has an image, its pages show none.
-        Assert.Null((await Read(f, page.Id)).HeaderImage);
+        Assert.Null(await Resolve(f, page.Id));
 
         await f.Execute("""UPDATE "Space" SET "PageHeaderImage"='SpaceCover' WHERE "Id"=:id""", f.SpaceId);
-        Assert.Equal(new PageHeaderImageDto("Catalog", drawing, null, null, true), (await Read(f, page.Id)).HeaderImage);
+        Assert.Equal(new PageHeaderImageDto("Catalog", drawing, null, null, true), await Resolve(f, page.Id));
 
         // The page's icon alone keeps inheriting; Bez obrázku overrides the space, and back to Podle prostoru inherits again.
         var icon = (await Save(f, page.Id, new("folder", "blue", null))).Decoration!;
         Assert.Equal("Inherit", icon.HeaderImage);
         var none = await Save(f, page.Id, new("folder", "blue", icon.RevisionId, "None"));
-        Assert.Null(none.HeaderImage);
+        Assert.Null(await Resolve(f, page.Id));
         Assert.Equal("None", Assert.Single((await f.As<PageTreeDto>(f.Writer, new GetPageTree(f.SpaceId))).Items).Decoration!.HeaderImage);
         var own = CoverCatalog.Entries[1].Id;
         var catalog = await Save(f, page.Id, new("folder", "blue", none.Decoration!.RevisionId, "Catalog", own));
-        Assert.Equal(new PageHeaderImageDto("Catalog", own, null, null, true), catalog.HeaderImage);
+        Assert.Equal(new PageHeaderImageDto("Catalog", own, null, null, true), await Resolve(f, page.Id));
         // Without header members the request keeps the choice (an older client, MCP setting the icon only).
         var kept = await Save(f, page.Id, new("star", "rose", catalog.Decoration!.RevisionId));
         Assert.Equal(("Catalog", own), (kept.Decoration!.HeaderImage, kept.Decoration.HeaderCatalogKey));
-        Assert.Equal(drawing, (await Save(f, page.Id, new("star", "rose", kept.Decoration.RevisionId, "Inherit"))).HeaderImage!.CatalogKey);
+        await Save(f, page.Id, new("star", "rose", kept.Decoration.RevisionId, "Inherit"));
+        Assert.Equal(drawing, (await Resolve(f, page.Id))!.CatalogKey);
     }
 
     [PostgreSqlFact]
@@ -60,7 +61,8 @@ public sealed class PageHeaderImageTests
             Assert.Equal(400, (await Assert.ThrowsAsync<ApiException>(() => Save(f, page.Id, new(null, null, null, mode, key, attachment)))).Status);
 
         var saved = await Save(f, page.Id, new(null, null, null, "Attachment", null, photo, true));
-        Assert.Equal(new PageHeaderImageDto("Attachment", null, photo, null, true), saved.HeaderImage);
+        Assert.Equal(("Attachment", photo, true), (saved.Decoration!.HeaderImage, saved.Decoration.HeaderAttachmentId, saved.Decoration.HeaderTinted));
+        Assert.Equal(new PageHeaderImageDto("Attachment", null, photo, null, true), await Resolve(f, page.Id));
 
         // A reader of the published page may open the header image although its text does not use it, as the icon reaches it at once.
         await f.Pages.PublishAsync(page.Id, new(1), f.Writer, default);
@@ -70,12 +72,20 @@ public sealed class PageHeaderImageTests
         await f.Execute("""UPDATE "Attachment" SET "ActiveTo"=clock_timestamp() WHERE "Id"=:id""", photo);
         var gone = await Read(f, page.Id);
         Assert.Equal(("None", null), (gone.Decoration!.HeaderImage, gone.Decoration.HeaderAttachmentId));
-        Assert.Null(gone.HeaderImage);
+        Assert.Null(await Resolve(f, page.Id));
         Assert.Equal("None", Assert.Single((await f.As<PageTreeDto>(f.Writer, new GetPageTree(f.SpaceId))).Items, x => x.Id == page.Id).Decoration!.HeaderImage);
     }
 
     private static Task<PageDecorationState> Read(PersonalLibraryFixture f, Guid pageId) =>
         f.As<PageDecorationState>(f.Writer, new GetPageDecoration(pageId));
+
+    /// <summary>What the page shows: the reader a public link resolves it with; the web resolves it the same way (pageHeaderImage.ts).</summary>
+    private static async Task<PageHeaderImageDto?> Resolve(PersonalLibraryFixture f, Guid pageId)
+    {
+        using var session = f.Host.OpenSession();
+        var reader = new PageDecorationReader(session);
+        return await reader.ResolveAsync(f.SpaceId, await reader.ReadAsync(pageId, default), default);
+    }
 
     private static Task<PageDecorationState> Save(PersonalLibraryFixture f, Guid pageId, SetPageDecorationRequest request) =>
         f.As<PageDecorationState>(f.Writer, new SetPageDecoration(pageId, request));

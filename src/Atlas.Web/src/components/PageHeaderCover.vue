@@ -56,7 +56,11 @@ watch(() => !!props.image, () => {
 </template>
 
 <style>
-/* The header's room, padding and halo are eager (styles/refresh-article.css): this layer comes with the page's chrome. */
+/* The header's room and padding are eager (styles/refresh-article.css): this layer comes with the page's chrome. Only while it holds an
+   image (a leaving one too) is the header its stacking context: a header without one keeps its 5.2 box. */
+.atlas .document-header:has(> .page-header-cover > *) { position: relative; isolation: isolate; }
+/* A halo in the page's own colour: the lines of a drawing or a busy photo never cut through the letters. */
+@media screen { .atlas .document-header[data-header-image] :is(.document-title-text, h1) { text-shadow: 0 0 18px var(--surface), 0 0 4px var(--surface); } }
 .atlas .page-header-cover {
   position: absolute;
   z-index: -1;

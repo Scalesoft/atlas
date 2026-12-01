@@ -29,6 +29,11 @@ public sealed class McpLabelToolTests
         var revision = Structured(set)["decoration"]!["revisionId"]!.GetValue<string>();
         Assert.Equal("decoration_changed", ErrorCode(await CallAsync(client, "atlas_set_decoration", new { pageId = page.Id, icon = "star", color = "red-2" })));
         Assert.Equal("invalid_argument", ErrorCode(await CallAsync(client, "atlas_set_decoration", new { pageId = page.Id, icon = "star", expectedRevisionId = revision })));
+        // 5.3: the header image alone keeps the icon; the drawings are in the catalog.
+        Assert.NotEmpty(catalog["headerDrawings"]!.AsArray());
+        var header = Structured(await CallAsync(client, "atlas_set_decoration", new { pageId = page.Id, headerImage = "None", expectedRevisionId = revision }))["decoration"]!;
+        Assert.Equal(("book-open", "blue-3", "None"), (header["icon"]!.GetValue<string>(), header["color"]!.GetValue<string>(), header["headerImage"]!.GetValue<string>()));
+        revision = header["revisionId"]!.GetValue<string>();
 
         // A missing required argument (tagId) or a wrong name (pageId for objectId) is the caller's input: 400, not a failed tool.
         Assert.Equal("invalid_argument", ErrorCode(await CallAsync(client, "atlas_find_pages_by_tag", new { })));

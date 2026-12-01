@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { headerDraftOf, headerRequestOf, pageHeaderImage } from "./pageHeaderImage";
+import { headerDraftOf, headerRequestOf } from "./pageHeaderDraft";
+import { pageHeaderImage } from "./pageHeaderImage";
 import { spaceCoverDrawingKeys, spaceCoverDrawingUrl } from "../spaceCoverDrawings";
 
 const key = spaceCoverDrawingKeys[0]!;

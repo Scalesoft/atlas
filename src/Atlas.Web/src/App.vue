@@ -841,7 +841,7 @@ const currentSpace = computed(() =>
 );
 /** The Vzhled panel's draft while it is open: the page shows it at once (PageIconPicker `preview`), Použít saves it. */
 const decorationPreview = shallowRef<PageDecoration | null>();
-/** 5.3: the header image of the open page, and of the page on its way (its room is reserved from the tree's decoration). */
+/** 5.3: the header image of the open page, and whether the page on its way has one (its arrival reserves the room from the tree's decoration). */
 const pageHeader = computed(() => page.value ? pageHeaderImage(currentSpace.value, decorationPreview.value ?? page.value.decoration) : null);
 const arrivingHeader = computed(() => arriving.value ? pageHeaderImage(spaces.value.find(space => space.id === arriving.value!.spaceId), arriving.value.decoration) : null);
 /** Every space in the order of the pickers: pinned by the administrator, the account's own pins, then the rest. */
@@ -5006,7 +5006,7 @@ onUnmounted(() => {
         </LibraryPage>
         <!-- A page on its way (3.6-G N4): its title from the tree at once, the body's skeleton after the defer token (LoadingSkeleton). -->
         <template v-else-if="arriving"
-          ><div class="document-header" data-page-arrival :data-header-image="arrivingHeader ? '' : undefined"><PageHeaderCover :key="arriving.id" :space="spaces.find(space => space.id === arriving!.spaceId) ?? { id: arriving.spaceId, icon: '', color: '' }" :image="arrivingHeader" /><h1 class="document-title">{{ arriving.title }}</h1><div class="document-meta" :data-writable="canWrite || undefined" aria-hidden="true" /></div>
+          ><div class="document-header" data-page-arrival :data-header-image="arrivingHeader ? '' : undefined"><h1 class="document-title">{{ arriving.title }}</h1><div class="document-meta" :data-writable="canWrite || undefined" aria-hidden="true" /></div>
           <section class="document-body" aria-busy="true"><LoadingSkeleton :rows="6" :label="t.nav.loadingPage" /></section></template>
         <PageSharingView v-else-if="page && pageAccessTab" :key="`access:${user.id}:${page.id}`" :page-id="page.id" :page-title="page.title" :tab="pageAccessTab" />
         <template v-else-if="page && documentValue"

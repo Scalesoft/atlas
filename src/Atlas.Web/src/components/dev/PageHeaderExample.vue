@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Space } from "../../api";
-import { headerDraftOf, headerRequestOf, pageHeaderImage, type PageHeaderDraft, type SpacePageHeaderImage } from "../../pageHeader/pageHeaderImage";
+import { headerDraftOf, headerRequestOf, type PageHeaderDraft } from "../../pageHeader/pageHeaderDraft";
+import { pageHeaderImage, type SpacePageHeaderImage } from "../../pageHeader/pageHeaderImage";
 import type { SpaceCover } from "../../spaceCover";
 import AtlasIcon from "../AtlasIcon.vue";
 import PageHeaderCover from "../PageHeaderCover.vue";

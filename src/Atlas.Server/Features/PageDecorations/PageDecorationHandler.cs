@@ -17,9 +17,7 @@ public sealed class PageDecorationHandler(ISession session, PersonalPageGuard gu
     public async Task<PageDecorationState> Handle(GetPageDecoration query, CancellationToken ct)
     {
         await guard.RequirePageAsync(query.PageId, false, ct);
-        var page = await session.GetAsync<Page>(query.PageId, ct);
-        var decoration = await reader.ReadAsync(query.PageId, ct);
-        return new(decoration, await reader.ResolveAsync(page.SpaceId, decoration, ct));
+        return new(await reader.ReadAsync(query.PageId, ct));
     }
 
     public async Task<PageDecorationState> Handle(SetPageDecoration command, CancellationToken ct)
@@ -40,7 +38,7 @@ public sealed class PageDecorationHandler(ISession session, PersonalPageGuard gu
         if (current is not null && current.Icon == request.Icon && current.Color == request.Color
             && (current.HeaderImage, current.HeaderCatalogKey, current.HeaderAttachmentId, current.HeaderTinted) == header
             || current is null && request.Icon is null && header.Item1 == PageHeaderImage.Inherit)
-            return await StateAsync(page.SpaceId, current, ct);
+            return await StateAsync(current, ct);
 
         if (current is null)
         {
@@ -52,14 +50,11 @@ public sealed class PageDecorationHandler(ISession session, PersonalPageGuard gu
         (current.HeaderImage, current.HeaderCatalogKey, current.HeaderAttachmentId, current.HeaderTinted) = header;
         current.RevisionId = Guid.CreateVersion7();
         await session.FlushAsync(ct);
-        return await StateAsync(page.SpaceId, current, ct);
+        return await StateAsync(current, ct);
     }
 
-    private async Task<PageDecorationState> StateAsync(Guid spaceId, PageDecoration? row, CancellationToken ct)
-    {
-        var decoration = row is null ? null : PageDecorationReader.Describe(row, await PageDecorationReader.AttachmentGoneAsync(session, row, ct));
-        return new(decoration, await reader.ResolveAsync(spaceId, decoration, ct));
-    }
+    private async Task<PageDecorationState> StateAsync(PageDecoration? row, CancellationToken ct) =>
+        new(row is null ? null : PageDecorationReader.Describe(row, await PageDecorationReader.AttachmentGoneAsync(session, row, ct)));
 
     /// <summary>The requested header image, checked: a drawing the catalog knows, or an image attached to this very page.</summary>
     private async Task<(PageHeaderImage, string?, Guid?, bool)> HeaderAsync(Guid pageId, SetPageDecorationRequest request, CancellationToken ct)
