@@ -41,7 +41,7 @@ export type LibraryView = (typeof libraryViews)[number];
 const profileTabs = ["overview", "knowledge", "mentions", "audit", "account", "security", "access", "requests", "visits", "activity", "appearance", "ai", "api"] as const;
 export type ProfileTab = (typeof profileTabs)[number];
 /** The section the bare `#/profile` of older links opens. */
-const defaultProfileTab: ProfileTab = "overview";
+const defaultProfileTab: ProfileTab = "account";
 
 /** The parts of a page's „Kdo má přístup“. */
 const pageAccessTabs = ["access", "links", "history"] as const;

@@ -3802,7 +3802,8 @@ async function saveProfileLeaveGuard() {
     profileLeaveSaving.value = false;
   }
 }
-async function openProfile(tab: ProfileTab = "overview", fromHistory = false) {
+// „Profil a vzhled“ (the account button, Ctrl K, the shortcut) opens what it names; Přehled, one's own person, is a section of it.
+async function openProfile(tab: ProfileTab = "account", fromHistory = false) {
   if (moduleSetup.value || pending.value || profilePending.value || profileBusy.value) {
     if (fromHistory) history.pushState(null, "", currentRoute());
     return;

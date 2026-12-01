@@ -504,9 +504,8 @@ for (const combo of combos) {
     test('profile in the settings shell', async ({ page }) => {
       const shot = shooter(page, combo);
       const model = await open(page, combo, '#/profile');
-      // The bare address lands on Přehled of one's own contact; the name form is in Účet.
-      await expect(page).toHaveURL(/#\/profile\/overview$/);
-      await go(page, '#/profile/account');
+      // The bare address lands on Účet a vzhled, as „Profil a vzhled“ promises; Přehled (one's own person) is a section of it.
+      await expect(page).toHaveURL(/#\/profile\/account$/);
       // With the sections in the application rail the shell heading is for assistive technology only.
       await expect(page.getByRole('heading', { level: 1, name: 'Profil' })).toBeAttached();
       await shot('40-profile-account');

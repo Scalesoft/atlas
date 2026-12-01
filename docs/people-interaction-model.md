@@ -119,7 +119,7 @@ nebo `EffectiveWikiAdmin` ze skupiny Hub). Stejný člověk může být ve více
 | K5 | kolega | Na čem pracoval | dok | blok Aktivita v doku (kalendář + 3 poslední změny); celé → stránka › Aktivita |
 | K6 | kolega | Kde se o něm píše | dok | stránka › Výskyty (Použito na, Vazby) |
 | K7 | kolega | Ohodnotit / doplnit znalost (externí kontakt, kolegu) | dok › Upravit znalosti | `SkillListEditor` v doku, toast „Zpět“ |
-| J1 | já | Můj profil, jak mě vidí ostatní | avatar vlevo dole → Profil | moje stránka osoby › Přehled (tatáž, kterou vidí kolega, plus úpravy) |
+| J1 | já | Můj profil, jak mě vidí ostatní | avatar vlevo dole → Profil (otevře Účet a vzhled) → oddíl Přehled; nebo „Otevřít profil“ v mém doku | moje stránka osoby › Přehled (tatáž, kterou vidí kolega, plus úpravy) |
 | J2 | já | Co umím (upravit) | moje stránka › Znalosti | `SkillListEditor` v oddílu |
 | J3 | já | Na co mám práva, o co jsem žádal | moje stránka › Přístupy / Žádosti | — |
 | J4 | já | Moje tokeny | moje stránka › Tokeny | vytvořit / odvolat |
@@ -279,7 +279,7 @@ kontakt (`User` z `/auth/me` dostane `contactId`, ostatní přes `GET /api/peopl
 | „Smazal“ v koších, schvalování konceptu, žádosti o přístup | text (`PageOrganizationPanel.vue:209`, `SpaceDraftApproval.vue:299`, `AccessRequestList.vue:78`) | jméno = dok |
 | Spolupracovníci (avatary v liště) | skok na kurzor (`CollaboratorAvatars.vue:37`) | beze změny; menu avataru „Zobrazit osobu“ = dok |
 | Strana požadavku (Kdo), Na co čekáme | editor strany (`requirementLineWidgets.ts:263`), záhlaví strany (`WaitingList.vue:68`) | beze změny při psaní; záhlaví strany v Na co čekáme = dok |
-| Vlastní avatar (rail) | Profil `#/profile/account` (`App.vue:4772`) | moje stránka osoby `#/profile/overview` |
+| Vlastní avatar (rail) | Profil `#/profile/account` (`App.vue:4772`) | beze změny: tlačítko „Profil a vzhled“ otevře Účet a vzhled, jak slibuje; Přehled moji osoby je oddíl téže stránky (`#/profile/overview`, i z „Otevřít profil“ v doku) |
 | Kontakty v panelu stránky | jen `mailto` (`PageContactsCard.vue:61`) | jméno = dok |
 | Prostor › Kontakty (katalog, export) | nic, odkaz do adresáře bez id kontaktu (`ContactOverview.vue:167`) | jméno = dok |
 | Správa wiki → Žádosti, Přehled (dlaždice), Profil › API a MCP (správce) | text, resp. karta účtu | jméno = dok; dlaždice dál vedou do seznamů |
@@ -316,7 +316,7 @@ záložky Přehled · Aktivita · Výskyty · Diskuse, pata Otevřít profil / S
 | S15 | Avatar spolupracovníka v liště (přítomnost) | kde právě je | skok na jeho kurzor (beze změny) | — | dok: avatar přítomnosti znamená „kde je“, osobu otevře jeho komentář nebo verze |
 | S16 | Řádek „Co se změnilo“ | tu změnu | stránku (řádek je jedna akce) | zpět v prohlížeči | dok z avataru uvnitř řádku: dva různé cíle v jednom řádku |
 | S17 | Správa wiki → Žádosti, žadatel; skupina › člen; API tokeny › vlastník | kdo to je | jméno → dok (u správce wiki s „Spravovat účet“) | Esc | — |
-| S18 | Vlastní avatar vlevo dole / Profil | já, jak mě vidí ostatní, a moje nastavení | Profil = moje stránka osoby, otevře se na **Přehledu**; oddíly Osoba · Přístup · Účet a navíc jen moje (Zabezpečení, AI, Vzhled, Historie návštěv, Moje žádosti, Záznam změn) | rail „Zpět…“ | správa vlastního účtu správcem (role, API, AI): ta je na stránce osoby (S20) |
+| S18 | Vlastní avatar vlevo dole / Profil | já, jak mě vidí ostatní, a moje nastavení | Profil = moje stránka osoby; tlačítko „Profil a vzhled“ ji otevře na **Účtu a vzhledu**, jak slibuje, „Otevřít profil“ z mého doku na **Přehledu**; oddíly Osoba · Přístup · Účet a navíc jen moje (Zabezpečení, AI, Vzhled, Historie návštěv, Moje žádosti, Záznam změn) | rail „Zpět…“ | správa vlastního účtu správcem (role, API, AI): ta je na stránce osoby (S20) |
 | S19 | Staré odkazy `#/settings/people/accounts/<id>[/tab]`, `#/people/account/<id>`, `#/profile/<tab>`, holé `#/profile` | to, co odkaz dřív otevíral | stránka osoby s oddílem bývalé záložky (Činnost → Záznam změn); `#/profile/<tab>` beze změny, holé `#/profile` → Přehled | rail zpět | — |
 | S20 | Odkaz pro MCP `…/accounts/<já>/account?oddil=api` (správce wiki o sobě) | nastavit si úroveň API | stránka osoby › Účet, posunutá na „API a MCP“ (vlastní účet správce zůstává na stránce osoby, Profil tyto volby nemá) | rail zpět | — |
 | S21 | Telefon (≤ 760 px), kterýkoli vstup | totéž v jednom sloupci | dok přes celou obrazovku s pevnou patou; stránka osoby: oddíly jako nabídka, jméno v hlavičce | ✕ / zpět | souběžný pohled vedle obsahu (není místo) |

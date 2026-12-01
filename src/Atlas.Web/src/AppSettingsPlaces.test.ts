@@ -92,7 +92,7 @@ describe("the rail of three places", () => {
   // The profile and Správa wiki return to the page they were opened from; space settings return to their space.
   const places: { place: string; open: (app: VueWrapper) => Promise<void>; address: string; back: string; breadcrumb: string; returns: string; view: string }[] = [
     { place: "Profil", open: app => app.get(".profile-launch").trigger("click"),
-      address: "#/profile/overview", back: "Zpět na stránku", breadcrumb: "Profil", returns: "#/pages/page-1", view: "textarea" },
+      address: "#/profile/account", back: "Zpět na stránku", breadcrumb: "Profil", returns: "#/pages/page-1", view: "textarea" },
     { place: "Správa wiki", open: app => app.get(".account .settings-nav").trigger("click"),
       address: "#/settings/security/overview", back: "Zpět do wiki", breadcrumb: "Správa wiki", returns: "#/pages/page-1", view: "textarea" },
     { place: "Nastavení prostoru", open: async app => {
@@ -215,7 +215,7 @@ describe("the rail of three places", () => {
     expect(app.find(".profile-page").exists()).toBe(false);
     await app.get(".profile-launch").trigger("click"); await settle();
     await answer(app, "Zahodit"); await settle();
-    expect(location.hash).toBe("#/profile/overview");
+    expect(location.hash).toBe("#/profile/account");
     expect(app.get(".settings-sidebar-title").text()).toBe("Profil");
     expect(host().exists()).toBe(false);
   });

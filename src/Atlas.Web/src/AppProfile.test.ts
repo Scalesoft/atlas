@@ -123,8 +123,8 @@ describe('profile is a workspace page', () => {
     const confirm = vi.spyOn(window, 'confirm');
     await app.get('.profile-launch').trigger('click'); await flushPromises();
     await vi.waitFor(() => expect(app.find('.profile-page').exists()).toBe(true));
-    // The own avatar opens the profile at Přehled, one's own person (people model 5.3.2).
-    expect(location.hash).toBe('#/profile/overview');
+    // „Profil a vzhled“ opens what it names, Účet a vzhled; Přehled (one's own person, 5.3.2) is a section of it.
+    expect(location.hash).toBe('#/profile/account');
     expect(app.get('#profile-heading').text()).toBe('Profil');
     expect(app.find('dialog[aria-label="Profil"]').exists()).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
