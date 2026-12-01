@@ -195,9 +195,12 @@ public sealed class JobRuntimeTests
 
         await AtlasMigrations.MigrateAsync(schema.ConnectionString);
 
-        Assert.Equal("admin|0|0", await ScalarAsync(schema.ConnectionString, """
-            SELECT u."Username" || '|' || (SELECT count(*) FROM "Job") || '|' || (SELECT count(*) FROM "JobRun") FROM "UserAccount" u
+        // Empty tables; the one run a later migration requests for an installation with accounts is 2026120200's own contacts (5.3.2).
+        Assert.Equal("admin|0|0|1", await ScalarAsync(schema.ConnectionString, """
+            SELECT u."Username" || '|' || (SELECT count(*) FROM "Job") || '|' || (SELECT count(*) FROM "JobRun" WHERE "JobId" <> 'contacts.accounts')
+              || '|' || (SELECT count(*) FROM "JobRun" WHERE "JobId" = 'contacts.accounts') FROM "UserAccount" u
             """));
+        await ExecuteAsync(schema.ConnectionString, """DELETE FROM "JobRun" """);
         await ExecuteAsync(schema.ConnectionString, """
             INSERT INTO "JobRun" ("JobId", "Key", "Trigger", "State") VALUES ('a', NULL, 'event', 'queued'), ('a', 'k', 'event', 'queued'),
               ('a', NULL, 'event', 'running');
