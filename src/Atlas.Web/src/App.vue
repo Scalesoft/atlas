@@ -1034,8 +1034,8 @@ const searchResources = ref<{ type: string; id: string; spaceId: string; spaceNa
 const searchPeople = ref<SearchWidget[]>([]);
 /** Znalosti · téma (5.3 plan §4.1): the people who know the topic the query names, a group of the ordinary results; null when it names none. */
 // Its texts load with the first query that names a topic (the first screen carries none of it), so they are made when the answer comes.
-/** `after`: the group whose row was selected when the people came in late; their group stays below it, so the selection does not move. */
-const searchKnowledge = shallowRef<{ result: PeopleResult; title: string; notes: string[]; all: string; after?: string } | null>(null);
+/** `late`: the people came after the results were shown; their group goes last, so the selection does not move. */
+const searchKnowledge = shallowRef<{ result: PeopleResult; title: string; notes: string[]; all: string; late?: boolean } | null>(null);
 const { capabilities: aiCapabilities } = useAiCapabilities();
 /** The assistant panel opens with answers from the wiki or with the agent alone (the agent needs no index). */
 const assistantReachable = computed(() => aiCapabilities.value.assistant || aiCapabilities.value.agent);
@@ -1134,8 +1134,8 @@ const searchGroups = computed(() => {
     { title: 'YouTrack', kind: 'youtrack', rankFloor: 3, items: issues },
     { title: t.common.spaces, kind: 'spaces', items: spaceItems },
   ].filter(group => group.items.length), searchQuestion.value);
-  const after = ordered.findIndex(group => group.kind === searchKnowledge.value?.after), skills = ordered.findIndex(group => group.kind === 'skills');
-  if (skills >= 0 && skills < after) ordered.splice(after, 0, ...ordered.splice(skills, 1));
+  // splice(-1) without the group takes the last one and puts it back: nothing moves.
+  if (searchKnowledge.value?.late) ordered.push(...ordered.splice(ordered.findIndex(group => group.kind === 'skills'), 1));
   return ordered.map((group, groupIndex, groups) => ({ ...group,
     items: group.items.map((item, index) => ({ ...item, index: groups.slice(0, groupIndex).reduce((sum, g) => sum + g.items.length, 0) + index })),
   }));
@@ -3951,8 +3951,7 @@ async function findSearchKnowledge(text: string, version: number, signal: AbortS
       api<PeopleResult>(`/skills/people?q=${encodeURIComponent(text.trim())}&limit=3`, { signal }), import('./i18n/knowledge'), import('./contacts/knowledge'), preloadComponent(PersonCandidateRow)]);
     if (version !== searchVersion) return;
     const near = found.near.filter(topic => topic.similarity >= 0.8);
-    const after = searchStale.value ? undefined : searchGroups.value.find(group => group.items.some(item => item.index === searchIndex.value))?.kind;
-    searchKnowledge.value = found.topic && found.exact.length + found.related.length ? { result: found, after,
+    searchKnowledge.value = found.topic && found.exact.length + found.related.length ? { result: found, late: !searchStale.value,
       title: words.group([found.topic.name, found.context?.name].filter(Boolean).join(' · ')),
       notes: [found.meaning ? words.meaning(found.topic.name, similarityText(found.meaning)) : '',
         near.length ? `${words.nearLine} ${near.map(topic => `${topic.name} ${similarityText(topic.similarity)}`).join(' · ')}` : ''].filter(Boolean),
