@@ -126,7 +126,6 @@ const cs = {
     loadingMembers: "Načítání členů…",
     membersFailed: "Členy se nepodařilo načíst",
     membersList: "Členové skupiny",
-    card: "Karta",
     emptyTitle: "Skupina zatím nemá žádné členy",
     emptyManaged: "Zde se zobrazí známé účty po ověření členství v Hubu.",
     emptyLocal: "Přidejte členy tlačítkem Přidat člena.",

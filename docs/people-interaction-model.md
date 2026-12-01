@@ -472,7 +472,27 @@ Kroky 2–5 závisí na 1 (převod účtu na kontakt); 4 a 5 až po 3. Kroky 6 a
 
 ---
 
-## 9. Otevřené otázky pro vlastníka
+## 8a. Rozhodnutí vlastníka (1. 12. 2026) a vydání
+
+Návrh vychází celý jako **5.3.2** (ne 5.4): § 8.1 i § 8.2 najednou, protože 5.3.1 se dostala do rozporu a oprava musí být
+jedna srozumitelná změna. Odpovědi na otázky § 9 (přijaté výchozí návrhy):
+
+1. Stránka osoby ano (`#/people/<kontakt>/<oddíl>`), ne jen širší dok.
+2. Vlastní adresa; rail vede zpět tam, odkud čtenář přišel.
+3. Správa wiki → Lidé: klik otevře dok jako všude; Ctrl/prostřední klik na odkaz otevře stránku v nové kartě.
+4. Člověk vidí svůj Záznam změn (jen záznamy, kde je předmětem); správce prostoru audit v tomto vydání nedostává.
+5. Jméno z OIDC/Hub platí jen při založení účtu, potom vyhrává jméno kontaktu.
+6. Účty se neslučují.
+7. Vazby a Použito na jsou jedna záložka Výskyty.
+8. Knihovna → Lidé: klik na řádek otevře dok; úprava přes F2, menu nebo v doku.
+9. Zobrazení správce wiki ze skupiny Hub ano, bez zamítnuté změny kliku.
+
+Odchylky stavby od návrhu: správce prostoru má v oddílu Přístupy odkazy na osobu v nastavení každého prostoru, který spravuje
+(stávající `ScopedPrincipalPage`), místo vlastního editoru na stránce osoby; „Změny karty“ (historie kontaktu) zatím nemají
+v klientu rozhraní, Výskyty ukazují Použito na, Vazby a Diskusi. Profil zachovává pole jména (ukládá se i do kontaktu),
+kontaktní e-mail z profilu odešel do kontaktu.
+
+## 9. Otevřené otázky pro vlastníka (zodpovězeno v § 8a)
 
 1. **Stránka osoby, nebo jen dok?** Návrh přidává stránku `#/people/<kontakt>` a slévá do ní kartu účtu i Profil. Menší varianta:
    žádná stránka, jen širší dok (záložky Přístupy a Účet pro správce) a karta účtu zůstane. Doporučuji stránku: dok je na přístupy

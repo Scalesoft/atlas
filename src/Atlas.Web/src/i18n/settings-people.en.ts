@@ -126,7 +126,6 @@ const en: SettingsPeopleMessages = {
     loadingMembers: "Loading members…",
     membersFailed: "Members could not be loaded",
     membersList: "Group members",
-    card: "Card",
     emptyTitle: "The group has no members yet",
     emptyManaged: "Known accounts appear here after Hub membership is verified.",
     emptyLocal: "Add members with the Add member button.",
