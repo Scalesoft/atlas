@@ -277,6 +277,12 @@ public sealed class ApiTokenRightsTests : IClassFixture<ApiTokenRightsTests.Toke
             "PUT /api/v1/contacts/{id:guid}/skills",
             "POST /api/v1/skills/topics/{id:guid}/merge",
             "PUT /api/v1/skills/topics/{id:guid}/parents",
+            // 5.3 Znalosti: several records of a person at once; a wiki admin keeps the topic categories, anybody puts a topic in one.
+            "PUT /api/v1/contacts/{id:guid}/skills/batch",
+            "POST /api/v1/skills/categories",
+            "PUT /api/v1/skills/categories/{id:guid}",
+            "DELETE /api/v1/skills/categories/{id:guid}",
+            "PUT /api/v1/skills/topics/{id:guid}/category",
             // 5.2 Ověřený obsah: verify / steward / interval of a page, „Nahlásit neaktuální“, the bulk actions of Stav obsahu.
             "PUT /api/v1/pages/{id:guid}/verification",
             "POST /api/v1/pages/{id:guid}/verification/report",
