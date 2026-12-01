@@ -236,3 +236,62 @@ describe("the lines in the editor (Detail M and S)", () => {
     expect(editor.getJSON().content!.filter(node => node.type === "paragraph" && !node.content).length).toBe(1);
   });
 });
+
+describe("pages saved by 5.2 (no data change: read in the new lines, written back in the same shape)", () => {
+  const timed = (...lines: string[]): Json => ({ type: "timedList", content: lines.map(line => ({ type: "timedItem", content: [p(line)] })) });
+  /** A 5.2 deployment page as the editor saved it: a „Kdo:“ note copied from the catalog, the dependency line, the history as timed lists (a dated
+   * bullet list is read as one by the editor's loader since 3.6, before these lines see it). */
+  const saved = () => page(
+    heading(2, "g", "Portál"),
+    heading(3, "server", "Server", { state: "done", direction: "inbound", party: "IT nemocnice" }),
+    heading(3, "install", "Instalace", { state: "blocked", party: "Tým nasazení" }), deps(link("server", "Server"), link("vpn", "VPN", OTHER)),
+    p("Kdo: Tým nasazení."), p("Instalace podle příručky."),
+    timed("26. 11. 2026 10:05 — Vyzváno: IT nemocnice", "25. 11. 2026 — Blokováno: chybí prostup", "20. 11. 2026 — Blokováno: Staprem — staré — ještě starší"),
+    heading(3, "sms", "SMS brána", { state: "blocked", stateLabel: "blokováno Staprem" }), timed("24. 11. 2026 14:05 — Blokováno"),
+    heading(3, "dns", "DNS", { state: "blocked" }), timed("23. 11. 2026 — Blokováno:Staprem   —   ručně upravený text "));
+  const json = (editor: Editor) => JSON.stringify(editor.getJSON());
+
+  it("opens without a change and reads today's text in the lines", async () => {
+    const value = saved(), editor = await open(value);
+    // Opening changes nothing: no rule rewrites a 5.2 document.
+    expect(editor.state.doc.eq(editor.schema.nodeFromJSON(value.document))).toBe(true);
+    const dom = editor.view.dom, lineOf = (id: string, kind: string) => {
+      for (let element = dom.querySelector(`[data-heading-id="${id}"]`)?.nextElementSibling; element && !/^H\d$/.test(element.tagName); element = element.nextElementSibling)
+        if (element.matches(`.rq-line--${kind}`)) return element.textContent;
+      return null;
+    };
+    // „Kdo“ from the heading's attribute; the copied „Kdo: …“ note stays a note (R6).
+    expect(lineOf("install", "party")).toBe("Tým nasazení");
+    expect([...dom.querySelectorAll("p")].map(item => item.textContent)).toContain("Kdo: Tým nasazení.");
+    // The newest „Blokováno“ record, whatever newer record of another kind stands above it; a record without a dash is only the reason.
+    expect(lineOf("install", "blocked")).toBe("Bez určení — chybí prostup · od 25. 11. 2026");
+    expect(lineOf("sms", "blocked")).toBe("Bez určení · od 24. 11. 2026");
+    expect(lineOf("dns", "blocked")).toBe("Staprem — ručně upravený text · od 23. 11. 2026");
+    expect(readBlocker("20. 11. 2026 — Blokováno: Staprem — staré — ještě starší")).toEqual({ who: "Staprem", reason: "staré — ještě starší", since: "2026-11-20" });
+    // A lowercase word is no record (as the Přehled and the server read it).
+    expect(readBlocker("20. 11. 2026 — blokováno: Staprem")).toBeNull();
+    // The dependency line is the same paragraph; this page's link and another page's both read.
+    expect(section(editor, "install").facts.dependencies.map(item => item.headingId)).toEqual(["server", "vpn"]);
+    expect(lineOf("server", "blocks")).toContain("Instalace");
+  });
+
+  it("writes back in 5.2's shape: only the newest blocker record, the one link, the party attribute; notes and older records untouched", async () => {
+    const editor = await open(saved()), before = editor.getJSON() as Json;
+    blockHeading(editor, "install", { who: "Dodavatel", reason: "prostup ve firewallu", since: "2026-11-25" });
+    unlinkHeadings(editor, "install", { headingId: "server", pageId: PAGE });
+    blockHeading(editor, "sms", { who: "Staprem", reason: "", since: "2026-11-24" });
+    const after = editor.getJSON() as Json, texts = (doc: Json) => JSON.stringify(doc).match(/"text":"[^"]*"/g)!;
+    // The rewritten records are what 5.2 writes and reads („<date> — Blokováno: kdo — co“), their stamps kept.
+    expect(texts(after)).toContain('"text":"25. 11. 2026 — Blokováno: Dodavatel — prostup ve firewallu"');
+    // Who without what keeps the dash (R3: who is what stands before it; without it the name would read as the reason).
+    expect(texts(after)).toContain('"text":"24. 11. 2026 14:05 — Blokováno: Staprem —"');
+    expect(readBlocker("24. 11. 2026 14:05 — Blokováno: Staprem —")).toEqual({ who: "Staprem", reason: "", since: "2026-11-24" });
+    // Everything else as it was: the „Kdo:“ note, the other records, the other link with no separator left, the states and own words.
+    const changed = new Set(["25. 11. 2026 — Blokováno: chybí prostup", "24. 11. 2026 14:05 — Blokováno", ", "]);
+    expect(texts(before).filter(item => !changed.has(JSON.parse(`{${item}}`).text))).toEqual(texts(after).filter(item => !/Dodavatel|Staprem —"$/.test(item)));
+    const install = after.content!.findIndex(node => node.attrs?.headingId === "install");
+    expect(after.content![install + 1]).toMatchObject({ type: "paragraph", attrs: { dependencies: true }, content: [link("vpn", "VPN", OTHER)] });
+    expect(section(editor, "sms").facts).toMatchObject({ state: "blocked", stateLabel: "blokováno Staprem" });
+    expect(json(editor)).not.toBe(JSON.stringify(before));
+  });
+});
