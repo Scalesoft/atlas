@@ -346,6 +346,10 @@ public sealed class AccountContactTests
         await f.As<ObjectChangeResult>(f.Reader, Change(own, new JsonObject { ["name"] = "**Čtenář** Nový" }));
         Assert.Equal("Čtenář Nový", await ScalarAsync(f, $"""SELECT "DisplayName" FROM "UserAccount" WHERE "Id" = '{f.Reader.Id}'"""));
         await BoardsFixture.Refused(403, () => f.As(f.Reader, Change(person, new JsonObject { ["name"] = "Někdo jiný" })));
+        // A writer edits a colleague's card, but not the name every comment and version shows: that is the person's or a wiki admin's.
+        await BoardsFixture.Refused(400, () => f.As(f.Writer, Change(own, new JsonObject { ["name"] = "Někdo jiný" })), "invalid_object_change");
+        await f.As<ObjectChangeResult>(f.Writer, Change(own, new JsonObject { ["title"] = "Analytik" }));
+        Assert.Equal("Čtenář Nový", await ScalarAsync(f, $"""SELECT "DisplayName" FROM "UserAccount" WHERE "Id" = '{f.Reader.Id}'"""));
         // The link itself stays an admin's, and so does the trash: the card is the account's to edit, not to remove.
         await BoardsFixture.Refused(400, () => f.As(f.Reader, Change(own, new JsonObject { ["directoryId"] = "" })), "invalid_object_change");
         await BoardsFixture.Refused(403, () => f.As(f.Reader, new TrashObject(own)));

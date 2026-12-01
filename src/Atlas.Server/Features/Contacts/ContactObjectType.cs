@@ -153,6 +153,12 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
         {
             return;
         }
+        // The name shows as the author of every comment, version and change: a colleague who may edit the card (any space writer) must not
+        // rename someone else's account. Only the person or a wiki admin does.
+        if (context.Actor.Account.Id != accountId && !await EffectiveWikiAdmin.IsAdminAsync(m_session, context.Actor.Account, ct))
+        {
+            throw new ObjectChangeRejected("Jméno kolegy s účtem v Atlasu mění jen on sám nebo správce wiki. Ostatní údaje kontaktu upravit můžete.");
+        }
         await m_locks.LockAccountForUpdateAsync(accountId, ct);
         await m_session.RefreshAsync(account, ct);
         account.DisplayName = name;
