@@ -23,7 +23,7 @@
   --state-focus-ring: var(--focus-ring, 2px solid var(--accent, #58a9b9));
   --state-focus-offset: var(--focus-offset, 2px);
   --state-active-row-bg: var(--state-hover-bg);
-  --state-active-row-mark: inset 2px 0 0 var(--accent, #58a9b9);
+  --state-active-row-mark: inset 0 0 0 1px color-mix(in srgb, var(--accent, #58a9b9) 40%, transparent);
   --state-error: var(--error, var(--danger, var(--red, #b83e46)));
   --state-unresolved: var(--muted, var(--text-dim, #657b80));
   --state-unresolved-border: 1px dashed var(--state-unresolved);
