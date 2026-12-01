@@ -102,7 +102,7 @@ onBeforeUnmount(() => lines.forEach(line => line.destroy()));
           :outline="editorOutline" :readonly="writing === 'read'" v-bind="editorChrome" :fullscreenable="false" :class="[theme, 'atlas-document-editor']" />
       </div>
     </SettingsSection>
-    <SettingsSection title="Řádky samostatně" description="Tytéž komponenty, jak je editor vykreslí pod nadpisem (úpravy) a jak je vidí čtenář. Řádek strany a blokace jsou formuláře s Enter = uložit a Esc = vrátit; řádek závislostí je bez frameworku, editor ho drží jako widget.">
+    <SettingsSection title="Řádky samostatně" description="Tytéž komponenty, jak je editor vykreslí pod nadpisem (úpravy) a jak je vidí čtenář. Řádek strany a blokace jsou formuláře s Enter = uložit a Esc = vrátit; řádek závislostí je bez frameworku, editor ho drží jako widget. Kdy použít RequirementPartyLine: strana požadavku (Kdo, Od koho), uložená v atributu nadpisu; kdy ne: text „Kdo: …“ pod nadpisem, který šlo smazat a nešel vrátit, zůstává jen poznámkou ze starších stránek. Kdy použít RequirementBlockerLine: kdo a proč požadavek blokuje, jako řádek pod nadpisem; stejný řádek klade i otázka na blokaci v Kanbanu. Kdy ne: změnu stavu dělá nabídka stavu (RequirementStateMenu); Čeká na vstup se v jejím panelu doptá na stranu, Blokováno otevře tento řádek s kurzorem.">
       <div class="ProseMirror requirement-lines-standalone">
         <div class="rq-line"><RequirementPartyLine label="Od koho" :party="party" contact-id="" :suggest="suggest" editable @save="value => (party = value)" @leave="how => (partyLeft = how)" /></div>
         <div class="rq-line"><RequirementPartyLine label="Od koho" :party="party" contact-id="" :suggest="suggest" :editable="false" /></div>
