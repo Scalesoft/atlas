@@ -90,23 +90,12 @@
 .ProseMirror > .is-filtered-out { display: none; }
 /* The section worked in that the filter would hide stays (model D1), a quiet stripe at its left edge; a shadow, so each block keeps its box. */
 .ProseMirror > .is-pinned { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
-/* At K a card opens its requirement as that piece of the page (5.3): the section shows where it stands, edited as at M, on a raised
-   surface, and the rest of the page (the board too) steps back until the caret leaves it or Esc returns to the board. */
-/* Its blocks and the line widgets between them (Kdo, Závisí na, Blokuje, Blokováno: right after a block of it) make one raised surface. */
+/* At K a card opens its requirement as that piece of the page (5.3): the section shows exactly as at M (with the pin's stripe), and the
+   rest of the page (the board too) steps back until the caret leaves it or Esc returns to the board. No surface of its own: its heading,
+   line widgets and text are boxes of different widths, and edges drawn on each of them never met. */
 .ProseMirror:has(> .is-opened) > * { transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out); }
+/* Its line widgets (Kdo, Závisí na, Blokuje, Blokováno: right after a block of it) stay with it. */
 .ProseMirror:has(> .is-opened) > :not(.is-opened, .is-opened + .rq-line, .is-opened + .rq-line + .rq-line, .is-opened + .rq-line + .rq-line + .rq-line,
   .is-opened + .rq-line + .rq-line + .rq-line + .rq-line) { opacity: .3; }
-.ProseMirror > :is(.is-opened, .is-opened + .rq-line, .is-opened + .rq-line + .rq-line, .is-opened + .rq-line + .rq-line + .rq-line,
-  .is-opened + .rq-line + .rq-line + .rq-line + .rq-line) {
-  --rq-open-edge: color-mix(in srgb, var(--accent) 45%, var(--line));
-  margin-inline: -16px; padding-inline: 16px; background: var(--surface, var(--bg)); box-shadow: -1px 0 0 var(--rq-open-edge), 1px 0 0 var(--rq-open-edge);
-  animation: st-fade-in var(--atlas-motion-slow) var(--atlas-ease-out);
-}
-/* The heading starts it, the last block before what is not its own ends it. */
-.ProseMirror > .is-opened:is(h1, h2, h3, h4, h5, h6) { padding-top: 12px; border-radius: 12px 12px 0 0; box-shadow: -1px 0 0 var(--rq-open-edge), 1px 0 0 var(--rq-open-edge), 0 -1px 0 var(--rq-open-edge); }
-.ProseMirror > .is-opened:not(:has(+ :is(.is-opened, .rq-line))) {
-  padding-bottom: 12px; border-radius: 0 0 12px 12px; box-shadow: -1px 0 0 var(--rq-open-edge), 1px 0 0 var(--rq-open-edge), 0 1px 0 var(--rq-open-edge), var(--refresh-card-shadow-hover, 0 6px 18px rgb(0 0 0 / .08));
-}
 /* A heading a reader's jump focused (navigateToHeading: tabindex -1) shows where the focus is. */
 .ProseMirror > :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible { outline: var(--state-focus-ring); outline-offset: var(--state-focus-offset); border-radius: 4px; }
-.ProseMirror > .is-opened:is(h1, h2, h3, h4, h5, h6):not(:has(+ :is(.is-opened, .rq-line))) { padding-block: 12px; border-radius: 12px; box-shadow: 0 0 0 1px var(--rq-open-edge), var(--refresh-card-shadow-hover, 0 6px 18px rgb(0 0 0 / .08)); }
