@@ -1,9 +1,9 @@
 import { parseShellHash } from "./shellRoute";
 import t from "./i18n/shell";
 
-/** The three places the application shell keeps its settings in: each has its own entry, rail heading and way back. */
-export type SettingsPlace = "profile" | "space" | "wiki";
-export const settingsPlaceHeading: Record<SettingsPlace, string> = { get profile() { return t.place.profile; }, get space() { return t.common.spaceSettings; }, get wiki() { return t.common.wikiAdmin; } };
+/** The places the application shell keeps its settings in: each has its own entry, rail heading and way back. */
+export type SettingsPlace = "profile" | "space" | "wiki" | "person";
+export const settingsPlaceHeading: Record<SettingsPlace, string> = { get profile() { return t.place.profile; }, get space() { return t.common.spaceSettings; }, get wiki() { return t.common.wikiAdmin; }, get person() { return t.place.person; } };
 
 /**
  * The label of the way back out of a place. Space settings say the same wherever they were opened from; the profile

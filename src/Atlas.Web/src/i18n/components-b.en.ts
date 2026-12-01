@@ -436,6 +436,7 @@ const en: ComponentsBMessages = {
     nameHelpEditable: "How others see you on pages and changes.",
     nameHelpManaged: "The name is managed by the company account.",
     contactEmail: "Contact email",
+    contactOnPerson: "Edit your e-mail, phone and the other details colleagues reach you by in the section",
     contactEmailHelp: "Optional. It is not used for sign-in or for linking accounts.",
     emailPlaceholder: "name@company.example.test",
     externalNote: "These details apply to the wiki. Changing them does not change the company account.",

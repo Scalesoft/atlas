@@ -436,6 +436,7 @@ const cs = {
     nameHelpEditable: "Jak vás ostatní uvidí u stránek a změn.",
     nameHelpManaged: "Jméno spravuje firemní účet.",
     contactEmail: "Kontaktní e-mail",
+    contactOnPerson: "E-mail, telefon a další údaje, podle kterých vás kolegové zastihnou, upravíte v oddílu",
     contactEmailHelp: "Nepovinné. Neslouží k přihlášení ani k propojení účtů.",
     emailPlaceholder: "jmeno@firma.example.test",
     externalNote: "Tyto údaje platí pro wiki. Firemní účet se jejich změnou neupraví.",

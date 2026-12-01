@@ -189,6 +189,7 @@ const en: ShellMessages = {
     backupUnknown: "The backup status could not be checked.",
     pageWasPublished: "The page was published.",
     spaceInTrash: "The space is in the trash.",
+    personMissing: "This account has no person in the directory.",
     spaceBack: "The space is back.",
     pageBack: "The page is back.",
     boardBack: "The board is back.",
@@ -396,6 +397,7 @@ const en: ShellMessages = {
   },
   place: {
     profile: "Profile",
+    person: "Person",
     backToSpace: "Back to space",
     backToSpaceSettings: "Back to space settings",
     backToWiki: "Back to wiki",

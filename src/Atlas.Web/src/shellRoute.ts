@@ -37,10 +37,11 @@ const libraryViews = ["spaces", "recent", "favorites", "drafts", "updates", "peo
 export type LibraryView = (typeof libraryViews)[number];
 
 /** The sections of Váš profil. */
-const profileTabs = ["account", "security", "access", "requests", "visits", "activity", "appearance", "ai", "api"] as const;
+// People model 5.3.2: the profile is one's own person page, so it also has Přehled, Znalosti, Výskyty and Záznam změn.
+const profileTabs = ["overview", "knowledge", "mentions", "audit", "account", "security", "access", "requests", "visits", "activity", "appearance", "ai", "api"] as const;
 export type ProfileTab = (typeof profileTabs)[number];
 /** The section the bare `#/profile` of older links opens. */
-const defaultProfileTab: ProfileTab = "account";
+const defaultProfileTab: ProfileTab = "overview";
 
 /** The parts of a page's „Kdo má přístup“. */
 const pageAccessTabs = ["access", "links", "history"] as const;

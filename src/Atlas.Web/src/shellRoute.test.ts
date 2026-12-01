@@ -54,7 +54,7 @@ describe("shell route grammar", () => {
 
   it("brings old and tolerated spellings to the canonical address", () => {
     // The bare #/profile of older links is the account section; a trailing slash is tolerated here and on two more forms.
-    for (const hash of ["#/profile", "#/profile/"]) expect(buildShellHash(parseShellHash(hash)), hash).toBe("#/profile/account");
+    for (const hash of ["#/profile", "#/profile/"]) expect(buildShellHash(parseShellHash(hash)), hash).toBe("#/profile/overview");
     expect(buildShellHash(parseShellHash("#/profile/ai/"))).toBe("#/profile/ai");
     expect(buildShellHash(parseShellHash("#/pages/p/access/"))).toBe("#/pages/p/access");
     expect(buildShellHash(parseShellHash("#/pages/p/access/history/"))).toBe("#/pages/p/access/history");

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { globalSettingsHome, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, spaceSettingsSection } from "./settingsRoutes";
+import { globalSettingsHome, personHashOf, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, spaceSettingsSection } from "./settingsRoutes";
 
 describe("settings routes", () => {
   it("redirects the old #/settings and its former tabs to their sections", () => {
@@ -65,5 +65,20 @@ describe("settings routes", () => {
     expect(sameSettingsSurface(provoz, resolveSettingsHash("#/spaces/vyvoj/settings/vaults"))).toBe(false);
     expect(sameSettingsSurface(global, provoz)).toBe(false);
     expect(sameSettingsSurface(undefined, global)).toBe(false);
+  });
+  it("opens the person page, and sends the former account card and an account-named person there (people model 5.3.2)", () => {
+    expect(resolveSettingsHash("#/people/c-1")).toEqual({ scope: "person", contactId: "c-1", hash: "#/people/c-1/overview", redirect: true });
+    expect(resolveSettingsHash("#/people/c-1/access/new")).toEqual({ scope: "person", contactId: "c-1", hash: "#/people/c-1/access/new", redirect: false });
+    // The card's tabs are sections now; Činnost is Záznam změn and the profile's API link keeps its query.
+    expect(resolveSettingsHash("#/settings/people/accounts/u-1")).toEqual({ scope: "person", accountId: "u-1", hash: "#/people/account/u-1/access", redirect: true });
+    expect(resolveSettingsHash("#/settings/people/accounts/u-1/activity")).toMatchObject({ accountId: "u-1", hash: "#/people/account/u-1/audit" });
+    expect(resolveSettingsHash("#/settings/people/accounts/u-1/account?oddil=api")).toMatchObject({ hash: "#/people/account/u-1/account?oddil=api" });
+    // The list and the invitation stay in Správa wiki.
+    expect(resolveSettingsHash("#/settings/people/accounts/new")).toMatchObject({ scope: "global" });
+    expect(resolveSettingsHash("#/settings/people/accounts?osoba=u-1")).toMatchObject({ scope: "global" });
+    expect(personHashOf("#/people/account/u-1/account?oddil=api", "c-1")).toBe("#/people/c-1/account?oddil=api");
+    expect(personHashOf("#/people/account/u-1", "c-1")).toBe("#/people/c-1/overview");
+    expect(sameSettingsSurface(resolveSettingsHash("#/people/c-1/overview"), resolveSettingsHash("#/people/c-1/knowledge"))).toBe(true);
+    expect(sameSettingsSurface(resolveSettingsHash("#/people/c-1/overview"), resolveSettingsHash("#/people/c-2/overview"))).toBe(false);
   });
 });

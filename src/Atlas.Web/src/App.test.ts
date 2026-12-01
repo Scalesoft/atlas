@@ -877,7 +877,7 @@ describe("navigation responses belong to the authenticated account", () => {
     await switchToReader(app);
     expect(app.get(".profile-launch").text()).toContain(reader.displayName);
     await app.get(".profile-launch").trigger("click"); await flushPromises();
-    expect(location.hash).toBe("#/profile/account");
+    expect(location.hash).toBe("#/profile/overview");
   });
   it("ignores a tree response from a previous login of the same account", async () => {
     let relogged = false, treeRequests = 0, resolveOld!: (response: Response) => void;

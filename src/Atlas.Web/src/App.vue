@@ -138,7 +138,7 @@ const SpaceDraftApproval = lazyComponent(() => import("./components/SpaceDraftAp
 const ContactLastUsageDialog = lazyComponent(() => import("./components/contacts/ContactLastUsageDialog.vue"));
 import CopyPageLink from "./components/CopyPageLink.vue";
 import LoginMethods from "./components/auth/LoginMethods.vue";
-import { profilePageOf, type ProfileTab } from "./profile";
+import { profilePageOf, profileTabOfPerson, type ProfileTab } from "./profile";
 import ActionDisclosure from "./components/ActionDisclosure.vue";
 import ActionDisclosureItem from "./components/ActionDisclosureItem.vue";
 import SpaceMenuItems from "./components/SpaceMenuItems.vue";
@@ -349,7 +349,7 @@ import type { EditorPluginAction } from "./editorActions";
 import { MarkdownIcon, type MarkdownIconName } from "@atlas/markdown/icons";
 import t from "./i18n/shell";
 import { formatNumber, rememberLanguage } from "./i18n";
-import { globalSettingsBase, globalSettingsHome, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
+import { globalSettingsBase, globalSettingsHome, personHashOf, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
 import { settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
 import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
@@ -818,6 +818,8 @@ const profileDirty = ref(false);
 const profileBusy = ref(false);
 /** Where the profile's way back leads; the rail says it in words (settingsPlaces.ts). */
 const profileReturnRoute = ref(buildShellHash({ view: "home" }));
+/** Where the person page's way back leads: the view it was opened from (Knihovna → Lidé, Správa wiki → Lidé, a page). */
+const personReturnRoute = ref(buildShellHash({ view: "home" }));
 /** Where Správa wiki's way back leads: the address it was opened from (the gear, the link in space settings), for one return; Knihovna otherwise. The rail says a return to space settings in words. */
 const wikiReturnRoute = ref(buildShellHash({ view: "home" }));
 const appearance = reactive<Appearance>({
@@ -1437,12 +1439,12 @@ const settingsMode = computed(() => !!user.value && (profileOpen.value || admini
 // article (settings → article: 116–129 → 90–94 ms, 674–713 → 451–472 ms on a CPU four times slower).
 const SidebarWikiNavigation = defineComponent({ name: "SidebarWikiNavigation", setup: (_, { slots }) => () => slots.default?.() });
 // Settings of a space the account does not know have no overview to return to: that surface is Správa wiki's place.
-const settingsPlace = computed<SettingsPlace>(() => profileOpen.value ? "profile" : settingsSpace.value ? "space" : "wiki");
+const settingsPlace = computed<SettingsPlace>(() => profileOpen.value ? "profile" : settingsLocation.value?.scope === "person" ? "person" : settingsSpace.value ? "space" : "wiki");
 const settingsSpace = computed(() => {
   const location = settingsLocation.value;
   return location?.scope === "space" ? spaces.value.find(item => item.id === location.spaceId) : undefined;
 });
-const settingsBackLabel = computed(() => settingsReturnLabel(settingsPlace.value, settingsPlace.value === "wiki" ? wikiReturnRoute.value : profileReturnRoute.value));
+const settingsBackLabel = computed(() => settingsReturnLabel(settingsPlace.value, settingsPlace.value === "wiki" ? wikiReturnRoute.value : settingsPlace.value === "person" ? personReturnRoute.value : profileReturnRoute.value));
 /** The spaces the switcher of space settings moves between: those the account manages. */
 const switcherSpaces = computed(() => managedSpaces({ spaces: spaces.value, isWikiAdmin: !!user.value?.isWikiAdmin }));
 /** The same section of another space is another settings surface, so `openSettings` asks about a draft before it moves. */
@@ -1453,19 +1455,21 @@ function leaveSettingsSurface() {
   if (profileOpen.value) { void cancelProfile(); return; }
   const space = settingsSpace.value;
   if (space) { void selectSpace(space); return; }
-  // Správa wiki returns where the administrator came from. A draft is asked about before the address moves (Zahodit
-  // comes back here); the view that address names then opens as a history navigation.
+  // Správa wiki and the person page return where the reader came from. A draft is asked about before the address moves
+  // (Zahodit comes back here); the view that address names then opens as a history navigation.
   if (!guardNavigation(false, leaveSettingsSurface)) return;
   // The remembered address serves this one return: a later arrival by address must not lead back to it.
-  const target = wikiReturnRoute.value;
-  wikiReturnRoute.value = buildShellHash({ view: "home" });
+  const returnRoute = settingsPlace.value === "person" ? personReturnRoute : wikiReturnRoute;
+  const target = returnRoute.value;
+  returnRoute.value = buildShellHash({ view: "home" });
   history.pushState(null, "", target);
   void historyNavigation();
 }
 function canOpenSettings(target: SettingsLocation) {
   const owner = user.value;
   if (!owner) return false;
-  if (owner.isWikiAdmin) return true;
+  // The person page is everyone's: what a section shows is the server's decision (people model 5.3.2).
+  if (owner.isWikiAdmin || target.scope === "person") return true;
   if (target.scope !== "space") return false;
   // Stav obsahu is also the space writers' (the server asks for an editor): they get that one section of the space settings.
   const contentHealth = /\/settings\/content-health(?:[/?]|$)/.test(target.hash);
@@ -1479,6 +1483,20 @@ function canOpenSettings(target: SettingsLocation) {
  */
 function openSettings(hash: string, fromHistory = false, remember = !fromHistory) {
   const target = resolveSettingsHash(hash);
+  // A person named by an account (an old account card's address) opens at the account's own contact; one's own person is the profile.
+  if (target?.scope === "person" && "accountId" in target) {
+    void import("./contacts/contactDock").then(({ contactOfAccount }) => contactOfAccount(target.accountId)).then(contactId => {
+      if (contactId) { history.replaceState(null, "", personHashOf(target.hash, contactId)); openSettings(location.hash, true, remember); }
+      else if (fromHistory) { history.replaceState(null, "", buildShellHash({ view: "home" })); home(true); toaster.error(t.toast.personMissing); }
+    });
+    return true;
+  }
+  if (target?.scope === "person" && target.contactId === user.value?.contactId) {
+    const tab = profileTabOfPerson(/^#\/people\/[^/]+\/([^/?]+)/.exec(target.hash)?.[1]);
+    history.replaceState(null, "", buildShellHash({ view: "profile", tab }));
+    void openProfile(tab, true);
+    return true;
+  }
   if (!target || !canOpenSettings(target)) {
     // A settings link the account may not open lands on the home page, not on a blank surface, and says why (AD5-2).
     if (fromHistory) {
@@ -1493,6 +1511,8 @@ function openSettings(hash: string, fromHistory = false, remember = !fromHistory
     // Opened by a control (the gear, "Správa wiki" in space settings), Správa wiki remembers where. Reached by its address
     // (the browser's way back, also out of space settings, and the profile's way back into it), it keeps what it remembered.
     if (target.scope === "global" && remember) wikiReturnRoute.value = currentRoute();
+    // The person page always leads back to where the reader was: a person is opened by a link far more often than by a control.
+    if (target.scope === "person") personReturnRoute.value = currentRoute();
     navigationVersion++;
     openingPage.value = false;
     libraryTab.value = undefined;
@@ -3783,7 +3803,7 @@ async function saveProfileLeaveGuard() {
     profileLeaveSaving.value = false;
   }
 }
-async function openProfile(tab: ProfileTab = "account", fromHistory = false) {
+async function openProfile(tab: ProfileTab = "overview", fromHistory = false) {
   if (moduleSetup.value || pending.value || profilePending.value || profileBusy.value) {
     if (fromHistory) history.pushState(null, "", currentRoute());
     return;
@@ -5007,7 +5027,7 @@ onUnmounted(() => {
         </div>
         <!-- The workspace row under the top bar: the view, and beside it the one side panel (boards 03, 18). -->
         <div class="workspace-body">
-        <ProfilePage v-if="profileOpen" :key="user.id" :tab="profileTab" :appearance="appearance"
+        <ProfilePage v-if="profileOpen" :key="user.id" :tab="profileTab" :appearance="appearance" :contact-id="user.contactId ?? undefined"
           :username="user.username" :user-id="user.id" :is-wiki-admin="user.isWikiAdmin" :version="status?.version"
           :appearance-dirty="appearanceDirty" :appearance-pending="profilePending" :appearance-error="profileError" :back-label="settingsBackLabel"
           :reading-width="readingWidth" @preview-reading-width="readingWidth = $event"
@@ -5032,9 +5052,10 @@ onUnmounted(() => {
           @dirty="templateDirty = $event" @busy="templateBusy = $event" />
         <SettingsHost
           v-else-if="administrationOpen && settingsLocation"
-          :key="settingsLocation.scope === 'space' ? `space:${user.id}:${settingsLocation.spaceId}` : `global:${user.id}`"
+          :key="settingsLocation.scope === 'space' ? `space:${user.id}:${settingsLocation.spaceId}` : settingsLocation.scope === 'person' && 'contactId' in settingsLocation ? `person:${user.id}:${settingsLocation.contactId}` : `global:${user.id}`"
           :scope="settingsLocation.scope"
           :space-id="settingsLocation.scope === 'space' ? settingsLocation.spaceId : undefined"
+          :contact-id="settingsLocation.scope === 'person' && 'contactId' in settingsLocation ? settingsLocation.contactId : undefined"
           :user-id="user.id"
           :is-wiki-admin="user.isWikiAdmin"
           :spaces="spaces"
