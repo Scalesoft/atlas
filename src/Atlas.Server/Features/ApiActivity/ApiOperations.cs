@@ -31,6 +31,8 @@ public static class ApiOperations
     public const string SkillRate = "skill.rate";
     public const string TopicMerge = "topic.merge";
     public const string TopicLink = "topic.link";
+    public const string TopicCategorize = "topic.categorize";
+    public const string TopicCategory = "topic.category";
     public const string PageEmbedUpdate = "page.embed_update";
     public const string RequirementUpdate = "requirement.update";
     public const string RequirementUpdateBatch = "requirement.update_batch";

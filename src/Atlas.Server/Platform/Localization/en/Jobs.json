@@ -8,6 +8,8 @@
   "Údržba indexu AI": "AI index maintenance",
   "Zkontroluje konzistenci indexu, zařadí chybějící a zastaralé stránky, uklidí staré generace a přepočítá související stránky.": "Checks the index for consistency, queues missing and outdated pages, cleans up old generations and recalculates related pages.",
   "Indexace pro AI": "AI indexing",
+  "Index témat": "Topic index",
+  "Spočítá vektory témat znalostí a jejich příbuzná témata pro hledání lidí podle znalostí.": "Computes the vectors of knowledge topics and their related topics for finding people by knowledge.",
   "Rozdělí publikované stránky na části a uloží jejich embeddingy do indexu, ze kterého odpovídá asistent a hledání podle významu.": "Splits published pages into parts and stores their embeddings in the index the assistant and search by meaning answer from.",
   "Údržba konverzací asistenta": "Assistant conversation maintenance",
   "Zruší odpovědi, které zůstaly viset v přípravě, a smaže prošlé konverzace.": "Cancels answers stuck in preparation and deletes expired conversations.",

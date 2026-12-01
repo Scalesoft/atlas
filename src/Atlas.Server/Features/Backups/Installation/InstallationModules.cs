@@ -82,7 +82,9 @@ public static class InstallationModules
         // heading conversion). A backup taken after it is left alone, so a service a person cleared since is not filled again.
         (2026111150, Script("2026111150_requirement_systems")),
         // A backup from before 5.0 brings the company provider under its legacy id: its revisions follow the migration.
-        (2026111400, "UPDATE \"AiProfileRevision\" SET \"Provider\" = 'gateway' WHERE lower(\"Provider\") = 'strata'")
+        (2026111400, "UPDATE \"AiProfileRevision\" SET \"Provider\" = 'gateway' WHERE lower(\"Provider\") = 'strata'"),
+        // A backup from before 5.3 has no topic categories: the five the migration made come back (its topics stay „Nezařazeno“).
+        (2026120130, Skills.TopicCategories.DefaultsSql)
         // 2026110480 (the conversion of requirement summaries) needs nothing here: the pages' rebuild requests it after every restore.
     ];
 
@@ -117,7 +119,7 @@ public static class InstallationModules
             "Workspace", "ModuleOnboarding", "Space", "SpaceMetadataRevision", "SpaceOrganization", "SpaceCover", "SpacePin",
             "SpaceExternalSharingPolicy", "ContentResource", "ContactPhoto", "SpaceTrashCleanupSetting"), protection),
         new TableBackup("pages", 1, ["identity", "platform"], [
-            new BackupTable("Page"), ApiChannel("PageRevision"), ApiChannel("PagePublication"), .. Plain("PageOrganizationRevision", "PageAccessModeRevision", "Tag", "TagAlias", "TagRelation", "PageTag", "SkillRating", "PageDecoration", "PageVerification",
+            new BackupTable("Page"), ApiChannel("PageRevision"), ApiChannel("PagePublication"), .. Plain("PageOrganizationRevision", "PageAccessModeRevision", "TopicCategory", "Tag", "TagAlias", "TagRelation", "PageTag", "SkillRating", "PageDecoration", "PageVerification",
             "PageFavorite", "TreeReference"),
             // Migration 2026110670 dropped the live state's unread Markdown and plain-text projections.
             new BackupTable("PageCollaboration", Retired: ["ProjectionMarkdown", "ProjectionText"]), .. Plain("CollaborationUpdate", "CollaborationSecretReference",
@@ -187,7 +189,8 @@ public static class BackupCoverage
         "ProjectorRequirementIndex", "ProjectorIndexedRevision", // requirement blocks of working and published revisions, rebuilt by the projector module
         "PageContribution",                          // each author's newest revision of a page, rebuilt from the revisions
         "ContentReference", "ContentReferenceSource", // what content names (people, pages, issues), extracted again by the linking sweep
-        "IndexGeneration", "IndexTask", "KnowledgePage", "KnowledgeChunk", "PageNeighbor"); // the AI index, built again by the administrator
+        "IndexGeneration", "IndexTask", "KnowledgePage", "KnowledgeChunk", "PageNeighbor", // the AI index, built again by the administrator
+        "TopicEmbedding", "TopicNeighbor");                       // topic vectors and neighbours, rebuilt by the job skills.topic-index
 
     /// <summary>Of the running installation, not content: a restore starts them empty, except the running process's (<see cref="Running"/>).</summary>
     public static readonly IReadOnlySet<string> Operational = Set(
