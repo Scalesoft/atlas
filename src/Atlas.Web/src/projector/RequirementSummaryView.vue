@@ -10,6 +10,7 @@ import type { OverviewCardAction } from "../overview/overviewKinds";
 import { removeOverview } from "../overview/overviewNode";
 import RequirementSummaryCard from "./RequirementSummaryCard.vue";
 import RequirementSummaryMenu from "./RequirementSummaryMenu.vue";
+import { editorKanbanHost } from "./kanban/kanbanHost";
 
 /**
  * The card of the requirements overview in the editor (the `overview` block of kind `requirements`, OverviewView.vue): the card of
@@ -21,6 +22,7 @@ const props = defineProps<{ editor: Editor; host?: ProjectorHost; actions?: read
 const editor = toRaw(props.editor);
 const host = computed(() => props.host);
 const { runtime, outline, show, detail, leave } = useEditorOverview(editor, props.host);
+const kanban = editorKanbanHost(editor);
 
 function openMenu(anchor: HTMLElement) {
   if (!host.value || !editor.isEditable) return;
@@ -36,5 +38,5 @@ onMounted(() => { if (host.value?.pageId() && host.value.isCatalog?.() === undef
   <RequirementSummaryCard :items="runtime.index.value.items" :outline="outline" :catalog="catalog" :show="show" :detail="detail" :leave="leave"
     :catalog-names="host ? () => catalogNames(editor, host!) : undefined"
     :menu="host && runtime.editable.value ? openMenu : undefined" :menu-place="!!host?.writable?.()"
-    :view-page="host?.pageId()" :actions="actions" />
+    :view-page="host?.pageId()" :actions="actions" :kanban="kanban" />
 </template>

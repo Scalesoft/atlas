@@ -18,8 +18,8 @@ const actions = computed(() => (kind.value?.actions ?? []).filter(action => !act
   .map(action => ({ id: action.id, label: action.label, icon: action.icon, run: () => action.run({ editor, items: kind.value!.collect(editor.state.doc) }) })));
 
 // A click on the card's frame, header or empty room selects it as a table or an image is selected; its controls keep their own clicks.
-// A reader's card is never selected.
-const CONTROLS = "button, a, input, select, textarea, label, [role=slider], [role=button], [tabindex]";
+// A reader's card is never selected, nor by a click on a requirements Kanban (its cards and columns are its own).
+const CONTROLS = "button, a, input, select, textarea, label, [role=slider], [role=button], [tabindex], [data-kanban]";
 function select(event: MouseEvent) {
   const pos = props.getPos(), control = (event.target as Element).closest?.(CONTROLS);
   if (!editor.isEditable || typeof pos !== "number" || (control && (event.currentTarget as Element).contains(control))) return;

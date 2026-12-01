@@ -249,8 +249,9 @@ export const OverviewNode = Node.create<{ host?: OverviewHost }>({
   addNodeView() {
     // Every press in the card is the card's: tiptap would hand ProseMirror a press on an icon or the card's background, which puts the
     // caret somewhere (a click selects the card itself, OverviewView.vue). Drags, drops and the right button stay the editor's (the block
-    // handle, its menu).
-    const vue = VueNodeViewRenderer(OverviewView, { stopEvent: ({ event }) => !event.type.startsWith("drag") && event.type !== "drop" && event.type !== "contextmenu" });
+    // handle, its menu), except a drag of a card on a requirements Kanban (data-kanban), which moves the card, never the block.
+    const vue = VueNodeViewRenderer(OverviewView, { stopEvent: ({ event }) => (event.target instanceof Element && !!event.target.closest("[data-kanban]"))
+      || (!event.type.startsWith("drag") && event.type !== "drop" && event.type !== "contextmenu") });
     return props => {
       if ((props.editor as { contentComponent?: unknown }).contentComponent) return vue(props);
       const dom = document.createElement("div"), editor = props.editor;

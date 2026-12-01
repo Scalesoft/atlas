@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { readStored, removeStored, writeStored } from "../lib/browserStorage";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
 import AtlasIcon from "../components/AtlasIcon.vue";
 import { animateAtlas, collapseHeight, motionMs, popStatus, prefersReducedMotion, revealHeight } from "../motion/aiMotion";
 import { keyed, missingPrerequisites, requirementName, summarize, type PageRequirement } from "./requirementModel";
@@ -12,7 +12,11 @@ import { directionLabel, partyName, partyPrefix, requirementStateLabel, stateTex
 import RequirementViewBar from "./RequirementViewBar.vue";
 import { compareRequirements, partyShown, viewPrefs } from "./requirementViewMode";
 import OverviewActions from "../overview/OverviewActions.vue";
-import type { OverviewCardAction } from "../overview/overviewKinds";
+import { overviewLevel, type OverviewCardAction } from "../overview/overviewKinds";
+import type { KanbanHost } from "./kanban/kanbanHost";
+import { useWorkspaceBleed } from "./kanban/workspaceBleed";
+// The Kanban loads apart: most pages are read at S or M (fast first).
+const RequirementKanban = defineAsyncComponent(() => import("./kanban/RequirementKanban.vue"));
 import { pragueNow } from "@atlas/markdown/core";
 import { formatDay } from "../formatDate";
 
@@ -53,6 +57,8 @@ const props = defineProps<{
   leave?: (card: HTMLElement, way: "next" | "back" | "caret") => boolean;
   /** The catalog's titles by key, asked once a prerequisite is missing; without it the key stands for its name. */
   catalogNames?: () => Promise<ReadonlyMap<string, string>>;
+  /** What the Kanban (level K) writes into the page; without it the Kanban is read only. */
+  kanban?: KanbanHost;
 }>();
 const root = ref<HTMLElement>();
 const badge = ref<HTMLElement>();
@@ -74,6 +80,9 @@ const viewing = computed(() => !!props.viewPage && !props.catalog);
 // The order and the state filter: not for one requirement, not on a board. The filter acts in the document, the order only here, as the
 // sorted list below (owner 2026-11-04): on every level, NONE too, where the list is the way to the hidden requirements.
 const menus = computed(() => viewing.value && !props.board && props.items.length > 1);
+// Level K: the card draws the requirements as a Kanban across the workspace's width (plan 5.3 § 7c); a board has no Kanban.
+const kanbanLevel = computed(() => viewing.value && !props.board && !!props.items.length && overviewLevel("requirements", props.viewPage!).value === "kanban");
+const bleed = useWorkspaceBleed(root, kanbanLevel);
 const view = computed(() => menus.value ? viewPrefs(props.viewPage!).value : undefined);
 /** The requirements in the chosen order (a stable sort, so equal ones keep the page's), only those the filter keeps; none unsorted. */
 const sorted = computed(() => {
@@ -304,8 +313,8 @@ const share = (value: number) => `${value * 100}%`;
 </script>
 
 <template>
-  <div ref="root" class="summary atlas-requirement-summary-view" :class="{ 'is-complete': complete && !catalog, 'is-auto': auto, 'is-board': board, 'is-grown': grown }" contenteditable="false"
-    data-requirement-summary-view @keydown="tabOut">
+  <div ref="root" class="summary atlas-requirement-summary-view" :class="{ 'is-complete': complete && !catalog, 'is-auto': auto, 'is-board': board, 'is-grown': grown, 'is-kanban': kanbanLevel }" contenteditable="false"
+    :style="bleed" data-requirement-summary-view @keydown="tabOut">
     <header class="summary-head">
       <template v-if="catalog">
         <AtlasIcon name="book-open" :size="16" />
@@ -335,8 +344,10 @@ const share = (value: number) => `${value * 100}%`;
         <!-- A segment opens its blocks, as its item in the legend does (that button is the accessible one). -->
         <div class="summary-bar" aria-hidden="true" data-summary-bar>
           <span v-for="entry in barEntries" :key="entry.key" class="summary-fill summary-segment" :data-tone="entry.state" :data-custom="entry.label ? '' : undefined"
-            :data-open="open === stateKey(entry) || undefined" :style="{ width: share(entry.share) }" @click="!board && toggle(stateKey(entry))"><b>{{ entry.count }}</b></span>
+            :data-open="open === stateKey(entry) || undefined" :style="{ width: share(entry.share) }" @click="!board && !kanbanLevel && toggle(stateKey(entry))"><b>{{ entry.count }}</b></span>
         </div>
+        <!-- At K the board below says what the legend and the parts say: the headline and the bar stay. -->
+        <template v-if="!kanbanLevel || printing">
         <div class="summary-figure">
           <div v-if="items.length" class="summary-counts" data-summary-counts>
             <component :is="press" v-for="entry in entries" :key="entry.key" :type="pressType" data-go :data-tone="entry.state" :data-custom="entry.label ? '' : undefined"
@@ -444,17 +455,19 @@ const share = (value: number) => `${value * 100}%`;
             </div>
           </section>
         </Transition>
+        </template>
       </div>
     </Transition>
     <!-- What acts on the requirements under the card (their level, the state filter) and on its sorted list (the order), at their boundary. -->
     <footer v-if="viewing && !printing" class="summary-foot">
       <span v-if="!board" class="summary-foot-title"><AtlasIcon name="arrow-down" :size="13" />{{ t.card.listControls }}</span>
-      <RequirementViewBar :page-id="viewPage!" part="level" />
-      <RequirementViewBar v-if="menus" :page-id="viewPage!" part="menus" :parties="partyOptions" />
+      <RequirementViewBar :page-id="viewPage!" part="level" :board="board" />
+      <RequirementViewBar v-if="menus" :page-id="viewPage!" part="menus" :parties="partyOptions" :kanban="kanbanLevel" />
     </footer>
+    <RequirementKanban v-if="kanbanLevel && !printing" :items="scoped" :entries="outline.entries" :notes="outline.notes" :page-id="viewPage!" :host="kanban" :show="show" />
     <!-- The chosen order as a list of links (the document keeps its own), under the menus that set it: Tab reaches the filter first. -->
     <Transition :css="false" @enter="unfold" @leave="fold">
-      <section v-if="sorted.length && !printing" class="summary-part summary-sorted" data-summary-sorted>
+      <section v-if="sorted.length && !printing && !kanbanLevel" class="summary-part summary-sorted" data-summary-sorted>
         <div class="summary-rows" role="group" :aria-label="t.card.sortedRequirements" @keydown="walkSorted">
           <button v-for="(item, index) in sorted" :key="item.id" type="button" class="summary-row" data-go :data-tone="item.attrs.state"
             :tabindex="index === sortedAt ? 0 : -1" @focus="sortedAt = index" @click="go(item)">

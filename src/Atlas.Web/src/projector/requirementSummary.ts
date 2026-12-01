@@ -31,6 +31,9 @@ export const partyLabel = (direction: RequirementDirection, state: RequirementSt
 /** The state's word as the tool shows it. */
 export const requirementStateLabel = (state: RequirementState) => t.state[state];
 
+/** A word as a name („Rozpracováno“, a column's title): its first letter capital, in no particular locale. */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** The direction's word (the badge) as the tool shows it. */
 export const directionLabel = (direction: RequirementDirection) => t.summary.direction[direction];
 

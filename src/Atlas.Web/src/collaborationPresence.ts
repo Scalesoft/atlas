@@ -481,7 +481,7 @@ export function pointerScale(senderWidth: unknown, readerWidth: number) {
 interface SyncBinding { doc: Y.Doc; type: Y.XmlFragment; mapping: unknown }
 
 /** The awareness the caret extension publishes to (useCollab binds it to the provider's). */
-function caretAwareness(editor: Editor) {
+export function caretAwareness(editor: Editor) {
   const caret = editor.extensionManager.extensions.find(extension => extension.name === "collaborationCaret");
   return (caret?.options as { provider?: { awareness?: Awareness } } | undefined)?.provider?.awareness;
 }
