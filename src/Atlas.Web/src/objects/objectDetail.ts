@@ -32,8 +32,8 @@ watch(() => panel.activeTab.value, tab => { if (objectDetailShown() && tab) deta
 
 /** `focus` false keeps the keyboard where it is (walking the graph with the arrows shows each node's dock); `tab` the one it opens at. */
 export function showObjectDetail(row: DetailRow, handlers: ObjectDetailHandlers, focus = true, tab: BoardDetailTab = "overview",
-  person: { match?: PersonMatch | null; edit?: boolean } = {}) {
+  person: { match?: PersonMatch | null; edit?: boolean; refocus?: boolean } = {}) {
   Object.assign(detail, { row, tab, api: handlers.api, usage: handlers.usage, onOpen: handlers.onOpen, onFocus: handlers.onFocus, graph: !!handlers.onFocus,
     match: person.match ?? null, editSkills: person.edit ?? false });
-  panel.show({ label: t.detail, content: ContentDetail, props: detail, tabs, activeTab: tab, focus });
+  panel.show({ label: t.detail, content: ContentDetail, props: detail, tabs, activeTab: tab, focus, refocus: person.refocus });
 }
