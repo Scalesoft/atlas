@@ -4,6 +4,9 @@ import { createLiveObjects } from "../../objects/liveObjects";
 import type { ObjectDto } from "../../objects/objectApi";
 import InviteAccountWizard from "../settings/people/InviteAccountWizard.vue";
 import PersonDockFooter from "./PersonDockFooter.vue";
+import { hideObjectDetail } from "../../objects/objectDetail";
+
+vi.mock("../../objects/objectDetail", () => ({ hideObjectDetail: vi.fn() }));
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; });
@@ -44,4 +47,14 @@ it("makes a wiki administrator an account of an external contact, prefilled, lin
   wizard.vm.$emit("done", { token: "code", expiresAt: "", purpose: "invitation" });
   await flushPromises();
   expect(get).toHaveBeenCalledTimes(2);
+});
+
+it("closes the dock when it opens the person page in this tab, not when Ctrl+click opens another", async () => {
+  const { view } = await show(false, "acc-1");
+  const link = view.get("[data-person-dock-profile]").element as HTMLAnchorElement;
+  link.addEventListener("click", event => event.preventDefault()); // jsdom would navigate
+  link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+  expect(hideObjectDetail).not.toHaveBeenCalled();
+  link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+  expect(hideObjectDetail).toHaveBeenCalledOnce();
 });

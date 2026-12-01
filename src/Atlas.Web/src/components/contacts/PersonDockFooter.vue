@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from "vue";
 import { personHref } from "../../contacts/personHref";
 import { liveObjects, type LiveObjects } from "../../objects/liveObjects";
+import { hideObjectDetail } from "../../objects/objectDetail";
+import { isPlainNavigationClick } from "../../pageLinks";
 import { plainTitle, type DetailRow } from "../../objects/relationsApi";
 import type { InviteDraft } from "../settings/people/types";
 import { personAccountSource, type PersonAccountSource } from "../settings/people/PersonAccount.vue";
@@ -32,6 +34,10 @@ const account = computed(() => (object.value?.available ? (object.value.data?.di
 const name = computed(() => object.value?.title || plainTitle(props.row.title));
 const creating = ref(false);
 const create = (draft: InviteDraft, proof?: string | null) => props.source.create({ ...draft, contactId: props.row.id }, proof);
+// The page shows the person in full: the dock beside it would only say the same twice. A new tab leaves this one as it is.
+function leave(event: MouseEvent) {
+  if (isPlainNavigationClick(event)) hideObjectDetail();
+}
 function created() {
   creating.value = false;
   void props.store.refresh(props.row.id);
@@ -40,9 +46,9 @@ function created() {
 
 <template>
   <div class="person-dock-footer" role="group" :aria-label="t.detail.personActions" data-person-dock-footer>
-    <Button as="a" size="sm" :href="personHref(row.id, 'overview')" data-person-dock-profile><AtlasIcon name="user" :size="15" />{{ t.detail.openProfile }}</Button>
+    <Button as="a" size="sm" :href="personHref(row.id, 'overview')" data-person-dock-profile @click="leave"><AtlasIcon name="user" :size="15" />{{ t.detail.openProfile }}</Button>
     <Transition name="person-dock-action" mode="out-in">
-      <Button v-if="admin && account" as="a" size="sm" variant="outline" :href="personHref(row.id, 'account')" data-person-dock-account>
+      <Button v-if="admin && account" as="a" size="sm" variant="outline" :href="personHref(row.id, 'account')" data-person-dock-account @click="leave">
         <AtlasIcon name="shield-check" :size="15" />{{ people.peek.openCard }}</Button>
       <Button v-else-if="admin && account === null" size="sm" variant="outline" type="button" data-person-dock-create @click="creating = true">
         <AtlasIcon name="plus" :size="15" />{{ people.peek.createAccount }}</Button>
