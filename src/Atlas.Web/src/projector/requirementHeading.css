@@ -173,9 +173,9 @@ button.rq-blocker-line strong, .rq-blocker-line strong { color: var(--text); fon
 .rq-party-line .party-input, .rq-blocker-who .party-input { position: relative; width: min(18rem, 100%); }
 form.rq-party-line, form.rq-blocker-line { margin: 0; }
 .rq-party-line .party-input-list, .rq-blocker-who .party-input-list { position: absolute; z-index: 5; top: calc(100% + 2px); left: 0; width: min(20rem, calc(100vw - 32px)); }
-.rq-blocker-who { min-width: 8rem; max-width: 14rem; flex: 0 1 14rem; }
-.rq-blocker-reason { flex: 1 1 12rem; min-width: 8rem; }
-.rq-blocker-since { width: 7.5rem; }
+.rq-blocker-who { min-width: 7rem; max-width: 12rem; flex: 0 1 12rem; }
+.rq-blocker-reason { flex: 1 1 8rem; min-width: 6rem; }
+.rq-blocker-since { width: 6.5rem; }
 .rq-blocker-sep { color: var(--muted, var(--text-dim)); }
 .rq-blocker-error, .rq-dep-refused { flex-basis: 100%; font-size: 13px; color: var(--error, #c53030); }
 .rq-dep-refused:empty { display: none; }

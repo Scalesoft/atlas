@@ -113,7 +113,8 @@ import SkillsExample from "./SkillsExample.vue";
 import OverviewExample from "./OverviewExample.vue";
 import RequirementsExample from "./RequirementsExample.vue";
 import RequirementsModelExample from "./RequirementsModelExample.vue";
-import ProjectorPrototype from "./prototypes/projector53/ProjectorPrototype.vue";
+import RequirementLinesExample from "./RequirementLinesExample.vue";
+import requirementLinesSource from "./RequirementLinesExample.vue?raw";
 import KanbanPrototype from "./prototypes/projector-kanban/KanbanPrototype.vue";
 import EditorKeyboardExample from "./EditorKeyboardExample.vue";
 import ChipExample from "./ChipExample.vue";
@@ -392,9 +393,7 @@ const navigation = [
   { path: "personal", label: "Osobní prostor a sdílení" },
   { path: "requirements", label: "Požadavky ve stránce" },
   { path: "requirements-model", label: "Požadavky: model v jednom editoru" },
-  { path: "projector53-who", label: "Prototyp 5.3: Kdo" },
-  { path: "projector53-dependencies", label: "Prototyp 5.3: Závislosti" },
-  { path: "projector53-blocker", label: "Prototyp 5.3: Blokace" },
+  { path: "requirement-lines", label: "Požadavky: Kdo, závislosti, blokace" },
   { path: "projector53-kanban", label: "Prototyp 5.3: Kanban požadavků" },
   { path: "overview", label: "Přehled na stránce i na tabuli" },
   { path: "editor-keyboard", label: "Editor z klávesnice" },
@@ -902,9 +901,13 @@ const steps: FlowStep[] = [
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ requirementsModelSource }}</code></pre></details>
       </div>
 
-      <!-- Prototype 5.3 (Projector: dependencies, blockers, who): one interaction per page, for review before anything goes into the product. -->
+      <div v-else-if="page === 'requirement-lines'">
+        <RequirementLinesExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ requirementLinesSource }}</code></pre></details>
+      </div>
+
+      <!-- Prototype 5.3 of the requirements' Kanban, for review before it goes into the product (its session replaces it). -->
       <KanbanPrototype v-else-if="page === 'projector53-kanban'" />
-      <ProjectorPrototype v-else-if="page.startsWith('projector53-')" :interaction="page.slice('projector53-'.length) as 'dependencies' | 'blocker' | 'who'" />
 
       <div v-else-if="page === 'overview'">
         <OverviewExample />
