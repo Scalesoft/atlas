@@ -61,7 +61,8 @@ import { isPlainNavigationClick } from "../../pageLinks";
  * `source`, `store` and `contacts` are replaced by the gallery.
  */
 const props = defineProps<{ source?: Pick<ObjectApi, "list" | "create" | "trash" | "trashList" | "restore" | "purge">; store?: LiveObjects; contacts?: Pick<ContactApi, "duplicates" | "merge" | "accountSuggestions" | "resolveAccount">; usage?: Pick<UsageApi, "count">;
-  /** The search from the address (`#/library/people?q=C%23`: who knows a topic). */ initialQuery?: string; skills?: Pick<SkillApi, "people" | "map" | "categories"> }>();
+  /** The search from the address (`#/library/people?q=C%23`: who knows a topic). */ initialQuery?: string; skills?: Pick<SkillApi, "people" | "map" | "categories">;
+  /** The reader's account: their own card is theirs to edit even where they create no contacts (people model 5.3.2). */ userId?: string }>();
 const toaster = useToast();
 const source = computed(() => props.source ?? objectApi);
 const store = computed(() => props.store ?? defaultStore);
@@ -106,7 +107,9 @@ const trashOpen = ref(false), duplicatesOpen = ref(false);
 const restored = ref(false);
 
 function show(list: ObjectList, more: boolean) {
-  for (const item of list.items) store.value.seed({ id: item.id, typeId: item.typeId, version: item.version, title: item.title, data: item.data, canEdit: list.canCreate, available: true });
+  // The list says whether the reader writes contacts at all; their own card they always do (the server's rule, ContactObjectType).
+  const own = (item: ObjectList["items"][number]) => !!props.userId && item.data?.directoryId === props.userId;
+  for (const item of list.items) store.value.seed({ id: item.id, typeId: item.typeId, version: item.version, title: item.title, data: item.data, canEdit: list.canCreate || own(item), available: true });
   ids.value = more ? [...new Set([...ids.value, ...list.items.map(item => item.id)])] : list.items.map(item => item.id);
   total.value = list.total; page.value = list.page; canCreate.value = list.canCreate;
 }

@@ -59,7 +59,8 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
             : access;
     }
 
-    private static bool IsOwn(string? data, Guid accountId)
+    /// <summary>The contact is the account's own card (its directoryId the account's id).</summary>
+    public static bool IsOwn(string? data, Guid accountId)
         => data is not null && string.Equals(JsonNode.Parse(data)!["directoryId"]?.GetValue<string>(), accountId.ToString(), StringComparison.OrdinalIgnoreCase);
 
     public Task<bool> MayWriteWikiAsync(ObjectActor actor, CancellationToken ct) => m_scopes.IsWikiAdminOrSpaceWriterAsync(actor, ct);

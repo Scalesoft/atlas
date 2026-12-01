@@ -250,3 +250,14 @@ it("edits a row in place after F2 until the keyboard leaves it", async () => {
     expect(wrapper!.find('[data-contact-row="c1"] .contact-card.is-editable').exists()).toBe(false);
   } finally { vi.useRealTimers(); }
 });
+
+it("keeps the reader's own card editable where they create no contacts, as the server does", async () => {
+  const own = { ...summary("c-own", "Já"), data: { name: "Já", directoryId: "u-me" } };
+  const store = createLiveObjects({ get: vi.fn(), change: vi.fn() });
+  const source = { list: vi.fn(async () => listOf([own, summary("c2", "Karel")], false)), create: vi.fn(), trash: vi.fn(), trashList: vi.fn(), restore: vi.fn(), purge: vi.fn() };
+  wrapper = mount(ContactDirectory, { attachTo: document.body, props: { source, store, userId: "u-me" } });
+  await flushPromises();
+  // The profile's Přehled reads the same live object: a stale „no“ from this list would hide the reader's own editing there.
+  expect(store.get("c-own")?.canEdit).toBe(true);
+  expect(store.get("c2")?.canEdit).toBe(false);
+});

@@ -59,7 +59,7 @@ const listTab = computed<LibraryTab | undefined>(() =>
   <SpaceDirectory v-else-if="view === 'spaces'" :key="`spaces:${userId}`" :spaces="spaces" :can-create="canCreate" :can-manage="canManage" :pending-ids="pendingIds" :limit="limit"
     :storage-key="`atlas:reading:${userId}:library-view`" @open="emit('open', $event)" @pin="(space, pinned) => emit('pin', space, pinned)" @create="emit('create')" />
   <!-- Lidé (5.3; Kontakty before): one field, the knowledge clusters, the people by knowledge and the directory. No views (owner, round 7). -->
-  <ContactDirectory v-else-if="view === 'people'" :key="`people:${userId}`" :initial-query="query" />
+  <ContactDirectory v-else-if="view === 'people'" :key="`people:${userId}`" :initial-query="query" :user-id="userId" />
   <PersonalItems v-else-if="view === 'personal' || view === 'shared'" :key="`${view}:${userId}`" :mode="view === 'personal' ? 'mine' : 'shared'"
     :refresh-key="refreshKey" />
   <NotificationInbox v-else-if="view === 'notifications'" :key="`notifications:${userId}`" :refresh-key="notificationSignal" @unread="emit('unread', $event)" />
