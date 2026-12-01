@@ -35,10 +35,12 @@ async function start(hash: string, extra?: Route) {
 }
 
 describe("App: comments", () => {
-  it("shows „Diskuse“ under the page being read on a phone (no dock there), read only after the page; wider, the dock's Diskuse is the one thread", async () => {
+  it("leaves the thread to the dock's Diskuse wider than a phone", async () => {
     const wide = await start(pageLink(page.id));
     expect(wide.find("[data-comment-thread]").exists()).toBe(false);
-    wide.unmount();
+  });
+
+  it("shows „Diskuse“ under the page being read on a phone (no dock there), read only after the page", async () => {
     width(760);
     const app = await start(pageLink(page.id));
     await vi.waitFor(() => expect(app.find("[data-comment-thread] [data-comment-id]").exists()).toBe(true));
@@ -64,8 +66,12 @@ describe("App: comments", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
     await settle();
     await app.get(".search-dialog input").setValue("certifikát");
-    await new Promise(resolve => setTimeout(resolve, 260)); await settle();
-    const group = document.querySelector<HTMLElement>('.search-group[data-kind="comments"]')!;
+    // The query is debounced: wait for its group, not for a fixed time a loaded machine may exceed.
+    const group = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.search-group[data-kind="comments"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
     expect(group.querySelector(".search-group-title")?.textContent).toContain("Komentáře");
     const hit = group.querySelector<HTMLAnchorElement>(".search-result")!;
     expect(hit.getAttribute("href")).toBe(pageLink(page.id, "instalace"));
