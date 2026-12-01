@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { readStored, removeStored, writeStored } from "../lib/browserStorage";
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
+import { lazyComponent } from "../lazyComponent";
 import AtlasIcon from "../components/AtlasIcon.vue";
 import { animateAtlas, collapseHeight, motionMs, popStatus, prefersReducedMotion, revealHeight } from "../motion/aiMotion";
 import { keyed, missingPrerequisites, requirementName, summarize, type PageRequirement } from "./requirementModel";
@@ -16,7 +17,7 @@ import { overviewLevel, type OverviewCardAction } from "../overview/overviewKind
 import type { KanbanHost } from "./kanban/kanbanHost";
 import { useWorkspaceBleed } from "./kanban/workspaceBleed";
 // The Kanban loads apart: most pages are read at S or M (fast first).
-const RequirementKanban = defineAsyncComponent(() => import("./kanban/RequirementKanban.vue"));
+const RequirementKanban = lazyComponent(() => import("./kanban/RequirementKanban.vue"));
 import { pragueNow } from "@atlas/markdown/core";
 import { formatDay } from "../formatDate";
 
