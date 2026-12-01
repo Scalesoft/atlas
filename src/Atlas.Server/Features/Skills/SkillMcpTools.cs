@@ -153,13 +153,22 @@ public sealed class SkillMcpTools(IMessageBus bus)
         [Description("contactId osoby.")] string contactId,
         [Description("Položky: [{topic, level?, context?, note?, visibility?, remove?}], nejvýš 100.")] SkillItem[]? items = null,
         [Description("Volitelně téma textem, které odebere z osoby pro všechny (jen sám člověk nebo správce wiki).")] string? removeForEveryone = null,
+        [Description("Zápis 5.1 jednoho tématu (místo items): téma textem.")] string? topic = null,
+        [Description("Zápis 5.1: úroveň 1–5, null záznam smaže.")] int? level = null,
+        [Description("Zápis 5.1: poznámka.")] string? note = null,
+        [Description("Zápis 5.1: private, shared nebo signed.")] string? visibility = null,
         CancellationToken ct = default)
     {
         var id = McpArguments.RequiredId(contactId, "contactId");
         ContactSkills? skills = null;
-        if (removeForEveryone is { Length: > 0 } topic)
+        // A client of 5.1 still sends one topic: it means what it meant then (a level saves, none removes).
+        if (topic is { Length: > 0 } single && items is not { Length: > 0 })
         {
-            skills = await bus.InvokeAsync<ContactSkills>(new RateSkill(id, new RateSkillRequest(topic, null, Everyone: true)), ct);
+            skills = await bus.InvokeAsync<ContactSkills>(new RateSkill(id, new RateSkillRequest(single, level, visibility, note)), ct);
+        }
+        if (removeForEveryone is { Length: > 0 } gone)
+        {
+            skills = await bus.InvokeAsync<ContactSkills>(new RateSkill(id, new RateSkillRequest(gone, null, Everyone: true)), ct);
         }
         if (items is { Length: > 0 })
         {
@@ -169,7 +178,7 @@ public sealed class SkillMcpTools(IMessageBus bus)
         {
             throw new ApiException(400, "Zadejte items, nebo removeForEveryone.", "invalid_argument");
         }
-        return McpText.Result($"Znalosti uloženy ({(items?.Length ?? 0) + (removeForEveryone is { Length: > 0 } ? 1 : 0)} změn).", JsonSerializer.SerializeToNode(skills, Json)!.AsObject());
+        return McpText.Result($"Znalosti uloženy ({Math.Max(1, (items?.Length ?? 0) + (removeForEveryone is { Length: > 0 } ? 1 : 0))} změn).", JsonSerializer.SerializeToNode(skills, Json)!.AsObject());
     }
 
     [McpServerTool(Name = "atlas_set_topic_category", Title = "Zařadit téma do kategorie", Destructive = false, Idempotent = true, OpenWorld = false, ReadOnly = false)]
@@ -262,7 +271,7 @@ public sealed class SkillMcpTools(IMessageBus bus)
         if (relation == "related" && via is not null) parts.Add($"příbuzné téma {McpText.Line(via, 60)}{(similarity is { } s ? $" ({s.ToString("0.00", Czech)})" : "")}");
         if (skill.ContextName is { } product) parts.Add($"v produktu {McpText.Line(product, 60)}");
         if (skill.Score is { } score) parts.Add($"úroveň {score.ToString("0.#", Czech)}/5");
-        else if (skill.Mine is null) parts.Add("úroveň neuvedena");
+        else if (skill.Level is null) parts.Add("úroveň neuvedena");
         if (skill.Self is { } self) parts.Add($"vlastní odhad {self}");
         if (skill.Peers > 0) parts.Add($"zapsali kolegové: {skill.Peers}{(skill.PeersAtLeast ? "+" : "")}");
         else if (skill.FewPeers) parts.Add("zapsali kolegové, zatím bez průměru");

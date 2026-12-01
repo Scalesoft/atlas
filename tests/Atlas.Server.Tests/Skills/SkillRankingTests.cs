@@ -14,13 +14,29 @@ public sealed class SkillRankingTests
     [InlineData("C++", "C plus plus", true)]
     [InlineData(".NET", "dotnet", true)]
     [InlineData("Portál pacienta", "souhlasy v Portálu pacienta", true)]
+    [InlineData("C#", "c-sharp", true)]
+    [InlineData(".NET", "Kubernetes", false)]
+    [InlineData(".NET", "network", false)]
     [InlineData("Vue", "vue.js", false)]
     [InlineData("Informované souhlasy", "souhlasy", false)]
     public void A_query_names_a_topic_by_its_words_their_Czech_forms_and_the_composite_key(string name, string query, bool named)
+        => Assert.Equal(named, SkillRanking.Names(name, SkillRanking.Words(SkillRanking.Plain(query))));
+
+    [Fact]
+    public void The_exact_name_comes_before_one_named_by_a_words_stem()
     {
-        var plain = SkillRanking.Plain(query);
-        Assert.Equal(named, SkillRanking.Names(name, SkillRanking.Words(plain), SkillRanking.Key(plain)));
+        var words = SkillRanking.Words(SkillRanking.Plain("JavaScript"));
+        Assert.True(SkillRanking.Names("Java", words) && SkillRanking.Names("JavaScript", words));
+        Assert.True(SkillRanking.ExactWords("JavaScript", words) > SkillRanking.ExactWords("Java", words));
     }
+
+    [Theory]
+    [InlineData("Informované souhlasy", "souhlasy", true)]
+    [InlineData("Informované souhlasy", "souhlas", true)]
+    [InlineData("Informované souhlasy", "souhlasy pacientů", false)]
+    [InlineData("Kubernetes", "v", false)]
+    public void Without_a_topic_named_in_full_one_whose_words_hold_the_query_is_taken(string name, string query, bool covered)
+        => Assert.Equal(covered, SkillRanking.Covers(name, SkillRanking.Words(SkillRanking.Plain(query))));
 
     [Fact]
     public void A_higher_and_fresher_level_wins_and_a_record_without_one_counts_as_two()

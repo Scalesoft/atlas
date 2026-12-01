@@ -72,10 +72,10 @@ public static partial class SkillRanking
     /// <summary>Czech endings change („souhlasy“, „souhlasech“): a word of five letters or more matches by all but its last three, at least four.</summary>
     public static string Stem(string word) => word.Length <= 4 ? word : word[..Math.Max(4, word.Length - 3)];
 
-    /// <summary>Whether the query (its <paramref name="words"/> and <paramref name="key"/>) names <paramref name="name"/>: every word of the name
-    /// is a query word or, longer than three letters, begins a query word by its stem; a name with #, + or a dot also when the query's
-    /// composite key contains the name's (Csharp names C#).</summary>
-    public static bool Names(string name, string[] words, string key)
+    /// <summary>Whether the query's <paramref name="words"/> name <paramref name="name"/>: every word of the name is a query word or, longer than
+    /// three letters, begins a query word by its stem; a name with #, + or a dot also when its composite key equals the key of one to three
+    /// consecutive query words (Csharp and C sharp name C#, dotnet names .NET; Kubernetes does not name .NET).</summary>
+    public static bool Names(string name, string[] words)
     {
         var plain = Plain(name);
         var own = Words(plain);
@@ -84,19 +84,47 @@ public static partial class SkillRanking
             return true;
         }
         var folded = Key(plain);
-        return name.IndexOfAny(['#', '+', '.']) >= 0 && folded.Length >= 2 && key.Contains(folded, StringComparison.Ordinal);
+        if (name.IndexOfAny(['#', '+', '.']) < 0 || folded.Length < 2)
+        {
+            return false;
+        }
+        for (var i = 0; i < words.Length; i++)
+        {
+            for (var n = 1; n <= 3 && i + n <= words.Length; n++)
+            {
+                if (Key(string.Join(' ', words[i..(i + n)])) == folded)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>How many words of <paramref name="name"/> the query has exactly: the exact name before one named by a word's stem
+    /// („JavaScript“ names JavaScript before Java).</summary>
+    public static int ExactWords(string name, string[] words) => Words(Plain(name)).Count(words.Contains);
+
+    /// <summary>Whether every word of the query (three letters or more) is a word of <paramref name="name"/> in some Czech form: „souhlasy“ is
+    /// in „Informované souhlasy“. The fallback when no topic is named in full.</summary>
+    public static bool Covers(string name, string[] words)
+    {
+        var own = Words(Plain(name));
+        var asked = words.Where(w => w.Length >= 3).ToArray();
+        return asked.Length > 0 && asked.All(q => own.Any(w => w == q || w.Length > 3 && q.StartsWith(Stem(w), StringComparison.Ordinal)
+            || q.Length > 3 && w.StartsWith(Stem(q), StringComparison.Ordinal)));
     }
 
     /// <summary>4 when the query asks for an expert, else 0 (no level asked).</summary>
     public static int LevelAsked(string[] words) => words.Any(Experts.Contains) ? 4 : 0;
 
-    [GeneratedRegex(@"\b([a-z])\s*sharp\b")]
+    [GeneratedRegex(@"\b([a-z])[^a-z0-9]*sharp\b")]
     private static partial Regex Sharp();
 
-    [GeneratedRegex(@"\b([a-z])\s*plus\s*plus\b")]
+    [GeneratedRegex(@"\b([a-z])[^a-z0-9]*plus[^a-z0-9]*plus\b")]
     private static partial Regex PlusPlus();
 
-    [GeneratedRegex(@"\bdot\s*net\b")]
+    [GeneratedRegex(@"\bdot[^a-z0-9]*net\b")]
     private static partial Regex DotNet();
 
     [GeneratedRegex("[^a-z0-9#+]+")]

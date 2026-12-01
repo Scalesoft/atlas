@@ -64,10 +64,23 @@ public sealed class SkillPeopleHandler(PersonalPageGuard guard, ContactDirectory
         double? meaning = null;
         if (words.Length > 0)
         {
-            var stems = words.Where(w => w.Length >= 2).Select(w => w[..Math.Min(4, w.Length)]).Distinct().ToArray();
-            var named = (await store.NamedTopicsAsync(actor, ai, stems, key, ct)).Where(x => SkillRanking.Names(x.Matched, words, key))
+            // Prefixes of three letters or more: two-letter words („na“, „se“) would match half the catalog; a short name is matched whole (the key).
+            var stems = words.Where(w => w.Length >= 3).Select(w => w[..Math.Min(4, w.Length)]).Distinct().ToArray();
+            var candidates = await store.NamedTopicsAsync(actor, ai, stems, key, ct);
+            var named = candidates.Where(x => SkillRanking.Names(x.Matched, words))
                 .GroupBy(x => x.Id).Select(x => x.OrderByDescending(n => SkillRanking.Words(SkillRanking.Plain(n.Matched)).Length).First())
-                .OrderByDescending(x => SkillRanking.Words(SkillRanking.Plain(x.Matched)).Length).ThenBy(x => x.Name.Length).ToList();
+                .OrderByDescending(x => SkillRanking.ExactWords(x.Matched, words)).ThenByDescending(x => SkillRanking.Words(SkillRanking.Plain(x.Matched)).Length)
+                .ThenBy(x => x.Name.Length).ToList();
+            // Nothing named in full („souhlasy“ for Informované souhlasy): a topic whose words hold every word of the query, the most known.
+            if (named.Count == 0 && query.TopicId is null)
+            {
+                var partial = candidates.Where(x => SkillRanking.Covers(x.Matched, words)).Select(x => x.Id).Distinct().ToArray();
+                var best = (await store.TopicRefsAsync(actor, ai, partial, ct)).OrderByDescending(x => x.People).ThenBy(x => x.Name.Length).FirstOrDefault();
+                if (best is not null)
+                {
+                    named = [candidates.First(x => x.Id == best.Id)];
+                }
+            }
             // With a topic asked (its dock, atlas_find_experts), the query only adds the product and the organization.
             var product = named.FirstOrDefault(x => x.Context && x.Id != query.TopicId && (query.TopicId is not null || named.Any(y => y.Id != x.Id && !y.Context)));
             var main = query.TopicId is null ? named.FirstOrDefault(x => x.Id != product?.Id) : null;
@@ -111,7 +124,7 @@ public sealed class SkillPeopleHandler(PersonalPageGuard guard, ContactDirectory
         var productSimilar = context is null ? [] : neighbours.Where(x => x.TagId == context.Id).GroupBy(x => x.NeighborId).ToDictionary(x => x.Key, x => x.Max(n => n.Similarity));
 
         // The topic as a product counts the people who know something in it too (plan §2.4).
-        var asProduct = await store.UsedAsContextAsync(topic.Id, ct);
+        var asProduct = await store.UsedAsContextAsync(actor, topic.Id, ct);
         var people = await PeopleAsync(actor, [.. relations.Keys], asProduct, ct);
         var summaries = (people.Count == 0 ? [] : await store.SummariesAsync(actor, admin, ai, people.Keys.ToArray(), null, ct)).ToLookup(x => x.ContactId);
         var organization = Organization(words, people.Values);

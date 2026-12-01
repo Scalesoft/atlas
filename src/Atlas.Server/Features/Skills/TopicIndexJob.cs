@@ -59,14 +59,18 @@ public sealed class TopicIndexJob : IJobDefinition
             var changed = false;
             using (var generator = factory.Embeddings(profile, AiTaskCatalog.IndexEmbed))
             {
+                // Forward by topic id: each batch reads only the topics after the last one (a topic changed meanwhile waits for the next run).
+                var after = Guid.Empty;
                 while (true)
                 {
                     List<(Guid TagId, string Text, byte[] Hash)> batch = [];
-                    progress = await context.StepAsync(async (session, token) => { batch = await ChangedAsync(session, generation, token); return progress; }, ct);
+                    var from = after;
+                    progress = await context.StepAsync(async (session, token) => { batch = await ChangedAsync(session, generation, from, token); return progress; }, ct);
                     if (batch.Count == 0)
                     {
                         break;
                     }
+                    after = batch[^1].TagId;
                     // The remote call runs between steps, never inside a transaction.
                     var embeddings = await generator.GenerateAsync(batch.Select(x => profile.DocumentPrefix + x.Text), cancellationToken: ct);
                     var done = progress.Embedded + batch.Count;
@@ -105,7 +109,7 @@ public sealed class TopicIndexJob : IJobDefinition
     }
 
     /// <summary>Topics whose text differs from the one their vector was made of (or that have none), up to <see cref="Batch"/>.</summary>
-    private static Task<List<(Guid TagId, string Text, byte[] Hash)>> ChangedAsync(ISession session, Guid generation, CancellationToken ct)
+    private static Task<List<(Guid TagId, string Text, byte[] Hash)>> ChangedAsync(ISession session, Guid generation, Guid after, CancellationToken ct)
         => session.ReadRowsAsync($$"""
             WITH {{SkillStore.Categories}}, texts AS (
               SELECT t."Id", t."Name" || '.'
@@ -117,13 +121,13 @@ public sealed class TopicIndexJob : IJobDefinition
                     SELECT DISTINCT pr."Title" AS title FROM "PageTag" pt JOIN "Page" pg ON pg."Id" = pt."PageId" JOIN "PageRevision" pr ON pr."Id" = pg."PublishedRevisionId"
                     WHERE pt."TagId" = t."Id" AND pt."ActiveTo" IS NULL AND NOT pg."IsTrashed" AND NOT pg."IsTemplate" AND {{Atlas.Server.Platform.Identity.AccessSql.SpaceInAi("pg.\"SpaceId\"")}}
                     ORDER BY pr."Title" LIMIT 10) y) || '.', '') AS text
-              FROM "Tag" t WHERE t."MergedIntoId" IS NULL
+              FROM "Tag" t WHERE t."MergedIntoId" IS NULL AND t."Id" > :after
             )
             SELECT x."Id", x.text, sha256(convert_to(x.text, 'UTF8')) FROM texts x
             LEFT JOIN "TopicEmbedding" e ON e."GenerationId" = :generation AND e."TagId" = x."Id"
             WHERE e."TextHash" IS DISTINCT FROM sha256(convert_to(x.text, 'UTF8'))
             ORDER BY x."Id" LIMIT :batch
-            """, new Dictionary<string, object> { ["generation"] = generation, ["batch"] = Batch },
+            """, new Dictionary<string, object> { ["generation"] = generation, ["batch"] = Batch, ["after"] = after },
             row => (row.GetGuid(0), row.GetString(1), (byte[])row.GetValue(2)), ct);
 
     private static Task WriteAsync(ISession session, Guid generation, Guid tagId, byte[] hash, string vector, CancellationToken ct)

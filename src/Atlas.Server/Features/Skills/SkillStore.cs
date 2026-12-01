@@ -16,10 +16,10 @@ namespace Atlas.Server.Features.Skills;
 public sealed class SkillStore(ISession session)
 {
     /// <summary>A name folded for duplicates: lower case, no diacritics, nothing but letters, digits, # and +, and the composite key of 5.3
-    /// (plan §3): a one-letter word with „sharp“ is „#“, with „plus plus“ „++“, „dot net“ is „.NET“, so Csharp = C sharp = C# and
+    /// (plan §3; a space, hyphen or underscore between the parts aside): a one-letter word with „sharp“ is „#“, with „plus plus“ „++“, „dot net“ is „.NET“, so Csharp = C sharp = C# and
     /// C plus plus = C++ without an alias. <see cref="SkillsHandler.Folded"/> is the same in memory.</summary>
     public static string Fold(string expression) => "regexp_replace(regexp_replace(regexp_replace(regexp_replace(lower(public.unaccent(" + expression + ")), "
-        + @"'\m([a-z])\s*sharp\M', '\1#', 'g'), '\m([a-z])\s*plus\s*plus\M', '\1++', 'g'), '\mdot\s*net\M', 'net', 'g'), '[^a-z0-9#+]+', '', 'g')";
+        + @"'\m([a-z])[^a-z0-9]*sharp\M', '\1#', 'g'), '\m([a-z])[^a-z0-9]*plus[^a-z0-9]*plus\M', '\1++', 'g'), '\mdot[^a-z0-9]*net\M', 'net', 'g'), '[^a-z0-9#+]+', '', 'g')";
 
     /// <summary>The account whose own contact each of :contacts is (its account contact: directoryId, live, not private, as
     /// <see cref="AccountContacts.OwnContact"/> and <see cref="OwnContactAsync"/>), null for a contact of nobody. The link is only an admin's to
@@ -121,12 +121,12 @@ public sealed class SkillStore(ISession session)
               avg(r."Level") FILTER (WHERE NOT r.self AND r."Visibility" = 'signed')::float8,
               count(*) FILTER (WHERE r.banded),
               avg(r."Level") FILTER (WHERE r.banded)::float8,
-              r."ContextTagId", x."Name", (SELECT c.category FROM categories c WHERE c.tag = t."Id"),
+              r."ContextTagId", x."Name", cat.category,
               max(r."UpdatedAt") FILTER (WHERE r.self AND r."Visibility" <> 'private' OR r."Visibility" = 'signed' OR r."RaterId" = :actor),
               COALESCE(bool_or(r.self AND (r."Visibility" <> 'private' OR r."RaterId" = :actor)), false),
               COALESCE(bool_or(r."RaterId" = :actor), false)
-            FROM rated r JOIN "Tag" t ON t."Id" = r."TagId" LEFT JOIN "Tag" x ON x."Id" = r."ContextTagId"
-            GROUP BY r."ContactId", t."Id", t."Name", r."ContextTagId", x."Name"
+            FROM rated r JOIN "Tag" t ON t."Id" = r."TagId" LEFT JOIN "Tag" x ON x."Id" = r."ContextTagId" LEFT JOIN categories cat ON cat.tag = t."Id"
+            GROUP BY r."ContactId", t."Id", t."Name", r."ContextTagId", x."Name", cat.category
             HAVING bool_or(r."Visibility" <> 'private' OR r."RaterId" = :actor)
             """, new Dictionary<string, object>
             {
@@ -396,12 +396,10 @@ public sealed class SkillStore(ISession session)
     public async Task<bool> DeleteCategoryAsync(Guid id, CancellationToken ct)
         => await session.CreateSQLQuery("""DELETE FROM "TopicCategory" WHERE "Id" = :id""").SetParameter("id", id).ExecuteUpdateAsync(ct) > 0;
 
-    /// <summary>The topic's own category set (null: none of its own, it inherits or is „Nezařazeno“); returns the one it had.</summary>
-    public async Task<Guid?> CategorizeAsync(Guid tagId, Guid? categoryId, CancellationToken ct)
-        => (await session.ReadRowsAsync("""
-            WITH old AS (SELECT "CategoryId" FROM "Tag" WHERE "Id" = :tag FOR UPDATE)
-            UPDATE "Tag" t SET "CategoryId" = :category FROM old WHERE t."Id" = :tag RETURNING old."CategoryId"
-            """, new Dictionary<string, object> { ["tag"] = tagId, ["category"] = (object?)categoryId ?? DBNull.Value }, row => row.IsDBNull(0) ? (Guid?)null : row.GetGuid(0), ct)).SingleOrDefault();
+    /// <summary>The topic's own category set (null: none of its own, it inherits or is „Nezařazeno“).</summary>
+    public Task CategorizeAsync(Guid tagId, Guid? categoryId, CancellationToken ct)
+        => session.CreateSQLQuery("""UPDATE "Tag" SET "CategoryId" = :category WHERE "Id" = :tag""")
+            .SetParameter("tag", tagId).SetParameter("category", categoryId, NHibernateUtil.Guid).ExecuteUpdateAsync(ct);
 
     /// <summary>A visible live topic's name or alias that may be named in a query (SkillsHandler.Understand checks the words): its fold
     /// contains one of <paramref name="stems"/>, or a name with #, + or a dot whose fold is in the query's <paramref name="key"/>.
@@ -415,10 +413,13 @@ public sealed class SkillStore(ISession session)
               UNION ALL SELECT t."Id", t."Name", a."Name" FROM "TagAlias" a JOIN "Tag" t ON t."Id" = a."TagId" WHERE t."MergedIntoId" IS NULL
             )
             SELECT n."Id", n."Name", n.matched, c.category,
-              c.category IS NOT DISTINCT FROM :products OR EXISTS (SELECT 1 FROM "SkillRating" r WHERE r."ContextTagId" = n."Id")
+              c.category IS NOT DISTINCT FROM :products OR EXISTS (SELECT 1 FROM "SkillRating" r WHERE r."ContextTagId" = n."Id"
+                AND (r."Visibility" <> 'private' OR r."RaterId" = :actor))
             FROM names n LEFT JOIN categories c ON c.tag = n."Id"
             WHERE n."Id" IN (SELECT "TagId" FROM visible)
-              AND ({{Fold("n.matched")}} LIKE ANY(:stems) OR n.matched ~ '[#+.]' AND length({{Fold("n.matched")}}) >= 2 AND position({{Fold("n.matched")}} IN :key) > 0)
+              AND ({{Fold("n.matched")}} LIKE ANY(:stems) OR {{Fold("n.matched")}} = :key
+                OR n.matched ~ '[#+.]' AND length({{Fold("n.matched")}}) >= 2 AND position({{Fold("n.matched")}} IN :key) > 0)
+            ORDER BY length(n.matched), n."Id"
             LIMIT 400
             """, new Dictionary<string, object>
             {
@@ -484,11 +485,12 @@ public sealed class SkillStore(ISession session)
             .Cast<Guid?>().FirstOrDefault();
 
     /// <summary>Whether the topic is a product: the context of a record, or in the product category (plan §2.4).</summary>
-    public async Task<bool> UsedAsContextAsync(Guid tagId, CancellationToken ct)
+    public async Task<bool> UsedAsContextAsync(UserAccount actor, Guid tagId, CancellationToken ct)
         => (await session.ReadRowsAsync($$"""
             WITH {{Categories}}
-            SELECT EXISTS (SELECT 1 FROM "SkillRating" WHERE "ContextTagId" = :tag) OR EXISTS (SELECT 1 FROM categories WHERE tag = :tag AND category = :products)
-            """, new Dictionary<string, object> { ["tag"] = tagId, ["products"] = TopicCategories.Products }, row => row.GetBoolean(0), ct)).Single();
+            SELECT EXISTS (SELECT 1 FROM "SkillRating" WHERE "ContextTagId" = :tag AND ("Visibility" <> 'private' OR "RaterId" = :actor))
+              OR EXISTS (SELECT 1 FROM categories WHERE tag = :tag AND category = :products)
+            """, new Dictionary<string, object> { ["tag"] = tagId, ["products"] = TopicCategories.Products, ["actor"] = actor.Id }, row => row.GetBoolean(0), ct)).Single();
 
     private static int? Int(DbDataReader row, int column) => row.IsDBNull(column) ? null : Convert.ToInt32(row.GetValue(column));
 

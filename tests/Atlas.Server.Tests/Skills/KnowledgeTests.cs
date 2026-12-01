@@ -51,6 +51,29 @@ public sealed class KnowledgeTests
         await Assert.ThrowsAsync<ApiException>(() => f.As<ContactSkills>(f.Writer, new SaveSkills(person, new SaveSkillsRequest([new SkillItem(topic, 6)]))));
     }
 
+    [PostgreSqlFact]
+    public async Task Anonymous_records_without_a_level_or_in_a_product_name_nothing_to_others_and_a_merge_moves_the_product()
+    {
+        await using var f = await RelationsFixture.SharedAsync();
+        var own = Guid.NewGuid().ToString("N")[..8];
+        var person = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, $"Olga {own}", $"olga-{own}@example.test");
+        // Two colleagues, anonymously: one without a level, one in a product. Neither is a number, a date or a product name for a third reader.
+        await f.As<ContactSkills>(f.Reader, new SaveSkills(person, new SaveSkillsRequest([new SkillItem($"Nálepka {own}")])));
+        await f.As<ContactSkills>(f.Manager, new SaveSkills(person, new SaveSkillsRequest([new SkillItem($"Nálepka {own}", 5, Context: $"Tajný portál {own}")])));
+        Assert.Empty((await f.As<ContactSkills>(f.Writer, new GetContactSkills(person))).Skills);
+        Assert.Empty((await f.As<PeopleResult>(f.Writer, new FindPeople($"Nálepka {own}"))).Exact);
+
+        // A merge of the product moves the record in it; the product merged into the topic itself makes it general knowledge.
+        var signed = await f.As<ContactSkills>(f.Writer, new SaveSkills(person, new SaveSkillsRequest([
+            new SkillItem($"Souhlasy {own}", 3, Visibility: "signed", Context: $"Portál {own}"), new SkillItem($"Portál {own}", 4, Visibility: "signed"),
+            new SkillItem($"Portál nový {own}", 2, Visibility: "signed")])));
+        var (portal, newer) = (signed.Skills.Single(x => x.Name == $"Portál {own}").TagId, signed.Skills.Single(x => x.Name == $"Portál nový {own}").TagId);
+        await f.As<TopicView>(f.Writer, new MergeTopics(portal, newer));
+        var moved = (await f.As<ContactSkills>(f.Writer, new GetContactSkills(person))).Skills;
+        Assert.Equal($"Portál nový {own}", Assert.Single(moved, x => x.Name == $"Souhlasy {own}").ContextName);
+        Assert.Equal(4, Assert.Single(moved, x => x.TagId == newer).Level);
+    }
+
     [Trait("Category", "Smoke")]
     [PostgreSqlFact]
     public async Task Csharp_finds_C_sharp_first_and_the_broader_topic_by_hand_after_it_and_four_plus_leaves_a_record_without_a_level_out()

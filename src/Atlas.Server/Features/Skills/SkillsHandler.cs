@@ -232,6 +232,11 @@ public sealed class SkillsHandler(PersonalPageGuard guard, ContactDirectory dire
     {
         var actor = await guard.LockIdentityAsync(null, false, ct);
         await RequireAdminAsync(actor, ct);
+        // „Produkty a systémy“ gives a product its meaning (a topic named beside another): it stays, its name may change.
+        if (command.Id == TopicCategories.Products)
+        {
+            throw new ApiException(400, "Kategorii produktů nelze smazat, jen přejmenovat.", "invalid_argument");
+        }
         if (!await store.DeleteCategoryAsync(command.Id, ct))
         {
             throw new ApiException(404, "Kategorie nebyla nalezena.", "category_missing");
@@ -279,14 +284,15 @@ public sealed class SkillsHandler(PersonalPageGuard guard, ContactDirectory dire
         var admin = await AdminAsync(actor, ct);
         var summaries = (people.Count == 0 ? [] : await store.SummariesAsync(actor, admin, Ai(query.AiScopeOnly), people.Keys.ToArray(), pairs.Select(x => x.TagId).Distinct().ToArray(), ct))
             .Where(x => Shown(View(x, admin, 0))).ToList();
-        var byTopic = summaries.GroupBy(x => x.TagId).OrderByDescending(x => x.Count()).ThenBy(x => x.First().Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var byTopic = summaries.GroupBy(x => x.TagId).OrderByDescending(x => x.Select(y => y.ContactId).Distinct().Count()).ThenBy(x => x.First().Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         var kept = byTopic.Take(GraphTopics).ToArray();
         var keptPeople = kept.SelectMany(x => x).Select(x => x.ContactId).ToHashSet();
         var nodes = new List<SkillNode>();
-        nodes.AddRange(kept.Select(x => new SkillNode(x.Key, "topic", x.First().Name, People: x.Count(), CategoryId: x.First().CategoryId)));
+        // One row per person, topic and product: a person counts once per topic, the general record first.
+        nodes.AddRange(kept.Select(x => new SkillNode(x.Key, "topic", x.First().Name, People: x.Select(y => y.ContactId).Distinct().Count(), CategoryId: x.First().CategoryId)));
         nodes.AddRange(people.Where(x => keptPeople.Contains(x.Key)).Select(x => new SkillNode(x.Key, "person", x.Value["name"]?.ToString() ?? "",
             x.Value["title"]?.ToString(), x.Value["organization"]?.ToString())));
-        var links = kept.SelectMany(x => x).Select(x => new SkillLink(x.ContactId, x.TagId, "skill", View(x, admin, 0) is var view ? view.Score ?? view.Mine : null)).ToList();
+        var links = kept.SelectMany(x => x).OrderBy(x => x.ContextId is not null).DistinctBy(x => (x.ContactId, x.TagId)).Select(x => new SkillLink(x.ContactId, x.TagId, "skill", View(x, admin, 0) is var view ? view.Score ?? view.Mine : null)).ToList();
         links.AddRange((await store.RelationsAmongAsync(kept.Select(x => x.Key).ToArray(), ct)).Select(x => new SkillLink(x.TagId, x.ParentId, x.Kind)));
         return new SkillGraph(nodes, links, byTopic.Length > kept.Length);
     }

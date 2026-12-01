@@ -139,7 +139,7 @@ public sealed class VerifyIndexGenerationHandler(ISession session, ModuleSetting
 /// moves to it, so queries embed with the model the index was built with from the same commit on (spec RAG §6 step 4).
 /// After the commit the configuration cache drops its snapshot (and with it the availability of the old revision, A3).
 /// </summary>
-public sealed class ActivateIndexGenerationHandler(ISession session, AiSettingsWrite write, IndexStore store, IndexViews views)
+public sealed class ActivateIndexGenerationHandler(ISession session, AiSettingsWrite write, IndexStore store, IndexViews views, IJobRequests jobs)
 {
     public async Task<IndexStatus> Handle(ActivateIndexGeneration command, CancellationToken ct)
     {
@@ -156,6 +156,8 @@ public sealed class ActivateIndexGenerationHandler(ISession session, AiSettingsW
             throw new ApiException(409, "Index ještě není úplný. Počkejte na dokončení stavby a ověřte ho znovu.");
         }
         await store.ActivateAsync(generation.Id, actor.Id, ct);
+        // The topics of Znalosti search by this generation now: their vectors and neighbours in it (a job that is not registered drops the request).
+        await jobs.RequestAsync(Skills.TopicIndexJob.JobId, "Aktivace indexu AI", ct: ct);
         var assignment = await CurrentAiSettings.LoadAssignmentAsync(session, AiProfileKind.Embeddings, ct);
         var current = assignment is null ? null : await session.GetAsync<AiProfileRevision>(assignment.RevisionId, ct);
         if (!string.Equals(current?.Fingerprint, generation.Fingerprint, StringComparison.Ordinal))
