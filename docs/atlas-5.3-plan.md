@@ -352,7 +352,11 @@ Jak to dopadlo proti návrhu (doplňuje [projector-interactions-5.3.md](projecto
   „Blokuje“ a řádky v panelech S kreslí štítky samy. Backspace v prázdném poli dokumentu vybere poslední odkaz (výběr uzlu), druhý ho smaže.
 - Kdo blokuje se ukládá jen jako text záznamu (R3). Vazba na kontakt (R4) se neukládá: zmínka kontaktu by z textu záznamu zmizela
   (důvod blokace v čipu a v Přehledu čte text). Adresář jen nabízí jméno.
-- Záznam „Blokováno: …“ zůstává vidět i v historii pod řádkem (je to historie; řádek je jen jeho lepší podoba).
+- Záznam „Blokováno: …“ zůstává vidět i v historii pod řádkem (je to historie; řádek je jen jeho lepší podoba). Záznam se značkou nebo
+  zmínkou kontaktu se nepřepisuje (zmínka by zmizela), řádek přidá nový záznam navrch; „kdo“ bez „co“ se píše s pomlčkou
+  („Blokováno: Staprem —“), jinak by se jméno četlo jako důvod.
+- Odebrání závislosti vezme jen odkaz a jeho „, “; jiný text a obyčejné odkazy v řádku zůstanou (řádek bez odkazů pak uklidí pravidla editoru).
+- Stránky z 5.2 se otevřou beze změny a zapisují se zpět ve stejném tvaru (test `requirementLines.test.ts`, „pages saved by 5.2“).
 - „Odblokovat“ vrací stav, který měl požadavek před „blokováno“ v tomto sezení, jinak „neřešeno“.
 - Čip druhu v M bez strany dál otevírá druh (směr); stranu přidá „+ → Kdo“. V S čip pojmenuje pole a otevře řádek Kdo.
 - Jeden čip přesýpacích hodin: „čeká na blokované: …“ má přednost před „čeká na N prerekvizit“.
