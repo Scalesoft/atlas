@@ -4,7 +4,9 @@ Změny Atlasu evidované od zavedení verzování.
 
 Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · Performant Pear`) a pod ním své opravné verze jako menší oddíly (`### 3.5.1 — datum`), od nejstarší.
 
-## 5.3 · Vivid Vanilla (nevydáno)
+## 5.3 · Vivid Vanilla
+
+*5.3.0 — 2026-12-01*
 
 ### Znalosti a Lidé
 - Knihovna → Lidé: shluky témat po kategoriích (`SkillClusters`), výsledky tématu s filtry Úroveň a Organizace (`PeopleResults`), při hledání jména dosavadní adresář. Ctrl K má skupinu „Znalosti · téma“; přesná shoda je vždy nad příbuznými a širšími tématy.
@@ -24,6 +26,12 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - MCP: `atlas_find_experts` řadí podle úrovně a čerstvosti; `atlas_rate_skill` přijímá `items[]` (zápis jednoho tématu funguje dál); nové `atlas_set_topic_category` a `atlas_edit_topic_category`; `atlas_set_decoration` a `atlas_list_appearance` znají obrázek v záhlaví.
 - `/api` i `/api/v1`: `GET /skills/people`, `GET|POST /skills/categories`, `PUT|DELETE /skills/categories/{id}`, `PUT /skills/topics/{id}/category`.
 - `/api` i `/api/v1`: nové `GET /projector/pages/{pageId}/dependents`: „Co to blokuje“ všech požadavků stránky jedním dotazem (řádky `{ key, row }`); editor se ptá jen na něj. `GET /projector/pages/{pageId}/requirements/{blockId}/dependents` zůstává pro klienty API beze změny.
+
+### Hledání a opravy
+- Ctrl K: kontakty se hledají po kmenech slov (`SearchText.Stem`) a bez filtru `directoryId` z 5.2.0, takže se ukážou všechny; pořadí skupin přesný název → začátek názvu → pojmenované (osoba, prostor, téma, název se všemi slovy) → text stránek → YouTrack (`searchGroupOrder.ts`); úryvek se vyřízne kolem nalezeného slova.
+- `/api/tags` má vlastní limit `tag-suggestions` místo limitu sdíleného s osobním API a Znalostmi (nabídka štítků dostávala 429).
+- Posuvník Detail má názvy úrovní; výchozí úroveň čtenáře se pamatuje pro všechny stránky (`overviewKinds.ts`). Karta Kanbanu otevře požadavek jako jeho sekci stránky (`is-opened`), Esc vrátí kurzor na přehled.
+- Přesun sloupce a řádku tabulky tažením, nabídka řádku stromu bez posuvníku (`maxHeight` popupu) a nabídka nad výběrem, která sleduje posun stránky.
 
 ### Značka
 - Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).
