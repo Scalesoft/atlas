@@ -4,6 +4,9 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Atlas.Server.Tests.Mcp;
 using Atlas.Server.Tests.Platform;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Atlas.Server.Tests.Mcp.McpSite;
 
@@ -126,6 +129,13 @@ public sealed class PageLabelsApiTests
         Assert.Empty((await AtlasHttpSite.Json(await reader.GetAsync(secretQuery), HttpStatusCode.OK))["items"]!.AsArray());
         Assert.Empty((await AtlasHttpSite.Json(await reader.GetAsync($"/api/v1/tags/{tagId}/pages?spaceId={space}"), HttpStatusCode.OK))["items"]!.AsArray());
         Assert.Single((await AtlasHttpSite.Json(await reader.GetAsync("/api/v1/tags?q=štítek"), HttpStatusCode.OK))["items"]!.AsArray());
+
+        // The web's tag lookup per pause in typing has a budget of its own beside the page search; the personal API keeps its slower one.
+        var throttles = f.Site.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText is "/api/tags" or "/api/tags/{id:guid}/pages" or "/api/v1/tags" or "/api/v1/tags/{id:guid}/pages")
+            .ToDictionary(e => e.RoutePattern.RawText!, e => e.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName);
+        Assert.Equal(new Dictionary<string, string?> { ["/api/tags"] = "tag-suggestions", ["/api/tags/{id:guid}/pages"] = "interactive-search",
+            ["/api/v1/tags"] = "search", ["/api/v1/tags/{id:guid}/pages"] = "search" }, throttles);
     }
 
     private static string[] Names(JsonNode state) => state["tags"]!.AsArray().Select(x => x!["name"]!.GetValue<string>()).ToArray();
