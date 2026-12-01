@@ -337,6 +337,11 @@ public sealed class AccountContactTests
         Assert.Equal(newcomer.ToString(), await DirectoryIdAsync(f, person));
         await BoardsFixture.Refused(404, () => f.As(f.Reader, new EnsureAccountContact(Guid.NewGuid())), "not_found");
         // A deactivated account without a contact (deactivated before 5.3.2) is still a person: an admin reactivates it on its card.
+        // It takes the one contact with its name instead of a second one beside it, and makes its own only when there is none.
+        var known = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Bývalá Kolegyně");
+        var formerWithContact = await AccountAsync(f, "Bývalá  kolegyně", null, active: false);
+        Assert.Equal(known, (await f.As<AccountPerson>(f.Reader, new EnsureAccountContact(formerWithContact))).ContactId);
+        Assert.Equal(formerWithContact.ToString(), await DirectoryIdAsync(f, known));
         var inactive = await AccountAsync(f, "Bývalý Kolega", null, active: false);
         var former = (await f.As<AccountPerson>(f.Reader, new EnsureAccountContact(inactive))).ContactId;
         Assert.Equal(inactive.ToString(), await DirectoryIdAsync(f, former));

@@ -1490,7 +1490,8 @@ function openSettings(hash: string, fromHistory = false, remember = !fromHistory
     void import("./people/personRoute").then(route => route.personTarget(target.hash, { contactId: user.value?.contactId, isWikiAdmin: user.value?.isWikiAdmin })).then(next => {
       history.replaceState(null, "", next ?? buildShellHash({ view: "home" }));
       if (!next) toaster.error(t.toast.personMissing);
-      void historyNavigation();
+      // A popstate, not historyNavigation() alone: an open person page's router follows the replaced address too.
+      window.dispatchEvent(new PopStateEvent("popstate"));
     });
     return true;
   }

@@ -19,8 +19,8 @@ namespace Atlas.Server.Features.Contacts;
 /// other account gets its own wiki contact at once (a contact of the same name then shows as a pair in Možné duplicity, where a person
 /// merges it). It also puts each account's address on its own contact when the contact lacks it and no other contact holds it (§5.2).
 /// <see cref="EnsureAsync"/> does the same for one account on demand. Two contacts are never merged here (the admin's „Propojit“ does,
-/// ResolveAccountContactHandler). A deactivated account keeps its contact and is not matched anew; one without a contact gets its own when
-/// someone opens the person (<see cref="EnsureAsync"/>).
+/// ResolveAccountContactHandler). A deactivated account keeps its contact and is not matched anew; one without a contact gets its person when
+/// someone opens it (<see cref="EnsureAsync"/>).
 /// </summary>
 public sealed class AccountContacts(ISession session, IAtlasLocks locks, ContactObjectType contacts, Outbox outbox, ILogger<AccountContacts> logger)
 {
@@ -55,16 +55,40 @@ public sealed class AccountContacts(ISession session, IAtlasLocks locks, Contact
     public Task<int> SweepAsync(CancellationToken ct) => SweepAsync(null, ct);
 
     /// <summary>The account's own contact, made now under the sweep's locks when it has none yet (the window before the job reaches a new
-    /// account); null for an account that does not exist. A deactivated account asked for by name gets its own new contact too (no candidate
-    /// is matched for it): its person, account card included, stays reachable from Lidé, its comments and its versions.</summary>
+    /// account); null for an account that does not exist. A deactivated account (the sweep passes it by) gets its person too, so its card
+    /// stays reachable as in 5.3.1: the one live contact nobody owns with its address or its name, else a contact of its own.</summary>
     public async Task<Guid?> EnsureAsync(Guid accountId, CancellationToken ct)
     {
         if (await OwnContactIdAsync(session, accountId, ct) is { } own)
         {
             return own;
         }
+        // A former colleague usually has their contact already; a new one beside it would be a pair in the directory.
+        if (await session.GetAsync<UserAccount>(accountId, ct) is { IsActive: false } former && await FormerCandidateAsync(former, ct) is { } contact
+            && await LinkNewAsync(former, contact, ct))
+        {
+            return contact;
+        }
         await SweepAsync(accountId, ct);
         return await OwnContactIdAsync(session, accountId, ct);
+    }
+
+    /// <summary>The only live, not private contact nobody owns with the deactivated account's address or its name folded (as
+    /// <see cref="Candidates"/> compares them); null when there is none or more.</summary>
+    private async Task<Guid?> FormerCandidateAsync(UserAccount account, CancellationToken ct)
+    {
+        var found = await session.CreateSQLQuery("""
+                SELECT c."Id" FROM "UserAccount" a
+                JOIN "ContentResource" c ON c."TypeId" = 'atlas.contact' AND c."TrashedAt" IS NULL AND c."Scope" <> 'private' AND c."Data" IS NOT NULL
+                  AND c."Data"->>'directoryId' IS NULL
+                WHERE a."Id" = :account
+                  AND (EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(c."Data"->'emails', '[]')) e WHERE lower(btrim(e)) = lower(btrim(a."Email")))
+                    OR btrim(regexp_replace(lower(public.unaccent(c."Title")), '\s+', ' ', 'g'))
+                      = btrim(regexp_replace(lower(public.unaccent(a."DisplayName")), '\s+', ' ', 'g')))
+                LIMIT 2
+                """)
+            .AddScalar("Id", NHibernateUtil.Guid).SetParameter("account", account.Id).ListAsync<Guid>(ct);
+        return found.Count == 1 ? found[0] : null;
     }
 
     /// <summary>The account's own contact (<see cref="OwnContact"/>), null when it has none.</summary>
