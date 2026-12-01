@@ -55,6 +55,7 @@ const cs = {
     noneShort: "Bez",
     s: "S · jen nadpisy",
     m: "M · s poznámkami",
+    kanban: "K · kanban",
     outsideFilter: "Teď mimo filtr",
     /** „Odebráno 25 bloků, z toho 3 požadavky (1 skrytý).“, „Odebráno 3 požadavky, z toho 1 skrytý.“, „Odebrán přehled.“ */
     removed: (all: number, hidden: number, blocks: number, cards: number) => {
@@ -63,6 +64,13 @@ const cs = {
       return blocks > 1 ? `Odebráno ${plural(blocks, { one: "# blok", few: "# bloky", other: "# bloků" })}${all ? `, z toho ${requirements}${hidden ? ` (${unseen})` : ""}` : ""}.`
         : `Odebráno ${requirements}, z toho ${unseen}.`;
     },
+  },
+  /** The requirements Kanban (level K of the overview, plan 5.3 § 7c). */
+  kanban: {
+    group: "Seskupit",
+    bySection: "Podle sekcí",
+    byParty: "Podle strany",
+    noGroup: "Bez seskupení",
   },
   waited: {
     undated: "bez termínu",

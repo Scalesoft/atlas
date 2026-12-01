@@ -1,6 +1,7 @@
 # Projector 5.3 — Kanban požadavků: návrh a prototyp
 
-Stav: **návrh s rozhodnutími vlastníka z 2026-11-30** (§ 5). Nic z toho není v produktu; prototyp je jen ve vývojové galerii.
+Stav: **v produktu (5.3)**, podle rozhodnutí vlastníka z 2026-11-30 (§ 5); jak je postavený a co se od návrhu liší, říká § 7. Prototyp nahradil
+příklad galerie `#/gallery/requirements-kanban`.
 Navazuje na prototyp závislostí a blokací ([projector-interactions-5.3.md](projector-interactions-5.3.md)) a používá jeho řádek požadavku
 a řádek „Blokováno“.
 
@@ -266,20 +267,44 @@ Mimo rozsah (záměrně): ruční pořadí karet ve sloupci (pořadí je stránk
 
 ## 6. Prototyp
 
-V galerii (`pnpm dev` v `src/Atlas.Web`, pak `/?gallery=1#/gallery/projector53-kanban`, „Prototyp 5.3: Kanban požadavků“). Ukázková
-stránka se 17 požadavky ve třech sekcích (example.test), s vlastními stavy „k ověření“ (dva), „eskalováno“, „předáno“ a „u dodavatele“
-(čtvrté slovo, proto čip); nic se neukládá, žádné volání serveru.
-Přepínače Úpravy, Panel stránky (na 1440 px pět sloupců a slova jako čipy, v menším okně jeden sloupec), Tmavý vzhled, Obnovit ukázku a **„Scéna: AI přesouvá požadavky“**
-(agent jedním voláním označí dva požadavky jako hotové a tři přesune do Rozpracováno, kolegyně mezitím přetáhne jeden sama; omezený pohyb
-přepíná galerie nahoře) a **„Velký balíček (10 karet)“** (rozdávání po skupinách). Kód: `src/Atlas.Web/src/components/dev/prototypes/projector-kanban` (`data.ts` s testem `data.test.ts`,
-`RequirementKanban.vue`, `KanbanCard.vue`, `KanbanPrototype.vue`, `fly.ts` pro letící kopie karet, `RequirementPeek.vue` náhled požadavku); řádek požadavku a řádek Blokováno
-jsou z `prototypes/projector53`.
+Prototyp (`prototypes/projector-kanban`) posloužil k rozhodnutím 1–14 a je z galerie pryč; snímky k1–k17 v `docs/prototypes/projector-kanban`
+zůstávají jako záznam návrhu. Místo něj je v galerii příklad **„Kanban požadavků“** (`#/gallery/requirements-kanban`,
+`components/dev/KanbanExample.vue`): skutečný editor se stránkou 17 požadavků (example.test) na úrovni K, tlačítka „Kolega přesune kartu“,
+„AI přesune 5 karet“ a „AI přesune 10 karet“ (vzdálené transakce, jak je doručí vrstva spolupráce).
 
-Snímky: k1 dokument M 1440 px, k2 Kanban 1920 px (pruhy podle sekcí, sloupec „K ověření“), k3 okamžik přechodu M → K, k4/k5 otázky po
-přesunu, k6 panel stránky při 1440 px (pět sloupců, slova jako čipy), k7 bez seskupení, k8 tmavý vzhled, k9 telefon 390 px, k10 rychlé přidání,
-k11/k11b/k11c balíček AI, k11d velký balíček po skupinách, k12 scéna s omezeným pohybem, k13 po scéně (na kartách nic, Aktivita
-prázdná), k14a–c úzká plocha a přesun čipem stavu, k15/k15b náhled požadavku, k16 přebarvení karty cestou do Blokováno, k17 barevné varianty (každá zvlášť a srovnání).
+## 7. V produktu (5.3)
 
-Co prototyp nedělá: V U H B na ikoně stavu, sloupec „Hotovo“ s otázkou na chybějící prerekvizity při tažení (nabídka stavu se ptá),
-tažení na dotyku, rychlé přidání do sloupce slova, postranní panel aplikace (šířky 1440 px jsou bez něj; s ním začne jeden sloupec dřív),
-skutečná vrstva awareness (scéna je sehraná místními daty).
+- **Kód:** pravidla `projector/requirementKanban.ts` (sloupce, slova, pruhy, místo, blokace ze záznamu, rozdávání), tabule
+  `projector/kanban/RequirementKanban.vue` s kartou `KanbanCard.vue`, otázkou `KanbanBlockerForm.vue`, náhledem `RequirementPreview.vue` a dokem
+  `KanbanDock.vue` (texty ve vlastním slovníku `i18n/projector-kanban.ts`); zápis do stránky `kanban/kanbanHost.ts` (`setHeadingState`, `setHeadingParty`, `recordHeading`), ukazatele
+  `kanban/kanbanPresence.ts`, šířka `kanban/workspaceBleed.ts`. Karta přehledu (`RequirementSummaryCard.vue`) na úrovni K nechá nadpis a pruh
+  souhrnu, schová legendu a části a pod patičkou nakreslí tabuli. Tabule je v chunku karty (editoru): vlastní líný chunk uvnitř něj
+  přeskupil eager chunky aplikace (+1,7 KiB gzip přes rozpočet). Hostitel zápisu vzniká až s tabulí, takže na S/M nic nepřidává.
+  Tabule nasazení K nenabízí (na čtecí kartě stránky stojící na K posuvník K ukáže).
+- **Úroveň K:** `requirementLevels` (posuvník je pro čtyři kroky širší), `hidesRequirements` bere K pro dokument jako NONE. „Seskupit“ a sloupec
+  úzké plochy jsou v `RequirementViewPrefs` (`group`, `column`). Na K patička místo Řadit a Stav ukazuje
+  Seskupit (Kdo zůstává); pořadí ve sloupci je stránky, nebo „Řadit“ zvolené na S/M.
+- **Barvy stavů:** `--rq-solid-*` a `--solid` / `--solid-to` podle `data-tone` v `requirements.css`, odvozené z `--rq-tone-*` (v tmavém vzhledu
+  hlouběji), takže karta, čip i pruh souhrnu vycházejí z jedné mapy.
+- **Šířka:** karta na K sahá od okraje k okraji `.workspace-content` (uvnitř `--atlas-page-gutter`); jen její blok stránky má místo `contain: paint`
+  jen `contain: style`. Ověřeno 1280–3440 px s dokem i bez něj a 390 px: bez vodorovného posunu; 1440 px bez doku pět sloupců, 1920 px s dokem
+  pět a jeden sloupec slova, 1920–3440 px bez doku pět a tři.
+- **Rozhodnutí otevřených bodů z revize:** náhled po najetí (`ui/tooltip`) v produktu **není**: tentýž náhled (`RequirementPreview`) otevře
+  klik nebo Enter na název v doku, který je kanonickým místem „vedle stránky“; tooltip by byl nový pojem a jeho knihovna v líné tabuli
+  přeskupila eager chunky. Karty „Netýká se“ se hýbou klávesnicí: Alt+→ za posledním sloupcem
+  přesune do Netýká se, Alt+← z něj zpět. Otázka, jejíž karta zmizela (změna kolegy, přepnutí úrovně, odchod), se zavře a nečeká.
+- **Nabídka stavu a otázky** jsou popovery editoru (karta je v dokumentu), stejné jako u čipů nadpisu.
+- **Každý text je Markdown:** název karty je inline obsah nadpisu (tučné, kód, zmínka; odkaz jako text, protože název je tlačítko). Rychlé
+  přidání čte napsaný text jako inline Markdown editoru. Samotný název se upravuje v nadpisu ve stránce; na kartě editor není.
+- **Blokace** čte dnešní záznam „Blokováno: kdo — co“ (nejnovější řádek historie, jinak první poznámka) a otázka ho tak i zapíše
+  (`recordHeading`); řádky požadavku z § 7b čtou totéž.
+- **AI a kolegové:** poloha ukazatele na K je pole awareness `kanban` (karta nebo sloupec a poměr v nich), kreslí ji `BoardPresence`. Hromadnou
+  změnu kohokoli jiného (víc karet v jedné aktualizaci) pozná tabule z `isRemote` a z klienta Yjs, jehož hodiny se pohnuly; jméno a barvu
+  ukazatele na balíčku bere z jeho awareness.
+- **Testy:** `requirementKanban.test.ts` (sloupce, slova, místo, pruhy, blokace, rozdávání), `kanban/RequirementKanban.test.ts` (přesun zapíše
+  stav i slovo, Esc a Zpět, otázka po zmizení karty, úzká plocha z klávesnice, Netýká se klávesnicí), `requirementViewMode.test.ts` (K, volby
+  pohledu), Playwright `projector-kanban.spec.ts` (K → přesun → stav v uloženém dokumentu).
+- **Rychlé přidání** je v Neřešeno, Čeká na vstup a Rozpracováno; ne v Blokováno (ptá se proč), ve sloupci slova ani v Hotovo (datum
+  hotovo zapisuje nabídka stavu).
+- **Neudělané:** náhled po najetí, V U H B na ikoně stavu, přechod řádek → karta při přepnutí M ↔ K (karty jen vystoupají), průběh vedle názvu stránky (§ 2),
+  tažení na dotyku, otázka „Hotovo s chybějícími prerekvizitami“ po tažení (ptá se jen nabídka stavu).

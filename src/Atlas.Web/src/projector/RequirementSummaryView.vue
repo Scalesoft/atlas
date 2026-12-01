@@ -36,5 +36,5 @@ onMounted(() => { if (host.value?.pageId() && host.value.isCatalog?.() === undef
   <RequirementSummaryCard :items="runtime.index.value.items" :outline="outline" :catalog="catalog" :show="show" :detail="detail" :leave="leave"
     :catalog-names="host ? () => catalogNames(editor, host!) : undefined"
     :menu="host && runtime.editable.value ? openMenu : undefined" :menu-place="!!host?.writable?.()"
-    :view-page="host?.pageId()" :actions="actions" />
+    :view-page="host?.pageId()" :actions="actions" :editor="editor" />
 </template>

@@ -122,18 +122,30 @@ describe("the reader's view of the requirements", () => {
 
   it("keeps each page's view in this browser and forgets the default", () => {
     setViewPrefs("page-a", { state: "blocked" });
-    expect(viewPrefs("page-a").value).toEqual({ sort: "", state: "blocked", parties: [] });
+    expect(viewPrefs("page-a").value).toEqual({ ...defaultView, state: "blocked" });
     expect(JSON.parse(localStorage.getItem("atlas.requirementView.page-a")!)).toMatchObject({ state: "blocked" });
     expect(viewPrefs("page-b").value).toEqual(defaultView);
     setViewPrefs("page-a", { state: "" });
     expect(localStorage.getItem("atlas.requirementView.page-a")).toBeNull();
     // An older or tampered entry: only the parties that are text are read.
-    localStorage.setItem("atlas.requirementView.page-c", JSON.stringify({ state: "nope", parties: ["Modelsoft", 7, ""] }));
-    expect(viewPrefs("page-c").value).toEqual({ sort: "", state: "", parties: ["Modelsoft", ""] });
+    localStorage.setItem("atlas.requirementView.page-c", JSON.stringify({ state: "nope", parties: ["Modelsoft", 7, ""], group: "rows", column: 5 }));
+    expect(viewPrefs("page-c").value).toEqual({ ...defaultView, parties: ["Modelsoft", ""] });
+    // The Kanban's lanes and the column it shows on a narrow board are kept with the rest (level K).
+    setViewPrefs("page-d", { group: "party", column: "in_progress:k ověření" });
+    expect(JSON.parse(localStorage.getItem("atlas.requirementView.page-d")!)).toMatchObject({ group: "party", column: "in_progress:k ověření" });
   });
 
-  it("keeps the detail level NONE – S – M as the requirements overview's level, an older choice read on as its 3.6 level (overviewKinds.ts)", () => {
-    expect(requirementLevels.map(level => level.id)).toEqual(["none", "s", "m"]);
+  it("keeps the detail level NONE – S – M – K as the requirements overview's level, an older choice read on as its 3.6 level (overviewKinds.ts)", () => {
+    expect(requirementLevels.map(level => level.id)).toEqual(["none", "s", "m", "kanban"]);
+    // A level a 5.2 build stored reads as it was.
+    for (const level of ["none", "s", "m"]) {
+      localStorage.setItem(`atlas.overview.requirements.v2.page-52-${level}`, level);
+      expect(overviewLevel("requirements", `page-52-${level}`).value).toBe(level);
+    }
+    // A view a 5.2 build stored (no Kanban fields) reads with the Kanban's defaults; the entry itself is not rewritten.
+    localStorage.setItem("atlas.requirementView.page-52", JSON.stringify({ sort: "state", state: "blocked", parties: ["IT nemocnice"] }));
+    expect(viewPrefs("page-52").value).toEqual({ sort: "state", state: "blocked", parties: ["IT nemocnice"], group: "section", column: "in_progress" });
+    expect(JSON.parse(localStorage.getItem("atlas.requirementView.page-52")!)).toEqual({ sort: "state", state: "blocked", parties: ["IT nemocnice"] });
     expect(overviewLevel("requirements", "page-new").value).toBe("m");
     localStorage.setItem("atlas.requirementView.page-c", JSON.stringify({ density: "compact", sort: "", state: "" }));
     expect(overviewLevel("requirements", "page-c").value).toBe("m");

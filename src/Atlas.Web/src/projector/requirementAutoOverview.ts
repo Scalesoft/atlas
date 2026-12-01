@@ -97,7 +97,7 @@ const AutoOverview = defineComponent({
     const names = host && (() => catalogNames(editor, host));
     return () => h(RequirementSummaryCard, { items: runtime.index.value.items, outline: outline.value, show, detail, leave, catalogNames: names, auto: true, catalog: catalog.value,
       pin: runtime.editable.value ? pin : undefined,
-      viewPage: host?.pageId() });
+      viewPage: host?.pageId(), editor });
   },
 });
 

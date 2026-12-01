@@ -115,7 +115,8 @@ import RequirementsExample from "./RequirementsExample.vue";
 import RequirementsModelExample from "./RequirementsModelExample.vue";
 import RequirementLinesExample from "./RequirementLinesExample.vue";
 import requirementLinesSource from "./RequirementLinesExample.vue?raw";
-import KanbanPrototype from "./prototypes/projector-kanban/KanbanPrototype.vue";
+import KanbanExample from "./KanbanExample.vue";
+import kanbanSource from "./KanbanExample.vue?raw";
 import EditorKeyboardExample from "./EditorKeyboardExample.vue";
 import ChipExample from "./ChipExample.vue";
 import chipSource from "./ChipExample.vue?raw";
@@ -394,7 +395,7 @@ const navigation = [
   { path: "requirements", label: "Požadavky ve stránce" },
   { path: "requirements-model", label: "Požadavky: model v jednom editoru" },
   { path: "requirement-lines", label: "Požadavky: Kdo, závislosti, blokace" },
-  { path: "projector53-kanban", label: "Prototyp 5.3: Kanban požadavků" },
+  { path: "requirements-kanban", label: "Kanban požadavků" },
   { path: "overview", label: "Přehled na stránce i na tabuli" },
   { path: "editor-keyboard", label: "Editor z klávesnice" },
   { path: "chip", label: "Čip v textu" },
@@ -896,6 +897,11 @@ const steps: FlowStep[] = [
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ requirementsSource }}</code></pre></details>
       </div>
 
+      <div v-else-if="page === 'requirements-kanban'">
+        <KanbanExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ kanbanSource }}</code></pre></details>
+      </div>
+
       <div v-else-if="page === 'requirements-model'">
         <RequirementsModelExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ requirementsModelSource }}</code></pre></details>
@@ -905,9 +911,6 @@ const steps: FlowStep[] = [
         <RequirementLinesExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ requirementLinesSource }}</code></pre></details>
       </div>
-
-      <!-- Prototype 5.3 of the requirements' Kanban, for review before it goes into the product (its session replaces it). -->
-      <KanbanPrototype v-else-if="page === 'projector53-kanban'" />
 
       <div v-else-if="page === 'overview'">
         <OverviewExample />

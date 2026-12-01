@@ -8,6 +8,7 @@ import { stateIcons } from "./requirementLook";
 import { requirementStateLabel } from "./requirementSummary";
 import { requirementStates } from "./requirementTypes";
 import { setViewPrefs, viewPrefs, type RequirementSort } from "./requirementViewMode";
+import type { KanbanGrouping } from "./requirementViewMode";
 import "../components/settings/settings.css";
 
 /**
@@ -18,7 +19,9 @@ import "../components/settings/settings.css";
  * changes the page. The summary card shows it; nothing else needs it.
  */
 /** `parties`: who the page's requirements are of (party, „Bez určení“ ""), with their counts, for the „Kdo“ filter; it shows from two. */
-const props = defineProps<{ pageId: string; part: "level" | "menus"; parties?: readonly ChoiceOption[] }>();
+/** `board`: a board's requirements, no Kanban step. `kanban`: at level K the menus are the board's lanes („Seskupit“) and „Kdo“ (the order
+ *  and the state filter are the board's columns there). */
+const props = defineProps<{ pageId: string; part: "level" | "menus"; parties?: readonly ChoiceOption[]; board?: boolean; kanban?: boolean }>();
 const view = computed(() => viewPrefs(props.pageId).value);
 
 const sorts: ChoiceOption[] = [
@@ -28,18 +31,25 @@ const sorts: ChoiceOption[] = [
   { value: "party", label: t.viewBar.party, icon: "users" },
   { value: "key", label: "ID", icon: "hash" },
 ];
+const groupings: ChoiceOption[] = [
+  { value: "section", label: t.kanban.bySection, icon: "list" },
+  { value: "party", label: t.kanban.byParty, icon: "users" },
+  { value: "", label: t.kanban.noGroup, icon: "layout-dashboard" },
+];
 const states: ChoiceOption[] = [{ value: "", label: t.viewBar.all, icon: "filter" },
   ...requirementStates.map(state => ({ value: state, label: requirementStateLabel(state).replace(/^./, letter => letter.toUpperCase()), icon: stateIcons[state] }))];
 </script>
 
 <template>
   <div v-if="part === 'level'" class="requirement-level settings-ui" data-requirement-view-bar>
-    <OverviewLevelSlider kind="requirements" :scope="pageId" data-requirement-density-switch />
+    <OverviewLevelSlider kind="requirements" :scope="pageId" :without="board ? ['kanban'] : undefined" data-requirement-density-switch />
   </div>
   <span v-else class="requirement-view-menus settings-ui" data-requirement-view-menus>
-      <FilterMenu :model-value="view.sort" :options="sorts" :label="t.viewBar.sort" icon="arrow-down-a-z" data-requirement-sort
+      <FilterMenu v-if="kanban" :model-value="view.group" :options="groupings" :label="t.kanban.group" icon="layout-template" data-requirement-group
+        @update:model-value="group => setViewPrefs(pageId, { group: group as KanbanGrouping })" />
+      <FilterMenu v-else :model-value="view.sort" :options="sorts" :label="t.viewBar.sort" icon="arrow-down-a-z" data-requirement-sort
         @update:model-value="sort => setViewPrefs(pageId, { sort: sort as RequirementSort })" />
-      <FilterMenu :model-value="view.state" :options="states" :label="t.viewBar.state" icon="filter" data-requirement-state-filter
+      <FilterMenu v-if="!kanban" :model-value="view.state" :options="states" :label="t.viewBar.state" icon="filter" data-requirement-state-filter
         @update:model-value="state => setViewPrefs(pageId, { state: state as typeof view.state })" />
       <FilterMenu v-if="(parties?.length ?? 0) > 1" multiple :values="[...view.parties]" :options="[...parties!]" :label="t.viewBar.who" icon="users"
         :all-label="t.viewBar.everyone" :search-label="t.viewBar.searchWho" data-requirement-party-filter

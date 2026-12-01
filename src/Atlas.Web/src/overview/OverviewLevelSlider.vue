@@ -11,9 +11,10 @@ import { overviewKind, overviewLevel, setOverviewLevel } from "./overviewKinds";
  * kind on the page or board (`scope`, overviewKinds.ts), so every overview of the kind there moves with it, its thumb travelling
  * (Slider.vue). Why not OptionPills: the levels are less → more of one thing, not alternatives.
  */
-const props = defineProps<{ kind: string; scope: string }>();
-const levels = computed(() => overviewKind(props.kind)?.levels ?? []);
+/** `without`: levels this card does not offer (a board's requirements have no Kanban), unless the scope stands at one (a page read with K). */
+const props = defineProps<{ kind: string; scope: string; without?: readonly string[] }>();
 const level = computed(() => overviewLevel(props.kind, props.scope).value);
+const levels = computed(() => (overviewKind(props.kind)?.levels ?? []).filter(option => !props.without?.includes(option.id) || option.id === level.value));
 // The step pressed shows at once (thumb, letter, aria); the page changes after that frame has painted, so the press answers within one
 // frame however big the page is (3.6 budget: feedback ≤ 16 ms).
 const pressed = ref<number>();
@@ -37,7 +38,7 @@ function shortcut(event: KeyboardEvent) {
 <template>
   <div v-if="levels.length > 1" class="overview-level" :data-level="level" :data-overview-level="kind" @keydown="shortcut">
     <span class="overview-level-label">{{ t.level.label }}</span>
-    <span class="overview-level-scale">
+    <span class="overview-level-scale" :style="{ '--steps': levels.length }">
       <Slider :model-value="[step]" :min="0" :max="levels.length - 1" :step="1" :thumb-label="t.level.thumb"
         :value-text="index => levels[index]!.label" @update:model-value="value => choose(value?.[0])" />
       <span class="overview-level-steps" aria-hidden="true">
@@ -52,7 +53,8 @@ function shortcut(event: KeyboardEvent) {
 .overview-level-label { font-weight: 600; }
 /* Room on both sides for the end names, which reach past the track; under the track room for the thumb (16 px over a 6 px track) and its
    4 px focus ring, so the thumb never covers a name (RC 3.5.1: NONE and XL were hidden under it). */
-.overview-level-scale { --step: 2.25rem; display: grid; gap: .625rem; width: 9.5rem; padding: .25rem calc(var(--step) / 2 - 8px) 0; }
+/* 9.5rem for three steps, more track for each step beyond (the requirements' NONE · S · M · K). */
+.overview-level-scale { --step: 2.25rem; display: grid; gap: .625rem; width: calc((var(--steps, 3) + 1) * 2.375rem); padding: .25rem calc(var(--step) / 2 - 8px) 0; }
 /* The step names under the track, each centred under its stop: the thumb's middle runs from 8 px to the track's width less 8 px. */
 .overview-level-steps { display: flex; justify-content: space-between; margin: 0 calc(8px - var(--step) / 2); font-size: .6875rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Every name has the same width (V13), NONE included. */

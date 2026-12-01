@@ -47,6 +47,7 @@ const en: ProjectorMessages = {
     noneShort: "None",
     s: "S · headings only",
     m: "M · with notes",
+    kanban: "K · kanban",
     outsideFilter: "Outside the filter for now",
     removed: (all, hidden, blocks, cards) => {
       const requirements = counts.requirements(all);
@@ -54,6 +55,12 @@ const en: ProjectorMessages = {
       return blocks > 1 ? `Removed ${plural(blocks, { one: "# block", other: "# blocks" })}${all ? `, including ${requirements}${hidden ? ` (${hidden} hidden)` : ""}` : ""}.`
         : `Removed ${requirements}, ${hidden} of them hidden.`;
     },
+  },
+  kanban: {
+    group: "Group",
+    bySection: "By section",
+    byParty: "By party",
+    noGroup: "No grouping",
   },
   waited: {
     undated: "no due date",

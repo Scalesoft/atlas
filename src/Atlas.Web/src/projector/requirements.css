@@ -31,6 +31,27 @@
 :where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) :where([data-tone="blocked"]) { --tone: var(--rq-tone-blocked); }
 :where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) :where([data-tone="not_applicable"]) { --tone: var(--rq-tone-not_applicable); }
 
+/* The states as filled colours (owner's decision 14 of the Kanban, „Barevná“): each tone deep enough for white ink (4.5 : 1; the dark
+   schemes' tones are light, so there they are mixed deeper), and the far end of its gradient leaning towards its neighbour (amber to
+   orange, blue to violet, green to teal, red to purple). Derived from the tone map, so a filled card, a chip and the bar agree.
+   `data-tone` takes them as --solid and --solid-to; „neřešeno“ and „netýká se“ have none (they stay neutral). */
+:where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) {
+  --rq-depth: 100%;
+  --rq-solid-done: color-mix(in oklab, var(--rq-tone-done) var(--rq-depth), #000);
+  --rq-solid-in_progress: color-mix(in oklab, var(--rq-tone-in_progress) var(--rq-depth), #000);
+  --rq-solid-waiting_for_input: color-mix(in oklab, var(--rq-tone-waiting_for_input) var(--rq-depth), #000);
+  --rq-solid-blocked: color-mix(in oklab, var(--rq-tone-blocked) var(--rq-depth), #000);
+}
+[data-mode="dark"] :where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) { --rq-depth: 55%; }
+:where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) :where([data-tone="done"]) {
+  --solid: var(--rq-solid-done); --solid-to: color-mix(in oklab, var(--rq-solid-done) 55%, var(--rq-solid-in_progress)); }
+:where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) :where([data-tone="in_progress"]) {
+  --solid: var(--rq-solid-in_progress); --solid-to: color-mix(in oklab, var(--rq-solid-in_progress) 65%, var(--rq-solid-blocked)); }
+:where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) :where([data-tone="waiting_for_input"]) {
+  --solid: var(--rq-solid-waiting_for_input); --solid-to: color-mix(in oklab, var(--rq-solid-waiting_for_input) 55%, var(--rq-solid-blocked)); }
+:where(.atlas-requirement-view, .atlas-requirement-summary-view, .deployment-overview, .rqcard, .rq-chips) :where([data-tone="blocked"]) {
+  --solid: var(--rq-solid-blocked); --solid-to: color-mix(in oklab, var(--rq-solid-blocked) 65%, var(--rq-solid-in_progress)); }
+
 /* Icons as masks over the text colour (requirementIcons.ts). */
 .rq-i { display: inline-flex; align-items: center; gap: .25rem; }
 .rq-i::before {
@@ -57,6 +78,10 @@
 @media (max-width: 480px) {
   .atlas-requirement-popover { max-width: calc(100vw - 16px); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; }
 }
+
+/* The Kanban takes the workspace's width (level K, kanban/workspaceBleed.ts): its block of the page, and only that one, lets it reach past
+   the reading measure (every top-level block contains its paint, which would clip it, and is skipped while off screen). */
+.md-editor.paper .editor-body .ProseMirror > :has(.summary.is-kanban) { contain: style; content-visibility: visible; }
 
 /* The reader's view of the page (requirementViewMode.ts): the state filter and the level NONE as classes on every top-level block of a section
    they hide (a requirement heading and what follows it, model §2); the order is only the Přehled card's list, the document keeps its own. */

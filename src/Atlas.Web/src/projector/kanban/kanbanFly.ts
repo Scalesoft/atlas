@@ -1,5 +1,5 @@
-// Prototype 5.3 Kanban: a card's copy that flies over the board (the AI's stack, a card leaving to a column that is not shown).
-import { animateAtlas } from "../../../../motion/aiMotion";
+// The requirements Kanban: a card's copy that flies over the board (the AI's stack, a card leaving to a column that is not shown).
+import { animateAtlas } from "../../motion/aiMotion";
 
 /** A place in a layer's own coordinates (they hold while the page scrolls). */
 export interface Spot { readonly left: number; readonly top: number }

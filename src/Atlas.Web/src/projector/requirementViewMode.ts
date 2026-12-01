@@ -29,11 +29,18 @@ export const requirementLevels: readonly OverviewLevel[] = [
   { id: "none", get label() { return t.levels.none; }, get short() { return t.levels.noneShort; } },
   { id: "s", get label() { return t.levels.s; } },
   { id: "m", get label() { return t.levels.m; } },
+  // K (plan 5.3 § 7c): the document hides the requirements as NONE does, the overview card draws them as a board of their states.
+  { id: "kanban", get label() { return t.levels.kanban; }, short: "K" },
 ];
+/** NONE and K: the document hides every requirement and its section (the card shows them, as a summary or as the Kanban). */
+export const hidesRequirements = (level: string) => level === "none" || level === "kanban";
 export const defaultRequirementLevel = "m";
 export const requirementSorts = ["", "state", "date", "party", "key"] as const;
 /** "" is the document's order. */
 export type RequirementSort = typeof requirementSorts[number];
+/** The Kanban's lanes (level K): the page's sections, its parties, or none (""). */
+export const kanbanGroupings = ["section", "party", ""] as const;
+export type KanbanGrouping = typeof kanbanGroupings[number];
 
 export interface RequirementViewPrefs {
   readonly sort: RequirementSort;
@@ -41,9 +48,13 @@ export interface RequirementViewPrefs {
   readonly state: RequirementState | "";
   /** Only requirements of these parties (who: the heading's party as written, "" for none named); none every party. With `state`, both. */
   readonly parties: readonly string[];
+  /** The Kanban's lanes (level K): the page's sections (the default), the parties, or none. */
+  readonly group: KanbanGrouping;
+  /** The Kanban's column shown when the room holds only one (its id, requirementKanban.ts `columnId`). */
+  readonly column: string;
 }
 
-export const defaultView: RequirementViewPrefs = { sort: "", state: "", parties: [] };
+export const defaultView: RequirementViewPrefs = { sort: "", state: "", parties: [], group: "section", column: "in_progress" };
 
 /** Whether the view keeps a requirement of `party` (as written; „Bez určení“ is ""). */
 export const partyShown = (view: Pick<RequirementViewPrefs, "parties">, party: string) => !view.parties.length || view.parties.includes(party.trim());
@@ -61,6 +72,8 @@ function stored(pageId: string): RequirementViewPrefs {
       sort: requirementSorts.includes(value?.sort as RequirementSort) ? value!.sort! : defaultView.sort,
       state: requirementStates.includes(value?.state as RequirementState) ? value!.state! : defaultView.state,
       parties: Array.isArray(value?.parties) ? value.parties.filter((party): party is string => typeof party === "string" && party.length <= 200).slice(0, 100) : defaultView.parties,
+      group: (kanbanGroupings as readonly string[]).includes(value?.group as string) ? value!.group! : defaultView.group,
+      column: typeof value?.column === "string" && value.column.length <= 220 ? value.column : defaultView.column,
     };
   } catch { return defaultView; }
 }
@@ -75,7 +88,8 @@ export function viewPrefs(pageId = ""): ShallowRef<RequirementViewPrefs> {
 export function setViewPrefs(pageId: string, change: Partial<RequirementViewPrefs>) {
   const view = viewPrefs(pageId), next = { ...view.value, ...change };
   view.value = next;
-  if (next.sort === defaultView.sort && next.state === defaultView.state && !next.parties.length) removeStored(storageKey(pageId));
+  if (next.sort === defaultView.sort && next.state === defaultView.state && !next.parties.length && next.group === defaultView.group
+    && next.column === defaultView.column) removeStored(storageKey(pageId));
   else writeStored(storageKey(pageId), JSON.stringify(next));
 }
 
@@ -171,7 +185,7 @@ function hiddenSections(sections: readonly Section[], shows: (section: Section) 
  * without the pin. `propped`: the pin keeps something shown, so the caret leaving lays the view out again.
  */
 function layout(doc: PMNode, view: RequirementViewPrefs, level: string, pinned: Pinned | null = null): { set: DecorationSet; propped: boolean } {
-  const none = level === "none";
+  const none = hidesRequirements(level);
   if (!filters(view) && !none) return { set: DecorationSet.empty, propped: false };
   const shows = (section: Section) => !none && matches(view, section);
   const sections = sectionsOf(doc), hidden = hiddenSections(sections, shows, !none, pinned);
@@ -196,12 +210,12 @@ function layout(doc: PMNode, view: RequirementViewPrefs, level: string, pinned: 
  * moment) counts too. Undefined when there is nothing to tell. Only a change removing top-level blocks walks.
  */
 function removedUnseen(tr: Transaction, view: RequirementViewPrefs, level: string) {
-  const blocks = Number(tr.getMeta(MARKDOWN_BLOCK_REMOVAL_META) ?? 0), filtered = filters(view) || level === "none";
+  const blocks = Number(tr.getMeta(MARKDOWN_BLOCK_REMOVAL_META) ?? 0), filtered = filters(view) || hidesRequirements(level);
   if (tr.doc.childCount >= tr.before.childCount) return undefined;
   // A Přehled card the block keys removed (the arrows selected it; no text of its own shows it went) is told as a section is.
   const cards = blocks === 1 ? overviewPositions(tr.before).length - overviewPositions(tr.doc).length : 0;
   if (!filtered && blocks < 2 && !cards) return undefined;
-  const none = level === "none", sections = sectionsOf(tr.before), kept = new Set(requirementIds(tr.doc));
+  const none = hidesRequirements(level), sections = sectionsOf(tr.before), kept = new Set(requirementIds(tr.doc));
   const hidden = filtered ? hiddenSections(sections, section => !none && matches(view, section), !none, null) : [];
   let all = 0, gone = 0;
   sections.forEach((section, index) => {
@@ -246,9 +260,9 @@ function relevel(root: HTMLElement) {
   const level = overviewLevel("requirements", page).value;
   // Every requirement follows the slider; the heading fold's own caret rules (headingFoldPlugin) keep the caret from sitting in a fold.
   const state = viewKey.getState(view.state);
-  if (level !== "none") foldAll(requirementIds(view.state.doc).map(id => headingKey(id, page)), level === "s");
-  // S and M differ only in folds: no second redraw of the page unless NONE comes or goes.
-  if (level === "none" || state?.level === "none") view.dispatch(view.state.tr.setMeta(levelMeta, level).setMeta("addToHistory", false));
+  if (!hidesRequirements(level)) foldAll(requirementIds(view.state.doc).map(id => headingKey(id, page)), level === "s");
+  // S and M differ only in folds: no second redraw of the page unless NONE or K comes or goes.
+  if (hidesRequirements(level) || hidesRequirements(state?.level ?? "")) view.dispatch(view.state.tr.setMeta(levelMeta, level).setMeta("addToHistory", false));
 }
 const pageOf = new WeakMap<EditorView, () => string | undefined>();
 
@@ -342,7 +356,7 @@ function applyView(tr: Transaction, value: ViewState, after: EditorState): ViewS
   // A rule's transaction appended to the removal (e.g. a dependency line losing its flag) keeps its notice.
   const changed = reshapesSections(tr), kept = tr.getMeta("appendedTransaction") ? value.removed : undefined;
   const removed = changed && !isRemote(tr) ? removedUnseen(tr, prefs, level) ?? kept : kept;
-  if (!filters(prefs) && level !== "none") return { ...value, pinned, removed };
+  if (!filters(prefs) && !hidesRequirements(level)) return { ...value, pinned, removed };
   const mapped = tr.docChanged ? value.layout.map(tr.mapping, tr.doc) : value.layout;
   // A caret that lands in a hidden section (a jump from the Přehled, Find, undo, a removal joining it) shows it at once, pinned.
   if (pinned && pinned.id !== value.pinned?.id && mapped.find(pinned.pos + 1, pinned.pos + 1, spec => spec.hidden === true).length)
