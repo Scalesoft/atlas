@@ -282,7 +282,7 @@ zůstávají jako záznam návrhu. Místo něj je v galerii příklad **„Kanba
   přeskupil eager chunky aplikace (+1,7 KiB gzip přes rozpočet). Hostitel zápisu vzniká až s tabulí, takže na S/M nic nepřidává.
   Tabule nasazení K nenabízí (na čtecí kartě stránky stojící na K posuvník K ukáže).
 - **Úroveň K:** `requirementLevels` (posuvník je pro čtyři kroky širší), `hidesRequirements` bere K pro dokument jako NONE. „Seskupit“ a sloupec
-  úzké plochy jsou v `RequirementViewPrefs` (`group`, `column`); jejich změna dokument nepřekresluje. Na K patička místo Řadit a Stav ukazuje
+  úzké plochy jsou v `RequirementViewPrefs` (`group`, `column`). Na K patička místo Řadit a Stav ukazuje
   Seskupit (Kdo zůstává); pořadí ve sloupci je stránky, nebo „Řadit“ zvolené na S/M.
 - **Barvy stavů:** `--rq-solid-*` a `--solid` / `--solid-to` podle `data-tone` v `requirements.css`, odvozené z `--rq-tone-*` (v tmavém vzhledu
   hlouběji), takže karta, čip i pruh souhrnu vycházejí z jedné mapy.

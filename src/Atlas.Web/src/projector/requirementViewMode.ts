@@ -399,9 +399,8 @@ export function requirementViewPlugin(pageId: () => string | undefined) {
       // The current page's view: a page marked as a catalog (no page, no view) or unmarked changes it at once. In a scope of its own:
       // the component that happened to be rendering when the view was made (a read-only switch remounts it) must not stop it.
       const scope = effectScope(true), stop = () => scope.stop();
-      scope.run(() => watch(() => viewPrefs(pageId() ?? "").value, (next, before) => {
-        // The Kanban's own choices (its lanes, the column shown) leave the document as it is.
-        if (editorView.isDestroyed || (before && next.sort === before.sort && next.state === before.state && next.parties === before.parties)) return;
+      scope.run(() => watch(() => viewPrefs(pageId() ?? "").value, next => {
+        if (editorView.isDestroyed) return;
         playViewChange(editorView.dom, () => editorView.dispatch(editorView.state.tr.setMeta(viewKey, next).setMeta("addToHistory", false)));
       }));
       // A stale layout plays once: a local change on the next frame, a collaborator's after a motion's length, gathering the burst.
