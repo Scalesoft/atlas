@@ -1,7 +1,7 @@
 # Projector 5.3 — závislosti a blokace: rozbor a prototyp
 
-Stav: **návrh k posouzení s vlastníkem** (2026-11-30). Nic z toho není v produktu; prototyp je jen ve vývojové galerii. Po
-interakcích jedna po druhé se rozhodne, co jde do 5.3 („Vivid Vanilla“).
+Stav: **postaveno v 5.3** (2026-12-01): Kdo, závislosti a blokace (varianta A) v editoru Projectoru, příklad v galerii
+`#/gallery/requirement-lines`. Co se proti návrhu změnilo, shrnuje § 7; rozhodnutí v § 5.
 
 Vlastníkovy připomínky, ze kterých se vychází:
 
@@ -129,7 +129,7 @@ v S ho nese čip v nadpisu a otevře ho v panelu; obojí je tatáž komponenta, 
 **A · Řádek „Blokováno“ (doporučeno).** Pod nadpisem blokovaného požadavku řádek „Blokováno: *kdo* — *co* · od *datum*“. Popisek je
 kreslený (nejde smazat), *kdo* je pole strany (nabízí lidi a organizace z adresáře, přijme i libovolný text), *co* a *od kdy* jsou text a
 datum. Volba „Blokováno…“ ve stavu řádek založí a dá kurzor do *kdo*; Tab přejde dál, Enter uloží, Esc vrátí původní, × odblokuje
-(vrátí stav, který požadavek měl). V nadpisu čip „blokuje Petr Dvořák“ (správně čtený směr); klik dá kurzor do řádku. Souhrn ukazuje
+(vrátí stav, který požadavek měl). V nadpisu čip „blokováno: Petr Dvořák“ (správně čtený směr); klik dá kurzor do řádku. Souhrn ukazuje
 „Kdo blokuje“ po osobách. *Pohyb:* řádek se při zablokování rozbalí do výšky a při odblokování sbalí (`InlineReveal`), čip v S se
 objeví malým zvětšením.
 
@@ -142,7 +142,7 @@ a Přehled už čte jako důvod. Řádek „Blokováno“ je jen jeho lepší po
 přepsat v Markdownu a nic se nerozbije; souhrn „Kdo blokuje“ jen čte totéž. *Migrace:* žádná, stávající záznamy se zobrazí
 rovnou; vlastní slova stavu „blokováno <firma>“ zůstanou, jak jsou.
 
-**A v Detailu S.** Požadavky jsou sbalené na řádek nadpisu, blokaci nese čip „blokuje Petr Dvořák · od 25. 11.“; klik otevře panel se
+**A v Detailu S.** Požadavky jsou sbalené na řádek nadpisu, blokaci nese čip „blokováno: Petr Dvořák · od 25. 11.“; klik otevře panel se
 stejným řádkem a kurzorem v „kdo“. Stav „blokováno“ v S řádek založí a panel rovnou otevře.
 
 ![A v S — panel](prototypes/projector-5.3/p8-blokace-s-panel.png)
@@ -195,24 +195,31 @@ Pořadí implementace: 3 (nejmenší), 1, 2. Žádný z návrhů nemění data a
 ## 5. Rozhodnutí pro vlastníka
 
 - **R1** ~~Závislosti: A, nebo B?~~ Rozhodnuto: obojí podle Detailu (M řádky, S čip s panelem).
-- **R2** „Blokuje“ na požadavek jiné stránky: jen číst (navrhujeme), nebo zapisovat do cizí stránky?
+- **R2** ~~„Blokuje“ na požadavek jiné stránky?~~ Rozhodnuto (2026-12-01): jen číst, do cizí stránky se nezapisuje.
 - **R3** ~~Blokace A: jak ukládat?~~ Rozhodnuto (2026-11-30): jako dnes, textový záznam „Blokováno: …“; mění se jen UI. Cíl je, aby
   vše zůstalo volně upravitelné, jen lépe se to ovládalo.
 - **R4** ~~Blokace: jedna strana, nebo víc?~~ Rozhodnuto (2026-11-30): jedno volné pole bez typování. Adresář jen nabízí, napsat jde
   cokoli („Ministerstvo zdravotnictví“, „MZ a Dodavatel NIS“) a tak to zůstane; vazba na kontakt vznikne, jen když si ho vyberete.
   Enter po začátku známého jména („Petr“) dál doplní kontakt jako všechna pole strany (3.5.1 B9); text nechá Esc a Enter.
-- **R5** „Nový požadavek“ ze závislosti: zakládat na konci sekce (prototyp), nebo do zvláštní sekce „Chybějící“?
+- **R5** ~~„Nový požadavek“ ze závislosti?~~ Rozhodnuto (2026-12-01): na konci sekce (prototyp).
 - **R6** ~~Úklid textů „Kdo:“~~ Odpadá: model se nemění, stávající poznámky zůstanou, jak jsou.
 - **R7** Co z toho do 5.3 a co později.
 
 ## 6. Prototyp
 
-Vývojová galerie (Vite, `pnpm dev` v `src/Atlas.Web`): `/?gallery=1#/gallery/projector53-dependencies`, `…/projector53-blocker`,
-`…/projector53-who`. Každá interakce zvlášť, nahoře přepínač variant (u závislostí Detail M / S), Úpravy/Čtení, Tmavý vzhled a „Obnovit ukázku“; vpravo
-„Jak to funguje“, „Vyzkoušejte“ a „Data a migrace“. Ukázková data jsou lokální (`example.test`), nic se neukládá.
+Prototyp sloužil k posouzení; v galerii ho nahradil příklad se skutečným editorem `/?gallery=1#/gallery/requirement-lines` (Detail M/S
+v kartě souhrnu, Úpravy/Čtení, řádky samostatně). Ze složky prototypu zbyly jen soubory, ze kterých čte prototyp Kanbanu (§ 7c plánu).
 
 Kód: `src/Atlas.Web/src/components/dev/prototypes/projector53` (`data.ts` s pravidly a testem, `DependencyLine.vue`,
 `BlockerLine.vue`, `BlockerForm.vue`, `ProtoRequirementRow.vue`, `ProjectorPrototype.vue`). Řádek
 požadavku je napodobenina nadpisu s čipy editoru (`requirementHeading.css`), ne skutečný editor: produktový kód se nemění. Zaškrtávátko a
 stavová nabídka používají pravidla a komponentu produktu (`toggleState`, `RequirementStateMenu`): odškrtnutí vrátí předchozí stav,
 chybějící prerekvizity se zeptají.
+
+## 7. Jak to dopadlo (5.3)
+
+Postaveno v `src/Atlas.Web/src/projector`: pravidla řádků `requirementLines.ts` (záznam blokace `blockerRecord`/`readBlocker`, nejnovější
+záznam `sectionBlocker`, závislí `dependentsOf`, kruh `linkCycle`, odebrání odkazu, konec sekce pro nový požadavek), řádek závislostí
+`dependencyLine.ts` (jeden pro M i S), widgety a panely `requirementLineWidgets.ts`, pole `RequirementPartyLine.vue` a
+`RequirementBlockerLine.vue`, „+“ `RequirementAddMenu.vue` (ActionMenu). Každá změna je jeden krok editoru (Ctrl+Z); data ani schéma
+se nemění. Odchylky od návrhu jsou v [atlas-5.3-plan.md § 7b](atlas-5.3-plan.md#7b-požadavky-kdo-závislosti-a-blokace).
