@@ -621,7 +621,7 @@ async function saveAndLeave() {
           <PersonKnowledge v-else-if="tab === 'knowledge'" :key="`${ownContact.id}:knowledge`" :contact-id="ownContact.id" :contact="ownContact.data" />
           <PersonMentions v-else :contact-id="ownContact.id" @open="openFromPerson" />
         </template>
-        <AuditActivityPanel v-else-if="tab === 'audit'" :filter="{}" :source="loadOwnAccessAudit" :label="pt.sections.audit" :description="pt.descriptions.ownAudit" />
+        <AuditActivityPanel v-else-if="tab === 'audit'" :filter="{}" :source="loadOwnAccessAudit" :title="pt.sections.audit" :label="pt.sections.audit" :description="pt.descriptions.ownAudit" />
         <PersonalLibraryPanel v-else-if="tab === 'visits'" tab="recent" embedded :refresh-key="visitsRefresh" @select="(id: string, type: 'page' | 'board') => emit('selectPage', id, type)">
           <template #empty="{ text }"><EmptyState icon="history" :title="ct.profilePage.noVisits" :text="text" /></template>
           <template #error="{ message, busy: retrying, retry }"><ErrorState :title="ct.profilePage.visitsFailed" :text="message" :busy="retrying" @retry="retry" /></template>

@@ -9,6 +9,7 @@ import { liveObjects as liveStore, type LiveObjects } from "../../objects/liveOb
 import { plainTitle } from "../../objects/relationsApi";
 import { spaceSettingsHash } from "../../settingsRoutes";
 import { buildShellHash } from "../../shellRoute";
+import { personHeading } from "../../settingsPlaces";
 import AtlasIcon from "../AtlasIcon.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import ResultBanner from "../settings/ResultBanner.vue";
@@ -60,6 +61,9 @@ const object = computed(() => liveObjects.get(props.contactId));
 const contact = computed(() => (object.value?.available && object.value.data ? (object.value.data as unknown as ContactData) : undefined));
 const accountId = computed(() => contact.value?.directoryId || undefined);
 const name = computed(() => plainTitle(object.value?.title ?? "") || plainTitle(contact.value?.name ?? ""));
+// The rail and the breadcrumb name the person (they are the shell's; the page's own heading is for assistive technology).
+watch(name, (value) => { personHeading.value = value; }, { immediate: true });
+onBeforeUnmount(() => { personHeading.value = ""; });
 const subtitle = computed(() => (contact.value ? [contact.value.title, contact.value.organization].map((part) => plainTitle(part ?? "")).filter(Boolean).join(" · ") || (accountId.value ? undefined : t.page.external) : undefined));
 
 // The account as Správa wiki knows it: only a wiki administrator reads it (the sections of the former card need it).

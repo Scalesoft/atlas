@@ -206,6 +206,7 @@ async function revokeAll(proof: string | null) {
           :key="`activity-${account.id}`"
           :filter="{ userId: account.id }"
           :label="t.card.activityLabel"
+          :title="embedded ? pt.sections.audit : undefined"
           :description="t.card.activityDescription"
           :history-href="settingsHref('security/audit', { kdo: account.id })"
         />

@@ -350,7 +350,7 @@ import { MarkdownIcon, type MarkdownIconName } from "@atlas/markdown/icons";
 import t from "./i18n/shell";
 import { formatNumber, rememberLanguage } from "./i18n";
 import { globalSettingsBase, globalSettingsHome, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
-import { settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
+import { personHeading, settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
 import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
 import { crossFade } from "./motion/crossFade";
@@ -4668,7 +4668,7 @@ onUnmounted(() => {
             <Button variant="ghost" size="icon-sm" class="sidebar-close text-muted-foreground" :aria-label="t.nav.closeMenu" @click="closeMobileSidebar"><AtlasIcon name="close" :size="18" /></Button>
           </div>
           <div class="settings-sidebar-scope">
-            <span class="settings-sidebar-title">{{ settingsPlaceHeading[settingsPlace] }}</span>
+            <span class="settings-sidebar-title" :title="settingsPlace === 'person' ? personHeading : undefined">{{ settingsPlace === 'person' && personHeading ? personHeading : settingsPlaceHeading[settingsPlace] }}</span>
           </div>
           <div v-if="settingsSpace" class="settings-switcher-slot"><SpaceSwitcher :current="settingsSpace" :spaces="switcherSpaces" @switch="switchSettingsSpace" /></div>
           <div id="atlas-settings-rail" v-scroll-edges class="settings-sidebar-rail"></div>
@@ -4850,7 +4850,7 @@ onUnmounted(() => {
                   <!-- A space's name can be longer than the bar: like every other crumb that ellipsises, it shows its full text. -->
                   <span class="breadcrumb-separator" aria-hidden="true">/</span
                   ><Tooltip v-if="settingsSpaceName"><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page">{{ t.nav.spaceSettingsOf(settingsSpaceName) }}</span></TooltipTrigger><TooltipContent>{{ t.nav.spaceSettingsOf(settingsSpaceName) }}</TooltipContent></Tooltip
-                  ><span v-else class="breadcrumb-title" aria-current="page">{{ t.common.wikiAdmin }}</span>
+                  ><span v-else class="breadcrumb-title" aria-current="page">{{ settingsPlace === 'person' ? personHeading || t.place.person : t.common.wikiAdmin }}</span>
                 </li>
                 <li v-else-if="showSpaceForm">
                   <span class="breadcrumb-separator" aria-hidden="true">/</span

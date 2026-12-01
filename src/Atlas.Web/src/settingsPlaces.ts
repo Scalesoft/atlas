@@ -1,6 +1,9 @@
+import { ref } from "vue";
 import { parseShellHash } from "./shellRoute";
 import t from "./i18n/shell";
 
+/** The name of the person the person page shows (its plain text), for the rail heading and the breadcrumb; the page sets it. */
+export const personHeading = ref("");
 /** The places the application shell keeps its settings in: each has its own entry, rail heading and way back. */
 export type SettingsPlace = "profile" | "space" | "wiki" | "person";
 export const settingsPlaceHeading: Record<SettingsPlace, string> = { get profile() { return t.place.profile; }, get space() { return t.common.spaceSettings; }, get wiki() { return t.common.wikiAdmin; }, get person() { return t.place.person; } };
