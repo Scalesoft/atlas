@@ -4,6 +4,29 @@ Změny Atlasu evidované od zavedení verzování.
 
 Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · Performant Pear`) a pod ním své opravné verze jako menší oddíly (`### 3.5.1 — datum`), od nejstarší.
 
+## 5.3 · Vivid Vanilla (nevydáno)
+
+### Znalosti a Lidé
+- Knihovna → Lidé: shluky témat po kategoriích (`SkillClusters`), výsledky tématu s filtry Úroveň a Organizace (`PeopleResults`), při hledání jména dosavadní adresář. Ctrl K má skupinu „Znalosti · téma“; přesná shoda je vždy nad příbuznými a širšími tématy.
+- Jeden dok osoby (`showContactDetail` → `PersonKnowledge`) ze všech míst s osobou; fokus po výběru v Ctrl K jde do doku (`AppDialog`/`WorkspaceSidePanel` předají fokus).
+- Úroveň znalosti je nepovinná, 1–5 s popisky Základy · Prakticky · Samostatně · Pokročile · Expert; skóre je úroveň × čerstvost, zápis bez úrovně se do průměrů nepočítá. `SkillListEditor` ukládá víc témat jedním požadavkem se „Zpět“; dok tématu (`TopicDock`) s kategorií, vazbami a sloučením duplicit.
+- Migrace 2026120130: kategorie témat (pět výchozích, dědí se po `part_of`), nepovinná úroveň a znalost v produktu (`ContextTagId`), tabulky `TopicEmbedding` a `TopicNeighbor`. Hodnocení kolegů z 5.1/5.2 zůstávají a počítají se jako dřív.
+- Úloha `skills.topic-index`: podobnost témat jen u změněných (otisk textu), sousedé od 0,70, denně, po zápisu znalostí, po aktivaci indexu AI a z Úloh.
+
+### Požadavky
+- Řádky pod nadpisem požadavku: Kdo, Závisí na, Blokuje (i z jiných stránek) a Blokováno (kdo — co, od kdy) jako textové záznamy stránky; stránky z 5.2 se otevřou beze změny a zápis mění jen nejnovější záznam.
+- Kanban požadavků na úrovni K posuvníku Detail: sloupce stavů a až tři nejčastější vlastní stavy, pruhy podle sekcí nebo stran, přesun tažením, Alt+←/→ nebo nabídkou stavu (stejný zápis jako nabídka stavu), úzká plocha s jedním sloupcem, kurzory kolegů a balíček hromadné změny. Barvy stavů z `--rq-tone-*`.
+
+### Obrázek v záhlaví
+- Migrace 2026120160: `Space.PageHeaderImage` (výchozí vypnuto) a v `PageDecoration` obrázek v záhlaví (kresba z katalogu nebo příloha, sladění do barev prostoru); prostor ho nastaví v Obecném nastavení, stránka ve Vzhledu. Čtenář publikované stránky smí otevřít přílohu, která je jejím obrázkem v záhlaví; veřejný odkaz ukáže kresbu a přílohu jen používanou sdílenou verzí. Záloha nese obě nové části.
+
+### AI a API
+- MCP: `atlas_find_experts` řadí podle úrovně a čerstvosti; `atlas_rate_skill` přijímá `items[]` (zápis jednoho tématu funguje dál); nové `atlas_set_topic_category` a `atlas_edit_topic_category`; `atlas_set_decoration` a `atlas_list_appearance` znají obrázek v záhlaví.
+- `/api` i `/api/v1`: `GET /skills/people`, `GET|POST /skills/categories`, `PUT|DELETE /skills/categories/{id}`, `PUT /skills/topics/{id}/category`.
+
+### Značka
+- Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*

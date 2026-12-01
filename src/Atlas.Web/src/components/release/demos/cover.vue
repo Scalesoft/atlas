@@ -7,7 +7,7 @@ import CollaborationPointer from "../../CollaborationPointer.vue";
 import t from "../../../i18n/components-release";
 import { useDemoLoop, type At } from "./demoClock";
 
-// Obrázek v záhlaví (5.3, prototype): the page takes its space's header drawing, which unfolds above the title; then a colleague picks
+// Obrázek v záhlaví (5.3): the page takes its space's header drawing, which unfolds above the title; then a colleague picks
 // another one from the catalogue in the page's appearance and the header cross-fades to it.
 const d = t.demos.cover;
 const jana = computed(() => themedUserColor("00000004"));

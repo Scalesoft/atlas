@@ -29,7 +29,7 @@ Trs je čitelný i v malých velikostech: od 20 px je poznat, že jde o tři lus
 
 ## Splash „Co je nového“ 5.3 (návrh)
 
-Návrh popisu verze je v `src/Atlas.Web/src/components/dev/assets/vanilla-mark/5.3.0.draft.md`, ne v `release-notes/`, dokud obsah 5.3 není hotový. Galerie ho ukazuje skutečným `WhatsNewPage` (`#/gallery/vanilla-mark`, „Na splashi po aktualizaci“). Body vycházejí z prototypů 5.3 v ostatních větvích (kanban a závislosti Projectoru, lidé a znalosti, obrázek v záhlaví) a změní se podle toho, co do verze opravdu půjde.
+Popis verze je v `src/Atlas.Web/release-notes/5.3.0.md` (a `5.3.0.en.md`), přepsaný podle hotového obsahu 5.3; galerie ho ukazuje skutečným `WhatsNewPage` (`#/gallery/vanilla-mark`, „Na splashi po aktualizaci“, a `#/gallery/whats-new`). Ukázky ve splashi (`components/release/demos`: kanban, people, depends, cover) používají slovník a barvy hotových obrazovek.
 
 Jako u 5.2 má každý hlavní bod živou ukázku v kartě (`demos: kanban people depends cover -`, `components/release/demos`, texty v `i18n/components-release`). Ukázky jsou malé smyčky s ukázkovými daty, bez volání serveru; při omezeném pohybu ukazují hotový obrázek bez ukazatelů:
 
@@ -112,4 +112,4 @@ Omezený pohyb: bez míchání a odlesku, jen prolnutí do hotové duhy za 160 m
 ## Otevřené
 
 - Ikona 20 px: ReleaseMark ořezává okraj (160 %); lusk se do ořezu vejde, ale v 16 px je to už jen barevná čárka. Pro favicon by stálo za zvážení zjednodušení (bez rýh, silnější obrys).
-- Po dokončení 5.3: návrh `5.3.0.draft.md` přepsat podle skutečného obsahu a přesunout do `release-notes/5.3.0.md` (a `5.3.0.en.md`) s `codename: Vivid Vanilla`, `mark: vanilla` a `demos:`, ukázky upravit podle hotových obrazovek, věta do `assets/brand/README.md` a odstranění nevybraných variant z galerie.
+- Hotovo: popis verze přesunutý do `release-notes/5.3.0.md` a `5.3.0.en.md`, ukázky upravené podle hotových obrazovek, věta v `assets/brand/README.md`. Zbývá rozhodnutí vlastníka, zda z galerie odstranit nevybrané varianty značky.

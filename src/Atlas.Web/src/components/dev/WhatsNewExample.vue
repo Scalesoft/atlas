@@ -81,6 +81,15 @@ function announce(note = pear, release = note.version, since?: string) {
     </p>
     <WhatsNewPage :key="`u${run}`" current="5.2.0" since="5.1.1" :dark="dark" @close="log = 'Pokračovat do Atlasu.'" />
 
+    <h3>Živé ukázky v kartách: Atlas 5.3 Vivid Vanilla</h3>
+    <p class="whats-new-example-note">
+      Práce, lidé a závislosti (<code>demos: kanban people depends cover -</code>). Vanilkový lusk se promíchá do duhy a přejede po něm
+      odlesk. Ukázky: Kanban požadavků, kde asistent a kolegyně přesouvají karty mezi sloupci stavů v barvách produktu; hledání tématu
+      se skupinou „Znalosti“, úrovní v tečkách a dokem osoby s e-mailem; závislost a blokace dvou požadavků, které se po dokončení uvolní;
+      obrázek v záhlaví z prostoru a výběr jiného ve Vzhledu.
+    </p>
+    <WhatsNewPage :key="`v${run}`" current="5.3.0" since="5.2.2" :dark="dark" @close="log = 'Pokračovat do Atlasu.'" />
+
     <h3>Vymyšlená budoucí verze: Atlas 4.2 Witty Watermelon</h3>
     <p class="whats-new-example-note">Stejné komponenty nad jiným popisem verze: jiné kódové jméno, značka, datum, zvýraznění i dvě opravné verze.</p>
     <WhatsNewPage :key="`q${run}`" :notes="[...futurePatches, watermelon]" current="4.2.2" since="4.1.0" :dark="dark" @close="log = 'Pokračovat do Atlasu.'" />

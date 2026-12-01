@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { parseReleaseNote, releaseNotes } from "../../whatsNew/releaseNotes";
 import WhatsNewPage from "../WhatsNewPage.vue";
 import ReleaseMark from "../release/ReleaseMark.vue";
 import SettingsPage from "../settings/SettingsPage.vue";
@@ -12,7 +11,6 @@ import bloom from "./assets/vanilla-mark/bloom.svg?raw";
 import strands from "./assets/vanilla-mark/strands.svg?raw";
 import swirl from "./assets/vanilla-mark/swirl.svg?raw";
 import orchid from "./assets/vanilla-mark/orchid.svg?raw";
-import draft from "./assets/vanilla-mark/5.3.0.draft.md?raw";
 
 // Prototype of the 5.3 „Vivid Vanilla“ mark (tooling/brand/vanilla-mark.mjs, docs/vanilla-mark-5.3.md): the chosen direction E (the orchid
 // fades and a bunch of three pods grows from it), its predecessor D (ink from the flower) and the first three ways the colour gets into the pod, before one goes into assets/brand/vanilla.svg.
@@ -50,14 +48,11 @@ watch([slow, still], () => run.value++);
 watch(run, async () => { await nextTick(); root.value?.getAnimations({ subtree: true }).forEach(animation => { animation.playbackRate = slow.value ? 1 / 3 : 1; }); }, { flush: "post", immediate: true });
 
 const splash = ref(0);
-// The draft of the 5.3 notes with the live demos of its highlights (components/release/demos); it moves to release-notes/5.3.0.md once 5.3 is done.
-const note = parseReleaseNote("5.3.0", draft);
-const notes = [note, ...releaseNotes];
 const dark = document.documentElement.dataset.mode === "dark";
 </script>
 
 <template>
-  <SettingsPage title="Značka 5.3 Vivid Vanilla (prototyp)" description="Vanilkový lusk ve stylu Bloom se promíchá do duhy a na konci po něm jednou přejede odlesk. Tři varianty míchání se stejným výsledkem; doporučení a snímky jsou v docs/vanilla-mark-5.3.md.">
+  <SettingsPage title="Značka 5.3 Vivid Vanilla" description="Vanilkový lusk ve stylu Bloom se promíchá do duhy a na konci po něm jednou přejede odlesk. Tři varianty míchání se stejným výsledkem; doporučení a snímky jsou v docs/vanilla-mark-5.3.md.">
     <SettingsSection title="Varianty" description="Výchozí je E, D je jeho předchůdce. A–C jsou první návrhy pro srovnání a končí stejně: duhový lusk, jehož duha pokračuje z barev loga (fialová, modrá, tyrkysová) přes zelenou a zlatou do korálové a růžové; pak jeden odlesk a klid.">
       <div class="vanilla-actions">
         <Button type="button" data-vanilla-replay @click="run++">Přehrát znovu</Button>
@@ -88,9 +83,9 @@ const dark = document.documentElement.dataset.mode === "dark";
       </div>
     </SettingsSection>
 
-    <SettingsSection title="Na splashi po aktualizaci" description="Skutečný WhatsNewPage s návrhem popisu verze 5.3.0 (assets/vanilla-mark/5.3.0.draft.md: mark: vanilla, demos: kanban people depends cover) a živými ukázkami v kartách. Ukazuje assets/brand/vanilla.svg, tedy výchozí variantu E.">
+    <SettingsSection title="Na splashi po aktualizaci" description="Skutečný WhatsNewPage s popisem verze 5.3.0 (release-notes/5.3.0.md: mark: vanilla, demos: kanban people depends cover) a živými ukázkami v kartách. Ukazuje assets/brand/vanilla.svg, tedy výchozí variantu E.">
       <div class="vanilla-actions"><Button type="button" variant="outline" @click="splash++">Přehrát splash znovu</Button></div>
-      <WhatsNewPage :key="`s${splash}`" current="5.3.0" since="5.2.2" :notes="notes" :dark="dark" />
+      <WhatsNewPage :key="`s${splash}`" current="5.3.0" since="5.2.2" :dark="dark" />
     </SettingsSection>
   </SettingsPage>
 </template>

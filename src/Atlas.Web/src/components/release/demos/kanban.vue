@@ -7,7 +7,7 @@ import CollaborationPointer from "../../CollaborationPointer.vue";
 import t from "../../../i18n/components-release";
 import { useDemoLoop, type At } from "./demoClock";
 
-// Kanban požadavků (5.3, prototype): the requirements of a page as cards in columns by state. The assistant (through MCP) takes one
+// Kanban požadavků (5.3): the requirements of a page as cards in columns by state. The assistant (through MCP) takes one
 // card to Hotovo and another on to Rozpracováno, a colleague drags a third, and the counts follow; everyone sees it live.
 const d = t.demos.kanban;
 const jana = computed(() => themedUserColor("00000004"));
@@ -28,6 +28,8 @@ const resting = ref(false);
 const glide = createPointerGlide(() => root.value!, (element, x, y) => { element.style.transform = `translate3d(${x}px, ${y}px, 0)`; });
 onBeforeUnmount(() => glide.stop());
 
+/** The columns' state tones, as the product's --rq-tone-* (projector/requirements.css): planned, waiting for input, in progress, done. */
+const TONES = ["color-mix(in srgb, var(--text) 30%, transparent)", "var(--warning, #975a16)", "var(--accent)", "var(--success, #2f855a)"];
 const ROW = 28;
 /** Where a card in a column and slot has its middle, in the demo's box. */
 function spot(col: number, slot: number): [number, number] {
@@ -78,12 +80,12 @@ useDemoLoop(root, (at) => {
 <template>
   <div ref="root" class="release-demo demo-kanban" aria-hidden="true">
     <div class="demo-kanban-heads">
-      <span v-for="(column, col) in d.columns" :key="column" class="demo-kanban-head"><span>{{ column }}</span><b :key="counts[col]">{{ counts[col] }}</b></span>
+      <span v-for="(column, col) in d.columns" :key="column" class="demo-kanban-head" :style="{ '--tone': TONES[col] }"><span>{{ column }}</span><b :key="counts[col]">{{ counts[col] }}</b></span>
     </div>
     <div ref="board" class="demo-kanban-board">
       <span v-for="item in cards" :key="item.card" class="demo-kanban-card"
-        :class="{ 'is-carried': carried === item.card, 'is-landed': landed === item.card, 'is-done': item.col === 3 }"
-        :style="{ '--col': item.col, '--slot': slots.get(item.card) }">{{ d.cards[item.card] }}</span>
+        :class="{ 'is-carried': carried === item.card, 'is-landed': landed === item.card }"
+        :style="{ '--col': item.col, '--slot': slots.get(item.card), '--tone': TONES[item.col] }">{{ d.cards[item.card] }}</span>
     </div>
     <CollaborationPointer v-if="!resting" ref="agent" :name="d.agent" agent :class="{ 'is-pressed': pressed[0] }" />
     <CollaborationPointer v-if="!resting" ref="hand" :name="d.name" :color="jana" :class="{ 'is-pressed': pressed[1] }" />
@@ -93,19 +95,18 @@ useDemoLoop(root, (at) => {
 <style scoped>
 .demo-kanban { container-type: inline-size; position: relative; display: grid; grid-template-rows: auto 1fr; gap: 6px; height: 100%; padding: 10px 12px; overflow: hidden; font-size: 11.5px; }
 .demo-kanban-heads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.demo-kanban-head { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--muted); font-weight: 600; }
+.demo-kanban-head { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 6px; border-radius: 6px; box-shadow: inset 0 2px 0 var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); color: var(--muted); font-weight: 600; }
 .demo-kanban-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .demo-kanban-head b { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
 /* Cards stand by column and slot and glide to a new one; the column pitch is a card's width and the gap. */
 .demo-kanban-board { position: relative; }
 .demo-kanban-card {
   position: absolute; top: 0; left: 0; width: calc((100% - 18px) / 4); height: 24px; padding: 0 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px;
-  background: var(--surface); line-height: 22px; text-overflow: ellipsis; white-space: nowrap;
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--line)); background: color-mix(in srgb, var(--tone) 7%, var(--surface)); line-height: 22px; text-overflow: ellipsis; white-space: nowrap;
   translate: calc(var(--col) * (100% + 6px)) calc(var(--slot) * 28px);
   transition: translate var(--atlas-ai-gather) var(--atlas-ease-inout), box-shadow var(--atlas-motion-base) var(--atlas-ease-out),
-    scale var(--atlas-motion-base) var(--atlas-ease-out), border-color var(--atlas-motion-slow) var(--atlas-ease-out);
+    scale var(--atlas-motion-base) var(--atlas-ease-out), border-color var(--atlas-motion-slow) var(--atlas-ease-out), background-color var(--atlas-motion-slow) var(--atlas-ease-out);
 }
-.demo-kanban-card.is-done { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); }
 .demo-kanban-card.is-carried { z-index: 1; scale: 1.06; box-shadow: var(--refresh-card-shadow-hover, 0 6px 18px rgb(0 0 0 / .12)); }
 /* A card that lands glows once, like an accepted AI change (motion.css st-highlight). */
 .demo-kanban-card.is-landed { animation: st-highlight var(--atlas-motion-glow) var(--atlas-ease-out); }

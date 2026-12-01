@@ -53,15 +53,16 @@ const cs = {
     discussion: { title: "Plán spuštění", name: "Jana", text: "Doplnila jsem kontakty na dodavatele.", reply: "Odpovědět", answer: "Díky, mrknu na to.", send: "Odeslat", dock: "Diskuse" },
     color: { title: "Moje barva", auto: "Automaticky", you: "Vy", other: "Petr", line: "Spouštíme v pátek" },
     people: {
-      question: "Kdo umí Kubernetes?", levels: ["začíná", "pokročilá", "expert"], write: "Napsat", topics: "Kubernetes · Linux · Provoz",
-      people: [{ name: "Jana Nováková", role: "Provoz", level: 3 }, { name: "Petr Svoboda", role: "Vývoj", level: 2 }, { name: "Anna Malá", role: "Podpora", level: 1 }],
+      question: "Kubernetes", group: "Znalosti · Kubernetes", levels: ["Základy", "Prakticky", "Samostatně", "Pokročile", "Expert"], write: "E-mail",
+      topics: "Kubernetes · Linux · Provoz",
+      people: [{ name: "Jana Nováková", role: "Provoz", level: 5 }, { name: "Petr Svoboda", role: "Vývoj", level: 4 }, { name: "Anna Malá", role: "Podpora", level: 3 }],
     },
     depends: {
-      upstream: "Přístupy do VPN", downstream: "Instalace serveru", dependsOn: "Závisí na", blocks: "Blokuje", waitingFor: "čeká na", who: "Dodavatel sítě",
+      upstream: "Přístupy do VPN", downstream: "Instalace serveru", dependsOn: "Závisí na", blocks: "Blokuje", blocked: "Blokováno", who: "Dodavatel sítě",
       states: { planned: "Neřešeno", progress: "Rozpracováno", blocked: "Blokováno", done: "Hotovo" },
     },
     kanban: {
-      columns: ["Neřešeno", "Čeká", "Rozpracováno", "Hotovo"], cards: ["Školení", "Zálohy", "Přístupy", "Tiskárny", "Licence", "Migrace dat", "Firewall", "Dokumentace"], agent: "Asistent", name: "Jana",
+      columns: ["Neřešeno", "Čeká na vstup", "Rozpracováno", "Hotovo"], cards: ["Školení", "Zálohy", "Přístupy", "Tiskárny", "Licence", "Migrace dat", "Firewall", "Dokumentace"], agent: "Asistent", name: "Jana",
     },
     cover: { title: "Příručka nového kolegy", picker: "Obrázek v záhlaví", space: "Podle prostoru" },
   },

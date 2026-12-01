@@ -5,7 +5,7 @@ import StatusBadge from "../../settings/StatusBadge.vue";
 import t from "../../../i18n/components-release";
 import { useDemoLoop } from "./demoClock";
 
-// Závislosti a blokace (5.3, prototype): a requirement says what it depends on, and the one it depends on shows what it blocks, both
+// Závislosti a blokace (5.3): a requirement says what it depends on, and the one it depends on shows what it blocks, both
 // ways at once. The upstream one is blocked with who it waits for; once it is done, the dependency ticks off and the downstream one
 // starts.
 const d = t.demos.depends;
@@ -38,7 +38,7 @@ useDemoLoop(root, (at) => {
     </div>
     <p class="demo-depends-line" :class="{ 'is-shown': back }"><span>{{ d.blocks }}:</span><u>{{ d.downstream }}</u></p>
     <p class="demo-depends-line" :class="{ 'is-shown': waiting }">
-      <span>{{ d.waitingFor }}</span><i :style="{ background: supplier }">{{ d.who.slice(0, 1) }}</i><u>{{ d.who }}</u>
+      <span>{{ d.blocked }}:</span><i :style="{ background: supplier }">{{ d.who.slice(0, 1) }}</i><u>{{ d.who }}</u>
     </p>
     <div class="demo-depends-req" :class="{ 'is-freed': freed }">
       <span class="demo-depends-chip"><StatusBadge :key="downstream" v-bind="badge(downstream)" size="sm" /></span>
