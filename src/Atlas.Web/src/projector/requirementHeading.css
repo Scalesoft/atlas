@@ -161,8 +161,9 @@
   transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out);
 }
 /* The record as text: it wraps as the paragraph it reads as (the label stays in its column on the first row). */
-button.rq-blocker-line { display: block; width: 100%; height: auto; padding: 0; color: var(--muted, var(--text-dim)); cursor: text; }
-button.rq-blocker-line::before { display: inline-block; margin-right: 0; }
+:is(button, span).rq-blocker-line { display: block; }
+button.rq-blocker-line { width: 100%; height: auto; padding: 0; color: var(--muted, var(--text-dim)); cursor: text; }
+:is(button, span).rq-blocker-line::before { display: inline-block; margin-right: 0; }
 button.rq-blocker-line strong, .rq-blocker-line strong { color: var(--text); font-weight: 600; }
 .rq-party-name { max-width: 100%; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) {
