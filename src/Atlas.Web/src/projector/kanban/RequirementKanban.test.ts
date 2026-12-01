@@ -5,7 +5,7 @@ import type { PageRequirement } from "../requirementModel";
 import type { OutlineEntry } from "../requirementOverview";
 import { requirementDefaults, type RequirementAttributes, type RequirementState } from "../requirementTypes";
 import { setViewPrefs } from "../requirementViewMode";
-import KanbanBlockerForm from "./KanbanBlockerForm.vue";
+import RequirementBlockerLine from "../RequirementBlockerLine.vue";
 import type { KanbanHost } from "./kanbanHost";
 import RequirementKanban from "./RequirementKanban.vue";
 
@@ -27,7 +27,7 @@ function page(width = Infinity) {
     editable: () => true,
     setState: (id, state, word = "") => { writes.push(`${id}:${state}:${word}`); write(id, { state, stateLabel: word }); },
     setParty: (id, state, party) => { writes.push(`${id}:${state}:party=${party}`); write(id, { state, stateLabel: "", party }); },
-    block: (id, record) => { writes.push(`${id}:record=${record}`); },
+    block: (id, blocker, was) => { writes.push(`${id}:blocker=${blocker.who} — ${blocker.reason}:was=${was.state}`); }, blocker: () => null,
     add: () => {}, title: () => null, notes: () => [], suggest: async () => [], lastChange: () => ({ remote: false }),
     popover: options => { popovers.push(options); return () => options.closed?.(); },
   };
@@ -78,7 +78,7 @@ describe("the requirements Kanban", () => {
     expect(board.state("ssl")).toBe("blocked");
     expect(board.popovers).toHaveLength(0);
     vi.advanceTimersByTime(1000);
-    expect(board.popovers.map(each => each.component)).toEqual([KanbanBlockerForm]);
+    expect(board.popovers.map(each => each.component)).toEqual([RequirementBlockerLine]);
     board.popovers[0]!.closed!();
     await nextTick();
     expect(board.state("ssl")).toBe("waiting_for_input");
@@ -86,11 +86,11 @@ describe("the requirements Kanban", () => {
 
     await board.card("ssl").find("[data-kb-title]").trigger("keydown", { key: "ArrowRight", altKey: true });
     vi.advanceTimersByTime(1000);
-    (board.popovers[1]!.props.save as (record: string) => void)("Dodavatel NIS — chybí specifikace");
+    (board.popovers[1]!.props.onSave as (blocker: { who: string; reason: string; since: string }) => void)({ who: "Dodavatel NIS", reason: "chybí specifikace", since: "2026-12-01" });
     board.popovers[1]!.closed!();
     await nextTick();
     expect(board.state("ssl")).toBe("blocked");
-    expect(board.writes.at(-1)).toBe("ssl:record=Dodavatel NIS — chybí specifikace");
+    expect(board.writes.at(-1)).toBe("ssl:blocker=Dodavatel NIS — chybí specifikace:was=waiting_for_input");
   });
 
   it("closes a question whose card a colleague moved meanwhile and keeps the colleague's change", async () => {

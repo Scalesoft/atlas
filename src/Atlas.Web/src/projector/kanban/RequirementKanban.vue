@@ -12,15 +12,16 @@ import { isAgentUser } from "../../live/agentUser";
 import { animateAtlas, FEEDBACK_HOLD_MS, literalMs, motionMs, prefersReducedMotion, RISE_IN_ROWS, riseIn, travelTiming } from "../../motion/aiMotion";
 import { setOverviewLevel } from "../../overview/overviewKinds";
 import { pragueNow } from "@atlas/markdown/core";
+import RequirementBlockerLine from "../RequirementBlockerLine.vue";
 import RequirementStateMenu from "../RequirementStateMenu.vue";
 import { stateIcons } from "../requirementLook";
 import { requirementName, type PageRequirement } from "../requirementModel";
 import { overviewSections, sectionName, type OutlineEntry } from "../requirementOverview";
-import { awaitedOf, blockerOf, columnId, dealUnits, kanbanColumns, kanbanLanes, movedCards, placeOf, stepColumn, wordRoom, type KanbanColumn, type KanbanLane } from "../requirementKanban";
+import { awaitedOf, columnId, dealUnits, kanbanColumns, kanbanLanes, movedCards, placeOf, stepColumn, wordRoom, type KanbanColumn, type KanbanLane } from "../requirementKanban";
 import { capital, partyName, requirementStateLabel, unknownParty } from "../requirementSummary";
+import type { Blocker } from "../requirementLines";
 import type { RequirementState } from "../requirementTypes";
 import { compareRequirements, setViewPrefs, viewPrefs } from "../requirementViewMode";
-import KanbanBlockerForm from "./KanbanBlockerForm.vue";
 import KanbanCard from "./KanbanCard.vue";
 import KanbanDock from "./KanbanDock.vue";
 import { editorKanbanHost, type KanbanHost } from "./kanbanHost";
@@ -43,7 +44,7 @@ const props = defineProps<{
   items: readonly PageRequirement[];
   /** The page's outline (its headings, for the lanes by section). */
   entries: readonly OutlineEntry[];
-  /** The blocked requirements' records („kdo — co“), by id. */
+  /** The blocked requirements' records, by id (the outline's: they change with the records, the board reads them anew then). */
   notes: ReadonlyMap<string, string>;
   /** The page whose view (its lanes, the column shown) this is. */
   pageId: string;
@@ -87,8 +88,12 @@ const waitedBy = computed(() => {
   return found;
 });
 const none: readonly PageRequirement[] = [];
-const blockers = computed(() => new Map(props.items.filter(item => item.attrs.state === "blocked").map(item => [item.id, blockerOf(props.notes.get(item.id) ?? "")])));
 const noBlocker = { who: "", reason: "" };
+// Read as the „Blokováno“ line reads it (requirementLines.ts sectionBlocker); `notes` is what changes with the records.
+const blockers = computed(() => {
+  void props.notes;
+  return new Map(props.items.filter(item => item.attrs.state === "blocked").map(item => [item.id, host?.blocker(item.id) ?? noBlocker]));
+});
 /** A card's section, named when the lanes are not the sections. */
 const sections = computed(() => new Map(overviewSections(props.items, props.entries).flatMap(section => section.items.map(item => [item.id, sectionName(section.path)] as const))));
 const sectionOf = (item: PageRequirement) => view.value.group === "section" ? "" : sections.value.get(item.id) ?? "";
@@ -173,9 +178,11 @@ function ask(id: string) {
     if (now?.id !== id || !item || !root.value || !host) return;
     let answered = false;
     const closed = () => { if (pending.value?.id === id) { if (answered) pending.value = undefined; else cancel(id); } };
+    // The „Blokováno“ line itself (its keys: Enter or leaving saves, Esc and its × close unanswered, which takes the move back).
     now.close = now.state === "blocked"
-      ? host.popover({ anchor: chip, title: tk.askBlocked(requirementName(item)), variant: "panel", component: KanbanBlockerForm, closed,
-        props: { suggest: host.suggest, save: (record: string) => { answered = true; host.block(id, record); } } })
+      ? host.popover({ anchor: chip, title: t.lines.blockerQuestion, variant: "panel", component: RequirementBlockerLine, closed, className: "rq-line-panel is-wide-line",
+        props: { blocker: null, today, suggest: host.suggest, editable: true, autofocus: true,
+          onSave: (blocker: Blocker) => { answered = true; host.block(id, blocker, { state: now.before.state, stateLabel: now.before.word }); } } })
       : host.popover({ anchor: chip, title: t.summary.waitingOn, variant: "panel", component: RequirementStateMenu, closed,
         props: { state: item.attrs.state, party: item.attrs.party, partyContactId: item.attrs.partyContactId, asking: true, suggest: host.suggest, focus: item.attrs.state,
           back: () => now.close?.(),
@@ -279,7 +286,7 @@ const panel = useWorkspacePanel();
 function previewOf(id: string) {
   const item = props.items.find(each => each.id === id);
   return item && { item, today, section: sections.value.get(id) ?? "", blocker: blockers.value.get(id) ?? noBlocker, awaited: awaited.value.get(id) ?? none,
-    waitedBy: waitedBy.value.get(id) ?? none, notes: host?.notes(id) ?? [] };
+    waitedBy: waitedBy.value.get(id) ?? none, notes: host?.notes(id) ?? [], render: host?.title };
 }
 function open(item: PageRequirement) {
   panel.show({ label: tk.dock, content: KanbanDock, props: { read: () => previewOf(item.id), show: () => showInPage(item.id) } });

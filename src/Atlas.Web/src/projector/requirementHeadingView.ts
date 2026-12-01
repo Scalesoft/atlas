@@ -213,13 +213,15 @@ const beforeBlocked = new WeakMap<Editor, Map<string, { state: RequirementState;
 
 /**
  * Who blocks requirement `id`, what and since (variant A, R3): the state „blokováno“ (a blocked one's own word kept: „blokováno Staprem“),
- * its newest „Blokováno“ record rewritten while it is blocked, else a new record on top of its history. One step.
+ * its newest „Blokováno“ record rewritten while it is blocked, else a new record on top of its history. One step. `was`: the state it
+ * had before a move that set „blokováno“ ahead of this answer (the Kanban's), so an older record stays and „Odblokovat“ returns there.
  */
-export function blockHeading(editor: Editor, id: string, blocker: Blocker) {
+export function blockHeading(editor: Editor, id: string, blocker: Blocker, was?: { state: RequirementState; stateLabel: string }) {
   return change(editor, id, (tr, section) => {
-    const blocked = section.facts.state === "blocked", found = blocked ? sectionBlocker(tr.doc, section) : null, entry = found?.plain ? found : null, now = pragueNow();
+    const prior = was ?? { state: section.facts.state, stateLabel: section.facts.stateLabel };
+    const blocked = prior.state === "blocked", found = blocked ? sectionBlocker(tr.doc, section) : null, entry = found?.plain ? found : null, now = pragueNow();
     if (!blocked) {
-      (beforeBlocked.get(editor) ?? beforeBlocked.set(editor, new Map()).get(editor)!).set(id, { state: section.facts.state, stateLabel: section.facts.stateLabel });
+      (beforeBlocked.get(editor) ?? beforeBlocked.set(editor, new Map()).get(editor)!).set(id, prior);
       setAttrs(tr, section, { state: "blocked", stateLabel: "" });
     }
     const time = entry ? (entry.blocker.since === blocker.since ? entry.time : undefined) : blocker.since === now.date ? now.time : undefined;

@@ -77,18 +77,6 @@ export function kanbanLanes<T extends PageRequirement>(items: readonly T[], grou
   return [{ key: "", label: "", items: [...items] }];
 }
 
-/**
- * Who blocks and why, read from the blocked requirement's record „Blokováno: kdo — co“ (its newest history line, else its first note:
- * `blockedReason`, requirementOverview.ts): the part before the dash is who, the rest what. A record without a dash is a reason alone.
- */
-export function blockerOf(record: string): { who: string; reason: string } {
-  // A note written as the record itself keeps its word (content, as the page carries it).
-  const text = record.trim().replace(/^Blokováno:?\s*/, ""), at = text.indexOf(" — ");
-  return at < 0 ? { who: "", reason: text } : { who: text.slice(0, at).trim(), reason: text.slice(at + 3).trim() };
-}
-/** The record a blocker question writes after „Blokováno: “ (recordHeading). */
-export const blockerRecord = (who: string, reason: string) => [who.trim(), reason.trim()].filter(Boolean).join(" — ");
-
 /** The unfinished prerequisites of each requirement of the page that waits for some (the card's „čeká na N“). */
 export function awaitedOf<T extends PageRequirement>(items: readonly T[]): Map<string, T[]> {
   const byKey = keyed(items), found = new Map<string, T[]>();

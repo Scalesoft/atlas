@@ -6,7 +6,7 @@ import tk from "../../i18n/projector-kanban";
 import { formatShortDate } from "../../formatDate";
 import { directionIcons, stateIcons } from "../requirementLook";
 import { requirementName, type PageRequirement } from "../requirementModel";
-import { partyName, partyPrefix, requirementStateLabel } from "../requirementSummary";
+import { partyName, partyPrefix, requirementStateLabel, unknownParty } from "../requirementSummary";
 
 /**
  * A requirement heading as a Kanban card (plan 5.3 § 7c). It wears its state (owner's decision 14: filled with the state's colour,
@@ -26,7 +26,7 @@ const props = defineProps<{
   section: string;
   /** Its word of „Vlastní…“ when the word has no column of its own: a chip. */
   word: string;
-  /** Who blocks, from the record „Blokováno: kdo — co“ (a blocked card). */
+  /** Who blocks and what (a blocked card), as the „Blokováno“ line reads its record. */
   blocker: { who: string; reason: string };
   /** The prerequisites it still waits for. */
   awaited: readonly PageRequirement[];
@@ -93,8 +93,7 @@ function keys(event: KeyboardEvent) {
         <AtlasIcon class="md-chip-media" name="calendar" :size="12" /><span class="md-chip-label">{{ overdue ? tk.late(shortDate(deadline)) : tk.due(shortDate(deadline)) }}</span></span>
       <span v-if="item.attrs.state === 'blocked'" class="md-chip md-chip--tag rq-chip" :title="[blocker.who, blocker.reason].filter(Boolean).join(' — ') || undefined">
         <AtlasIcon class="md-chip-media" name="octagon-x" :size="12" />
-        <template v-if="blocker.who"><span class="md-chip-label">{{ tk.blockedBy }}</span><span class="md-chip-label rq-chip-value">{{ blocker.who }}</span></template>
-        <span v-else class="md-chip-label">{{ tk.blocked }}</span></span>
+        <span class="md-chip-label">{{ t.lines.blockedChip }}</span><span class="md-chip-label rq-chip-value">{{ partyName(blocker.who || unknownParty) }}</span></span>
       <span v-else-if="awaited.length" class="md-chip md-chip--tag rq-chip" :title="awaited.map(requirementName).join(', ')">
         <AtlasIcon class="md-chip-media" name="hourglass" :size="12" /><span class="md-chip-label rq-chip-value">{{ awaitedText }}</span></span>
       <span v-if="section" class="kb-section" :title="section">{{ section }}</span>

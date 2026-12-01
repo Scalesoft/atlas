@@ -10,7 +10,8 @@ import { partySource } from "../partySource";
 import type { PartySuggest } from "../partySuggestions";
 import { isReasonNote } from "../requirementOverview";
 import { isDependencyLine, isFactsLine, requirementSections } from "../requirementHeading";
-import { recordHeading, setHeadingParty, setHeadingState } from "../requirementHeadingView";
+import { blockHeading, setHeadingParty, setHeadingState } from "../requirementHeadingView";
+import { sectionBlocker, type Blocker } from "../requirementLines";
 import { isRemote } from "../remoteChange";
 import { openVuePopover } from "../openVuePopover";
 import { runtimeOf } from "../requirementRuntime";
@@ -19,16 +20,18 @@ import type { Awareness } from "y-protocols/awareness";
 
 /**
  * What the Kanban (RequirementKanban.vue) does to the page: every move writes the heading's state as its state chip does
- * (`setHeadingState`, the word of a custom state included), a blocker is the record „Blokováno: kdo — co“ the PM's „Blokuje…“ writes
- * (`recordHeading`), quick add writes a requirement heading. Nothing else changes (data, editor and server stay as they are).
+ * (`setHeadingState`, the word of a custom state included), a blocker is the „Blokováno“ line's record (`blockHeading`, read back by
+ * `sectionBlocker`), quick add writes a requirement heading. Nothing else changes (data, editor and server stay as they are).
  */
 export interface KanbanHost {
   editable(): boolean;
   setState(id: string, state: RequirementState, word?: string): void;
   /** „Čeká na vstup“ with the party it waits on (the state menu's question). */
   setParty(id: string, state: RequirementState, party: string, contactId: string): void;
-  /** „Blokováno“ with its record (who — what), a dated line of the heading's history. */
-  block(id: string, record: string): void;
+  /** „Blokováno“ with its record as the „Blokováno“ line writes it; `was`: the state before the move that asked (kept for „Odblokovat“). */
+  block(id: string, blocker: Blocker, was: { state: RequirementState; stateLabel: string }): void;
+  /** Who blocks a blocked requirement, what and since: its newest „Blokováno“ record, as the line reads it; null for none. */
+  blocker(id: string): Blocker | null;
   /** A new requirement heading after the section of `after` (its level), its title read as inline Markdown; with a party when given. */
   add(after: string, title: string, state: RequirementState, party?: string): void;
   /** The heading's title as the page shows it (its inline Markdown: bold, code, links as text), or null for one gone. */
@@ -44,7 +47,8 @@ export interface KanbanHost {
    * The editor's anchored popover (its menus and panels: Esc, focus return, outside click) at a card's control, as the heading's chips
    * open theirs; `anchor` is read anew, the card may be redrawn meanwhile. The returned function closes it.
    */
-  popover(options: { anchor: () => HTMLElement | null | undefined; title: string; variant: "menu" | "panel"; component: Component; props: Record<string, unknown>; closed?: () => void }): () => void;
+  popover(options: { anchor: () => HTMLElement | null | undefined; title: string; variant: "menu" | "panel"; component: Component; props: Record<string, unknown>; closed?: () => void;
+    className?: string }): () => void;
 }
 
 const headingOf = (doc: PMNode, id: string) => {
@@ -72,7 +76,11 @@ export function editorKanbanHost(editor: Editor): KanbanHost {
     editable,
     setState: (id, state, word = "") => { if (editable()) setHeadingState(editor, id, state, word); },
     setParty: (id, state, party, contactId) => { if (editable()) setHeadingParty(editor, id, party, contactId, state); },
-    block: (id, record) => { if (editable()) recordHeading(editor, id, "blocked", record); },
+    block: (id, blocker, was) => { if (editable()) blockHeading(editor, id, blocker, was); },
+    blocker(id) {
+      const section = requirementSections(editor.state.doc).find(each => each.id === id);
+      return section ? sectionBlocker(editor.state.doc, section)?.blocker ?? null : null;
+    },
     add(after, title, state, party = "") {
       const text = title.trim(), section = requirementSections(editor.state.doc).find(each => each.id === after);
       if (!editable() || !text || !section) return;
