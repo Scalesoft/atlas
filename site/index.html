@@ -256,6 +256,34 @@ pre .c { color: #7d89b8; } pre .k { color: var(--teal); } pre .s { color: #ffd38
 .panel[hidden] { display: none; }
 .note { font-size: 13.5px; color: var(--dim); padding: 0 22px 18px; margin: -6px 0 0; }
 
+/* releases: every named release has its fruit, drawn when you reach it */
+.releases { display: grid; gap: 28px; margin-top: 56px; }
+.rel { display: grid; grid-template-columns: 176px 1fr; gap: 36px; padding: 32px; }
+.mark { display: block; aspect-ratio: 1; pointer-events: none; }
+.mark svg { display: block; width: 100%; height: 100%; }
+.rel .mark { width: 176px; margin-top: -8px; }
+.rel .ver { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 500 12px/1 var(--mono); color: var(--dim); letter-spacing: .1em; text-transform: uppercase; }
+.rel .ver a { color: var(--muted); text-decoration: none; } .rel .ver a:hover { color: var(--ink); }
+.rel .badge { --glow: #2fe6d2; color: #9ff3e8; background: rgba(47, 230, 210, .1); box-shadow: inset 0 0 0 1px rgba(47, 230, 210, .35); }
+.rel h3 { margin: 12px 0 0; font: 600 clamp(30px, 3.4vw, 40px)/1.1 'Fraunces', serif; letter-spacing: -.01em; }
+.rel .say { margin: 10px 0 0; max-width: 60ch; color: var(--muted); font-size: 18px; }
+.rel ul { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; }
+.rel li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; color: var(--muted); font-size: 15.5px; }
+.rel li::before { content: ''; width: 10px; height: 10px; margin-top: 7px; border-radius: 3px; background: var(--grad); box-shadow: 0 0 12px rgba(137, 181, 255, .7); }
+.rel li b { display: block; color: var(--ink); font-weight: 600; }
+.patches { margin: 26px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 14.5px; color: var(--muted); }
+.patches p { margin: 0; display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; }
+.patches a { font: 500 12.5px/1.9 var(--mono); color: var(--dim); text-decoration: none; letter-spacing: .04em; } .patches a:hover { color: var(--ink); }
+.older { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 8px; }
+.older > * { display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: start; padding: 20px; text-decoration: none; }
+.older .mark { width: 56px; overflow: visible; }
+.older .mark svg { width: 160%; height: 160%; margin: -30%; }     /* the fruit fills half its square: trim the margin */
+.older b { display: block; font: 600 19px/1.2 'Fraunces', serif; transition: color .2s; }
+.older a:hover b { color: var(--blue); }
+.older small { display: block; margin-top: 4px; font: 500 11.5px/1.4 var(--mono); color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
+.older .t { display: block; margin-top: 8px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.releases .more { display: flex; justify-content: center; margin-top: 12px; }
+
 /* deploy */
 .deploy { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; margin-top: 56px; align-items: start; }
 .ol { counter-reset: s; display: grid; gap: 16px; }
@@ -292,7 +320,7 @@ footer nav { margin-left: auto; display: flex; gap: 18px; }
 footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); }
 
 /* grid/flex children must be allowed to shrink, or long code lines widen the page */
-.step > *, .dev > *, .deploy > *, .ol > div, .wide > *, .grid > *, .ai-two > *, .does > *, .term { min-width: 0; }
+.step > *, .dev > *, .deploy > *, .ol > div, .wide > *, .grid > *, .ai-two > *, .does > *, .term, .rel > *, .older > * { min-width: 0; }
 
 /* reveal on scroll */
 .rv { opacity: 0; transform: translateY(18px); transition: opacity .8s ease, transform .8s ease; }
@@ -309,6 +337,10 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
   .does > div:nth-child(even) { border-left: 1px solid var(--line) !important; }
   .side { position: static; }
   .dim.v { display: none; }
+  .rel { grid-template-columns: 120px 1fr; gap: 28px; }
+  .rel .mark { width: 120px; }
+  .rel ul { grid-template-columns: 1fr; }
+  .older { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 680px) {
   body { font-size: 16px; }
@@ -324,6 +356,10 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
   .ol > div::after { left: 14px; top: 18px; }
   .film .play { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
   footer nav { margin-left: 0; }
+  .rel { grid-template-columns: 1fr; gap: 4px; padding: 22px 18px; }
+  .rel .mark { width: 96px; margin: -6px 0 0 -10px; }
+  .patches p { grid-template-columns: 1fr; gap: 0; }
+  .older { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -337,7 +373,7 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Atlas, back to top"><img src="assets/bloom.svg" alt="" width="30" height="30">Atlas</a>
     <nav aria-label="Sections">
-      <a href="#story">Story</a><a href="#ai">AI</a><a href="#features">Features</a><a href="#developers">Developers</a><a href="#deploy">Deploy</a>
+      <a href="#story">Story</a><a href="#ai">AI</a><a href="#features">Features</a><a href="#developers">Developers</a><a href="#releases">Releases</a><a href="#deploy">Deploy</a>
     </nav>
     <a class="btn ghost" href="https://github.com/Scalesoft/atlas">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -503,7 +539,22 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
       <div class="card glass rv">
         <div class="ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="15.5" y="4" width="5" height="13" rx="1.5"/></svg></div>
         <h3>Plans become work.</h3>
-        <p>Checklists turn into trackers that people and AI move forward together, linked back to the page they came from.</p>
+        <p>Checklists turn into trackers, and requirements into a Kanban with owners, dependencies and blockers, which people and AI move forward together.</p>
+      </div>
+      <div class="card glass rv">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M15.5 6.5h5M15.5 10h5M17.5 13.5h3"/></svg></div>
+        <h3>Who knows what.</h3>
+        <p>Search a topic and find the people who know it, with their level. One click on anyone shows their contact, knowledge and recent work.</p>
+      </div>
+      <div class="card glass rv">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.4-7 9-4-1.6-7-4.7-7-9V6.3z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg></div>
+        <h3>Content you can trust.</h3>
+        <p>Every page has an owner and a date until which it holds. See what is verified, what expires soon and what people actually read.</p>
+      </div>
+      <div class="card glass rv">
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1M20 14v1"/></svg></div>
+        <h3>Business cards with a QR code.</h3>
+        <p>Hover over a colleague to see their card. Download it, or scan its QR code to save them in your phone, even outside the company network.</p>
       </div>
       <div class="card glass rv">
         <div class="ic"><svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></div>
@@ -591,6 +642,81 @@ curl --header <span class="s">"Authorization: Bearer $ATLAS_TOKEN"</span> \
   </div>
 </section>
 
+<!-- ================= releases ================= -->
+<section class="sec" id="releases">
+  <div class="wrap">
+    <div class="eyebrow">Releases</div>
+    <h2>A new fruit <span class="grad">every few days.</span></h2>
+    <p class="intro">Every named release gets a codename, a fruit and the next letter of the alphabet. Here is what the latest ones brought.</p>
+
+    <div class="releases">
+      <article class="rel glass rv">
+        <span class="mark" data-mark="vanilla" aria-hidden="true"></span>
+        <div>
+          <div class="ver"><span class="badge">Latest</span><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.0">Atlas 5.3 · 1 Dec 2026</a></div>
+          <h3>Vivid Vanilla</h3>
+          <p class="say">See at a glance how work moves, who knows what, and what depends on what.</p>
+          <ul>
+            <li><span><b>Requirements on a Kanban</b>A page's requirements become cards in columns by state. Move them with the mouse or the keyboard, and watch colleagues and AI move them live.</span></li>
+            <li><span><b>Who knows what</b>Type a topic into search and see the people who know it, with their level. C#, Csharp and C sharp are one topic.</span></li>
+            <li><span><b>Dependencies and blockers</b>Every requirement says who it is for, what it depends on and what blocks it, typed right under its heading.</span></li>
+            <li><span><b>Header images</b>A space gives its pages a drawing in the header, and any page can pick its own.</span></li>
+          </ul>
+          <div class="patches">
+            <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.2">5.3.2 · 1 Dec</a><span>One place for every person: click anyone, anywhere, and their contact, knowledge and recent work open beside the page, with a full person page one click further.</span></p>
+            <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.1">5.3.1 · 1 Dec</a><span>A small fix for the Kanban.</span></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="rel glass rv">
+        <span class="mark" data-mark="ume" aria-hidden="true"></span>
+        <div>
+          <div class="ver"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.2.0">Atlas 5.2 · 26 Nov 2026</a></div>
+          <h3>Unerring Ume</h3>
+          <p class="say">Content you can trust: every page shows who stands behind it and until when it holds.</p>
+          <ul>
+            <li><span><b>Verified pages</b>A page has an owner and a date until which it holds. Anyone who may edit it verifies it again with one click.</span></li>
+            <li><span><b>Content health</b>See what is verified, what expires soon, what has no owner, and what people actually read.</span></li>
+            <li><span><b>Discussion in place</b>A colleague's new comment shows for a moment under the avatars. Reply right there.</span></li>
+            <li><span><b>Your own colour</b>Pick the colour your cursor and avatar show to others. Two people on one page never share one.</span></li>
+          </ul>
+          <div class="patches">
+            <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.2.2">5.2.2 · 27 Nov</a><span>AI agents can look up exactly how to write every part of a page; calmer menus and a quieter save indicator.</span></p>
+            <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.2.1">5.2.1 · 26 Nov</a><span>A tab left open during an update picks up the new version on its own.</span></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="rel glass rv">
+        <span class="mark" data-mark="tangerine" aria-hidden="true"></span>
+        <div>
+          <div class="ver"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.1.0">Atlas 5.1 · 24 Nov 2026</a></div>
+          <h3>Tandem Tangerine</h3>
+          <p class="say">Together on one page: see where everyone is, what they write, and who knows what.</p>
+          <ul>
+            <li><span><b>Live pointers</b>Everyone's mouse and cursor on a page or a board, in their own colour and with their name.</span></li>
+            <li><span><b>AI writes before your eyes</b>Text from the assistant or an agent appears word by word, with its own cursor.</span></li>
+            <li><span><b>Business cards with a QR code</b>Hover over a person to see their card, and scan it straight into your phone.</span></li>
+            <li><span><b>A livelier history</b>A chart over the page history shows who wrote how much and when, AI included.</span></li>
+          </ul>
+          <div class="patches">
+            <p><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.1.1">5.1.1 · 24 Nov</a><span>PDF export on a newer Chromium and updated libraries.</span></p>
+          </div>
+        </div>
+      </article>
+
+      <div class="older">
+        <a class="glass rv" href="https://github.com/Scalesoft/atlas/releases/tag/v5.0.0"><span class="mark" data-mark="strawberry" data-still aria-hidden="true"></span><span><b>Shared Strawberry</b><small>5.0 · 15 Nov 2026</small><span class="t">Atlas goes open source.</span></span></a>
+        <div class="glass rv"><span class="mark" data-mark="raspberry" data-still aria-hidden="true"></span><span><b>Radiant Raspberry</b><small>4.1 · 14 Nov 2026</small><span class="t">An access overview that says who may go where, and why.</span></span></div>
+        <div class="glass rv"><span class="mark" data-mark="quince" data-still aria-hidden="true"></span><span><b>Quiet Quince</b><small>4.0 · 12 Nov 2026</small><span class="t">Pages open at once, you just type, and Atlas saves quietly.</span></span></div>
+        <div class="glass rv"><span class="mark" data-mark="pear" data-still aria-hidden="true"></span><span><b>Performant Pear</b><small>3.5 · 2 Nov 2026</small><span class="t">Snappier pages, and requirements you edit as one piece.</span></span></div>
+      </div>
+      <div class="more rv"><a class="btn ghost" href="https://github.com/Scalesoft/atlas/releases">All releases on GitHub <span aria-hidden="true">→</span></a></div>
+    </div>
+  </div>
+</section>
+
 <!-- ================= deploy ================= -->
 <section class="sec" id="deploy">
   <div class="wrap">
@@ -637,7 +763,7 @@ docker compose up -d</code></pre>
           <h3>Requirements</h3>
           <dl class="spec">
             <dt>Runtime</dt><dd>Docker with Compose v2</dd>
-            <dt>Database</dt><dd>PostgreSQL 19 + pgvector (its own image)</dd>
+            <dt>Database</dt><dd>PostgreSQL 19 + pgvector (the official image)</dd>
             <dt>Memory</dt><dd>about 2 GB (Atlas is capped at 1.5 GB)</dd>
             <dt>Platform</dt><dd>linux/amd64 is what we run in production</dd>
             <dt>Licence</dt><dd>MIT</dd>
@@ -722,6 +848,16 @@ document.querySelectorAll('pre').forEach(pre => {
 // reveal on scroll
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
 document.querySelectorAll('.rv').forEach(el => io.observe(el));
+
+// release fruits: drawn inline once in view, so the mark's own intro plays when you see it (an <img> would have finished it)
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const marks = new IntersectionObserver(es => es.forEach(async e => {
+  if (!e.isIntersecting) return;
+  marks.unobserve(e.target);
+  if (still) e.target.dataset.still = '';
+  try { const r = await fetch(`assets/marks/${e.target.dataset.mark}.svg`); if (r.ok) e.target.innerHTML = await r.text(); } catch { /* decoration only */ }
+}), { rootMargin: '0px 0px -15% 0px' });
+document.querySelectorAll('[data-mark]').forEach(el => marks.observe(el));
 </script>
 </body>
 </html>
