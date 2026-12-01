@@ -72,7 +72,7 @@ const saved: ApiLevel = "write";
       <PersonalApiTokens :source="noModule" />
     </SettingsSection>
 
-    <SettingsSection title="PersonalApiTokens — bez oprávnění" description="Účet má úroveň Bez API. Jediný blok nahoře řekne, že jde o samostatné oprávnění účtu a o jakou úroveň (Čtení, nebo Zápis) požádat. Správci wiki (prop account-href) místo toho řekne, že si ho může povolit, a odkáže na vlastní účet ve Správě wiki › Lidé; role správce wiki oprávnění nezahrnuje.">
+    <SettingsSection title="PersonalApiTokens — bez oprávnění" description="Účet má úroveň Bez API. Jeden blok nahoře jednou krátkou větou řekne, co chybí a co dál: uživatel má požádat správce wiki o Čtení, nebo Zápis; správce wiki (prop account-href) si ho zapne sám a tlačítko ho vezme na sekci API a MCP vlastního účtu (Správa wiki › Lidé › účet › Účet, ?oddil=api).">
       <PersonalApiTokens :source="denied" account-href="#/gallery/settings" />
     </SettingsSection>
 

@@ -323,7 +323,6 @@ async function openDocs() {
 // The token flow replaces the lists and with them the frame's host.
 watch(creating, (value) => { if (value) closeDocs(); });
 
-const deniedText = computed(() => (props.accountHref ? t.tokens.notAllowedAdmin : t.tokens.notAllowedAsk)(apiLevelInfo.read.label, apiLevelInfo.write.label));
 const levelNote = computed(() => (ceiling.value === "none" ? "" : t.tokens.levelNote(apiLevelInfo[ceiling.value].label.toLocaleLowerCase(locale))));
 // A token whose usability changed since the last load pops its state (the prototype's status change).
 const usability = new Map<string, boolean>();
@@ -407,7 +406,7 @@ onUnmounted(() => {
 
       <div v-else key="lists" class="token-lists">
         <!-- The one place that says why tokens cannot be issued and what to do about it, whether MCP is on or not. -->
-        <EmptyState v-if="!catalog.canIssueTokens" compact icon="lock" :title="t.tokens.notAllowed" :text="deniedText" data-api-permission>
+        <EmptyState v-if="!catalog.canIssueTokens" compact icon="lock" :title="t.tokens.notAllowed" :text="accountHref ? t.tokens.notAllowedAdmin : t.tokens.notAllowedAsk" data-api-permission>
           <Button v-if="accountHref" size="sm" as-child><a :href="accountHref" data-api-permission-link><AtlasIcon name="account" :size="15" />{{ t.tokens.openOwnAccount }}</a></Button>
         </EmptyState>
         <SettingsSection v-if="mcpOn" :title="t.tokens.connectMcp" icon="plug" :description="t.tokens.connectMcpDescription" data-mcp-profile-guide>

@@ -10,6 +10,8 @@ import ApiLevelPicker from "./ApiLevelPicker.vue";
 import { ApiError, errorMessage } from "../../../api";
 import { adminApi, type AiUserPolicy, type ApiAccess, type DirectoryUser, type Invitation } from "../../../administration";
 import { reauthRequiredCode } from "../../../protection";
+import { scrollBehavior } from "../../../motion/aiMotion";
+import { useOptionalSettingsRoute } from "../useSettingsRoute";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
@@ -245,9 +247,14 @@ async function resetPassword(proof: string | null) {
 // A reset of an account that never activated is a new invitation (7 days); any other reset lasts 30 minutes.
 const resetNote = computed(() => t.accountDetail.resetNote(resetCode.value ? ` ${codeValidity(resetCode.value)}` : ""));
 
+// `?oddil=api` (the profile's link for an admin without the permission) brings the API a MCP section into view.
+const route = useOptionalSettingsRoute();
+const root = ref<HTMLElement>();
 onMounted(() => {
   void loadApi();
   void loadAi();
+  const section = route?.route.value.query.oddil === "api" ? root.value?.querySelector<HTMLElement>("[data-account-api]") : null;
+  section?.scrollIntoView?.({ block: "start", behavior: scrollBehavior(section) });
 });
 onBeforeUnmount(() => {
   disposed = true;
@@ -256,7 +263,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="account-detail" :aria-busy="saving || undefined">
+  <div ref="root" class="account-detail" :aria-busy="saving || undefined">
     <ConflictNote v-if="conflict" :text="conflict" :reload-label="t.common.reload" :busy="reloadingConflict || saving" data-account-conflict @reload="reloadAfterConflict" @dismiss="conflict = ''" />
 
     <SettingsSection :title="t.card.tabAccount" icon="account" :description="t.accountDetail.description">
@@ -284,7 +291,7 @@ onBeforeUnmount(() => {
       </p>
     </SettingsSection>
 
-    <SettingsSection :title="t.accountDetail.apiTitle" icon="key-round" :description="t.accountDetail.apiDescription">
+    <SettingsSection :title="t.accountDetail.apiTitle" icon="key-round" :description="t.accountDetail.apiDescription" data-account-api>
       <LoadingNote v-if="apiLoading && !apiState" :label="t.accountDetail.apiLoading" />
       <ErrorState v-else-if="apiError && !apiState" :title="t.accountDetail.apiFailed" :text="apiError" :busy="apiLoading" @retry="loadApi()" />
       <template v-else-if="apiState">
@@ -358,4 +365,5 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .account-detail { display: grid; gap: 16px; min-width: 0; }
+.account-detail > [data-account-api] { scroll-margin-top: 72px; }
 </style>

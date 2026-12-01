@@ -74,7 +74,7 @@ describe('profile navigation state', () => {
     wrapper = mount(ProfilePage, { props: { ...props, tab: 'api', isWikiAdmin: true, userId: 'admin-id' } }); await flushPromises();
     expect(wrapper.get(tab('api')).text()).toContain('API a MCP');
     await vi.waitFor(() => expect(wrapper!.find('[data-api-permission-link]').exists()).toBe(true));
-    expect(wrapper.get('[data-api-permission-link]').attributes('href')).toBe('#/settings/people/accounts/admin-id');
+    expect(wrapper.get('[data-api-permission-link]').attributes('href')).toBe('#/settings/people/accounts/admin-id/account?oddil=api');
   });
 
   it('keeps MCP and owned-token access visible with issuance denied and reuses the navigation catalog', async () => {

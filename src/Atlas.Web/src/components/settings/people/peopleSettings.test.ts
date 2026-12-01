@@ -616,6 +616,13 @@ describe("person card", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
+  it("brings the API a MCP section into view for the profile's link (?oddil=api)", async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await open("#/settings/people/accounts/u-jana/account?oddil=api");
+    expect(scroll.mock.contexts.map((element) => (element as HTMLElement).hasAttribute("data-account-api"))).toEqual([true]);
+    scroll.mockRestore();
+  });
+
   it("changes the personal API token permission; revoking asks first and sends the observed version", async () => {
     const view = await open("#/settings/people/accounts/u-jana/account");
     const level = (value: string) => `[data-api-access] [data-value="${value}"]`;

@@ -66,22 +66,19 @@ describe("personal API permission boundaries", () => {
     vi.mocked(api).mockResolvedValue(catalog(false, [], { mcpEnabled: true, mcpUrl: "https://wiki.example/mcp" }));
     wrapper = mount(PersonalApiTokens, { attachTo: document.body });
     await flushPromises();
-    // A member is told it is a separate permission, whom to ask and for which level; there is nothing to open.
-    const denied = wrapper.get("[data-api-permission]").text();
-    expect(denied).toContain("samostatné oprávnění");
-    expect(denied).toContain("správce wiki o úroveň Čtení");
-    expect(denied).toContain("Zápis");
+    // A member is told whom to ask and for what; there is nothing to open.
+    expect(wrapper.get("[data-api-permission]").text()).toContain("Požádejte správce wiki, ať vám je zapne pro Čtení, nebo Zápis.");
     expect(wrapper.find("[data-api-permission-link]").exists()).toBe(false);
     expect(wrapper.find("[data-token-new]").exists()).toBe(false);
     expect(wrapper.find("[data-api-docs]").exists()).toBe(false);
     expect(wrapper.find("[data-token-revoke]").exists()).toBe(false);
     expect(wrapper.find("[data-mcp-profile-url]").exists()).toBe(true);
   });
-  it("tells a wiki admin the role does not include the permission and links to their own account", async () => {
+  it("tells a wiki admin to turn it on in their own account and links there", async () => {
     vi.mocked(api).mockResolvedValue(catalog(false, [], { mcpEnabled: true, mcpUrl: "https://wiki.example/mcp" }));
     wrapper = mount(PersonalApiTokens, { props: { accountHref: "#/settings/people/accounts/me" }, attachTo: document.body });
     await flushPromises();
-    expect(wrapper.get("[data-api-permission]").text()).toContain("role správce wiki ho nezahrnuje");
+    expect(wrapper.get("[data-api-permission]").text()).toContain("Zapněte si je ve svém účtu ve Správě wiki.");
     expect(wrapper.get("[data-api-permission-link]").attributes("href")).toBe("#/settings/people/accounts/me");
   });
   it("revokes through the owner endpoint after a destructive confirmation and keeps a failure in the dialog", async () => {
@@ -103,7 +100,7 @@ describe("personal API permission boundaries", () => {
     wrapper = mount(PersonalApiTokens, { attachTo: document.body });
     await flushPromises();
     expect(wrapper.find("[data-token-new]").exists()).toBe(false);
-    expect(wrapper.text()).toContain("Dříve vydané tokeny můžete stále zneplatnit");
+    expect(wrapper.text()).toContain("Dříve vydané můžete zneplatnit");
     await wrapper.get("[data-token-revoke]").trigger("click");
     await wrapper.get("[data-confirm-cancel]").trigger("click");
     expect(api).toHaveBeenCalledTimes(1);

@@ -130,7 +130,7 @@ const navSections = computed(() => sections.flatMap((item) => {
   if (item.id === "api" && apiCatalog.value && !props.isWikiAdmin && !apiCatalog.value.mcpEnabled && !apiCatalog.value.canIssueTokens && !apiCatalog.value.tokens.length) return [];
   return [item];
 }));
-const ownAccountHref = computed(() => (props.isWikiAdmin && props.userId ? `#/settings/people/accounts/${encodeURIComponent(props.userId)}` : undefined));
+const ownAccountHref = computed(() => (props.isWikiAdmin && props.userId ? `#/settings/people/accounts/${encodeURIComponent(props.userId)}/account?oddil=api` : undefined));
 /** Účet and Vzhled are one page (Účet a vzhled); every other section is a page of its own. */
 const pageTab = computed(() => profilePageOf(props.tab));
 // The sections swap with the shared page hooks (settings/pageSwap.ts): the new one starts at the top, the old one fades where the reader saw it.
