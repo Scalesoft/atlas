@@ -166,7 +166,7 @@ watch(search, () => {
   if (mode.value === "list" && loaded.value) searchTimer = setTimeout(() => void loadList(), 250);
 });
 const sorted = computed(() => [...users.value].sort((a, b) => a.displayName.localeCompare(b.displayName, locale)));
-const matchesStatus = (user: DirectoryUser, filter: StatusFilter) => !filter || (filter === "admin" ? user.isWikiAdmin : accountStatus(user) === filter);
+const matchesStatus = (user: DirectoryUser, filter: StatusFilter) => !filter || (filter === "admin" ? user.isWikiAdmin || !!user.isHubWikiAdmin : accountStatus(user) === filter);
 // While the server's answer is on its way the loaded rows narrow at once (P17), by the server's rule: every word in the name or
 // the username, case and diacritics aside. Its rows always match, so the filter stays harmless after.
 const shown = computed(() => {
@@ -373,7 +373,7 @@ function replace(saved: DirectoryUser) {
                     <span class="people-name">
                       <span class="people-name-line">
                         <a class="people-link" :href="router.href(`people/accounts/${user.id}`)" :data-open-account="user.id" :aria-label="t.accounts.openFor(user.displayName)" @click="peek(user, $event)">{{ user.displayName }}</a>
-                        <StatusBadge v-if="user.isWikiAdmin" tone="accent" icon="shield-check" :label="t.common.wikiAdmin" size="sm" />
+                        <StatusBadge v-if="user.isWikiAdmin || user.isHubWikiAdmin" tone="accent" icon="shield-check" :label="t.common.wikiAdmin" size="sm" data-account-wiki-admin />
                         <StatusBadge v-if="user.id === context.userId" tone="info" icon="account" :label="t.accounts.you" size="sm" />
                       </span>
                       <span class="people-login">{{ user.username }}</span>

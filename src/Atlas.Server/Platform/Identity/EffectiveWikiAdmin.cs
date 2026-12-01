@@ -27,6 +27,15 @@ public static class EffectiveWikiAdmin
         return new(actor.IsWikiAdmin && actor.OidcAdminIssuer is null, actor.IsWikiAdmin ? actor.OidcAdminIssuer : null, until);
     }
 
+    /// <summary>The groups whose Hub binding makes the account a wiki admin now: the rows of the view per group, each only while its
+    /// verification lasts.</summary>
+    public static async Task<IList<Guid>> HubGroupsAsync(ISession session, Guid userId, CancellationToken ct) =>
+        await session.CreateSQLQuery("""
+            SELECT m."GroupId" FROM "EffectiveGroupMember" m
+            JOIN "HubGroupBinding" b ON b."GroupId"=m."GroupId" AND b."GrantsWikiAdmin"
+            WHERE m."UserId"=:user AND statement_timestamp()<m."VerifiedUntil"
+            """).AddScalar("GroupId", NHibernateUtil.Guid).SetParameter("user", userId).ListAsync<Guid>(ct);
+
     public static async Task<bool> IsAdminAsync(ISession session, UserAccount actor, CancellationToken ct) =>
         (await ReadAsync(session, actor, ct)).Authority(DateTime.UtcNow).Allowed;
 }

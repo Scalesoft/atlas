@@ -171,7 +171,7 @@ const candidates = computed<ChoiceOption[]>(() => {
   const taken = new Set(members.value.map((member) => member.id));
   return found.value
     .filter((user) => user.isActive && !taken.has(user.id))
-    .map((user) => ({ value: user.id, label: user.displayName, description: user.username, icon: "account", badge: user.isWikiAdmin ? t.common.wikiAdmin : undefined }));
+    .map((user) => ({ value: user.id, label: user.displayName, description: user.username, icon: "account", badge: user.isWikiAdmin || user.isHubWikiAdmin ? t.common.wikiAdmin : undefined }));
 });
 const addPanel = ref<HTMLElement>();
 const addButton = ref<InstanceType<typeof Button>>();

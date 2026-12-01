@@ -493,6 +493,7 @@ public sealed class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync"] = Kind.AtomicWrite,
         ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Platform.Identity.DownloadCredentials.ReadAsync"] = Kind.ReadProjection,
+        ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.HubGroupsAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.ReadAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Platform.Identity.GrantSubjects.RequireExistsAsync"] = Kind.ReadProjection,
         ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = Kind.AtomicWrite,

@@ -38,15 +38,15 @@ import { allLevelOptions } from "../access/accessKinds";
 import { useOptionalSettingsRoute } from "../useSettingsRoute";
 import AccountStatusBadge from "./AccountStatusBadge.vue";
 import InviteAccountWizard from "./InviteAccountWizard.vue";
-import { accountSourceLabels } from "./accountStatus";
+import { accountSourceLabels, wikiAdminLabel } from "./accountStatus";
 
 /**
  * Účet, the wiki administrator's part of a person's profile (ContentDetail): the account of the contact (`accountId`, its directoryId)
  * with its state, groups and what spaces it reaches and how, and the way into its full card (Přístupy, Účet, Skupiny, Tokeny, Činnost)
- * and to Přidat přístup; read only, every change happens on the card. A contact without an account offers „Vytvořit účet“: the invitation
+ * through one action, Spravovat účet; read only, every change happens on the card. A contact without an account offers „Vytvořit účet“: the invitation
  * of Lidé (InviteAccountWizard) with the contact's name, the new account linked to this contact in the same request. Anyone but a wiki
- * administrator sees nothing and the admin endpoints are not asked (they refuse anyone else anyway). It replaced PersonPeek, the
- * separate dock of Lidé: Lidé opens the person's profile.
+ * administrator sees nothing and the admin endpoints are not asked (they refuse anyone else anyway). Správa wiki → Lidé opens this
+ * dock too (a name there is the person, as everywhere).
  */
 const props = withDefaults(defineProps<{ accountId?: string; contact: { id: string; name: string }; spaces?: { id: string; color: string }[];
   source?: PersonAccountSource }>(), { accountId: undefined, spaces: undefined, source: () => liveSource });
@@ -86,6 +86,7 @@ const spaceEntries = computed(() => (access.value?.entries ?? []).filter((entry)
 const otherEntries = computed(() => (access.value?.entries.length ?? 0) - spaceEntries.value.length);
 const spaceColor = (id?: string | null) => props.spaces?.find((space) => space.id === id)?.color ?? "blue";
 const spaceOptions = allLevelOptions();
+const adminLabel = computed(() => (account.value ? wikiAdminLabel(account.value, access.value?.principal) : undefined));
 // The loading note keeps `min-height: 20px`, which would hold its box open for the whole fold and drop the card by its height at the end.
 const loadingHooks = {
   ...disclosureHooks,
@@ -113,14 +114,12 @@ const loadingHooks = {
         <p class="person-peek-meta">{{ account.username }} · {{ accountSourceLabels[account.source].label.toLocaleLowerCase(locale) }}</p>
         <div class="person-peek-badges">
           <AccountStatusBadge :account="account" size="sm" />
-          <StatusBadge v-if="account.isWikiAdmin" tone="accent" icon="shield-check" :label="t.common.wikiAdmin" size="sm" />
+          <StatusBadge v-if="adminLabel" tone="accent" icon="shield-check" :label="adminLabel" size="sm" data-person-account-admin />
           <StatusBadge v-if="account.id === me.id" tone="info" icon="account" :label="t.peek.you" size="sm" />
         </div>
       </template>
       <div class="person-peek-actions">
         <Button size="sm" as-child><a :href="href(path)" data-person-account-open>{{ t.peek.openCard }}</a></Button>
-        <Button size="sm" variant="outline" as-child><a :href="href(`${path}/new`)"><AtlasIcon name="plus" :size="15" />{{ t.common.addAccess }}</a></Button>
-        <Button size="sm" variant="ghost" as-child><a :href="href(`${path}/account`)">{{ t.peek.accountAndPassword }}</a></Button>
       </div>
 
       <!-- What loads last unfolds under the header (height and opacity) instead of making the card grow in one frame. -->

@@ -326,6 +326,14 @@ describe("people", () => {
     panel.reset();
   });
 
+  it("marks and filters a wiki admin through a Hub group like one with the account's own switch", async () => {
+    state.users = state.users.map((item) => (item.id === "u-hub" ? { ...item, isHubWikiAdmin: true } : item));
+    const view = await open("#/settings/people/accounts");
+    expect(view.find('[data-account="u-hub"] [data-account-wiki-admin]').exists()).toBe(true);
+    await pick("[data-account-filter]", "admin");
+    expect(view.findAll("[data-account]").map((row) => row.attributes("data-account"))).toEqual(["u-admin", "u-hub"]);
+  });
+
   it("counts one set while searching and reads the directory's tallies once beside Nastavení wiki's", async () => {
     const view = await open("#/settings/people/accounts", true, true);
     expect(calls.filter((call) => call.path === "/admin/users/summary")).toHaveLength(1);
@@ -565,6 +573,15 @@ describe("person card", () => {
     expect(calls.filter((call) => call.method === "GET" && call.path === "/admin/users").length).toBe(reads + 1);
     expect((view.get("[data-account-display-name]").element as HTMLInputElement).value).toBe("Jana od kolegy");
     expect(view.find("[data-account-conflict]").exists()).toBe(false);
+  });
+
+  it("says where the wiki admin role comes from when a group gives it and the account's own switch is off", async () => {
+    state.principals["u-jana"]!.principal = { ...janaAccess().principal, isWikiAdmin: true, wikiAdminGroups: [{ id: "g-admins", name: "Global-Admin" }] };
+    const view = await open("#/settings/people/accounts/u-jana/account");
+    expect(view.text()).toContain("Správce wiki ze skupiny Global-Admin");
+    expect(view.get("[data-account-admin]").attributes("aria-checked")).toBe("false");
+    expect(view.get("[data-account-admin-from]").text()).toBe("Ze skupiny Global-Admin");
+    expect(view.text()).toContain("Správcem wiki už je díky skupině.");
   });
 
   it("turns Správce wiki on only after a fresh sign-in and sends the proof", async () => {

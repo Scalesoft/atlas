@@ -23,6 +23,6 @@ public sealed class GetUserDirectorySummaryHandler
             await users().RowCountAsync(ct),
             await users().Where(x => x.IsActive == true && x.HasBuiltinCredential == true && x.HasPassword == false).RowCountAsync(ct),
             await users().Where(x => x.IsActive == false).RowCountAsync(ct),
-            await users().Where(x => x.IsWikiAdmin == true).RowCountAsync(ct));
+            await users().Where(x => x.IsWikiAdmin == true || x.IsHubWikiAdmin == true).RowCountAsync(ct));
     }
 }

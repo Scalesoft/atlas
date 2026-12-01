@@ -7,6 +7,8 @@ using Atlas.Server.Features.Attachments.Domain;
 using Atlas.Server.Features.Attachments.Queries;
 using Atlas.Server.Features.ExternalSharing;
 using Atlas.Server.Features.Administration;
+using Atlas.Server.Features.Administration.Contracts;
+using Atlas.Server.Features.Administration.Queries;
 using Atlas.Server.Features.Access.Domain;
 using Atlas.Server.Features.Vaults.Commands;
 using Atlas.Server.Features.Vaults.Contracts;
@@ -166,7 +168,7 @@ public sealed class HubEffectiveAuthorityTests
     [PostgreSqlFact]
     public async Task Hub_admin_is_live_document_authority_without_persisting_or_granting_vault_authority()
     {
-        await using var host = await AtlasTestHost.CreateIsolatedAsync("atlas_hub_authority_") /* own database: the Hub connection is one active row per installation (HubConnectionRevision, UX_HubConnectionRevision_Singleton) and the table is immutable */;
+        await using var host = await AtlasTestHost.CreateIsolatedAsync("atlas_hub_authority_", services => services.AddAdministration()) /* own database: the Hub connection is one active row per installation (HubConnectionRevision, UX_HubConnectionRevision_Singleton) and the table is immutable */;
         var (member, group, identity) = await SeedAsync(host, true);
         var recovery = await host.SeedUserAsync("recovery", true);
         var space = await host.SeedSpaceAsync("Private");
@@ -197,7 +199,22 @@ public sealed class HubEffectiveAuthorityTests
             Assert.Equal(3, await session.CreateSQLQuery("SELECT \"Role\" FROM \"EffectivePageAccess\" WHERE \"UserId\"=:user AND \"PageId\"=:page")
                 .SetParameter("user", member.Id).SetParameter("page", page.Id).UniqueResultAsync<int>());
         }
+        // The access card names the group the role comes from, so Správa wiki → Lidé can say why the account's own flag is off.
+        var card = await host.InvokeAsync<Atlas.Server.Features.Access.Contracts.PrincipalAccess>(new Atlas.Server.Features.Access.Queries.GetMyAccess());
+        Assert.True(card.Principal.IsWikiAdmin);
+        Assert.Equal(group, Assert.Single(card.Principal.WikiAdminGroups!).Id);
+        // Lidé marks and counts the person as a wiki admin while the account's own flag stays off.
+        var listed = Assert.Single(await host.InvokeAsync<IReadOnlyList<UserSummary>>(new ListUsers(Id: member.Id)));
+        Assert.True(listed.IsHubWikiAdmin);
+        Assert.False(listed.IsWikiAdmin);
+        var admins = (await host.InvokeAsync<UserDirectorySummary>(new GetUserDirectorySummary())).Admins;
         await ExpireAsync(host, identity);
+        card = await host.InvokeAsync<Atlas.Server.Features.Access.Contracts.PrincipalAccess>(new Atlas.Server.Features.Access.Queries.GetMyAccess());
+        Assert.False(card.Principal.IsWikiAdmin);
+        Assert.Empty(card.Principal.WikiAdminGroups!);
+        host.Actor.Current = recovery;
+        Assert.False(Assert.Single(await host.InvokeAsync<IReadOnlyList<UserSummary>>(new ListUsers(Id: member.Id))).IsHubWikiAdmin);
+        Assert.Equal(admins - 1, (await host.InvokeAsync<UserDirectorySummary>(new GetUserDirectorySummary())).Admins);
         using var check = host.OpenSession();
         Assert.False((await new SpaceRoles(check).AdminAuthorityAsync(member, space, CancellationToken.None)).Allowed);
         Assert.False((await check.GetAsync<UserAccount>(member.Id)).IsWikiAdmin);

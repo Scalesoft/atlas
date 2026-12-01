@@ -32,7 +32,7 @@ import type { ImpactItem, SettingsTab } from "../types";
 import { useSettingsRoute } from "../useSettingsRoute";
 import AccountDetail from "./AccountDetail.vue";
 import ApiTokensPanel from "./ApiTokensPanel.vue";
-import { accountStatus, accountStatusLabels } from "./accountStatus";
+import { accountStatus, accountStatusLabels, wikiAdminLabel } from "./accountStatus";
 
 /**
  * A person's card in Nastavení wiki → Lidé (`people/accounts/{id}[/tab]`): Přístupy (everything the person reaches and
@@ -81,7 +81,7 @@ const description = computed(() => {
   const status = accountStatusLabels[accountStatus(props.account)].label;
   const signIn = access.value?.principal.lastSignInAt ? t.card.lastSignedIn(formatDateTime(access.value.principal.lastSignInAt)) : undefined;
   const member = groups.value.length ? t.card.groups(groups.value.map((group) => group.name).join(", ")) : undefined;
-  return [props.account.username, status, props.account.isWikiAdmin ? t.common.wikiAdmin : undefined, signIn, member].filter(Boolean).join(" · ");
+  return [props.account.username, status, wikiAdminLabel(props.account, access.value?.principal), signIn, member].filter(Boolean).join(" · ");
 });
 const spaces = computed(() => new Map((access.value?.entries ?? []).map((entry) => [entryKey(entry), entry.spaceId])));
 const rowHref = computed(() => globalRowHref(router, path.value, (row) => spaces.value.get(row.key)));
@@ -172,7 +172,7 @@ async function revokeAll(proof: string | null) {
           <PrincipalAccessEditor v-if="access" :access="access" :reload="load" :row-href="rowHref" :group-href="groupHref" :empty-text="t.card.emptyAccess" />
         </template>
 
-        <AccountDetail v-else-if="tab === 'account'" :key="account.id" :account="account" :current-user-id="currentUserId" :reload="reload" @saved="emit('saved', $event)" />
+        <AccountDetail v-else-if="tab === 'account'" :key="account.id" :account="account" :admin-groups="access?.principal.isWikiAdmin ? access.principal.wikiAdminGroups ?? undefined : undefined" :current-user-id="currentUserId" :reload="reload" @saved="emit('saved', $event)" />
 
         <SettingsSection v-else-if="tab === 'groups'" :title="t.common.groups" icon="users" :count="access ? groups.length : undefined" :description="t.card.groupsDescription">
           <LoadingNote v-if="!access && !error" :label="t.card.loadingGroups" />

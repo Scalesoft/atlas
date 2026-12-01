@@ -42,13 +42,15 @@ const aiModeOptions = (inheritLabel: string) => [{ value: "inherit", label: inhe
  * Správce wiki on or off is a security change: it is confirmed with a fresh sign-in (ReauthDialog) and carries the proof.
  * The groups and the latest changes are tabs of their own on the card.
  */
-const props = defineProps<{ account: DirectoryUser; currentUserId: string; reload: () => Promise<void> }>();
+// adminGroups: the groups that make the person a wiki admin now (the access card); the switch is only the account's own role.
+const props = defineProps<{ account: DirectoryUser; currentUserId: string; reload: () => Promise<void>; adminGroups?: { id: string; name: string }[] }>();
 const emit = defineEmits<{ saved: [account: DirectoryUser] }>();
 const flash = useSettingsFlash();
 let disposed = false;
 
 const isSelf = computed(() => props.account.id === props.currentUserId);
 const source = computed(() => accountSourceLabels[props.account.source]);
+const adminFrom = computed(() => (props.adminGroups?.length ? props.adminGroups.map((group) => group.name) : undefined));
 
 // Account draft. A reload after our own reset keeps what is being edited; any other new state resets it.
 const draft = ref({ displayName: "", isActive: true, isWikiAdmin: false });
@@ -283,8 +285,11 @@ onBeforeUnmount(() => {
       <SettingsRow v-slot="{ id, describedBy }" :label="t.accountDetail.active" :help="t.accountDetail.activeHelp">
         <Switch :id="id" :model-value="draft.isActive" :aria-describedby="describedBy" :disabled="saving" data-account-active @update:model-value="draft.isActive = $event" />
       </SettingsRow>
-      <SettingsRow v-slot="{ id, describedBy }" :label="t.common.wikiAdmin" :help="t.accountDetail.adminHelp">
-        <Switch :id="id" :model-value="draft.isWikiAdmin" :aria-describedby="describedBy" :disabled="saving" data-account-admin @update:model-value="draft.isWikiAdmin = $event" />
+      <SettingsRow v-slot="{ id, describedBy }" :label="t.common.wikiAdmin" :help="adminFrom && !account.isWikiAdmin ? t.accountDetail.adminFromHelp : t.accountDetail.adminHelp">
+        <span class="st-actions">
+          <Switch :id="id" :model-value="draft.isWikiAdmin" :aria-describedby="describedBy" :disabled="saving" data-account-admin @update:model-value="draft.isWikiAdmin = $event" />
+          <StatusBadge v-if="adminFrom" tone="accent" icon="shield-check" :label="t.accountDetail.adminFrom(adminFrom)" size="sm" data-account-admin-from />
+        </span>
       </SettingsRow>
       <p v-if="isSelf && ((account.isActive && !draft.isActive) || (account.isWikiAdmin && !draft.isWikiAdmin))" class="people-warning" role="note">
         <AtlasIcon name="triangle-alert" :size="15" />{{ t.accountDetail.selfWarning }}
