@@ -182,7 +182,7 @@ describe("App: module Boards", () => {
     const app = await start("#/spaces/space-1", ["pages", "boards"]);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
     await settle();
-    await app.get(".search-dialog input").setValue(">tabule");
+    await app.get(".search-dialog textarea").setValue(">tabule");
     await settle();
     expect(document.querySelector("#command-create-board")?.textContent).toContain("Nová tabule");
     (document.querySelector("#command-create-board") as HTMLElement).click();
@@ -196,7 +196,7 @@ describe("App: module Boards", () => {
     const app = await start("#/spaces/space-1", ["pages", "boards"], search);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
     await settle();
-    await app.get(".search-dialog input").setValue("plán");
+    await app.get(".search-dialog textarea").setValue("plán");
     await new Promise(resolve => setTimeout(resolve, 260)); await settle();
     const hit = document.querySelector<HTMLElement>("[data-search-board]")!;
     expect(hit.closest("[data-kind]")?.getAttribute("data-kind")).toBe("boards");

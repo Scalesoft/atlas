@@ -59,7 +59,7 @@ async function openPopulatedSearch(page: Page) {
   await expect(launch).toBeVisible();
   await launch.click();
   const dialog = page.getByRole('dialog', { name: 'Hledat ve wiki', exact: true });
-  const field = dialog.locator('.omnisearch-input input');
+  const field = dialog.locator('.omnisearch-input textarea');
   await field.fill('playbook');
   const options = dialog.getByRole('listbox', { name: 'Výsledky hledání', exact: true }).getByRole('option');
   await expect(options).toHaveCount(50);

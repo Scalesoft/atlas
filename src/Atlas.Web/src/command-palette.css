@@ -61,7 +61,7 @@
    the results and the answer at a readable width. Under 680 px the dialog already fills the screen, so the switch hides. */
 .atlas .app-dialog.search-dialog[data-size][data-search-view="page"]:not(.md-editor *) { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .atlas .app-dialog.search-dialog[data-search-view="page"] .search-columns:not(.md-editor *) { width: min(100%, 1440px); margin-inline: auto; }
-.atlas .app-dialog.search-dialog .search-view-toggle:not(.md-editor *) { flex: none; }
+.atlas .app-dialog.search-dialog .search-view-toggle:not(.md-editor *) { flex: none; align-self: flex-start; margin-top: calc(17px + (var(--search-fs-query) * 1.4 - 32px) / 2); }
 .atlas .app-dialog.search-dialog .search-more-sentinel:not(.md-editor *) { height: 1px; }
 
 /* The header holds the field row and the tab row; the dialog's title stays for assistive technology only. */
@@ -91,12 +91,20 @@
 }
 .atlas .app-dialog.search-dialog .omnisearch-input:not(.md-editor *) {
   /* The wrapper carries the size too: shell.css floors an input on a phone or a touch screen at `max(16px, 1em)`, and its 1em is the wrapper's. */
-  flex: 1; min-width: 0; min-height: 62px; gap: 12px; padding: 0; font-size: var(--search-fs-query);
+  flex: 1; min-width: 0; min-height: 62px; align-items: flex-start; gap: 12px; padding: 17px 0; font-size: var(--search-fs-query);
   border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--accent);
 }
+/* A long question (the AI is asked here too) wraps to a second and a third line; beyond three the field scrolls. The icon and
+   the buttons stay beside the first line. Without `field-sizing` (Firefox) the field keeps one line and scrolls. */
+.atlas .app-dialog.search-dialog .omnisearch-input > svg:not(.md-editor *) { margin-top: calc((var(--search-fs-query) * 1.4 - 20px) / 2); }
+.atlas .app-dialog.search-dialog .omnisearch-input > :is(.search-clear, .search-meaning-status):not(.md-editor *) { margin-block: calc((var(--search-fs-query) * 1.4 - 32px) / 2); }
 .atlas .app-dialog.search-dialog .omnisearch-input:focus-within:not(.md-editor *) { border: 0; box-shadow: none; }
-.atlas .app-dialog.search-dialog .omnisearch-input input:not(.md-editor *) { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; font-size: var(--search-fs-query); line-height: 1.4; color: var(--text); }
-.atlas .app-dialog.search-dialog .omnisearch-input input::placeholder { color: var(--muted); }
+.atlas .app-dialog.search-dialog .omnisearch-input textarea:not(.md-editor *) {
+  flex: 1; min-width: 0; max-height: calc(3 * 1.4em); padding: 0; border: 0; outline: none; background: none;
+  font: inherit; font-size: var(--search-fs-query); line-height: 1.4; color: var(--text);
+  field-sizing: content; resize: none;
+}
+.atlas .app-dialog.search-dialog .omnisearch-input textarea::placeholder { color: var(--muted); }
 .atlas .app-dialog.search-dialog .search-meaning-status:not(.md-editor *) { flex: none; max-width: 40%; }
 .atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { display: flex; flex: 1 0 100%; order: 1; flex-wrap: wrap; min-width: 0; align-items: center; gap: 8px; padding-bottom: 12px; }
 .atlas .app-dialog.search-dialog .search-scope .filter-menu-trigger:not(.md-editor *) { min-height: 36px; font-size: var(--search-fs-body); }
@@ -277,7 +285,7 @@
   .atlas .app-dialog.search-dialog .search-query-controls:not(.md-editor *) { padding: 0 52px 0 14px; }
   .atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { padding-bottom: 8px; }
   .atlas .app-dialog.search-dialog .search-view-toggle:not(.md-editor *) { display: none; }
-  .atlas .app-dialog.search-dialog .omnisearch-input:not(.md-editor *) { min-height: 58px; --search-fs-query: 18px; }
+  .atlas .app-dialog.search-dialog .omnisearch-input:not(.md-editor *) { min-height: 58px; padding-block: 16px; --search-fs-query: 18px; }
   .atlas .app-dialog.search-dialog .search-meaning-status .ai-status-label { display: none; }
   .atlas .app-dialog.search-dialog .search-tabs:not(.md-editor *) { padding: 6px 10px; }
   .atlas .app-dialog.search-dialog .search-tabs .search-source-status:not(.md-editor *),

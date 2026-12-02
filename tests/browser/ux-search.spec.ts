@@ -44,7 +44,7 @@ ${text}` : text });
 }
 async function openPalette(page: Page) {
   await page.keyboard.press("Control+k");
-  await expect(page.locator("dialog.search-dialog input").first()).toBeFocused();
+  await expect(page.locator("dialog.search-dialog textarea").first()).toBeFocused();
 }
 
 test.afterAll(async ({ browser }) => {
@@ -147,7 +147,7 @@ test.describe("search: Ctrl+K palette", () => {
 
 // The whole-page search and infinite results (2026-10-28).
 const dialog = (page: Page) => page.locator("dialog.search-dialog");
-const field = (page: Page) => dialog(page).locator(".omnisearch-input input");
+const field = (page: Page) => dialog(page).locator(".omnisearch-input textarea");
 const selected = (page: Page) => dialog(page).locator('#search-results [role="option"][aria-selected="true"]');
 const view = (page: Page) => dialog(page).getAttribute("data-search-view");
 const searchParams = (page: Page) => new URL(page.url()).searchParams;
@@ -336,7 +336,7 @@ test.describe(`search: infinite results over the real wiki (SFP${process.env.ATL
     for (let press = 0; press < 15; press++) {
       times.push(await page.evaluate(async () => {
         const started = performance.now();
-        document.querySelector("dialog.search-dialog .omnisearch-input input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+        document.querySelector("dialog.search-dialog .omnisearch-input textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return performance.now() - started;
       }));
@@ -371,7 +371,7 @@ test.describe("search: cycle 5 on a touch phone", () => {
   test("SE5-2 the search dialog's controls are 44 px touch targets", async ({ page }) => {
     await signIn(page);
     await page.keyboard.press("Control+k");
-    await expect(page.locator("dialog.search-dialog input").first()).toBeVisible();
+    await expect(page.locator("dialog.search-dialog textarea").first()).toBeVisible();
     await page.keyboard.type("příručka");
     await expect(page.locator('[role="option"]').first()).toBeVisible();
     const small = await page.locator("dialog.search-dialog button, dialog.search-dialog .search-scope-chip, dialog.search-dialog [role=tab]").evaluateAll(controls => controls

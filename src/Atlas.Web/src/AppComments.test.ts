@@ -65,7 +65,7 @@ describe("App: comments", () => {
     const app = await start(`#/spaces/${space.id}`, search);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
     await settle();
-    await app.get(".search-dialog input").setValue("certifikát");
+    await app.get(".search-dialog textarea").setValue("certifikát");
     // The query is debounced: wait for its group, not for a fixed time a loaded machine may exceed.
     const group = await vi.waitFor(() => {
       const found = document.querySelector<HTMLElement>('.search-group[data-kind="comments"]');

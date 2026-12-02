@@ -527,7 +527,7 @@ async function openSearch(early: boolean) {
   launch.focus();
   launch.click();
   await flush(50);
-  const dialog = find<HTMLDialogElement>(".search-dialog")!, field = find<HTMLInputElement>(".omnisearch-input input")!, before = location.hash;
+  const dialog = find<HTMLDialogElement>(".search-dialog")!, field = find<HTMLInputElement>(".omnisearch-input textarea")!, before = location.hash;
   const opened = () => (location.hash === before ? [] : [shellPages.find(page => location.hash.endsWith(page.id))?.title ?? location.hash]);
   const search = session({ early, field, rows: all("#search-results [role=option]"), pre: () => find('#search-results [role=option][aria-selected="true"]'), taken: opened, closed: () => !dialog.open,
     async type(text) {

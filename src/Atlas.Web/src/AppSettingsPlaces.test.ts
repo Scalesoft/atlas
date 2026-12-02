@@ -125,7 +125,7 @@ describe("the rail of three places", () => {
     await app.get(".settings-back").trigger("click"); await settle();
     expect(location.hash).toBe("#/");
     expect(app.find("#atlas-settings-rail").exists()).toBe(false);
-    expect(app.find("textarea").exists()).toBe(false);
+    expect(app.find("textarea:not([role=combobox])").exists()).toBe(false);
     await vi.waitFor(() => expect(app.find("[data-home-dashboard]").exists()).toBe(true));
   });
 

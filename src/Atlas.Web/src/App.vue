@@ -17,7 +17,7 @@ import { Input } from "./components/ui/input";
 import { browserStorage, readStored, writeStored } from "./lib/browserStorage";
 import { setLexiconAccount } from "./linking/lexicon";
 import { unlinkedApi } from "./linking/unlinkedApi";
-import { fieldElement, hostElement } from "./lib/templateRef";
+import { hostElement, textFieldElement } from "./lib/templateRef";
 import { switchSearchInputMode } from "./search/searchInputMode";
 import {
   computed,
@@ -928,7 +928,7 @@ const templateBusy = ref(false);
 const initialPageParent = ref("");
 const initialPageTitle = ref("");
 const canManageTemplates = computed(() => !!currentSpace.value && (!!user.value?.isWikiAdmin || currentSpace.value.role === "Admin"));
-const searchField = ref<ComponentPublicInstance>();
+const searchField = ref<HTMLTextAreaElement>();
 const profilePending = ref(false);
 const profileError = ref("");
 const query = ref("");
@@ -1022,7 +1022,7 @@ async function runCommand(id: string) {
 }
 async function setSearchMode(mode: 'pages' | 'ask' | 'commands') {
   searchResultChosen.value = false;
-  await switchSearchInputMode(fieldElement(searchField.value), query.value, mode, value => {
+  await switchSearchInputMode(textFieldElement(searchField.value), query.value, mode, value => {
     query.value = value;
     autoSearchAnswerAllowed.value = false;
   });
@@ -3924,7 +3924,7 @@ async function openSearch(fromHistory: boolean | Event = false) {
     scheduleSearch();
   }
   await nextTick();
-  fieldElement(searchField.value)?.focus();
+  textFieldElement(searchField.value)?.focus();
 }
 function stopSearch() {
   searchIsOpen.value = false;
@@ -4046,7 +4046,7 @@ async function toggleSearchView() {
   document.getElementById(searchResultId(searchIndex.value))?.scrollIntoView({ block: "nearest" });
   // From the switch (or nowhere) into the field; a row or the answer keeps its focus.
   const active = document.activeElement;
-  if (!active || active === document.body || active.closest("[data-search-view-toggle]")) fieldElement(searchField.value)?.focus({ preventScroll: true });
+  if (!active || active === document.body || active.closest("[data-search-view-toggle]")) textFieldElement(searchField.value)?.focus({ preventScroll: true });
 }
 /** Infinite results: the next page loads while the end of the pages (or headings) comes within 600 px of the view. */
 let moreObserver: IntersectionObserver | undefined;
@@ -4233,13 +4233,17 @@ function openSearchSpaceLink(event: MouseEvent, id: string) {
 watch([query, searchTag, searchSpace, searchContent, searchChangedWithin, searchSort], () => { if (searchIsOpen.value) searchUrl(true); });
 // The question, not the typed text: „? VPN“ (Ctrl+Enter, the ask mode) searches what „VPN“ already found.
 watch([searchQuestion, commandMode, searchTag, searchSpace, searchContent, searchChangedWithin, searchSort], () => { if (searchIsOpen.value) scheduleSearch(); });
+// The query wraps to three lines for a long question, but it stays one line of text: a pasted line break is a space.
+function singleLine(value: string | number) { return String(value).replace(/\s*[\r\n]+\s*/gu, ' '); }
 function searchKeys(event: KeyboardEvent) {
-  const inField = event.target === fieldElement(searchField.value);
+  const inField = event.target === textFieldElement(searchField.value);
+  // Enter never breaks the line of the multi-line field; it opens, runs or asks below.
+  if (inField && event.key === 'Enter' && !event.isComposing) event.preventDefault();
   // The first Esc empties the field, the next one closes the search (P3).
   if (inField && clearOnEscape(event, query.value, () => { query.value = ''; })) return;
   // Tab takes the preselected result as Enter does, once something is typed (P8); the question mode keeps its Tab.
   const tabTakes = inField && event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing && !!query.value.replace(/^\s*[>?]/u, '').trim() && !askMode.value;
-  if (!event.isComposing && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && aiCapabilities.value.answer && event.target === fieldElement(searchField.value)) {
+  if (!event.isComposing && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && aiCapabilities.value.answer && event.target === textFieldElement(searchField.value)) {
     event.preventDefault();
     const text = searchQuestion.value.replace(/^>\s*/u, '');
     query.value = '? ' + text;
@@ -4250,7 +4254,7 @@ function searchKeys(event: KeyboardEvent) {
   }
   if (commandMode.value) {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (event.key.startsWith('Arrow') || commands.value.length || event.target !== fieldElement(searchField.value))) {
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (event.key.startsWith('Arrow') || commands.value.length || event.target !== textFieldElement(searchField.value))) {
       event.preventDefault();
       const count = commands.value.length;
       // The first command is preselected, so ↓ goes on from it to the second (F13); ↑ from the untouched list goes to the last.
@@ -4267,7 +4271,7 @@ function searchKeys(event: KeyboardEvent) {
   }
   if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   // Home and End walk the list too while it has rows (F13); with nothing listed they move the caret.
-  if (["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(event.key) || ((event.key === "Home" || event.key === "End") && (searchResultCount.value > 0 || event.target !== fieldElement(searchField.value)))) {
+  if (["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(event.key) || ((event.key === "Home" || event.key === "End") && (searchResultCount.value > 0 || event.target !== textFieldElement(searchField.value)))) {
     event.preventDefault();
     const count = searchResultCount.value;
     const step = event.key === "PageDown" ? 8 : event.key === "PageUp" ? -8 : event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
@@ -4278,10 +4282,10 @@ function searchKeys(event: KeyboardEvent) {
     searchResultChosen.value = true;
     const selected = document.getElementById(searchResultId(searchIndex.value));
     selected?.scrollIntoView({ block: "nearest" });
-    if (event.target !== fieldElement(searchField.value)) selected?.focus({ preventScroll: true });
+    if (event.target !== textFieldElement(searchField.value)) selected?.focus({ preventScroll: true });
   }
   if (event.key === "Enter" || tabTakes) {
-    if (event.key === "Enter" && askMode.value && !searchResultChosen.value && event.target === fieldElement(searchField.value)) {
+    if (event.key === "Enter" && askMode.value && !searchResultChosen.value && event.target === textFieldElement(searchField.value)) {
       event.preventDefault(); void searchAnswer.ask(); return;
     }
     // Never open a result of the previous query while the typed one is still loading.
@@ -4300,7 +4304,7 @@ function selectSearchPointer(event: PointerEvent, index: number) {
 function searchDialogKeys(event: KeyboardEvent) {
   if (event.key === 'F6' && !event.isComposing) {
     event.preventDefault();
-    const field = fieldElement(searchField.value);
+    const field = textFieldElement(searchField.value);
     const panel = document.querySelector<HTMLElement>('.search-answer-pane:not([inert])');
     const target = event.target === field && panel
       ? panel.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? panel
@@ -5358,11 +5362,12 @@ onUnmounted(() => {
       <template #header-extra>
         <div class="search-query-controls">
         <div class="omnisearch-input" :data-searching="searching">
-          <AtlasIcon name="search" :size="20" /><Input
+          <AtlasIcon name="search" :size="20" /><textarea
             ref="searchField"
             autofocus
-            class="h-auto border-0 bg-transparent p-0 shadow-none dark:bg-transparent focus-visible:border-0 focus-visible:[outline:none]!"
-            v-model="query"
+            rows="1"
+            :value="query"
+            @input="query = singleLine(($event.target as HTMLTextAreaElement).value)"
             maxlength="200"
             :placeholder="commandMode ? t.search.writeCommand : askMode ? t.search.askWiki : t.search.placeholder"
             :aria-label="commandMode ? t.search.findCommand : t.search.wikiPrefix + ' ' + searchScopeLabel"
@@ -5377,7 +5382,7 @@ onUnmounted(() => {
             @keydown="searchKeys"
           />
           <AiStatus v-if="meaningPending" size="xs" state="thinking" :label="t.search.meaning" class="search-meaning-status" data-search-meaning-status />
-          <Button variant="ghost" size="icon-sm" v-if="query" type="button" class="search-clear text-muted-foreground" :aria-label="t.search.clearQuery" @click="query = ''; fieldElement(searchField)?.focus()">
+          <Button variant="ghost" size="icon-sm" v-if="query" type="button" class="search-clear text-muted-foreground" :aria-label="t.search.clearQuery" @click="query = ''; textFieldElement(searchField)?.focus()">
             <AtlasIcon name="close" :size="14" />
           </Button>
         </div>
@@ -5497,7 +5502,7 @@ onUnmounted(() => {
         <p v-if="searchTag || searchContent !== 'all' || searchChangedWithin !== 'any'" class="search-answer-scope-note">{{ t.search.answerScope }}</p>
         <SearchAnswerCard ref="searchAnswerCard" :answer="searchAnswer" :can-continue="canAsk" :source-origin="answerSourceOrigin"
           @continue="continueSearchAnswer" @highlight="highlightedSource = $event" @open-source="assistant.openSource"
-          @try-other="fieldElement(searchField)?.focus()" />
+          @try-other="textFieldElement(searchField)?.focus()" />
         <div v-if="!searchAnswer.visible.value" class="search-answer-idle">
           <h2><CommandIcon name="ai" />{{ t.search.wikiAnswer }}</h2>
           <p>{{ searchAnswer.state.value === 'canceled' ? t.search.answerStopped : searchAnswer.preference.value === 'never' ? t.search.answerOff : t.search.answerEmpty }}</p>
