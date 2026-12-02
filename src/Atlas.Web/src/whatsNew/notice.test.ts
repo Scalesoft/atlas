@@ -14,6 +14,9 @@ describe("Co je nového: when the notice shows", () => {
     // A new account has seen nothing: it takes the running release without the notice.
     expect(whatsNewNotice("3.5.0+abc1234", null)).toBe("adopt");
     expect(whatsNewNotice("3.5.0", undefined)).toBe("adopt");
+    // A patch release of the version the account knows is not announced; one that brings a new version to it is.
+    expect(whatsNewNotice("3.5.2+abc1234", "3.5.0")).toBe("adopt");
+    expect(whatsNewNotice("3.5.2+abc1234", "3.4.3")).toBe("show");
     for (const build of ["3.5.0-dev+abc1234", "3.5.0-dev", "unknown", undefined]) expect(whatsNewNotice(build, "3.4.3"), build).toBe("none");
   });
 
@@ -53,14 +56,9 @@ describe("Co je nového: the notice", () => {
     expect(seen).toHaveBeenCalledOnce();
   });
 
-  it("presents a patch after one of the same version as a small update of the named version, else as the named version", () => {
-    const pear = { codename: "Performant Pear", mark: "pear" };
-    showWhatsNew("3.5.2", { open: vi.fn(), seen: vi.fn() }, pear, "3.5.0");
-    expect(sonner.toast.mock.calls[0]![0]).toBe("Atlas 3.5.2 — opravy verze 3.5 Performant Pear");
-    expect((options() as unknown as { description: string }).description).toBe("Drobné opravy verze, kterou už znáte.");
-    // From an older version the account meets the named version first, never the patch as an equal of it.
-    showWhatsNew("3.5.2", { open: vi.fn(), seen: vi.fn() }, pear, "3.4.3");
-    expect(sonner.toast.mock.calls[1]![0]).toBe("Atlas 3.5 Performant Pear — co je nového");
+  it("announces a patch release reached from an older version as the named version it belongs to", () => {
+    showWhatsNew("3.5.2", { open: vi.fn(), seen: vi.fn() }, { codename: "Performant Pear", mark: "pear" });
+    expect(sonner.toast.mock.calls[0]![0]).toBe("Atlas 3.5 Performant Pear — co je nového");
     expect(releaseLine("3.5.2")).toBe("3.5");
   });
 

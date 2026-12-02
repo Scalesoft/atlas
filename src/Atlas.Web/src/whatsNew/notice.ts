@@ -24,12 +24,13 @@ export const releaseLine = (release: string) => release.replace(/\.\d+$/, "");
 
 /**
  * What the shell does after sign-in: `show` the notice, `adopt` the running release without it (a new account, which has seen
- * nothing), or `none` (seen already, or a development build, which has no notes).
+ * nothing, or a patch release of the version the account already knows: fixes are not announced), or `none` (seen already, or a
+ * development build, which has no notes).
  */
 export function whatsNewNotice(serverVersion: string | undefined, seen: string | null | undefined): "show" | "adopt" | "none" {
   const release = releaseOf(serverVersion);
   if (!release || seen === release) return "none";
-  return seen ? "show" : "adopt";
+  return seen && releaseLine(seen) !== releaseLine(release) ? "show" : "adopt";
 }
 
 export const markReleaseNotesSeen = (version: string) => put<void>("/profile/release-notes", { version });
@@ -40,9 +41,9 @@ const toastId = "whats-new";
  * The notice: it waits until dismissed and steals no focus (sonner's region is a polite live region, reached by Tab or Alt+T).
  * `seen` runs once, whichever way it closes; so does the returned `close` (the page opened another way, e.g. from the palette).
  * `note` is the named version the release belongs to (x.y.0, whatsNew/releaseNotes.ts): the notice says its codename and shows its
- * mark small, as decoration. A patch release after one of the same version the account has seen (`since`) is a small update of it.
+ * mark small, as decoration. Only a new named version is announced (whatsNewNotice), so the notice always names it.
  */
-export function showWhatsNew(release: string, actions: { open: () => void; seen: () => void }, note?: { codename?: string; mark?: string }, since?: string): () => void {
+export function showWhatsNew(release: string, actions: { open: () => void; seen: () => void }, note?: { codename?: string; mark?: string }): () => void {
   let done = false;
   const finish = () => {
     if (done) return;
@@ -62,13 +63,12 @@ export function showWhatsNew(release: string, actions: { open: () => void; seen:
   document.addEventListener("keydown", escape, true);
   const mark = note?.mark;
   const named = `${releaseLine(release)}${note?.codename ? ` ${note.codename}` : ""}`;
-  const patch = since !== undefined && since !== release && releaseLine(since) === releaseLine(release);
-  toast(patch ? t.patchTitle(release, named) : t.title(named), {
+  toast(t.title(named), {
     id: toastId,
     class: `${toastId}-toast`,
     position: "top-center",
     duration: Number.POSITIVE_INFINITY,
-    description: patch ? t.patchText : t.text,
+    description: t.text,
     action: { label: t.show, onClick: () => { finish(); actions.open(); } },
     onDismiss: finish,
     ...(mark ? { icon: () => h(ReleaseMark, { mark, variant: "icon" }) } : {}),
