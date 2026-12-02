@@ -83,9 +83,10 @@
 .atlas .app-dialog.search-dialog .search-top > [data-slot="button"] > svg:not(.md-editor *) { display: none; }
 @media (hover: hover) and (pointer: fine) { .atlas .app-dialog.search-dialog .search-top > [data-slot="button"]:hover:not(.md-editor *) { color: var(--text); background: var(--line); } }
 
-/* Row 1: the field, the meaning status, the scope chips. */
+/* Row 1: the field (with the meaning status and the view toggle) across the whole dialog; the scope chips wrap beneath it,
+   so a long query keeps the dialog's width instead of the room the four chips used to leave it. */
 .atlas .app-dialog.search-dialog .search-query-controls:not(.md-editor *) {
-  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 64px 0 20px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 64px; padding: 0 64px 0 20px;
   border-bottom: 1px solid var(--refresh-soft-line, var(--line)); background: transparent;
 }
 .atlas .app-dialog.search-dialog .omnisearch-input:not(.md-editor *) {
@@ -97,22 +98,19 @@
 .atlas .app-dialog.search-dialog .omnisearch-input input:not(.md-editor *) { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; font-size: var(--search-fs-query); line-height: 1.4; color: var(--text); }
 .atlas .app-dialog.search-dialog .omnisearch-input input::placeholder { color: var(--muted); }
 .atlas .app-dialog.search-dialog .search-meaning-status:not(.md-editor *) { flex: none; max-width: 40%; }
-.atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; align-items: center; gap: 8px; }
+.atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { display: flex; flex: 1 0 100%; order: 1; flex-wrap: wrap; min-width: 0; align-items: center; gap: 8px; padding-bottom: 12px; }
 .atlas .app-dialog.search-dialog .search-scope .filter-menu-trigger:not(.md-editor *) { min-height: 36px; font-size: var(--search-fs-body); }
 
-/* Typing ">" (or choosing Příkazy) takes the scope chips away while the dialog narrows; they used to vanish in one frame, so the
-   field widened by their width (and its clear button jumped right by 216 px) at once. They fold into the field's side instead
-   (and unfold on the way back). Wide layout only: below 900 px they sit under the field and the row wraps. */
-@media (min-width: 901px) {
-  .atlas .app-dialog.search-dialog .search-scope.search-scope-enter-active:not(.md-editor *),
-  .atlas .app-dialog.search-dialog .search-scope.search-scope-leave-active:not(.md-editor *) {
-    overflow: hidden; transition: max-width var(--atlas-motion-slow) var(--atlas-ease-out), margin-left var(--atlas-motion-slow) var(--atlas-ease-out), opacity var(--atlas-motion-base) var(--atlas-ease-out);
-  }
-  .atlas .app-dialog.search-dialog .search-scope.search-scope-enter-from:not(.md-editor *),
-  .atlas .app-dialog.search-dialog .search-scope.search-scope-leave-to:not(.md-editor *) { max-width: 0; margin-left: -12px; opacity: 0; }
-  .atlas .app-dialog.search-dialog .search-scope.search-scope-enter-to:not(.md-editor *),
-  .atlas .app-dialog.search-dialog .search-scope.search-scope-leave-from:not(.md-editor *) { max-width: 360px; margin-left: 0; opacity: 1; }
+/* Typing ">" (or choosing Příkazy) takes the scope chips away while the dialog narrows: their row folds up under the field
+   (and unfolds on the way back) instead of vanishing in one frame. */
+.atlas .app-dialog.search-dialog .search-scope.search-scope-enter-active:not(.md-editor *),
+.atlas .app-dialog.search-dialog .search-scope.search-scope-leave-active:not(.md-editor *) {
+  overflow: hidden; transition: max-height var(--atlas-motion-slow) var(--atlas-ease-out), padding-bottom var(--atlas-motion-slow) var(--atlas-ease-out), opacity var(--atlas-motion-base) var(--atlas-ease-out);
 }
+.atlas .app-dialog.search-dialog .search-scope.search-scope-enter-from:not(.md-editor *),
+.atlas .app-dialog.search-dialog .search-scope.search-scope-leave-to:not(.md-editor *) { max-height: 0; padding-bottom: 0; opacity: 0; }
+.atlas .app-dialog.search-dialog .search-scope.search-scope-enter-to:not(.md-editor *),
+.atlas .app-dialog.search-dialog .search-scope.search-scope-leave-from:not(.md-editor *) { max-height: 160px; opacity: 1; }
 
 /* Row 2: the modes as tabs, the sources on the right. */
 .atlas .app-dialog.search-dialog .search-tabs:not(.md-editor *) {
@@ -262,8 +260,6 @@
   .atlas .app-dialog.search-dialog .search-columns:not(.md-editor *) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 0fr); }
   .atlas .app-dialog.search-dialog .search-columns.with-answer:not(.md-editor *) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, .8fr); }
   .atlas .app-dialog.search-dialog .search-answer-pane:not(.md-editor *) { border-inline-start: 0; border-top: 1px solid var(--refresh-soft-line, var(--line)); }
-  .atlas .app-dialog.search-dialog .search-query-controls:not(.md-editor *) { flex-wrap: wrap; row-gap: 0; padding-bottom: 10px; }
-  .atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { width: 100%; overflow-x: auto; }
 }
 @media (max-width: 680px), (pointer: coarse) {
   .atlas .app-dialog.search-dialog .search-top > [data-slot="button"]:not(.md-editor *) { top: 6px; right: 6px; width: 44px; height: 44px; padding: 0; background: transparent; }
@@ -278,7 +274,8 @@
   /* The command mode's own width (above) is more specific; on a phone both modes fill the screen. */
   .atlas .app-dialog.search-dialog[data-size]:not(.md-editor *),
   .atlas .app-dialog.search-dialog[data-size][data-command-mode="true"]:not(.md-editor *) { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
-  .atlas .app-dialog.search-dialog .search-query-controls:not(.md-editor *) { padding: 0 52px 8px 14px; }
+  .atlas .app-dialog.search-dialog .search-query-controls:not(.md-editor *) { padding: 0 52px 0 14px; }
+  .atlas .app-dialog.search-dialog .search-scope:not(.md-editor *) { padding-bottom: 8px; }
   .atlas .app-dialog.search-dialog .search-view-toggle:not(.md-editor *) { display: none; }
   .atlas .app-dialog.search-dialog .omnisearch-input:not(.md-editor *) { min-height: 58px; --search-fs-query: 18px; }
   .atlas .app-dialog.search-dialog .search-meaning-status .ai-status-label { display: none; }
