@@ -96,12 +96,3 @@ const openTarget = () => { const t = location.hash.length > 1 ? document.getElem
 openTarget();
 addEventListener('hashchange', openTarget);
 
-// the live editor: as tall as its page, so the visitor scrolls one page, not a box in it (same origin, site/editor)
-document.querySelectorAll('.editor-window iframe').forEach(frame => frame.addEventListener('load', () => {
-  try {
-    // the editor itself, not the frame's body: the body follows the frame's height, which would only ever grow
-    const doc = frame.contentDocument, fit = () => { const page = doc.querySelector('.md-editor'); if (page) frame.style.height = `${Math.ceil(page.getBoundingClientRect().bottom) + 12}px`; };
-    new ResizeObserver(fit).observe(doc.querySelector('#app'));
-    new MutationObserver(fit).observe(doc.querySelector('#app'), { childList: true, subtree: true });
-  } catch { /* another origin: the fixed height stays */ }
-}));

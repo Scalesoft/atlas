@@ -221,7 +221,7 @@ h2 { margin: 14px 0 0; font: 700 clamp(32px, 4.6vw, 56px)/1.08 'DM Sans', sans-s
 pre code { padding: 0; background: none; font-size: inherit; border-radius: 0; }
 code { font-family: var(--mono); font-size: .9em; padding: .1em .35em; border-radius: 6px; background: rgba(255, 255, 255, .07); color: #dfe5ff; }
 .term { overflow: hidden; }
-/* the editor: its points beside the real editor, live in a window */
+/* the editor: its points beside a page in the editor, in a window */
 .editor-show { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); gap: 40px; margin-top: 56px; align-items: start; }
 .editor-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 20px; position: sticky; top: 100px; }
 .editor-points li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; color: var(--muted); }
@@ -229,11 +229,7 @@ code { font-family: var(--mono); font-size: .9em; padding: .1em .35em; border-ra
 .editor-points li b { color: var(--ink); font-weight: 600; }
 .editor-points code { white-space: nowrap; }
 .editor-window { margin: 0; overflow: hidden; box-shadow: 0 30px 90px rgba(4, 8, 30, .6), 0 0 0 1px rgba(160, 175, 255, .22), 0 0 60px rgba(137, 181, 255, .1); }
-.tabs.editor-bar { align-items: center; padding: 14px 16px 13px; }
-.live-tag { display: inline-flex; align-items: center; gap: 8px; font: 500 12.5px/1 var(--mono); color: var(--muted); letter-spacing: .02em; }
-.live-tag i { width: 8px; height: 8px; border-radius: 50%; background: #2fe6d2; box-shadow: 0 0 10px #2fe6d2; animation: live 2.4s ease-in-out infinite; }
-@keyframes live { 50% { opacity: .35; } }
-.editor-window iframe { display: block; width: 100%; height: 820px; border: 0; background: #0c1638; }
+.editor-window img { display: block; width: 100%; height: auto; background: #0c1638; }
 .tabs { display: flex; gap: 4px; padding: 10px 10px 0; border-bottom: 1px solid var(--line); }
 .tabs button {
   border: 0; background: none; color: var(--muted); font: 600 14px 'DM Sans', sans-serif; padding: 10px 14px; border-radius: 10px 10px 0 0; cursor: pointer;

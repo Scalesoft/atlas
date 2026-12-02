@@ -1,12 +1,11 @@
-# Publishes site/ (the Atlas promo page) to GitHub Pages on every push to main that touches it or the editor. The page is published
-# as it is, except site/editor: the editor playground is built here from the release's own editor (tooling/site-editor.mjs), not committed.
+# Publishes site/ (the Atlas promo page) to GitHub Pages on every push to main that touches it.
 # One-time setup: repository Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'src/Atlas.Markdown/**', 'src/Atlas.Web/**', 'tooling/site-editor.mjs', '.github/workflows/pages.yml']
+    paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,19 +26,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '26'
-      - name: Editor playground
-        run: |
-          set -euo pipefail
-          cd src/Atlas.Web
-          corepack enable
-          corepack install --global "$(node -p "require('./package.json').packageManager")"
-          pnpm install --frozen-lockfile
-          pnpm run build:editor
-          cd ../..
-          node tooling/site-editor.mjs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
