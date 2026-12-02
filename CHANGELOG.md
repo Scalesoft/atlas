@@ -59,6 +59,11 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Lidé, nalezeno při proklikání rolí: vlastní kontakt zůstane upravitelný i poté, co ho načetla Knihovna → Lidé nebo tabule (seznam bral `canCreate`, tabule jen pravidlo rozsahu); odkaz na osobu přes účet posune i už otevřenou stránku téže osoby (shell posílá `popstate`); dok téže osoby se zavře, když se otevře její stránka nebo profil; řádek osoby v hledání vede Ctrl+klikem na stránku osoby a nemá prázdnou tečku prostoru; účet, který seznam Lidé nevede (zástupný autor obnoveného obsahu), to v doku i na stránce řekne místo prázdného bloku nebo nekonečného načítání.
 - Karta kontaktu ve stránce nabízí vizitku jako karta osoby v aplikaci: dvě tiché ikony, stažení `.vcf` a QR kód rozbalený v kartě (dřív jen textové tlačítko „Stáhnout vizitku“ a QR jen ve čtecí kartě).
 
+### 5.3.3 — 2026-12-02
+
+#### Opravy
+- Klik na nadpis dlouhé stránky (osnova „Na této stránce“, Obsah v doku, odkaz `?heading=` i z hledání, obsah dokumentu, osnova editoru, otevření z Kanbanu) dojel napoprvé krátce: jeden `scrollIntoView` mířil podle odhadnutých výšek bloků (`content-visibility: auto`, líné moduly), které se cestou vykreslily ve skutečné výšce a nadpis odsunuly (na stránce se 60 sekcemi o víc než 10 000 px). Sdílené `scrollMarkdownIntoView` (`@atlas/markdown/core`) čte polohu nadpisu každý snímek, dojede tokenem `slow` s křivkou ease-in-out (při omezeném pohybu hned) a drží ho, dokud se stránka neustálí; kolečko, dotyk, klávesa nebo klik čtenáře ho zastaví. Odkaz na nadpis sleduje viditelný nadpis podle id, protože otevíraná stránka vymění vykreslený dokument za živý editor.
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
