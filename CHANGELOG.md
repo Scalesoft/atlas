@@ -64,6 +64,11 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 #### Opravy
 - Klik na nadpis dlouhé stránky (osnova „Na této stránce“, Obsah v doku, odkaz `?heading=` i z hledání, obsah dokumentu, osnova editoru, otevření z Kanbanu) dojel napoprvé krátce: jeden `scrollIntoView` mířil podle odhadnutých výšek bloků (`content-visibility: auto`, líné moduly), které se cestou vykreslily ve skutečné výšce a nadpis odsunuly (na stránce se 60 sekcemi o víc než 10 000 px). Sdílené `scrollMarkdownIntoView` (`@atlas/markdown/core`) čte polohu nadpisu každý snímek, dojede tokenem `slow` s křivkou ease-in-out (při omezeném pohybu hned) a drží ho, dokud se stránka neustálí; kolečko, dotyk, klávesa nebo klik čtenáře ho zastaví. Odkaz na nadpis sleduje viditelný nadpis podle id, protože otevíraná stránka vymění vykreslený dokument za živý editor.
 
+### 5.3.4 — 2026-12-02
+
+#### Opravy
+- Dotaz v hledání (Ctrl K) měl jen zbytek řádku vedle čtyř filtrů, po zvětšení písma v 5.2.2 sotva pár slov. Filtry Prostor, Upraveno, Obsah a Řazení jsou na vlastním řádku pod polem, které má celou šířku dialogu (při 1312 px místo zhruba 240 px 916 px). Pole je `textarea`, která roste s textem (`field-sizing: content`) do tří řádků a pak se posouvá; Enter dál otevírá, spouští nebo se ptá a nový řádek nevloží, vložený zalomený text se spojí mezerou. Rozpočet prvního načtení +0,5 KiB (`atlasBundle.mjs`).
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
