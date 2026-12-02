@@ -260,7 +260,7 @@ describe("navigation responses belong to the authenticated account", () => {
     expect(document.querySelector('[data-readonly-explain]')).toBeNull();
     (document.querySelector('[data-readonly-find]') as HTMLElement).click();
     await flushPromises();
-    expect((app.get('.omnisearch-input input').element as HTMLInputElement).value).toBe('VPN client');
+    expect((app.get('.omnisearch-input textarea').element as HTMLInputElement).value).toBe('VPN client');
   });
 
   // AI is extra (owner, 2026-10-28): with the agent but no answers from the wiki, the selection offers no AI actions it could not run.
@@ -346,12 +346,12 @@ describe("navigation responses belong to the authenticated account", () => {
     });
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    await app.get('.omnisearch-input input').setValue('integrace');
+    await app.get('.omnisearch-input textarea').setValue('integrace');
     await vi.advanceTimersByTimeAsync(200); await flushPromises();
     await app.get('.tag-search-suggestions .tag-chip').trigger('click'); await flushPromises();
     await vi.advanceTimersByTimeAsync(200); await flushPromises();
     expect(app.get('.selected-search-tag').text()).toContain('Integrace');
-    expect((app.get('.omnisearch-input input').element as HTMLInputElement).value).toBe('');
+    expect((app.get('.omnisearch-input textarea').element as HTMLInputElement).value).toBe('');
   });
   it('exposes navigation disclosure controls and their expanded state', async () => {
     const app = await mountApp(requestMock());
@@ -400,7 +400,7 @@ describe("navigation responses belong to the authenticated account", () => {
     const fetchMock = requestMock();
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     await input.setValue('> oblibene');
     expect(app.get('#command-results').text()).toContain('Oblíbené stránky');
     expect(app.findAll('#command-results [role="option"]')).toHaveLength(1);
@@ -414,7 +414,7 @@ describe("navigation responses belong to the authenticated account", () => {
     const app = await mountApp(requestMock());
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, cancelable: true }));
     await flushPromises();
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     expect(document.activeElement).toBe(input.element);
     expect(app.get('#command-results').isVisible()).toBe(true);
     await input.setValue('> neexistujici prikaz');
@@ -428,7 +428,7 @@ describe("navigation responses belong to the authenticated account", () => {
     const app = await mountApp(requestMock(path => path === "/api/spaces" ? response([space, twin]) : undefined));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, cancelable: true }));
     await flushPromises();
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     await input.setValue('> prejit do prostoru engineering');
     const details = app.findAll('#command-results small').map(item => item.text());
     expect(details).toHaveLength(2);
@@ -445,7 +445,7 @@ describe("navigation responses belong to the authenticated account", () => {
     await settleLazyViews(); expect(app.findComponent(DocumentEditor).exists()).toBe(true);
     const editor = app.findComponent(DocumentEditor).element;
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     await input.setValue('> siroky'); await input.trigger('keydown', { key: 'Enter' }); await flushPromises();
     expect(app.get('.atlas').attributes('data-reading-width')).toBe('wide');
     expect(app.findComponent(DocumentEditor).element).toBe(editor);
@@ -465,7 +465,7 @@ describe("navigation responses belong to the authenticated account", () => {
     await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
     await app.get('.tree-page').trigger('click'); await flushPromises();
     await app.get('.search-launch').trigger('click');
-    await app.get('.search-dialog input[role="combobox"]').setValue('>');
+    await app.get('.search-dialog textarea[role="combobox"]').setValue('>');
     const commands = app.get('#command-results').text();
     expect(commands).toContain('Kopírovat odkaz');
     expect(commands).not.toMatch(/Upravit stránku|Nová stránka|Historie stránky|Uspořádat stránku|Publikovat/);
@@ -487,7 +487,7 @@ describe("navigation responses belong to the authenticated account", () => {
     await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
     await app.get('.tree-page').trigger('click'); await flushPromises();
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     await input.setValue('> kopirovat'); await input.trigger('keydown', { key: 'Enter' }); await flushPromises();
     // The manual-copy popover is portalled out of the wrapper.
     await new Promise(resolve => setTimeout(resolve, 40));
@@ -501,7 +501,7 @@ describe("navigation responses belong to the authenticated account", () => {
     await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
     await app.get('.tree-page').trigger('click'); await flushPromises();
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     await input.setValue('> kopirovat');
     // The fold keeps the dialog modal until it finishes; AppDialog then focuses its opener.
     const folds: EventTarget[] = [];
@@ -539,7 +539,7 @@ describe("navigation responses belong to the authenticated account", () => {
     await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
     await app.get('.tree-page').trigger('click'); await flushPromises();
     await app.get('.search-launch').trigger('click');
-    await app.get('.search-dialog input[role="combobox"]').setValue('> pridat do oblibenych');
+    await app.get('.search-dialog textarea[role="combobox"]').setValue('> pridat do oblibenych');
     expect(app.findAll('#command-results [role="option"]')).toHaveLength(0);
     await app.get('[aria-label="Další akce stránky"]').trigger('click'); await settleMenu();
     expect(menuItems().find(item => item.textContent?.includes('Přidat do oblíbených'))!.hasAttribute('disabled')).toBe(true);
@@ -1060,7 +1060,7 @@ describe("page navigation editing intent", () => {
     await app.get('[aria-label="Sbalit Parent"]').trigger("click");
     expect(app.findAll(".tree-page").some(button => button.text() === child.title)).toBe(false);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("Child");
+    await app.get(".omnisearch-input textarea").setValue("Child");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     await app.get("#search-result-0").trigger("click"); await flushPromises();
     expect(app.get('[aria-label="Sbalit Parent"]').attributes("aria-expanded")).toBe("true");
@@ -1120,7 +1120,7 @@ describe("omnisearch request lifecycle", () => {
     const app = await mountApp(fetchMock);
     await app.get(".sidebar-space-link").trigger("click"); await flushPromises();
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("dovolená");
+    await app.get(".omnisearch-input textarea").setValue("dovolená");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const searches = fetchMock.mock.calls.map(([path]) => new URL(String(path), location.origin)).filter(url => url.pathname === "/api/search");
     expect(searches.map(url => url.searchParams.has("fuzzy"))).toEqual([true, false]);
@@ -1134,7 +1134,7 @@ describe("omnisearch request lifecycle", () => {
     const fetchMock = requestMock(path => path.startsWith("/api/search?") ? Promise.resolve(response({ items: [long, short], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("title"); await vi.advanceTimersByTimeAsync(180); await flushPromises();
+    await app.get(".omnisearch-input textarea").setValue("title"); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const rows = app.findAll("a.search-result");
     Object.defineProperty(rows[0]!.get(".search-result-title").element, "scrollWidth", { configurable: true, value: 400 });
     Object.defineProperty(rows[0]!.get(".search-result-title").element, "clientWidth", { configurable: true, value: 200 });
@@ -1147,7 +1147,7 @@ describe("omnisearch request lifecycle", () => {
     const fetchMock = requestMock(path => path.startsWith('/api/search?') ? Promise.resolve(response({ items: [], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     const searches = () => fetchMock.mock.calls.filter(([path]) => String(path).startsWith('/api/search?')).length;
     await input.setValue('gu'); await vi.advanceTimersByTimeAsync(30);
     await input.setValue('gui'); await vi.advanceTimersByTimeAsync(30);
@@ -1163,7 +1163,7 @@ describe("omnisearch request lifecycle", () => {
     )) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('guide'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const paths = () => fetchMock.mock.calls.map(([path]) => String(path)).filter(path => path.startsWith('/api/search?'));
     expect(paths().every(path => new URL(path, location.origin).searchParams.get('limit') === '50')).toBe(true);
@@ -1198,13 +1198,13 @@ describe("omnisearch request lifecycle", () => {
     });
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    await app.get('.omnisearch-input input').setValue('MRA');
+    await app.get('.omnisearch-input textarea').setValue('MRA');
     await vi.advanceTimersByTimeAsync(0); await flushPromises();
     expect(app.get('#search-results').text()).toContain('Mračena');
     expect(fetchMock.mock.calls.filter(([path]) => String(path).startsWith('/api/search?'))).toHaveLength(1);
     expect(app.find('.search-load-more').exists()).toBe(false);
-    await app.get('.omnisearch-input input').trigger('keydown', { key: 'ArrowDown' });
-    await app.get('.omnisearch-input input').trigger('keydown', { key: 'ArrowDown' });
+    await app.get('.omnisearch-input textarea').trigger('keydown', { key: 'ArrowDown' });
+    await app.get('.omnisearch-input textarea').trigger('keydown', { key: 'ArrowDown' });
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     finishFull(response({ items: [fuzzy, first, second], hasMore: false }));
     await flushPromises();
@@ -1233,10 +1233,10 @@ describe("omnisearch request lifecycle", () => {
       return meaning(path);
     }));
     await app.get('.search-launch').trigger('click');
-    await app.get('.omnisearch-input input').setValue('first');
+    await app.get('.omnisearch-input textarea').setValue('first');
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     expect(app.get('#search-results').text()).toContain('First match');
-    await app.get('.omnisearch-input input').setValue('second');
+    await app.get('.omnisearch-input textarea').setValue('second');
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     expect(oldSignal?.aborted).toBe(true);
     expect(app.get('#search-results').text()).toContain('Second match');
@@ -1256,9 +1256,9 @@ describe("omnisearch request lifecycle", () => {
       if (path.startsWith('/api/integrations/youtrack/search?')) return Promise.resolve(response([]));
     }));
     await app.get('.search-launch').trigger('click');
-    await app.get('.omnisearch-input input').setValue('first');
+    await app.get('.omnisearch-input textarea').setValue('first');
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
-    await app.get('.omnisearch-input input').setValue('second');
+    await app.get('.omnisearch-input textarea').setValue('second');
     // While results are on screen the next request waits out a short debounce (one request per burst of keys), the first is immediate.
     await vi.advanceTimersByTimeAsync(60); await flushPromises();
     expect(finishSecond).toBeUndefined();
@@ -1268,7 +1268,7 @@ describe("omnisearch request lifecycle", () => {
     expect(app.get('#search-results').attributes('data-stale')).toBeDefined();
     expect(app.find('.search-skeleton').exists()).toBe(false);
     const opened = location.hash;
-    await app.get('.omnisearch-input input').trigger('keydown', { key: 'Enter' });
+    await app.get('.omnisearch-input textarea').trigger('keydown', { key: 'Enter' });
     expect(location.hash).toBe(opened);
     finishSecond(response({ items: [{ ...page, spaceName: space.name, title: 'Second match', snippet: '' }], hasMore: false }));
     await flushPromises();
@@ -1283,7 +1283,7 @@ describe("omnisearch request lifecycle", () => {
       : path.startsWith('/api/search?') ? Promise.resolve(response({ items: [{ ...page, spaceName: space.name, title: 'First match', snippet: '' }], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('first'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     await input.setValue('second'); await vi.advanceTimersByTimeAsync(80); await flushPromises();
     const opened = location.hash;
@@ -1304,7 +1304,7 @@ describe("omnisearch request lifecycle", () => {
       return undefined;
     }));
     await app.get('.search-launch').trigger('click');
-    await app.get('.omnisearch-input input').setValue(page.title);
+    await app.get('.omnisearch-input textarea').setValue(page.title);
     await vi.advanceTimersByTimeAsync(200); await flushPromises();
     const groups = app.findAll('.search-group').map(group => group.attributes('data-kind'));
     expect(groups.indexOf('youtrack')).toBeGreaterThan(groups.indexOf('pages'));
@@ -1323,7 +1323,7 @@ describe("omnisearch request lifecycle", () => {
     );
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("prihlaseni");
+    await app.get(".omnisearch-input textarea").setValue("prihlaseni");
     await app.get(".search-top [data-slot=button]").trigger("click");
     await vi.advanceTimersByTimeAsync(300);
     expect(
@@ -1332,8 +1332,8 @@ describe("omnisearch request lifecycle", () => {
       ),
     ).toHaveLength(0);
     await app.get(".search-launch").trigger("click");
-    expect((app.get(".omnisearch-input input").element as HTMLInputElement).value).toBe("");
-    await app.get(".omnisearch-input input").setValue("prihlaseni");
+    expect((app.get(".omnisearch-input textarea").element as HTMLInputElement).value).toBe("");
+    await app.get(".omnisearch-input textarea").setValue("prihlaseni");
     await vi.advanceTimersByTimeAsync(180);
     await flushPromises();
     expect(
@@ -1373,9 +1373,9 @@ describe("omnisearch request lifecycle", () => {
     });
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("first");
+    await app.get(".omnisearch-input textarea").setValue("first");
     await vi.advanceTimersByTimeAsync(180);
-    await app.get(".omnisearch-input input").setValue("second");
+    await app.get(".omnisearch-input textarea").setValue("second");
     await vi.advanceTimersByTimeAsync(180);
     await flushPromises();
     expect(firstSignal?.aborted).toBe(true);
@@ -1417,7 +1417,7 @@ describe("omnisearch keyboard and failure feedback", () => {
     const backgroundPopup = vi.fn((event: KeyboardEvent) => { if (event.key === "Escape") event.preventDefault(); });
     document.addEventListener("keydown", backgroundPopup);
     try {
-      await app.get(".omnisearch-input input").trigger("keydown", { key: "Escape" });
+      await app.get(".omnisearch-input textarea").trigger("keydown", { key: "Escape" });
       expect(app.get(".search-dialog").attributes("open")).toBeUndefined();
       expect(backgroundPopup).not.toHaveBeenCalled();
     } finally { document.removeEventListener("keydown", backgroundPopup); }
@@ -1425,7 +1425,7 @@ describe("omnisearch keyboard and failure feedback", () => {
   it("leaves composing text and native filter Escape to their owner before dialog cancellation", async () => {
     const app = await mountApp(requestMock());
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").trigger("keydown", { key: "Escape", isComposing: true });
+    await app.get(".omnisearch-input textarea").trigger("keydown", { key: "Escape", isComposing: true });
     expect(app.get(".search-dialog").attributes("open")).toBeDefined();
     expect(app.get(".search-dialog").attributes("open")).toBeDefined();
     await app.get(".search-dialog").trigger("cancel");
@@ -1442,10 +1442,10 @@ describe("omnisearch keyboard and failure feedback", () => {
       window.dispatchEvent(new PopStateEvent("popstate")); await flushPromises();
     }
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("pristup");
+    await app.get(".omnisearch-input textarea").setValue("pristup");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
-    await app.get(".omnisearch-input input").trigger("keydown", { key: "ArrowDown" });
-    await app.get(".omnisearch-input input").trigger("keydown", { key: "ArrowDown" });
+    await app.get(".omnisearch-input textarea").trigger("keydown", { key: "ArrowDown" });
+    await app.get(".omnisearch-input textarea").trigger("keydown", { key: "ArrowDown" });
     const content = app.get(".search-content").element;
     content.scrollTop = 320;
     const searchAddress = location.href;
@@ -1488,7 +1488,7 @@ describe("omnisearch keyboard and failure feedback", () => {
     );
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    const input = app.get(".omnisearch-input input");
+    const input = app.get(".omnisearch-input textarea");
     await input.setValue("prihlaseni");
     await vi.advanceTimersByTimeAsync(180);
     await flushPromises();
@@ -1513,7 +1513,7 @@ describe("omnisearch keyboard and failure feedback", () => {
     );
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    const input = app.get(".omnisearch-input input");
+    const input = app.get(".omnisearch-input textarea");
     await input.setValue("prihlaseni");
     await vi.advanceTimersByTimeAsync(180);
     await flushPromises();
@@ -1539,7 +1539,7 @@ describe("omnisearch keyboard and failure feedback", () => {
     });
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    const input = app.get(".omnisearch-input input");
+    const input = app.get(".omnisearch-input textarea");
     await input.setValue("prihlaseni");
     await vi.advanceTimersByTimeAsync(180);
     await flushPromises();
@@ -1567,7 +1567,7 @@ describe("omnisearch keyboard and failure feedback", () => {
     });
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    const input = app.get(".omnisearch-input input");
+    const input = app.get(".omnisearch-input textarea");
     await input.setValue("prihlaseni");
     await vi.advanceTimersByTimeAsync(180);
     await flushPromises();
@@ -1656,7 +1656,7 @@ describe("omnisearch filters and continuation", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const fetchMock = requestMock(path => path.startsWith("/api/search?") ? Promise.resolve(response({ items: [{ ...page, snippet: "First" }, { ...page, id: "second", title: "Second", snippet: "Next" }], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock); await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("pristupy");
+    await app.get(".omnisearch-input textarea").setValue("pristupy");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const links = app.findAll("#search-results a");
     expect(links[0]!.attributes("tabindex")).toBe("0");
@@ -1675,7 +1675,7 @@ describe("omnisearch filters and continuation", () => {
     const editor = await startEditing(app);
     editor.vm.$emit("change"); await flushPromises();
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("Engineering");
+    await app.get(".omnisearch-input textarea").setValue("Engineering");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     await app.get("#search-results a").trigger("click"); await flushPromises();
     expect(leaveButton("Zůstat")).toBeUndefined();
@@ -1688,7 +1688,7 @@ describe("omnisearch filters and continuation", () => {
     const fetchMock = requestMock(path => path.startsWith("/api/search?") ? Promise.resolve(response({ items: [{ ...page, spaceName: space.name, snippet: "Postup", headingId: "pristupy" }], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("pristupy");
+    await app.get(".omnisearch-input textarea").setValue("pristupy");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const result = app.get("#search-results a");
     const href = result.attributes("href");
@@ -1707,7 +1707,7 @@ describe("omnisearch filters and continuation", () => {
       : path === `/api/pages/${page.id}` ? new Promise(() => {}) : undefined);
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("pristup");
+    await app.get(".omnisearch-input textarea").setValue("pristup");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const result = app.get('#search-result-0');
     await result.trigger("keydown", { key: "Enter" }); await flushPromises();
@@ -1731,7 +1731,7 @@ describe("omnisearch filters and continuation", () => {
     const fetchMock = requestMock(path => path.startsWith("/api/search?") ? Promise.resolve(response({ items: [], spaces: [], hasMore: true, nextOffset: 20 })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("pristup");
+    await app.get(".omnisearch-input textarea").setValue("pristup");
     await searchPill(app, "Obsah", "drafts");
     await searchPill(app, "Upraveno", "week");
     await searchPill(app, "Řazení", "published");
@@ -1749,7 +1749,7 @@ describe("omnisearch filters and continuation", () => {
     expect(searchMenuActive(app, "Upraveno")).toBe(true);
     await app.get(".search-top [data-slot=button]").trigger("click");
     await app.get(".search-launch").trigger("click");
-    expect((app.get(".omnisearch-input input").element as HTMLInputElement).value).toBe("");
+    expect((app.get(".omnisearch-input textarea").element as HTMLInputElement).value).toBe("");
     expect(searchMenuActive(app, "Obsah")).toBe(false);
     expect(searchMenuActive(app, "Upraveno")).toBe(false);
   });
@@ -1758,8 +1758,8 @@ describe("omnisearch filters and continuation", () => {
     const fetchMock = requestMock(path => path.startsWith("/api/search?") ? Promise.resolve(response({ items: [], spaces: [], hasMore: false, nextOffset: null })) : undefined);
     const app = await mountApp(fetchMock); const pushes = vi.spyOn(history, "pushState");
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("pris");
-    await app.get(".omnisearch-input input").setValue("pristup");
+    await app.get(".omnisearch-input textarea").setValue("pris");
+    await app.get(".omnisearch-input textarea").setValue("pristup");
     await pickSearchSpace(app, space.id);
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     expect(pushes).toHaveBeenCalledTimes(1);
@@ -1773,7 +1773,7 @@ describe("omnisearch filters and continuation", () => {
       const params = new URL(path, location.origin).searchParams;
       return Promise.resolve(response(params.has("offset") ? { items: [{ id: "next", title: "Next article", snippet: "", spaceId: space.id, spaceName: space.name }], hasMore: false, nextOffset: null } : { items: [{ id: "first", title: "First article", snippet: "", spaceId: space.id, spaceName: space.name }], hasMore: true, nextOffset: 1 }));
     });
-    const app = await mountApp(fetchMock); await app.get(".search-launch").trigger("click"); await app.get(".omnisearch-input input").setValue("article");
+    const app = await mountApp(fetchMock); await app.get(".search-launch").trigger("click"); await app.get(".omnisearch-input textarea").setValue("article");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     await app.get(".search-load-more").trigger("click"); await flushPromises();
     expect(app.findAll(".search-result")).toHaveLength(2); expect(app.find(".search-load-more").exists()).toBe(false);
@@ -1797,7 +1797,7 @@ describe("calmer search overlay", () => {
     const app = await mountApp(requestMock());
     await app.get(".search-launch").trigger("click");
     expect(app.find(".search-clear").exists()).toBe(false);
-    const input = app.get(".omnisearch-input input");
+    const input = app.get(".omnisearch-input textarea");
     await input.setValue("pristup");
     const clear = app.get(".search-clear");
     expect(clear.attributes("aria-label")).toBe("Vymazat dotaz");
@@ -1812,7 +1812,7 @@ describe("calmer search overlay", () => {
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
     expect(app.get("#search-hint").classes()).toContain("visually-hidden");
-    await app.get(".omnisearch-input input").setValue("pristup");
+    await app.get(".omnisearch-input textarea").setValue("pristup");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const status = app.findAll('[role="status"]').find(el => el.text().includes("Zobrazené výsledky"));
     expect(status).toBeTruthy();
@@ -1829,7 +1829,7 @@ describe("calmer search overlay", () => {
     const fetchMock = requestMock(path => path.startsWith("/api/search?") ? Promise.resolve(response({ items: [{ ...page, spaceName: space.name, snippet: "… --- Naposledy **tip** ověřeno" }], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("tip");
+    await app.get(".omnisearch-input textarea").setValue("tip");
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     expect(app.get(".search-snippet").text()).toBe("… Naposledy tip ověřeno");
   });
@@ -2408,7 +2408,7 @@ describe('grouped ocean search', () => {
     ], spaces: [space], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('VPN'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const groups = app.findAll('#search-results [role=group]');
     expect(groups.map(group => group.attributes('aria-label'))).toEqual(['Stránky', 'Nadpisy', 'Prostory']);
@@ -2431,7 +2431,7 @@ describe('grouped ocean search', () => {
     ], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click'); await flushPromises();
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue(' '); await flushPromises();
     expect(input.attributes('aria-expanded')).toBe('true');
     await input.trigger('keydown', { key: 'ArrowDown' });
@@ -2450,7 +2450,7 @@ describe('grouped ocean search', () => {
     ], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click'); await flushPromises();
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     expect(input.attributes('aria-activedescendant')).toBe('suggested-result-0');
     await input.trigger('keydown', { key: 'Enter' }); await flushPromises();
     expect(location.hash).toBe('#/pages/page-1');
@@ -2466,7 +2466,7 @@ describe('grouped ocean search', () => {
     ], hasMore: false })))) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('VPN'); await vi.advanceTimersByTimeAsync(180);
     expect(answers.length).toBeGreaterThan(0);
     await input.trigger('keydown', { key: 'ArrowDown' });
@@ -2490,7 +2490,7 @@ describe('embedded widgets in wiki search', () => {
     }], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('Ocean'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     expect(app.get('[role=group][aria-label="Kontakty"]').text()).toContain('jana@example.cz');
     const issue = app.get('[role=group][aria-label="YouTrack"] a');
@@ -2524,7 +2524,7 @@ describe('a person from the directory in wiki search', () => {
       ], total: 3, page: 1, pageSize: 50, canCreate: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('Dvo'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
     expect(people.map(person => person.attributes('href'))).toEqual(['#/people/c-eva', '#/people/c-ema', '#/people/c-ext']);
@@ -2552,7 +2552,7 @@ describe('Znalosti · téma in wiki search (5.3)', () => {
       ], total: 1, page: 1, pageSize: 50, canCreate: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('Csharp'); await vi.advanceTimersByTimeAsync(180); await flushPromises(); await vi.dynamicImportSettled(); await flushPromises();
     const group = app.get('[role=group][aria-label="Znalosti · C#"]');
     const rows = group.findAll('[role=option]');
@@ -2576,7 +2576,7 @@ describe('a colleague in wiki search', () => {
     ], hasMore: false })) : undefined);
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input');
+    const input = app.get('.omnisearch-input textarea');
     await input.setValue('Eva Dvořáková'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
     const people = app.get('[role=group][aria-label="Kontakty"]').findAll('a');
     expect(people).toHaveLength(1);
@@ -2590,8 +2590,8 @@ describe('a colleague in wiki search', () => {
     // The same person again, with the address unchanged: the dock opens again.
     showContactDetail.mockClear();
     await app.get('.search-launch').trigger('click');
-    await app.get('.omnisearch-input input').setValue('Eva Dvořáková'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
-    await app.get('.omnisearch-input input').trigger('keydown', { key: 'Enter' }); await flushPromises(); await vi.dynamicImportSettled();
+    await app.get('.omnisearch-input textarea').setValue('Eva Dvořáková'); await vi.advanceTimersByTimeAsync(180); await flushPromises();
+    await app.get('.omnisearch-input textarea').trigger('keydown', { key: 'Enter' }); await flushPromises(); await vi.dynamicImportSettled();
     expect(showContactDetail).toHaveBeenCalledWith('c-eva');
   });
 });
@@ -2606,7 +2606,7 @@ describe('grouped pagination selection', () => {
       { ...page, spaceName: space.name, snippet: '', headingId: 'chosen', headingTitle: 'Chosen heading' },
     ], hasMore: !path.includes('offset=2'), nextOffset: path.includes('offset=2') ? null : 2 })) : undefined);
     const app = await mountApp(fetchMock); await app.get('.search-launch').trigger('click');
-    const input = app.get('.omnisearch-input input'); await input.setValue('article');
+    const input = app.get('.omnisearch-input textarea'); await input.setValue('article');
     await vi.advanceTimersByTimeAsync(180); await flushPromises();
     await input.trigger('keydown', { key: 'ArrowDown' });
     await input.trigger('keydown', { key: 'ArrowDown' });
@@ -2691,7 +2691,7 @@ describe("unapplied OpenAPI YAML draft guards", () => {
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
     await app.get('.search-launch').trigger('click');
-    const input = app.get('.search-dialog input[role="combobox"]');
+    const input = app.get('.search-dialog textarea[role="combobox"]');
     await input.setValue('> knihovna'); await input.trigger('keydown', { key: 'Enter' }); await flushPromises();
     // The detail asked about its own draft (here: the reader stays); the shared leave dialog is not involved.
     expect(resolveDetailDraft).toHaveBeenCalledTimes(1);
@@ -2807,7 +2807,7 @@ describe("omnisearch meaning matches", () => {
     });
     const app = await mountApp(fetchMock);
     await app.get(".search-launch").trigger("click");
-    await app.get(".search-dialog input[role=\"combobox\"]").setValue(text);
+    await app.get(".search-dialog textarea[role=\"combobox\"]").setValue(text);
     await vi.advanceTimersByTimeAsync(400); await flushPromises();
     return { app, fetchMock };
   }
@@ -2867,7 +2867,7 @@ describe("omnisearch meaning matches", () => {
     expect(app.get(".search-did-you-mean").text()).toBe("Měli jste na mysli: „heslo“?");
     await button.trigger("click");
     await vi.advanceTimersByTimeAsync(400); await flushPromises();
-    expect((app.get(".search-dialog input[role=\"combobox\"]").element as HTMLInputElement).value).toBe("heslo");
+    expect((app.get(".search-dialog textarea[role=\"combobox\"]").element as HTMLInputElement).value).toBe("heslo");
     expect(fetchMock.mock.calls.some(([path]) => String(path).startsWith("/api/search?q=heslo"))).toBe(true);
   });
 });
@@ -2889,7 +2889,7 @@ describe("assistant entries (phase 3 W10)", () => {
     await app.get(".tree-page").trigger("click"); await flushPromises();
     expect(app.find("[data-assistant-launch]").exists()).toBe(false);
     await app.get(".search-launch").trigger("click");
-    await app.get(".search-dialog input[role=\"combobox\"]").setValue("> ");
+    await app.get(".search-dialog textarea[role=\"combobox\"]").setValue("> ");
     expect(app.get("#command-results").text()).not.toMatch(/Asistent|Zeptat se na tuto stránku/);
     expect(app.find("[data-assistant-panel], [data-assistant-header]").exists()).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => /\/api\/(ai\/(conversations|messages)|me\/ai-preferences)/.test(String(url)))).toBe(false);
@@ -2943,7 +2943,7 @@ describe("search answers (phase 3 W11)", () => {
     });
     const app = await mountApp(fetchMock); await useAiCapabilities().refresh(); await flushPromises();
     await app.get(".search-launch").trigger("click");
-    return { app, fetchMock, input: app.get(".omnisearch-input input") };
+    return { app, fetchMock, input: app.get(".omnisearch-input textarea") };
   }
   afterEach(() => { useAiCapabilities().stop(); useAssistant().reset(); useWorkspacePanel().reset(); });
   it("reveals the answer pane only for a relevant query or the explicit question mode", async () => {

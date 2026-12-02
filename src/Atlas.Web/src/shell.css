@@ -1826,7 +1826,7 @@ body {
 .atlas .omnisearch-input:focus-within:not(.md-editor):not(.md-editor *) {
   border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.atlas .omnisearch-input input:not(.md-editor):not(.md-editor *) { font-size: 16px; line-height: 1.4; }
+.atlas .omnisearch-input textarea:not(.md-editor):not(.md-editor *) { font-size: 16px; line-height: 1.4; }
 .atlas .search-group:not(.md-editor):not(.md-editor *) { margin-top: 10px; }
 .atlas .search-group-title:not(.md-editor):not(.md-editor *) {
   display: flex; align-items: center; gap: 7px; margin: 0 0 2px; padding: 0 12px;

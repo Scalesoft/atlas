@@ -22,7 +22,7 @@ test('search reveals filters and answers without an empty column or hidden activ
   await page.goto('/#/library/spaces');
   await page.locator('.search-launch').click();
   const dialog = page.locator('.search-dialog');
-  const input = dialog.locator('.omnisearch-input input');
+  const input = dialog.locator('.omnisearch-input textarea');
   for (const width of [1366, 390, 1920]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
     // The answer pane leaves as a wipe of a finished pane: what is inside keeps its width while the pane's track shrinks (it used to
@@ -31,7 +31,7 @@ test('search reveals filters and answers without an empty column or hidden activ
     await expect.poll(async () => { const before = await dialogWidth(); await page.waitForTimeout(120); return before === await dialogWidth(); }).toBe(true); // the dialog has finished following the viewport
     const closing = await dialog.evaluate(async el => {
       const widths: number[] = [];
-      const field = el.querySelector<HTMLInputElement>('.omnisearch-input input')!;
+      const field = el.querySelector<HTMLInputElement>('.omnisearch-input textarea')!;
       const sample = () => { const inner = el.querySelector('.search-answer-pane > *'); if (inner) widths.push(Math.round(inner.getBoundingClientRect().width)); };
       sample();
       const until = performance.now() + 450;

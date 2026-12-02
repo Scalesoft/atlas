@@ -124,7 +124,9 @@ export function atlasBundle(options = {}) {
   // ride in content-hashed immutable chunks, so the browser caches them and a change invalidates only its own.
   // Measured 314.4 KiB gzip, plus the 3 % margin. 5.3.2 (2026-12-01, people model): 5.3.1 left no headroom (323.8 of 323.8 KiB); the
   // person page's addresses and the person dock's footer in the shell add 0.8 KiB, everything else of it loads on demand. Raised by 1 KiB.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 1;
+  // 5.3.4 (2026-12-02): the search query wraps to three lines (a textarea, the scope chips on a row of their own) and went 0.1 KiB
+  // over (324.9 of 324.8 KiB); the palette is part of the shell, so it cannot load later. Raised by 0.5 KiB.
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 1.5;
   let chunks = new Map();
   let root = process.cwd();
   return {

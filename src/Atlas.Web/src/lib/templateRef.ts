@@ -24,3 +24,11 @@ export function fieldElement(
   const element = hostElement(target);
   return element instanceof HTMLInputElement ? element : null;
 }
+
+/** {@link fieldElement} for a field that may be a multi-line `<Textarea>` (the search query wraps to three lines). */
+export function textFieldElement(
+  target: HTMLInputElement | HTMLTextAreaElement | ComponentPublicInstance | null | undefined,
+): HTMLInputElement | HTMLTextAreaElement | null {
+  const element = hostElement(target);
+  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element : null;
+}

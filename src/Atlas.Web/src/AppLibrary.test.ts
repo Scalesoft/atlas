@@ -184,7 +184,7 @@ describe("personal navigation and exports", () => {
   it("clears the search route on native Escape cancellation without losing the article", async () => {
     const { app } = await start("/#/pages/page-1");
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("interní dotaz");
+    await app.get(".omnisearch-input textarea").setValue("interní dotaz");
     expect(location.search).toContain("search=1");
     const dialog = app.get(".search-dialog").element as HTMLDialogElement;
     const cancel = new Event("cancel", { cancelable: true });
@@ -200,7 +200,7 @@ describe("personal navigation and exports", () => {
   it("clears search state and dialog visibility at the account boundary", async () => {
     const { app } = await start("/#/pages/page-1", path => path === "/api/auth/logout" ? Promise.resolve(new Response(null, { status: 204 })) : undefined);
     await app.get(".search-launch").trigger("click");
-    await app.get(".omnisearch-input input").setValue("předchozí uživatel");
+    await app.get(".omnisearch-input textarea").setValue("předchozí uživatel");
     await app.get(".profile-launch").trigger("click");
     // Wait for the lazy profile chunk itself, then its mocked requests and Vue render.
     await vi.dynamicImportSettled(); await settle();
@@ -208,7 +208,7 @@ describe("personal navigation and exports", () => {
     await app.get("[data-profile-logout]").trigger("click"); await settle();
     expect(location.search).toBe("");
     expect((app.get(".search-dialog").element as HTMLDialogElement).open).toBe(false);
-    expect((app.get(".omnisearch-input input").element as HTMLInputElement).value).toBe("");
+    expect((app.get(".omnisearch-input textarea").element as HTMLInputElement).value).toBe("");
     expect(app.get("#search-results").text()).toBe("");
   });
   it("resolves direct space and library links, visits an opened article and uses explicit favorite state", async () => {
