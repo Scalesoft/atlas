@@ -3,7 +3,8 @@
 // no server, no upload, no collaboration. Run from the repository root with the web dependencies in place (pnpm install in
 // src/Atlas.Web; the editor's dist is built by `pnpm run build:editor` there):
 //   node tooling/site-editor.mjs
-// It writes an entry page into src/Atlas.Web for the time of the build and removes it again. Commit site/editor with the rest.
+// It writes an entry page into src/Atlas.Web for the time of the build and removes it again. site/editor is not committed:
+// the Pages workflow runs this on every deploy.
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
