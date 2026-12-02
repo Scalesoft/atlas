@@ -2748,7 +2748,7 @@ function announceRelease(account: User) {
   releaseSince = account.releaseNotesSeen ?? undefined;
   // The named version's notes (codename, mark; a patch has none of its own) load with the notice only, as the page's own chunk.
   const show = (note?: ReleaseNote) => {
-    if (user.value?.id === account.id) closeReleaseNotice = showWhatsNew(release, { open: () => openWhatsNew(), seen }, note, releaseSince);
+    if (user.value?.id === account.id) closeReleaseNotice = showWhatsNew(release, { open: () => openWhatsNew(), seen }, note);
   };
   import("./whatsNew/releaseNotes").then(({ releaseNotes }) => show(releaseNotes.find(note => note.version === `${releaseLine(release)}.0`)), () => show());
 }

@@ -29,12 +29,12 @@ const run = ref(0);
 const covers = ref(0);
 const log = ref("");
 const changelog = ref<HTMLElement>();
-function announce(note = pear, release = note.version, since?: string) {
+function announce(note = pear, release = note.version) {
   log.value = "";
   showWhatsNew(release, {
     open: () => changelog.value?.scrollIntoView({ behavior: "smooth", block: "start" }),
     seen: () => { log.value = `Verze ${release} je viděná (v aplikaci se uloží na serveru).`; },
-  }, note, since);
+  }, note);
 }
 </script>
 
@@ -133,13 +133,12 @@ function announce(note = pear, release = note.version, since?: string) {
     <h3>Hláška o nové verzi</h3>
     <p class="whats-new-example-note">
       Po přihlášení s novou verzí se nahoře ukáže hláška s kódovým jménem a malou značkou; Zobrazit otevře stránku Co je nového, × nebo
-      Esc (s klávesnicí v hlášce, Alt+T) ji zavře. Obojí verzi uloží jako viděnou, jednou na účet. Nový účet a vývojová verze (-dev)
-      hlášku nedostanou.
+      Esc (s klávesnicí v hlášce, Alt+T) ji zavře. Obojí verzi uloží jako viděnou, jednou na účet. Nový účet, vývojová verze (-dev)
+      a opravná verze verze, kterou účet už zná (5.3.4 po 5.3.0), hlášku nedostanou: verze se uloží jako viděná potichu.
     </p>
     <p class="whats-new-example-actions">
       <Button type="button" variant="outline" data-whats-new-announce @click="announce()">Ukázat hlášku o verzi 3.5</Button>
       <Button type="button" variant="outline" @click="announce(watermelon)">Hláška vymyšlené verze 4.2</Button>
-      <Button type="button" variant="outline" @click="announce(watermelon, '4.2.2', '4.2.0')">Hláška opravné verze 4.2.2</Button>
     </p>
 
     <h3>ReleaseChangelog: celá historie</h3>
