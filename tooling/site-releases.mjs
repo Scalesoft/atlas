@@ -128,33 +128,31 @@ function shortcuts(releases, href, current) {
       </nav>`;
 }
 
-/** The Releases section of the home page. */
-export function homeSection(releases, demoExists) {
-  const latest = releases[0];
+/** The Releases section of the home page: only a sign that the project lives, the latest release in one line and a tile per release.
+ *  What each release brought is on its own page. */
+export function homeSection(releases) {
+  const latest = releases[0], oldest = releases.at(-1);
   const page = (release) => `releases/${release.line}/`;
+  const total = releases.reduce((sum, release) => sum + 1 + release.patches.length, 0);
+  const weeks = Math.max(1, Math.round((Date.parse(latest.date.long) - Date.parse(oldest.date.long)) / 604800000));
   return `<!-- releases:start (written by tooling/site-releases.mjs) -->
 <section class="sec" id="releases">
   <div class="wrap">
     <div class="eyebrow">Releases</div>
-    <h2>A new fruit <span class="grad">every few days.</span></h2>
-    <p class="intro">Every named release gets a codename, a fruit and the next letter of the alphabet. Here is what the latest one brought; every release has a page of its own.</p>
+    <h2>Alive, <span class="grad">and shipping.</span></h2>
+    <p class="intro">${total} releases in ${weeks} weeks, ${releases.length} of them named after a fruit. Each has a page of its own with its demos and notes.</p>
 
     <div class="releases">
-      <article class="latest glass rv" aria-labelledby="r-latest">
-        <header class="rel-head">
-          <span class="mark" data-mark="${latest.mark}" aria-hidden="true"></span>
-          <div>
-            <div class="ver"><span class="badge">Latest</span><span>${latest.date.long}</span></div>
-            <h3 class="vnum" id="r-latest"><a href="${page(latest)}"><span>Atlas</span> ${latest.line}</a></h3>
-            <p class="codename">${esc(latest.codename)}</p>
-            ${latest.lead ? `<p class="say">${inline(latest.lead)}</p>` : ''}
-          </div>
-        </header>
-        ${highlights(latest, 'assets/', demoExists)}
-        <p class="rel-more"><a href="${page(latest)}">Everything in ${latest.line}${latest.patches.length ? ` and ${latest.patches.map((patch) => patch.version).join(', ')}` : ''} <span aria-hidden="true">→</span></a></p>
-      </article>
+      <a class="latest-strip glass rv" href="${page(latest)}">
+        <span class="mark" data-mark="${latest.mark}" aria-hidden="true"></span>
+        <span class="ls-text">
+          <span class="ver"><span class="badge">Latest</span><span>${latest.date.long}</span></span>
+          <b>Atlas ${latest.line} <em>${esc(latest.codename)}</em></b>
+          ${latest.lead ? `<span class="say">${inline(latest.lead).replace(/<\/?a[^>]*>/g, '')}</span>` : ''}
+        </span>
+        <span class="ls-go" aria-hidden="true">→</span>
+      </a>
 
-      <div class="also">All named releases</div>
       ${shortcuts(releases, page)}
       <div class="more rv"><a class="btn ghost" href="${github}">All releases on GitHub <span aria-hidden="true">→</span></a></div>
     </div>
@@ -260,7 +258,7 @@ export function writeSite(root) {
   const home = readFileSync(homePath, 'utf8');
   const section = /<!-- releases:start[^>]*-->[\s\S]*?<!-- releases:end -->/;
   if (!section.test(home)) throw new Error('site/index.html has no <!-- releases:start --> … <!-- releases:end --> section');
-  const updated = home.replace(section, () => homeSection(releases, demoExists));
+  const updated = home.replace(section, () => homeSection(releases));
   writeFileSync(homePath, updated);
   const written = ['site/index.html'];
   releases.forEach((release, index) => {

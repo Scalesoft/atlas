@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atlas — Documentation, reimagined</title>
-<meta name="description" content="Atlas is an open-source, self-hosted wiki where your team and your AI write together. Live collaboration, diagrams and boards, MCP and a built-in AI, wired into your development pipeline. MIT licensed.">
+<title>Atlas — the AI-first knowledge base</title>
+<meta name="description" content="Atlas is an open-source, self-hosted, AI-first knowledge base. Your team and your AI write it together, and your CI, scripts and coding agents keep it current through the REST API and MCP. MIT licensed.">
 <meta name="theme-color" content="#060b1f">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Atlas — Documentation, reimagined">
-<meta property="og:description" content="The boring parts automated. The rest, together. An open-source wiki for teams and their AI.">
+<meta property="og:title" content="Atlas — the AI-first knowledge base">
+<meta property="og:description" content="The AI-first knowledge base, wired into your pipeline and automated end to end. Open source and self-hosted.">
 <meta property="og:url" content="https://scalesoft.github.io/atlas/">
 <meta property="og:image" content="https://scalesoft.github.io/atlas/assets/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -22,7 +22,7 @@
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Atlas, back to top"><img src="assets/bloom.svg" alt="" width="30" height="30">Atlas</a>
     <nav aria-label="Sections">
-      <a href="#story">Story</a><a href="#ai">AI</a><a href="#features">Features</a><a href="#developers">Developers</a><a href="#releases">Releases</a><a href="#deploy">Deploy</a>
+      <a href="#editor">Editor</a><a href="#features">Knowledge base</a><a href="#ai">AI</a><a href="#developers">Automation</a><a href="#releases">Releases</a><a href="#deploy">Deploy</a>
     </nav>
     <a class="btn ghost" href="https://github.com/Scalesoft/atlas">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -36,13 +36,31 @@
 <section class="hero">
   <div class="columns" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="wrap">
-    <span class="kicker"><b>Open source</b><i></i>AI-native<i></i>Self-hosted<i></i>MIT</span>
-    <h1>Documentation, <span class="grad">reimagined.</span></h1>
-    <p class="lead">The boring parts automated. The rest, together.</p>
-    <p class="sub">Atlas is an AI-native wiki: your team and your AI write side by side, with a local model on your own servers or the best models in the cloud. Your development pipeline writes to it, and your business reads from it.</p>
+    <span class="kicker"><b>Open source</b><i></i>Self-hosted<i></i>REST API &amp; MCP<i></i>MIT</span>
+    <h1>The AI-first <span class="grad">knowledge base.</span></h1>
+    <p class="lead">Wired into your pipeline. Automated end to end.</p>
+    <p class="sub">One place for everything your company knows. Your team and AI write it together, your CI, scripts and coding agents keep it current, and everyone finds the answer, with the source. Self-hosted and open source.</p>
     <div class="ctas">
       <a class="btn primary" href="#deploy">Deploy in minutes <span aria-hidden="true">→</span></a>
       <a class="btn ghost" href="https://github.com/Scalesoft/atlas">View on GitHub</a>
+    </div>
+
+    <div class="pillars">
+      <a class="pillar card glass rv" href="#features">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 4.5h9.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h9.5M8.5 8.5h5M8.5 11.5h4"/><path d="M19 7v13"/></svg></div>
+        <h3>A knowledge base</h3>
+        <p>Everything your company knows in one place: pages, boards, requirements and who knows what, each with an owner and a date until which it holds.</p>
+      </a>
+      <a class="pillar card glass rv" href="#ai">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div>
+        <h3>AI-first</h3>
+        <p>AI reads, writes and answers inside it, with its own cursor, your permissions and a source for every answer. A local model or the best ones in the cloud.</p>
+      </a>
+      <a class="pillar card glass rv" href="#developers">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="2"/><circle cx="18.5" cy="6" r="2"/><circle cx="18.5" cy="18" r="2"/><path d="M7.5 12h4l5-5M11.5 12l5 5"/></svg></div>
+        <h3>In your pipeline</h3>
+        <p>CI jobs, scripts and coding agents read and write it through the REST API and MCP, under a personal token, with every change in the history.</p>
+      </a>
     </div>
 
     <figure class="film rv">
@@ -64,17 +82,40 @@
   </div>
 </section>
 
-<!-- ================= story ================= -->
+<!-- ================= editor ================= -->
+<section class="sec" id="editor">
+  <div class="wrap">
+    <div class="eyebrow">The editor</div>
+    <h2>Writing that feels <span class="grad">like thinking.</span></h2>
+    <p class="intro">Everything in Atlas starts as a page, so the page has to be a joy to write. No Edit button, no Save button: click and type, and Atlas keeps up.</p>
+
+    <div class="editor-show">
+      <ul class="editor-points rv">
+        <li><span><b>Markdown as you type.</b> <code>**</code>, <code>#</code>, <code>-</code> and <code>[ ]</code> turn into formatting the moment you write them.</span></li>
+        <li><span><b>One key for every block.</b> <code>/</code> brings tables, diagrams, charts, formulas, callouts and API references.</span></li>
+        <li><span><b>Diagrams and charts as text.</b> Mermaid you can edit and diff, and charts from a table you type in.</span></li>
+        <li><span><b>Paste from anywhere.</b> From Word, Google Docs or a web page, headings, lists, tables and links come along.</span></li>
+        <li><span><b>Together and undoable.</b> Several people and an AI in one page, and every step comes back with one Undo.</span></li>
+      </ul>
+      <figure class="editor-window glass rv">
+        <div class="tabs editor-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="live-tag"><i aria-hidden="true"></i>Live: the real editor. Try it.</span></div>
+        <iframe src="editor/" title="The Atlas editor on a sample page, editable" loading="lazy"></iframe>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ================= story: a page grows ================= -->
 <section class="sec" id="story">
   <div class="wrap">
-    <div class="eyebrow">The story</div>
+    <div class="eyebrow">From one page to the whole company</div>
     <h2>Every company that builds software runs on docs <span class="grad">nobody likes writing.</span></h2>
-    <p class="intro">Every process has to be written down. It starts with one person and an empty page, and it only grows from there.</p>
+    <p class="intro">It starts with one person and one page. This is how it grows into the place your company runs on.</p>
 
     <div class="steps">
       <article class="step glass rv">
         <div class="txt">
-          <div class="n">01 · TEXT</div>
+          <div class="n">01 · DRAW</div>
           <div class="ask" style="--c: var(--jane)">Text isn't enough?</div>
           <div class="answer">Draw it.</div>
           <p>Type <code>/diagram</code> and the flow draws itself in the page. Charts, tables and checklists live right next to the words, and smart guides snap everything into place.</p>
@@ -119,55 +160,12 @@
   </div>
 </section>
 
-<!-- ================= AI-native ================= -->
-<section class="sec" id="ai">
-  <div class="wrap">
-    <div class="eyebrow">AI-native</div>
-    <h2>AI-native documentation. <span class="grad">AI-native cooperation.</span></h2>
-    <p class="intro">AI isn't a chat box bolted onto the side. It reads, writes and answers inside the wiki, next to the people, with the same permissions and the same history.</p>
-
-    <div class="ai-two">
-      <div class="card glass local rv">
-        <span class="badge">Local · on your servers</span>
-        <h3>Your own model. Your data stays home.</h3>
-        <p>Run the built-in assistant on any OpenAI-compatible server inside your company. No commercial AI needed.</p>
-        <div class="chips"><span>vLLM</span><span>LM Studio</span><span>Your own <code>/v1</code> endpoint</span></div>
-        <ul>
-          <li><span>Every AI profile says whether its model runs in your company or in the cloud.</span></li>
-          <li><span>Sending draft text to a cloud model needs its own switch, and it is off by default.</span></li>
-          <li><span>Turn AI on or off per space. Finance can stay out while Product is in.</span></li>
-        </ul>
-      </div>
-      <div class="card glass remote rv">
-        <span class="badge">Remote · state of the art</span>
-        <h3>The best models, and agents as teammates.</h3>
-        <p>Use Claude or OpenAI models for the built-in assistant, and let coding agents join the team over MCP.</p>
-        <div class="chips"><span>Claude</span><span>OpenAI</span><span>Claude Code</span><span>Codex</span><span>Any MCP client</span></div>
-        <ul>
-          <li><span>Agents search, read, draft, attach, tag and organise pages with a personal token, under your name and rights.</span></li>
-          <li><span>They write drafts. Publishing waits for your confirmation in Atlas.</span></li>
-          <li><span>Every change carries a "via MCP" label and the token's name in the history and audit log.</span></li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="does glass rv">
-      <div><h4>Ask your wiki <kbd>Ctrl K</kbd></h4><p>Answers built from verified sentences, each with numbered sources you can open, taken only from pages you may read.</p></div>
-      <div><h4>Summarise &amp; explain</h4><p>A short summary of a long page, with citations. Select any text to have it explained or to find where else it appears.</p></div>
-      <div><h4>Write with suggestions</h4><p>Fix, shorten, rephrase, translate or give your own instruction. You see a preview first, Apply it, and one Undo takes it back.</p></div>
-      <div><h4>From blank page to published</h4><p>An outline for an empty page; before publishing, spelling notes, a change description and suggested tags.</p></div>
-      <div><h4>Cursors for people and AI</h4><p>AI works in the same live page and on the same boards, with its own cursor, so you can see who is writing what.</p></div>
-      <div><h4>Guardrails built in</h4><p>Recognised secrets are never sent to a model. Admins see usage and quality, and everything still works with AI switched off.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= features ================= -->
+<!-- ================= knowledge base ================= -->
 <section class="sec" id="features">
   <div class="wrap">
-    <div class="eyebrow">For the whole team</div>
-    <h2>Docs people want to write, and <span class="grad">want to follow.</span></h2>
-    <p class="intro">Snappy enough to write in, trustworthy enough to run your work by.</p>
+    <div class="eyebrow">A knowledge base</div>
+    <h2>Everything your company knows. <span class="grad">In one place you can trust.</span></h2>
+    <p class="intro">Pages, diagrams, boards and requirements, written together and kept true: every page has an owner, a date until which it holds, and the people who know its topic one click away.</p>
 
     <div class="grid">
       <div class="card glass rv">
@@ -217,25 +215,69 @@
       </div>
     </div>
 
+  </div>
+</section>
+
+<!-- ================= AI-native ================= -->
+<section class="sec" id="ai">
+  <div class="wrap">
+    <div class="eyebrow">AI-first</div>
+    <h2>AI-first. <span class="grad">Not AI bolted on.</span></h2>
+    <p class="intro">AI isn't a chat box bolted onto the side. It reads, writes and answers inside the wiki, next to the people, with the same permissions and the same history.</p>
+
+    <div class="ai-two">
+      <div class="card glass local rv">
+        <span class="badge">Local · on your servers</span>
+        <h3>Your own model. Your data stays home.</h3>
+        <p>Run the built-in assistant on any OpenAI-compatible server inside your company. No commercial AI needed.</p>
+        <div class="chips"><span>vLLM</span><span>LM Studio</span><span>Your own <code>/v1</code> endpoint</span></div>
+        <ul>
+          <li><span>Every AI profile says whether its model runs in your company or in the cloud.</span></li>
+          <li><span>Sending draft text to a cloud model needs its own switch, and it is off by default.</span></li>
+          <li><span>Turn AI on or off per space. Finance can stay out while Product is in.</span></li>
+        </ul>
+      </div>
+      <div class="card glass remote rv">
+        <span class="badge">Remote · state of the art</span>
+        <h3>The best models, and agents as teammates.</h3>
+        <p>Use Claude or OpenAI models for the built-in assistant, and let coding agents join the team over MCP.</p>
+        <div class="chips"><span>Claude</span><span>OpenAI</span><span>Claude Code</span><span>Codex</span><span>Any MCP client</span></div>
+        <ul>
+          <li><span>Agents search, read, draft, attach, tag and organise pages with a personal token, under your name and rights.</span></li>
+          <li><span>They write drafts. Publishing waits for your confirmation in Atlas.</span></li>
+          <li><span>Every change carries a "via MCP" label and the token's name in the history and audit log.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="does glass rv">
+      <div><h4>Ask your wiki <kbd>Ctrl K</kbd></h4><p>Answers built from verified sentences, each with numbered sources you can open, taken only from pages you may read.</p></div>
+      <div><h4>Summarise &amp; explain</h4><p>A short summary of a long page, with citations. Select any text to have it explained or to find where else it appears.</p></div>
+      <div><h4>Write with suggestions</h4><p>Fix, shorten, rephrase, translate or give your own instruction. You see a preview first, Apply it, and one Undo takes it back.</p></div>
+      <div><h4>From blank page to published</h4><p>An outline for an empty page; before publishing, spelling notes, a change description and suggested tags.</p></div>
+      <div><h4>Cursors for people and AI</h4><p>AI works in the same live page and on the same boards, with its own cursor, so you can see who is writing what.</p></div>
+      <div><h4>Guardrails built in</h4><p>Recognised secrets are never sent to a model. Admins see usage and quality, and everything still works with AI switched off.</p></div>
+    </div>
+
     <div class="wide">
-      <figure class="glass rv">
-        <div class="shot"><img src="assets/img/pipeline.webp" alt="Atlas at the centre of the development pipeline: coding agents, CI, git and requirements write in; dashboards read out" width="1600" height="900" loading="lazy"></div>
-        <figcaption><b>Your dev pipeline writes to it. The business reads the same truth.</b><span>Coding agents, CI and requirements write into Atlas through the API and MCP. Managers and business apps read from the same pages.</span></figcaption>
-      </figure>
       <figure class="glass rv">
         <div class="shot"><img src="assets/img/own-ai.webp" alt="The AI built into Atlas answering a question from the company's own spaces, with public AI services disconnected" width="1600" height="900" loading="lazy"></div>
         <figcaption><b>No commercial AI? Use the one built into Atlas.</b><span>Point it at a model on your own servers. It answers from your spaces, with sources, and your data stays inside the company.</span></figcaption>
+      </figure>
+      <figure class="glass rv">
+        <div class="shot"><img src="assets/img/spaces.webp" alt="Atlas administration: AI and knowledge settings per space, with built-in AI and MCP toggles" width="1600" height="900" loading="lazy"></div>
+        <figcaption><b>Every space has its own rules.</b><span>Choose per space whether the built-in AI and MCP clients may read it. Finance can stay out while Product and Support are in.</span></figcaption>
       </figure>
     </div>
   </div>
 </section>
 
-<!-- ================= developers ================= -->
+<!-- ================= pipelines & automation ================= -->
 <section class="sec" id="developers">
   <div class="wrap">
-    <div class="eyebrow">For developers</div>
-    <h2>Built by a developer. <span class="grad">For developers.</span></h2>
-    <p class="intro">Atlas plugs into the way you build software. Script it, deploy it and wire it into your pipeline.</p>
+    <div class="eyebrow">Pipelines &amp; automation</div>
+    <h2>Your pipeline writes it. <span class="grad">Everyone reads it.</span></h2>
+    <p class="intro">Atlas is built to be driven by code. CI jobs, scripts and coding agents create and update pages, requirements, boards and comments through the REST API and MCP, under a personal token and with every change in the history. People and business apps read the same pages.</p>
 
     <div class="dev">
       <ul class="rv">
@@ -280,12 +322,12 @@ curl --header <span class="s">"Authorization: Bearer $ATLAS_TOKEN"</span> \
 
     <div class="wide">
       <figure class="glass rv">
-        <div class="shot"><img src="assets/img/devops.webp" alt="An Atlas page called Billing API with an OpenAPI block: GET /invoices was sent and returned 200 OK with JSON" width="1600" height="900" loading="lazy"></div>
-        <figcaption><b>API docs in your wiki. Anyone can try them.</b><span>An OpenAPI block renders a live API reference. Product owners and business people can open an endpoint and send a request without leaving the page.</span></figcaption>
+        <div class="shot"><img src="assets/img/pipeline.webp" alt="Atlas at the centre of the development pipeline: coding agents, CI, git and requirements write in; dashboards read out" width="1600" height="900" loading="lazy"></div>
+        <figcaption><b>Your dev pipeline writes to it. The business reads the same truth.</b><span>Coding agents, CI and requirements write into Atlas through the API and MCP. Managers and business apps read from the same pages.</span></figcaption>
       </figure>
       <figure class="glass rv">
-        <div class="shot"><img src="assets/img/spaces.webp" alt="Atlas administration: AI and knowledge settings per space, with built-in AI and MCP toggles" width="1600" height="900" loading="lazy"></div>
-        <figcaption><b>Every space has its own rules.</b><span>Choose per space whether the built-in AI and MCP clients may read it. Finance can stay out while Product and Support are in.</span></figcaption>
+        <div class="shot"><img src="assets/img/devops.webp" alt="An Atlas page called Billing API with an OpenAPI block: GET /invoices was sent and returned 200 OK with JSON" width="1600" height="900" loading="lazy"></div>
+        <figcaption><b>API docs in your wiki. Anyone can try them.</b><span>An OpenAPI block renders a live API reference. Product owners and business people can open an endpoint and send a request without leaving the page.</span></figcaption>
       </figure>
     </div>
   </div>
@@ -295,31 +337,20 @@ curl --header <span class="s">"Authorization: Bearer $ATLAS_TOKEN"</span> \
 <section class="sec" id="releases">
   <div class="wrap">
     <div class="eyebrow">Releases</div>
-    <h2>A new fruit <span class="grad">every few days.</span></h2>
-    <p class="intro">Every named release gets a codename, a fruit and the next letter of the alphabet. Here is what the latest one brought; every release has a page of its own.</p>
+    <h2>Alive, <span class="grad">and shipping.</span></h2>
+    <p class="intro">15 releases in 4 weeks, 7 of them named after a fruit. Each has a page of its own with its demos and notes.</p>
 
     <div class="releases">
-      <article class="latest glass rv" aria-labelledby="r-latest">
-        <header class="rel-head">
-          <span class="mark" data-mark="vanilla" aria-hidden="true"></span>
-          <div>
-            <div class="ver"><span class="badge">Latest</span><span>1 December 2026</span></div>
-            <h3 class="vnum" id="r-latest"><a href="releases/5.3/"><span>Atlas</span> 5.3</a></h3>
-            <p class="codename">Vivid Vanilla</p>
-            <p class="say">See at a glance how work moves, who knows what, and what depends on what.</p>
-          </div>
-        </header>
-        <ul class="hcards">
-          <li class="hcard wide"><div class="hcard-demo"><video class="v-wide" muted loop playsinline preload="none" width="730" height="160" poster="assets/demos/kanban-wide.jpg" aria-label="Requirements on a Kanban: a short demo"><source src="assets/demos/kanban-wide.webm" type="video/webm"></video><video class="v-narrow" muted loop playsinline preload="none" width="360" height="160" poster="assets/demos/kanban.jpg" aria-label="Requirements on a Kanban: a short demo"><source src="assets/demos/kanban.webm" type="video/webm"></video></div><b>Requirements on a Kanban</b><span>A page's requirements become cards in columns by state. Move them with the mouse or the keyboard, and watch colleagues and AI move them live.</span></li>
-          <li class="hcard"><div class="hcard-demo"><video muted loop playsinline preload="none" width="360" height="160" poster="assets/demos/people.jpg" aria-label="Who knows what: a short demo"><source src="assets/demos/people.webm" type="video/webm"></video></div><b>Who knows what</b><span>Type a topic into search and see the people who know it, with their level. One click shows their contact and what else they know.</span></li>
-          <li class="hcard"><div class="hcard-demo"><video muted loop playsinline preload="none" width="360" height="160" poster="assets/demos/depends.jpg" aria-label="Dependencies and blockers: a short demo"><source src="assets/demos/depends.webm" type="video/webm"></video></div><b>Dependencies and blockers</b><span>Every requirement says who it is for, what it depends on and what blocks it, written right under its heading.</span></li>
-          <li class="hcard"><div class="hcard-demo"><video muted loop playsinline preload="none" width="360" height="160" poster="assets/demos/cover.jpg" aria-label="Header images: a short demo"><source src="assets/demos/cover.webm" type="video/webm"></video></div><b>Header images</b><span>A space gives its pages a drawing in the header, and any page can pick its own.</span></li>
-          <li class="hcard"><b>Knowledge in a moment</b><span>Record several topics for a person at once, with or without a level, and undo it in one step.</span></li>
-        </ul>
-        <p class="rel-more"><a href="releases/5.3/">Everything in 5.3 and 5.3.2, 5.3.1 <span aria-hidden="true">→</span></a></p>
-      </article>
+      <a class="latest-strip glass rv" href="releases/5.3/">
+        <span class="mark" data-mark="vanilla" aria-hidden="true"></span>
+        <span class="ls-text">
+          <span class="ver"><span class="badge">Latest</span><span>1 December 2026</span></span>
+          <b>Atlas 5.3 <em>Vivid Vanilla</em></b>
+          <span class="say">See at a glance how work moves, who knows what, and what depends on what.</span>
+        </span>
+        <span class="ls-go" aria-hidden="true">→</span>
+      </a>
 
-      <div class="also">All named releases</div>
       <nav class="shortcuts" aria-label="All named releases">
         <div class="cut">
           <a class="cut-main" href="releases/5.3/"><span class="mark" data-mark="vanilla" data-still aria-hidden="true"></span><span><b>5.3</b><em>Vivid Vanilla</em><small>1 Dec 2026</small></span></a>

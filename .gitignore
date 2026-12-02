@@ -104,3 +104,6 @@ packages.lock.json
 
 # Wolverine handler code generated at build time for production (Dockerfile: codegen write)
 src/*.Server/Internal/Generated/
+
+# the editor playground of the promo page, built by the Pages workflow (tooling/site-editor.mjs)
+/site/editor/
