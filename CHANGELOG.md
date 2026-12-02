@@ -69,6 +69,11 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 #### Opravy
 - Dotaz v hledání (Ctrl K) měl jen zbytek řádku vedle čtyř filtrů, po zvětšení písma v 5.2.2 sotva pár slov. Filtry Prostor, Upraveno, Obsah a Řazení jsou na vlastním řádku pod polem, které má celou šířku dialogu (při 1312 px místo zhruba 240 px 916 px). Pole je `textarea`, která roste s textem (`field-sizing: content`) do tří řádků a pak se posouvá; Enter dál otevírá, spouští nebo se ptá a nový řádek nevloží, vložený zalomený text se spojí mezerou. Rozpočet prvního načtení +0,5 KiB (`atlasBundle.mjs`).
 
+### 5.3.5 — 2026-12-02
+
+#### Opravy
+- Hláška „Co je nového“ po přihlášení oznamuje jen novou hlavní nebo vedlejší verzi. Opravnou verzi verze, kterou účet už zná (5.3.5 po 5.3.0), uloží jako viděnou potichu (`whatsNewNotice` vrací `adopt`); kdo přichází ze starší verze, dostane hlášku o pojmenované verzi. Text hlášky o opravné verzi odpadl.
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
