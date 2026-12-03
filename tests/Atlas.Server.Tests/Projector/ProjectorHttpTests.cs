@@ -71,12 +71,15 @@ public sealed class ProjectorHttpTests
         var page = (await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, "/api/pages",
             new { spaceId, parentId = (string?)null, title = "Katalog", contentJson = rich, markdown = "" }), HttpStatusCode.OK))["id"]!.GetValue<string>();
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/pages/{page}/publish", new { expectedVersion = 1 }), HttpStatusCode.OK);
-        // 20 000 blocks, each requiring the next: what fits on one catalog page, stored as the editor would have saved it.
-        var chain = string.Join(",", Enumerable.Range(0, 20_000).Select(i =>
-            $$"""{"type":"requirement","attrs":{"key":"k{{i}}","requires":"{{(i + 1 < 20_000 ? $"k{i + 1}" : "")}}"},"content":[{"type":"paragraph"}]}"""));
+        // 20 000 requirement headings, each requiring the next: what fits on one catalog page, stored as the editor saves it. Not the pre-3.6
+        // blocks: their repair on open (the live seed of the publication above) converts the page under the content lock for longer than
+        // the api-access update below waits for the exclusive one on a loaded runner.
+        var pageId = Guid.Parse(page);
+        var chain = ProjectorDocuments.Json([.. Enumerable.Range(0, 20_000).SelectMany(i => i + 1 < 20_000
+            ? new System.Text.Json.Nodes.JsonNode[] { ProjectorDocuments.RequirementHeading($"k{i}", $"K{i}"), ProjectorDocuments.Dependencies((pageId, $"k{i + 1}")) }
+            : [ProjectorDocuments.RequirementHeading($"k{i}", $"K{i}")])]);
         await site.ExecuteAsync("""UPDATE "PageRevision" SET "ContentJson"=@json WHERE "PageId"=@page""",
-            ("json", """{"format":"atlas-rich","version":1,"plugins":[{"id":"atlas-requirements","version":1}],"document":{"type":"doc","content":[""" + chain + "]}}"),
-            ("page", Guid.Parse(page)));
+            ("json", chain), ("page", pageId));
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Put, $"/api/projector/pages/{page}/catalog", new { isCatalog = true }), HttpStatusCode.OK);
 
         using var token = await TokenAsync(site, admin, adminId);
