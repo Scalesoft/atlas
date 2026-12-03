@@ -80,7 +80,7 @@ export function minSizeOf(item: Pick<BoardItem, "kind" | "props">): { width: num
   const contact = (item.kind === "object" && item.props?.typeId === "atlas.contact") || (item.kind === "block" && (item.props?.block as { type?: string } | undefined)?.type === "contactCard");
   return contact ? MIN_CONTACT : { width: blockLayoutOf(item) === "flow" ? MIN_FLOW_WIDTH : MIN_RESIZE, height: MIN_RESIZE };
 }
-const defaultColors: Partial<Record<BoardItemKind, BoardColor>> = { note: "yellow", shape: "blue", frame: "gray", group: "blue" };
+const defaultColors: Partial<Record<BoardItemKind, BoardColor>> = { note: "blue", shape: "blue", frame: "gray", group: "blue" };
 /** Kinds whose text is one line: a connector's label and a group's name. */
 export const isLineKind = (kind: BoardItemKind) => kind === "connector" || kind === "group";
 

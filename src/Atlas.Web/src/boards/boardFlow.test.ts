@@ -190,7 +190,7 @@ describe("gestures → one batch each", () => {
   });
 
   it("creates a square note centred where it was put, with the props of its kind", () => {
-    expect(createChange("note", { x: 100, y: 100 }, { id: "n", z: 4 })).toEqual({ type: "create", item: { id: "n", kind: "note", x: 0, y: 0, width: 200, height: 200, z: 4, text: "", color: "yellow", props: { fontSize: "auto" } } });
+    expect(createChange("note", { x: 100, y: 100 }, { id: "n", z: 4 })).toEqual({ type: "create", item: { id: "n", kind: "note", x: 0, y: 0, width: 200, height: 200, z: 4, text: "", color: "blue", props: { fontSize: "auto" } } });
     expect(defaultProps("connector")).toEqual({ route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid" });
     expect(createChange("shape", { x: 0, y: 0 }, { id: "s", z: 1 })).toMatchObject({ item: { kind: "shape", props: { shape: "rect", align: "center" } } });
   });
@@ -326,7 +326,7 @@ describe("inserting several items as a grid of cards (spec §3.5)", () => {
     ]);
     expect(changes[0]).toMatchObject({ item: { targetResourceId: "r1", props: { display: "card", anchor: "uvod" } } });
     expect(changes[1]).toMatchObject({ item: { props: { block } } });
-    expect(changes[2]).toMatchObject({ item: { text: "Nápad", color: "yellow" } });
+    expect(changes[2]).toMatchObject({ item: { text: "Nápad", color: "blue" } });
   });
 
   it("sizes the cells by a component's own size: a chart and a note do not overlap", () => {
