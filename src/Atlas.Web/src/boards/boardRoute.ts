@@ -20,7 +20,7 @@ const at = ({ x, y }: Point): Point => ({ x, y });
 const unique = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
 /** The points without the ones that lie on a straight run between their neighbours. */
-function simplify(points: readonly Point[]): Point[] {
+export function simplify(points: readonly Point[]): Point[] {
   const result: Point[] = [];
   for (const point of points) {
     const last = result.at(-1), before = result.at(-2);
@@ -87,19 +87,42 @@ class Queue {
   }
 }
 
-export interface RouteOptions { margin?: number; stub?: number; bend?: number }
+/** `avoid`: routes already drawn. Running along one costs `overlap` per unit of length, crossing one `cross`, and the grid gets a lane
+ * `lane` beside each of their segments, so a route can run next to another instead of on it. Without it, cards only. */
+export interface RouteOptions { margin?: number; stub?: number; bend?: number; avoid?: readonly (readonly Point[])[]; lane?: number; overlap?: number; cross?: number }
+
+type Segment = { x1: number; y1: number; x2: number; y2: number };
+const segmentsOf = (routes: readonly (readonly Point[])[]): Segment[] => routes.flatMap(route => route.slice(1).map((b, index) => {
+  const a = route[index]!;
+  return { x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) };
+})).filter(s => s.x1 !== s.x2 || s.y1 !== s.y2);
+/** What a step from a to b (on one axis) costs beside the segments of other routes: the length it shares with them, the ones it crosses. */
+function sharing(a: Point, b: Point, segments: readonly Segment[], overlap: number, cross: number): number {
+  const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y), across = y1 === y2;
+  let cost = 0;
+  for (const s of segments) {
+    const flat = s.y1 === s.y2;
+    if (across && flat && s.y1 === y1) cost += Math.max(0, Math.min(x2, s.x2) - Math.max(x1, s.x1)) * overlap;
+    else if (!across && !flat && s.x1 === x1) cost += Math.max(0, Math.min(y2, s.y2) - Math.max(y1, s.y1)) * overlap;
+    else if (across && !flat && s.x1 > x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) cost += cross;
+    else if (!across && flat && s.y1 > y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) cost += cross;
+  }
+  return cost;
+}
 /**
  * The elbow route from one port to the other around `obstacles` (the cards, the connector's own two included): a stub straight
  * out of each side, then the shortest way with the fewest bends along the cards' inflated outlines and the middle between the
  * stubs. When the cards leave no way, the plain elbow.
  */
 export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[], options: RouteOptions = {}): Point[] {
-  const { margin = 16, stub = 24, bend = 48 } = options;
+  const { margin = 16, stub = 24, bend = 48, avoid = [], lane = 12, overlap = 3, cross = 48 } = options;
+  const others = segmentsOf(avoid);
+  const lanes = (values: number[]) => values.flatMap(value => [value - lane, value, value + lane]);
   const s = out(from, stub), t = out(to, stub);
   const boxes = obstacles.map(box => inflate(box, margin));
   if (boxes.some(box => inside(s, box) || inside(t, box))) return elbow(from, to, s, t);
-  const xs = unique([s.x, t.x, (s.x + t.x) / 2, ...boxes.flatMap(box => [box.x, box.x + box.width])]);
-  const ys = unique([s.y, t.y, (s.y + t.y) / 2, ...boxes.flatMap(box => [box.y, box.y + box.height])]);
+  const xs = unique([s.x, t.x, (s.x + t.x) / 2, ...boxes.flatMap(box => [box.x, box.x + box.width]), ...lanes(others.filter(o => o.x1 === o.x2).map(o => o.x1))]);
+  const ys = unique([s.y, t.y, (s.y + t.y) / 2, ...boxes.flatMap(box => [box.y, box.y + box.height]), ...lanes(others.filter(o => o.y1 === o.y2).map(o => o.y1))]);
   const columns = xs.length, rows = ys.length, cells = columns * rows;
   const pointOf = (cell: number): Point => ({ x: xs[cell % columns]!, y: ys[Math.floor(cell / columns)]! });
   const column = new Map(xs.map((x, index) => [x, index])), row = new Map(ys.map((y, index) => [y, index]));
@@ -137,6 +160,7 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
       // A bend right at a stub hugs the card: it costs more than one in the open.
       let added = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + (next !== heading ? bend * (near(cell) ? 1.5 : 1) : 0);
       if (target === goal && next !== entering) added += bend;
+      if (others.length) added += sharing(a, b, others, overlap, cross);
       const key = target * 4 + next;
       if (cost + added < best[key]!) {
         best[key] = cost + added;
@@ -190,6 +214,23 @@ export function parallelOffsets(edges: readonly { id: string; source: string; ta
   }
   const offsets = new Map<string, number>();
   for (const ids of pairs.values()) if (ids.length > 1) ids.forEach((id, index) => offsets.set(id, (index - (ids.length - 1) / 2) * gap));
+  return offsets;
+}
+
+/**
+ * How far each connector end moves along its card's side so the ends that share a side spread apart, in the order of where their other
+ * ends lie (so they do not cross on the way out), at most `gap` apart and inside the side; none for a side with one end. Keyed by `key`.
+ */
+export function sideOffsets(ends: readonly { key: string; card: string; side: BoardSide; length: number; toward: Point }[], gap = 16): Map<string, number> {
+  const sides = new Map<string, (typeof ends)[number][]>();
+  for (const end of ends) sides.set(`${end.card}|${end.side}`, [...(sides.get(`${end.card}|${end.side}`) ?? []), end]);
+  const offsets = new Map<string, number>();
+  for (const shared of sides.values()) {
+    if (shared.length < 2) continue;
+    const along = (end: (typeof ends)[number]) => (end.side === "top" || end.side === "bottom" ? end.toward.x : end.toward.y);
+    const step = Math.min(gap, shared[0]!.length / (shared.length + 1));
+    [...shared].sort((a, b) => along(a) - along(b)).forEach((end, index) => offsets.set(end.key, (index - (shared.length - 1) / 2) * step));
+  }
   return offsets;
 }
 
