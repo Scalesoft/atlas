@@ -8,7 +8,7 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Authors>Atlas contributors</Authors>
-    <VersionPrefix>5.3.6</VersionPrefix>
+    <VersionPrefix>5.3.7</VersionPrefix>
     <VersionSuffix></VersionSuffix>
   </PropertyGroup>
 </Project>

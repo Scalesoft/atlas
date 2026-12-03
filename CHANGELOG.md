@@ -79,6 +79,12 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 #### Opravy
 - Ctrl/⌘ + kolečko (i pinch na touchpadu) nad prvkem tabule s vlastním posouváním (`.nowheel`: náhled stránky, karta s odkazy, upravovaný text) nechávalo událost prohlížeči, takže se přiblížila celá stránka místo tabule. Teď přibližuje tabuli; obyčejné kolečko dál posouvá obsah prvku. Nad minimapou, která přibližuje sama, a nad načítající se tabulí se jen zabrání přiblížení prohlížeče.
 
+### 5.3.7 — 2026-12-03
+
+#### Opravy
+- Skript ve čtenářově prohlížeči (zvýrazňovač kódu, který vybírá `code[class*=language-]`) přepsal text upravitelného bloku kódu na `String(tokens)`; ProseMirror bere změny DOM v bloku kódu jako psaní, takže otevření stránky uložilo bloky jako „[object Object],…“. Node view drží jazyk v `data-language` a kód označuje `nohighlight`; vlastní zvýraznění Atlasu čte atribut uzlu.
+- Test `ProjectorHttpTests` s řetězcem 20 000 požadavků zapisuje řetězec jako nadpisy požadavků, takže se nic nepřevádí pod zámkem obsahu a nastavení přístupu k API v něm už nenarazí na 30s limit.
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
