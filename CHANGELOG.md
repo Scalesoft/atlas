@@ -74,6 +74,11 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 #### Opravy
 - Hláška „Co je nového“ po přihlášení oznamuje jen novou hlavní nebo vedlejší verzi. Opravnou verzi verze, kterou účet už zná (5.3.5 po 5.3.0), uloží jako viděnou potichu (`whatsNewNotice` vrací `adopt`); kdo přichází ze starší verze, dostane hlášku o pojmenované verzi. Text hlášky o opravné verzi odpadl.
 
+### 5.3.6 — 2026-12-03
+
+#### Opravy
+- Ctrl/⌘ + kolečko (i pinch na touchpadu) nad prvkem tabule s vlastním posouváním (`.nowheel`: náhled stránky, karta s odkazy, upravovaný text) nechávalo událost prohlížeči, takže se přiblížila celá stránka místo tabule. Teď přibližuje tabuli; obyčejné kolečko dál posouvá obsah prvku. Nad minimapou, která přibližuje sama, a nad načítající se tabulí se jen zabrání přiblížení prohlížeče.
+
 ## 5.2 · Unerring Ume
 
 *5.2.0 — 2026-11-26*
