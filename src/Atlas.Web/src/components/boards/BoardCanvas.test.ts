@@ -209,15 +209,15 @@ describe("BoardCanvas: moving", () => {
     expect(changes().at(-1)).toEqual([{ type: "delete", itemId: "bc" }]);
   });
 
-  it("resizes the only selected item from its eight handles as one batch, a note keeping its aspect unless Shift is held", async () => {
+  it("resizes the only selected item freely from its eight handles as one batch, keeping its aspect while Shift is held", async () => {
     const board = canvas();
     await select("a");
     await nextTick();
     const resizer = board.findComponent(NodeResizer);
-    expect(resizer.props("keepAspectRatio")).toBe(true);
+    expect(resizer.props("keepAspectRatio")).toBe(false);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", shiftKey: true }));
     await nextTick();
-    expect(resizer.props("keepAspectRatio")).toBe(false);
+    expect(resizer.props("keepAspectRatio")).toBe(true);
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift" }));
     resizer.vm.$emit("resize", { params: { x: -10, y: 0, width: 260.4, height: 180, direction: [-1, 0] } });
     await nextTick();

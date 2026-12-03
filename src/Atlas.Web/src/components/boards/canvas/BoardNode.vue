@@ -32,7 +32,7 @@ import { plainTitle } from "../../../objects/relationsApi";
 /**
  * One board item as a Vue Flow node: its body by kind (note, text, shape, frame; a page card and an editor block from their own
  * components, an object card from its type's view), four connection handles that show on hover, eight resize handles while it is
- * the only selected item (a note keeps its aspect ratio unless Shift is held) and the text edited in place. Everything it changes goes to the canvas (context), which
+ * the only selected item (Shift keeps its aspect ratio) and the text edited in place. Everything it changes goes to the canvas (context), which
  * turns it into one batch. Vue Flow passes more props than these; they are not attributes of the element.
  */
 defineOptions({ inheritAttrs: false });
@@ -214,7 +214,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
       <NodeResizeControl v-for="side in (['left', 'right'] as const)" :key="side" :node-id="id" :position="side" :variant="ResizeControlVariant.Line" :min-width="min.width" class="board-resize-line board-resize-side"
         @resize="onResize" @resize-end="onResizeEnd" />
     </template>
-    <NodeResizer v-else-if="resizable" :min-width="min.width" :min-height="min.height" :keep-aspect-ratio="kind === 'note' && !ctx.shift.value"
+    <NodeResizer v-else-if="resizable" :min-width="min.width" :min-height="min.height" :keep-aspect-ratio="ctx.shift.value"
       handle-class-name="board-resize-handle" line-class-name="board-resize-line" @resize="onResize" @resize-end="ctx.resized(id)" />
     <!-- After the resizer, so the middle of an edge starts a connector and the rest of it resizes. -->
     <!-- Read-only, a connector still needs its sides to attach to: without them Vue Flow ran every line bottom to top, in loops. The same
