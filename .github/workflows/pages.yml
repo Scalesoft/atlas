@@ -1,10 +1,11 @@
-# Publishes site/ (the Atlas promo page) to GitHub Pages on every push to main that touches it.
+# Publishes site/ (the Atlas promo page) to GitHub Pages on every push to develop or main that touches it: the page is not
+# part of a release, so a change to it goes live without one (the github-pages environment allows both branches).
 # One-time setup: repository Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Pages
 
 on:
   push:
-    branches: [main]
+    branches: [develop, main]
     paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
