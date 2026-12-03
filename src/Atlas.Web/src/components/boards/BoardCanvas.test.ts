@@ -927,6 +927,31 @@ describe("BoardCanvas: navigation and read-only", () => {
     expect(board.get("[data-board-zoom]").text()).toBe("115 %");
   });
 
+  it("leaves a plain wheel to an inner scroller and the controls but zooms the board with Ctrl and the wheel over them", async () => {
+    const board = canvas();
+    const scroller = board.get("[data-board-surface]").element.appendChild(Object.assign(document.createElement("div"), { className: "nowheel" }));
+    const transform = () => (board.get(".vue-flow__transformationpane").element as HTMLElement).style.transform;
+    const before = transform();
+    const plain = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 30 });
+    scroller.dispatchEvent(plain);
+    await nextTick();
+    expect(plain.defaultPrevented).toBe(false);
+    expect(transform()).toBe(before);
+    const zoom = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, ctrlKey: true, clientX: 0, clientY: 0 });
+    scroller.dispatchEvent(zoom);
+    await nextTick();
+    expect(zoom.defaultPrevented).toBe(true);
+    expect(board.get("[data-board-zoom]").text()).toBe("115 %");
+    // The tool rail sits beside the surface: a plain wheel there is left alone, Ctrl and the wheel zoom the board.
+    const rail = board.get(".board-canvas-rail").element;
+    const railPlain = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 30 });
+    rail.dispatchEvent(railPlain);
+    expect(railPlain.defaultPrevented).toBe(false);
+    rail.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, ctrlKey: true, clientX: 0, clientY: 0 }));
+    await nextTick();
+    expect(board.get("[data-board-zoom]").text()).toBe("132 %");
+  });
+
   it("fits a board whose pane gets its size after opening, also when resized, until the person first touches it", async () => {
     const observed: [Element, ResizeObserverCallback][] = [];
     vi.stubGlobal("ResizeObserver", class {

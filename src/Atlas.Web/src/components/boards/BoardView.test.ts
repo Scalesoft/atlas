@@ -109,6 +109,25 @@ it("says „Neuloženo“ while an editor on the board holds typed text not yet 
   expect(wrapper.get("[data-board-status]").text()).toBe("Uloženo");
 });
 
+it("zooms the board, not the browser page, with Ctrl and the wheel anywhere while the board is open", async () => {
+  const { views } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } });
+  const zoom = (target: Element) => { const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100, ctrlKey: true }); target.dispatchEvent(event); return event.defaultPrevented; };
+  expect(zoom(wrapper.get("[data-board-placeholder]").element)).toBe(true);
+  await flushPromises();
+  // Over the board's title row and over a menu outside it (a popover lives in the body): the board zooms.
+  expect(zoom(wrapper.get(".board-view-title textarea").element)).toBe(true);
+  await flushPromises();
+  expect(wrapper.get("[data-board-zoom]").text()).toBe("115 %");
+  expect(zoom(document.body.appendChild(document.createElement("div")))).toBe(true);
+  await flushPromises();
+  expect(wrapper.get("[data-board-zoom]").text()).toBe("132 %");
+  wrapper.unmount();
+  wrapper = undefined;
+  expect(zoom(document.body)).toBe(false);
+});
+
 it("counts typed text as unsaved work and still saves what an editor hands over as the board is left (UX-B-2)", async () => {
   const { views } = fakeViews();
   const api = { get: vi.fn(async () => board), submit: vi.fn(async () => ({ sequence: 2, duplicate: false })), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };

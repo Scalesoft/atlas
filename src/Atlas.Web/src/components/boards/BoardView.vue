@@ -331,6 +331,14 @@ let steps = 0;
 function apply(changes: readonly BoardEdit[], coalesce?: string) { steps++; session.apply(changes, coalesce); }
 function undo() { steps++; session.undo(); }
 function redo() { steps++; session.redo(); }
+/** On a board Ctrl/⌘ + wheel (a pinch too) zooms the board wherever the pointer is (its title row, the app around it, a menu or
+ * dialog over it, the placeholder while it loads), never the browser page. The canvas handles its own room first. */
+function onWheel(event: WheelEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.defaultPrevented) return;
+  if (canvas.value) canvas.value.wheel(event); else event.preventDefault();
+}
+window.addEventListener("wheel", onWheel, { passive: false });
+onUnmounted(() => window.removeEventListener("wheel", onWheel));
 </script>
 
 <template>

@@ -1327,7 +1327,13 @@ async function layOut() {
 
 // Navigation (spec §2): the wheel pans, Ctrl/⌘ + wheel and a pinch zoom at the cursor at once; buttons and keys travel there.
 function onWheel(event: WheelEvent) {
-  if ((event.target as Element).closest(".nowheel, .vue-flow__minimap")) return;
+  const target = event.target as Element, zooming = event.ctrlKey || event.metaKey;
+  // Ctrl/⌘ + wheel zooms the board over anything on it, its controls too, never the browser page. A plain wheel pans only over the
+  // surface and leaves its inner scrollers (.nowheel) and the controls alone. The minimap zooms itself.
+  if (target.closest(".vue-flow__minimap") || (!zooming && (!surface.value?.contains(target) || target.closest(".nowheel")))) {
+    if (zooming) event.preventDefault();
+    return;
+  }
   event.preventDefault();
   const box = rect();
   void flow.setViewport(wheelViewport(viewport.value, event, { x: event.clientX - box.left, y: event.clientY - box.top }));
@@ -2041,15 +2047,15 @@ function toolbarLeave(el: Element, done: () => void) {
 }
 /** Back to the selected item (a panel over the board closed), else to the board (J6.3: back to what opened it). */
 function focusSelection() { if (single.value) focusItem(single.value); else focusSurface(); }
-defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection });
+defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWheel });
 </script>
 
 <template>
   <section class="board-canvas" :data-highlighting="highlight ? '' : undefined" :class="{ 'is-readonly': !canEdit, 'is-panning': panning, 'is-connecting': connecting, 'is-dragging': dragging, 'is-refocused': fading }" :aria-label="t.canvas.board(label)"
-    data-board-canvas :data-tool="activeTool">
+    data-board-canvas :data-tool="activeTool" @wheel="onWheel">
     <div ref="surface" class="board-surface" tabindex="0" :aria-label="surfaceLabel" data-board-surface data-focus-landing :data-board-selection="selected.size ? '' : undefined"
       :style="{ '--board-edge-z': edgeLevel }"
-      @keydown="onKeydown" @keyup="onKeyup" @focusin="takeTypedAhead($event); focusedEdge = ($event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id') ?? undefined" @focusout="focusedEdge = undefined" @wheel="onWheel" @pointermove="onPointerMove" @pointerleave="onPointerLeave" @dblclick="onDoubleClick" @contextmenu="onContextMenu"
+      @keydown="onKeydown" @keyup="onKeyup" @focusin="takeTypedAhead($event); focusedEdge = ($event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id') ?? undefined" @focusout="focusedEdge = undefined" @pointermove="onPointerMove" @pointerleave="onPointerLeave" @dblclick="onDoubleClick" @contextmenu="onContextMenu"
       @copy="onCopy" @cut="onCopy($event, true)" @paste="onPaste" @dragover="onDragOver" @drop="onDrop" @touchstart.capture="onTouchStart">
       <BoardBackground :viewport="viewport" :settings="settings" :width="size.width" />
       <VueFlow :id="flowId" class="board-flow" :node-types="nodeTypes" :edge-types="edgeTypes" :apply-default="false"
