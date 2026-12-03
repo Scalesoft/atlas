@@ -86,15 +86,24 @@ const toBoard = (event: PointerEvent | MouseEvent): Point => {
   const matrix = svg.value!.getScreenCTM()!.inverse(), p = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
   return { x: p.x, y: p.y };
 };
-/** One pointer drag: a card or a segment, followed until the pointer is released. */
+/**
+ * One pointer drag: a card or a segment, followed until the pointer is released. The board holds the capture, not the pressed
+ * handle: a route's segments renumber while one is dragged (a stub appears at the port), so the handle under the pointer can be
+ * removed mid-drag and would take the capture and the drag with it.
+ */
 function drag(event: PointerEvent, move: (by: Point) => void, end?: () => void) {
   if (event.button !== 0) return;
-  const from = toBoard(event), target = event.currentTarget as Element;
-  target.setPointerCapture(event.pointerId);
-  const onMove = (next: PointerEvent) => { const at = toBoard(next); move({ x: at.x - from.x, y: at.y - from.y }); };
-  const onUp = () => { target.removeEventListener("pointermove", onMove as EventListener); target.removeEventListener("pointerup", onUp); end?.(); };
-  target.addEventListener("pointermove", onMove as EventListener);
-  target.addEventListener("pointerup", onUp);
+  const from = toBoard(event), board = svg.value!;
+  board.setPointerCapture(event.pointerId);
+  const onMove = (next: PointerEvent) => { if (next.pointerId !== event.pointerId) return; const at = toBoard(next); move({ x: at.x - from.x, y: at.y - from.y }); };
+  const onEnd = (next: PointerEvent) => {
+    if (next.pointerId !== event.pointerId) return;
+    board.removeEventListener("pointermove", onMove);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) board.removeEventListener(type, onEnd);
+    end?.();
+  };
+  board.addEventListener("pointermove", onMove);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) board.addEventListener(type, onEnd);
 }
 const snap = (value: number) => Math.round(value / 8) * 8;
 function dragCard(event: PointerEvent, card: Card) {
