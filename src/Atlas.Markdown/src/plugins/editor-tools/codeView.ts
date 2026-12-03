@@ -14,7 +14,10 @@ export const codeBlockNodeView: NodeViewRenderer = ({ editor, view, node: initia
   const copyButton = doc.createElement('button'); copyButton.type = 'button'; copyButton.className = 'md-code-copy'; copyButton.contentEditable = 'false'
   copyButton.append(createIconElement(doc, 'copy', 14)); dom.append(pre, copyButton)
   let node = initialNode; let toolbar: MarkdownContextToolbar | undefined; let closed = false; let closePanel: (() => void) | undefined
-  const updateLanguage = () => { code.className = node.attrs.language ? `language-${node.attrs.language}` : '' }
+  // No `language-*` class on the editable code: page highlighters (Prism, highlight.js, browser extensions) rewrite such blocks, and
+  // ProseMirror reads their DOM as typing (one turned C# blocks into "[object Object],…"). `nohighlight` keeps hljs' auto-detection off.
+  code.className = 'nohighlight'
+  const updateLanguage = () => { if (node.attrs.language) code.dataset.language = String(node.attrs.language); else delete code.dataset.language }
   // Finish focus synchronization before native caret placement. On Firefox the
   // first click in this scrollable code view otherwise restores the old caret.
   // Do not prevent default: native text/range selection must still run.

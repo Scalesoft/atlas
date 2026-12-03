@@ -214,6 +214,19 @@ describe('optional upstream editor tools', () => {
     expect(editor.view.dom.textContent).toContain('some code')
     expect(editor.commands.undo()).toBe(false)
   })
+  it('gives page highlighters no hook on the editable code, so their rewrite never becomes the document', async () => {
+    const element = document.body.appendChild(document.createElement('div'))
+    const editor = new Editor({ element, extensions: createMarkdownContentKit({ codeBlock: await createCodeBlockHighlighting() }).extensions,
+      content: '### Class documentation\n\n```cs\n/// <summary>\npublic class Startup\n{}\n```' })
+    editors.push(editor)
+    const code = () => editor.state.doc.child(1).textContent
+    expect(code()).toBe('/// <summary>\npublic class Startup\n{}')
+    // What Prism and highlight.js select; a broken one in a reader's browser wrote its token objects as the code's text.
+    for (const target of document.querySelectorAll<HTMLElement>('code[class*="language-"], [class*="language-"] code, pre code:not(.nohighlight)')) target.textContent = String([{}, {}])
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(code()).toBe('/// <summary>\npublic class Startup\n{}')
+    expect(editor.view.dom.querySelector('code')?.dataset.language).toBe('cs')
+  })
   it('isolates language changes, leaves code text intact, and bounds long-code highlighting', async () => {
     const editor = new Editor({ extensions: createMarkdownContentKit({ codeBlock: await createCodeBlockHighlighting({ maxHighlightLength: 5 }) }).extensions,
       content: '```javascript\nconst value = 123\n```' })
@@ -321,7 +334,7 @@ describe('code blocks away from the viewport', () => {
     expect(document.querySelector('[role=toolbar][aria-label="Kód"]')).not.toBeNull()
     // The language replaces the node's markup: its view asks again.
     expect(setCodeBlockLanguage(editor, 0, 'typescript')).toBe(true)
-    await vi.waitFor(() => expect(editor.view.dom.querySelector('code')?.className).toBe('language-typescript'))
+    await vi.waitFor(() => expect(editor.view.dom.querySelector('code')?.dataset.language).toBe('typescript'))
     await vi.waitFor(() => expect(keyword()).toBe('let'))
     vi.unstubAllGlobals()
   })
