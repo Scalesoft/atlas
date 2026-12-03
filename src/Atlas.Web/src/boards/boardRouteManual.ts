@@ -81,6 +81,36 @@ export function settle(from: Port, to: Port, corners: readonly Point[]): Point[]
   return inner;
 }
 
+const lengths = (route: readonly Point[]) => route.slice(1).map((p, i) => Math.abs(p.x - route[i]!.x) + Math.abs(p.y - route[i]!.y));
+
+/** The point a fraction `at` of a route's length along it: where a label placed at `at` sits however the route changes. */
+export function pointAlong(route: readonly Point[], at: number): Point {
+  const parts = lengths(route);
+  let left = Math.min(1, Math.max(0, at)) * parts.reduce((sum, length) => sum + length, 0);
+  for (const [index, length] of parts.entries()) {
+    if (length > 0 && left <= length) {
+      const a = route[index]!, b = route[index + 1]!, f = left / length;
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    }
+    left -= length;
+  }
+  return { x: route.at(-1)!.x, y: route.at(-1)!.y };
+}
+
+/** The fraction of a route's length at its point nearest to `p` (the inverse of {@link pointAlong} for a point on the route). */
+export function fractionAlong(route: readonly Point[], p: Point): number {
+  const parts = lengths(route), total = parts.reduce((sum, length) => sum + length, 0);
+  let walked = 0, best = { distance: Infinity, at: 0 };
+  for (const [index, length] of parts.entries()) {
+    const a = route[index]!, b = route[index + 1]!;
+    const q = { x: Math.min(Math.max(p.x, Math.min(a.x, b.x)), Math.max(a.x, b.x)), y: Math.min(Math.max(p.y, Math.min(a.y, b.y)), Math.max(a.y, b.y)) };
+    const distance = Math.hypot(q.x - p.x, q.y - p.y);
+    if (distance < best.distance) best = { distance, at: walked + Math.abs(q.x - a.x) + Math.abs(q.y - a.y) };
+    walked += length;
+  }
+  return total ? best.at / total : 0;
+}
+
 /** A dragged coordinate: onto a parallel segment within `reach` (so the two merge), else onto the grid. */
 export function snapSegment(route: readonly Point[], index: number, value: number, grid = 8, reach = 6): number {
   const key = isAcross(route, index) ? "y" : "x";

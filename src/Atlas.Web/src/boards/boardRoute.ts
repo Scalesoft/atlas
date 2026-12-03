@@ -88,8 +88,12 @@ class Queue {
 }
 
 /** `avoid`: routes already drawn. Running along one costs `overlap` per unit of length, crossing one `cross`, and the grid gets a lane
- * `lane` beside each of their segments, so a route can run next to another instead of on it. Without it, cards only. */
-export interface RouteOptions { margin?: number; stub?: number; bend?: number; avoid?: readonly (readonly Point[])[]; lane?: number; overlap?: number; cross?: number }
+ * `lane` beside each of their segments, so a route can run next to another instead of on it. Without it, cards only. `follow`: routes
+ * of the same fork (an end on the same point), which this one shares on purpose: running along one costs only `1 - share` per unit. */
+export interface RouteOptions {
+  margin?: number; stub?: number; bend?: number; avoid?: readonly (readonly Point[])[]; lane?: number; overlap?: number; cross?: number;
+  follow?: readonly (readonly Point[])[]; share?: number;
+}
 
 type Segment = { x1: number; y1: number; x2: number; y2: number };
 const segmentsOf = (routes: readonly (readonly Point[])[]): Segment[] => routes.flatMap(route => route.slice(1).map((b, index) => {
@@ -115,14 +119,16 @@ function sharing(a: Point, b: Point, segments: readonly Segment[], overlap: numb
  * stubs. When the cards leave no way, the plain elbow.
  */
 export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[], options: RouteOptions = {}): Point[] {
-  const { margin = 16, stub = 24, bend = 48, avoid = [], lane = 12, overlap = 3, cross = 48 } = options;
-  const others = segmentsOf(avoid);
+  const { margin = 16, stub = 24, bend = 48, avoid = [], lane = 12, overlap = 3, cross = 48, follow = [], share = 0.5 } = options;
+  const others = segmentsOf(avoid), siblings = segmentsOf(follow);
   const lanes = (values: number[]) => values.flatMap(value => [value - lane, value, value + lane]);
   const s = out(from, stub), t = out(to, stub);
   const boxes = obstacles.map(box => inflate(box, margin));
   if (boxes.some(box => inside(s, box) || inside(t, box))) return elbow(from, to, s, t);
-  const xs = unique([s.x, t.x, (s.x + t.x) / 2, ...boxes.flatMap(box => [box.x, box.x + box.width]), ...lanes(others.filter(o => o.x1 === o.x2).map(o => o.x1))]);
-  const ys = unique([s.y, t.y, (s.y + t.y) / 2, ...boxes.flatMap(box => [box.y, box.y + box.height]), ...lanes(others.filter(o => o.y1 === o.y2).map(o => o.y1))]);
+  const xs = unique([s.x, t.x, (s.x + t.x) / 2, ...boxes.flatMap(box => [box.x, box.x + box.width]), ...lanes(others.filter(o => o.x1 === o.x2).map(o => o.x1)),
+    ...siblings.filter(o => o.x1 === o.x2).map(o => o.x1)]);
+  const ys = unique([s.y, t.y, (s.y + t.y) / 2, ...boxes.flatMap(box => [box.y, box.y + box.height]), ...lanes(others.filter(o => o.y1 === o.y2).map(o => o.y1)),
+    ...siblings.filter(o => o.y1 === o.y2).map(o => o.y1)]);
   const columns = xs.length, rows = ys.length, cells = columns * rows;
   const pointOf = (cell: number): Point => ({ x: xs[cell % columns]!, y: ys[Math.floor(cell / columns)]! });
   const column = new Map(xs.map((x, index) => [x, index])), row = new Map(ys.map((y, index) => [y, index]));
@@ -137,7 +143,9 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
   // Moving into the end port runs against its side's direction.
   const entering = (stepOf(to.side) + 2) % 4;
   const near = (cell: number) => cell === start || cell === goal;
-  const estimate = (cell: number) => { const p = pointOf(cell); return Math.abs(p.x - t.x) + Math.abs(p.y - t.y); };
+  // A shared trunk costs less than its length, so the estimate shrinks with it to stay a lower bound.
+  const scale = siblings.length ? 1 - share : 1;
+  const estimate = (cell: number) => { const p = pointOf(cell); return (Math.abs(p.x - t.x) + Math.abs(p.y - t.y)) * scale; };
   // A state is a cell and the direction it was reached in.
   const best = new Float64Array(cells * 4).fill(Infinity), previous = new Int32Array(cells * 4).fill(-1);
   const queue = new Queue();
@@ -161,6 +169,8 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
       let added = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + (next !== heading ? bend * (near(cell) ? 1.5 : 1) : 0);
       if (target === goal && next !== entering) added += bend;
       if (others.length) added += sharing(a, b, others, overlap, cross);
+      // Counted once however many siblings run there, so a step never costs less than nothing.
+      if (siblings.length) added -= Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), sharing(a, b, siblings, 1, 0)) * share;
       const key = target * 4 + next;
       if (cost + added < best[key]!) {
         best[key] = cost + added;

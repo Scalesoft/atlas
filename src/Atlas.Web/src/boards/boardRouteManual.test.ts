@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { routeElbow, simplify, type Point, type Port } from "./boardRoute";
-import { manualRoute, moveSegment, settle, snapSegment, splitSegment } from "./boardRouteManual";
+import { fractionAlong, manualRoute, moveSegment, pointAlong, settle, snapSegment, splitSegment } from "./boardRouteManual";
 
 const segments = (points: readonly Point[]) => points.slice(1).map((point, index) => [points[index]!, point] as const);
 const orthogonal = (points: readonly Point[]) => segments(points).every(([a, b]) => a.x === b.x || a.y === b.y);
@@ -53,6 +53,16 @@ describe("connector routes edited by hand", () => {
   });
 });
 
+describe("a label placed along a route", () => {
+  const route = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 300 }];
+  it("finds the point at a fraction of the length and the fraction back from a point beside the route", () => {
+    expect(pointAlong(route, 0.5)).toEqual({ x: 100, y: 100 });
+    expect(pointAlong(route, 1)).toEqual({ x: 100, y: 300 });
+    expect(fractionAlong(route, { x: 112, y: 100 })).toBe(0.5);
+    expect(fractionAlong(route, { x: 40, y: -9 })).toBe(0.1);
+  });
+});
+
 describe("routes that avoid each other", () => {
   it("runs a second connector beside the first instead of on it", () => {
     const first = routeElbow({ x: 0, y: 0, side: "right" }, { x: 400, y: 200, side: "left" }, []);
@@ -61,5 +71,18 @@ describe("routes that avoid each other", () => {
     expect(shared(first, plain)).toBeGreaterThan(0);
     expect(shared(first, beside)).toBe(0);
     expect(orthogonal(beside)).toBe(true);
+  });
+
+  it("shares the trunk of a fork: two children of one parent leave on one line and part where they must", () => {
+    const parent: Port = { x: 0, y: 100, side: "right" };
+    // The sibling turns down early (x 100), where the lower child on its own never would; in the fork the child turns there too.
+    const upper = [parent, { x: 100, y: 100 }, { x: 100, y: 200 }, { x: 400, y: 200 }];
+    const child: Port = { x: 400, y: 260, side: "left" };
+    const vertical = (route: readonly Point[]) => segments(route).find(([a, b]) => a.x === b.x)![0].x;
+    expect(vertical(routeElbow(parent, child, []))).not.toBe(100);
+    const lower = routeElbow(parent, child, [], { follow: [upper] });
+    expect(vertical(lower)).toBe(100);
+    expect(shared(upper, lower)).toBeGreaterThanOrEqual(200);
+    expect(orthogonal(lower)).toBe(true);
   });
 });
