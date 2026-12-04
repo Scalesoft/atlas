@@ -3,8 +3,9 @@ import type { BoardRoute, BoardSide, Geometry } from "./boardApi";
 
 /**
  * Where a connector runs (the elbow route): out of its start side and into its end side in right angles, around the cards in the
- * way (a shortest path with few bends over the grid of the cards' outlines, inflated by a margin), corners rounded. Parallel
- * connectors between the same two items are spread apart, and the label sits halfway along the line. Pure functions, no Vue.
+ * way (a shortest path with few bends over the grid of the cards' outlines, inflated by a margin), beside the routes laid before it,
+ * corners rounded, jumps where it crosses a line. The board lays all its elbow connectors together (boardRouting.ts); curved and
+ * straight ones between the same two items are spread apart (parallelOffsets). Pure functions, no Vue.
  */
 export interface Point { x: number; y: number }
 export interface Port extends Point { side: BoardSide }

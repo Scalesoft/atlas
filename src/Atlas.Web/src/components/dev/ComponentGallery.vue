@@ -392,7 +392,7 @@ const navigation = [
   { path: "boards-cards", label: "Tabule: karty a výběry" },
   { path: "boards-editor", label: "Tabule: bloky a texty" },
   { path: "boards-all", label: "Tabule: všechny prvky" },
-  { path: "connector-routing", label: "Prototyp: Vedení spojnic" },
+  { path: "connector-routing", label: "Vedení spojnic" },
   { path: "contents", label: "Obsah prostoru a vazby" },
   { path: "contacts", label: "Knihovna → Lidé: adresář" },
   { path: "people-page", label: "Lidé: stránka osoby" },

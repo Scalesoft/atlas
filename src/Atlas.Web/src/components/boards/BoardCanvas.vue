@@ -1434,11 +1434,12 @@ const onPaneReady = () => fitOpened(false);
 
 // Keyboard (spec §3.1–3.2): only while the focus is not in a text field.
 // A slider (an overview's level) keeps its arrows and letters.
-const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.("input, textarea, select, [role='slider'], [contenteditable]:not([contenteditable='false'])");
+// A connector's segment handle takes only its arrows (BoardEdge): the board's other keys (undo, delete, Esc) go on working there.
+const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.("input, textarea, select, [role='slider']:not([data-board-edge-handle]), [contenteditable]:not([contenteditable='false'])");
 const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** The controls of a component at rest (a link, a disclosure, a reveal, a download): Tab reaches them from their item. */
 // Not a live requirement: its check, chip and pencil keep their own way through Tab (BoardBlock `live`).
-const innerControls = (node: Element) => [...node.querySelectorAll<HTMLElement>(":is([data-board-block]:not(.is-editing, [data-block-type=requirement]), [data-deployment-card]) :is(a[href], button, summary, [tabindex='0'])")]
+const innerControls = (node: Element) => [...node.querySelectorAll<HTMLElement>(":is([data-board-block]:not(.is-editing, [data-block-type=requirement]), [data-deployment-card]) :is(a[href], button, summary, [tabindex='0']), [data-board-edge-handle]")]
   .filter(control => !control.matches(":disabled") && control.getClientRects().length > 0);
 /** Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y: on the surface and in the selection's context toolbar alike (P6). */
 function undoKeys(event: KeyboardEvent) {
@@ -1525,7 +1526,8 @@ function onKeydown(event: KeyboardEvent) {
   if (editing.value && byId.value.get(editing.value)?.kind === "page") { event.preventDefault(); if (event.key === "Escape") endEdit(editing.value); return; }
   const target = event.target as HTMLElement | null;
   // Linking (L) owns the keys until it ends: no control inside a component takes them meanwhile.
-  const nodeElement = linking.value ? null : target?.closest?.<HTMLElement>(".vue-flow__node") ?? null;
+  // A selected connector's segment handles are its controls as a component's are a node's: Tab reaches them.
+  const nodeElement = linking.value ? null : target?.closest?.<HTMLElement>(".vue-flow__node, .vue-flow__edge") ?? null;
   // A control inside a component keeps its own Enter and Space (open the link, open the disclosure, reveal).
   // Ctrl+Enter is the item's „Otevřít“ wherever its focus is (a control inside it would take it as its own Enter).
   if (nodeElement && target !== nodeElement && (event.key === "Enter" || event.key === " ") && !(event.key === "Enter" && (event.ctrlKey || event.metaKey)) && innerControls(nodeElement).includes(target!)) return;

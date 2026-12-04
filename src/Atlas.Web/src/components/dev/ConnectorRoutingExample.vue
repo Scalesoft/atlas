@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, shallowReactive } from "vue";
 import type { BoardSide, Geometry } from "../../boards/boardApi";
-import { autoSides, sideMiddle } from "../../boards/boardFlow";
-import { roundedPath, routeElbow, shiftPort, sideOffsets, simplify, type Point, type Port } from "../../boards/boardRoute";
+import { autoSides } from "../../boards/boardFlow";
+import { nearestConnection, pointAtHalf, pointOn, roundedPath, routeElbow, simplify, type Point, type Port } from "../../boards/boardRoute";
 import { fractionAlong, isAcross, manualRoute, moveSegment, pointAlong, settle, snapSegment, splitSegment } from "../../boards/boardRouteManual";
+import { createRouter, type RoutedConnector } from "../../boards/boardRouting";
 import OptionPills from "../settings/OptionPills.vue";
 import SettingsPage from "../settings/SettingsPage.vue";
 import SettingsSection from "../settings/SettingsSection.vue";
 import { Button } from "../ui/button";
 
-// Prototype of manual and smarter connector routing (boards/boardRouteManual.ts, routeElbow's `avoid`): plain SVG over sample cards,
-// not the board, so the approach can be tried before it goes into BoardEdge. Nothing is saved.
+// Connector routing over sample cards in plain SVG, with the board's own code (boards/boardRouting.ts, boardRouteManual.ts): the
+// routes, the spread ends, the forks and the jumps are the board's; the gestures are the ones BoardEdge has. "Jako dnes" routes
+// each connector alone, as the board did before 5.4. Nothing is saved.
 type Card = Geometry & { id: string; label: string };
 const start: Card[] = [
   { id: "a", label: "Zadání", x: 32, y: 48, width: 136, height: 64 },
@@ -25,8 +27,8 @@ const cards = reactive(start.map(card => ({ ...card })));
 /** Connectors routed by hand: their corners. Absent: routed automatically. */
 const manual = shallowReactive(new Map<string, Point[]>());
 /**
- * Ends placed by hand, keyed `<id>>` (start) and `<id><` (end): a side and a place along it (0 and 1 are the corners, the side's
- * direction out of them). Absent: the end faces the other card. On the board these are `fromSide`/`toSide` with a place to add.
+ * Ends placed by hand, keyed `<id>>` (start) and `<id><` (end): a side and a place along it (0 and 1 are the corners). Absent: the
+ * end faces the other card. On the board these are `fromSide`/`fromAt` and `toSide`/`toAt` (boardApi.ts).
  */
 type End = { side: BoardSide; at: number };
 // Two ends on one connection point make a fork (a tree: one parent, its children on one level): the trunk is shared on purpose.
@@ -37,60 +39,31 @@ const texts = reactive(new Map<string, { text: string; at: number }>([["a-d", { 
 const mode = ref("smart");
 const SIDES: BoardSide[] = ["top", "right", "bottom", "left"];
 const PLACES = [0, 0.25, 0.5, 0.75, 1];
-function pointOn(card: Geometry, { side, at }: End): Port {
-  if (side === "top" || side === "bottom") return { x: card.x + card.width * at, y: side === "top" ? card.y : card.y + card.height, side };
-  return { x: side === "left" ? card.x : card.x + card.width, y: card.y + card.height * at, side };
-}
-/** The connection point of a card nearest to `p`: the nearest side, a quarter step along it (corners included). */
-function nearestEnd(card: Geometry, p: Point): End {
-  return SIDES.map(side => {
-    const horizontal = side === "top" || side === "bottom";
-    const exact = Math.min(1, Math.max(0, horizontal ? (p.x - card.x) / card.width : (p.y - card.y) / card.height));
-    const q = pointOn(card, { side, at: exact });
-    return { side, at: Math.round(exact * 4) / 4, distance: Math.hypot(q.x - p.x, q.y - p.y) };
-  }).reduce((best, next) => (next.distance < best.distance ? next : best));
-}
 const SIDE_NAMES: Record<BoardSide, string> = { top: "nahoře", right: "vpravo", bottom: "dole", left: "vlevo" };
 const describeEnd = ({ side, at }: End) => `${SIDE_NAMES[side]}, ${at === 0 || at === 1 ? "v rohu" : at === 0.5 ? "uprostřed" : "mimo střed"}`;
-/** Every connector's two ends: placed by hand, else at the middle of their facing sides, spread along a side they share in the smarter mode. */
-const ports = computed(() => {
-  const ends = new Map(links.map(link => {
-    const source = cardOf(link.source), target = cardOf(link.target), [fromSide, toSide] = autoSides(source, target);
-    const start = pinned.get(`${link.id}>`), end = pinned.get(`${link.id}<`);
-    return [link.id, [start ? pointOn(source, start) : { ...sideMiddle(source, fromSide), side: fromSide },
-      end ? pointOn(target, end) : { ...sideMiddle(target, toSide), side: toSide }] as [Port, Port]];
-  }));
-  if (mode.value !== "smart") return ends;
-  const length = (card: Card, port: Port) => (port.side === "top" || port.side === "bottom" ? card.width : card.height);
-  const offsets = sideOffsets(links.flatMap(link => {
-    const [from, to] = ends.get(link.id)!, source = cardOf(link.source), target = cardOf(link.target);
-    return [{ key: `${link.id}>`, card: link.source, side: from.side, length: length(source, from), toward: to },
-      { key: `${link.id}<`, card: link.target, side: to.side, length: length(target, to), toward: from }];
-  }).filter(end => !pinned.has(end.key)));
-  return new Map([...ends].map(([id, [from, to]]) => [id, [shiftPort(from, offsets.get(`${id}>`) ?? 0), shiftPort(to, offsets.get(`${id}<`) ?? 0)] as [Port, Port]]));
-});
 const selected = ref<string>();
 
 const cardOf = (id: string) => cards.find(card => card.id === id)!;
 const labelOf = (link: { source: string; target: string }) => `${cardOf(link.source).label} → ${cardOf(link.target).label}`;
 /**
- * Every connector's ports and route. The smarter mode routes them one after another, each avoiding the ones before (hand-routed
- * first), except those leaving or reaching the same point: those are a fork and share their trunk.
+ * Every connector's ports and route: in the smarter mode the board's router (one after another, each beside the ones before,
+ * hand-routed first, forks sharing their trunk, ends on a shared side spread, jumps where lines still cross), else each alone.
  */
+const router = createRouter();
 const routes = computed(() => {
-  const ordered = [...links].sort((p, q) => Number(manual.has(q.id)) - Number(manual.has(p.id)));
-  const same = (p: Point, q: Point) => p.x === q.x && p.y === q.y;
-  const drawn: { from: Port; to: Port; points: Point[] }[] = [], result = new Map<string, { from: Port; to: Port; points: Point[] }>();
-  for (const link of ordered) {
-    const [from, to] = ports.value.get(link.id)!;
-    const corners = manual.get(link.id);
-    const fork = (other: (typeof drawn)[number]) => same(other.from, from) || same(other.to, to);
-    const avoid = drawn.filter(other => !fork(other)).map(other => other.points), follow = drawn.filter(fork).map(other => other.points);
-    const points = corners ? manualRoute(from, to, corners) : routeElbow(from, to, cards, mode.value === "smart" ? { avoid, follow } : {});
-    drawn.push({ from, to, points: simplify(points) });
-    result.set(link.id, { from, to, points });
-  }
-  return result;
+  const inputs = links.map(link => {
+    const source = cardOf(link.source), target = cardOf(link.target), [fromSide, toSide] = autoSides(source, target);
+    const start = pinned.get(`${link.id}>`), end = pinned.get(`${link.id}<`), corners = manual.get(link.id), label = texts.get(link.id);
+    return { id: link.id, source: link.source, target: link.target, sourceBox: { ...source }, targetBox: { ...target }, fromSide: start?.side ?? fromSide, toSide: end?.side ?? toSide,
+      ...(start && { fromAt: start.at }), ...(end && { toAt: end.at }), ...(corners && { corners }), ...(label && { labelAt: label.at }) };
+  });
+  const boxes = cards.map(card => ({ ...card }));
+  if (mode.value === "smart") return router(inputs, boxes);
+  return new Map(inputs.map((input): [string, RoutedConnector] => {
+    const from = pointOn(input.sourceBox, input.fromSide, input.fromAt), to = pointOn(input.targetBox, input.toSide, input.toAt);
+    const points = input.corners ? manualRoute(from, to, input.corners) : routeElbow(from, to, boxes), drawn = simplify(points);
+    return [input.id, { from, to, points, path: roundedPath(drawn, 12), label: input.labelAt === undefined ? pointAtHalf(drawn) : pointAlong(drawn, input.labelAt), manual: !!input.corners }];
+  }));
 });
 /** The selected connector's two ends, to drag to another connection point of their card. */
 const ends = computed(() => {
@@ -102,19 +75,18 @@ const ends = computed(() => {
 const endDrag = ref<{ key: string; card: string }>();
 const sites = computed(() => {
   if (!endDrag.value) return [];
-  const card = cardOf(endDrag.value.card), current = pinned.get(endDrag.value.key);
+  const card = cardOf(endDrag.value.card), current = pinned.get(endDrag.value.key), placed = current && pointOn(card, current.side, current.at);
   const seen = new Set<string>();
-  return SIDES.flatMap(side => PLACES.map(at => ({ at, ...pointOn(card, { side, at }) })))
+  return SIDES.flatMap(side => PLACES.map(at => ({ at, ...pointOn(card, side, at) })))
     .filter(site => !seen.has(`${site.x},${site.y}`) && !!seen.add(`${site.x},${site.y}`))
-    .map(site => ({ ...site, current: !!current && pointOn(card, current).x === site.x && pointOn(card, current).y === site.y }));
+    .map(site => ({ ...site, current: !!placed && placed.x === site.x && placed.y === site.y }));
 });
 const editing = ref<string>(), draft = ref(""), field = ref<HTMLInputElement[]>();
 /** The labels with their place on the route; one being written shows its field there instead. */
 const labels = computed(() => links.flatMap(link => {
   const entry = texts.get(link.id), route = routes.value.get(link.id)!;
   if (!entry || (!entry.text && editing.value !== link.id)) return [];
-  const at = pointAlong(simplify(route.points), entry.at);
-  return [{ id: link.id, text: entry.text, x: at.x, y: at.y, width: Math.max(48, entry.text.length * 7 + 20) }];
+  return [{ id: link.id, text: entry.text, x: route.label.x, y: route.label.y, width: Math.max(48, entry.text.length * 7 + 20) }];
 }));
 /** The segments of the selected connector with their handles' places; none for a doubled corner (a split not dragged yet). */
 const handles = computed(() => {
@@ -190,7 +162,7 @@ function dragSegment(event: PointerEvent, index: number) {
 function dragEnd(event: PointerEvent, end: { key: string; card: string }) {
   const start = toBoard(event);
   endDrag.value = end;
-  drag(event, by => pinned.set(end.key, nearestEnd(cardOf(end.card), { x: start.x + by.x, y: start.y + by.y })), () => (endDrag.value = undefined));
+  drag(event, by => pinned.set(end.key, nearestConnection(cardOf(end.card), { x: start.x + by.x, y: start.y + by.y })), () => (endDrag.value = undefined));
 }
 /** Arrow keys put a focused end on that side of its card, in the middle. */
 function nudgeEnd(event: KeyboardEvent, key: string) {
@@ -256,7 +228,7 @@ function resetAll() {
 </script>
 
 <template>
-  <SettingsPage title="Prototyp: Vedení spojnic" description="Ruční úprava lomené spojnice jako v PowerPointu a chytřejší výchozí vedení, které se vyhýbá ostatním spojnicím. Ukázka nad vzorovými kartami, ne skutečná tabule; nic se neukládá.">
+  <SettingsPage title="Vedení spojnic" description="Lomené spojnice tabule vedené společně (vyhýbají se sobě, kde se přesto kříží, jedna přeskočí druhou) a ruční úprava jako v PowerPointu. Stejný kód jako tabule (boardRouting.ts, boardRouteManual.ts) nad vzorovými kartami v prostém SVG; nic se neukládá. Na tabuli totéž ukazuje sestava Tabule.">
     <SettingsSection title="Vyzkoušejte" description="Klikněte na spojnici: na každém úseku se objeví úchyt a na koncích kolečka. Úsek táhněte kolmo (myší nebo šipkami), trasa zůstane v pravých úhlech; dvojklik na úchyt úsek rozdělí. Kolečko konce přetáhněte na jiný bod napojení karty (strany, čtvrtiny, rohy; šipky zvolí stranu, dvojklik vrátí automatický). Dva konce na jednom bodě tvoří vidličku se společným kmenem. Dvojklik na čáru napíše popisek; popisek jde posunout po čáře.">
       <div class="routing-toolbar">
         <OptionPills v-model="mode" label="Výchozí vedení" segmented :options="[{ value: 'plain', label: 'Jako dnes' }, { value: 'smart', label: 'Vyhýbá se spojnicím' }]" />
@@ -285,8 +257,8 @@ function resetAll() {
           <g v-for="link in links" :key="link.id" class="routing-edge" :class="{ 'is-selected': selected === link.id, 'is-manual': custom(link.id) }"
             tabindex="0" role="button" :aria-pressed="selected === link.id" :aria-label="`Spojnice ${labelOf(link)}`" :data-routing-edge="link.id"
             @pointerdown="selected = link.id" @keydown.enter.prevent="selected = link.id" @keydown.f2.prevent="edit(link.id)" @dblclick="edit(link.id, $event)">
-            <path :d="roundedPath(simplify(routes.get(link.id)!.points), 12)" class="routing-edge-hit" />
-            <path :d="roundedPath(simplify(routes.get(link.id)!.points), 12)" class="routing-edge-line" marker-end="url(#routing-arrow)" />
+            <path :d="routes.get(link.id)!.path" class="routing-edge-hit" />
+            <path :d="routes.get(link.id)!.path" class="routing-edge-line" marker-end="url(#routing-arrow)" />
           </g>
           <!-- The selected connector's segments to grab, under the labels (a label on a segment is dragged, not the segment), its handles over them. -->
           <g v-if="selected" :key="selected">
@@ -315,14 +287,15 @@ function resetAll() {
         </svg>
       </div>
     </SettingsSection>
-    <SettingsSection title="Co ukázka ověřuje" description="Vybraný model a jeho dopad na tabuli.">
+    <SettingsSection title="Jak to funguje na tabuli" description="Data spojnice (nepovinná props, bez nich se vede automaticky) a pořadí vedení.">
       <ul class="routing-notes">
-        <li>Ručně vedená spojnice ukládá jen vnitřní rohy jako body tabule (<code>points</code>). Bez nich se vede automaticky; „Automatické vedení“ je smaže.</li>
+        <li>Ručně vedená spojnice ukládá jen vnitřní rohy jako body tabule (<code>points</code>). Bez nich se vede automaticky; „Automatické vedení“ v liště vybrané spojnice je smaže. Každé gesto je jedna změna a jeden krok zpět.</li>
         <li>Úsek u karty se táhne od svého výběžku: spojnice z karty vždy vychází kolmo a vznikne u ní schodek.</li>
-        <li>Konec spojnice jde na kterýkoli bod napojení karty: strana a místo na ní (čtvrtiny, rohy). Na tabuli to jsou dnešní <code>fromSide</code>/<code>toSide</code> a k nim místo na straně.</li>
+        <li>Konec spojnice jde na kterýkoli bod napojení karty: strana a místo na ní (čtvrtiny, rohy). Na tabuli <code>fromSide</code>/<code>toSide</code> a místo na straně <code>fromAt</code>/<code>toAt</code>; konec se tam dostane přetažením na kartu.</li>
         <li>Dva konce na stejném bodě tvoří vidličku (strom: rodič a potomci na jedné úrovni): tyto spojnice se sobě nevyhýbají a sdílejí kmen. Návrh → Test a Návrh → Nasazení to ukazují.</li>
         <li>Popisek sedí na čáře v poměru délky trasy (<code>labelAt</code>), takže na ní zůstane i při změně trasy. Dvojklik na čáru ho napíše tam, kam se kliklo.</li>
-        <li>„Vyhýbá se spojnicím“ rozestoupí konce, které sdílejí stranu karty (v pořadí, kam vedou, aby se nekřížily), a vede spojnice postupně, každou další mimo předchozí: souběh stojí víc než ohyb a vedle každého úseku je o 12 px dál volný pruh.</li>
+        <li>„Vyhýbá se spojnicím“ rozestoupí konce, které sdílejí stranu karty (v pořadí, kam vedou, aby se nekřížily), a vede spojnice postupně, každou další mimo předchozí: souběh stojí víc než ohyb a vedle každého úseku je o 12 px dál volný pruh. Pořadí je stálé (ručně vedené první, pak podle id), takže čáry při tažení nepřeskakují mezi pruhy; při tažení se vede jen spojnice taženého prvku, ostatní po puštění.</li>
+        <li>Kde se dvě čáry přesto kříží, ta položená později v pořadí přeskočí tu dřívější malým obloučkem (mimo zaoblené rohy).</li>
       </ul>
     </SettingsSection>
   </SettingsPage>
