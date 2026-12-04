@@ -17,7 +17,7 @@ async function click(selector: string) { await wrapper!.get(selector).trigger("c
 it("runs the real canvas on the real model in memory, and undoes and redoes across kinds of change", async () => {
   wrapper = mount(BoardsExample, { attachTo: document.body });
   await flushPromises();
-  expect(wrapper.findAll(".vue-flow__node")).toHaveLength(11);
+  expect(wrapper.findAll(".vue-flow__node")).toHaveLength(12);
   expect(wrapper.get('[data-board-item="p2"]').text()).toContain("Stránka není dostupná");
 
   // A connector's style (props), then the order of a note (z).

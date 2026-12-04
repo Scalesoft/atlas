@@ -34,6 +34,10 @@
 .md-diagram-editor-head button:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
 .md-diagram-pills { display: flex; gap: 4px; }
 .md-diagram-editor-head .md-diagram-pills .md-btn { display: inline-grid; place-items: center; height: 26px; padding: 0 7px; }
+.md-diagram-options { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.md-diagram-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11px; font-weight: 550; color: var(--text-dim, #49676e); }
+.md-diagram-choice > span { margin-right: 4px; }
+.md-diagram-choice .md-btn { height: 26px; padding: 0 10px; font-size: 12px; }
 .md-diagram-editor-hint { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dimmer, #71878c); }
 
 /* Wide block with the source open: drawing and source side by side, the drawing staying in view while the source scrolls. */

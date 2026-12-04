@@ -162,7 +162,29 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const captionLabel = doc.createElement('label'); captionLabel.textContent = diagramsStrings.captionLabel
     const captionInput = doc.createElement('input'); captionInput.maxLength = 500; captionInput.placeholder = diagramsStrings.captionPlaceholder; captionLabel.append(captionInput)
     const hint = doc.createElement('p'); hint.className = 'md-diagram-editor-hint'; hint.textContent = diagramsStrings.editHint
-    panel.append(panelHead, sourceLabel, code, captionLabel, hint)
+    // Layout and lines (5.4 § 2): for the kinds Mermaid lays out with its shared renderer; absent fields keep today's drawing.
+    const choice = (label: string, options: readonly (readonly [string | undefined, string])[], apply: (value: string | undefined) => void) => {
+      const row = doc.createElement('div'); row.className = 'md-diagram-choice'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', label)
+      const name = doc.createElement('span'); name.textContent = label; row.append(name)
+      const buttons = options.map(([value, text]) => {
+        const button = doc.createElement('button'); button.type = 'button'; button.className = 'md-btn'; button.textContent = text
+        button.onclick = () => apply(value)
+        row.append(button)
+        return [value, button] as const
+      })
+      return { row, sync: (current: string | undefined) => { for (const [value, button] of buttons) button.setAttribute('aria-pressed', String(value === current)) } }
+    }
+    const setOption = (patch: Partial<Pick<MarkdownDiagramData, 'layout' | 'curve'>>) => {
+      if (!editable()) return
+      const next: Record<string, unknown> = { ...context.data, ...patch }
+      for (const key of ['layout', 'curve'] as const) if (next[key] === undefined) delete next[key]
+      context.closeHistory?.(); context.update!(normalizeDiagram(next)); context.closeHistory?.()
+    }
+    const layoutChoice = choice(diagramsStrings.layoutLabel, [[undefined, diagramsStrings.layoutClassic], ['elk', diagramsStrings.layoutElk]], value => setOption({ layout: value as 'elk' | undefined }))
+    const curveChoice = choice(diagramsStrings.curveLabel, [[undefined, diagramsStrings.curveBasis], ['step', diagramsStrings.curveStep], ['linear', diagramsStrings.curveLinear]],
+      value => setOption({ curve: value as 'step' | 'linear' | undefined }))
+    const options = doc.createElement('div'); options.className = 'md-diagram-options'; options.append(layoutChoice.row, curveChoice.row)
+    panel.append(panelHead, sourceLabel, code, options, captionLabel, hint)
     const composition = trackMarkdownComposition(panel)
     // The source disclosure and the read actions share a line (outside <details>, whose closed content is not rendered); the open panel replaces both.
     const foot = doc.createElement('div'); foot.className = 'md-diagram-foot'; foot.append(details)
@@ -218,11 +240,15 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       const style = view?.getComputedStyle(element)
       const from = element.hidden ? { height: 0, opacity: 0 } : { height: element.getBoundingClientRect().height, opacity: Number(style?.opacity ?? 1) }
       element.hidden = false
-      const height = element.getBoundingClientRect().height, margin = view?.getComputedStyle(element).marginTop ?? '0px'
+      const height = element.getBoundingClientRect().height, box = view?.getComputedStyle(element)
+      // Its margin, padding and border fold with it: a box keeps those at height 0, and the last frame would jump by them.
+      const shape = { marginTop: box?.marginTop ?? '0px', paddingTop: box?.paddingTop ?? '0px', paddingBottom: box?.paddingBottom ?? '0px',
+        borderTopWidth: box?.borderTopWidth ?? '0px', borderBottomWidth: box?.borderBottomWidth ?? '0px' }
+      const flat = { marginTop: '0px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
       const motion = markdownMotion(element)
       const animation = animateMarkdownMotion(element, [
-        { height: `${from.height}px`, opacity: from.opacity, marginTop: from.height ? margin : '0px', overflow: 'hidden' },
-        { height: `${open ? height : 0}px`, opacity: open ? 1 : 0, marginTop: open ? margin : '0px', overflow: 'hidden' },
+        { height: `${from.height}px`, opacity: from.opacity, ...from.height ? shape : flat, overflow: 'hidden', boxSizing: 'border-box' },
+        { height: `${open ? height : 0}px`, opacity: open ? 1 : 0, ...open ? shape : flat, overflow: 'hidden', boxSizing: 'border-box' },
       ], { duration: motion.duration('base'), fill: 'none' }, motion)
       folds.set(element, animation)
       void animation.finished.then(() => { if (folds.get(element) === animation) { folds.delete(element); if (!open) element.hidden = true } }, () => undefined)
@@ -285,6 +311,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directions.hidden = !chart
+      // Mermaid lays these kinds out with its shared renderer (ELK applies); lines are a flowchart's setting.
+      const kind = context.data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] ?? ''
+      layoutChoice.row.hidden = !/^(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram|requirementDiagram)$/.test(kind)
+      curveChoice.row.hidden = !chart
+      options.hidden = layoutChoice.row.hidden && curveChoice.row.hidden
+      layoutChoice.sync(context.data.layout); curveChoice.sync(context.data.curve)
       for (const button of directionButtons) button.setAttribute('aria-pressed', String(button.dataset.direction === direction))
     }
     drawing.host.setAttribute('role', 'img')
@@ -329,8 +361,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               const themeVariables = diagramTheme(container); themeSignature = JSON.stringify(themeVariables)
               // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
               mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: 500,
-                layout: 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: '.node rect, .actor { rx: 8; ry: 8; }', suppressErrorRendering: true, htmlLabels: false,
-                flowchart: { htmlLabels: false, curve: 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
+                layout: data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: '.node rect, .actor { rx: 8; ry: 8; }', suppressErrorRendering: true, htmlLabels: false,
+                flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
                 secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
               })
@@ -369,7 +401,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const save = () => {
       if (!editable()) return
       try {
-        const next = normalizeDiagram({ version: 1, source: textarea.value, caption: captionInput.value })
+        const next = normalizeDiagram({ ...context.data, source: textarea.value, caption: captionInput.value })
         context.update!(next, { history: 'typing' })
       } catch (cause) {
         const unsafe = unsafeProblem(textarea.value)
@@ -492,7 +524,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       finishTimer?.(false); finishTimer = undefined; renderLifetime.abort()
       // Writing stopped with fields the node does not hold (the text was not accepted): kept for the next edit, announced.
       if (context.editor && (textarea.value !== context.data.source || captionInput.value !== context.data.caption)) {
-        retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { version: 1, source: textarea.value, caption: captionInput.value })
+        retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { ...context.data, source: textarea.value, caption: captionInput.value })
       }
       composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
       handles?.destroy(); monaco?.destroy(); monaco = undefined
@@ -511,13 +543,14 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       update(next) {
         if (stopped || signal.aborted) return
         const sourceChanged = context.data.source !== next.data.source
+        const drawingChanged = sourceChanged || context.data.layout !== next.data.layout || context.data.curve !== next.data.curve
         // A collaborator's change or the document's undo: the field follows without moving the cursor.
         if (sourceChanged && textarea.value !== next.data.source) { textarea.value = next.data.source; monaco?.syncValue(next.data.source) }
         if (context.data.caption !== next.data.caption && captionInput.value !== next.data.caption) captionInput.value = next.data.caption
         context = next; syncContent()
         if (!editable()) showEditor(false, true)
         monaco?.setReadonly(!editable())
-        if (sourceChanged) paint()
+        if (drawingChanged) paint()
       },
       // The diagram stays drawn (contract J1.2). Writing stopped: the panel closes, and text the node does not hold stays in the fields,
       // kept and announced as when the render is replaced; writing again drops the kept copy.
@@ -527,7 +560,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (on) { takeMarkdownDraft(context.editor, 'diagram', context.data); return }
         showEditor(false, true)
         if (textarea.value !== context.data.source || captionInput.value !== context.data.caption) {
-          retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { version: 1, source: textarea.value, caption: captionInput.value })
+          retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { ...context.data, source: textarea.value, caption: captionInput.value })
         }
       },
       destroy: stop,
