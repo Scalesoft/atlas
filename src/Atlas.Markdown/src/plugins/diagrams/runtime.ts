@@ -1,4 +1,4 @@
-import { markdownStrings, addMarkdownReadActions, createIconElement, animateMarkdownMotion, openMarkdownContextPopover, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
+import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, openMarkdownContextPopover, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
@@ -59,7 +59,7 @@ function diagramTheme(container: HTMLElement) {
     return painted[3] ? hex(painted) : fallback
   }
   const background = color('--paper', '#ffffff'), primary = color('--accent-soft', '#e3f4f7')
-  const secondary = color('--bg-2', '#edf5f6'), border = color('--accent-line', '#9dcbd6')
+  const secondary = color('--bg-2', '#edf5f6'), border = color('--accent', '#58a9b9')
   const text = color('--text', '#102f36'), muted = color('--text-dim', '#49676e')
   probe.remove()
   return {
@@ -133,11 +133,37 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const messageBody = doc.createElement('div'); messageBody.append(status, fixButton); message.append(messageBody)
     const details = doc.createElement('details'), summary = doc.createElement('summary'), sourcePreview = doc.createElement('pre')
     summary.textContent = diagramsStrings.sourceSummary; details.append(summary, sourcePreview)
+    const folds = new WeakMap<HTMLElement, Pick<Animation, 'cancel' | 'finished'>>()
+    /**
+     * Disclosure (AGENTS.md): the element unfolds from nothing or folds to nothing in height, margin and opacity, then `hidden` lands.
+     * A fold reversed midway continues from where it is. Without Web Animations (or `instant`: writing was taken away) it is at once.
+     */
+    const fold = (element: HTMLElement, open: boolean, instant = false, done?: () => void) => {
+      // Where it is now, read before a running fold is cancelled: a fold reversed midway continues from there.
+      const style = view?.getComputedStyle(element)
+      const from = element.hidden ? { height: 0, opacity: 0 } : { height: element.getBoundingClientRect().height, opacity: Number(style?.opacity ?? 1) }
+      folds.get(element)?.cancel(); folds.delete(element)
+      if (instant || typeof element.animate !== 'function' || !element.isConnected) { element.hidden = !open; done?.(); return }
+      element.hidden = false
+      const height = element.getBoundingClientRect().height, box = view?.getComputedStyle(element)
+      // Its margin, padding and border fold with it: a box keeps those at height 0, and the last frame would jump by them.
+      const shape = { marginTop: box?.marginTop ?? '0px', paddingTop: box?.paddingTop ?? '0px', paddingBottom: box?.paddingBottom ?? '0px',
+        borderTopWidth: box?.borderTopWidth ?? '0px', borderBottomWidth: box?.borderBottomWidth ?? '0px' }
+      const flat = { marginTop: '0px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
+      const motion = markdownMotion(element)
+      const animation = animateMarkdownMotion(element, [
+        { height: `${from.height}px`, opacity: from.opacity, ...from.height ? shape : flat, overflow: 'hidden', boxSizing: 'border-box', minHeight: '0px' },
+        { height: `${open ? height : 0}px`, opacity: open ? 1 : 0, ...open ? shape : flat, overflow: 'hidden', boxSizing: 'border-box', minHeight: '0px' },
+      ], { duration: motion.duration('base'), fill: 'none' }, motion)
+      folds.set(element, animation)
+      void animation.finished.then(() => { if (folds.get(element) === animation) { folds.delete(element); if (!open) element.hidden = true; done?.() } }, () => undefined)
+    }
     const panel = doc.createElement('div'); panel.className = 'md-diagram-source-editor'; panel.hidden = true
     // A click inside the open panel neither reselects the block nor toggles the panel (block.ts edits on a block click).
     panel.dataset.mdNoSelect = ''
     const panelHead = doc.createElement('div'); panelHead.className = 'md-diagram-editor-head'
-    const sourceLabel = doc.createElement('label'); sourceLabel.textContent = diagramsStrings.sourceLabel
+    // The panel's head names the field; the textarea carries its name for assistive technology (no second visible title).
+    const sourceLabel = doc.createElement('label'); sourceLabel.className = 'md-diagram-source-field'
     const close = doc.createElement('button'); close.type = 'button'; close.textContent = diagramsStrings.hideSource
     // The textarea holds the source at all times: the field on touch and while Monaco loads, its mirror once Monaco is there.
     const textarea = doc.createElement('textarea'); textarea.rows = 8; textarea.maxLength = DIAGRAM_SOURCE_LIMIT; textarea.spellcheck = false
@@ -147,32 +173,29 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     code.dataset.mdOwnEscape = ''
     const title = doc.createElement('span'); title.textContent = diagramsStrings.sourceEditorTitle
     const tools = doc.createElement('div'); tools.className = 'md-diagram-editor-tools'
-    // A flowchart's direction, one press away (the first line of the source).
-    const directions = doc.createElement('div'); directions.className = 'md-diagram-pills'; directions.setAttribute('role', 'group'); directions.setAttribute('aria-label', diagramsStrings.directionLabel)
-    const directionButtons = (['LR', 'TD', 'RL', 'BT'] as const).map(direction => {
-      const button = doc.createElement('button'); button.type = 'button'; button.className = 'md-btn'; button.dataset.direction = direction
-      button.append(createIconElement(doc, ({ LR: 'arrow-right', TD: 'arrow-down', RL: 'arrow-left', BT: 'arrow-up' } as const)[direction], 14))
-      const label = { LR: diagramsStrings.directionLR, TD: diagramsStrings.directionTD, RL: diagramsStrings.directionRL, BT: diagramsStrings.directionBT }[direction]
-      button.title = label; button.setAttribute('aria-label', label)
-      button.onclick = () => { const next = setDirection(context.data.source, direction); if (next !== undefined) setSource(next) }
-      directions.append(button)
-      return button
-    })
-    tools.append(directions, close); panelHead.append(title, tools)
+    const fullscreen = doc.createElement('button'); fullscreen.type = 'button'; fullscreen.className = 'md-diagram-fullscreen-toggle'
+    tools.append(fullscreen, close); panelHead.append(title, tools)
     const captionLabel = doc.createElement('label'); captionLabel.textContent = diagramsStrings.captionLabel
     const captionInput = doc.createElement('input'); captionInput.maxLength = 500; captionInput.placeholder = diagramsStrings.captionPlaceholder; captionLabel.append(captionInput)
     const hint = doc.createElement('p'); hint.className = 'md-diagram-editor-hint'; hint.textContent = diagramsStrings.editHint
-    // Layout and lines (5.4 § 2): for the kinds Mermaid lays out with its shared renderer; absent fields keep today's drawing.
-    const choice = (label: string, options: readonly (readonly [string | undefined, string])[], apply: (value: string | undefined) => void) => {
-      const row = doc.createElement('div'); row.className = 'md-diagram-choice'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', label)
-      const name = doc.createElement('span'); name.textContent = label; row.append(name)
-      const buttons = options.map(([value, text]) => {
-        const button = doc.createElement('button'); button.type = 'button'; button.className = 'md-btn'; button.textContent = text
+    // The look of the drawing (direction, layout, lines) is secondary: one labelled section under the source, folded until wanted,
+    // its button saying what is set. Each row is one choice of buttons and shows only for the kinds that read it.
+    const choice = (label: string, options: readonly (readonly [string | undefined, string, MarkdownIconName, boolean?, string?])[], apply: (value: string | undefined) => void) => {
+      const row = doc.createElement('div'); row.className = 'md-diagram-choice'
+      const name = doc.createElement('span'); name.className = 'md-diagram-choice-name'; name.textContent = label
+      const group = doc.createElement('div'); group.className = 'md-diagram-pills'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', label)
+      const buttons = options.map(([value, text, icon, iconOnly, hint]) => {
+        const button = doc.createElement('button'); button.type = 'button'; button.className = 'md-btn'
+        button.append(createIconElement(doc, icon, 14))
+        if (iconOnly) button.setAttribute('aria-label', text); else { const name = doc.createElement('span'); name.textContent = text; button.append(name) }
+        button.title = hint ?? text
         button.onclick = () => apply(value)
-        row.append(button)
-        return [value, button] as const
+        group.append(button)
+        return [value, button, text] as const
       })
-      return { row, sync: (current: string | undefined) => { for (const [value, button] of buttons) button.setAttribute('aria-pressed', String(value === current)) } }
+      row.append(name, group)
+      return { row, sync(current: string | undefined) { for (const [value, button] of buttons) button.setAttribute('aria-pressed', String(value === current)) },
+        text: (current: string | undefined) => buttons.find(([value]) => value === current)?.[2] ?? '' }
     }
     const setOption = (patch: Partial<Pick<MarkdownDiagramData, 'layout' | 'curve'>>) => {
       if (!editable()) return
@@ -180,11 +203,26 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       for (const key of ['layout', 'curve'] as const) if (next[key] === undefined) delete next[key]
       context.closeHistory?.(); context.update!(normalizeDiagram(next)); context.closeHistory?.()
     }
-    const layoutChoice = choice(diagramsStrings.layoutLabel, [[undefined, diagramsStrings.layoutClassic], ['elk', diagramsStrings.layoutElk]], value => setOption({ layout: value as 'elk' | undefined }))
-    const curveChoice = choice(diagramsStrings.curveLabel, [[undefined, diagramsStrings.curveBasis], ['step', diagramsStrings.curveStep], ['linear', diagramsStrings.curveLinear]],
+    // A flowchart's direction is its first line: the choice rewrites it.
+    const directionChoice = choice(diagramsStrings.directionLabel, [['LR', diagramsStrings.directionLR, 'arrow-right', true], ['TD', diagramsStrings.directionTD, 'arrow-down', true],
+      ['RL', diagramsStrings.directionRL, 'arrow-left', true], ['BT', diagramsStrings.directionBT, 'arrow-up', true]],
+      value => { const next = setDirection(context.data.source, value as 'LR' | 'TD' | 'RL' | 'BT'); if (next !== undefined) setSource(next) })
+    // The icons of the board's own line choices (BoardContextToolbar): one shape for one concept.
+    const layoutChoice = choice(diagramsStrings.layoutLabel, [[undefined, diagramsStrings.layoutClassic, 'workflow'], ['elk', diagramsStrings.layoutElk, 'network', false, diagramsStrings.layoutElkHint]],
+      value => setOption({ layout: value as 'elk' | undefined }))
+    const curveChoice = choice(diagramsStrings.curveLabel, [[undefined, diagramsStrings.curveBasis, 'activity'], ['step', diagramsStrings.curveStep, 'git-branch'], ['linear', diagramsStrings.curveLinear, 'minus']],
       value => setOption({ curve: value as 'step' | 'linear' | undefined }))
-    const options = doc.createElement('div'); options.className = 'md-diagram-options'; options.append(layoutChoice.row, curveChoice.row)
-    panel.append(panelHead, sourceLabel, code, options, captionLabel, hint)
+    const options = doc.createElement('div'); options.className = 'md-diagram-options'
+    const optionsToggle = doc.createElement('button'); optionsToggle.type = 'button'; optionsToggle.className = 'md-diagram-options-toggle'; optionsToggle.setAttribute('aria-expanded', 'false')
+    const optionsName = doc.createElement('span'); optionsName.className = 'md-diagram-options-name'; optionsName.textContent = diagramsStrings.appearanceLabel
+    const optionsState = doc.createElement('span'); optionsState.className = 'md-diagram-options-state'
+    optionsToggle.append(createIconElement(doc, 'chevron-right', 14), optionsName, optionsState)
+    const optionsBody = doc.createElement('div'); optionsBody.className = 'md-diagram-options-body'; optionsBody.hidden = true
+    optionsBody.id = `md-diagram-options-${++nextDiagram}`; optionsToggle.setAttribute('aria-controls', optionsBody.id)
+    optionsBody.append(directionChoice.row, layoutChoice.row, curveChoice.row)
+    optionsToggle.onclick = () => { const open = optionsToggle.getAttribute('aria-expanded') !== 'true'; optionsToggle.setAttribute('aria-expanded', String(open)); fold(optionsBody, open) }
+    options.append(optionsToggle, optionsBody)
+    panel.append(panelHead, sourceLabel, code, captionLabel, options, hint)
     const composition = trackMarkdownComposition(panel)
     // The source disclosure and the read actions share a line (outside <details>, whose closed content is not rendered); the open panel replaces both.
     const foot = doc.createElement('div'); foot.className = 'md-diagram-foot'; foot.append(details)
@@ -197,7 +235,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const copy = drawingHost(doc); copy.stage.append(drawn.cloneNode(true)); copy.host.dataset.zoomed = ''; body.append(copy.host)
       } })
     }
-    visual.addEventListener('dblclick', event => { if (!opened || !event.composedPath().some(node => node instanceof Element && node.matches('.node, .edgeLabel'))) zoom(visual.closest<HTMLElement>('[data-md-module]') ?? visual) })
+    visual.addEventListener('dblclick', event => {
+      if (opened && event.composedPath().some(node => node instanceof Element && node.matches('.node, .edgeLabel'))) return
+      // A board's block being edited (its panel closed by Esc) opens its source again, as the first double click did.
+      const block = visual.closest<HTMLElement>('[data-md-module]') ?? visual
+      if (!opened && floating() && editable()) editors.get(figure)?.(block); else zoom(block)
+    })
     addMarkdownReadActions(foot, signal, [
       { label: markdownStrings.modules.zoomBlock, icon: 'maximize-2', run: zoom },
       { label: markdownStrings.modules.copyWhat(diagramsStrings.sourceSummary.toLowerCase()), icon: 'copy', run: button => copyMarkdownText(button, context.data.source) },
@@ -229,35 +272,63 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const sayProblem = (next: DiagramProblem) => { mark(next); say(diagramsStrings.problemAt(next.line, next.message), next.fix, true) }
     fixButton.onclick = () => fix?.()
     let opened = false
-    const folds = new WeakMap<HTMLElement, Pick<Animation, 'cancel' | 'finished'>>()
-    /**
-     * Disclosure (AGENTS.md): the element unfolds from nothing or folds to nothing in height, margin and opacity, then `hidden` lands.
-     * A fold reversed midway continues from where it is. Without Web Animations (or `instant`: writing was taken away) it is at once.
-     */
-    const fold = (element: HTMLElement, open: boolean, instant = false) => {
-      folds.get(element)?.cancel(); folds.delete(element)
-      if (instant || typeof element.animate !== 'function' || !element.isConnected) { element.hidden = !open; return }
-      const style = view?.getComputedStyle(element)
-      const from = element.hidden ? { height: 0, opacity: 0 } : { height: element.getBoundingClientRect().height, opacity: Number(style?.opacity ?? 1) }
-      element.hidden = false
-      const height = element.getBoundingClientRect().height, box = view?.getComputedStyle(element)
-      // Its margin, padding and border fold with it: a box keeps those at height 0, and the last frame would jump by them.
-      const shape = { marginTop: box?.marginTop ?? '0px', paddingTop: box?.paddingTop ?? '0px', paddingBottom: box?.paddingBottom ?? '0px',
-        borderTopWidth: box?.borderTopWidth ?? '0px', borderBottomWidth: box?.borderBottomWidth ?? '0px' }
-      const flat = { marginTop: '0px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }
-      const motion = markdownMotion(element)
-      const animation = animateMarkdownMotion(element, [
-        { height: `${from.height}px`, opacity: from.opacity, ...from.height ? shape : flat, overflow: 'hidden', boxSizing: 'border-box' },
-        { height: `${open ? height : 0}px`, opacity: open ? 1 : 0, ...open ? shape : flat, overflow: 'hidden', boxSizing: 'border-box' },
-      ], { duration: motion.duration('base'), fill: 'none' }, motion)
-      folds.set(element, animation)
-      void animation.finished.then(() => { if (folds.get(element) === animation) { folds.delete(element); if (!open) element.hidden = true } }, () => undefined)
+    let full: { dialog: HTMLDialogElement; release: () => void; back: () => void } | undefined
+    const fullscreenLabel = () => full ? diagramsStrings.fullscreenLeave : diagramsStrings.fullscreenEnter
+    const syncFullscreen = () => {
+      fullscreen.replaceChildren(createIconElement(doc, full ? 'minimize-2' : 'maximize-2', 14))
+      fullscreen.title = fullscreenLabel(); fullscreen.setAttribute('aria-label', fullscreenLabel()); fullscreen.setAttribute('aria-pressed', String(!!full))
     }
+    /** The drawing and the source side by side over the whole screen; the same elements, moved into a modal dialog and back. */
+    const enterFullscreen = () => {
+      if (full || !opened || !context.editor) return
+      const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-fullscreen'; dialog.setAttribute('aria-label', diagramsStrings.sourceEditorTitle)
+      copyMarkdownOverlayTheme(context.editor.view.dom, dialog)
+      const preview = doc.createElement('div'); preview.className = 'md-diagram-fullscreen-preview'
+      // On a board the panel floats in an anchored popover, which a modal dialog would leave: it closes and opens again on the way back.
+      const wasFloating = !!closeFloating
+      if (wasFloating) { suspendFloating = true; closeFloating!(); closeFloating = undefined; suspendFloating = false }
+      const visualPlace = [visual.parentNode!, visual.nextSibling] as const
+      preview.append(visual); dialog.append(preview, panel); doc.body.append(dialog)
+      drawing.host.toggleAttribute('data-zoomed', true)
+      const release = registerMarkdownOverlay(context.editor, dialog, { modal: true })
+      dialog.addEventListener('cancel', event => { event.preventDefault(); leaveFullscreen() })
+      full = { dialog, release, back: () => {
+        visualPlace[0].insertBefore(visual, visualPlace[1]?.parentNode === visualPlace[0] ? visualPlace[1] : null)
+        drawing.host.toggleAttribute('data-zoomed', false)
+        if (wasFloating && opened) openFloating(); else figure.append(panel)
+      } }
+      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '')
+      const motion = markdownMotion(dialog)
+      animateMarkdownMotion(dialog, [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: motion.duration('base'), fill: 'none' }, motion)
+      animateMarkdownMotion(dialog, [{ opacity: 0 }, { opacity: 1 }], { duration: motion.duration('base'), fill: 'none', pseudoElement: '::backdrop' }, motion)
+      syncFullscreen(); handles?.refresh(); (monaco ?? textarea).focus()
+    }
+    const leaveFullscreen = (instant = false) => {
+      const current = full
+      if (!current) return
+      full = undefined; syncFullscreen()
+      const finish = () => { current.release(); current.dialog.close?.(); current.dialog.remove(); current.back(); handles?.refresh() }
+      if (instant) { finish(); return }
+      const motion = markdownMotion(current.dialog), duration = motion.duration('target')
+      animateMarkdownMotion(current.dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion)
+      void animateMarkdownMotion(current.dialog, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], { duration, fill: 'forwards' }, motion)
+        .finished.then(() => { finish(); if (opened) fullscreen.focus({ preventScroll: true }) }, finish)
+    }
+    fullscreen.onclick = () => { if (full) leaveFullscreen(); else enterFullscreen() }
+    let suspendFloating = false
     // A block in a box of its own (a board's item, `data-md-single-block`) under the board's zoom: the source opens as an anchored
     // panel at screen scale beside it (Monaco measures wrong under a transform, and the box would clip it); the block stays the preview.
     const floating = () => !!context.editor?.view.dom.closest('[data-md-single-block]')
     let closeFloating: (() => void) | undefined
     /** Opens or closes the source panel; `instant` when writing was taken away (the panel goes at once, contract J1.2). */
+    const openFloating = () => {
+      if (!context.editor) return
+      closeFloating = openMarkdownContextPopover({ editor: context.editor, anchor: figure, title: diagramsStrings.sourceEditorTitle, className: 'md-diagram-popover',
+        trackSelection: false, signal, interactionRoots: [visual], render(body) {
+          body.append(panel)
+          return () => { closeFloating = undefined; if (opened && !suspendFloating) showEditor(false, true); if (!full) figure.append(panel) }
+        } })
+    }
     const showEditor = (show: boolean, instant = false) => {
       if (opened === show) { if (!show) fold(panel, false, instant); return }
       opened = show
@@ -267,22 +338,25 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       const inline = !(show ? floating() : closeFloating)
       const before = inline ? visual.getBoundingClientRect() : undefined
       anchor?.setAttribute('aria-expanded', String(show))
-      figure.toggleAttribute('data-editing', show && inline); drawing.host.toggleAttribute('data-interactive', show)
+      const beside = !show && inline && !instant && view?.getComputedStyle(figure).display === 'grid'
+      if (!beside) figure.toggleAttribute('data-editing', show && inline)
+      drawing.host.toggleAttribute('data-interactive', show)
       // The drawing is a picture at rest and a group of nodes to work with while the source is open.
       drawing.host.setAttribute('role', show ? 'group' : 'img')
-      if (show && !inline && context.editor && !closeFloating) {
-        closeFloating = openMarkdownContextPopover({ editor: context.editor, anchor: figure, title: diagramsStrings.sourceEditorTitle, className: 'md-diagram-popover',
-          trackSelection: false, signal, interactionRoots: [visual], render(body) {
-            body.append(panel)
-            return () => { closeFloating = undefined; if (opened) showEditor(false, true); figure.append(panel) }
-          } })
-      } else if (!show && closeFloating) { const close = closeFloating; closeFloating = undefined; close() }
+      if (!show) leaveFullscreen(true)
+      if (show && !inline && !closeFloating) openFloating()
+      else if (!show && closeFloating) { const close = closeFloating; closeFloating = undefined; close() }
       // While the source is open the drawing is a tool (click → line, handles): its clicks do not reselect the block.
       visual.toggleAttribute('data-md-no-select', show)
       // The sentence about the source sits under the field while it is open, so it never pushes the field away while typing.
       if (show) panel.insertBefore(message, captionLabel); else figure.insertBefore(message, foot)
-      fold(panel, show, instant || !inline); if (inline) fold(foot, !show, instant)
-      if (before) glide(before)
+      if (beside) {
+        // Beside the drawing the panel folds where it is; only then the drawing takes the whole width, gliding there.
+        fold(panel, false, false, () => { if (opened) return; const wide = visual.getBoundingClientRect(); figure.toggleAttribute('data-editing', false); glide(wide); fold(foot, true) })
+      } else {
+        fold(panel, show, instant || !inline); if (inline) fold(foot, !show, instant)
+        if (before) glide(before)
+      }
       handles?.refresh()
       if (show) { if (wantsMonaco()) mountMonaco(); (monaco ?? textarea).focus() }
       else if (keyboardInside) returnFocus()
@@ -310,16 +384,19 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       sourcePreview.textContent = context.data.source
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
-      directions.hidden = !chart
+      directionChoice.row.hidden = !chart; directionChoice.sync(direction)
       // Mermaid lays these kinds out with its shared renderer (ELK applies); lines are a flowchart's setting.
       const kind = context.data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] ?? ''
       layoutChoice.row.hidden = !/^(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram|requirementDiagram)$/.test(kind)
       curveChoice.row.hidden = !chart
-      options.hidden = layoutChoice.row.hidden && curveChoice.row.hidden
+      options.hidden = !chart && layoutChoice.row.hidden
       layoutChoice.sync(context.data.layout); curveChoice.sync(context.data.curve)
-      for (const button of directionButtons) button.setAttribute('aria-pressed', String(button.dataset.direction === direction))
+      // The folded section says what is set: „Zleva doprava · Klasické · Oblé“.
+      optionsState.textContent = [chart && directionChoice.text(direction), !layoutChoice.row.hidden && layoutChoice.text(context.data.layout), chart && curveChoice.text(context.data.curve)]
+        .filter(Boolean).join(' · ')
     }
-    drawing.host.setAttribute('role', 'img')
+    drawing.host.setAttribute('role', 'img'); drawing.host.dataset.mdShadowControls = ''
+    syncFullscreen()
     // A draft kept when writing stopped (text the node does not accept) comes back into the fields once the page is writable again.
     const kept = context.editor?.isEditable ? takeMarkdownDraft<MarkdownDiagramData>(context.editor, 'diagram', context.data) : undefined
     textarea.value = kept?.source ?? context.data.source; captionInput.value = kept?.caption ?? context.data.caption; syncContent()
@@ -431,7 +508,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         language: 'mermaid', value: textarea.value, ariaLabel: diagramsStrings.sourceLabel, modelScope: 'diagram', labels: markdownStrings.source,
         readonly: !editable(),
         onChange: value => { textarea.value = value; save() },
-        onEscape: () => { showEditor(false); returnFocus() },
+        onEscape: () => { if (full) leaveFullscreen(); else { showEditor(false); returnFocus() } },
         history: { undo, redo },
         transformPaste: pasted,
         setup: async api => (await import('./monacoSetup')).setupMermaidSource(api),
@@ -460,7 +537,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     // ProseMirror would take a press in the open drawing as a click on the block and pull the focus back to the page.
     visual.addEventListener('mousedown', event => { if (opened) event.stopPropagation() })
     // Esc on a node of the open drawing closes the panel, as from the source (decision 7).
-    visual.addEventListener('keydown', event => { if (event.key === 'Escape' && opened && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); showEditor(false); returnFocus() } })
+    visual.addEventListener('keydown', event => { if (event.key === 'Escape' && opened && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); if (full) leaveFullscreen(); else { showEditor(false); returnFocus() } } })
     drawing.root.addEventListener('click', event => {
       if (!opened || !(event.target instanceof Element) || event.defaultPrevented) return
       const line = drawingLine(context.data.source, clickedNames(event.target))
@@ -489,7 +566,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     textarea.onblur = captionInput.onblur = () => context.closeHistory?.()
     const keyboard = (event: KeyboardEvent) => {
       if (composition.active() || isMarkdownComposition(event, context.editor)) return
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); showEditor(false); returnFocus(); return }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (full) leaveFullscreen(); else { showEditor(false); returnFocus() } return }
       if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
         event.preventDefault(); event.stopPropagation()
         if (event.shiftKey || event.key.toLowerCase() === 'y') redo(); else undo()

@@ -24,7 +24,7 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
   add.title = diagramsStrings.addNode; add.setAttribute('aria-label', diagramsStrings.addNode)
   const grip = doc.createElement('button'); grip.type = 'button'; grip.className = 'grip'; grip.tabIndex = -1
   grip.title = diagramsStrings.connectHint; grip.setAttribute('aria-label', diagramsStrings.connectLabel)
-  const rename = doc.createElement('input'); rename.className = 'rename'; rename.setAttribute('aria-label', diagramsStrings.renameLabel)
+  const rename = doc.createElement('input'); rename.className = 'rename'; rename.tabIndex = -1; rename.setAttribute('aria-label', diagramsStrings.renameLabel)
   const wire = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'); wire.setAttribute('class', 'wire'); wire.setAttribute('aria-hidden', 'true')
   const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line'); wire.append(line)
   const hint = doc.createElement('div'); hint.className = 'hint'; hint.textContent = diagramsStrings.connectHint
@@ -168,6 +168,9 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
     /** After a new drawing or when the panel opens or closes: nodes become reachable by Tab, a node just added opens its name. */
     refresh() {
       if (!layer.isConnected) stage.append(layer)
+      // A node with the keyboard in a drawing that is leaving (an undo, a collaborator, the theme): its successor takes the focus.
+      const focused = (root.activeElement as Element | null)?.closest?.('g.node')
+      if (focused?.closest('svg[data-leaving]')) pendingFocus ??= nodeIdOf(focused)
       const chart = flowchart()
       active = undefined; shown(add, false); shown(grip, false)
       // A new drawing while a name is typed (a collaborator, the theme) keeps the field; closing the panel ends it.

@@ -3,7 +3,7 @@ import { markdownMotionTokens } from './motion'
 const themeTokens = [
   '--bg-1', '--bg-2', '--bg-3', '--paper', '--paper-line', '--paper-shadow',
   '--text', '--text-dim', '--text-dimmer', '--line', '--line-2',
-  '--accent', '--accent-ink', '--accent-line', '--accent-soft', '--chip-accent-fg',
+  '--accent', '--accent-ink', '--accent-line', '--accent-soft', '--on-accent', '--chip-accent-fg',
   '--green', '--amber', '--red', '--chip-green-fg', '--chip-amber-fg', '--chip-red-fg',
   '--font-sans', '--font-mono', '--shadow-1', '--shadow-2',
   ...markdownMotionTokens,

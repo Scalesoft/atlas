@@ -393,7 +393,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
         if (stopped || disposed || current !== generation) return false
         if (release && typeof release !== 'function' && retained?.view === release && retained.context !== local) return false
         if (!prepared || !content.hasChildNodes()) {
-          if (content.hasChildNodes() && retained?.view.fallback === 'runtime') readable.remove()
+          // A runtime that keeps its own readable content (a diagram with an error) releases the height reserved for its loading.
+          if (content.hasChildNodes() && retained?.view.fallback === 'runtime') { readable.remove(); contentHost.style.minHeight = '' }
           else { readable.classList.remove('md-module-stub'); readable.replaceChildren(fallback(modulesStrings.fullViewUnavailable)) }
           return false
         }

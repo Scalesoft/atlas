@@ -5,17 +5,18 @@
 svg { display: block; width: auto; height: auto; max-width: 100%; max-height: 640px; }
 svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; pointer-events: none; }
 :host([data-zoomed]) svg { max-height: none; }
+:host([data-zoomed]) .stage { height: 100%; align-items: center; }
 
 /* While the source is open, what a click finds in the source answers like a list row: colour, never size. */
 :host([data-interactive]) :is(.node, .edgeLabel, .actor, .messageText, .classGroup, .er.entityBox, text) { cursor: pointer; }
 :host([data-interactive]) :is(.node, .edgeLabel) :is(rect, circle, ellipse, polygon, path) { transition: stroke var(--md-motion-fast) var(--md-motion-ease), fill var(--md-motion-fast) var(--md-motion-ease); }
 @media (hover: hover) and (pointer: fine) {
-  :host([data-interactive]) .node:hover > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); }
+  :host([data-interactive]) .node:hover > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 2px !important; }
 }
 :host([data-interactive]) .node:focus { outline: none; }
 /* Focus is never animated and reads apart from hover: a heavier line. */
-:host([data-interactive]) .node:focus-visible > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); stroke-width: 3px; transition: none; }
-:host([data-interactive]) .node[data-active] > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); }
+:host([data-interactive]) .node:focus-visible > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 3px !important; transition: none; }
+:host([data-interactive]) .node[data-active] > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 2px !important; }
 
 /* Handles over the drawing: absolutely placed, so showing them moves nothing. */
 .handles { position: absolute; inset: 0; pointer-events: none; }

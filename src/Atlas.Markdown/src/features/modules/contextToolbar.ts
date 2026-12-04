@@ -162,7 +162,10 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
   }
   // J4.5: Tab goes on through the block's own controls (read actions, a chip) and then out of the block into the text after it,
   // never off the page; Shift+Tab goes back the same way.
-  const own = () => [...anchor.querySelectorAll<HTMLElement>('.md-read-action, summary, a[href], button, input, select, textarea, [role=button]')]
+  // A block's shadow root with Tab stops of its own (a diagram's nodes while its source is open, `data-md-shadow-controls`) counts in
+  // document order: Tab and Shift+Tab pass through it instead of leaving the block before it.
+  const own = () => [...anchor.querySelectorAll<HTMLElement>('.md-read-action, summary, a[href], button, input, select, textarea, [role=button], [data-md-shadow-controls]')]
+    .flatMap(control => control.matches('[data-md-shadow-controls]') ? [...control.shadowRoot?.querySelectorAll<HTMLElement>('[tabindex="0"]') ?? []] : [control])
     .filter(control => !control.closest('[hidden], [inert]') && control.getClientRects().length > 0 && !(control as HTMLButtonElement).disabled)
   const leave = () => {
     const position = options.getPos(), node = position === undefined ? null : editor.state.doc.nodeAt(position)
@@ -171,7 +174,7 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
   }
   const throughBlock = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || destroyed || !editor.isEditable || isMarkdownComposition(event, editor)) return
-    const target = event.target as HTMLElement, controls = own(), index = controls.indexOf(target)
+    const target = (event.composedPath?.()[0] ?? event.target) as HTMLElement, controls = own(), index = controls.indexOf(target)
     if (index < 0 || target.closest('input, textarea, select')) return
     if (!event.shiftKey && index === controls.length - 1) { event.preventDefault(); leave() }
     else if (event.shiftKey && index === 0) { event.preventDefault(); editor.view.focus() }

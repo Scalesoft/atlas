@@ -146,7 +146,7 @@ describe('diagram module', () => {
     const { host, editor } = await mountedEditor()
     const node = '<g class="node" data-id="B" id="md-diagram-9-flowchart-B-1"><rect/><text>B</text></g>'
     mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${node}</svg>` })
-    host.querySelector<HTMLButtonElement>('.md-diagram-pills [data-direction=TD]')!.click()
+    host.querySelector<HTMLButtonElement>('[aria-label="Směr"] [aria-label="Shora dolů"]')!.click()
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
     await vi.waitFor(() => expect(drawn(host)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
     const shadow = host.querySelector('.md-diagram-drawing')!.shadowRoot!
@@ -175,7 +175,7 @@ describe('diagram module', () => {
   it('sets the layout and lines as optional fields that typing keeps and Mermaid draws with', async () => {
     const { host, input, editor } = await mountedEditor()
     const press = (group: string, text: string) => [...host.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find(button => button.textContent === text)!.click()
-    press('Rozvržení', 'Přehledné (ELK)'); press('Čáry', 'Pravoúhlé')
+    press('Rozvržení', 'Přehledné'); press('Čáry', 'Pravoúhlé')
     expect(editor.state.doc.firstChild!.attrs.data).toEqual({ ...data, layout: 'elk', curve: 'step' })
     input(`${data.source}\n B --> C`)
     expect(editor.state.doc.firstChild!.attrs.data).toMatchObject({ layout: 'elk', curve: 'step' })
@@ -185,6 +185,22 @@ describe('diagram module', () => {
     // A sequence diagram has neither choice.
     input('sequenceDiagram\n  A->>B: x')
     expect(host.querySelector<HTMLElement>('.md-diagram-options')!.hidden).toBe(true)
+  })
+  it('moves the drawing and the source into a full-screen dialog and back, Esc leaving full screen first', async () => {
+    const { host, textarea } = await mountedEditor()
+    const toggle = host.querySelector<HTMLButtonElement>('.md-diagram-fullscreen-toggle')!
+    expect(toggle.getAttribute('aria-label')).toBe('Na celou obrazovku')
+    toggle.click()
+    const dialog = document.querySelector('dialog.md-diagram-fullscreen')!
+    expect(dialog.contains(textarea)).toBe(true)
+    expect(dialog.querySelector('.md-diagram-drawing')).not.toBeNull()
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(document.querySelector('dialog.md-diagram-fullscreen')).toBeNull())
+    // Back where they were, the source still open.
+    expect(host.querySelector('.md-diagram')!.contains(textarea)).toBe(true)
+    expect(host.querySelector('.md-diagram-visual .md-diagram-drawing')).not.toBeNull()
+    expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(false)
   })
   it('opens the source of a block in a box of its own (a board item) as an anchored panel beside it', async () => {
     const { host, textarea, input, editor } = await mountedEditor({ board: true })
