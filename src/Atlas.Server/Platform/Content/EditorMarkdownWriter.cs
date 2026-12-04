@@ -75,9 +75,6 @@ public sealed partial class EditorMarkdownWriter
     [GeneratedRegex(@"^[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*=+[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*$")]
     private static partial Regex SetextUnderline();
 
-    [GeneratedRegex("`+")]
-    private static partial Regex BacktickRun();
-
     private EditorMarkdownWriter(bool projection, JsonObject document)
     {
         m_projection = projection;
@@ -904,7 +901,7 @@ public sealed partial class EditorMarkdownWriter
                 // a line break has no such form, so that diagram keeps its plain-text form.
                 if (DiagramInfo(caption, Data(node, "layout"), Data(node, "curve")) is { } info && !source.Contains('\r') && !source.Contains('\0'))
                 {
-                    Text(Fence(info.Length > 0 ? "mermaid " + info : "mermaid", source), false);
+                    Text(Fence(info.Length > 0 ? "mermaid " + info : "mermaid", source, info.Contains('`') ? '~' : '`'), false);
                 }
                 else
                 {
@@ -1090,7 +1087,7 @@ public sealed partial class EditorMarkdownWriter
     /// <summary>The options after <c>```mermaid</c>: <c>caption="…"</c> (<c>\"</c> and <c>\\</c> escaped), <c>layout=</c>, <c>curve=</c>; null without a form.</summary>
     internal static string? DiagramInfo(string caption, string layout, string curve)
     {
-        if (caption.IndexOfAny(['`', '\r', '\n', '\0']) >= 0)
+        if (caption.IndexOfAny(['\r', '\n', '\0']) >= 0)
         {
             return null;
         }
@@ -1110,10 +1107,16 @@ public sealed partial class EditorMarkdownWriter
         return string.Join(' ', parts);
     }
 
-    /// <summary>A backtick fence longer than any backtick run in the source.</summary>
-    private static string Fence(string language, string source)
+    /// <summary>A fence longer than any run of its character (backtick, or tilde when the info string holds a backtick) in the source.</summary>
+    private static string Fence(string language, string source, char mark = '`')
     {
-        var ticks = new string('`', Math.Max(3, BacktickRun().Matches(source).Select(run => run.Length + 1).DefaultIfEmpty(0).Max()));
+        var longest = 0;
+        for (int index = 0, run = 0; index < source.Length; index++)
+        {
+            run = source[index] == mark ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+        var ticks = new string(mark, Math.Max(3, longest + 1));
         return ticks + language + "\n" + source + "\n" + ticks;
     }
 

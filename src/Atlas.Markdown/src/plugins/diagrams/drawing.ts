@@ -18,7 +18,7 @@ const linkAttributes = new Set(['href', 'xlink:href'])
  * always did (a deviation recorded in the 5.4 plan).
  */
 export const safeCss = (css: string) => css.replace(/\\(?:[\da-f]{1,6}\s?|.)/gi, '').replace(/@import[^;]*;?/gi, '')
-  .replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none').replace(/(?:-webkit-)?image(?:-set)?\s*\(/gi, '(').replace(/expression\s*\(/gi, '(')
+  .replace(/expression\s*\(/gi, '(').replace(/(?:-webkit-)?image(?:-set)?\s*\(/gi, '(').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
 
 function clean(element: Element): void {
   for (const child of [...element.children]) {
@@ -28,7 +28,7 @@ function clean(element: Element): void {
       const name = attribute.name.toLowerCase(), value = attribute.value
       if (name.startsWith('on') || /^\s*(?:javascript|vbscript|data):/i.test(value)
         || (linkAttributes.has(name) && !value.trim().startsWith('#'))) child.removeAttribute(attribute.name)
-      else if (name === 'style') child.setAttribute('style', safeCss(value))
+      else if (name === 'style' || /url\s*\(/i.test(value)) child.setAttribute(attribute.name, safeCss(value))
     }
     if (child.localName === 'style') child.textContent = safeCss(child.textContent ?? '')
     clean(child)
@@ -62,7 +62,10 @@ export function diagramDrawing(svg: string, doc: Document): SVGSVGElement | unde
   const root = parse(svg, view)
   if (!root) return undefined
   naturalSize(root)
-  for (const attribute of [...root.attributes]) if (attribute.name.toLowerCase().startsWith('on')) root.removeAttribute(attribute.name)
+  for (const attribute of [...root.attributes]) {
+    if (attribute.name.toLowerCase().startsWith('on')) root.removeAttribute(attribute.name)
+    else if (attribute.name === 'style' || /url\s*\(/i.test(attribute.value)) root.setAttribute(attribute.name, safeCss(attribute.value))
+  }
   clean(root)
   return doc.importNode(root, true) as unknown as SVGSVGElement
 }

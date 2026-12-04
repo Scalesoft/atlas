@@ -32,7 +32,7 @@ export interface MdInlineState {
   push(type: string, tag: string, nesting: number): MdToken
 }
 export interface MdBlockState {
-  src: string; bMarks: number[]; eMarks: number[]; tShift: number[]; sCount: number[]; blkIndent: number; line: number; md: MarkdownIt
+  src: string; bMarks: number[]; eMarks: number[]; tShift: number[]; sCount: number[]; blkIndent: number; line: number; level: number; md: MarkdownIt
   push(type: string, tag: string, nesting: number): MdToken
 }
 export interface MdCoreState { src: string; tokens: MdToken[]; md: MarkdownIt; env: unknown; Token: new (type: string, tag: string, nesting: number) => MdToken }
@@ -327,10 +327,11 @@ const BLOCK_START = /^(?:#{1,6}[ \t]|>|[-*+][ \t]|\d{1,9}[.)][ \t]|```|~~~|\|)/
 /**
  * A diagram's own text form, „[caption]\nDiagram (Mermaid):\nsource“: the editor's plain-text projection and how a captioned
  * diagram was written as Markdown before 5.4. It reads back as the diagram (as ```mermaid with its caption) instead of a paragraph
- * that a copy brought along (docs/atlas-5.4-plan.md § 1, step 8). The source runs to the next blank line.
+ * that a copy brought along (docs/atlas-5.4-plan.md § 1, step 8). Only at the top level, as the server reads it (MarkdownToRich
+ * DiagramText); the source runs as far as a paragraph would, to a blank line or a block that ends a paragraph.
  */
 function diagramProjection(state: MdBlockState, startLine: number, endLine: number, silent: boolean): boolean {
-  if (state.sCount[startLine]! - state.blkIndent >= 4 || !markdownDialectActive(state.md, 'nodes', 'diagram')) return false
+  if (state.level !== 0 || state.sCount[startLine]! - state.blkIndent >= 4 || !markdownDialectActive(state.md, 'nodes', 'diagram')) return false
   const lineText = (line: number) => state.src.slice(state.bMarks[line]! + state.tShift[line]!, state.eMarks[line]!)
   const marker = [startLine, startLine + 1].find(line => line < endLine && lineText(line).trim() === DIAGRAM_PROJECTION)
   if (marker === undefined || marker + 1 >= endLine || !lineText(marker + 1).trim()) return false
@@ -339,14 +340,23 @@ function diagramProjection(state: MdBlockState, startLine: number, endLine: numb
   const source: string[] = []
   // Markdown written before 5.4 escaped the source's punctuation like any text; Mermaid needs it bare.
   const bare = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
-  for (; line < endLine && lineText(line).trim(); line++) source.push(bare(state.src.slice(state.bMarks[line]!, state.eMarks[line]!)))
+  const ends = (state.md.block as unknown as { ruler: { getRules(name: string): BlockRule[] } }).ruler.getRules('paragraph')
+  for (; line < endLine && lineText(line).trim(); line++) {
+    if (line > marker + 1 && state.sCount[line]! - state.blkIndent < 4 && ends.some(rule => rule(state, line, endLine, true))) break
+    source.push(bare(state.src.slice(state.bMarks[line]!, state.eMarks[line]!)))
+  }
   const caption = marker > startLine ? bare(lineText(startLine).trim()) : ''
   const escape = state.md.utils.escapeHtml
-  const token = state.push('html_block', '', 0)
-  // A diagram the plugin refuses (unsafe or oversized source) stays the text it was: the wrapper's content.
-  const written = Array.from({ length: line - startLine }, (_, index) => escape(lineText(startLine + index))).join('<br>')
-  token.content = `<div data-md-fence="mermaid" data-md-source="${escape(source.join('\n'))}" data-md-info="${escape(caption ? `caption="${caption.replace(/[\\"]/g, '\\$&')}"` : '')}"><p>${written}</p></div>\n`
-  token.map = [startLine, line]
+  const open = state.push('html_block', '', 0)
+  open.content = `<div data-md-fence="mermaid" data-md-source="${escape(source.join('\n'))}" data-md-info="${escape(caption ? `caption="${caption.replace(/[\\"]/g, '\\$&')}"` : '')}">`
+  open.map = [startLine, line]
+  // A diagram the plugin refuses (unsafe or oversized source) stays the paragraph it was, its Markdown read as any paragraph's.
+  state.push('paragraph_open', 'p', 1).map = [startLine, line]
+  const inline = state.push('inline', '', 0)
+  inline.content = state.src.slice(state.bMarks[startLine]! + state.tShift[startLine]!, state.eMarks[line - 1]!).trim()
+  inline.map = [startLine, line]; inline.children = []
+  state.push('paragraph_close', 'p', -1)
+  state.push('html_block', '', 0).content = '</div>\n'
   state.line = line
   return true
 }

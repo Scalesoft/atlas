@@ -122,7 +122,7 @@ public static partial class MarkdownToRich
     [GeneratedRegex(@"\s*\r?\n\s*")]
     private static partial Regex LineBreakRun();
 
-    [GeneratedRegex(@"(\w+)=(?:""((?:[^""\\]|\\.)*)""|(\S+))")]
+    [GeneratedRegex(@"([A-Za-z0-9_]+)=(?:""((?:[^""\\]|\\.)*)""|(\S+))")]
     private static partial Regex DiagramOption();
 
     [GeneratedRegex(@"^/api/attachments/(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})/(?<kind>content|download)$")]
@@ -376,7 +376,7 @@ public static partial class MarkdownToRich
             switch (key)
             {
                 case "caption":
-                    caption = value.Length > 500 ? value[..500] : value;
+                    caption = value.Length <= 500 ? value : value[..(char.IsHighSurrogate(value[499]) ? 499 : 500)];
                     return "";
                 case "layout" when value == "elk":
                     layout = value;

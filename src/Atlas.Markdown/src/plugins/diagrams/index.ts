@@ -23,18 +23,20 @@ export function normalizeDiagram(value: unknown): MarkdownDiagramData {
   }
   return { version: 1, source: data.source, caption: data.caption, ...data.layout && { layout: data.layout }, ...data.curve && { curve: data.curve } }
 }
-/** A backtick fence longer than any backtick run in the source. */
+/** A fence longer than any run of its character in the source: backticks, or tildes when the info holds a backtick (an info string of a backtick fence cannot). */
 function codeFence(language: string, source: string): string {
-  const ticks = '`'.repeat(Math.max(3, ...(source.match(/`+/g) ?? []).map(run => run.length + 1)))
-  return `${ticks}${language}\n${source}\n${ticks}`
+  const mark = language.includes('`') ? '~' : '`'
+  const run = new RegExp(`${mark === '`' ? '`' : '~'}+`, 'g')
+  const fence = mark.repeat(Math.max(3, ...(source.match(run) ?? []).map(found => found.length + 1)))
+  return `${fence}${language}\n${source}\n${fence}`
 }
 /**
  * The options after ```mermaid: `caption="…"` (`\"` and `\\` escaped), `layout=elk`, `curve=step|linear`. Server twin:
- * MarkdownToRich.cs `DiagramOptions`, EditorMarkdownWriter.cs `case "diagram"`. A caption with a backtick or a line break has
- * no option form (a backtick ends a fence's info string): such a diagram keeps its text form.
+ * MarkdownToRich.cs `DiagramOptions`, EditorMarkdownWriter.cs `case "diagram"`. A caption with a line break has no option form:
+ * such a diagram keeps its text form (a backtick is fine, the fence is then of tildes).
  */
 export function diagramFenceInfo(data: MarkdownDiagramData): string | undefined {
-  if (/[`\r\n\0]/.test(data.caption)) return undefined
+  if (/[\r\n\0]/.test(data.caption)) return undefined
   return [data.caption && `caption="${data.caption.replace(/[\\"]/g, '\\$&')}"`, data.layout && `layout=${data.layout}`, data.curve && `curve=${data.curve}`]
     .filter(Boolean).join(' ')
 }
@@ -43,7 +45,7 @@ export function diagramFenceOptions(info: string): Pick<MarkdownDiagramData, 'ca
   const options: Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> = { caption: '' }
   for (const [, key, quoted, bare] of info.matchAll(/(\w+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))/g)) {
     const value = quoted === undefined ? bare! : quoted.replace(/\\(.)/g, '$1')
-    if (key === 'caption') options.caption = value.slice(0, 500)
+    if (key === 'caption') options.caption = value.slice(0, /[\ud800-\udbff]/.test(value[499] ?? '') ? 499 : 500)
     else if (key === 'layout' && (layouts as readonly string[]).includes(value)) options.layout = value as 'elk'
     else if (key === 'curve' && (curves as readonly string[]).includes(value)) options.curve = value as 'step' | 'linear'
   }

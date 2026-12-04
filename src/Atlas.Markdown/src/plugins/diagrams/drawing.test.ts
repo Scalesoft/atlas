@@ -34,6 +34,11 @@ describe('inline diagram drawing', () => {
     expect(safeCss('fill:u\\72l(https://e.test/x.svg#x); mask:image-set("https://e.test/m.png" 1x)')).not.toMatch(/e\.test["')]|url\(h|image-set/)
   })
 
+  it('removes the CSS functions in an order no later step can rebuild an earlier one from', () => {
+    for (const css of ['urlimage(https://e.test/a.png)', 'urlexpression(https://e.test/a)', 'url-webkit-image-set(https://e.test/a)', 'imageexpression("https://e.test/x" 1x)'])
+      expect(safeCss(css)).not.toMatch(/(?:url|image)\(/)
+  })
+
   it('reads the HTML Mermaid serializes: a non-breaking space and an undeclared xlink prefix', () => {
     const drawing = diagramDrawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><a xlink:href="#n"><text>Jan&nbsp;Novák</text></a></svg>', document)
     expect(drawing?.textContent).toBe('Jan Novák')

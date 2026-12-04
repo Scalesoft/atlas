@@ -280,6 +280,20 @@ describe('Editor Markdown dialect', () => {
     loaded.editor.commands.setContent('Úvod\n\nPostup\nDiagram (Mermaid):\nflowchart LR\n  A\\[x\\] --> B\n\nZávěr')
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph', 'diagram', 'paragraph'])
     expect(blocks(loaded.editor)[1]).toMatchObject({ attrs: { data: { source: 'flowchart LR\n  A[x] --> B', caption: 'Postup' } } })
+    // Only at the top level (as the server); the source stops where a paragraph would; a refused one stays parsed Markdown.
+    loaded.editor.commands.setContent('> Tok\n> Diagram (Mermaid):\n> graph TD')
+    expect(blocks(loaded.editor).map(node => node.type)).toEqual(['blockquote'])
+    loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n- A')
+    expect(blocks(loaded.editor).map(node => node.type)).toEqual(['diagram', 'bulletList'])
+    loaded.editor.commands.setContent('Tok\nDiagram (Mermaid):\ngraph TD\n  A[x<br>y] **b** \\[c\\]')
+    expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph'])
+    expect(loaded.editor.getText()).toContain('[c]')
+    expect(JSON.stringify(blocks(loaded.editor))).toContain('"bold"')
+    // A caption with a backtick on a tilde fence, blank lines of the source kept.
+    const tilde = '~~~mermaid caption="a `b`"\ngraph TD\n\n  X --> Y\n~~~'
+    loaded.editor.commands.setContent(tilde)
+    expect(blocks(loaded.editor)[0]).toMatchObject({ type: 'diagram', attrs: { data: { source: 'graph TD\n\n  X --> Y', caption: 'a `b`' } } })
+    expect(loaded.controller.getProjection().markdown).toBe(tilde)
     // An unknown option or value is left out, not an error.
     loaded.editor.commands.setContent('```mermaid layout=grid size=2\nflowchart LR\n  A --> B\n```')
     expect(blocks(loaded.editor)[0]!.attrs!.data).toEqual({ version: 1, source: 'flowchart LR\n  A --> B', caption: '' })

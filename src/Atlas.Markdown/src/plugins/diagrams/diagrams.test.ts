@@ -165,6 +165,7 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B\n B --> N3[Nový]')
     // A key on a focused node is the drawing's, never the editor's: the selected block is not deleted or typed over.
     editor.commands.setNodeSelection(0)
+    for (const type of ['cut', 'paste']) drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new Event(type, { bubbles: true, composed: true, cancelable: true }))
     for (const key of ['Backspace', 'x']) {
       drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }))
       drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keypress', { key, bubbles: true, composed: true, cancelable: true }))

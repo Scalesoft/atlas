@@ -124,9 +124,11 @@ public sealed class MarkdownDialectTests
         // How a captioned diagram was written before 5.4 (and the editor's text projection) is read back as the diagram.
         Assert.Equal(Diagram("flowchart LR\n  A[x] --> B", "Tok").ToJsonString(),
             Parse("Tok\nDiagram (Mermaid):\nflowchart LR\n  A\\[x\\] --> B\n").Single().ToJsonString());
-        // A caption with a backtick has no option form: its diagram keeps the text form and stays a placeholder for AI.
-        var ticked = Diagram("graph TD\n  X --> Y", "a `b`");
-        Assert.Contains("\nDiagram (Mermaid):\ngraph TD", EditorMarkdownWriter.Write(Doc([ticked])), StringComparison.Ordinal);
+        // A caption with a backtick goes on a tilde fence (a backtick fence's info string cannot hold one), blank source lines kept.
+        var ticked = Diagram("graph TD\n\n  X --> Y", "a `b`");
+        var tickedMarkdown = EditorMarkdownWriter.Write(Doc([ticked]));
+        Assert.StartsWith("~~~mermaid caption=\"a `b`\"\n", tickedMarkdown, StringComparison.Ordinal);
+        Assert.Equal(ticked.ToJsonString(), Parse(tickedMarkdown).Single().ToJsonString());
         // For AI a captioned diagram is now Markdown it can read and write, no longer a placeholder.
         var projection = Project(Diagram("graph TD\n  X --> Y", "Tok"), Math("mathBlock", " x"));
         Assert.Equal("```mermaid caption=\"Tok\"\ngraph TD\n  X --> Y\n```\n\n⟦c:1⟧\n", projection.Markdown);

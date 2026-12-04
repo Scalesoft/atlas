@@ -123,6 +123,10 @@ Odchylky od analýzy a plánu:
   může při renderu jednou stáhnout obrázek jako dosud; izolovat i fázi renderu je samostatné rozhodnutí.
 - **Kresba se parsuje jako HTML**, ne XML: Mermaid serializuje SVG jako HTML (`&nbsp;`, `xlink:href` bez deklarace).
 - **Dvě slepené diagramy** se hlásí jen když Mermaid zdroj odmítne: uzel smí být pojmenovaný `timeline` nebo `pie`.
+- **Popisek se zpětným apostrofem** se píše na plot z vlnovek (```` ~~~mermaid caption="a `b`" ````); textový tvar zbývá jen pro
+  popisek s koncem řádku. **Starý textový tvar** („popisek / Diagram (Mermaid): / zdroj“) se čte jako diagram jen na nejvyšší úrovni
+  (ne v citaci či seznamu) a jeho zdroj končí tam, kde by skončil odstavec — stejně v editoru i na serveru. Odstavec, který tak
+  začíná, ale je to próza, se stane diagramem se zdrojem z té prózy (text se neztratí, Mermaid ohlásí chybu).
 - **Náhled vedle zdroje** se zapíná podle šířky bloku (container query od 760 px). Blok v článku má čtecí šířku (~714 px), takže
   na stránce je náhled nad zdrojem; vedle se ukáže v širokém kontejneru. Na tabuli je zdroj v ukotveném panelu a náhledem je sama
   položka.
