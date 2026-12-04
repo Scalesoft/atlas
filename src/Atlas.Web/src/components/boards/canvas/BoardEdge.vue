@@ -13,10 +13,11 @@ function firstEdgeOf(flow: VueFlowStore): ComputedRef<string | undefined> {
 <script setup lang="ts">
 import t from "../../../i18n/boards";
 import { useVueFlow, type GraphNode, type Position } from "@vue-flow/core";
-import { computed, inject, onMounted, ref, watch } from "vue";
-import type { BoardEdgeState, BoardSide, Geometry } from "../../../boards/boardApi";
+import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
+import type { BoardEdgeState, BoardPropsPatch, BoardSide } from "../../../boards/boardApi";
 import type { BoardEdgeData } from "../../../boards/boardFlow";
-import { cardsNear, connectorPath, shiftPort } from "../../../boards/boardRoute";
+import { connectorPath, shiftPort, simplify, type Point, type Port } from "../../../boards/boardRoute";
+import { fractionAlong, isAcross, moveSegment, settle, snapSegment, splitSegment } from "../../../boards/boardRouteManual";
 import { BoardMarkdown } from "../text/textEditorChunk";
 import BoardText from "../text/BoardText.vue";
 import type { TextBinding } from "../text/textBinding";
@@ -25,9 +26,11 @@ import { colorAttributes } from "./boardPalette";
 import { playEdgeMotion, type PlayedMotion } from "./boardAnimations";
 
 /**
- * A connector as a Vue Flow edge: elbow (out of its facing sides and around the cards in the way, corners rounded: boardRoute.ts;
- * parallel ones spread apart), curved or straight, arrowheads
- * at either end, solid or dashed, in a board colour, with its label in the middle edited on a double-click. One arrowhead marker
+ * A connector as a Vue Flow edge: elbow (laid with the others around the cards and beside the other lines, jumping the ones it still
+ * crosses: boardRouting.ts), curved or straight, arrowheads
+ * at either end, solid or dashed, in a board colour, with its label (halfway, or where it was slid to) edited on a double-click.
+ * The one selected elbow connector shows a handle on each segment: dragged (or moved by the arrows) across itself it routes the
+ * connector by hand, a double-click splits it; its label slides along the line. Each such gesture is one change. One arrowhead marker
  * for all connectors, filled with the line's own stroke, so it takes the connector's colour in both themes. Vue Flow draws the end
  * handles of a selected, hovered or focused connector (boardFlow.ts makes only those updatable).
  *
@@ -46,45 +49,107 @@ const ctx = inject(boardCanvasKey)!;
 const group = ref<SVGGElement>();
 const line = ref<SVGPathElement>();
 
-const boxOf = (node: GraphNode | undefined): Geometry | undefined =>
-  node ? { x: node.computedPosition.x, y: node.computedPosition.y, width: node.dimensions.width, height: node.dimensions.height } : undefined;
-// Vue Flow gives every node a new computedPosition whenever the nodes are set (a selection change too): the route reads its ends'
-// boxes through these, which keep the previous box while it is the same, so selecting all of a board reroutes nothing (UX SB4-3).
-const sameBox = (a: Geometry | undefined, b: Geometry | undefined) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
-const sourceBox = computed<Geometry | undefined>(previous => { const next = boxOf(props.sourceNode); return sameBox(previous, next) ? previous : next; });
-const targetBox = computed<Geometry | undefined>(previous => { const next = boxOf(props.targetNode); return sameBox(previous, next) ? previous : next; });
-/** The two ends, parallel connectors spread apart. */
+/** The elbow's route, laid with the board's other connectors (boardRouting.ts). */
+const routed = computed(() => (props.data.route === "elbow" ? ctx.per.route(props.id) : undefined));
+/** Curved and straight: the two ends, parallel connectors spread apart. */
 const ports = computed(() => {
   const offset = props.data.offset ?? 0;
   return [shiftPort({ x: props.sourceX, y: props.sourceY, side: props.sourcePosition as BoardSide }, offset),
     shiftPort({ x: props.targetX, y: props.targetY, side: props.targetPosition as BoardSide }, offset)] as const;
 });
-/**
- * The cards in the way, near the two ends (a box around both, a card's width wider); the same array while they stay where they were,
- * so a change elsewhere on the board (an item added, a text, an undo) reroutes no connector it does not touch.
- */
-const nearby = computed<Geometry[]>(previous => {
-  if (props.data.route === "curved" || props.data.route === "straight") return previous ?? [];
-  const [source, target] = ports.value;
-  // The ends' ids read once: a reactive read per card was most of a remote change's cost on a large board.
-  const next = cardsNear(ctx.obstacles.value, source, target, [props.sourceNode?.id, props.targetNode?.id]);
-  return previous && previous.length === next.length && next.every((box, index) => sameBox(box, previous[index])) ? previous : next;
-});
-/** The path and the label's point: the elbow routed around the cards near it (boardRoute.ts), parallel ones spread apart. */
+/** The path and the label's point. An elbow the router has not laid yet (never on a fed board) goes plain between its ends. */
 const geometry = computed<[string, number, number]>(() => {
+  const route = routed.value;
+  if (route) return [route.path, route.label.x, route.label.y];
   const [source, target] = ports.value;
-  if (props.data.route === "curved" || props.data.route === "straight") return connectorPath(props.data.route, source, target, []);
-  const own = [sourceBox.value, targetBox.value].filter((box): box is Geometry => !!box);
-  return connectorPath(props.data.route, source, target, [...own, ...nearby.value]);
+  return connectorPath(props.data.route, source, target, []);
 });
-/** The middles of Vue Flow's grab circles of the ends (each its radius out of the card, as Vue Flow places them): a dot shows each. */
+/** The middles of the grab circles of the ends (each its radius out of the card, as Vue Flow places them): a dot shows each. An
+ * elbow's dot sits at its own end, which may be spread along the side or on a connection point; Vue Flow's circle stays at the
+ * side's middle, and the dot hands a press on to it (grabEnd). */
 const out = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] } as const;
 const endDots = computed(() => {
   if (!props.updatable) return [];
-  const r = ctx.endRadius.value;
-  return ([[props.sourceX, props.sourceY, props.sourcePosition], [props.targetX, props.targetY, props.targetPosition]] as const)
-    .map(([x, y, side]) => ({ x: x + out[side as BoardSide][0] * r, y: y + out[side as BoardSide][1] * r }));
+  const r = ctx.endRadius.value, route = routed.value;
+  const ends: [number, number, string][] = route ? [[route.from.x, route.from.y, route.from.side], [route.to.x, route.to.y, route.to.side]]
+    : [[props.sourceX, props.sourceY, props.sourcePosition], [props.targetX, props.targetY, props.targetPosition]];
+  return ends.map(([x, y, side], index) => ({ type: index ? "target" : "source", x: x + out[side as BoardSide][0] * r, y: y + out[side as BoardSide][1] * r }));
 });
+/** A press on an elbow's end dot starts Vue Flow's own reconnecting from its circle of that end. */
+function grabEnd(event: MouseEvent, type: string) {
+  const updater = group.value?.parentElement?.querySelector(`.vue-flow__edgeupdater-${type}`);
+  if (!updater || event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  updater.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, clientX: event.clientX, clientY: event.clientY, view: window }));
+}
+
+// Routing by hand (the one selected elbow connector of a writer): a handle per segment, the label slid along the line.
+const editable = computed(() => !!routed.value && !props.data.merged && ctx.canEdit.value && ctx.per.single(props.id));
+/** The segments with their handles' places; none for a doubled corner (a split not dragged yet). */
+const handles = computed(() => {
+  const points = editable.value ? routed.value!.points : [];
+  return points.slice(1).map((b, index) => {
+    const a = points[index]!, across = isAcross(points, index);
+    return { index, a, b, across, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, length: Math.abs(b.x - a.x) + Math.abs(b.y - a.y) };
+  }).filter(handle => handle.length > 0);
+});
+const GRID = 8;
+/** Saves the connector's routing props as one change, then drops the draft once the board shows the change (no frame of the old route). */
+function commit(patch: BoardPropsPatch) {
+  ctx.restyle(props.id, { props: patch });
+  void nextTick(() => ctx.draftRoute(props.id, undefined));
+}
+const settled = (from: Port, to: Port, corners: readonly Point[]) => { const kept = settle(from, to, corners); return kept.length ? kept : null; };
+/** Follows one pointer over the window until it is let go: handles renumber while a segment moves, so none of them holds it. */
+function follow(event: PointerEvent, move: (at: Point, next: PointerEvent) => void, end: () => void) {
+  const onMove = (next: PointerEvent) => { if (next.pointerId === event.pointerId) move(ctx.toBoard(next.clientX, next.clientY), next); };
+  const onEnd = (next: PointerEvent) => {
+    if (next.pointerId !== event.pointerId) return;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onEnd);
+    window.removeEventListener("pointercancel", onEnd);
+    end();
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onEnd);
+  window.addEventListener("pointercancel", onEnd);
+}
+/** Drags segment `index` across itself (snapping onto the grid, or onto a parallel segment it then merges with). */
+function dragSegment(event: PointerEvent, index: number) {
+  const route = routed.value;
+  if (event.button !== 0 || !route) return;
+  event.stopPropagation();
+  const { from, to, points } = route, key = isAcross(points, index) ? "y" : "x", start = ctx.toBoard(event.clientX, event.clientY)[key];
+  let corners: Point[] | undefined;
+  follow(event, at => { corners = moveSegment(points, index, snapSegment(points, index, points[index]![key] + at[key] - start, GRID)); ctx.draftRoute(props.id, { corners }); },
+    () => { if (corners) commit({ points: settled(from, to, corners) }); else ctx.draftRoute(props.id, undefined); });
+}
+/** A double-click splits a segment where it was clicked: two corners on one spot, so either half moves on its own. */
+function split(event: MouseEvent, index: number) {
+  if (routed.value) commit({ points: splitSegment(routed.value.points, index, ctx.toBoard(event.clientX, event.clientY)) });
+}
+/** The arrows move a focused handle one grid step across its segment. */
+function nudge(event: KeyboardEvent, index: number) {
+  const route = routed.value, across = route && isAcross(route.points, index);
+  const by = route && { ArrowUp: across ? -GRID : 0, ArrowDown: across ? GRID : 0, ArrowLeft: across ? 0 : -GRID, ArrowRight: across ? 0 : GRID }[event.key];
+  if (!route || !by) return;
+  event.preventDefault();
+  event.stopPropagation();
+  commit({ points: settled(route.from, route.to, moveSegment(route.points, index, route.points[index]![across ? "y" : "x"] + by)) });
+}
+/** Slides the label along an elbow's line: it stays at that fraction of the line as the route changes. A press without a move is a click. */
+function slideLabel(event: PointerEvent) {
+  const route = routed.value;
+  if (event.button !== 0 || !route || props.data.merged || !ctx.canEdit.value || editing.value) return;
+  const drawn = simplify(route.points), x = event.clientX, y = event.clientY;
+  let at: number | undefined;
+  follow(event, (point, next) => {
+    if (at === undefined && Math.hypot(next.clientX - x, next.clientY - y) < 4) return;
+    at = Math.min(0.95, Math.max(0.05, fractionAlong(drawn, point)));
+    ctx.draftRoute(props.id, { labelAt: at });
+  }, () => { if (at !== undefined) commit({ labelAt: Math.round(at * 1000) / 1000 }); });
+}
 // One arrowhead marker for all connectors (its fill is the line's own stroke): the first connector drawn carries it.
 const marker = `${ctx.flowId}-arrow`;
 const firstEdge = firstEdgeOf(useVueFlow());
@@ -127,7 +192,18 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
     <path ref="line" :d="geometry[0]" class="vue-flow__edge-path board-edge-line"
       :marker-start="data.arrowStart === 'arrow' ? `url(#${marker})` : undefined" :marker-end="data.arrowEnd === 'arrow' ? `url(#${marker})` : undefined" />
     <path v-if="flowing" :d="geometry[0]" class="board-edge-flow" aria-hidden="true" />
-    <circle v-for="(dot, index) in endDots" :key="index" :cx="dot.x" :cy="dot.y" r="5" class="board-edge-end" aria-hidden="true" data-board-edge-end />
+    <circle v-for="dot in endDots" :key="dot.type" :cx="dot.x" :cy="dot.y" r="5" class="board-edge-end" :class="{ 'is-grabbed': !!routed }" aria-hidden="true" :data-board-edge-end="dot.type"
+      @mousedown="grabEnd($event, dot.type)" />
+    <!-- Routing by hand: each segment of the one selected elbow connector moves across itself (its line or its handle), a double-click
+         on the handle splits it; a double-click on the line still writes the label. -->
+    <g v-if="handles.length" class="board-edge-handles nodrag nopan" data-board-edge-handles>
+      <line v-for="handle in handles" :key="`s${handle.index}`" :x1="handle.a.x" :y1="handle.a.y" :x2="handle.b.x" :y2="handle.b.y" class="board-edge-segment"
+        :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
+      <rect v-for="handle in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
+        class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" tabindex="0" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
+        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
+        @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split($event, handle.index)" @keydown="nudge($event, handle.index)" />
+    </g>
   </g>
   <!-- One layer for what sits over the line, only while there is any: an SVG of its own whose HTML goes to the board's label layer, as
        Vue Flow's EdgeLabelRenderer does (which looked that layer up in the page on each of its renders: 200 ms of a select all). -->
@@ -143,8 +219,9 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         </div>
       </Transition>
     </div>
-    <div v-if="label || editing" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected }" :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
-      :data-board-edge-label="id" @dblclick.stop="ctx.startEdit(id)">
+    <div v-if="label || editing" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': !!routed && ctx.canEdit.value && !editing }"
+      :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
+      :data-board-edge-label="id" @pointerdown="slideLabel" @dblclick.stop="ctx.startEdit(id)">
       <BoardText :id="id" :editing="editing" :binding="binding" :text="label" editor-class="board-edge-field" inline :placeholder="t.edge.placeholder" :aria-label="t.edge.label" />
     </div>
   </Teleport></foreignObject></svg>
@@ -215,4 +292,18 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
   animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); transition: scale var(--atlas-motion-fast) var(--atlas-ease-out); }
 .vue-flow__edge.updating .board-edge-end { scale: 1.3; }
 .board-canvas.is-readonly .board-edge-end { display: none; }
+/* An elbow's dot sits at its own end (spread along the side or on a connection point) and hands a press on to Vue Flow's circle. */
+.board-edge-end.is-grabbed { pointer-events: all; cursor: grab; }
+/* Routing by hand: the segments take the pointer along the line, the handles sit over its middles (nothing moves on hover). */
+.board-edge-handles { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
+.board-edge-segment { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.board-edge-segment.is-across, .board-edge-handle.is-across { cursor: ns-resize; }
+.board-edge-segment.is-down, .board-edge-handle.is-down { cursor: ew-resize; }
+.board-edge-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; transition: fill var(--atlas-motion-fast) var(--atlas-ease-out); }
+.board-edge-handle:focus { outline: none; }
+.board-edge-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.board-edge-label.is-slidable { cursor: grab; }
+@media (hover: hover) and (pointer: fine) {
+  .board-edge-handle:hover { fill: var(--accent-soft); }
+}
 </style>

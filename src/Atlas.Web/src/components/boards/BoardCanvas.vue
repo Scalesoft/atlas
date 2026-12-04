@@ -25,7 +25,7 @@ import { boardClipboardType, copyPayload, pasteChanges, readPayload } from "../.
 import { contactRemoved, contactsRestored, repeatedContact } from "../../contacts/contactLinking";
 import {
   alignChanges, blockLayoutOf, boundsOf, connectChanges, connectToNewNoteChanges, createChange, defaultProps, deleteChanges, distributeChanges, duplicateChanges, fitGeometry,
-  insertChanges, itemLabel, minSizeOf, moveChanges, nearestSide, noteToPageChanges, previewSides, propsOf, reconnectChanges, reorderChanges, reuseUnchanged, sideMiddle, styleChanges, textChanges, toFlowEdges, toFlowNodes, topZ,
+  drawnOf, insertChanges, itemLabel, minSizeOf, moveChanges, nearestSide, noteToPageChanges, previewSides, propsOf, reconnectChanges, reorderChanges, reuseUnchanged, sideMiddle, styleChanges, textChanges, toFlowEdges, toFlowNodes, topZ,
   type Alignment, type BoardEdge as FlowEdge, type BoardNode as FlowNode, type Point,
 } from "../../boards/boardFlow";
 import type { MarkdownIntention, MarkdownIntentionsMenu } from "@atlas/markdown/core";
@@ -42,7 +42,8 @@ import { actionsMenuReady, loadActionsMenu } from "./canvas/actionsMenuChunk";
 import { boardToolKeys } from "../../boards/boardKeymap";
 import { arrangeChanges, COLLAPSED_GROUP, collapsedOwners, containerAt, dropTargets, dropTargetsOf, escapeSelection, groupChanges, membersOf, ungroupChanges, withMembers } from "../../boards/boardGroups";
 import { loadConnectorStyle, rememberConnectorStyle, saveConnectorStyle, type ConnectorStyle } from "../../boards/boardConnectorStyle";
-import type { Port } from "../../boards/boardRoute";
+import { nearestConnection, pointOn, type Port } from "../../boards/boardRoute";
+import { createRouter, type RouteInput } from "../../boards/boardRouting";
 import { linkOf, neighbourhood, pathBetween, type Highlight } from "../../boards/boardNeighbours";
 import type { BoardItem } from "../../boards/boardModel";
 import { planGroupMotion, planMotion } from "../../boards/boardMotion";
@@ -268,6 +269,31 @@ const edges = computed(() => {
     const on = selected.value.has(edge.id);
     return flaggedAs(moving?.get(edge.id) ?? edge, on, edge.data?.merged ? undefined : on || edge.id === hovered || edge.id === focused);
   });
+});
+/**
+ * The elbow connectors routed together (boardRouting.ts): from the edges as drawn (a drag's frame moves the ones attached to what
+ * moves) and the cards' boxes, with the hand-routing gesture under way (`routeDraft`). While a drag or that gesture runs, only the
+ * connectors whose own ends or corners move are routed again; the others follow when it ends.
+ */
+const router = createRouter();
+const routeDraft = shallowRef<{ id: string; corners?: Point[]; labelAt?: number }>();
+const shownById = computed(() => (leaving.value.size ? new Map(displayed.value.map(item => [item.id, item])) : byId.value));
+const routes = computed(() => {
+  const moving = movingEdges.value, ui = { local: local.value }, draft = routeDraft.value, shown = shownById.value;
+  const inputs = restingEdges.value.flatMap((resting): RouteInput[] => {
+    const edge = moving?.get(resting.id) ?? resting, from = shown.get(edge.source), to = shown.get(edge.target);
+    if (edge.data?.route !== "elbow" || !from || !to) return [];
+    // A merged edge (a collapsed group) stands for several connectors: none of their own routing applies.
+    const props = edge.data.merged ? undefined : edge.data.item.props, own = draft?.id === edge.id ? draft : undefined;
+    return [{
+      id: edge.id, source: edge.source, target: edge.target, sourceBox: drawnOf(from, ui), targetBox: drawnOf(to, ui),
+      fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide,
+      ...(props?.fromSide && props.fromAt !== undefined && { fromAt: props.fromAt }), ...(props?.toSide && props.toAt !== undefined && { toAt: props.toAt }),
+      ...((own?.corners ?? props?.points)?.length && { corners: own?.corners ?? props!.points }),
+      ...((own?.labelAt ?? props?.labelAt) !== undefined && { labelAt: own?.labelAt ?? props!.labelAt }),
+    }];
+  });
+  return router(inputs, obstacles.value, !dragActive.value && !draft);
 });
 /** The level of the connectors among the items, for their labels' layer. */
 const edgeLevel = computed(() => restingEdges.value[0]?.zIndex ?? 0);
@@ -1148,11 +1174,11 @@ function onEdgeUpdateStart({ event, edge }: { event: MouseEvent | TouchEvent; ed
   reconnecting = { edge: edge.id, end, fixed: drawing.value.fixed, done: false };
 }
 /** The connector's `end` moved to `to` at `side`: the same connector (A4), its other end and side kept, and selected. */
-function reconnect(connector: BoardItem, end: "source" | "target", to: string, side: BoardSide | undefined) {
+function reconnect(connector: BoardItem, end: "source" | "target", to: string, side: BoardSide | undefined, at?: number) {
   const current = connector.props ?? {};
   send(reconnectChanges(connector, end === "target"
-    ? { from: connector.from!, to, fromSide: current.fromSide, toSide: side }
-    : { from: to, to: connector.to!, fromSide: side, toSide: current.toSide }));
+    ? { from: connector.from!, to, fromSide: current.fromSide, toSide: side, fromAt: current.fromAt, toAt: at }
+    : { from: to, to: connector.to!, fromSide: side, toSide: current.toSide, fromAt: at, toAt: current.toAt }));
   select([connector.id]);
 }
 function onEdgeUpdate({ edge, connection: next }: { edge: GraphEdge; connection: Connection }) {
@@ -1169,14 +1195,19 @@ function onEdgeUpdateEnd({ event, edge }: { event: MouseEvent | TouchEvent; edge
   const connector = byId.value.get(edge.id);
   if (!state || state.done || !connector) return;
   const target = dropTarget(event);
-  if (target?.item) reconnect(connector, state.end, target.item.id, nearestSide(target.item, target.at));
+  if (!target?.item) return;
+  // An end dropped on a card takes its nearest connection point (a side, a quarter along it); the middle is no place of its own.
+  const point = nearestConnection(drawnOf(target.item, { local: local.value }), target.at);
+  reconnect(connector, state.end, target.item.id, point.side, point.at === 0.5 ? undefined : point.at);
 }
 /**
  * A finger on a connector's end (A1): Vue Flow takes an end by the mouse only, though the gesture it starts follows touches too. The
  * touch goes on as that mouse press, before the board would pan with it.
  */
 function onTouchStart(event: TouchEvent) {
-  const end = (event.target as Element | null)?.closest?.(".vue-flow__edgeupdater");
+  // An elbow's own end dot (BoardEdge) stands for Vue Flow's circle of that end.
+  const hit = (event.target as Element | null)?.closest?.(".vue-flow__edgeupdater, .board-edge-end.is-grabbed");
+  const end = hit?.matches(".board-edge-end") ? hit.closest(".vue-flow__edge")?.querySelector(`.vue-flow__edgeupdater-${hit.getAttribute("data-board-edge-end")}`) : hit;
   const touch = event.touches[0];
   if (!end || !touch || event.touches.length > 1 || !props.canEdit) return;
   event.preventDefault();
@@ -1197,10 +1228,10 @@ function portOf(node: GraphNode, side: BoardSide): Port {
  * The connector being drawn as it will be (A3, A5, A6): from its fixed end to the card it would land at, at the side it would take
  * there (ringed), else to `free`; in the order of its own ends, so the route and the arrowheads are the edge's own.
  */
-function previewOf(state: Drawing, fixed: GraphNode | undefined, over: GraphNode | undefined, free: Point, side: BoardSide | undefined) {
+function previewOf(state: Drawing, fixed: GraphNode | undefined, over: GraphNode | undefined, free: Point, side: BoardSide | undefined, at?: number) {
   if (!fixed) return null;
   const [fixedSide, freeSide] = previewSides(nodeBox(fixed), state.fixedSide, free, over && { box: nodeBox(over), side });
-  const freePort: Port = over ? portOf(over, freeSide) : { ...free, side: freeSide };
+  const freePort: Port = over ? (at !== undefined ? pointOn(nodeBox(over), freeSide, at) : portOf(over, freeSide)) : { ...free, side: freeSide };
   const ends: [Port, Port] = [portOf(fixed, fixedSide), freePort];
   const [source, target] = state.moving === "source" ? [ends[1], ends[0]] : ends;
   return { source, target, look: state.look, port: over ? freePort : undefined, boxes: [nodeBox(fixed), ...(over ? [nodeBox(over)] : [])], ends: [fixed.id, over?.id] };
@@ -1213,8 +1244,10 @@ function connectionPreview(line: ConnectionLineProps) {
   const handled = line.targetNode && line.targetNode.id !== state.fixed ? line.targetNode : undefined;
   const landed = [...landing.value][0];
   const over = handled ?? (landed ? flow.findNode(landed) : undefined);
-  const side = handled ? handleSide(line.targetHandle?.id) : over && !state.auto ? nearestSide(nodeBox(over), free) : undefined;
-  return previewOf(state, line.sourceNode, over, free, side);
+  // A moved end over a card (not on its handle) lands on the nearest connection point (onEdgeUpdateEnd).
+  const point = !handled && over && reconnecting ? nearestConnection(nodeBox(over), free) : undefined;
+  const side = handled ? handleSide(line.targetHandle?.id) : point?.side ?? (over && !state.auto ? nearestSide(nodeBox(over), free) : undefined);
+  return previewOf(state, line.sourceNode, over, free, side, point?.at);
 }
 
 // The selection's actions (context toolbar and keys).
@@ -2000,7 +2033,7 @@ function perItemState(): BoardCanvasContext["per"] {
   const isSingle = perItem(() => only(single.value)), isEditing = perItem(() => only(editing.value)), isHovered = perItem(() => only(hoveredEdge.value));
   const mark = perItem(() => highlight.value?.nodes), linkMark = perItem(() => highlight.value?.links);
   const target = perItem(() => new Map([...landing.value].map(id => [id, true])));
-  return { single: id => !!isSingle(id), editing: id => !!isEditing(id), mark, linkMark, dropTarget: id => !!target(id), hoveredEdge: id => !!isHovered(id) };
+  return { single: id => !!isSingle(id), editing: id => !!isEditing(id), mark, linkMark, dropTarget: id => !!target(id), hoveredEdge: id => !!isHovered(id), route: perItem(() => routes.value) };
 }
 /** The radius of a connector end's grab circle: 44 px for a finger (A7). */
 const endRadius = computed(() => (touching.value ? 22 : 12));
@@ -2009,7 +2042,7 @@ provide(boardCanvasKey, {
   per: perItemState(),
   startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, remove: removeItem, editedObject,
   restyle: (id: string, patch: { props: BoardPropsPatch }) => send(styleChanges(items.value, [id], patch)),
-  toneOf, obstacles, endRadius, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
+  toneOf, obstacles, endRadius, toBoard, draftRoute: (id, draft) => { routeDraft.value = draft && { id, ...draft }; }, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
 });
 /** A node of the minimap in its item's colour (the tone classes below), a frame as a pale area. */
 /** The minimap's tone of a colour: a palette colour of spaces (`indigo-4`) by its nearest board hue. */

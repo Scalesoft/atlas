@@ -5,6 +5,8 @@ import type { BoardViewItem } from "../../../boards/boardSession";
 import type { BoardBlockHost } from "../../../boards/editorBlocks";
 import type { Highlight, LinkMark, NodeMark } from "../../../boards/boardNeighbours";
 import type { EditPoint } from "../../../boards/boardCaret";
+import type { Point } from "../../../boards/boardRoute";
+import type { RoutedConnector } from "../../../boards/boardRouting";
 
 /** The tools of the rail (spec §3.1); P, K, I and C open a picker or menu instead of staying selected. */
 export type BoardTool = "select" | "hand" | "note" | "text" | "shape" | "frame" | "connector";
@@ -35,7 +37,9 @@ export interface BoardCanvasContext {
   /** What a gesture would land in now: the frame or group a drag drops into, the item a connector (by pointer or keys) goes to. */
   dropTarget: Readonly<Ref<ReadonlySet<string>>>;
   /** `single`, `editing`, the highlighting, `dropTarget` and `hoveredEdge` as an item reads them for itself ({@link perItem}). */
-  per: { single(id: string): boolean; editing(id: string): boolean; mark(id: string): NodeMark | undefined; linkMark(id: string): LinkMark | undefined; dropTarget(id: string): boolean; hoveredEdge(id: string): boolean };
+  per: { single(id: string): boolean; editing(id: string): boolean; mark(id: string): NodeMark | undefined; linkMark(id: string): LinkMark | undefined; dropTarget(id: string): boolean; hoveredEdge(id: string): boolean;
+    /** An elbow connector's route, laid with the others (boardRouting.ts). */
+    route(id: string): RoutedConnector | undefined };
   /** The radius of the circle a connector's end is grabbed by (larger for a finger). */
   endRadius: Readonly<Ref<number>>;
   startEdit(id: string): void;
@@ -70,6 +74,10 @@ export interface BoardCanvasContext {
   labelLayer: Readonly<Ref<HTMLElement | undefined>>;
   /** The cards a connector's elbow route goes around (boardRoute.ts), with their ids; frames and open groups are none. */
   obstacles: Readonly<Ref<readonly (Geometry & { id: string })[]>>;
+  /** A point of the screen as a point of the board. */
+  toBoard(clientX: number, clientY: number): Point;
+  /** A connector's corners or label being placed by hand, drawn until the gesture ends (none: it ended). */
+  draftRoute(id: string, draft: { corners?: Point[]; labelAt?: number } | undefined): void;
 }
 export const boardCanvasKey: InjectionKey<BoardCanvasContext> = Symbol("board-canvas");
 

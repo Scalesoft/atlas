@@ -76,7 +76,7 @@ export function pasteChanges(copied: readonly BoardItem[], at: Point, newId: () 
     if (item.kind !== "connector" || !from || !to) continue;
     const id = newId();
     copies.set(item.id, id);
-    changes.push({ type: "create", item: copyOf(item, { id, from, to }) });
+    changes.push({ type: "create", item: copyOf(item, { id, from, to }, { x: dx, y: dy }) });
   }
   return { changes: [...changes, ...copiedParents(copied, copies)], ids: [...copies.values()] };
 }

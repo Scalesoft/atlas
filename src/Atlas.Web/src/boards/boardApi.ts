@@ -45,6 +45,14 @@ export interface BoardProps {
   block?: BoardBlockNode;
   fromSide?: BoardSide;
   toSide?: BoardSide;
+  /** A connector's end on a connection point of its side (with fromSide/toSide): 0 and 1 are the side's corners (from the left or the
+   * top); none is the middle, spread apart from the other ends on that side (boardRouting.ts). */
+  fromAt?: number;
+  toAt?: number;
+  /** An elbow connector routed by hand: its inner corners as board points (boardRouteManual.ts); none routes it automatically. */
+  points?: { x: number; y: number }[];
+  /** Where a connector's label sits along its line, a fraction of its length; none is halfway. */
+  labelAt?: number;
   route?: BoardRoute;
   arrowStart?: "none" | "arrow";
   arrowEnd?: "none" | "arrow";

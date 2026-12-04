@@ -21,6 +21,9 @@ public static class BoardProps
     /// <summary>The JSON of one editor block on a board, in UTF-8 bytes.</summary>
     public const int MaxBlockBytes = 64 * 1024;
 
+    /// <summary>The most inner corners of a connector routed by hand.</summary>
+    public const int MaxCorners = 64;
+
     /// <summary>What <see cref="WithDefaults"/> shows for a board whose settings were never changed.</summary>
     public const string DefaultSettings = """{"background":"dots","gridSize":24,"snapToGrid":false}""";
 
@@ -45,7 +48,10 @@ public static class BoardProps
             ("arrowStart", true, OneOf("none", "arrow")), ("arrowEnd", true, OneOf("none", "arrow")), ("dash", true, OneOf("solid", "dashed")),
             ("state", false, OneOf("waiting", "done", "blocked")),
             // The quick styles: a flow along the arrow's direction and the line's thickness (none: the plain 2 px line).
-            ("animated", false, Boolean), ("thickness", false, OneOf("s", "m", "l"))),
+            ("animated", false, Boolean), ("thickness", false, OneOf("s", "m", "l")),
+            // Routing by hand (none: routed automatically): an end's place along its side, the elbow's inner corners, the label's place
+            // along the line as a fraction of its length.
+            ("fromAt", false, Fraction), ("toAt", false, Fraction), ("points", false, IsCorners), ("labelAt", false, Fraction)),
         // What the derived list shows, and its page or object (people and waiting: one page instead of the space; usage: the object).
         [BoardItemKinds.Links] = Keys(("show", true, OneOf("people", "waiting", "usage")), ("objectId", false, ObjectId))
     };
@@ -234,6 +240,25 @@ public static class BoardProps
         return node is JsonObject timeline && timeline.Count == 2
             && timeline["origin"] is { } origin && Text(origin) is { } date && DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
             && timeline["pxPerDay"] is { } scale && Number(scale) is >= 0.01 and <= 2000;
+    }
+
+    /// <summary>A connector's corners routed by hand: 1 to <see cref="MaxCorners"/> board points, each exactly <c>{x, y}</c> within
+    /// the board's coordinates.</summary>
+    private static bool IsCorners(JsonNode node)
+    {
+        return node is JsonArray corners && corners.Count is >= 1 and <= MaxCorners
+            && corners.All(corner => corner is JsonObject point && point.Count == 2 && Coordinate(point["x"]) && Coordinate(point["y"]));
+    }
+
+    private static bool Coordinate(JsonNode? node)
+    {
+        return node is not null && Number(node) is >= -BoardEditing.MaxCoordinate and <= BoardEditing.MaxCoordinate;
+    }
+
+    /// <summary>A place along a side or a line: 0 to 1.</summary>
+    private static bool Fraction(JsonNode node)
+    {
+        return Number(node) is >= 0 and <= 1;
     }
 
     private static Func<JsonNode, bool> OneOf(params string[] values)

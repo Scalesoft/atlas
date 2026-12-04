@@ -394,6 +394,26 @@ public sealed class BoardHandlerTests
         Assert.Equal(("set", link, (Guid?)null, c), (sent.Type, sent.ItemId!.Value, sent.From, sent.To!.Value));
     }
 
+    /// <summary>5.4 plan § 2: a connector routed by hand keeps its corners, its end's connection point and its label's place through the
+    /// store; a batch with a malformed corner is refused and leaves them as they were (the rules: BoardPropsTests).</summary>
+    [PostgreSqlFact]
+    public async Task A_connector_routed_by_hand_keeps_its_corners_and_places_and_a_malformed_one_is_refused()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        var boardId = await f.CreateBoardAsync();
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), link = Guid.NewGuid();
+        await f.ApplyAsync(f.Writer, boardId, Note(a), Note(b, x: 400),
+            new BoardChange("create", Item: new BoardItemInput(link, "connector", 0, 0, 8, 8, 3, From: a, To: b, Props: Elbow())));
+
+        await f.ApplyAsync(f.Writer, boardId, new BoardChange("set", ItemId: link,
+            Props: Json("""{"toSide":"left","toAt":0.25,"points":[{"y":40,"x":280},{"x":280,"y":300.5}],"labelAt":0.4}""")));
+        await Refused(400, () => f.ApplyAsync(f.Writer, boardId, new BoardChange("set", ItemId: link, Props: Json("""{"points":[{"x":"far","y":0}]}"""))), BoardRejection.Invalid);
+
+        var read = (await f.As<BoardDto>(f.Reader, new GetBoard(boardId))).Items.Single(item => item.Id == link);
+        Assert.Equal("""{"arrowEnd":"arrow","arrowStart":"none","dash":"solid","labelAt":0.4,"points":[{"x":280,"y":40},{"x":280,"y":300.5}],"route":"elbow","toAt":0.25,"toSide":"left"}""",
+            read.Props.GetRawText());
+    }
+
     private static JsonObject Json(string json) => JsonNode.Parse(json)!.AsObject();
 
     /// <summary>Membership is stored (objects spec §5.4): a reader sees each member's parent, the log and the broadcast carry the
