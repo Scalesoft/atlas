@@ -1,90 +1,68 @@
-/* The block's room (its module container) decides: the source opens beside the drawing when it is wide, below it otherwise.
-   A container query cannot style its own container, so the room is the figure's parent. */
-.md-diagram-room { container: md-diagram / inline-size; }
 .md-diagram { margin: 0; min-width: 0; }
-/* Visible overflow: a swap's leaving drawing and the handles near the edge must not raise a scrollbar (the drawing is capped at 100 %). */
+/* Visible overflow: a swap's leaving drawing must not raise a scrollbar (the drawing is capped at 100 %). */
 .md-diagram-visual { display: flex; align-items: center; justify-content: center; padding: 22px 12px; min-height: 80px; }
 .md-diagram-drawing { min-width: 0; max-width: 100%; }
 .md-diagram figcaption { margin: 6px 0 12px; text-align: center; font-size: 12px; color: var(--text-dim, #49676e); }
 .md-diagram pre { margin: 0; max-width: 100%; overflow: auto; white-space: pre; font: 12px/1.6 var(--font-mono, monospace); }
+.md-diagram [hidden], .md-diagram-editor [hidden] { display: none; }
+/* The sentence about the source unfolds and folds (height and opacity), keeping its last text while it folds. */
 .md-diagram-message { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
 .md-diagram-message[data-shown] { grid-template-rows: 1fr; opacity: 1; }
 .md-diagram-message > div { min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .md-diagram-status { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--text-dim, #49676e); }
 .md-diagram-message[data-tone=error] .md-diagram-status { color: var(--state-error, #b83e46); }
 /* Scoped: the module's `button { font: inherit }` would otherwise make it larger than its sentence. */
-.md-diagram .md-diagram-fix { height: 26px; padding: 0 10px; font-size: 12px; }
-/* The panel unfolds and folds in height and opacity (runtime.ts `fold`). */
-.md-diagram-source-editor { display: grid; gap: 12px; margin-top: 14px; border: 1px solid var(--line, #d4e4e7); border-radius: 10px; padding: 12px; background: var(--bg-2, #edf5f6); min-width: 0; }
-.md-diagram [hidden] { display: none; }
-.md-diagram-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim, #49676e); }
-.md-diagram-editor-tools { display: flex; align-items: center; gap: 8px; }
-.md-diagram-source-editor label { display: grid; gap: 6px; font-size: 11px; font-weight: 550; color: var(--text-dim, #49676e); }
-/* The panel's own `[hidden]`, also where it is moved out of the figure (the board's popover, full screen). */
-.md-diagram-source-editor [hidden] { display: none; }
-.md-diagram-source-editor textarea, .md-diagram-source-editor input { width: 100%; box-sizing: border-box; border: 1px solid var(--line, #d4e4e7); border-radius: 7px; padding: 10px 12px; color: var(--text, #102f36); background: var(--paper, #ffffff); }
-/* The same box as Monaco's, which takes its place once loaded: nothing jumps. */
-.md-diagram-source-editor textarea { font: 12px/1.65 var(--font-mono, monospace); height: 280px; min-height: 140px; max-height: 70vh; resize: vertical; tab-size: 2; }
-.md-diagram-source-editor input { font: 12px/1.4 var(--font-sans, sans-serif); }
-.md-diagram-source-editor textarea:focus-visible, .md-diagram-source-editor input:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
-/* Monaco needs a box of its own size; the reader may make it taller. */
-.md-diagram-code { position: relative; height: 280px; min-height: 140px; max-height: 70vh; resize: vertical; overflow: hidden; border: 1px solid var(--line, #d4e4e7); border-radius: 7px; background: var(--paper, #ffffff);
-  transition: opacity var(--md-motion-base) var(--md-motion-ease); }
-@starting-style { .md-diagram-code { opacity: 0; } }
-.md-diagram-code:focus-within { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
-.md-diagram-editor-head button { background: transparent; border: 0; border-radius: 5px; padding: 5px 7px; font: inherit; color: var(--text-dim, #49676e); cursor: pointer; transition: color var(--md-motion-fast) var(--md-motion-ease), background-color var(--md-motion-fast) var(--md-motion-ease); }
-@media (hover: hover) and (pointer: fine) { .md-diagram-editor-head button:hover { color: var(--text, #102f36); background: var(--bg-3, #e2eef0); } }
-.md-diagram-editor-head button:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
-.md-diagram-editor-tools button { display: inline-flex; align-items: center; gap: 6px; }
-/* The look: a labelled section folded under the source; its button says what is set. */
-.md-diagram-options { border-top: 1px solid var(--line, #d4e4e7); padding-top: 8px; }
-.md-diagram-options-toggle { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 6px; padding: 6px 4px; background: transparent; color: var(--text, #102f36); font: 600 12px/1.4 var(--font-sans, sans-serif); text-align: left; cursor: pointer;
-  transition: background-color var(--md-motion-fast) var(--md-motion-ease); }
-.md-diagram-options-toggle > svg { flex: none; color: var(--text-dim, #49676e); transition: rotate var(--md-motion-base) var(--md-motion-ease); }
-.md-diagram-options-toggle[aria-expanded=true] > svg { rotate: 90deg; }
-.md-diagram-options-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 450; color: var(--text-dim, #49676e); }
-@media (hover: hover) and (pointer: fine) { .md-diagram-options-toggle:hover { background: var(--bg-3, #e2eef0); } }
-.md-diagram-options-toggle:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
-.md-diagram-options-body { display: grid; gap: 8px; padding: 6px 4px 2px 26px; }
-.md-diagram-choice { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 8px; }
-.md-diagram-choice-name { font-size: 12px; font-weight: 550; color: var(--text-dim, #49676e); }
-/* One choice of several: joined buttons, the chosen one filled. */
-.md-diagram-pills { display: inline-flex; flex-wrap: wrap; justify-self: start; }
-.md-diagram .md-diagram-pills .md-btn, .md-diagram-popover .md-diagram-pills .md-btn, .md-diagram-fullscreen .md-diagram-pills .md-btn {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 0; font-size: 12px; margin-left: -1px; }
+:is(.md-diagram, .md-diagram-editor) .md-diagram-fix { height: 26px; padding: 0 10px; font-size: 12px; }
+
+/* The editor: a wide dialog over the page, as the OpenAPI source (plugins/openapi/style.css .md-openapi-source-dialog). */
+.md-diagram-editor { box-sizing: border-box; width: min(1320px, calc(100vw - 48px)); height: min(860px, 88dvh); max-width: none; max-height: none; padding: 0; overflow: hidden;
+  border: 1px solid var(--line, #d7dee6); border-radius: var(--radius-lg, 12px); color: var(--text, #17212b); background: var(--paper, #fff); box-shadow: 0 28px 90px rgb(0 0 0 / .25);
+  font: 14px/1.5 var(--font-sans, Inter, ui-sans-serif, sans-serif); }
+.md-diagram-editor.is-maximized { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+.md-diagram-editor::backdrop { background: rgb(12 22 30 / .55); }
+.md-diagram-editor :is(button, input, textarea) { font-family: inherit; }
+.md-diagram-editor > .md-diagram-source-editor { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.md-diagram-editor-head { display: flex; align-items: center; gap: 16px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--line, #d7dee6); }
+.md-diagram-editor-head h2 { margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; }
+/* The drawing's look: icon choices in the header, the chosen one filled (.md-btn[aria-pressed]). */
+.md-diagram-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.md-diagram-pills { display: inline-flex; }
+.md-diagram-editor .md-diagram-pills .md-btn { display: inline-grid; place-items: center; width: 32px; height: 30px; padding: 0; border-radius: 0; margin-left: -1px; }
 .md-diagram-pills .md-btn:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
 .md-diagram-pills .md-btn:last-child { border-radius: 0 7px 7px 0; }
 .md-diagram-pills .md-btn[aria-pressed=true] { position: relative; z-index: 1; }
-.md-diagram-pills .md-btn:focus-visible { position: relative; z-index: 2; outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
-.md-diagram-editor-hint { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dimmer, #71878c); }
-
-/* Wide block with the source open: drawing and source side by side, the drawing staying in view while the source scrolls. */
-@container md-diagram (min-width: 760px) {
-  .md-diagram[data-editing] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
-  .md-diagram[data-editing] > .md-diagram-source-editor { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; }
-  .md-diagram[data-editing] > :not(.md-diagram-source-editor) { grid-column: 1; }
-  .md-diagram[data-editing] > .md-diagram-visual { position: sticky; top: 12px; }
-}
-
-/* On a board the source opens as an anchored panel beside the block (runtime.ts `floating`). */
-.md-diagram-popover { width: min(560px, calc(100vw - 32px)); }
-.md-diagram-popover .md-diagram-source-editor { margin-top: 0; border: 0; padding: 0; background: transparent; }
-/* Shorter there, so the whole panel fits beside the item and keeps its side (it flipped once the field had loaded). */
-.md-diagram-popover :is(.md-diagram-code, textarea) { height: min(280px, 34vh); }
-
-/* Full screen: the drawing and the source side by side over the screen, a modal dialog the same elements move into. */
-.md-diagram-fullscreen { box-sizing: border-box; font: 14px/1.5 var(--font-sans, Inter, ui-sans-serif, sans-serif); width: calc(100vw - 48px); max-width: none; height: calc(100vh - 48px); max-height: none; margin: auto; padding: 16px;
-  border: 1px solid var(--line, #d4e4e7); border-radius: 14px; background: var(--paper, #ffffff); color: var(--text, #102f36); box-shadow: 0 24px 80px rgb(16 32 57 / .25); overflow: hidden; }
-.md-diagram-fullscreen[open] { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 16px; }
-.md-diagram-fullscreen::backdrop { background: var(--backdrop, rgb(16 28 48 / .56)); }
-.md-diagram-fullscreen-preview { min-width: 0; min-height: 0; overflow: auto; display: grid; place-items: center; border: 1px solid var(--line, #d4e4e7); border-radius: 10px; background: var(--paper, #ffffff); }
-.md-diagram-fullscreen .md-diagram-visual { padding: 24px; width: 100%; height: 100%; box-sizing: border-box; }
-.md-diagram-fullscreen .md-diagram-drawing { width: 100%; height: 100%; }
-.md-diagram-fullscreen .md-diagram-source-editor { display: flex; flex-direction: column; gap: 12px; margin: 0; min-height: 0; overflow: auto; }
-.md-diagram-fullscreen :is(.md-diagram-code, textarea) { flex: 1 1 auto; height: auto; min-height: 240px; max-height: none; resize: none; }
+.md-diagram-editor-tools { display: flex; gap: 6px; margin-left: auto; }
+.md-diagram-editor .md-diagram-icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+.md-diagram-editor :is(button, input, textarea, [tabindex]):focus-visible { position: relative; z-index: 2; outline: 2px solid var(--accent, #176b77); outline-offset: 2px; }
+/* Source and drawing side by side, each the full height. */
+.md-diagram-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+.md-diagram-editor-source { min-width: 0; min-height: 0; display: flex; border-right: 1px solid var(--line, #d7dee6); }
+.md-diagram-editor-source > * { flex: 1; min-width: 0; min-height: 0; }
+.md-diagram-source-field { display: flex; }
+.md-diagram-source-field textarea { flex: 1; box-sizing: border-box; width: 100%; resize: none; border: 0; padding: 14px 18px; font: 13px/1.65 var(--font-mono, monospace); tab-size: 2; color: var(--text, #17212b); background: var(--paper, #fff); }
+.md-diagram-source-field textarea:focus-visible { outline-offset: -2px; }
+.md-diagram-code { position: relative; overflow: hidden; transition: opacity var(--md-motion-base) var(--md-motion-ease); }
+@starting-style { .md-diagram-code { opacity: 0; } }
+.md-diagram-editor-preview { position: relative; min-width: 0; min-height: 0; overflow: auto; display: grid; place-items: center; background: var(--bg-2, #f4f8f9); }
+.md-diagram-editor-preview > .md-diagram-visual { box-sizing: border-box; width: 100%; height: 100%; padding: 28px; }
+.md-diagram-editor-preview .md-diagram-drawing { width: 100%; }
+.md-diagram-editor-hint { position: absolute; left: 14px; right: 14px; bottom: 8px; margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dim, #586574); pointer-events: none; }
+.md-diagram-editor-foot { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 10px 14px 10px 18px; border-top: 1px solid var(--line, #d7dee6); }
+.md-diagram-caption-field { display: flex; align-items: center; gap: 8px; flex: 0 1 380px; min-width: 0; font-size: 12px; font-weight: 600; }
+.md-diagram-caption-field input { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid var(--line, #d7dee6); border-radius: var(--radius-sm, 6px); padding: 6px 10px; font-size: 13px; font-weight: 400; color: var(--text, #17212b); background: var(--paper, #fff); }
+.md-diagram-editor-foot > .md-diagram-message { flex: 1; min-width: 0; }
+.md-diagram-editor-foot > .md-btn-primary { margin-left: auto; }
 @media (max-width: 760px) {
-  .md-diagram-fullscreen { width: 100vw; height: 100vh; border-radius: 0; }
-  .md-diagram-fullscreen[open] { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .md-diagram-editor, .md-diagram-editor.is-maximized { width: 100vw; height: 100dvh; border-radius: 0; }
+  /* Title and close on one line, the look under them; no maximize (the editor already fills the screen), no mouse hint. */
+  .md-diagram-editor-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; gap: 8px; }
+  .md-diagram-editor-head h2 { font-size: 16px; }
+  .md-diagram-look { grid-column: 1 / -1; grid-row: 2; gap: 6px; }
+  .md-diagram-editor-tools [aria-pressed] { display: none; }
+  .md-diagram-editor-hint { display: none; }
+  .md-diagram-editor-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .md-diagram-editor-source { border-right: 0; border-bottom: 1px solid var(--line, #d7dee6); order: 2; }
+  .md-diagram-editor-foot { flex-wrap: wrap; padding: 8px 12px; }
 }
 
 .md-diagram-foot { position: relative; min-height: 26px; }

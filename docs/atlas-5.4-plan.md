@@ -127,9 +127,11 @@ Odchylky od analýzy a plánu:
   popisek s koncem řádku. **Starý textový tvar** („popisek / Diagram (Mermaid): / zdroj“) se čte jako diagram jen na nejvyšší úrovni
   (ne v citaci či seznamu) a jeho zdroj končí tam, kde by skončil odstavec — stejně v editoru i na serveru. Odstavec, který tak
   začíná, ale je to próza, se stane diagramem se zdrojem z té prózy (text se neztratí, Mermaid ohlásí chybu).
-- **Náhled vedle zdroje** se zapíná podle šířky bloku (container query od 760 px). Blok v článku má čtecí šířku (~714 px), takže
-  na stránce je náhled nad zdrojem; vedle se ukáže v širokém kontejneru. Na tabuli je zdroj v ukotveném panelu a náhledem je sama
-  položka.
+- **Široký editor místo panelu pod diagramem** (vlastník 2026-12-04 po prvním náhledu: panel pod diagramem nezapadal do Atlasu,
+  plýtval místem a zdroj ani náhled neměly dost prostoru). Úprava je modální dialog přes šířku okna jako zdroj OpenAPI: zdroj vlevo,
+  náhled vpravo přes celou výšku, vzhled jako ikonové volby v hlavičce, popisek a chyba v patičce; na telefonu celá obrazovka
+  s náhledem nad zdrojem. Totéž na tabuli (dialog je mimo zoom plátna), takže ukotvený panel tabule odpadl. Rozhodnutí editoru č. 7
+  se tím mění (živý zápis zůstává, panel pod diagramem ne).
 - **Textarea** zůstává na dotyku (`pointer: coarse`) a do načtení Monaca, ne podle šířky panelu.
 - **Čáry** (`curve`) platí pro vývojový diagram; rozvržení ELK pro vývojový, stavový, třídní, ER a diagram požadavků.
 - **Výkon tabule s ~20 diagramy** (inline SVG proti `img`) změřen nebyl; § 2 změřil trasování 450 prvků (otevření ≈ 50 ms, snímek

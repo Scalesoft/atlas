@@ -12,7 +12,7 @@ const controllers: MarkdownEditorController[] = []
 const aborts: AbortController[] = []
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>A</text></svg>'
 /** The drawing shown now: inline SVG in the block's shadow root. */
-const drawn = (root: ParentNode) => root.querySelector('.md-diagram-drawing')?.shadowRoot?.querySelector('.stage > svg:not([data-leaving])') ?? null
+const drawn = (root: ParentNode) => root.querySelector('.md-diagram-drawing:not(.md-diagram-still)')?.shadowRoot?.querySelector('.stage > svg:not([data-leaving])') ?? null
 async function mountedEditor({ board = false } = {}) {
   mermaid.render.mockResolvedValue({ svg })
   let editor!: Editor
@@ -21,10 +21,10 @@ async function mountedEditor({ board = false } = {}) {
   controllers.push(controller)
   const host = document.createElement('div'); if (board) host.dataset.mdSingleBlock = ''
   document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
-  await vi.waitFor(() => expect(drawn(host)).not.toBeNull())
+  await vi.waitFor(() => expect(drawn(document)).not.toBeNull())
   // A click on the drawing only selects the block; a click on its source (or Enter, or the toolbar's „Upravit“ button) opens the source panel in place.
-  host.querySelector<HTMLElement>('.md-module')!.click()
-  host.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
+  document.querySelector<HTMLElement>('.md-module')!.click()
+  document.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
   // On a board the panel floats beside the block, outside its host.
   const textarea = document.querySelector<HTMLTextAreaElement>('.md-diagram-source-editor textarea')!
   const input = (source: string) => { textarea.value = source; textarea.dispatchEvent(new Event('input', { bubbles: true })) }
@@ -96,11 +96,11 @@ describe('diagram module', () => {
   it('edits source inline without remounting, preserves focus and groups typing for undo/redo', async () => {
     const { host, textarea, input, editor } = await mountedEditor()
     expect(document.querySelector('[role=dialog]')).toBeNull()
-    expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(false)
+    expect(document.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(false)
     expect(document.activeElement).toBe(textarea)
     input(`${data.source}\n B --> C`)
     input(`${data.source}\n B --> CD`)
-    expect(host.querySelector('textarea')).toBe(textarea); expect(document.activeElement).toBe(textarea)
+    expect(document.querySelector('textarea')).toBe(textarea); expect(document.activeElement).toBe(textarea)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe(`${data.source}\n B --> CD`)
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe(data.source); expect(textarea.value).toBe(data.source)
@@ -109,25 +109,25 @@ describe('diagram module', () => {
   })
   it('keeps last valid image and invalid syntax, rejecting security directives without losing local text', async () => {
     const { host, textarea, input, editor } = await mountedEditor()
-    const originalImage = drawn(host)
+    const originalImage = drawn(document)
     mermaid.render.mockRejectedValue(new Error('Incomplete Mermaid syntax'))
     input('flowchart LR\n BROKEN[')
-    await vi.waitFor(() => expect(host.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('poslední platný náhled'))
-    await vi.waitFor(() => expect(host.querySelectorAll('[role=status]')).toHaveLength(1))
-    expect(drawn(host)).toBe(originalImage)
+    await vi.waitFor(() => expect(document.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('poslední platný náhled'))
+    await vi.waitFor(() => expect(document.querySelectorAll('[role=status]')).toHaveLength(1))
+    expect(drawn(document)).toBe(originalImage)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n BROKEN[')
     expect(textarea.value).toBe('flowchart LR\n BROKEN[')
     input('%%{init: {securityLevel:"loose"}}%%')
     expect(textarea.value).toContain('securityLevel')
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n BROKEN[')
-    expect(host.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('Řádek 1: Konfigurační direktivy')
+    expect(document.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('Řádek 1: Konfigurační direktivy')
   })
   it('says at which line the parser stopped and fixes it with one click', async () => {
     const { host, input, editor } = await mountedEditor()
     mermaid.parse.mockRejectedValueOnce(Object.assign(new Error('Parse error'), { hash: { token: 'PS', text: '(', expected: ["'SQE'"], loc: { first_line: 2, last_line: 2 } } }))
     input('flowchart LR\n  A[Text (x)] --> B')
-    await vi.waitFor(() => expect(host.querySelector('.md-diagram-status')!.textContent).toBe('Řádek 2: Tady Mermaid nečeká „(“; čeká třeba „]“. Text se závorkou dejte do uvozovek.'))
-    const fix = host.querySelector<HTMLButtonElement>('.md-diagram-fix')!
+    await vi.waitFor(() => expect(document.querySelector('.md-diagram-status')!.textContent).toBe('Řádek 2: Tady Mermaid nečeká „(“; čeká třeba „]“. Text se závorkou dejte do uvozovek.'))
+    const fix = document.querySelector<HTMLButtonElement>('.md-diagram-fix')!
     expect(fix.hidden).toBe(false)
     fix.click()
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n  A["Text (x)"] --> B')
@@ -140,17 +140,17 @@ describe('diagram module', () => {
     textarea.dispatchEvent(paste)
     expect(paste.defaultPrevented).toBe(true)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n  X --> Y')
-    expect(host.querySelector('.md-diagram-status')!.textContent).toContain('nahradil zdroj')
+    expect(document.querySelector('.md-diagram-status')!.textContent).toContain('nahradil zdroj')
   })
   it('writes flowchart gestures in the open drawing as one edit of the source each', async () => {
     const { host, editor } = await mountedEditor()
     const node = '<g class="node" data-id="B" id="md-diagram-9-flowchart-B-1"><rect/><text>B</text></g>'
     mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${node}</svg>` })
-    host.querySelector<HTMLButtonElement>('[aria-label="Směr"] [aria-label="Shora dolů"]')!.click()
+    document.querySelector<HTMLButtonElement>('[aria-label="Směr: Shora dolů"]')!.click()
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
-    await vi.waitFor(() => expect(drawn(host)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
-    const shadow = host.querySelector('.md-diagram-drawing')!.shadowRoot!
-    const b = drawn(host)!.querySelector('[data-id=B]')!
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
+    const shadow = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!
+    const b = drawn(document)!.querySelector('[data-id=B]')!
     expect(b.getAttribute('aria-label')).toBe('Uzel B')
     b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))
     const rename = shadow.querySelector<HTMLInputElement>('.rename')!
@@ -160,21 +160,21 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B["Konec (vždy)"]')
     editor.commands.undo()
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
-    await vi.waitFor(() => expect(drawn(host)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
-    drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, composed: true }))
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
+    drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, composed: true }))
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B\n B --> N3[Nový]')
     // A key on a focused node is the drawing's, never the editor's: the selected block is not deleted or typed over.
     editor.commands.setNodeSelection(0)
-    for (const type of ['cut', 'paste']) drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new Event(type, { bubbles: true, composed: true, cancelable: true }))
+    for (const type of ['cut', 'paste']) drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new Event(type, { bubbles: true, composed: true, cancelable: true }))
     for (const key of ['Backspace', 'x']) {
-      drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }))
-      drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keypress', { key, bubbles: true, composed: true, cancelable: true }))
+      drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }))
+      drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keypress', { key, bubbles: true, composed: true, cancelable: true }))
     }
     expect(editor.state.doc.firstChild!.type.name).toBe('diagram')
   })
   it('sets the layout and lines as optional fields that typing keeps and Mermaid draws with', async () => {
     const { host, input, editor } = await mountedEditor()
-    const press = (group: string, text: string) => [...host.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find(button => button.textContent === text)!.click()
+    const press = (group: string, text: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${group}"] button[aria-label^="${group}: ${text}"]`)!.click()
     press('Rozvržení', 'Přehledné'); press('Čáry', 'Pravoúhlé')
     expect(editor.state.doc.firstChild!.attrs.data).toEqual({ ...data, layout: 'elk', curve: 'step' })
     input(`${data.source}\n B --> C`)
@@ -184,42 +184,36 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.attrs.data).not.toHaveProperty('layout')
     // A sequence diagram has neither choice.
     input('sequenceDiagram\n  A->>B: x')
-    expect(host.querySelector<HTMLElement>('.md-diagram-options')!.hidden).toBe(true)
+    expect(['Směr', 'Rozvržení', 'Čáry'].map(group => document.querySelector<HTMLElement>(`[aria-label="${group}"]`)!.hidden)).toEqual([true, true, true])
   })
-  it('moves the drawing and the source into a full-screen dialog and back, Esc leaving full screen first', async () => {
-    const { host, textarea } = await mountedEditor()
-    const toggle = host.querySelector<HTMLButtonElement>('.md-diagram-fullscreen-toggle')!
-    expect(toggle.getAttribute('aria-label')).toBe('Na celou obrazovku')
-    toggle.click()
-    const dialog = document.querySelector('dialog.md-diagram-fullscreen')!
+  it('edits in a wide dialog, the page keeping a still copy, and returns the drawing when it closes', async () => {
+    const { host, textarea, input, editor } = await mountedEditor()
+    const dialog = document.querySelector('dialog.md-diagram-editor')!
     expect(dialog.contains(textarea)).toBe(true)
-    expect(dialog.querySelector('.md-diagram-drawing')).not.toBeNull()
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    await vi.waitFor(() => expect(document.querySelector('dialog.md-diagram-fullscreen')).toBeNull())
-    // Back where they were, the source still open.
-    expect(host.querySelector('.md-diagram')!.contains(textarea)).toBe(true)
-    expect(host.querySelector('.md-diagram-visual .md-diagram-drawing')).not.toBeNull()
-    expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(false)
-  })
-  it('opens the source of a block in a box of its own (a board item) as an anchored panel beside it', async () => {
-    const { host, textarea, input, editor } = await mountedEditor({ board: true })
-    const popover = document.querySelector('.md-context-popover.md-diagram-popover')!
-    expect(popover.contains(textarea)).toBe(true)
-    expect(host.querySelector('.md-diagram')!.hasAttribute('data-editing')).toBe(false)
+    expect(dialog.querySelector('.md-diagram-editor-preview .md-diagram-drawing')).not.toBeNull()
+    expect(host.querySelector('.md-diagram .md-diagram-still')).not.toBeNull()
+    const maximize = dialog.querySelector<HTMLButtonElement>('.md-diagram-editor-tools [aria-label="Zvětšit na celé okno"]')!
+    maximize.click()
+    expect(dialog.classList.contains('is-maximized')).toBe(true)
     input(`${data.source}\n B --> C`)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe(`${data.source}\n B --> C`)
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    expect(document.querySelector('.md-diagram-popover')).toBeNull()
-    expect(host.querySelector('.md-diagram .md-diagram-source-editor')!.hasAttribute('hidden')).toBe(true)
+    await vi.waitFor(() => expect(document.querySelector('dialog.md-diagram-editor')).toBeNull())
+    expect(host.querySelector('.md-diagram-still')).toBeNull()
+    expect(host.querySelector('.md-diagram-visual .md-diagram-drawing')).not.toBeNull()
+    expect(host.querySelector<HTMLElement>('.md-diagram .md-diagram-source-editor')!.hidden).toBe(true)
+  })
+  it('edits a block in a box of its own (a board item) in the same dialog, out of the board zoom', async () => {
+    await mountedEditor({ board: true })
+    expect(document.querySelector('dialog.md-diagram-editor textarea')).not.toBeNull()
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()
     input('')
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('')
-    await vi.waitFor(() => expect(drawn(host)).toBeNull())
+    await vi.waitFor(() => expect(drawn(document)).toBeNull())
     controller.setEditable(false)
-    await vi.waitFor(() => expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true))
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true))
     textarea.value = 'flowchart LR\n Evil --> Saved'; textarea.dispatchEvent(new Event('input'))
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('')
   })
@@ -233,10 +227,10 @@ describe('diagram module', () => {
       expect(event.defaultPrevented).toBe(false)
     }
     expect(undo).not.toHaveBeenCalled()
-    expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(false)
+    expect(document.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(false)
     textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
+    expect(document.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
     // Opened by a block click: Escape returns to the editor with the diagram still selected.
     expect(document.activeElement).toBe(editor.view.dom); expect(editor.state.selection.from).toBe(0)
   })
@@ -249,26 +243,26 @@ describe('diagram module', () => {
     input('flowchart LR\n New --> Result')
     pending[0]!.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>Old</text></svg>' })
     await vi.waitFor(() => expect(pending).toHaveLength(2))
-    expect(drawn(host)!.textContent).not.toContain('Old')
+    expect(drawn(document)!.textContent).not.toContain('Old')
     pending[1]!.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>New</text></svg>' })
-    await vi.waitFor(() => expect(drawn(host)!.textContent).toContain('New'))
+    await vi.waitFor(() => expect(drawn(document)!.textContent).toContain('New'))
   })
   it('repaints for changed theme tokens without editing source or losing the inline editor', async () => {
     const { host, textarea, editor } = await mountedEditor()
     const before = editor.getJSON()
     // jsdom does not inherit CSS custom properties; set the computed runtime token explicitly.
-    host.querySelector<HTMLElement>('.md-diagram')!.parentElement!.style.setProperty('--accent-soft', '#ddeeff')
+    document.querySelector<HTMLElement>('.md-diagram')!.parentElement!.style.setProperty('--accent-soft', '#ddeeff')
     host.classList.add('updated-theme')
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ themeVariables: expect.objectContaining({ primaryColor: '#ddeeff' }) })))
     expect(editor.getJSON()).toEqual(before)
-    expect(host.querySelector('textarea')).toBe(textarea)
+    expect(document.querySelector('textarea')).toBe(textarea)
     expect(document.activeElement).toBe(textarea)
   })
   // A board's pan or zoom restyles an ancestor (transform) on every frame: that is no theme change and reads nothing; a token set on
   // an ancestor in a burst of restyles is read once, after the burst has settled.
   it('ignores ancestor restyles that are no theme and reads a token change once after its burst', async () => {
     const { host } = await mountedEditor()
-    const parent = host.querySelector<HTMLElement>('.md-diagram')!.parentElement!
+    const parent = document.querySelector<HTMLElement>('.md-diagram')!.parentElement!
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenCalled())
     // Whatever the mounting itself scheduled has settled first.
     await new Promise(resolve => setTimeout(resolve, 300))

@@ -104,7 +104,7 @@ const editorDescriptors: readonly Descriptor[] = [
     touch: 'Klepnutí na název otevře pole na místě.' },
   { id: 'diagram', selectsOnClick: true, label: 'Diagram', saves: 'live', type: 'diagram', node: block('diagram', { source: 'graph TD\n  A --> B', caption: '' }),
     target: '.md-diagram', field: '.md-diagram-source-editor textarea, textarea', value: 'graph TD\n  A --> C', read: node => data(node).source, commit: 'Escape', checks: all,
-    touch: 'Klepnutí na diagram otevře zdroj pod ním; náhled zůstane vidět.' },
+    touch: 'Klepnutí na diagram otevře editor přes šířku okna (na 375 px celá obrazovka): náhled nad zdrojem.' },
   { id: 'attachment', label: 'Příloha', saves: 'draft', type: 'attachment', node: block('attachment', { name: 'smlouva.pdf', url: '/files/smlouva.pdf' }),
     target: '.md-attachment-name[data-editable]', field: 'input', value: 'dodatek.pdf', read: node => data(node).name, commit: 'Enter', checks: inPlace,
     touch: 'Klepnutí na název přejmenuje; stažení je samostatné tlačítko, cíl dotyku aspoň 44 × 44 px (neviditelná plocha na pointer: coarse, viditelná velikost beze změny).' },

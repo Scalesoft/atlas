@@ -65,8 +65,6 @@ export interface DiagramsStrings {
   /** Accessible name of the connect grip. */
   connectLabel: string
   nodeLabel: (label: string) => string
-  /** The folded section of the drawing's look (direction, layout, lines) in the source panel. */
-  appearanceLabel: string
   /** The flowchart direction choice. */
   directionLabel: string
   directionLR: string
@@ -77,9 +75,7 @@ export interface DiagramsStrings {
   layoutLabel: string
   layoutClassic: string
   layoutElk: string
-  /** What the less familiar layout does (its button's tooltip). */
-  layoutElkHint: string
-  /** The panel's full-screen toggle. */
+  /** The editor's maximize toggle. */
   fullscreenEnter: string
   fullscreenLeave: string
   curveLabel: string
