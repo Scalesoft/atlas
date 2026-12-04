@@ -25,6 +25,16 @@ describe("connector routes edited by hand", () => {
     expect(route.some((p, i) => i < route.length - 1 && p.x === 320 && route[i + 1]!.x === 320)).toBe(true);
   });
 
+  it("moves a segment at a port twice without the line running back over itself", () => {
+    const start: Port = { x: 100, y: 40, side: "right" }, end: Port = { x: 400, y: 240, side: "left" };
+    let corners: Point[] = [{ x: 250, y: 40 }, { x: 250, y: 240 }];
+    for (let press = 0; press < 2; press++) { const route = manualRoute(start, end, corners); corners = settle(start, end, moveSegment(route, 0, route[0]!.y + 8)); }
+    // Drawn from what is saved, each corner lies on, or ahead of, the one before it along x: nothing doubles back toward the port.
+    const xs = manualRoute(start, end, corners).map(point => point.x);
+    expect(xs.every((x, index) => index === 0 || x >= xs[index - 1]!)).toBe(true);
+    expect(orthogonal(manualRoute(start, end, corners))).toBe(true);
+  });
+
   it("moves a segment at a port from its stub on, leaving the port the way its side faces", () => {
     const route = manualRoute(from, to, moveSegment(auto, 0, 10));
     expect(orthogonal(route)).toBe(true);

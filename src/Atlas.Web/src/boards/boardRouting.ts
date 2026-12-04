@@ -78,9 +78,11 @@ export function createRouter() {
       const nearby = !!old && (!sameBoxes(old.near, near) || changed.some(box => overlaps(box, old.area)));
       let entry = old;
       if (moved || (settled && (nearby || stale.has(input.id)))) {
-        stale.delete(input.id);
+        // During a gesture the moved ones keep clear of cards only (a card with 60 lines cost 250 ms a frame with every route avoided):
+        // they are routed round the other lines once it ends.
+        if (settled) stale.delete(input.id); else stale.add(input.id);
         const avoid: { drawn: Point[]; box: Box }[] = [], follow: Point[][] = [];
-        if (!manual) for (const other of laid) {
+        if (!manual && settled) for (const other of laid) {
           if (!overlaps(other.entry.box, area)) continue;
           if (same(other.from, from) || same(other.to, to)) follow.push(other.entry.drawn); else avoid.push(other.entry);
         }

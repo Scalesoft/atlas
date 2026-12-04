@@ -48,6 +48,7 @@ const props = defineProps<{
 const ctx = inject(boardCanvasKey)!;
 const group = ref<SVGGElement>();
 const line = ref<SVGPathElement>();
+const handleGroup = ref<SVGGElement>();
 
 /** The elbow's route, laid with the board's other connectors (boardRouting.ts). */
 const routed = computed(() => (props.data.route === "elbow" ? ctx.per.route(props.id) : undefined));
@@ -132,7 +133,7 @@ function dragSegment(event: PointerEvent, index: number) {
   const { from, to, points } = route, key = isAcross(points, index) ? "y" : "x", start = ctx.toBoard(event.clientX, event.clientY)[key];
   let corners: Point[] | undefined;
   follow(event, at => { corners = moveSegment(points, index, snapSegment(points, index, points[index]![key] + at[key] - start, GRID)); ctx.draftRoute(props.id, { corners }); },
-    () => { if (corners) commit({ points: settled(from, to, corners) }); else ctx.draftRoute(props.id, undefined); });
+    () => { const now = routed.value; if (corners) commit({ points: settled(now?.from ?? from, now?.to ?? to, corners) }); else ctx.draftRoute(props.id, undefined); });
 }
 /** A double-click splits a segment where it was clicked: two corners on one spot, so either half moves on its own. */
 function split(event: MouseEvent, index: number) {
@@ -150,7 +151,13 @@ function nudge(event: KeyboardEvent, index: number) {
   const now = performance.now();
   if (now - nudged > 600) series++;
   nudged = now;
-  commit({ points: settled(route.from, route.to, moveSegment(route.points, index, route.points[index]![across ? "y" : "x"] + by)) }, `route-nudge:${props.id}:${series}`);
+  const value = route.points[index]![across ? "y" : "x"] + by;
+  commit({ points: settled(route.from, route.to, moveSegment(route.points, index, value)) }, `route-nudge:${props.id}:${series}`);
+  // Moving an end segment adds a stub before it, so its handle has another number now: the focus follows the segment, not the number.
+  void nextTick(() => nextTick(() => {
+    const at = handles.value.findIndex(handle => handle.across === across && (across ? handle.a.y === value && handle.b.y === value : handle.a.x === value && handle.b.x === value));
+    if (at >= 0) handleGroup.value?.querySelectorAll<SVGRectElement>("[data-board-edge-handle]")[at]?.focus();
+  }));
 }
 /** Slides the label along an elbow's line: it stays at that fraction of the line as the route changes. A press without a move is a click. */
 function slideLabel(event: PointerEvent) {
@@ -210,7 +217,8 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
       @mousedown="grabEnd($event, dot.type)" />
     <!-- Routing by hand: each segment of the one selected elbow connector moves across itself (its line or its handle), a double-click
          on the handle splits it; a double-click on the line still writes the label. -->
-    <g v-if="handles.length" class="board-edge-handles nodrag nopan" data-board-edge-handles>
+    <Transition name="board-edge-handles">
+    <g v-if="handles.length" ref="handleGroup" class="board-edge-handles nodrag nopan" data-board-edge-handles>
       <line v-for="handle in handles" :key="`s${handle.index}`" :x1="handle.a.x" :y1="handle.a.y" :x2="handle.b.x" :y2="handle.b.y" class="board-edge-segment"
         :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
       <rect v-for="handle in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
@@ -218,6 +226,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
         @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split($event, handle.index)" @keydown="nudge($event, handle.index)" />
     </g>
+    </Transition>
   </g>
   <!-- One layer for what sits over the line, only while there is any: an SVG of its own whose HTML goes to the board's label layer, as
        Vue Flow's EdgeLabelRenderer does (which looked that layer up in the page on each of its renders: 200 ms of a select all). -->
@@ -310,6 +319,8 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-end.is-grabbed { pointer-events: all; cursor: grab; }
 /* Routing by hand: the segments take the pointer along the line, the handles sit over its middles (nothing moves on hover). */
 .board-edge-handles { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
+/* Deselected, the handles fade out as they faded in. */
+.board-edge-handles-leave-active { animation: st-fade-out var(--atlas-motion-fast) var(--atlas-ease-out) both; pointer-events: none; }
 .board-edge-segment { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
 .board-edge-segment.is-across, .board-edge-handle.is-across { cursor: ns-resize; }
 .board-edge-segment.is-down, .board-edge-handle.is-down { cursor: ew-resize; }

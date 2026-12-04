@@ -286,7 +286,9 @@ const routes = computed(() => {
     // A merged edge (a collapsed group) stands for several connectors: none of their own routing applies.
     const props = edge.data.merged ? undefined : edge.data.item.props, own = draft?.id === edge.id ? draft : undefined;
     // Corners placed by hand go with both ends dragged the same way, as moveChanges stores them when the drag ends.
-    const a = ui.local.get(from.id), b = ui.local.get(to.id), dx = a && b && a.x - from.x === b.x - to.x && a.y - from.y === b.y - to.y ? { x: a.x - from.x, y: a.y - from.y } : undefined;
+    // Compared on whole pixels, as moveChanges stores the drop: a fractional drag delta made them differ from frame to frame.
+    const a = ui.local.get(from.id), b = ui.local.get(to.id), ax = a && Math.round(a.x) - from.x, ay = a && Math.round(a.y) - from.y;
+    const dx = a && b && ax === Math.round(b.x) - to.x && ay === Math.round(b.y) - to.y ? { x: ax!, y: ay! } : undefined;
     const corners = own?.corners ?? (dx && props?.points ? props.points.map(p => ({ x: p.x + dx.x, y: p.y + dx.y })) : props?.points);
     return [{
       id: edge.id, source: edge.source, target: edge.target, sourceBox: drawnOf(from, ui), targetBox: drawnOf(to, ui),

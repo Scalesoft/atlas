@@ -75,7 +75,7 @@ export function splitSegment(route: readonly Point[], index: number, at: Point):
  */
 export function settle(from: Port, to: Port, corners: readonly Point[]): Point[] {
   const inner = simplify(manualRoute(from, to, corners)).slice(1, -1);
-  const onLine = (port: Port, p: Point) => (across(port) ? p.y === port.y : p.x === port.x) && forward(port, p) >= 0;
+  const onLine = (port: Port, p: Point) => (across(port) ? p.y === port.y : p.x === port.x) && forward(port, p) >= STUB;
   if (inner.length > 1 && onLine(from, inner[0]!)) inner.shift();
   if (inner.length > 1 && onLine(to, inner.at(-1)!)) inner.pop();
   return inner;
