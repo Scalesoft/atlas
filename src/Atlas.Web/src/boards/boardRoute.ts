@@ -108,8 +108,10 @@ function sharing(a: Point, b: Point, segments: readonly Segment[], overlap: numb
     const flat = s.y1 === s.y2;
     if (across && flat && s.y1 === y1) cost += Math.max(0, Math.min(x2, s.x2) - Math.max(x1, s.x1)) * overlap;
     else if (!across && !flat && s.x1 === x1) cost += Math.max(0, Math.min(y2, s.y2) - Math.max(y1, s.y1)) * overlap;
-    else if (across && !flat && s.x1 > x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) cost += cross;
-    else if (!across && flat && s.y1 > y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) cost += cross;
+    // The other line usually lies on a grid line itself: the step whose lower end is on it counts the crossing, the one before does not,
+    // so passing through counts once (strictly between, as before, never counted it at all).
+    else if (across && !flat && s.x1 >= x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) cost += cross;
+    else if (!across && flat && s.y1 >= y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) cost += cross;
   }
   return cost;
 }
@@ -185,22 +187,71 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
   return simplify([at(from), ...path, at(to)]);
 }
 
-/** An SVG path through the points, each corner rounded by `radius` at most half of the shorter segment beside it. */
-export function roundedPath(points: readonly Point[], radius = 12): string {
+/** The radius of a line jump: the small arc where a connector crosses one laid before it (boardRouting.ts). */
+export const HOP = 5;
+/**
+ * An SVG path through the points, each corner rounded by `radius` at most half of the shorter segment beside it. `hops[i]`: where
+ * segment i jumps a line it crosses (distances from its start, in order); a jump that does not fit the straight part between the
+ * rounded corners, or overlaps the one before it, is left out.
+ */
+export function roundedPath(points: readonly Point[], radius = 12, hops: readonly (readonly number[] | undefined)[] = []): string {
   const n = (value: number) => Math.round(value * 100) / 100;
   if (!points.length) return "";
+  const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+  // A doubled point (cards not measured yet, a split not dragged yet) has no corner to round.
+  const radii = points.map((at, index) => {
+    const before = points[index - 1], after = points[index + 1];
+    const into = before ? length(before, at) : 0, away = after ? length(at, after) : 0;
+    return into && away ? Math.min(radius, into / 2, away / 2) : 0;
+  });
   let d = `M${n(points[0]!.x)} ${n(points[0]!.y)}`;
-  for (let index = 1; index < points.length - 1; index++) {
-    const before = points[index - 1]!, at = points[index]!, after = points[index + 1]!;
-    const into = Math.hypot(at.x - before.x, at.y - before.y), away = Math.hypot(after.x - at.x, after.y - at.y);
-    if (!into || !away) continue; // a doubled point (cards not measured yet) has no corner to round
-    const r = Math.min(radius, into / 2, away / 2);
-    const a = { x: at.x - ((at.x - before.x) / into) * r, y: at.y - ((at.y - before.y) / into) * r };
-    const b = { x: at.x + ((after.x - at.x) / away) * r, y: at.y + ((after.y - at.y) / away) * r };
-    d += `L${n(a.x)} ${n(a.y)}Q${n(at.x)} ${n(at.y)} ${n(b.x)} ${n(b.y)}`;
+  for (let index = 1; index < points.length; index++) {
+    const a = points[index - 1]!, b = points[index]!, total = length(a, b);
+    let free = radii[index - 1]! + 1;
+    for (const at of total ? hops[index - 1] ?? [] : []) {
+      if (at - HOP < free || at + HOP > total - radii[index]! - 1) continue;
+      // Across: the arc bulges up; down: to the right, whichever way the line runs.
+      const ux = (b.x - a.x) / total, uy = (b.y - a.y) / total, sweep = (a.y === b.y ? ux : uy) > 0 ? 1 : 0;
+      d += `L${n(a.x + ux * (at - HOP))} ${n(a.y + uy * (at - HOP))}A${HOP} ${HOP} 0 0 ${sweep} ${n(a.x + ux * (at + HOP))} ${n(a.y + uy * (at + HOP))}`;
+      free = at + HOP;
+    }
+    const r = radii[index]!, after = points[index + 1];
+    if (!after || !r) { d += `L${n(b.x)} ${n(b.y)}`; continue; }
+    const away = length(b, after);
+    d += `L${n(b.x - ((b.x - a.x) / total) * r)} ${n(b.y - ((b.y - a.y) / total) * r)}Q${n(b.x)} ${n(b.y)} ${n(b.x + ((after.x - b.x) / away) * r)} ${n(b.y + ((after.y - b.y) / away) * r)}`;
   }
-  const last = points.at(-1)!;
-  return points.length > 1 ? `${d}L${n(last.x)} ${n(last.y)}` : d;
+  return d;
+}
+
+/**
+ * Where `route` crosses `others` at right angles, strictly inside both segments: per segment of `route`, the distances from its
+ * start, in order. Touching at a corner or an end, or running along another line, is no crossing.
+ */
+export function crossings(route: readonly Point[], others: readonly (readonly Point[])[]): number[][] {
+  const theirs = segmentsOf(others);
+  return route.slice(1).map((b, index) => {
+    const a = route[index]!, found: number[] = [];
+    const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+    for (const s of theirs) {
+      if (y1 === y2 && x1 !== x2 && s.x1 === s.x2 && s.x1 > x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) found.push(Math.abs(s.x1 - a.x));
+      else if (x1 === x2 && y1 !== y2 && s.y1 === s.y2 && s.y1 > y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) found.push(Math.abs(s.y1 - a.y));
+    }
+    return found.sort((p, q) => p - q);
+  });
+}
+
+/** A connection point of a box: a side and the place along it, 0 and 1 its corners (from the left or the top), ½ its middle. */
+export function pointOn(box: Geometry, side: BoardSide, at = 0.5): Port {
+  if (side === "top" || side === "bottom") return { x: box.x + box.width * at, y: side === "top" ? box.y : box.y + box.height, side };
+  return { x: side === "left" ? box.x : box.x + box.width, y: box.y + box.height * at, side };
+}
+/** The connection point of a box nearest to `p`: its nearest side and a quarter step along it (corners included). */
+export function nearestConnection(box: Geometry, p: Point): { side: BoardSide; at: number } {
+  return (["top", "right", "bottom", "left"] as const).map(side => {
+    const exact = Math.min(1, Math.max(0, side === "top" || side === "bottom" ? (p.x - box.x) / box.width : (p.y - box.y) / box.height));
+    const q = pointOn(box, side, exact);
+    return { side, at: Math.round(exact * 4) / 4, distance: Math.hypot(q.x - p.x, q.y - p.y) };
+  }).reduce((best, next) => (next.distance < best.distance ? next : best));
 }
 
 /** The point halfway along the line: where its label goes. */

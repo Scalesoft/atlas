@@ -1,0 +1,116 @@
+import type { BoardSide, Geometry } from "./boardApi";
+import { cardsNear, crossings, pointAtHalf, pointOn, roundedPath, routeElbow, shiftPort, sideOffsets, simplify, type Point, type Port } from "./boardRoute";
+import { manualRoute, pointAlong } from "./boardRouteManual";
+
+/**
+ * The elbow connectors of a board routed together (§ 2 of the 5.4 plan): one after another in a stable order (hand-routed ones first,
+ * then by id, the same on every client), each around the cards near it and beside the routes laid before it (routeElbow's `avoid`),
+ * sharing the trunk of a fork (two ends on one connection point: `follow`). Ends that share a card's side spread apart
+ * (sideOffsets) unless placed on a connection point by hand. Where a line still crosses one laid before it, it jumps it (a hop).
+ *
+ * Incremental: a connector is routed again only when its own ends, corners or the cards near it changed, or when a route laid before it
+ * near it changed. While a gesture runs (`settled` false) only connectors whose own ends or corners changed are routed; what that
+ * would change further waits for the gesture's end, so the other lines hold still and a frame costs a few routes. Hops follow at once.
+ */
+export interface RouteInput {
+  id: string; source: string; target: string; sourceBox: Geometry; targetBox: Geometry; fromSide: BoardSide; toSide: BoardSide;
+  /** A connection point placed by hand: the place along the side (pointOn); none spreads with the others on that side. */
+  fromAt?: number; toAt?: number;
+  /** The inner corners of a connector routed by hand (boardRouteManual.ts). */
+  corners?: readonly Point[];
+  /** Where its label sits along the line, a fraction of its length; none: halfway. */
+  labelAt?: number;
+}
+export interface RoutedConnector {
+  from: Port; to: Port;
+  /** The route as edited: a hand-routed one keeps the doubled corners of a split (each half has its handle). */
+  points: readonly Point[];
+  path: string; label: Point; manual: boolean;
+}
+type Box = { x1: number; y1: number; x2: number; y2: number };
+interface Entry { key: string; near: readonly Geometry[]; area: Box; drawn: Point[]; box: Box; hops: number[][]; result: RoutedConnector }
+
+/** How far around its two ends a connector looks for cards and routes to keep clear of (as cardsNear). */
+const REACH = 320;
+const boxOf = (points: readonly Point[]): Box => ({
+  x1: Math.min(...points.map(p => p.x)), y1: Math.min(...points.map(p => p.y)), x2: Math.max(...points.map(p => p.x)), y2: Math.max(...points.map(p => p.y)),
+});
+const overlaps = (a: Box, b: Box) => a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2;
+const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+const samePort = (a: Port, b: Port) => same(a, b) && a.side === b.side;
+const samePoints = (a: readonly Point[], b: readonly Point[]) => a.length === b.length && a.every((p, index) => same(p, b[index]!));
+const sameBoxes = (a: readonly Geometry[], b: readonly Geometry[]) =>
+  a.length === b.length && a.every((p, i) => { const q = b[i]!; return p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height; });
+const sideLength = (box: Geometry, side: BoardSide) => (side === "top" || side === "bottom" ? box.width : box.height);
+const byOrder = (a: RouteInput, b: RouteInput) => Number(!!b.corners?.length) - Number(!!a.corners?.length) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A router that remembers its routes between calls; each call answers every connector's route (the same object while it stays). */
+export function createRouter() {
+  let entries = new Map<string, Entry>();
+  const stale = new Set<string>();
+  return function route(inputs: readonly RouteInput[], obstacles: readonly (Geometry & { id: string })[], settled = true): ReadonlyMap<string, RoutedConnector> {
+    const ordered = [...inputs].sort(byOrder);
+    const base = new Map(ordered.map(input => [input.id, [pointOn(input.sourceBox, input.fromSide, input.fromAt), pointOn(input.targetBox, input.toSide, input.toAt)] as const]));
+    const offsets = sideOffsets(ordered.flatMap(input => {
+      const [from, to] = base.get(input.id)!;
+      return [
+        ...(input.fromAt === undefined ? [{ key: `${input.id}>`, card: input.source, side: from.side, length: sideLength(input.sourceBox, from.side), toward: to }] : []),
+        ...(input.toAt === undefined ? [{ key: `${input.id}<`, card: input.target, side: to.side, length: sideLength(input.targetBox, to.side), toward: from }] : []),
+      ];
+    }));
+    const next = new Map<string, Entry>(), changed: Box[] = [];
+    for (const [id, entry] of entries) if (!base.has(id)) changed.push(entry.box);
+    const laid: { from: Port; to: Port; entry: Entry }[] = [];
+    for (const input of ordered) {
+      const [baseFrom, baseTo] = base.get(input.id)!;
+      const from = shiftPort(baseFrom, offsets.get(`${input.id}>`) ?? 0), to = shiftPort(baseTo, offsets.get(`${input.id}<`) ?? 0);
+      const manual = !!input.corners?.length;
+      const key = `${from.x},${from.y},${from.side} ${to.x},${to.y},${to.side} ${manual ? JSON.stringify(input.corners) : ""}`;
+      const old = entries.get(input.id);
+      const area = { x1: Math.min(from.x, to.x) - REACH, y1: Math.min(from.y, to.y) - REACH, x2: Math.max(from.x, to.x) + REACH, y2: Math.max(from.y, to.y) + REACH };
+      // The cards near it: only worked out when it may be routed (during a gesture, only for the connectors it moves).
+      const near = manual || (old && !settled && old.key === key) ? old?.near ?? [] : cardsNear(obstacles, from, to, [input.source, input.target]);
+      const own = !old || old.key !== key;
+      const nearby = !!old && (!sameBoxes(old.near, near) || changed.some(box => overlaps(box, old.area)));
+      let entry = old;
+      if (own || (settled && (nearby || stale.has(input.id)))) {
+        stale.delete(input.id);
+        const avoid: Point[][] = [], follow: Point[][] = [];
+        if (!manual) for (const other of laid) {
+          if (!overlaps(other.entry.box, area)) continue;
+          (same(other.from, from) || same(other.to, to) ? follow : avoid).push(other.entry.drawn);
+        }
+        const points = manual ? manualRoute(from, to, input.corners!) : routeElbow(from, to, [input.sourceBox, input.targetBox, ...near], { avoid, follow });
+        const drawn = simplify(points);
+        entry = { key, near, area, drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector) };
+        // A new route, or one that left or joined the hand-routed ones at the front of the order, changes what comes after it.
+        if (!old || !samePoints(old.drawn, drawn) || !!old.result.manual !== manual) changed.push(entry.box, ...(old ? [old.box] : []));
+        entry.result = { from, to, points: manual ? points : drawn, path: "", label: { x: 0, y: 0 }, manual };
+      } else if (nearby) stale.add(input.id);
+      laid.push({ from: entry!.result.from, to: entry!.result.to, entry: entry! });
+      next.set(input.id, entry!);
+    }
+    // Hops: each line jumps the ones laid before it that it crosses; worked out again where any route changed.
+    const result = new Map<string, RoutedConnector>();
+    laid.forEach(({ entry }, index) => {
+      const id = ordered[index]!.id, old = entries.get(id), input = ordered[index]!;
+      let hops = entry.hops;
+      if (old !== entry || changed.some(box => overlaps(box, entry.box))) {
+        const before = laid.slice(0, index).filter(other => overlaps(other.entry.box, entry.box)).map(other => other.entry.drawn);
+        hops = crossings(entry.drawn, before);
+      }
+      entry.hops = hops;
+      const path = roundedPath(entry.drawn, 12, hops);
+      const label = input.labelAt === undefined ? pointAtHalf(entry.drawn) : pointAlong(entry.drawn, input.labelAt);
+      // The same object while nothing an edge draws changed: the edge then renders nothing anew.
+      const known = old?.result, draft = entry.result;
+      const kept = !!known && (draft === known || (samePort(known.from, draft.from) && samePort(known.to, draft.to) && samePoints(known.points, draft.points) && known.manual === draft.manual))
+        && known.path === path && same(known.label, label);
+      entry.result = kept ? known! : { ...draft, path, label };
+      result.set(id, entry.result);
+    });
+    entries = next;
+    for (const id of stale) if (!next.has(id)) stale.delete(id);
+    return result;
+  };
+}

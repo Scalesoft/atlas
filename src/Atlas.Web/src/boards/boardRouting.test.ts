@@ -1,0 +1,138 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import type { Geometry } from "./boardApi";
+import { autoSides } from "./boardFlow";
+import { cardsNear, routeElbow, simplify, type Point } from "./boardRoute";
+import { createRouter, type RouteInput } from "./boardRouting";
+
+type Card = Geometry & { id: string };
+const segments = (points: readonly Point[]) => points.slice(1).map((point, index) => [points[index]!, point] as const);
+/** How long the routes run on top of each other and how often they cross, over every pair. */
+function tangles(routes: readonly (readonly Point[])[]) {
+  let overlap = 0, crossings = 0;
+  routes.forEach((one, i) => routes.slice(i + 1).forEach(other => segments(one).forEach(([p, q]) => segments(other).forEach(([r, s]) => {
+    const [x1, x2, y1, y2] = [Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y)];
+    const [u1, u2, v1, v2] = [Math.min(r.x, s.x), Math.max(r.x, s.x), Math.min(r.y, s.y), Math.max(r.y, s.y)];
+    if (y1 === y2 && v1 === v2 && y1 === v1) overlap += Math.max(0, Math.min(x2, u2) - Math.max(x1, u1));
+    else if (x1 === x2 && u1 === u2 && x1 === u1) overlap += Math.max(0, Math.min(y2, v2) - Math.max(y1, v1));
+    else if (y1 === y2 && u1 === u2 && u1 > x1 && u1 < x2 && y1 > v1 && y1 < v2) crossings++;
+    else if (x1 === x2 && v1 === v2 && v1 > y1 && v1 < y2 && x1 > u1 && x1 < u2) crossings++;
+  }))));
+  return { overlap, crossings };
+}
+const input = (id: string, source: Card, target: Card, more: Partial<RouteInput> = {}): RouteInput => {
+  const [fromSide, toSide] = autoSides(source, target);
+  return { id, source: source.id, target: target.id, sourceBox: source, targetBox: target, fromSide, toSide, ...more };
+};
+
+describe("connectors routed together", () => {
+  // Two columns of cards, every one on the left joined to every one on the right: a knot of lines through one corridor.
+  const left: Card[] = [0, 1, 2].map(i => ({ id: `l${i}`, x: 0, y: i * 160, width: 120, height: 80 }));
+  const right: Card[] = [0, 1, 2].map(i => ({ id: `r${i}`, x: 520, y: i * 160 + 40, width: 120, height: 80 }));
+  const cards = [...left, ...right];
+  const inputs = left.flatMap(a => right.map(b => input(`${a.id}-${b.id}`, a, b)));
+
+  it("run beside each other instead of on top of each other, and jump where they still cross", () => {
+    const alone = inputs.map(one => routeElbow(
+      { x: one.sourceBox.x + one.sourceBox.width, y: one.sourceBox.y + one.sourceBox.height / 2, side: one.fromSide },
+      { x: one.targetBox.x, y: one.targetBox.y + one.targetBox.height / 2, side: one.toSide },
+      [one.sourceBox, one.targetBox, ...cardsNear(cards, one.sourceBox, one.targetBox, [one.source, one.target])]));
+    const routes = [...createRouter()(inputs, cards).values()];
+    const before = tangles(alone), after = tangles(routes.map(route => simplify(route.points)));
+    expect(before.overlap).toBeGreaterThan(1000);
+    expect(after.overlap).toBe(0);
+    // Lines that ran on top of each other now cross where they part; each crossing is a jump, unless it falls in a rounded corner.
+    const jumps = routes.reduce((sum, route) => sum + (route.path.match(/A/g)?.length ?? 0), 0);
+    expect(jumps).toBeGreaterThan(0);
+    expect(jumps).toBeLessThanOrEqual(after.crossings);
+  });
+
+  it("go round a line instead of crossing it when the way round costs about as much", () => {
+    // A line across the middle between two ends: the plain elbow turns down through it, one avoiding it turns at its stub.
+    const across = [{ x: 330, y: 100 }, { x: 420, y: 100 }];
+    const from = { x: 0, y: 0, side: "right" as const }, to = { x: 400, y: 200, side: "left" as const };
+    expect(tangles([across, routeElbow(from, to, [])]).crossings).toBe(1);
+    expect(tangles([across, routeElbow(from, to, [], { avoid: [across] })]).crossings).toBe(0);
+  });
+
+  it("come out the same whatever order they are given in", () => {
+    const one = createRouter()(inputs, cards), other = createRouter()([...inputs].reverse(), cards);
+    for (const [id, route] of one) expect(other.get(id)!.path).toBe(route.path);
+  });
+
+  it("jump a line they cross with a small arc, only the one laid later of the two", () => {
+    const a: Card = { id: "a", x: 0, y: 100, width: 80, height: 60 }, b: Card = { id: "b", x: 400, y: 100, width: 80, height: 60 };
+    const c: Card = { id: "c", x: 200, y: -200, width: 80, height: 60 }, d: Card = { id: "d", x: 200, y: 400, width: 80, height: 60 };
+    const routes = createRouter()([input("1", a, b), input("2", c, d)], [a, b, c, d]);
+    expect(routes.get("1")!.path).not.toContain("A");
+    expect(routes.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+  });
+
+  it("route again only what a moved card touches while it is dragged, the rest when the drag ends", () => {
+    const route = createRouter();
+    const first = route(inputs, cards);
+    const moved = { ...left[0]!, y: -100 };
+    const dragged = inputs.map(one => (one.source === moved.id ? { ...one, sourceBox: moved } : one));
+    const during = route(dragged, cards, false);
+    for (const [id, result] of during) {
+      if (id.startsWith("l0-")) expect(result.points).not.toEqual(first.get(id)!.points);
+      // Another line holds still while the drag runs: its route stays (its hops may follow the moved line).
+      else expect(result.points).toBe(first.get(id)!.points);
+    }
+    const after = route(dragged, cards.map(card => (card.id === moved.id ? moved : card)));
+    expect(createRouter()(dragged, cards.map(card => (card.id === moved.id ? moved : card))).get("l2-r2")!.path).toBe(after.get("l2-r2")!.path);
+  });
+
+  it("follows corners placed by hand, ends on a connection point and puts the label where it was slid to", () => {
+    const [a, b] = [left[0]!, right[2]!];
+    const corners = [{ x: 300, y: 40 }, { x: 300, y: 360 }];
+    const routes = createRouter()([input("m", a, b, { fromAt: 0, corners, labelAt: 0.25 })], cards);
+    const m = routes.get("m")!;
+    expect(m.manual).toBe(true);
+    expect(m.from).toEqual({ x: 120, y: 0, side: "right" });
+    expect(m.points).toContainEqual({ x: 300, y: 360 });
+    expect(m.label).not.toEqual(createRouter()([input("m", a, b, { fromAt: 0, corners })], cards).get("m")!.label);
+  });
+
+  it("spreads the ends that share a side so they do not leave on one line", () => {
+    const routes = createRouter()(inputs, cards);
+    const starts = inputs.filter(one => one.source === "l1").map(one => routes.get(one.id)!.from.y);
+    expect(new Set(starts).size).toBe(3);
+  });
+});
+
+describe("a board of 450 items", () => {
+  // As the browser test's seedBig (ux-boards.spec.ts BD2): six frames of 40 cards, 34 connectors in each.
+  const cards: Card[] = [], inputs: RouteInput[] = [];
+  for (let f = 0; f < 6; f++) {
+    const fx = (f % 3) * 1500, fy = Math.floor(f / 3) * 1300;
+    let previous: Card | undefined;
+    for (let i = 0; i < 40; i++) {
+      const card: Card = { id: `c${f}-${String(i).padStart(2, "0")}`, x: fx + 40 + (i % 8) * 165, y: fy + 70 + Math.floor(i / 8) * 215, width: 150, height: i % 3 === 0 ? 150 : i % 3 === 1 ? 90 : 50 };
+      cards.push(card);
+      if (previous && i % 8 !== 0) inputs.push(input(`e${f}-${i}`, previous, card));
+      previous = card;
+    }
+    // And, harder than the browser test's board, 17 long connectors across each frame, through the cards between their ends.
+    const frame = cards.slice(-40);
+    for (let i = 0; i < 17; i++) inputs.push(input(`x${f}-${i}`, frame[i]!, frame[(i * 7 + 13) % 40]!));
+  }
+  const time = (run: () => void, times = 1) => { const start = performance.now(); for (let i = 0; i < times; i++) run(); return (performance.now() - start) / times; };
+
+  it("routes all connectors at once, then a drag frame and its end in a bounded time", () => {
+    const route = createRouter();
+    const open = time(() => route(inputs, cards));
+    // A drag frame: one card moves 8 px a frame; only its two connectors are routed.
+    let step = 0;
+    const frame = time(() => {
+      const moved = { ...cards[17]!, x: cards[17]!.x + ++step * 8 };
+      route(inputs.map(one => (one.source === moved.id ? { ...one, sourceBox: moved } : one.target === moved.id ? { ...one, targetBox: moved } : one)), cards, false);
+    }, 30);
+    const moved = { ...cards[17]!, x: cards[17]!.x + step * 8 };
+    const settle = time(() => route(inputs.map(one => (one.source === moved.id ? { ...one, sourceBox: moved } : one.target === moved.id ? { ...one, targetBox: moved } : one)),
+      cards.map(card => (card.id === moved.id ? moved : card))));
+    console.info(`450 items, ${inputs.length} connectors: open ${open.toFixed(1)} ms, drag frame ${frame.toFixed(2)} ms, drop ${settle.toFixed(1)} ms`);
+    expect(frame).toBeLessThan(8);
+    expect(open).toBeLessThan(1000);
+  });
+});
