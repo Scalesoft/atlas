@@ -148,10 +148,10 @@ export function itemLabel(item: BoardViewItem): string {
   return `${kind}: ${spokenText(item.text ?? "") || t.flow.empty}`;
 }
 
-const shownOf = (item: BoardItem, ui: FlowUi) => ui.local.get(item.id) ?? geometryOf(item);
+const shownOf = (item: BoardItem, ui: Pick<FlowUi, "local">) => ui.local.get(item.id) ?? geometryOf(item);
 const isCollapsedGroup = (item: BoardItem) => item.kind === "group" && item.props?.collapsed === true;
 /** Where an item is drawn: a collapsed group as its card. */
-const drawnOf = (item: BoardItem, ui: FlowUi): Geometry => (isCollapsedGroup(item) ? { ...shownOf(item, ui), ...COLLAPSED_GROUP } : shownOf(item, ui));
+export const drawnOf = (item: BoardItem, ui: Pick<FlowUi, "local">): Geometry => (isCollapsedGroup(item) ? { ...shownOf(item, ui), ...COLLAPSED_GROUP } : shownOf(item, ui));
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 /** Geometry as the server takes it: whole units, within ±1 000 000, sizes 8 to 20 000. */
 export const fitGeometry = (g: Geometry): Geometry => ({
@@ -365,13 +365,23 @@ function offsetDataOf(base: BoardEdgeData, offset: number): BoardEdgeData {
 
 /** The items that ended elsewhere than they are, as one batch of moves. */
 export function moveChanges(items: readonly BoardItem[], next: ReadonlyMap<string, Geometry>): BoardChange[] {
-  return items.flatMap(item => {
+  const by = new Map<string, Point>();
+  const moves = items.flatMap((item): BoardChange[] => {
     const target = next.get(item.id);
     if (!target || item.kind === "connector") return [];
     const fitted = fitGeometry(target);
+    by.set(item.id, { x: fitted.x - item.x, y: fitted.y - item.y });
     return sameGeometry(fitted, item) ? [] : [{ type: "move", itemId: item.id, ...fitted }];
   });
+  // A hand-routed connector whose two ends move the same way moves with them; otherwise its corners stay and its ends reach them.
+  const carried = items.flatMap((item): BoardChange[] => {
+    const points = item.kind === "connector" ? item.props?.points : undefined, a = by.get(item.from ?? ""), b = by.get(item.to ?? "");
+    if (!points?.length || !a || !b || a.x !== b.x || a.y !== b.y || (!a.x && !a.y)) return [];
+    return [{ type: "set", itemId: item.id, props: { points: shiftPoints(points, a) } }];
+  });
+  return carried.length ? [...moves, ...carried] : moves;
 }
+const shiftPoints = (points: readonly Point[], by: Point) => points.map(p => ({ x: p.x + by.x, y: p.y + by.y }));
 
 export interface NewItemOptions { id: string; z: number; text?: string; color?: BoardColor; props?: BoardProps; targetResourceId?: string; size?: { width: number; height: number } }
 /** A new item of a kind centred on `at`, with its kind's size, colour and props unless given. */
@@ -389,7 +399,8 @@ export function createChange(kind: BoardItemKind, at: Point, options: NewItemOpt
   return { type: "create", item };
 }
 
-export interface Connection { from: string; to: string; fromSide?: BoardSide; toSide?: BoardSide }
+/** `fromAt`/`toAt`: the place of an end on its side, a connection point (boardRoute.pointOn); none is its middle. */
+export interface Connection { from: string; to: string; fromSide?: BoardSide; toSide?: BoardSide; fromAt?: number; toAt?: number }
 const sides = (connection: Connection): BoardProps => ({ ...(connection.fromSide && { fromSide: connection.fromSide }), ...(connection.toSide && { toSide: connection.toSide }) });
 
 /** A connector between two items in `style` (the last one used, boardConnectorStyle.ts); none for a loop, or when an end is a
@@ -421,6 +432,10 @@ export function reconnectChanges(connector: BoardItem, next: Connection): BoardC
   const patch: BoardPropsPatch = {};
   if ((next.fromSide ?? null) !== (props.fromSide ?? null)) patch.fromSide = next.fromSide ?? null;
   if ((next.toSide ?? null) !== (props.toSide ?? null)) patch.toSide = next.toSide ?? null;
+  if ((next.fromAt ?? null) !== (props.fromAt ?? null)) patch.fromAt = next.fromAt ?? null;
+  if ((next.toAt ?? null) !== (props.toAt ?? null)) patch.toAt = next.toAt ?? null;
+  // Corners placed for other cards would only tangle the line: an end on another item routes it anew.
+  if (props.points && (next.from !== connector.from || next.to !== connector.to)) patch.points = null;
   const change: BoardChange = {
     type: "set", itemId: connector.id, ...(next.from !== connector.from && { from: next.from }), ...(next.to !== connector.to && { to: next.to }),
     ...(Object.keys(patch).length && { props: patch }),
@@ -464,18 +479,20 @@ export function duplicateChanges(items: readonly BoardItem[], ids: readonly stri
     if (item.kind !== "connector" || !chosen.has(item.id) || !from || !to) continue;
     const id = newId();
     copies.set(item.id, id);
-    changes.push({ type: "create", item: copyOf(item, { id, from, to }) });
+    changes.push({ type: "create", item: copyOf(item, { id, from, to }, { x: offset, y: offset }) });
   }
   return { changes: [...changes, ...copiedParents(items, copies)], ids: [...copies.values()] };
 }
-/** An item as a new one: the same content, clean text, other id and whatever `over` says; its membership is a change of its own. */
-export function copyOf(item: BoardItem, over: Partial<NewBoardItem> & { id: string }): NewBoardItem {
+/** An item as a new one: the same content, clean text, other id and whatever `over` says; its membership is a change of its own.
+ * `shift`: how far its cards moved, which a hand-routed connector's corners follow. */
+export function copyOf(item: BoardItem, over: Partial<NewBoardItem> & { id: string }, shift?: Point): NewBoardItem {
   const { deleted: _deleted, parent: _parent, ...rest } = item;
   const copy = { ...rest, ...over } as NewBoardItem & { target?: unknown };
   delete copy.target;
   if (copy.text !== undefined) copy.text = cleanBoardText(copy.text, { line: isLineKind(item.kind) });
   // A JSON copy: the props may come through a reactive proxy, which structuredClone refuses.
   if (item.props) copy.props = JSON.parse(JSON.stringify(item.props));
+  if (shift && copy.props?.points) copy.props.points = shiftPoints(copy.props.points, shift);
   return copy;
 }
 

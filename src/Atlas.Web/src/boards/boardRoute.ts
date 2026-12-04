@@ -3,8 +3,9 @@ import type { BoardRoute, BoardSide, Geometry } from "./boardApi";
 
 /**
  * Where a connector runs (the elbow route): out of its start side and into its end side in right angles, around the cards in the
- * way (a shortest path with few bends over the grid of the cards' outlines, inflated by a margin), corners rounded. Parallel
- * connectors between the same two items are spread apart, and the label sits halfway along the line. Pure functions, no Vue.
+ * way (a shortest path with few bends over the grid of the cards' outlines, inflated by a margin), beside the routes laid before it,
+ * corners rounded, jumps where it crosses a line. The board lays all its elbow connectors together (boardRouting.ts); curved and
+ * straight ones between the same two items are spread apart (parallelOffsets). Pure functions, no Vue.
  */
 export interface Point { x: number; y: number }
 export interface Port extends Point { side: BoardSide }
@@ -20,7 +21,7 @@ const at = ({ x, y }: Point): Point => ({ x, y });
 const unique = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
 /** The points without the ones that lie on a straight run between their neighbours. */
-function simplify(points: readonly Point[]): Point[] {
+export function simplify(points: readonly Point[]): Point[] {
   const result: Point[] = [];
   for (const point of points) {
     const last = result.at(-1), before = result.at(-2);
@@ -87,19 +88,50 @@ class Queue {
   }
 }
 
-export interface RouteOptions { margin?: number; stub?: number; bend?: number }
+/** `avoid`: routes already drawn. Running along one costs `overlap` per unit of length, crossing one `cross`, and the grid gets a lane
+ * `lane` beside each of their segments, so a route can run next to another instead of on it. Without it, cards only. `follow`: routes
+ * of the same fork (an end on the same point), which this one shares on purpose: running along one costs only `1 - share` per unit. */
+export interface RouteOptions {
+  margin?: number; stub?: number; bend?: number; avoid?: readonly (readonly Point[])[]; lane?: number; overlap?: number; cross?: number;
+  follow?: readonly (readonly Point[])[]; share?: number;
+}
+
+type Segment = { x1: number; y1: number; x2: number; y2: number };
+const segmentsOf = (routes: readonly (readonly Point[])[]): Segment[] => routes.flatMap(route => route.slice(1).map((b, index) => {
+  const a = route[index]!;
+  return { x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) };
+})).filter(s => s.x1 !== s.x2 || s.y1 !== s.y2);
+/** What a step from a to b (on one axis) costs beside the segments of other routes: the length it shares with them, the ones it crosses. */
+function sharing(a: Point, b: Point, segments: readonly Segment[], overlap: number, cross: number): number {
+  const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y), across = y1 === y2;
+  let cost = 0;
+  for (const s of segments) {
+    const flat = s.y1 === s.y2;
+    if (across && flat && s.y1 === y1) cost += Math.max(0, Math.min(x2, s.x2) - Math.max(x1, s.x1)) * overlap;
+    else if (!across && !flat && s.x1 === x1) cost += Math.max(0, Math.min(y2, s.y2) - Math.max(y1, s.y1)) * overlap;
+    // The other line usually lies on a grid line itself: the step whose lower end is on it counts the crossing, the one before does not,
+    // so passing through counts once (strictly between, as before, never counted it at all).
+    else if (across && !flat && s.x1 >= x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) cost += cross;
+    else if (!across && flat && s.y1 >= y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) cost += cross;
+  }
+  return cost;
+}
 /**
  * The elbow route from one port to the other around `obstacles` (the cards, the connector's own two included): a stub straight
  * out of each side, then the shortest way with the fewest bends along the cards' inflated outlines and the middle between the
  * stubs. When the cards leave no way, the plain elbow.
  */
 export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[], options: RouteOptions = {}): Point[] {
-  const { margin = 16, stub = 24, bend = 48 } = options;
+  const { margin = 16, stub = 24, bend = 48, avoid = [], lane = 12, overlap = 3, cross = 48, follow = [], share = 0.5 } = options;
+  const others = segmentsOf(avoid), siblings = segmentsOf(follow);
+  const lanes = (values: number[]) => values.flatMap(value => [value - lane, value, value + lane]);
   const s = out(from, stub), t = out(to, stub);
   const boxes = obstacles.map(box => inflate(box, margin));
   if (boxes.some(box => inside(s, box) || inside(t, box))) return elbow(from, to, s, t);
-  const xs = unique([s.x, t.x, (s.x + t.x) / 2, ...boxes.flatMap(box => [box.x, box.x + box.width])]);
-  const ys = unique([s.y, t.y, (s.y + t.y) / 2, ...boxes.flatMap(box => [box.y, box.y + box.height])]);
+  const xs = unique([s.x, t.x, (s.x + t.x) / 2, ...boxes.flatMap(box => [box.x, box.x + box.width]), ...lanes(others.filter(o => o.x1 === o.x2).map(o => o.x1)),
+    ...siblings.filter(o => o.x1 === o.x2).map(o => o.x1)]);
+  const ys = unique([s.y, t.y, (s.y + t.y) / 2, ...boxes.flatMap(box => [box.y, box.y + box.height]), ...lanes(others.filter(o => o.y1 === o.y2).map(o => o.y1)),
+    ...siblings.filter(o => o.y1 === o.y2).map(o => o.y1)]);
   const columns = xs.length, rows = ys.length, cells = columns * rows;
   const pointOf = (cell: number): Point => ({ x: xs[cell % columns]!, y: ys[Math.floor(cell / columns)]! });
   const column = new Map(xs.map((x, index) => [x, index])), row = new Map(ys.map((y, index) => [y, index]));
@@ -114,7 +146,9 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
   // Moving into the end port runs against its side's direction.
   const entering = (stepOf(to.side) + 2) % 4;
   const near = (cell: number) => cell === start || cell === goal;
-  const estimate = (cell: number) => { const p = pointOf(cell); return Math.abs(p.x - t.x) + Math.abs(p.y - t.y); };
+  // A shared trunk costs less than its length, so the estimate shrinks with it to stay a lower bound.
+  const scale = siblings.length ? 1 - share : 1;
+  const estimate = (cell: number) => { const p = pointOf(cell); return (Math.abs(p.x - t.x) + Math.abs(p.y - t.y)) * scale; };
   // A state is a cell and the direction it was reached in.
   const best = new Float64Array(cells * 4).fill(Infinity), previous = new Int32Array(cells * 4).fill(-1);
   const queue = new Queue();
@@ -137,6 +171,9 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
       // A bend right at a stub hugs the card: it costs more than one in the open.
       let added = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + (next !== heading ? bend * (near(cell) ? 1.5 : 1) : 0);
       if (target === goal && next !== entering) added += bend;
+      if (others.length) added += sharing(a, b, others, overlap, cross);
+      // Counted once however many siblings run there, so a step never costs less than nothing.
+      if (siblings.length) added -= Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), sharing(a, b, siblings, 1, 0)) * share;
       const key = target * 4 + next;
       if (cost + added < best[key]!) {
         best[key] = cost + added;
@@ -151,22 +188,71 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
   return simplify([at(from), ...path, at(to)]);
 }
 
-/** An SVG path through the points, each corner rounded by `radius` at most half of the shorter segment beside it. */
-export function roundedPath(points: readonly Point[], radius = 12): string {
+/** The radius of a line jump: the small arc where a connector crosses one laid before it (boardRouting.ts). */
+export const HOP = 5;
+/**
+ * An SVG path through the points, each corner rounded by `radius` at most half of the shorter segment beside it. `hops[i]`: where
+ * segment i jumps a line it crosses (distances from its start, in order); a jump that does not fit the straight part between the
+ * rounded corners, or overlaps the one before it, is left out.
+ */
+export function roundedPath(points: readonly Point[], radius = 12, hops: readonly (readonly number[] | undefined)[] = []): string {
   const n = (value: number) => Math.round(value * 100) / 100;
   if (!points.length) return "";
+  const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+  // A doubled point (cards not measured yet, a split not dragged yet) has no corner to round.
+  const radii = points.map((at, index) => {
+    const before = points[index - 1], after = points[index + 1];
+    const into = before ? length(before, at) : 0, away = after ? length(at, after) : 0;
+    return into && away ? Math.min(radius, into / 2, away / 2) : 0;
+  });
   let d = `M${n(points[0]!.x)} ${n(points[0]!.y)}`;
-  for (let index = 1; index < points.length - 1; index++) {
-    const before = points[index - 1]!, at = points[index]!, after = points[index + 1]!;
-    const into = Math.hypot(at.x - before.x, at.y - before.y), away = Math.hypot(after.x - at.x, after.y - at.y);
-    if (!into || !away) continue; // a doubled point (cards not measured yet) has no corner to round
-    const r = Math.min(radius, into / 2, away / 2);
-    const a = { x: at.x - ((at.x - before.x) / into) * r, y: at.y - ((at.y - before.y) / into) * r };
-    const b = { x: at.x + ((after.x - at.x) / away) * r, y: at.y + ((after.y - at.y) / away) * r };
-    d += `L${n(a.x)} ${n(a.y)}Q${n(at.x)} ${n(at.y)} ${n(b.x)} ${n(b.y)}`;
+  for (let index = 1; index < points.length; index++) {
+    const a = points[index - 1]!, b = points[index]!, total = length(a, b);
+    let free = radii[index - 1]! + 1;
+    for (const at of total ? hops[index - 1] ?? [] : []) {
+      if (at - HOP < free || at + HOP > total - radii[index]! - 1) continue;
+      // Across: the arc bulges up; down: to the right, whichever way the line runs.
+      const ux = (b.x - a.x) / total, uy = (b.y - a.y) / total, sweep = (a.y === b.y ? ux : uy) > 0 ? 1 : 0;
+      d += `L${n(a.x + ux * (at - HOP))} ${n(a.y + uy * (at - HOP))}A${HOP} ${HOP} 0 0 ${sweep} ${n(a.x + ux * (at + HOP))} ${n(a.y + uy * (at + HOP))}`;
+      free = at + HOP;
+    }
+    const r = radii[index]!, after = points[index + 1];
+    if (!after || !r) { d += `L${n(b.x)} ${n(b.y)}`; continue; }
+    const away = length(b, after);
+    d += `L${n(b.x - ((b.x - a.x) / total) * r)} ${n(b.y - ((b.y - a.y) / total) * r)}Q${n(b.x)} ${n(b.y)} ${n(b.x + ((after.x - b.x) / away) * r)} ${n(b.y + ((after.y - b.y) / away) * r)}`;
   }
-  const last = points.at(-1)!;
-  return points.length > 1 ? `${d}L${n(last.x)} ${n(last.y)}` : d;
+  return d;
+}
+
+/**
+ * Where `route` crosses `others` at right angles, strictly inside both segments: per segment of `route`, the distances from its
+ * start, in order. Touching at a corner or an end, or running along another line, is no crossing.
+ */
+export function crossings(route: readonly Point[], others: readonly (readonly Point[])[]): number[][] {
+  const theirs = segmentsOf(others);
+  return route.slice(1).map((b, index) => {
+    const a = route[index]!, found: number[] = [];
+    const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+    for (const s of theirs) {
+      if (y1 === y2 && x1 !== x2 && s.x1 === s.x2 && s.x1 > x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) found.push(Math.abs(s.x1 - a.x));
+      else if (x1 === x2 && y1 !== y2 && s.y1 === s.y2 && s.y1 > y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) found.push(Math.abs(s.y1 - a.y));
+    }
+    return found.sort((p, q) => p - q);
+  });
+}
+
+/** A connection point of a box: a side and the place along it, 0 and 1 its corners (from the left or the top), ½ its middle. */
+export function pointOn(box: Geometry, side: BoardSide, at = 0.5): Port {
+  if (side === "top" || side === "bottom") return { x: box.x + box.width * at, y: side === "top" ? box.y : box.y + box.height, side };
+  return { x: side === "left" ? box.x : box.x + box.width, y: box.y + box.height * at, side };
+}
+/** The connection point of a box nearest to `p`: its nearest side and a quarter step along it (corners included). */
+export function nearestConnection(box: Geometry, p: Point): { side: BoardSide; at: number } {
+  return (["top", "right", "bottom", "left"] as const).map(side => {
+    const exact = Math.min(1, Math.max(0, side === "top" || side === "bottom" ? (p.x - box.x) / box.width : (p.y - box.y) / box.height));
+    const q = pointOn(box, side, exact);
+    return { side, at: Math.round(exact * 4) / 4, distance: Math.hypot(q.x - p.x, q.y - p.y) };
+  }).reduce((best, next) => (next.distance < best.distance ? next : best));
 }
 
 /** The point halfway along the line: where its label goes. */
@@ -190,6 +276,23 @@ export function parallelOffsets(edges: readonly { id: string; source: string; ta
   }
   const offsets = new Map<string, number>();
   for (const ids of pairs.values()) if (ids.length > 1) ids.forEach((id, index) => offsets.set(id, (index - (ids.length - 1) / 2) * gap));
+  return offsets;
+}
+
+/**
+ * How far each connector end moves along its card's side so the ends that share a side spread apart, in the order of where their other
+ * ends lie (so they do not cross on the way out), at most `gap` apart and inside the side; none for a side with one end. Keyed by `key`.
+ */
+export function sideOffsets(ends: readonly { key: string; card: string; side: BoardSide; length: number; toward: Point }[], gap = 16): Map<string, number> {
+  const sides = new Map<string, (typeof ends)[number][]>();
+  for (const end of ends) sides.set(`${end.card}|${end.side}`, [...(sides.get(`${end.card}|${end.side}`) ?? []), end]);
+  const offsets = new Map<string, number>();
+  for (const shared of sides.values()) {
+    if (shared.length < 2) continue;
+    const along = (end: (typeof ends)[number]) => (end.side === "top" || end.side === "bottom" ? end.toward.x : end.toward.y);
+    const step = Math.min(gap, shared[0]!.length / (shared.length + 1));
+    [...shared].sort((a, b) => along(a) - along(b)).forEach((end, index) => offsets.set(end.key, (index - (shared.length - 1) / 2) * step));
+  }
   return offsets;
 }
 

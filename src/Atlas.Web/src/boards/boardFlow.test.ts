@@ -226,6 +226,22 @@ describe("gestures → one batch each", () => {
     expect(reconnectChanges(connector, { from: "b", to: "b" })).toEqual([]);
   });
 
+  it("keeps a hand-routed connector's corners, connection points and label with its cards (§ 2 of the 5.4 plan)", () => {
+    const props = { route: "elbow" as const, arrowStart: "none" as const, arrowEnd: "arrow" as const, dash: "solid" as const, toSide: "left" as const, toAt: 0.25, points: [{ x: 300, y: 50 }], labelAt: 0.3 };
+    const connector = link("c", "a", "b", { props });
+    const items = [note("a"), note("b", { x: 500 }), note("d"), connector];
+    // An end on another connection point of its card: its side and place; on another card the corners go, the line is routed anew.
+    expect(reconnectChanges(connector, { from: "a", to: "b", toSide: "top", toAt: 0 })).toEqual([{ type: "set", itemId: "c", props: { toSide: "top", toAt: 0 } }]);
+    expect(reconnectChanges(connector, { from: "a", to: "d", toSide: "left" })).toEqual([{ type: "set", itemId: "c", to: "d", props: { toAt: null, points: null } }]);
+    // Both ends moved the same way carry the corners in the same batch; one end moved leaves them for its end to reach.
+    expect(moveChanges(items, new Map([["a", { x: 10, y: 20, width: 200, height: 200 }], ["b", { x: 510, y: 20, width: 200, height: 200 }]])).at(-1))
+      .toEqual({ type: "set", itemId: "c", props: { points: [{ x: 310, y: 70 }] } });
+    expect(moveChanges(items, new Map([["a", { x: 10, y: 20, width: 200, height: 200 }]]))).toEqual([{ type: "move", itemId: "a", x: 10, y: 20, width: 200, height: 200 }]);
+    // A copy of both cards and the connector has its corners where its cards are; the rest of its props as they were.
+    const copy = duplicateChanges(items, ["a", "b", "c"], ids).changes.find(change => change.type === "create" && change.item.kind === "connector");
+    expect(copy).toMatchObject({ item: { props: { ...props, points: [{ x: 324, y: 74 }] } } });
+  });
+
   it("previews a connector with the sides the connector it becomes takes (A3)", () => {
     const fixed = { x: 0, y: 0, width: 100, height: 100 }, card = { x: 300, y: 0, width: 100, height: 100 };
     // Over a card: an unset side faces the other end, a chosen one (handle, nearest side) stays.

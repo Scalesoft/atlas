@@ -52,7 +52,7 @@ it("opens a page card's detail in the dock with the object's tabs, and lists its
   expect(wrapper.findAll(".workspace-panel [role=tab]").map(tab => tab.text())).toEqual(["Přehled", "Popis", "Vazby", "Použito na", "Historie", "Diskuse"]);
   expect(wrapper.get("[data-board-object-detail]").text()).toContain("Provozní příručka");
   await wrapper.findAll(".workspace-panel [role=tab]")[2]!.trigger("click");
-  expect(wrapper.findAll("[data-board-detail-relation]").map(row => row.text())).toEqual([expect.stringContaining("před vydáním")]);
+  expect(wrapper.findAll("[data-board-detail-relation]").map(row => row.text())).toEqual([expect.stringContaining("před vydáním"), expect.stringContaining("kontrola")]);
   // Popis is the card's page, here from the example's own data.
   await wrapper.findAll(".workspace-panel [role=tab]")[1]!.trigger("click");
   await vi.waitFor(() => expect(wrapper!.get("[data-board-object-detail]").text()).toContain("příprava větve"));

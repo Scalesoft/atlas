@@ -150,6 +150,8 @@ import WhatsNewExample from "./WhatsNewExample.vue";
 import whatsNewSource from "./WhatsNewExample.vue?raw";
 import VanillaMarkExample from "./VanillaMarkExample.vue";
 import vanillaMarkSource from "./VanillaMarkExample.vue?raw";
+import ConnectorRoutingExample from "./ConnectorRoutingExample.vue";
+import connectorRoutingSource from "./ConnectorRoutingExample.vue?raw";
 import boardEditorSource from "./BoardEditorExample.vue?raw";
 import modulesSource from "./ModulesExample.vue?raw";
 import SpaceExample from "./SpaceExample.vue";
@@ -392,6 +394,7 @@ const navigation = [
   { path: "boards-cards", label: "Tabule: karty a výběry" },
   { path: "boards-editor", label: "Tabule: bloky a texty" },
   { path: "boards-all", label: "Tabule: všechny prvky" },
+  { path: "connector-routing", label: "Vedení spojnic" },
   { path: "contents", label: "Obsah prostoru a vazby" },
   { path: "contacts", label: "Knihovna → Lidé: adresář" },
   { path: "people-page", label: "Lidé: stránka osoby" },
@@ -868,6 +871,11 @@ const steps: FlowStep[] = [
       <div v-else-if="page === 'boards-all'">
         <BoardAllItemsExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ boardAllItemsSource }}</code></pre></details>
+      </div>
+
+      <div v-else-if="page === 'connector-routing'">
+        <ConnectorRoutingExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ connectorRoutingSource }}</code></pre></details>
       </div>
 
       <div v-else-if="page === 'attachment'">

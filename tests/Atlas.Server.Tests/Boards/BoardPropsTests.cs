@@ -256,6 +256,31 @@ public sealed class BoardPropsTests
         Assert.Equal(BoardRejection.Invalid, Apply(State(), new BoardChange("set", ItemId: s_text, Props: Json(props))).Rejection);
     }
 
+    /// <summary>Routing by hand (5.4 plan § 2): the corners, the ends' connection points and the label's place are optional, bounded
+    /// and strictly shaped; garbage is refused at the boundary, null takes them away again.</summary>
+    [Fact]
+    public void A_connector_routed_by_hand_takes_bounded_corners_and_places_and_refuses_anything_else()
+    {
+        const string elbow = """ "route":"elbow","arrowStart":"none","arrowEnd":"arrow","dash":"solid" """;
+        const string routed = """{"fromSide":"right","fromAt":0,"toSide":"top","toAt":0.75,"labelAt":0.3,"points":[{"x":320,"y":-40.5},{"x":320,"y":1000000}],""" + elbow + "}";
+        Assert.Equal(Canonical(routed), Assert.Single(Apply(State(), Connector(routed, null)).Changed).Props);
+        var corners = string.Join(",", Enumerable.Range(0, BoardProps.MaxCorners).Select(i => $$"""{"x":{{i}},"y":0}"""));
+        Assert.Null(Apply(State(), new BoardChange("set", ItemId: s_link, Props: Json($$"""{"points":[{{corners}}]}"""))).Rejection);
+        Assert.Equal("""{"arrowEnd":"arrow","arrowStart":"none","dash":"solid","route":"elbow"}""",
+            Assert.Single(Apply(State(), new BoardChange("set", ItemId: s_link, Props: Json("""{"points":null,"labelAt":null,"fromAt":null}"""))).Changed).Props);
+        foreach (var invalid in new[]
+                 {
+                     """{"points":[]}""", $$"""{"points":[{{corners}},{"x":0,"y":0}]}""", """{"points":[{"x":1}]}""", """{"points":[{"x":1,"y":2,"z":3}]}""",
+                     """{"points":[{"x":"1","y":2}]}""", """{"points":[{"x":1000001,"y":0}]}""", """{"points":[[1,2]]}""", """{"points":{"x":1,"y":2}}""",
+                     """{"fromAt":1.5}""", """{"toAt":-0.1}""", """{"labelAt":"half"}""", """{"labelAt":true}"""
+                 })
+        {
+            Assert.Equal(BoardRejection.Invalid, Apply(State(), new BoardChange("set", ItemId: s_link, Props: Json(invalid))).Rejection);
+        }
+        // Only a connector has them.
+        Assert.Equal(BoardRejection.Invalid, Apply(State(), new BoardChange("set", ItemId: s_note, Props: Json("""{"labelAt":0.5}"""))).Rejection);
+    }
+
     [Fact]
     public void Props_are_normalized_canonically_so_key_order_never_makes_a_different_operation()
     {
