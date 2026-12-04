@@ -1,6 +1,7 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownText, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
+import { cleanPaste, describeParseError, sourceProblem, unsafeProblem, type DiagramProblem } from './problems'
 import styles from './style.css?inline'
 
 const loadMermaid = createMarkdownModuleLoader(async () => (await import('mermaid')).default)
@@ -113,6 +114,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const fallback = doc.createElement('pre'); fallback.textContent = context.data.source; visual.append(fallback)
     const caption = doc.createElement('figcaption')
     const status = doc.createElement('p'); status.className = 'md-diagram-status'; status.setAttribute('role', 'status')
+    // The sentence under the diagram unfolds and folds (height and opacity), keeping its last text while it folds.
+    const message = doc.createElement('div'); message.className = 'md-diagram-message'
+    const fixButton = doc.createElement('button'); fixButton.type = 'button'; fixButton.className = 'md-diagram-fix'; fixButton.hidden = true
+    const messageBody = doc.createElement('div'); messageBody.append(status, fixButton); message.append(messageBody)
     const details = doc.createElement('details'), summary = doc.createElement('summary'), sourcePreview = doc.createElement('pre')
     summary.textContent = diagramsStrings.sourceSummary; details.append(summary, sourcePreview)
     const panel = doc.createElement('div'); panel.className = 'md-diagram-source-editor'; panel.hidden = true
@@ -131,7 +136,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const composition = trackMarkdownComposition(panel)
     // The source disclosure and the read actions share a line (outside <details>, whose closed content is not rendered); the open panel replaces both.
     const foot = doc.createElement('div'); foot.className = 'md-diagram-foot'; foot.append(details)
-    figure.append(visual, caption, status, foot, panel); container.append(style, figure)
+    figure.append(visual, caption, message, foot, panel); container.append(style, figure)
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const zoom = (opener: HTMLElement) => {
       const drawn = visual.querySelector('img, svg'); if (!drawn) return
@@ -146,6 +151,16 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const renderLifetime = new AbortController()
     let preparation: Promise<boolean> = Promise.resolve(false), finishTimer: ((ready: boolean) => void) | undefined
     let themeSignature = JSON.stringify(diagramTheme(container))
+    let fix: (() => void) | undefined
+    /** The sentence under the diagram: a problem at its line with its fix, a note, or nothing. */
+    const say = (text: string, problemFix?: DiagramProblem['fix']) => {
+      if (text) { status.textContent = text; message.dataset.shown = '' } else delete message.dataset.shown
+      fixButton.hidden = !text || !problemFix || !editable()
+      fixButton.textContent = problemFix?.label ?? ''
+      fix = problemFix && (() => { textarea.value = problemFix.source; save() })
+    }
+    const sayProblem = (problem: DiagramProblem) => say(diagramsStrings.problemAt(problem.line, problem.message), problem.fix)
+    fixButton.onclick = () => fix?.()
     const editable = () => !stopped && !signal.aborted && !!context.editor?.isEditable && !!context.update
     const showEditor = (show: boolean) => {
       if (panel.hidden === show) context.closeHistory?.()
@@ -172,7 +187,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       const current = ++generation, data = context.data
       const run = async (): Promise<boolean> => {
         if (stopped || signal.aborted || current !== generation) return false
-        if (!data.source.trim()) { visual.replaceChildren(); hasVisual = false; status.textContent = diagramsStrings.emptySource; return false }
+        if (!data.source.trim()) { visual.replaceChildren(); hasVisual = false; say(diagramsStrings.emptySource); return false }
+        const problem = sourceProblem(data.source)
+        if (problem) { sayProblem(problem); return false }
         try {
           const mermaid = await loadMermaid()
           if (stopped || signal.aborted || current !== generation) return false
@@ -191,6 +208,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
                 secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
               })
+              // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays.
+              try { await mermaid.parse(data.source) } catch (cause) {
+                if (!stopped && !signal.aborted && current === generation) sayProblem(describeParseError(cause, data.source))
+                return false
+              }
+              if (stopped || signal.aborted || current !== generation) return false
               let id: string
               do { id = `md-diagram-${++nextDiagram}` } while (doc.getElementById(id))
               const { svg } = await mermaid.render(id, data.source, scratch)
@@ -198,7 +221,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               const image = doc.createElement('img'); image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(naturalSizeSvg(svg, view))}`
               await decodedImage(image, renderLifetime.signal)
               if (stopped || signal.aborted || current !== generation) return false
-              image.alt = context.data.caption || diagramsStrings.title; visual.replaceChildren(image); hasVisual = true; status.textContent = ''
+              image.alt = context.data.caption || diagramsStrings.title; visual.replaceChildren(image); hasVisual = true; say('')
               return true
             } finally { renderLifetime.signal.removeEventListener('abort', removeScratch); scratch.remove() }
           }
@@ -207,7 +230,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
           return await painted
         } catch (cause) {
           if (stopped || signal.aborted || current !== generation) return false
-          status.textContent = diagramsStrings.renderFailed(cause instanceof Error ? cause.message : diagramsStrings.invalidSource, hasVisual)
+          say(diagramsStrings.renderFailed(cause instanceof Error ? cause.message : diagramsStrings.invalidSource, hasVisual))
           if (!hasVisual) { fallback.textContent = data.source; visual.replaceChildren(fallback) }
           return false
         }
@@ -223,9 +246,24 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       try {
         const next = normalizeDiagram({ version: 1, source: textarea.value, caption: captionInput.value })
         context.update!(next, { history: 'typing' })
-      } catch (cause) { status.textContent = cause instanceof Error ? cause.message : diagramsStrings.saveFailed }
+      } catch (cause) {
+        const unsafe = unsafeProblem(textarea.value)
+        if (unsafe) sayProblem(unsafe); else say(cause instanceof Error ? cause.message : diagramsStrings.saveFailed)
+      }
     }
     textarea.oninput = save; captionInput.oninput = save
+    // A copied block brings its fence or text projection, and a whole diagram pasted into one replaces it (§ 4.3).
+    textarea.addEventListener('paste', event => {
+      const pasted = event.clipboardData?.getData('text/plain')
+      if (!pasted || !editable()) return
+      const { text, replace } = cleanPaste(pasted, textarea.value)
+      if (!replace && text === pasted) return
+      event.preventDefault()
+      if (replace) textarea.value = text
+      else textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, 'end')
+      save()
+      if (replace) say(diagramsStrings.pasteReplaced)
+    })
     if (kept) { save(); showEditor(true) }
     textarea.onfocus = captionInput.onfocus = () => context.closeHistory?.()
     textarea.onblur = captionInput.onblur = () => context.closeHistory?.()

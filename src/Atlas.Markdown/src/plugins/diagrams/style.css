@@ -4,8 +4,13 @@
 .md-diagram-visual img { display: block; width: auto; height: auto; max-width: 100%; max-height: 640px; object-fit: contain; }
 .md-diagram figcaption { margin: 6px 0 12px; text-align: center; font-size: 12px; color: var(--text-dim, #49676e); }
 .md-diagram pre { margin: 0; max-width: 100%; overflow: auto; white-space: pre; font: 12px/1.6 var(--font-mono, monospace); }
+.md-diagram-message { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
+.md-diagram-message[data-shown] { grid-template-rows: 1fr; opacity: 1; }
+.md-diagram-message > div { min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .md-diagram-status { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--text-dim, #49676e); }
-.md-diagram-status:empty { display: none; }
+.md-diagram-fix { border: 1px solid var(--line, #d4e4e7); border-radius: 6px; padding: 3px 9px; font: 550 12px/1.4 var(--font-sans, sans-serif); color: var(--text, #102f36); background: var(--paper, #ffffff); cursor: pointer; }
+.md-diagram-fix:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .md-diagram-fix:hover { border-color: var(--accent-line, #9dcbd6); } }
 .md-diagram-source-editor { display: grid; gap: 12px; margin-top: 14px; border: 1px solid var(--line, #d4e4e7); border-radius: 10px; padding: 12px; background: var(--bg-2, #edf5f6); }
 .md-diagram [hidden] { display: none; }
 .md-diagram-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim, #49676e); }

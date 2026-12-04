@@ -1,0 +1,163 @@
+// Readable problems of a Mermaid source: what a paste should become, a second diagram glued after the first, unsafe text
+// the node refuses and the parser's own errors, each at its line in Czech (docs/diagrams-5.4-analysis.md § 4.2, § 4.3).
+// Pure functions: the runtime turns them into editor diagnostics and the sentence under the source.
+import { diagramsStrings } from './runtimeStrings'
+
+export interface DiagramFix { readonly label: string; readonly source: string }
+export interface DiagramProblem {
+  /** 1-based line of the original source. */
+  readonly line: number
+  readonly message: string
+  readonly fix?: DiagramFix
+}
+
+const directions = String.raw`(?:TB|TD|BT|RL|LR)`
+// A line that starts a diagram. `pie`, `block` or `graph` alone can be a node name, so those need what follows them.
+const header = new RegExp(String.raw`^\s*(?:(?:flowchart|graph)(?:\s+${directions})?\s*;?$|(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|gantt|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4(?:Context|Container|Component|Dynamic|Deployment)|sankey(?:-beta)?|xychart(?:-beta)?|block-beta|packet-beta|architecture-beta|kanban|radar-beta|treemap(?:-beta)?|zenuml)\b|pie(?:\s+(?:showData|title\b).*)?\s*$)`)
+const projection = /^\s*Diagram \(Mermaid\):\s*$/
+const comment = /^\s*(?:%%.*)?$/
+
+/** Whether a line starts a diagram (`flowchart LR`, `sequenceDiagram`, …). */
+export const isDiagramHeader = (line: string) => header.test(line)
+
+/**
+ * The 1-based line where a second diagram starts: a header after the first one, or the editor's text projection
+ * („Diagram (Mermaid):“) that a copied block brings along. Undefined for one diagram.
+ */
+export function secondDiagramLine(source: string): number | undefined {
+  const lines = source.split('\n')
+  let seenFirst = false
+  for (const [index, line] of lines.entries()) {
+    if (projection.test(line)) return seenFirst ? index + 1 : undefined
+    if (comment.test(line)) continue
+    if (!seenFirst) { seenFirst = true; continue }
+    if (header.test(line)) return index + 1
+  }
+  return undefined
+}
+
+/**
+ * The source before the second diagram. shortcut: a caption the copy carried above „Diagram (Mermaid):“ stays (it cannot
+ * be told from a statement); the reader deletes that one line.
+ */
+const firstDiagram = (source: string, line: number) => source.split('\n').slice(0, line - 1).join('\n').trimEnd()
+
+const fence = /^\s*(`{3,}|~{3,})\s*mermaid\b[^\n]*\n([\s\S]*?)\n\s*\1\s*$/
+
+/**
+ * What a paste into the source becomes: without the ```mermaid fence and the „[caption]\nDiagram (Mermaid):“ projection
+ * a copied block carries, and replacing the whole source when it is a diagram of its own and the source already holds
+ * one (or the same text): never two diagrams glued together (§ 4.3).
+ */
+export function cleanPaste(pasted: string, current: string): { text: string; replace: boolean } {
+  let text = pasted.replace(/\r\n?/g, '\n')
+  const fenced = text.match(fence)
+  if (fenced) text = fenced[2]!
+  const lines = text.split('\n')
+  const at = lines.findIndex(line => projection.test(line))
+  if (at >= 0 && at <= 1) text = lines.slice(at + 1).join('\n')
+  const firstLine = text.split('\n').find(line => !comment.test(line)) ?? ''
+  const currentFirst = current.split('\n').find(line => !comment.test(line)) ?? ''
+  const replace = text.trim() !== '' && (text.trim() === current.trim() || (header.test(firstLine) && header.test(currentFirst)))
+  return { text, replace }
+}
+
+/** Text the node refuses (`normalizeDiagram`), at its line and with what to write instead. */
+export function unsafeProblem(source: string): DiagramProblem | undefined {
+  const lines = source.split('\n')
+  for (const [index, line] of lines.entries()) {
+    if (/%%\s*\{/.test(line)) return { line: index + 1, message: diagramsStrings.problemDirective }
+    if (/^\s*---/.test(line)) return { line: index + 1, message: diagramsStrings.problemFrontMatter }
+    if (/<\/?[a-z!]/i.test(line)) return { line: index + 1, message: diagramsStrings.problemAngle }
+  }
+  return undefined
+}
+
+/**
+ * Mermaid parses the source without its `%%` comment lines and leading blank lines (`cleanupComments` in mermaid's
+ * preprocessDiagram); a line it reports is a line of that text. Returns the 1-based line of the original source.
+ */
+export function originalLine(source: string, cleanedLine: number): number {
+  const text = source.replace(/\r\n?/g, '\n')
+  const origin: number[] = []
+  let at = 0
+  for (const match of text.matchAll(/^\s*%%(?!\{)[^\n]+\n?/gm)) {
+    for (let index = at; index < match.index; index++) origin.push(index)
+    at = match.index + match[0].length
+  }
+  for (let index = at; index < text.length; index++) origin.push(index)
+  let start = 0
+  while (start < origin.length && /\s/.test(text[origin[start]!]!)) start++
+  let line = 1, position = start
+  for (; position < origin.length && line < cleanedLine; position++) if (text[origin[position]!] === '\n') line++
+  const offset = origin[position] ?? text.length
+  return text.slice(0, offset).split('\n').length
+}
+
+// The tokens a parser names most often, as a reader writes them.
+const tokens: Record<string, string> = {
+  PS: '(', PE: ')', SQS: '[', SQE: ']', DIAMOND_START: '{', DIAMOND_STOP: '}', PIPE: '|', AMP: '&', COLON: ':', SEMI: ';',
+  COMMA: ',', MINUS: '-', TAGEND: '>', TAGSTART: '<', STADIUMEND: '])', SUBROUTINEEND: ']]', CYLINDEREND: ')]', DOUBLECIRCLEEND: ')))',
+}
+const named = (token: string): string | undefined => {
+  const plain = token.replace(/^'|'$/g, '')
+  if (tokens[plain]) return `„${tokens[plain]}“`
+  return ({
+    NODE_STRING: diagramsStrings.tokenNode, ALPHA: diagramsStrings.tokenNode, ID: diagramsStrings.tokenNode, ACTOR: diagramsStrings.tokenNode,
+    NEWLINE: diagramsStrings.tokenLineEnd, NL: diagramsStrings.tokenLineEnd, EOF: diagramsStrings.tokenEnd,
+    LINK: diagramsStrings.tokenArrow, ARROW: diagramsStrings.tokenArrow, '-->': diagramsStrings.tokenArrow, link: diagramsStrings.tokenArrow,
+    STR: diagramsStrings.tokenString, STRING: diagramsStrings.tokenString, TEXT: diagramsStrings.tokenText, UNICODE_TEXT: diagramsStrings.tokenText,
+    GRAPH: diagramsStrings.tokenDiagram,
+  } as Record<string, string>)[plain]
+}
+const quoted = (text: string) => `„${text.trim()}“`
+
+/** A label with a bracket in it, put in quotes: the fix for „got 'PS'“ and its kin. */
+function quoteLabels(line: string): string | undefined {
+  const fixed = line
+    .replace(/([\w-]+)\[(?!")([^"\]\n]*[()][^"\]\n]*)\]/g, '$1["$2"]')
+    .replace(/([\w-]+)\{(?!")([^"}\n]*[()][^"}\n]*)\}/g, '$1{"$2"}')
+    .replace(/\|(?!")([^"|\n]*[()][^"|\n]*)\|/g, '|"$1"|')
+  return fixed === line ? undefined : fixed
+}
+
+interface JisonHash { token?: string; text?: string; expected?: string[]; loc?: { first_line: number; last_line: number } }
+interface LangiumError { line?: number; column?: number; message?: string; token?: { image?: string; startLine?: number } }
+
+/** The parser's error as one Czech sentence at its line, with a fix when the cause is a known pattern. */
+export function describeParseError(cause: unknown, source: string): DiagramProblem {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  const lastLine = Math.max(1, lines.length - [...lines].reverse().findIndex(line => line.trim() !== ''))
+  const error = cause as { name?: string; message?: string; hash?: JisonHash; result?: { lexerErrors?: LangiumError[]; parserErrors?: LangiumError[] } } | null
+  if (error?.name === 'UnknownDiagramError' || /No diagram type detected/.test(error?.message ?? '')) {
+    const first = lines.findIndex(line => !comment.test(line))
+    return { line: first + 1 || 1, message: diagramsStrings.problemUnknownType }
+  }
+  const hash = error?.hash
+  if (hash?.loc) {
+    if (hash.token === 'EOF') return { line: lastLine, message: diagramsStrings.problemUnfinished }
+    const line = Math.min(originalLine(source, hash.loc.last_line), lines.length)
+    const what = named(hash.token ?? '') ?? (hash.text?.trim() ? quoted(hash.text.slice(0, 24)) : diagramsStrings.tokenText)
+    const expected = [...new Set((hash.expected ?? []).map(named).filter((item): item is string => !!item))].slice(0, 3)
+    const fixed = /^(PS|PE|DIAMOND_START|DIAMOND_STOP|SQS|SQE)$/.test(hash.token ?? '') ? quoteLabels(lines[line - 1] ?? '') : undefined
+    return {
+      line, message: diagramsStrings.problemUnexpected(what, expected, !!fixed),
+      fix: fixed === undefined ? undefined : { label: diagramsStrings.fixQuote, source: lines.map((text, index) => index === line - 1 ? fixed : text).join('\n') },
+    }
+  }
+  const langium = error?.result?.lexerErrors?.[0] ?? error?.result?.parserErrors?.[0]
+  if (langium) {
+    const cleanedLine = langium.line ?? langium.token?.startLine ?? 1
+    const image = langium.token?.image ?? langium.message?.match(/->(.+?)<-/)?.[1]
+    const what = image === undefined ? diagramsStrings.tokenText : image.trim() ? quoted(image) : diagramsStrings.tokenLineEnd
+    return { line: Math.min(originalLine(source, cleanedLine), lines.length), message: diagramsStrings.problemUnexpected(what, [], false) }
+  }
+  return { line: lastLine, message: diagramsStrings.problemGeneric }
+}
+
+/** The one problem worth showing for a source: two diagrams first (a parser would only report a confusing token), then unsafe text. */
+export function sourceProblem(source: string): DiagramProblem | undefined {
+  const second = secondDiagramLine(source)
+  if (second !== undefined) return { line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: firstDiagram(source, second) } }
+  return unsafeProblem(source)
+}

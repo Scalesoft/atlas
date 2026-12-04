@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import mermaid from 'mermaid'
+import { cleanPaste, describeParseError, originalLine, secondDiagramLine, sourceProblem } from './problems'
+
+const failure = async (source: string) => { try { await mermaid.parse(source) } catch (cause) { return cause } throw new Error('parsed') }
+
+describe('diagram source problems', () => {
+  it('finds the second diagram of the owner\'s pasted-twice source and keeps only the first', () => {
+    const first = 'flowchart LR\n  A --> B\n  class D,F,M done'
+    const source = `${first}\nDiagram (Mermaid):\nflowchart LR\n  A --> B`
+    expect(secondDiagramLine(source)).toBe(4)
+    expect(sourceProblem(source)).toMatchObject({ line: 4, fix: { source: first } })
+    expect(secondDiagramLine('flowchart LR\n  A --> B\nsequenceDiagram\n  A->>B: x')).toBe(3)
+    // A node named like a diagram type is no second diagram.
+    expect(secondDiagramLine('flowchart LR\n  pie --> graph\n  block')).toBeUndefined()
+    expect(secondDiagramLine('%% note\nflowchart LR\n  A --> B')).toBeUndefined()
+  })
+
+  it('strips what a copied block carries and replaces a source that already is a diagram', () => {
+    expect(cleanPaste('Postup\nDiagram (Mermaid):\nflowchart LR\n  A --> B', 'flowchart TD\n  X')).toEqual({ text: 'flowchart LR\n  A --> B', replace: true })
+    expect(cleanPaste('```mermaid\nsequenceDiagram\n  A->>B: x\n```', '')).toEqual({ text: 'sequenceDiagram\n  A->>B: x', replace: false })
+    expect(cleanPaste('  C --> D', 'flowchart LR\n  A --> B')).toEqual({ text: '  C --> D', replace: false })
+    expect(cleanPaste('flowchart LR\n  A --> B', 'flowchart LR\n  A --> B')).toMatchObject({ replace: true })
+  })
+
+  it('says in Czech where the parser stopped and offers quotes for a bracket in a label', async () => {
+    const source = '%% comment\nflowchart LR\n  A[Start] --> B[Text (x)]'
+    const problem = describeParseError(await failure(source), source)
+    expect(problem.line).toBe(3)
+    expect(problem.message).toContain('„(“')
+    expect(problem.fix?.source).toBe('%% comment\nflowchart LR\n  A[Start] --> B["Text (x)"]')
+    expect(describeParseError(await failure('flowchart LR\n A --> B\n C -->\n'), 'flowchart LR\n A --> B\n C -->\n')).toMatchObject({ line: 3 })
+    expect(describeParseError(await failure('foo\n a'), 'foo\n a').line).toBe(1)
+    expect(describeParseError(await failure('gitGraph\n commit\n  brunch x'), 'gitGraph\n commit\n  brunch x')).toMatchObject({ line: 3, message: expect.stringContaining('„brunch“') })
+  })
+
+  it('maps a line of the comment-free text Mermaid parses back to the source', () => {
+    expect(originalLine('\n%% a\n  %% b\nflowchart LR\n%% c\n  A', 2)).toBe(6)
+    expect(originalLine('flowchart LR\n  A', 2)).toBe(2)
+  })
+
+  it('points at the line of text the node refuses', () => {
+    expect(sourceProblem('flowchart LR\n  A[x<y] --> B')).toMatchObject({ line: 2 })
+    expect(sourceProblem('flowchart LR\n  A --> B')).toBeUndefined()
+  })
+})

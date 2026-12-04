@@ -27,4 +27,29 @@ export interface DiagramsStrings {
   /** Render-failed status text; `keptPreviousImage` prefixes a note that the last valid preview is still shown. */
   renderFailed: (message: string, keptPreviousImage: boolean) => string
   saveFailed: string
+  /** A problem of the source shown under the editor and at its line: `Řádek 3: …`. */
+  problemAt: (line: number, message: string) => string
+  problemTwoDiagrams: (line: number) => string
+  problemDirective: string
+  problemFrontMatter: string
+  /** `<` followed by a letter looks like HTML, which the node refuses. */
+  problemAngle: string
+  problemUnknownType: string
+  problemUnfinished: string
+  problemGeneric: string
+  /** The parser found `what` where it expected one of `expected` (up to three, already quoted); `quotable`: a quote fix is offered. */
+  problemUnexpected: (what: string, expected: readonly string[], quotable: boolean) => string
+  /** Fix buttons. */
+  fixKeepFirst: string
+  fixQuote: string
+  /** Names of parser tokens that have no single character. */
+  tokenNode: string
+  tokenLineEnd: string
+  tokenEnd: string
+  tokenArrow: string
+  tokenString: string
+  tokenText: string
+  tokenDiagram: string
+  /** Announced when a pasted diagram replaced the source instead of being appended to it. */
+  pasteReplaced: string
 }

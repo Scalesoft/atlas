@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/core'
 import { createDiagramNode, createDiagramsPlugin, insertDiagram, normalizeDiagram, type MarkdownDiagramData } from './index'
 import { diagramRuntime, naturalSizeSvg } from './runtime'
 
-const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }))
+const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(), parse: vi.fn() }))
 vi.mock('mermaid', () => ({ default: mermaid }))
 const data: MarkdownDiagramData = { version: 1, source: 'flowchart LR\n A --> B', caption: 'Postup' }
 const controllers: MarkdownEditorController[] = []
@@ -125,7 +125,27 @@ describe('diagram module', () => {
     input('%%{init: {securityLevel:"loose"}}%%')
     expect(textarea.value).toContain('securityLevel')
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n BROKEN[')
-    expect(host.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('konfigurační direktivy')
+    expect(host.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('Řádek 1: Konfigurační direktivy')
+  })
+  it('says at which line the parser stopped and fixes it with one click', async () => {
+    const { host, input, editor } = await mountedEditor()
+    mermaid.parse.mockRejectedValueOnce(Object.assign(new Error('Parse error'), { hash: { token: 'PS', text: '(', expected: ["'SQE'"], loc: { first_line: 2, last_line: 2 } } }))
+    input('flowchart LR\n  A[Text (x)] --> B')
+    await vi.waitFor(() => expect(host.querySelector('.md-diagram-status')!.textContent).toBe('Řádek 2: Tady Mermaid nečeká „(“; čeká třeba „]“. Text se závorkou dejte do uvozovek.'))
+    const fix = host.querySelector<HTMLButtonElement>('.md-diagram-fix')!
+    expect(fix.hidden).toBe(false)
+    fix.click()
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n  A["Text (x)"] --> B')
+  })
+  it('replaces the source with a pasted copy of a whole diagram instead of appending it', async () => {
+    const { host, textarea, editor } = await mountedEditor()
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'Postup\nDiagram (Mermaid):\nflowchart TD\n  X --> Y' } })
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+    textarea.dispatchEvent(paste)
+    expect(paste.defaultPrevented).toBe(true)
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n  X --> Y')
+    expect(host.querySelector('.md-diagram-status')!.textContent).toContain('nahradil zdroj')
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()
