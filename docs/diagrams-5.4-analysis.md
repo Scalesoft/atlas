@@ -5,7 +5,15 @@ Stav: **analýza, 2026-12-04**. Nic se nemění; podklad k rozhodnutí v [atlas-
 **Doporučení v jedné větě:** Mermaid a tabule nechat jako dva systémy s různým účelem (text v dokumentu × prostorová
 pracovní plocha živých objektů), jejich styčný bod už existuje (diagram jako blok na tabuli), a celou 5.4 dát do
 lepšího editoru Mermaid: Monaco ze sdíleného `./source`, chyby na řádku česky, ochrana vložení, doplňování,
-klik v náhledu → řádek a malá sada „tahátek“ jen pro vývojový diagram. Převod Mermaid → tabule až Později.
+klik v náhledu → řádek a malá sada „tahátek“ jen pro vývojový diagram.
+
+**Rozhodnutí vlastníka (2026-12-04):**
+
+- Mermaid a tabule zůstávají **samostatné**; převod diagramu na tabuli se nedělá (ani Později).
+- Editor zdroje je **Monaco** (sdílený chunk `./source`).
+- Diagram se kreslí jako **inline SVG** — v editaci i pro čtenáře (§ 4.5).
+- Na tabuli je diagram **uzel** jako graf nebo kontakt: vedou k němu spojnice, patří do skupin a rámů. Editor se
+  tomu musí přizpůsobit, ne naopak (§ 4.7).
 
 ---
 
@@ -46,7 +54,11 @@ klik v náhledu → řádek a malá sada „tahátek“ jen pro vývojový diagr
   editor pro čtení i psaní), modul `diagrams.insert` je v nabídce tabule, výchozí velikost 420 × 260 a „fill“
   (`src/Atlas.Web/src/boards/boardFlow.ts:60`, `:71`, `editorBlocks.test.ts:67`). Proto `BoardBlock.test.ts:12`
   přednačítá `mermaid`. Hledání bloku čte jeho Markdown (`BoardProps.SearchText` → ```` ```mermaid ````).
-- Zlepšení editoru Mermaid tedy **automaticky dostane i tabule** — žádná další práce na straně tabulí.
+- Na tabuli je to plnohodnotný uzel: spojnice (`connector`, `FromItemId`/`ToItemId`) se váží na celý blok, ne na uzly
+  uvnitř diagramu; blok může být ve skupině nebo rámu a má velikost, kterou mu dala tabule (layout „fill“,
+  `boardBlockLayouts.css:79–83` roztahuje `img` přes `object-fit: contain`).
+- Zlepšení editoru Mermaid tedy dostane i tabule, ale se dvěma podmínkami z § 4.7 (vnější rámeček bloku se nemění,
+  editor kódu na zvětšeném/zmenšeném plátně).
 - Runtime už počítá s tabulí: sledování tématu ignoruje posun/zoom plátna (`themeMutation` v `runtime.ts`).
 
 ---
@@ -77,13 +89,13 @@ Překryv je jen **vývojový diagram** — a i tam se liší účel: v Mermaid �
 
 | | Co | Cena (dny 1 vývojáře, hrubě) | Migrace dat (AGENTS.md) | Hodnocení |
 |---|---|---|---|---|
-| **A** | Odděleně, jen lepší editor Mermaid (§ 4) | 12–15 | žádná; `data` zůstává `{version:1, source, caption}` | **doporučeno pro 5.4** |
+| **A** | Odděleně, jen lepší editor Mermaid (§ 4) | 15–18 | žádná; `data` zůstává `{version:1, source, caption}` | **doporučeno pro 5.4** |
 | **B1** | Mermaid jako uzel na tabuli | 0 — už existuje (`block`) | žádná | hotovo |
-| **B2** | „Rozložit na tabuli“: jednosměrný převod vývojového diagramu na tvary a spojnice | 3–5 | žádná (uživatelská akce zakládá nové prvky) | Později |
+| **B2** | „Rozložit na tabuli“: jednosměrný převod vývojového diagramu na tvary a spojnice | 3–5 | žádná (uživatelská akce zakládá nové prvky) | **zamítnuto vlastníkem** |
 | **C** | Obousměrně: vizuální úpravy zapisují zpět do zdroje | 15–25 a trvalé okrajové případy | žádná | jen podmnožina — viz § 4.6 |
 | **D** | Jeden společný model diagramu | měsíce | celoobsahová konverze → úloha na pozadí s dávkami, čtení obou tvarů (`docs/background-jobs.md`) | ne |
 
-**B2 v detailu.** Jen `flowchart`/`graph`. Rozvržení vzít z Mermaid samotného (bez nové závislosti): vykreslit
+**B2 v detailu** (zamítnuto, ponecháno pro záznam). Jen `flowchart`/`graph`. Rozvržení vzít z Mermaid samotného (bez nové závislosti): vykreslit
 mimo obraz jako dnes a přečíst z SVG polohy uzlů (`<g class="node" transform=…>` + `getBBox`) a body hran;
 tvar podle závorek (`[ ]` rect, `( )` rounded, `(( ))` ellipse, `{ }` diamond), hrana → `connector` s textem.
 Limity: dávka má 1–200 změn (`atlas_edit_board`; Mermaid povoluje 500 hran), podgrafy → rámy, styly `classDef` se
@@ -169,9 +181,27 @@ nejspíš zkopírovaný blok šel do schránky jako prostý text (neověřeno, k
 
 - Panel jako dvousloupcová mřížka, když má blok místo (container query na kořeni bloku, ne viewport; AGENTS.md),
   jinak pod sebou. Náhled je týž `visual`, který blok už kreslí — žádné druhé vykreslení.
-- Klik na uzel/hranu → `revealLine`. Dnes je náhled `<img>` (SVG v obrázku nemá DOM), takže při otevřeném zdroji
-  je potřeba vložit SVG inline. Mermaid ve `strict` sanitizuje DOMPurify a `htmlLabels: false`; i tak SVG ještě
-  jednou projít DOMPurify (SVG profil) a inline používat jen v otevřeném editoru, čtenář dál dostává `<img>`.
+- Klik na uzel/hranu → `revealLine`. Dnes je náhled `<img>` (SVG v obrázku nemá DOM), proto přechod na inline SVG.
+
+**Inline SVG i pro čtenáře (rozhodnuto).** Jedna cesta vykreslení pro oba režimy je jednodušší než obrázek pro
+čtenáře a SVG pro editaci. Čtenář získá: označitelný a kopírovatelný text popisků, Ctrl+F najde popisek v diagramu,
+čtečka obrazovky přečte popisky (a `accTitle`/`accDescr` Mermaid), ostré písmo při zvětšení, zvýraznění uzlu a jeho
+hran při najetí. Tisk/PDF se zjednoduší: `prepare()` už nečeká na dekódování obrázku (`decodedImage`).
+Co je potřeba ohlídat:
+
+- **Izolace CSS oběma směry**: Mermaid vkládá `<style>` a třídy `.node`, `.label`, `.edgePath`; styly stránky a tabule
+  by do SVG pronikly a naopak. Vložit SVG do **shadow root** bloku — izolace bez přejmenování, id se navíc nepotkají;
+  Ctrl+F i čtečky shadow DOM procházejí (ověřit ve Firefoxu).
+- **Bezpečnost**: obrázek nespustí nic, DOM ano. Mermaid `strict` + `htmlLabels: false` + `securityLevel` v `secure`
+  už sanitizuje; před vložením projít výstup ještě jednou DOMPurify (Mermaid ho přibaluje), profil SVG, bez
+  `foreignObject`, odkazů a událostí.
+- **Velikost**: `naturalSizeSvg` zůstává; na tabuli `width/height: 100%` + `preserveAspectRatio="xMidYMid meet"` místo
+  `object-fit` v `boardBlockLayouts.css:81`.
+- **Výkon tabule**: hodně diagramů s mnoha prvky v DOM při posunu/zoomu. Změřit na tabuli s ~20 diagramy proti
+  dnešnímu `img`; kdyby to bylo znát, mimo editaci na tabuli dát kořeni `content-visibility`/rasterizaci až při
+  oddálení (BoardBlock už má náhledovou dlaždici pro přehled, `BoardBlock.vue:68`).
+- Cena navíc proti „inline jen v editaci“: ~1 den (shadow root, CSS tabule, tisk, měření).
+
 - Mapování: uzly mají v SVG id typu `…-flowchart-A-0` / `data-id`, hrany `L_A_B_0`; řádek se najde vlastním
   rozborem zdroje (první definice `A`, řádek s hranou `A … B`). Jistě pro flowchart, state, class, ER; sekvence podle
   textu zprávy; ostatní typy bez kliku (nic se nerozbije, jen nereaguje).
@@ -192,6 +222,26 @@ Mimo 5.4: mazání uzlu z náhledu, přesun uzlu myší (nemá kam se zapsat), t
 Úchyty podle AGENTS.md: hover nesmí hýbat cílem, místo pro úchyty rezervované, fokus viditelný, celé gesto i
 z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
 
+### 4.7 Diagram jako uzel tabule
+
+Diagram na tabuli je prvek `block`, ke kterému vedou spojnice a který je ve skupinách a rámech. Z toho plyne:
+
+- **Vnější rámeček bloku patří tabuli.** Poloha, velikost a body napojení spojnic se řídí prvkem tabule, nikdy
+  obsahem: změna zdroje překreslí diagram uvnitř stejného rámečku („fill“, `preserveAspectRatio`), nezmění
+  šířku/výšku prvku, a spojnice tedy neposkočí. Na stránce se blok dál přizpůsobuje diagramu (dnešní chování).
+- **Ukazatel v klidu patří tabuli.** `BoardBlock` dává ukazatel ovládacím prvkům uvnitř bloku a textu ne, aby šel
+  blok chytit a táhnout (`BoardBlock.vue`, popis komponenty). Inline SVG proto na tabuli v klidu ukazatel nebere
+  (`pointer-events: none` na kořeni SVG): uzly diagramu nejsou body napojení, tažení bloku i tažení spojnice z jeho
+  okraje funguje jako dnes. Klik → řádek a tahátka jsou jen v editaci (dvojklik/Enter na bloku, jak už tabule umí).
+- **Monaco na plátně se zoomem.** Panel zdroje je dnes uvnitř uzlu, tedy pod `transform: scale()` plátna Vue Flow;
+  Monaco v transformovaném kontejneru počítá polohu kurzoru a výběru chybně. Na tabuli proto panel zdroje otevřít
+  jako ukotvený overlay v měřítku obrazovky u bloku (`registerMarkdownOverlay`, stejně jako popovery editoru), ne
+  uvnitř uzlu; v ukotveném panelu je i náhled vedle zdroje. Ověřit prototypem jako první krok bodu 3 v § 5.
+- **Tahátka nejsou spojnice tabule.** Spojení dvou uzlů *uvnitř* diagramu píše `A --> B` do zdroje; spojnice tabule
+  vede k bloku jako celku. V editaci bloku tabule svoje úchyty spojnic skryje, aby se gesta nepletla.
+- **Testy tabule**: `BoardBlock.test.ts` a příklad tabule v galerii (`dev/BoardEditorExample`) pokrýt blokem
+  s diagramem a spojnicí, který přežije změnu zdroje beze změny geometrie prvku.
+
 ---
 
 ## 5. Doporučení pro 5.4 a Později
@@ -202,18 +252,17 @@ z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
 2. Chyby na řádku česky (§ 4.2) — 1,5–2 d.
 3. Monaco inline v panelu, zvýraznění, sdílená historie, vzdálené změny bez skoku, textarea na telefonu (§ 4.1, § 4.4) — 3–4 d.
 4. Doplňování (§ 4.4) — 1–1,5 d.
-5. Náhled vedle zdroje a klik → řádek (§ 4.5) — 1,5 d.
+5. Inline SVG pro čtení i editaci (shadow root, sanitizace, tisk, měření tabule), náhled vedle zdroje a
+   klik → řádek (§ 4.5) — 2,5 d.
 6. Tahátka pro vývojový diagram: přejmenovat, spojit, „+“, směr (§ 4.6) — 3–4 d.
-7. Testy, příklad v galerii (`ComponentGallery.vue`), aktualizace řádku „Diagram“ v
+7. Diagram jako uzel tabule: stabilní rámeček, ukazatel v klidu, panel zdroje jako overlay mimo zoom plátna (§ 4.7) — 1,5 d.
+8. Testy, příklad v galerii (`ComponentGallery.vue`), aktualizace řádku „Diagram“ v
    `decision-editor-component-ui.md:62` a `content-modules.md:300` — 2 d.
 
-Celkem **≈ 12–15 dní**. Bez migrace dat, beze změny serveru (validátor i Markdown zůstávají). Tabule ho dostanou
-automaticky přes `BoardBlock`.
+Celkem **≈ 15–18 dní**. Bez migrace dat, beze změny serveru (validátor i Markdown zůstávají).
 
 **Později:**
 
-- B2 „Rozložit na tabuli“ (převod vývojového diagramu na tvary a spojnice).
-- Opačně: export tvarů a spojnic tabule do ```` ```mermaid ```` (pro AI a git).
 - Popisek diagramu v Markdownu (dnes se diagram s popiskem v Markdownu/MCP rozpadne na text) — např. volba za
   ```` ```mermaid ````; změna dialektu editoru i serveru (`MarkdownToRich.cs:732`), bez migrace.
 - Souběžné psaní do jednoho zdroje po znacích (zdroj jako `Y.Text` místo atributu) — dnes vyhrává poslední zápis.
@@ -222,8 +271,9 @@ automaticky přes `BoardBlock`.
 
 ## 6. Otevřené otázky pro vlastníka
 
-1. **Monaco** (sdílený chunk ~811 KB gzip, už ho stahuje Zdroj stránky a OpenAPI) s textareou na telefonu —
-   souhlas? Alternativa CodeMirror je lehčí, ale byl by to druhý editor kódu.
-2. **Rozsah tahátek**: stačí přejmenovat / spojit / „+“ / směr jen pro vývojový diagram? A je přijatelné, že
-   v otevřeném editoru je náhled inline SVG (kvůli kliknutí), čtenář dál dostává obrázek?
-3. **Převod na tabuli (B2) a popisek v Markdownu**: do 5.4, nebo Později?
+Rozhodnuto: Monaco, inline SVG v obou režimech, žádný převod na tabuli (viz začátek dokumentu). Zbývá:
+
+1. ~~**Rozsah tahátek**~~ — rozhodnuto: přejmenovat / spojit / „+“ / směr jen pro vývojový diagram stačí.
+2. **Popisek diagramu v Markdownu** (dnes se diagram s popiskem v Markdownu a MCP rozpadne na text): 5.4, nebo Později?
+3. **Čtenář na tabuli**: má diagram na tabuli v klidu reagovat na najetí (zvýraznění uzlu), nebo zůstat „obrázkem“,
+   aby se blok vždy dal chytit? Doporučuji obrázkové chování na tabuli, zvýraznění jen na stránce.
