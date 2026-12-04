@@ -25,7 +25,7 @@ async function mountedEditor({ board = false } = {}) {
   // A click on the drawing only selects the block; a click on its source (or Enter, or the toolbar's „Upravit“ button) opens the source panel in place.
   document.querySelector<HTMLElement>('.md-module')!.click()
   document.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
-  // On a board the panel floats beside the block, outside its host.
+  // The source opens in the wide editor dialog, outside the block's host.
   const textarea = document.querySelector<HTMLTextAreaElement>('.md-diagram-source-editor textarea')!
   const input = (source: string) => { textarea.value = source; textarea.dispatchEvent(new Event('input', { bubbles: true })) }
   return { controller, editor, host, textarea, input }
@@ -171,6 +171,23 @@ describe('diagram module', () => {
       drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keypress', { key, bubbles: true, composed: true, cancelable: true }))
     }
     expect(editor.state.doc.firstChild!.type.name).toBe('diagram')
+  })
+  it('leaves the keyboard in the source when an undo redraws after a node was added from a focused node', async () => {
+    const { textarea, editor } = await mountedEditor()
+    const nodes = (...ids: string[]) => ids.map((id, i) => `<g class="node" data-id="${id}" id="md-diagram-9-flowchart-${id}-${i}"><rect/><text>${id}</text></g>`).join('')
+    mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${nodes('A', 'B', 'N3')}</svg>` })
+    textarea.value = 'flowchart TD\n A --> B'; textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
+    const b = drawn(document)!.querySelector<SVGElement>('[data-id=B]')!
+    b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, composed: true }))
+    const shadow = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!
+    await vi.waitFor(() => expect(shadow.querySelector('.rename')!.hasAttribute('data-shown')).toBe(true))
+    shadow.querySelector('.rename')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    textarea.focus()
+    const before = drawn(document)
+    editor.commands.undo()
+    await vi.waitFor(() => expect(drawn(document)).not.toBe(before))
+    expect(document.activeElement).toBe(textarea)
   })
   it('sets the layout and lines as optional fields that typing keeps and Mermaid draws with', async () => {
     const { host, input, editor } = await mountedEditor()

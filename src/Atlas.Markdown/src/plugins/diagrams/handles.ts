@@ -184,9 +184,12 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
       }
       if (!chart) { pendingRename = pendingFocus = undefined; return }
       const renaming = nodeElement(pendingRename)
-      if (renaming) { pendingRename = undefined; renameNodeAt(renaming); return }
+      // The new node's name field takes the keyboard: a focus remembered from the drawing it replaced is done.
+      if (renaming) { pendingRename = pendingFocus = undefined; renameNodeAt(renaming); return }
       const focusing = nodeElement(pendingFocus) as (Element & { focus?: () => void }) | undefined
-      if (focusing) { pendingFocus = undefined; focusing.focus?.() }
+      // Only focus that the redraw dropped comes back; it is never taken from elsewhere (the source after an undo).
+      const dropped = !doc.activeElement || doc.activeElement === doc.body || doc.activeElement === root.host
+      if (focusing) { pendingFocus = undefined; if (dropped) focusing.focus?.() }
     },
     destroy() { endDrag(); layer.remove() },
   }
