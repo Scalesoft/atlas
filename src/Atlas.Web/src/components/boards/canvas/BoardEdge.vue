@@ -96,24 +96,33 @@ const handles = computed(() => {
 });
 const GRID = 8;
 /** Saves the connector's routing props as one change, then drops the draft once the board shows the change (no frame of the old route). */
-function commit(patch: BoardPropsPatch) {
-  ctx.restyle(props.id, { props: patch });
+function commit(patch: BoardPropsPatch, coalesce?: string) {
+  // The server keeps at most 64 corners (BoardProps.MaxCorners): a route with more stays as it was.
+  if (!patch.points || patch.points.length <= MAX_CORNERS) ctx.restyle(props.id, { props: patch }, coalesce);
   void nextTick(() => ctx.draftRoute(props.id, undefined));
 }
+const MAX_CORNERS = 64;
 const settled = (from: Port, to: Port, corners: readonly Point[]) => { const kept = settle(from, to, corners); return kept.length ? kept : null; };
-/** Follows one pointer over the window until it is let go: handles renumber while a segment moves, so none of them holds it. */
+/**
+ * Follows one pointer over the window until it is let go: handles renumber while a segment moves, so none of them holds it. Let go it
+ * saves (`end`); a cancelled pointer or Esc drops the draft and saves nothing.
+ */
 function follow(event: PointerEvent, move: (at: Point, next: PointerEvent) => void, end: () => void) {
   const onMove = (next: PointerEvent) => { if (next.pointerId === event.pointerId) move(ctx.toBoard(next.clientX, next.clientY), next); };
-  const onEnd = (next: PointerEvent) => {
-    if (next.pointerId !== event.pointerId) return;
+  const stop = (save: boolean) => {
     window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onEnd);
-    window.removeEventListener("pointercancel", onEnd);
-    end();
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("keydown", onKey, true);
+    if (save) end(); else ctx.draftRoute(props.id, undefined);
   };
+  const onUp = (next: PointerEvent) => { if (next.pointerId === event.pointerId) stop(true); };
+  const onCancel = (next: PointerEvent) => { if (next.pointerId === event.pointerId) stop(false); };
+  const onKey = (key: KeyboardEvent) => { if (key.key === "Escape") { key.preventDefault(); key.stopPropagation(); stop(false); } };
   window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onEnd);
-  window.addEventListener("pointercancel", onEnd);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onCancel);
+  window.addEventListener("keydown", onKey, true);
 }
 /** Drags segment `index` across itself (snapping onto the grid, or onto a parallel segment it then merges with). */
 function dragSegment(event: PointerEvent, index: number) {
@@ -129,6 +138,8 @@ function dragSegment(event: PointerEvent, index: number) {
 function split(event: MouseEvent, index: number) {
   if (routed.value) commit({ points: splitSegment(routed.value.points, index, ctx.toBoard(event.clientX, event.clientY)) });
 }
+// Arrow presses in a quick series (600 ms apart at most, as an item's nudges) are one undo step.
+let nudged = 0, series = 0;
 /** The arrows move a focused handle one grid step across its segment. */
 function nudge(event: KeyboardEvent, index: number) {
   const route = routed.value, across = route && isAcross(route.points, index);
@@ -136,7 +147,10 @@ function nudge(event: KeyboardEvent, index: number) {
   if (!route || !by) return;
   event.preventDefault();
   event.stopPropagation();
-  commit({ points: settled(route.from, route.to, moveSegment(route.points, index, route.points[index]![across ? "y" : "x"] + by)) });
+  const now = performance.now();
+  if (now - nudged > 600) series++;
+  nudged = now;
+  commit({ points: settled(route.from, route.to, moveSegment(route.points, index, route.points[index]![across ? "y" : "x"] + by)) }, `route-nudge:${props.id}:${series}`);
 }
 /** Slides the label along an elbow's line: it stays at that fraction of the line as the route changes. A press without a move is a click. */
 function slideLabel(event: PointerEvent) {
@@ -201,7 +215,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
       <rect v-for="handle in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
         class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" tabindex="0" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
-        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
+        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
         @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split($event, handle.index)" @keydown="nudge($event, handle.index)" />
     </g>
   </g>

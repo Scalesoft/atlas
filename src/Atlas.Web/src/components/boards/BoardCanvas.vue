@@ -285,11 +285,14 @@ const routes = computed(() => {
     if (edge.data?.route !== "elbow" || !from || !to) return [];
     // A merged edge (a collapsed group) stands for several connectors: none of their own routing applies.
     const props = edge.data.merged ? undefined : edge.data.item.props, own = draft?.id === edge.id ? draft : undefined;
+    // Corners placed by hand go with both ends dragged the same way, as moveChanges stores them when the drag ends.
+    const a = ui.local.get(from.id), b = ui.local.get(to.id), dx = a && b && a.x - from.x === b.x - to.x && a.y - from.y === b.y - to.y ? { x: a.x - from.x, y: a.y - from.y } : undefined;
+    const corners = own?.corners ?? (dx && props?.points ? props.points.map(p => ({ x: p.x + dx.x, y: p.y + dx.y })) : props?.points);
     return [{
       id: edge.id, source: edge.source, target: edge.target, sourceBox: drawnOf(from, ui), targetBox: drawnOf(to, ui),
       fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide,
       ...(props?.fromSide && props.fromAt !== undefined && { fromAt: props.fromAt }), ...(props?.toSide && props.toAt !== undefined && { toAt: props.toAt }),
-      ...((own?.corners ?? props?.points)?.length && { corners: own?.corners ?? props!.points }),
+      ...(corners?.length && { corners }),
       ...((own?.labelAt ?? props?.labelAt) !== undefined && { labelAt: own?.labelAt ?? props!.labelAt }),
     }];
   });
@@ -2035,7 +2038,9 @@ function perItemState(): BoardCanvasContext["per"] {
   const isSingle = perItem(() => only(single.value)), isEditing = perItem(() => only(editing.value)), isHovered = perItem(() => only(hoveredEdge.value));
   const mark = perItem(() => highlight.value?.nodes), linkMark = perItem(() => highlight.value?.links);
   const target = perItem(() => new Map([...landing.value].map(id => [id, true])));
-  return { single: id => !!isSingle(id), editing: id => !!isEditing(id), mark, linkMark, dropTarget: id => !!target(id), hoveredEdge: id => !!isHovered(id), route: perItem(() => routes.value) };
+  return { single: id => !!isSingle(id), editing: id => !!isEditing(id), mark, linkMark, dropTarget: id => !!target(id), hoveredEdge: id => !!isHovered(id),
+    // Before the render, not at each write: a drop writes the drag's end, the batch and the local geometry, one routing pass each.
+    route: perItem(() => routes.value, "pre") };
 }
 /** The radius of a connector end's grab circle: 44 px for a finger (A7). */
 const endRadius = computed(() => (touching.value ? 22 : 12));
@@ -2043,7 +2048,7 @@ provide(boardCanvasKey, {
   flowId, canEdit: computed(() => props.canEdit), tool: activeTool, editing, editPoint, entering, single, overview, storedHeight: id => storedHeights.value.get(id), shift: computed(() => keys.value.shift), highlight, hoveredEdge, dropTarget: landing,
   per: perItemState(),
   startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, remove: removeItem, editedObject,
-  restyle: (id: string, patch: { props: BoardPropsPatch }) => send(styleChanges(items.value, [id], patch)),
+  restyle: (id: string, patch: { props: BoardPropsPatch }, coalesce?: string) => send(styleChanges(items.value, [id], patch), [], coalesce),
   toneOf, obstacles, endRadius, toBoard, draftRoute: (id, draft) => { routeDraft.value = draft && { id, ...draft }; }, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
 });
 /** A node of the minimap in its item's colour (the tone classes below), a frame as a pale area. */

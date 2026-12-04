@@ -83,6 +83,15 @@ describe("connectors routed together", () => {
     expect(createRouter()(dragged, cards.map(card => (card.id === moved.id ? moved : card))).get("l2-r2")!.path).toBe(after.get("l2-r2")!.path);
   });
 
+  it("route again when an end's card is resized round a port that stays where it was", () => {
+    // Both ends on the top sides: a taller first card does not move its port, but the line must now go round its new bottom.
+    const a: Card = { id: "a", x: 0, y: 0, width: 100, height: 60 }, b: Card = { id: "b", x: 0, y: 300, width: 100, height: 60 };
+    const route = createRouter(), one = (box: Card) => [input("1", box, b, { fromSide: "top", toSide: "top" })];
+    route(one(a), [a, b]);
+    const taller = { ...a, height: 270 };
+    expect(route(one(taller), [taller, b]).get("1")!.path).toBe(createRouter()(one(taller), [taller, b]).get("1")!.path);
+  });
+
   it("follows corners placed by hand, ends on a connection point and puts the label where it was slid to", () => {
     const [a, b] = [left[0]!, right[2]!];
     const corners = [{ x: 300, y: 40 }, { x: 300, y: 360 }];

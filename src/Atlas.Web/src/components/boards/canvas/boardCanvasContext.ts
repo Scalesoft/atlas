@@ -67,7 +67,8 @@ export interface BoardCanvasContext {
   /** A card's object edited in place (a contact's fields), written by the object path: one step of the board's undo (P6). */
   editedObject(id: string, edit: Pick<ObjectEdit, "objectId" | "before" | "after">): void;
   /** A colour or props of one item (a page card's whole page instead of its section). */
-  restyle(id: string, patch: { props: BoardPropsPatch }): void;
+  /** `coalesce`: a series of such changes that is one undo step (the arrows held on a connector's segment). */
+  restyle(id: string, patch: { props: BoardPropsPatch }, coalesce?: string): void;
   /** The colour an item shows: its own, else a requirement card's by its state, a frame's neutral grey (boardTone in BoardCanvas). */
   toneOf(item: BoardViewItem): BoardColor | undefined;
   /** Where connectors' labels and popovers go: Vue Flow's layer over the edges, found once (none until the flow is mounted). */
@@ -87,7 +88,7 @@ export const boardCanvasKey: InjectionKey<BoardCanvasContext> = Symbol("board-ca
  * Comparing the whole state with its id, every node and connector (1,400 on a large board) was checked again on each hover, selection,
  * drag over a frame and edit. Made in the canvas's setup; an entry is made when an item first reads it.
  */
-export function perItem<T>(source: () => ReadonlyMap<string, T> | undefined): (id: string) => T | undefined {
+export function perItem<T>(source: () => ReadonlyMap<string, T> | undefined, flush: "sync" | "pre" = "sync"): (id: string) => T | undefined {
   const entries = new Map<string, ShallowRef<T | undefined>>();
   let current = source();
   watch(source, next => {
@@ -95,7 +96,7 @@ export function perItem<T>(source: () => ReadonlyMap<string, T> | undefined): (i
     current = next;
     for (const id of before?.keys() ?? []) if (!next?.has(id)) { const entry = entries.get(id); if (entry) entry.value = undefined; }
     for (const [id, value] of next ?? []) { const entry = entries.get(id); if (entry) entry.value = value; }
-  }, { flush: "sync" });
+  }, { flush });
   return id => {
     let entry = entries.get(id);
     if (!entry) entries.set(id, (entry = shallowRef(current?.get(id))));

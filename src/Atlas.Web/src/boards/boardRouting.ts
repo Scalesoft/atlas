@@ -32,6 +32,8 @@ interface Entry { key: string; near: readonly Geometry[]; area: Box; drawn: Poin
 
 /** How far around its two ends a connector looks for cards and routes to keep clear of (as cardsNear). */
 const REACH = 320;
+/** The most routes one keeps clear of, the nearest ones: each adds lanes to its grid and a cost to every step (cardsNear caps cards so). */
+const AVOID = 40;
 const boxOf = (points: readonly Point[]): Box => ({
   x1: Math.min(...points.map(p => p.x)), y1: Math.min(...points.map(p => p.y)), x2: Math.max(...points.map(p => p.x)), y2: Math.max(...points.map(p => p.y)),
 });
@@ -65,22 +67,28 @@ export function createRouter() {
       const [baseFrom, baseTo] = base.get(input.id)!;
       const from = shiftPort(baseFrom, offsets.get(`${input.id}>`) ?? 0), to = shiftPort(baseTo, offsets.get(`${input.id}<`) ?? 0);
       const manual = !!input.corners?.length;
-      const key = `${from.x},${from.y},${from.side} ${to.x},${to.y},${to.side} ${manual ? JSON.stringify(input.corners) : ""}`;
+      // Its own cards are obstacles too: a card resized round a port that stays (its height, with the line on its top) routes it again.
+      const own = (box: Geometry) => `${box.x},${box.y},${box.width},${box.height}`;
+      const key = `${from.x},${from.y},${from.side} ${to.x},${to.y},${to.side} ${own(input.sourceBox)} ${own(input.targetBox)} ${manual ? JSON.stringify(input.corners) : ""}`;
       const old = entries.get(input.id);
       const area = { x1: Math.min(from.x, to.x) - REACH, y1: Math.min(from.y, to.y) - REACH, x2: Math.max(from.x, to.x) + REACH, y2: Math.max(from.y, to.y) + REACH };
       // The cards near it: only worked out when it may be routed (during a gesture, only for the connectors it moves).
       const near = manual || (old && !settled && old.key === key) ? old?.near ?? [] : cardsNear(obstacles, from, to, [input.source, input.target]);
-      const own = !old || old.key !== key;
+      const moved = !old || old.key !== key;
       const nearby = !!old && (!sameBoxes(old.near, near) || changed.some(box => overlaps(box, old.area)));
       let entry = old;
-      if (own || (settled && (nearby || stale.has(input.id)))) {
+      if (moved || (settled && (nearby || stale.has(input.id)))) {
         stale.delete(input.id);
-        const avoid: Point[][] = [], follow: Point[][] = [];
+        const avoid: { drawn: Point[]; box: Box }[] = [], follow: Point[][] = [];
         if (!manual) for (const other of laid) {
           if (!overlaps(other.entry.box, area)) continue;
-          (same(other.from, from) || same(other.to, to) ? follow : avoid).push(other.entry.drawn);
+          if (same(other.from, from) || same(other.to, to)) follow.push(other.entry.drawn); else avoid.push(other.entry);
         }
-        const points = manual ? manualRoute(from, to, input.corners!) : routeElbow(from, to, [input.sourceBox, input.targetBox, ...near], { avoid, follow });
+        // The nearest ones to its ends' middle (stable: the routing order breaks ties).
+        const mx = (from.x + to.x) / 2, my = (from.y + to.y) / 2;
+        const distance = (box: Box) => Math.max(0, box.x1 - mx, mx - box.x2) + Math.max(0, box.y1 - my, my - box.y2);
+        const kept = avoid.length > AVOID ? [...avoid].sort((a, b) => distance(a.box) - distance(b.box)).slice(0, AVOID) : avoid;
+        const points = manual ? manualRoute(from, to, input.corners!) : routeElbow(from, to, [input.sourceBox, input.targetBox, ...near], { avoid: kept.map(other => other.drawn), follow });
         const drawn = simplify(points);
         entry = { key, near, area, drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector) };
         // A new route, or one that left or joined the hand-routed ones at the front of the order, changes what comes after it.
