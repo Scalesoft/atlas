@@ -274,6 +274,6 @@ Celkem **≈ 15–18 dní**. Bez migrace dat, beze změny serveru (validátor i 
 Rozhodnuto: Monaco, inline SVG v obou režimech, žádný převod na tabuli (viz začátek dokumentu). Zbývá:
 
 1. ~~**Rozsah tahátek**~~ — rozhodnuto: přejmenovat / spojit / „+“ / směr jen pro vývojový diagram stačí.
-2. **Popisek diagramu v Markdownu** (dnes se diagram s popiskem v Markdownu a MCP rozpadne na text): 5.4, nebo Později?
-3. **Čtenář na tabuli**: má diagram na tabuli v klidu reagovat na najetí (zvýraznění uzlu), nebo zůstat „obrázkem“,
-   aby se blok vždy dal chytit? Doporučuji obrázkové chování na tabuli, zvýraznění jen na stránce.
+2. ~~**Popisek diagramu v Markdownu**~~ — rozhodnuto: do 5.4 (plán § 1, krok 8).
+3. ~~**Čtenář na tabuli**~~ — rozhodnuto: diagram se na tabuli chová jako graf (v klidu obrázek, interakce jen v editaci).
+4. ELK — rozhodnuto: ano, jako volba diagramu (plán § 2).

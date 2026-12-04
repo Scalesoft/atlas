@@ -48,14 +48,20 @@ analýzy). Bez migrace dat a beze změny serveru.
 5. Inline SVG pro čtení i editaci (shadow root, sanitizace, tisk, měření tabule), náhled vedle zdroje, klik → řádek (§ 4.5).
 6. Tahátka pro vývojový diagram: přejmenovat, spojit, „+“, směr (§ 4.6).
 7. Diagram jako uzel tabule: stabilní rámeček, ukazatel v klidu patří tabuli, panel zdroje jako overlay mimo zoom plátna (§ 4.7).
-8. Testy, galerie, rozhodnutí editoru a `content-modules.md`.
+8. Popisek diagramu v Markdownu (vlastník 2026-12-04: do 5.4): dnes se diagram s popiskem zapíše jako text
+   „popisek / Diagram (Mermaid): / zdroj“ a zpátky se z něj diagram nestane, takže ho úprava přes MCP rozbije. Popisek
+   jako volba na řádku ```` ```mermaid ```` v dialektu editoru i serveru (`EditorMarkdownWriter.cs`, `MarkdownToRich.cs:732`),
+   starý textový tvar se při čtení dál rozpozná; bez migrace.
+9. Testy, galerie, rozhodnutí editoru a `content-modules.md`.
 
 Rozhodnuto 2026-12-04: **Monaco**, které už máme (sdílený chunk se Zdrojem stránky a OpenAPI), žádný druhý editor kódu.
 Vlastník chce, aby editor působil **rozumně hezky živě**: náhled se mění za psaní plynule (prolnutí, bez bliknutí a skoku
 výšky), chyba se objeví a zmizí s animací u řádku, nic neskáče; jen tokeny z `motion.css` a omezený pohyb podle AGENTS.md.
 
 Rozhodnuto 2026-12-04: tahátka jen pro vývojový diagram (přejmenovat, spojit, „+“, směr). Diagram se kreslí jako inline SVG
-v editaci i pro čtenáře (označitelný text, Ctrl+F, čtečky, ostré písmo).
+v editaci i pro čtenáře (označitelný text, Ctrl+F, čtečky, ostré písmo). Na tabuli se diagram chová **stejně jako graf**
+(`chart`, oba jsou `block` s rozložením „fill“): v klidu je to obrázek, který se chytá a táhne celý, bez reakce na najetí;
+klik → řádek a tahátka jen v editaci bloku.
 
 ## 2. Vedení čar
 
@@ -95,14 +101,13 @@ Později: obcházení karet i pro oblou čáru, popisek mimo karty a jiné popis
 Atlas dnes pevně nastavuje `layout: 'dagre'` a `curve: 'basis'` (`src/Atlas.Markdown/src/plugins/diagrams/runtime.ts`), aby
 uložené diagramy vypadaly stejně; direktivy `%%{…}%%` a front matter jsou kvůli bezpečnosti zakázané. Mermaid 12.3 už má
 v balíku rozvržení **ELK** (líný chunk `elk-*.mjs`, žádná nová závislost), které vede čáry přehledněji a s menším
-počtem křížení. Návrh: volba diagramu „Rozvržení: Klasické / Přehledné (ELK)“ a „Čáry: oblé / pravoúhlé / rovné“
+počtem křížení. Rozhodnuto (vlastník 2026-12-04, ELK ano): volba diagramu „Rozvržení: Klasické / Přehledné (ELK)“ a „Čáry: oblé / pravoúhlé / rovné“
 v panelu editoru, uložená jako nepovinná pole v `data` (bez pole = dnešní vzhled, takže žádná migrace; validátor serveru
 a manifest schématu je přijmou). Platí jen pro typy, které rozvržení podporují (vývojový diagram, stavy, …, ověřit);
 ostatní typy se nemění.
 
 ## Později
 
-- Popisek diagramu v Markdownu.
 - Souběžné psaní do jednoho zdroje po znacích (`Y.Text`).
 - Kontrola syntaxe Mermaid při zápisu přes MCP.
 - Tahátka pro další typy diagramů.
