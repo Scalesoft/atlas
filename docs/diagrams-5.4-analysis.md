@@ -1,0 +1,229 @@
+# Diagramy v 5.4 — Mermaid a tabule (analýza)
+
+Stav: **analýza, 2026-12-04**. Nic se nemění; podklad k rozhodnutí v [atlas-5.4-plan.md § 1](atlas-5.4-plan.md).
+
+**Doporučení v jedné větě:** Mermaid a tabule nechat jako dva systémy s různým účelem (text v dokumentu × prostorová
+pracovní plocha živých objektů), jejich styčný bod už existuje (diagram jako blok na tabuli), a celou 5.4 dát do
+lepšího editoru Mermaid: Monaco ze sdíleného `./source`, chyby na řádku česky, ochrana vložení, doplňování,
+klik v náhledu → řádek a malá sada „tahátek“ jen pro vývojový diagram. Převod Mermaid → tabule až Později.
+
+---
+
+## 1. Dnešní stav
+
+### 1.1 Diagram (Mermaid) v editoru
+
+| Oblast | Jak to je | Kde |
+|---|---|---|
+| Data | Uzel `diagram`, atribut `data = { version: 1, source, caption }`; zdroj ≤ 20 000 znaků, popisek ≤ 500. Zakázané `%%{…}`, front matter `---` a cokoli jako HTML (`</?[a-z!]`). | `src/Atlas.Markdown/src/plugins/diagrams/index.ts` (`normalizeDiagram`), server `src/Atlas.Markdown.Sync/Schema/StructuredValidators.cs` (`Diagram`, `DiagramUnsafe`) |
+| Markdown | ```` ```mermaid ```` blok. **Diagram s popiskem nemá Markdown tvar**: zapíše se jako text „popisek\nDiagram (Mermaid):\nzdroj“ a zpátky se z něj diagram nestane. | `index.ts` (`markdown`, `text`), `src/Atlas.Server/Platform/Content/EditorMarkdownWriter.cs:897`, `MarkdownToRich.cs:707` (čtení), `:732` (argumenty za ```` ```mermaid ```` se zahazují s varováním) |
+| Vykreslení | Líně načtený `mermaid` 12.3 (`createMarkdownModuleLoader`), `securityLevel: 'strict'`, `layout: 'dagre'`, `look: 'classic'`, barvy z tokenů tématu (`diagramTheme`). Výsledné SVG jde do `<img src="data:image/svg+xml…">` (`naturalSizeSvg`). Rendery jsou serializované (`rendering`), debounce 200 ms. | `plugins/diagrams/runtime.ts` |
+| Úpravy | Výběrová lišta → panel pod diagramem: holá `<textarea>` + popisek, každá klávesa zapíše uzel (`history: 'typing'`), Esc zavře, Ctrl+Z/Y jde do historie dokumentu. Při chybě zůstává poslední platný náhled a pod ním surový text výjimky Mermaid. Rozhodnutí č. 7 „Živý textový zdroj“ (bez Použít/Zrušit). | `runtime.ts` (`save`, `keyboard`, `paint`), `docs/markdown/decision-editor-component-ui.md:20`, `:62` |
+| Spolupráce | Stránka je Yjs dokument; `data` je **jeden atribut uzlu**, tedy celá hodnota, poslední zápis vyhrává. Dva lidé píšící do jednoho zdroje si přepisují celé zdroje (ne po znacích). Vzdálená změna přepíše `textarea.value` (skok kurzoru). | `runtime.ts` (`update`) |
+| Historie | Verze stránky (PageHistory); zdroj je text, takže se dá číst i porovnat. | — |
+| Hledání | Textová projekce `"Diagram (Mermaid):\n" + source` (+ popisek) — popisky uzlů jsou dohledatelné. | `index.ts` (`text`) |
+| Export | PDF a export obsahu jdou přes stránku; `prepare()` čeká na render (PDF dostane obrázek), Markdown dostane ```` ```mermaid ```` (bez popisku). Záloha = databáze. | `docs/markdown/content-modules.md:331` |
+| AI / MCP | AI píše ```` ```mermaid ```` přímo do textu stránky (`atlas_get_syntax` → `MarkdownSyntaxReference.cs:151`), čte ho z `atlas_get_page`. Server kontroluje jen bezpečnost, ne syntaxi Mermaid — chybný diagram zjistí až čtenář. | `src/Atlas.Server/Features/Mcp/Tools/SyntaxTools.cs` |
+| Import | Wiki import (```` ```mermaid ````, neplatný zůstane kódem s nálezem `diagram-invalid`), soubor `.mmd`/`.mermaid`. | `Features/ContentImport/Domain/WikiPageConversion.cs:432`, `ImportFindings.cs:40`, `content-modules.md:138` |
+
+### 1.2 Tabule
+
+| Oblast | Jak to je | Kde |
+|---|---|---|
+| Data | Tabulka `Board` + řádky `BoardItem` (druh, x/y/šířka/výška, z, text, barva, `PropsJson`, konce spojnice, rodič). Druhy: `note, text, shape (rect/rounded/ellipse/diamond), frame, group, page, block, object, connector, links`. | `src/Atlas.Server/Features/Boards/Domain/BoardItem.cs`, `BoardItemKinds.cs`, `BoardProps.cs`, web `src/Atlas.Web/src/boards/boardApi.ts` |
+| Vykreslení a úpravy | Vue Flow v řízeném režimu; přímá manipulace (tažení, velikost, spojnice elbow/curved/straight, skupiny, rámy, přichytávání). Každé gesto = jedna dávka změn. | `src/Atlas.Web/src/boards/boardFlow.ts`, `components/boards/BoardCanvas.vue` |
+| Spolupráce | Ne Yjs: dávky `ApplyBoardBatch` s pořadovým číslem, živý kanál `BoardLiveChannel`, verze po prvcích, přítomnost přes heartbeat. | `Features/Boards/Commands/ApplyBoardBatch*.cs`, `BoardLiveChannel.cs` |
+| Historie | Log operací `BoardOperation` slouží k dohnání (`/boards/{id}/operations?after=`); uživatelská historie verzí tabule není, jen undo/redo v sezení. | `Domain/BoardOperation.cs`, `boards/boardModel.ts` |
+| Hledání | `BoardItem.SearchText` → `BoardSearchDocument` (název A, texty B, max 100 000 znaků). | `Domain/BoardSearch.cs` |
+| Export | Tabule nejsou v exportu obsahu ani v PDF (žádný odkaz z `Features/ContentExport`, `Features/PagePdfExports`); jen záloha databáze. | — |
+| AI / MCP | `atlas_get_board` (JSON prvků) a `atlas_edit_board` (1–200 změn v dávce, souřadnice počítá AI). | `Features/Boards/BoardMcpTools.cs` |
+| Import | Žádný. | — |
+| Tabule ve stránce | Živá tabule se do stránky nevkládá; stránka na ni odkazuje (odkaz s ikonou tabule), stránka může mít „svou“ tabuli (`Board.Purpose = "projector.board"`). | `Domain/Board.cs:11`, `plugins/pages` |
+
+### 1.3 Kde se už dotýkají
+
+- **Diagram Mermaid je na tabuli prvek `block`**: `BoardBlock.vue` kreslí uzel editoru jeho vlastním pluginem (jeden
+  editor pro čtení i psaní), modul `diagrams.insert` je v nabídce tabule, výchozí velikost 420 × 260 a „fill“
+  (`src/Atlas.Web/src/boards/boardFlow.ts:60`, `:71`, `editorBlocks.test.ts:67`). Proto `BoardBlock.test.ts:12`
+  přednačítá `mermaid`. Hledání bloku čte jeho Markdown (`BoardProps.SearchText` → ```` ```mermaid ````).
+- Zlepšení editoru Mermaid tedy **automaticky dostane i tabule** — žádná další práce na straně tabulí.
+- Runtime už počítá s tabulí: sledování tématu ignoruje posun/zoom plátna (`themeMutation` v `runtime.ts`).
+
+---
+
+## 2. Vztah: kdo co umí
+
+| Druh | Mermaid | Tabule |
+|---|---|---|
+| Vývojový diagram / proces | ✔ automatické rozvržení | ✔ ručně (tvary + spojnice) |
+| Sekvenční, třídy, stavy, ER, Gantt, mindmap, timeline, git, pie… | ✔ | ✘ (nemá sémantiku ani rozvržení) |
+| Volné rozložení, lepicí lístky, rámy, skupiny | ✘ | ✔ |
+| Živé karty stránek, kontaktů, objektů, požadavků, YouTrack | ✘ | ✔ |
+| Odvozené seznamy (lidé, čeká na, výskyty) | ✘ | ✔ |
+
+**Co dává Mermaid a tabule ne:** zdroj je text — diffuje se ve verzích, AI ho napíše i přečte bez souřadnic,
+přenáší se (GitHub, GitLab, Obsidian, import wiki), žije uvnitř dokumentu (verze, PDF, hledání, citace),
+rozvržení je zadarmo a deset typů diagramů.
+
+**Co dává tabule a Mermaid ne:** polohy a velikosti, přímá manipulace, bohaté a živé komponenty (objekty, stránky),
+skupiny/rámy, spolupráce po prvcích, komentáře k prvkům.
+
+Překryv je jen **vývojový diagram** — a i tam se liší účel: v Mermaid „popisuji proces v textu“, na tabuli
+„skládám a přemisťuji věci, o kterých mluvíme“.
+
+---
+
+## 3. Varianty
+
+| | Co | Cena (dny 1 vývojáře, hrubě) | Migrace dat (AGENTS.md) | Hodnocení |
+|---|---|---|---|---|
+| **A** | Odděleně, jen lepší editor Mermaid (§ 4) | 12–15 | žádná; `data` zůstává `{version:1, source, caption}` | **doporučeno pro 5.4** |
+| **B1** | Mermaid jako uzel na tabuli | 0 — už existuje (`block`) | žádná | hotovo |
+| **B2** | „Rozložit na tabuli“: jednosměrný převod vývojového diagramu na tvary a spojnice | 3–5 | žádná (uživatelská akce zakládá nové prvky) | Později |
+| **C** | Obousměrně: vizuální úpravy zapisují zpět do zdroje | 15–25 a trvalé okrajové případy | žádná | jen podmnožina — viz § 4.6 |
+| **D** | Jeden společný model diagramu | měsíce | celoobsahová konverze → úloha na pozadí s dávkami, čtení obou tvarů (`docs/background-jobs.md`) | ne |
+
+**B2 v detailu.** Jen `flowchart`/`graph`. Rozvržení vzít z Mermaid samotného (bez nové závislosti): vykreslit
+mimo obraz jako dnes a přečíst z SVG polohy uzlů (`<g class="node" transform=…>` + `getBBox`) a body hran;
+tvar podle závorek (`[ ]` rect, `( )` rounded, `(( ))` ellipse, `{ }` diamond), hrana → `connector` s textem.
+Limity: dávka má 1–200 změn (`atlas_edit_board`; Mermaid povoluje 500 hran), podgrafy → rámy, styly `classDef` se
+ztratí. Po převodu žádná vazba zpět. Hodnota je skutečná („začal jsem textem, teď chci volně přeskládat“), ale
+není to bolest, kterou vlastník popsal.
+
+**C — proč ne celé.** Mermaid nemá polohy; rozvržení počítá dagre/ELK. Posun uzlu myší se do zdroje zapsat nedá
+(leda jako komentář `%% pos`, který Mermaid ignoruje — tím bychom psali vlastní renderer = D). Co jde zapsat zpět
+bez ztrát: přejmenování popisku, nová hrana, nový uzel, směr (LR/TD), pořadí řádků. Mazání uzlu je riskantní
+(řetězy `A --> B --> C`, `A & B --> C`, podgrafy, `class`/`style` řádky). Proto jen tato podmnožina, jen pro
+vývojový diagram, jako přírůstek do textu (§ 4.6), ne jako druhý zdroj pravdy.
+
+**D — proč ne.** Sekvence, ER, Gantt atd. se na plátno s polohami nepřevedou a živé objekty tabule nemají v
+Mermaid tvar. Společný model by byl nadmnožinou obou s vlastním rendererem a převodem všech diagramů všech
+stránek (úloha na pozadí, kód čte oba tvary celé vydání, jednorázový převod mizí až v dalším vydání). Ztratili
+bychom přesně to, proč Mermaid chceme: text, který AI a git berou bez překladu.
+
+---
+
+## 4. Lepší editor Mermaid (varianta A)
+
+### 4.1 Editor kódu: Monaco ze sdíleného `./source`
+
+- `@atlas/markdown/source` už je přesně ta hranice: `mountSourceEditor(host, { language, setup, modelScope, onChange, onEscape })`
+  a editor umí `setDiagnostics([{ line, column, message, severity }])` (vlnovka + F8) a `revealLine(line)`
+  (`src/Atlas.Markdown/src/source/index.ts`). OpenAPI ukazuje vzor: jazykové služby v líném chunku
+  `plugins/openapi/monacoSetup.ts`, načtení přes `sourceEditorLoader.ts`.
+- Monaco chunk (~811 KB gzip, `bundle-budget.test.mjs` `sourceEditor`) je **sdílený se Zdrojem stránky a OpenAPI** —
+  kdo je otevřel, má ho v cache. Doplňování, hover a markery už jsou v `source/monaco/slim.ts`, takže
+  `sourceEditor` se nezvětší. Nový je jen malý chunk `plugins/diagrams/monacoSetup.ts` (Monarch tokenizer, completion
+  provider, mapování chyb; odhad 5–10 KB), který zvedne souhrnný rozpočet `monaco` — zvednutí se zapíše do commitu.
+- Úpravy `./source`: přidat jazyk (`SourceLanguage` + přípona `mmd` v `source/monaco/editor.ts`, nebo `plaintext`
+  a jazyk registrovaný v `setup`), volbu pro **sdílenou historii** (Ctrl+Z/Y → `editor.commands.undo/redo` dokumentu,
+  rozhodnutí č. 7) a zápis vzdálené změny **bez skoku kurzoru** (dnešní `setValue` maže undo a kurzor; stačí
+  minimální edit modelu). Eager vstup `./source` musí zůstat pod 2 KiB gzip.
+- **CodeMirror 6** (~150 KB gzip) by byl lehčí, ale byl by to druhý editor kódu vedle Monaco — `docs/ux-concepts.md`
+  zakazuje druhý mechanismus pro tentýž koncept. Nedoporučuji.
+- **Telefon**: Monaco na dotyku je slabé; při `pointer: coarse` / úzkém panelu nechat dnešní textareu (se stejnou
+  ochranou vložení a chybovou hláškou pod polem).
+- Kontrakty: plugin sahá na Monaco jen přes `mountSourceEditor(…, { setup })` (`tests/contracts/architecture.mjs:85`);
+  `monacoSetup.ts` se importuje jen z `runtime.ts` (už líný), nikdy z `index.ts`. Přednačtení (`prefetchSourceEditor`)
+  na hover/focus tlačítka zdroje v liště, nikdy při načtení stránky.
+- UX zůstává podle rozhodnutí č. 7: panel pod diagramem, živý zápis, Esc skryje, žádný modální dialog
+  (výjimka dialogu platí jen pro OpenAPI, `decision-editor-component-ui.md:21`).
+
+### 4.2 Chyby na řádku, česky
+
+- Před renderem `mermaid.parse(source)`. Parsery jison (flowchart, sequence, class, state, ER, gantt, C4, block…)
+  dávají `error.hash` s `loc.first_line/first_column/last_column`, `token` a `expected` (ověřeno v
+  `node_modules/mermaid/dist/chunks/mermaid.core/*` — `first_line`). Parsery langium (pie, gitGraph, packet,
+  architecture, radar, treemap…) mají řádek a sloupec v `lexerErrors/parserErrors`. `UnknownDiagramError` = první
+  řádek není známý typ.
+- Z toho `setDiagnostics` (vlnovka na místě) + jedna věta pod editorem. Tabulka tokenů → česky pro ~15 nejčastějších
+  (`PS` „(“, `PE` „)“, `SQS`/`SQE` „[ ]“, `DIAMOND_START` „{“, `NODE_STRING` název uzlu, `AMP` „&“, `COLON` „:“,
+  `MINUS`, `ARROW`…), ostatní obecně „tady nečekám ‚X‘“. Návrhy oprav pro známé vzory:
+  - text se závorkou bez uvozovek → `A["text (x)"]` (přesně chyba typu „got 'PS'“),
+  - **druhý řádek s typem diagramu** (`flowchart`, `sequenceDiagram`… uprostřed zdroje) → „Zdroj obsahuje dva
+    diagramy (řádek 6)“ + akce „Ponechat jen první“ — to je případ ze snímku vlastníka,
+  - zakázané HTML/direktivy (`normalizeDiagram`) dnes jen tiše neuloží s hláškou; ukázat řádek. Pozor: regulár
+    `</?[a-z!]` odmítne i popisek `x<y` — hláška má říct, že jde o znak `<`, ne o „HTML“.
+- Poslední platný náhled zůstává (dnešní chování), jen chyba přestane být surový výpis parseru.
+
+### 4.3 Ochrana proti zdvojení při vložení
+
+Snímek: za `class D,F,M` se vložilo `Diagram (Mermaid):` a celý zdroj znovu. Prefix `Diagram (Mermaid):` je
+textová projekce bloku (`text` v `index.ts`; stejný tvar píše `EditorMarkdownWriter` pro diagram s popiskem) —
+nejspíš zkopírovaný blok šel do schránky jako prostý text (neověřeno, kudy přesně). Pravidla vložení do zdroje:
+
+1. Odstranit úvodní `[popisek\n]Diagram (Mermaid):\n` a obal ```` ```mermaid … ``` ````.
+2. Začíná-li vložený text typem diagramu a zdroj už nějaký má (nebo je vložený text shodný se zdrojem) →
+   **nahradit, ne připojit**, a říct to („Vložený diagram nahradil zdroj — Ctrl+Z vrátí“).
+3. Jinak vložit normálně. Pravidlo 2 drží i kontrola v § 4.2 pro případ, kdy zdvojení přijde jinudy.
+
+### 4.4 Zvýraznění a doplňování
+
+- Monarch tokenizer: klíčová slova typů a směrů, šipky (`-->`, `-.->`, `==>`, `->>`, `-->>`, `--x`, `o--o`…), řetězce,
+  `%%` komentáře, `classDef/class/style/subgraph/end`, `participant/actor/loop/alt/else/opt/par/note`.
+- Doplňování: 1. řádek → typy diagramů (se šablonami ze `starters` v `index.ts`); dál id uzlů už ve zdroji
+  (lehký vlastní rozbor řádků, stejný jako pro § 4.5), šipky, klíčová slova daného typu, `participant` jména v sekvenci.
+- Bez worker procesu (Markdown ho také nemá), vše v hlavním vlákně — zdroj je ≤ 20 000 znaků.
+
+### 4.5 Náhled vedle zdroje a klik → řádek
+
+- Panel jako dvousloupcová mřížka, když má blok místo (container query na kořeni bloku, ne viewport; AGENTS.md),
+  jinak pod sebou. Náhled je týž `visual`, který blok už kreslí — žádné druhé vykreslení.
+- Klik na uzel/hranu → `revealLine`. Dnes je náhled `<img>` (SVG v obrázku nemá DOM), takže při otevřeném zdroji
+  je potřeba vložit SVG inline. Mermaid ve `strict` sanitizuje DOMPurify a `htmlLabels: false`; i tak SVG ještě
+  jednou projít DOMPurify (SVG profil) a inline používat jen v otevřeném editoru, čtenář dál dostává `<img>`.
+- Mapování: uzly mají v SVG id typu `…-flowchart-A-0` / `data-id`, hrany `L_A_B_0`; řádek se najde vlastním
+  rozborem zdroje (první definice `A`, řádek s hranou `A … B`). Jistě pro flowchart, state, class, ER; sekvence podle
+  textu zprávy; ostatní typy bez kliku (nic se nerozbije, jen nereaguje).
+
+### 4.6 „Tahátka“ — nejlevnější věrohodná sada (jen flowchart/graph)
+
+Každé gesto je **jeden textový edit zdroje** (jeden krok historie), ne druhý model:
+
+| Gesto v náhledu | Zápis do zdroje |
+|---|---|
+| Dvojklik na popisek uzlu/hrany → pole přímo nad ním | `A[staré]` → `A[nové]`, `-->|staré|` → `-->|nové|` (uvozovky, když text obsahuje závorky) |
+| Táhnout z úchytu uzlu na jiný uzel | nový řádek `A --> B` |
+| „+“ u uzlu | nový řádek `A --> N1[Nový]` a rovnou přejmenování |
+| Přepínač směru LR/TD v hlavičce panelu | první řádek `flowchart LR` ↔ `flowchart TD` |
+| Alt+↑/↓ v kódu | přesun řádků (už v Monaco: `linesOperations`) |
+
+Mimo 5.4: mazání uzlu z náhledu, přesun uzlu myší (nemá kam se zapsat), tahátka pro jiné typy.
+Úchyty podle AGENTS.md: hover nesmí hýbat cílem, místo pro úchyty rezervované, fokus viditelný, celé gesto i
+z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
+
+---
+
+## 5. Doporučení pro 5.4 a Později
+
+**5.4 (nejmenší verze, která řeší popsanou bolest):**
+
+1. Ochrana vložení + detekce dvou diagramů (§ 4.3) — 0,5 d, funguje i s dnešní textareou, může jít první.
+2. Chyby na řádku česky (§ 4.2) — 1,5–2 d.
+3. Monaco inline v panelu, zvýraznění, sdílená historie, vzdálené změny bez skoku, textarea na telefonu (§ 4.1, § 4.4) — 3–4 d.
+4. Doplňování (§ 4.4) — 1–1,5 d.
+5. Náhled vedle zdroje a klik → řádek (§ 4.5) — 1,5 d.
+6. Tahátka pro vývojový diagram: přejmenovat, spojit, „+“, směr (§ 4.6) — 3–4 d.
+7. Testy, příklad v galerii (`ComponentGallery.vue`), aktualizace řádku „Diagram“ v
+   `decision-editor-component-ui.md:62` a `content-modules.md:300` — 2 d.
+
+Celkem **≈ 12–15 dní**. Bez migrace dat, beze změny serveru (validátor i Markdown zůstávají). Tabule ho dostanou
+automaticky přes `BoardBlock`.
+
+**Později:**
+
+- B2 „Rozložit na tabuli“ (převod vývojového diagramu na tvary a spojnice).
+- Opačně: export tvarů a spojnic tabule do ```` ```mermaid ```` (pro AI a git).
+- Popisek diagramu v Markdownu (dnes se diagram s popiskem v Markdownu/MCP rozpadne na text) — např. volba za
+  ```` ```mermaid ````; změna dialektu editoru i serveru (`MarkdownToRich.cs:732`), bez migrace.
+- Souběžné psaní do jednoho zdroje po znacích (zdroj jako `Y.Text` místo atributu) — dnes vyhrává poslední zápis.
+- Kontrola syntaxe Mermaid při zápisu přes MCP (server nemá JS parser; jen bezpečnostní kontrola).
+- Tahátka pro další typy (sekvence: pořadí zpráv; stavy).
+
+## 6. Otevřené otázky pro vlastníka
+
+1. **Monaco** (sdílený chunk ~811 KB gzip, už ho stahuje Zdroj stránky a OpenAPI) s textareou na telefonu —
+   souhlas? Alternativa CodeMirror je lehčí, ale byl by to druhý editor kódu.
+2. **Rozsah tahátek**: stačí přejmenovat / spojit / „+“ / směr jen pro vývojový diagram? A je přijatelné, že
+   v otevřeném editoru je náhled inline SVG (kvůli kliknutí), čtenář dál dostává obrázek?
+3. **Převod na tabuli (B2) a popisek v Markdownu**: do 5.4, nebo Později?
