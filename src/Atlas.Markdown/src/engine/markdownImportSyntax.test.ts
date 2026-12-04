@@ -270,6 +270,21 @@ describe('Editor Markdown dialect', () => {
   ].join('\n')
   const plugins = () => [createMathPlugin(), createDiagramsPlugin()]
 
+  it('reads a diagram\'s caption and options from its fence line, and its old text form, back as the diagram', () => {
+    const fenced = ['```mermaid caption="Tok \\"A\\" \\\\ B" layout=elk curve=step', 'flowchart LR', '  A --> B', '```'].join('\n')
+    const loaded = mount('rich', { plugins: plugins() })
+    loaded.editor.commands.setContent(fenced)
+    expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', attrs: { data: { source: 'flowchart LR\n  A --> B', caption: 'Tok "A" \\ B', layout: 'elk', curve: 'step' } } }])
+    expect(loaded.controller.getProjection()).toMatchObject({ markdown: fenced, markdownLossy: false })
+    // The text a copied block carries, and how a captioned diagram was written before 5.4 (its punctuation escaped).
+    loaded.editor.commands.setContent('Úvod\n\nPostup\nDiagram (Mermaid):\nflowchart LR\n  A\\[x\\] --> B\n\nZávěr')
+    expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph', 'diagram', 'paragraph'])
+    expect(blocks(loaded.editor)[1]).toMatchObject({ attrs: { data: { source: 'flowchart LR\n  A[x] --> B', caption: 'Postup' } } })
+    // An unknown option or value is left out, not an error.
+    loaded.editor.commands.setContent('```mermaid layout=grid size=2\nflowchart LR\n  A --> B\n```')
+    expect(blocks(loaded.editor)[0]!.attrs!.data).toEqual({ version: 1, source: 'flowchart LR\n  A --> B', caption: '' })
+  })
+
   it('keeps the quote prefix before a first paragraph that starts with a mark', () => {
     const source = ['> [!WARNING]', '> **Budget risk** over by 10 %.', '', '> [!NOTE]', '> ==Pozor== na *pátek* a ~~sobotu~~.'].join('\n')
     const loaded = mount('rich', { plugins: plugins() })

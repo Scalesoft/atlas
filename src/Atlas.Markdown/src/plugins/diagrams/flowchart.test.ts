@@ -40,5 +40,20 @@ describe('flowchart reading', () => {
     expect(setDirection(source, 'TD')!.split('\n')[0]).toBe('flowchart TD')
     expect(setDirection('graph\n  A', 'LR')).toBe('graph LR\n  A')
     expect(flowLabel('a "b"')).toBe('"a #quot;b#quot;"')
+    expect(flowLabel('a<b')).toBe('"a#lt;b"')
+  })
+
+  it('reads Mermaid\'s numbering of parallel edges and keeps edge text a label', () => {
+    // Mermaid numbers the edges between two nodes 0, 2, 3 (its counter is their number so far plus one).
+    const parallel = 'flowchart LR\n  A --> B\n  A -->|two| B\n  A --> B'
+    expect(flowLine(parallel, 'L_A_B_0')).toBe(2)
+    expect(flowLine(parallel, 'L_A_B_2')).toBe(3)
+    expect(flowLine(parallel, 'L_A_B_3')).toBe(4)
+    // Text that would read as an arrow stays the label; an empty name changes nothing.
+    expect(renameEdge(source, 'B', 'A', 0, 'a --> b')!.split('\n')[4]).toBe('  B -- "a --#gt; b" --> A')
+    expect(renameEdge(source, 'B', 'A', 0, ' ')).toBeUndefined()
+    // A node in the shape syntax names its label inside and is not renamed; a new node takes an id no line uses.
+    expect(renameNode('flowchart LR\n  A@{ shape: rect, label: "Old" } --> B', 'A', 'New')).toBeUndefined()
+    expect(addNode('flowchart LR\n  A --> B\n  subgraph N3\n  end', 'A', 'x').id).toBe('N4')
   })
 })

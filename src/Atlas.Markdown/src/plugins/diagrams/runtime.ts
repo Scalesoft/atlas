@@ -1,15 +1,13 @@
-import { markdownStrings, addMarkdownReadActions, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
+import { markdownStrings, addMarkdownReadActions, createIconElement, animateMarkdownMotion, openMarkdownContextPopover, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
-import { cleanPaste, describeParseError, sourceProblem, unsafeProblem, type DiagramProblem } from './problems'
+import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, type DiagramProblem } from './problems'
 import { diagramDrawing } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
 import { attachFlowchartHandles } from './handles'
 import styles from './style.css?inline'
 import drawingStyles from './drawing.css?inline'
-
-export { naturalSizeSvg } from './drawing'
 
 const loadMermaid = createMarkdownModuleLoader(async () => (await import('mermaid')).default)
 let nextDiagram = 0
@@ -121,6 +119,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
   render(initial) {
     let context = initial
     const { container, signal } = context, doc = container.ownerDocument, view = doc.defaultView
+    container.classList.add('md-diagram-room')
     const style = doc.createElement('style'); style.textContent = styles
     const figure = doc.createElement('figure'); figure.className = 'md-diagram'
     const visual = doc.createElement('div'); visual.className = 'md-diagram-visual'
@@ -130,7 +129,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const status = doc.createElement('p'); status.className = 'md-diagram-status'; status.setAttribute('role', 'status')
     // The sentence under the diagram unfolds and folds (height and opacity), keeping its last text while it folds.
     const message = doc.createElement('div'); message.className = 'md-diagram-message'
-    const fixButton = doc.createElement('button'); fixButton.type = 'button'; fixButton.className = 'md-diagram-fix'; fixButton.hidden = true
+    const fixButton = doc.createElement('button'); fixButton.type = 'button'; fixButton.className = 'md-btn md-diagram-fix'; fixButton.hidden = true
     const messageBody = doc.createElement('div'); messageBody.append(status, fixButton); message.append(messageBody)
     const details = doc.createElement('details'), summary = doc.createElement('summary'), sourcePreview = doc.createElement('pre')
     summary.textContent = diagramsStrings.sourceSummary; details.append(summary, sourcePreview)
@@ -144,13 +143,15 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const textarea = doc.createElement('textarea'); textarea.rows = 8; textarea.maxLength = DIAGRAM_SOURCE_LIMIT; textarea.spellcheck = false
     textarea.setAttribute('aria-label', diagramsStrings.sourceLabel); textarea.autocapitalize = 'off'; textarea.autocomplete = 'off'; sourceLabel.append(textarea)
     const code = doc.createElement('div'); code.className = 'md-diagram-code'; code.hidden = true
+    // Esc is Monaco's first (its suggestions, its find box), and the panel's only when Monaco has nothing to dismiss (onEscape).
+    code.dataset.mdOwnEscape = ''
     const title = doc.createElement('span'); title.textContent = diagramsStrings.sourceEditorTitle
     const tools = doc.createElement('div'); tools.className = 'md-diagram-editor-tools'
     // A flowchart's direction, one press away (the first line of the source).
     const directions = doc.createElement('div'); directions.className = 'md-diagram-pills'; directions.setAttribute('role', 'group'); directions.setAttribute('aria-label', diagramsStrings.directionLabel)
     const directionButtons = (['LR', 'TD', 'RL', 'BT'] as const).map(direction => {
-      const button = doc.createElement('button'); button.type = 'button'; button.dataset.direction = direction
-      button.textContent = { LR: '→', TD: '↓', RL: '←', BT: '↑' }[direction]
+      const button = doc.createElement('button'); button.type = 'button'; button.className = 'md-btn'; button.dataset.direction = direction
+      button.append(createIconElement(doc, ({ LR: 'arrow-right', TD: 'arrow-down', RL: 'arrow-left', BT: 'arrow-up' } as const)[direction], 14))
       const label = { LR: diagramsStrings.directionLR, TD: diagramsStrings.directionTD, RL: diagramsStrings.directionRL, BT: diagramsStrings.directionBT }[direction]
       button.title = label; button.setAttribute('aria-label', label)
       button.onclick = () => { const next = setDirection(context.data.source, direction); if (next !== undefined) setSource(next) }
@@ -174,7 +175,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const copy = drawingHost(doc); copy.stage.append(drawn.cloneNode(true)); copy.host.dataset.zoomed = ''; body.append(copy.host)
       } })
     }
-    visual.addEventListener('dblclick', event => { if (panel.hidden || !event.composedPath().some(node => node instanceof Element && node.matches('.node, .edgeLabel'))) zoom(visual.closest<HTMLElement>('[data-md-module]') ?? visual) })
+    visual.addEventListener('dblclick', event => { if (!opened || !event.composedPath().some(node => node instanceof Element && node.matches('.node, .edgeLabel'))) zoom(visual.closest<HTMLElement>('[data-md-module]') ?? visual) })
     addMarkdownReadActions(foot, signal, [
       { label: markdownStrings.modules.zoomBlock, icon: 'maximize-2', run: zoom },
       { label: markdownStrings.modules.copyWhat(diagramsStrings.sourceSummary.toLowerCase()), icon: 'copy', run: button => copyMarkdownText(button, context.data.source) },
@@ -186,13 +187,16 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let monaco: SourceEditor | undefined, mounting = false, problem: DiagramProblem | undefined
     let handles: { refresh(): void; destroy(): void } | undefined
     const editable = () => !stopped && !signal.aborted && !!context.editor?.isEditable && !!context.update
-    // Monaco is weak on touch, and a narrow phone has no room for it: the textarea stays there (§ 4.1).
+    // Monaco is weak on touch: a coarse pointer keeps the textarea (§ 4.1).
     const wantsMonaco = () => !!view?.matchMedia && !view.matchMedia('(pointer: coarse)').matches
     let fix: (() => void) | undefined
     /** The sentence under the diagram: a problem at its line with its fix, a note, or nothing. */
-    const say = (text: string, problemFix?: DiagramProblem['fix']) => {
-      if (text) { status.textContent = text; message.dataset.shown = '' } else delete message.dataset.shown
-      fixButton.hidden = !text || !problemFix || !editable()
+    const say = (text: string, problemFix?: DiagramProblem['fix'], error = false) => {
+      // A folded sentence keeps its last text while it folds (and its button), and leaves the accessibility tree.
+      message.setAttribute('aria-hidden', String(!text))
+      if (!text) { delete message.dataset.shown; return }
+      status.textContent = text; message.dataset.shown = ''; message.dataset.tone = error ? 'error' : 'note'
+      fixButton.hidden = !problemFix || !editable()
       fixButton.textContent = problemFix?.label ?? ''
       fix = problemFix && (() => setSource(problemFix.source))
     }
@@ -200,21 +204,61 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       problem = next
       monaco?.setDiagnostics(next ? [{ line: next.line, message: next.message, severity: 'error', source: 'Mermaid' }] : [], 'diagram')
     }
-    const sayProblem = (next: DiagramProblem) => { mark(next); say(diagramsStrings.problemAt(next.line, next.message), next.fix) }
+    const sayProblem = (next: DiagramProblem) => { mark(next); say(diagramsStrings.problemAt(next.line, next.message), next.fix, true) }
     fixButton.onclick = () => fix?.()
-    const showEditor = (show: boolean) => {
-      if (panel.hidden === show) context.closeHistory?.()
+    let opened = false
+    const folds = new WeakMap<HTMLElement, Pick<Animation, 'cancel' | 'finished'>>()
+    /**
+     * Disclosure (AGENTS.md): the element unfolds from nothing or folds to nothing in height, margin and opacity, then `hidden` lands.
+     * A fold reversed midway continues from where it is. Without Web Animations (or `instant`: writing was taken away) it is at once.
+     */
+    const fold = (element: HTMLElement, open: boolean, instant = false) => {
+      folds.get(element)?.cancel(); folds.delete(element)
+      if (instant || typeof element.animate !== 'function' || !element.isConnected) { element.hidden = !open; return }
+      const style = view?.getComputedStyle(element)
+      const from = element.hidden ? { height: 0, opacity: 0 } : { height: element.getBoundingClientRect().height, opacity: Number(style?.opacity ?? 1) }
+      element.hidden = false
+      const height = element.getBoundingClientRect().height, margin = view?.getComputedStyle(element).marginTop ?? '0px'
+      const motion = markdownMotion(element)
+      const animation = animateMarkdownMotion(element, [
+        { height: `${from.height}px`, opacity: from.opacity, marginTop: from.height ? margin : '0px', overflow: 'hidden' },
+        { height: `${open ? height : 0}px`, opacity: open ? 1 : 0, marginTop: open ? margin : '0px', overflow: 'hidden' },
+      ], { duration: motion.duration('base'), fill: 'none' }, motion)
+      folds.set(element, animation)
+      void animation.finished.then(() => { if (folds.get(element) === animation) { folds.delete(element); if (!open) element.hidden = true } }, () => undefined)
+    }
+    // A block in a box of its own (a board's item, `data-md-single-block`) under the board's zoom: the source opens as an anchored
+    // panel at screen scale beside it (Monaco measures wrong under a transform, and the box would clip it); the block stays the preview.
+    const floating = () => !!context.editor?.view.dom.closest('[data-md-single-block]')
+    let closeFloating: (() => void) | undefined
+    /** Opens or closes the source panel; `instant` when writing was taken away (the panel goes at once, contract J1.2). */
+    const showEditor = (show: boolean, instant = false) => {
+      if (opened === show) { if (!show) fold(panel, false, instant); return }
+      opened = show
+      context.closeHistory?.()
       // The panel closes with the keyboard in it (a second Enter on the selected block): the focus goes back to the block, not to a hidden field.
-      const keyboardInside = !show && !panel.hidden && panel.contains(doc.activeElement)
-      const before = panel.hidden !== show ? visual.getBoundingClientRect() : undefined
-      panel.hidden = !show; foot.hidden = show; anchor?.setAttribute('aria-expanded', String(show))
-      figure.toggleAttribute('data-editing', show); drawing.host.toggleAttribute('data-interactive', show)
+      const keyboardInside = !show && panel.contains(doc.activeElement)
+      const inline = !(show ? floating() : closeFloating)
+      const before = inline ? visual.getBoundingClientRect() : undefined
+      anchor?.setAttribute('aria-expanded', String(show))
+      figure.toggleAttribute('data-editing', show && inline); drawing.host.toggleAttribute('data-interactive', show)
+      // The drawing is a picture at rest and a group of nodes to work with while the source is open.
+      drawing.host.setAttribute('role', show ? 'group' : 'img')
+      if (show && !inline && context.editor && !closeFloating) {
+        closeFloating = openMarkdownContextPopover({ editor: context.editor, anchor: figure, title: diagramsStrings.sourceEditorTitle, className: 'md-diagram-popover',
+          trackSelection: false, signal, interactionRoots: [visual], render(body) {
+            body.append(panel)
+            return () => { closeFloating = undefined; if (opened) showEditor(false, true); figure.append(panel) }
+          } })
+      } else if (!show && closeFloating) { const close = closeFloating; closeFloating = undefined; close() }
       // While the source is open the drawing is a tool (click → line, handles): its clicks do not reselect the block.
       visual.toggleAttribute('data-md-no-select', show)
       // The sentence about the source sits under the field while it is open, so it never pushes the field away while typing.
       if (show) panel.insertBefore(message, captionLabel); else figure.insertBefore(message, foot)
+      fold(panel, show, instant || !inline); if (inline) fold(foot, !show, instant)
       if (before) glide(before)
-      if (show) { if (wantsMonaco()) mountMonaco(); (monaco ?? textarea).focus(); handles?.refresh() }
+      handles?.refresh()
+      if (show) { if (wantsMonaco()) mountMonaco(); (monaco ?? textarea).focus() }
       else if (keyboardInside) returnFocus()
     }
     /** The drawing moves to its place beside or above the source instead of jumping there (the panel opens beside it on a wide block). */
@@ -227,10 +271,11 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         { transformOrigin: 'top left', transform: 'none' },
       ], { duration: motion.duration('base'), easing: motion.easeInOut, fill: 'none' }, motion)
     }
-    editors.set(figure, nextAnchor => { if (editable()) { anchor = nextAnchor; showEditor(panel.hidden === true) } })
-    sourcePreview.addEventListener('click', event => { const block = figure.closest<HTMLElement>('[data-md-module]'); if (block && editable() && panel.hidden) { event.preventDefault(); editors.get(figure)?.(block) } })
+    editors.set(figure, nextAnchor => { if (editable()) { anchor = nextAnchor; showEditor(!opened) } })
+    sourcePreview.addEventListener('click', event => { const block = figure.closest<HTMLElement>('[data-md-module]'); if (block && editable() && !opened) { event.preventDefault(); editors.get(figure)?.(block) } })
     // The source editor downloads when the reader shows that they may open it, never with the page.
-    foot.addEventListener('pointerenter', () => { if (editable() && wantsMonaco()) prefetchSourceEditor() })
+    const prefetch = () => { if (editable() && wantsMonaco()) prefetchSourceEditor() }
+    foot.addEventListener('pointerenter', prefetch); foot.addEventListener('focusin', prefetch)
     // The block itself (a click or Enter opened the panel) is no focus target: back to the editor and its node selection.
     const returnFocus = () => { anchor?.focus(); if (anchor && doc.activeElement !== anchor) context.editor?.view.focus() }
     close.onclick = () => { showEditor(false); returnFocus() }
@@ -269,7 +314,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       const run = async (): Promise<boolean> => {
         if (stopped || signal.aborted || current !== generation) return false
         if (!data.source.trim()) { visual.replaceChildren(); drawing.stage.replaceChildren(); hasVisual = false; mark(undefined); say(diagramsStrings.emptySource); return false }
-        const found = sourceProblem(data.source)
+        const found = unsafeProblem(data.source)
         if (found) { sayProblem(found); return false }
         try {
           const mermaid = await loadMermaid()
@@ -291,7 +336,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               })
               // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays.
               try { await mermaid.parse(data.source) } catch (cause) {
-                if (!stopped && !signal.aborted && current === generation) sayProblem(describeParseError(cause, data.source))
+                if (!stopped && !signal.aborted && current === generation) sayProblem(twoDiagramsProblem(data.source) ?? describeParseError(cause, data.source))
                 return false
               }
               if (stopped || signal.aborted || current !== generation) return false
@@ -310,7 +355,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
           return await painted
         } catch (cause) {
           if (stopped || signal.aborted || current !== generation) return false
-          say(diagramsStrings.renderFailed(cause instanceof Error ? cause.message : diagramsStrings.invalidSource, hasVisual))
+          say(diagramsStrings.renderFailed(cause instanceof Error ? cause.message : diagramsStrings.invalidSource, hasVisual), undefined, true)
           if (!hasVisual) { fallback.textContent = data.source; visual.replaceChildren(fallback) }
           return false
         }
@@ -343,13 +388,13 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const pasted = (text: string, value: string) => {
       const { text: clean, replace } = cleanPaste(text, value)
       if (!replace && clean === text) return undefined
-      if (replace) say(diagramsStrings.pasteReplaced)
+      // The replacement is one undo step of its own, as the sentence promises („Ctrl+Z vrátí původní“), not folded into the typing.
+      if (replace) { context.closeHistory?.(); say(diagramsStrings.pasteReplaced); queueMicrotask(() => context.closeHistory?.()) }
       return { text: clean, replaceAll: replace }
     }
     const mountMonaco = () => {
       if (monaco || mounting || stopped) return
       mounting = true
-      sourceLabel.hidden = true; code.hidden = false
       mountSourceEditor(code, {
         language: 'mermaid', value: textarea.value, ariaLabel: diagramsStrings.sourceLabel, modelScope: 'diagram', labels: markdownStrings.source,
         readonly: !editable(),
@@ -364,10 +409,13 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         monaco = editor
         if (editor.getValue() !== textarea.value) editor.syncValue(textarea.value)
         mark(problem)
-        if (!panel.hidden && panel.contains(doc.activeElement) || doc.activeElement === textarea) editor.focus()
+        // The textarea was the field while Monaco loaded: Monaco takes its place (and its keyboard) once it is there.
+        const typing = doc.activeElement === textarea
+        sourceLabel.hidden = true; code.hidden = false; editor.layout()
+        if (typing) editor.focus()
       }, () => {
         // Monaco did not load (offline, a blocked chunk): the textarea stays the field.
-        mounting = false; code.hidden = true; sourceLabel.hidden = false
+        mounting = false
       })
     }
     code.addEventListener('focusin', () => context.closeHistory?.()); code.addEventListener('focusout', () => context.closeHistory?.())
@@ -378,15 +426,17 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       textarea.focus(); textarea.setSelectionRange(start, start + (textarea.value.split('\n')[line - 1]?.length ?? 0))
     }
     // ProseMirror would take a press in the open drawing as a click on the block and pull the focus back to the page.
-    visual.addEventListener('mousedown', event => { if (!panel.hidden) event.stopPropagation() })
+    visual.addEventListener('mousedown', event => { if (opened) event.stopPropagation() })
+    // Esc on a node of the open drawing closes the panel, as from the source (decision 7).
+    visual.addEventListener('keydown', event => { if (event.key === 'Escape' && opened && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); showEditor(false); returnFocus() } })
     drawing.root.addEventListener('click', event => {
-      if (panel.hidden || !(event.target instanceof Element) || event.defaultPrevented) return
+      if (!opened || !(event.target instanceof Element) || event.defaultPrevented) return
       const line = drawingLine(context.data.source, clickedNames(event.target))
       if (line) reveal(line)
     })
     handles = attachFlowchartHandles({
       root: drawing.root, stage: drawing.stage, doc,
-      active: () => !panel.hidden && editable(),
+      active: () => opened && editable(),
       source: () => context.data.source,
       write: setSource,
     })
@@ -444,7 +494,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       if (context.editor && (textarea.value !== context.data.source || captionInput.value !== context.data.caption)) {
         retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { version: 1, source: textarea.value, caption: captionInput.value })
       }
-      composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false)
+      composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
       handles?.destroy(); monaco?.destroy(); monaco = undefined
     }
     signal.addEventListener('abort', stop, { once: true })
@@ -465,7 +515,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (sourceChanged && textarea.value !== next.data.source) { textarea.value = next.data.source; monaco?.syncValue(next.data.source) }
         if (context.data.caption !== next.data.caption && captionInput.value !== next.data.caption) captionInput.value = next.data.caption
         context = next; syncContent()
-        if (!editable()) showEditor(false)
+        if (!editable()) showEditor(false, true)
         monaco?.setReadonly(!editable())
         if (sourceChanged) paint()
       },
@@ -475,7 +525,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (stopped || signal.aborted || !context.editor) return
         monaco?.setReadonly(!on)
         if (on) { takeMarkdownDraft(context.editor, 'diagram', context.data); return }
-        showEditor(false)
+        showEditor(false, true)
         if (textarea.value !== context.data.source || captionInput.value !== context.data.caption) {
           retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { version: 1, source: textarea.value, caption: captionInput.value })
         }

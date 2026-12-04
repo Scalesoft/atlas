@@ -4,15 +4,21 @@
 // <style> and the page's styles do not meet.
 
 const SVG = 'http://www.w3.org/2000/svg', HTML = 'http://www.w3.org/1999/xhtml'
-const svgElements = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'style',
+// `a`: Mermaid wraps a node with a link (`click A href`) in one; dropping it dropped the node. Its href survives only as `#…`.
+const svgElements = new Set(['svg', 'a', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'style',
   'defs', 'marker', 'title', 'desc', 'clipPath', 'linearGradient', 'radialGradient', 'stop', 'use', 'symbol', 'pattern', 'mask', 'filter',
   'feDropShadow', 'feGaussianBlur', 'feOffset', 'feMerge', 'feMergeNode', 'feFlood', 'feComposite', 'feBlend', 'feColorMatrix', 'foreignObject'])
 // Labels some diagram kinds still draw as HTML inside foreignObject; Mermaid has run them through DOMPurify already.
 const htmlElements = new Set(['div', 'span', 'p', 'br', 'b', 'strong', 'i', 'em', 'code', 'small', 'sub', 'sup'])
 const linkAttributes = new Set(['href', 'xlink:href'])
 
-/** CSS without imports and without anything fetched from outside the drawing (`url(#marker)` stays). */
-export const safeCss = (css: string) => css.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none').replace(/expression\s*\(/gi, '(')
+/**
+ * CSS without imports and without anything the inserted drawing would fetch (`url(#marker)` stays). Escapes go first (`u\\72l(`
+ * would be `url(`), then the image functions. Mermaid's own render in its scratch element sees the author's CSS before this, as it
+ * always did (a deviation recorded in the 5.4 plan).
+ */
+export const safeCss = (css: string) => css.replace(/\\(?:[\da-f]{1,6}\s?|.)/gi, '').replace(/@import[^;]*;?/gi, '')
+  .replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none').replace(/(?:-webkit-)?image(?:-set)?\s*\(/gi, '(').replace(/expression\s*\(/gi, '(')
 
 function clean(element: Element): void {
   for (const child of [...element.children]) {
@@ -43,18 +49,10 @@ function naturalSize(root: Element): boolean {
   return true
 }
 
-const parse = (svg: string, view: Window & typeof globalThis) => {
-  const parsed = new view.DOMParser().parseFromString(svg, 'image/svg+xml')
-  const root = parsed.documentElement
-  return root?.localName === 'svg' && root.namespaceURI === SVG && !parsed.getElementsByTagName('parsererror').length ? root : undefined
-}
-
-/** The SVG text with its natural size (kept for callers that need the serialized drawing). */
-export function naturalSizeSvg(svg: string, view: (Window & typeof globalThis) | null): string {
-  if (!view?.DOMParser || !view.XMLSerializer) return svg
-  const root = parse(svg, view)
-  if (!root || !naturalSize(root)) return svg
-  return new view.XMLSerializer().serializeToString(root)
+// HTML, not XML: Mermaid serializes its SVG as HTML (`&nbsp;` in a label, `xlink:href` without its declaration), which XML refuses.
+function parse(svg: string, view: Window & typeof globalThis) {
+  const root = new view.DOMParser().parseFromString(svg, 'text/html').body.firstElementChild
+  return root?.localName === 'svg' && root.namespaceURI === SVG ? root : undefined
 }
 
 /** Mermaid's SVG as a node of `doc`: naturally sized and with nothing in it that runs or fetches. Undefined when it is no SVG. */

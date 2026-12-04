@@ -13,7 +13,8 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
   :host([data-interactive]) .node:hover > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); }
 }
 :host([data-interactive]) .node:focus { outline: none; }
-:host([data-interactive]) .node:focus-visible > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); stroke-width: 2px; }
+/* Focus is never animated and reads apart from hover: a heavier line. */
+:host([data-interactive]) .node:focus-visible > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); stroke-width: 3px; transition: none; }
 :host([data-interactive]) .node[data-active] > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9); }
 
 /* Handles over the drawing: absolutely placed, so showing them moves nothing. */

@@ -112,16 +112,31 @@ public sealed class MarkdownDialectTests
     }
 
     [Fact]
-    public void A_captioned_diagram_keeps_its_plain_text_form_and_stays_a_placeholder()
+    public void A_diagram_writes_its_caption_and_options_on_the_fence_line_and_reads_its_old_text_form_back()
     {
-        var captioned = Diagram("flowchart LR\n  A --> B", "Tok schválení");
+        var captioned = Diagram("flowchart LR\n  A --> B", "Tok \"schválení\" \\ A");
+        captioned["attrs"]!["data"]!["layout"] = "elk";
+        captioned["attrs"]!["data"]!["curve"] = "step";
         var markdown = EditorMarkdownWriter.Write(Doc([captioned]));
-        Assert.StartsWith("Tok schválení\nDiagram (Mermaid):\nflowchart LR\n", markdown, StringComparison.Ordinal);
-        Assert.Equal(["paragraph"], Parse(markdown).Select(RichDocument.TypeOf));
+        Assert.Equal("```mermaid caption=\"Tok \\\"schválení\\\" \\\\ A\" layout=elk curve=step\nflowchart LR\n  A --> B\n```", markdown);
+        Assert.Equal(captioned.ToJsonString(), Parse(markdown).Single().ToJsonString());
 
-        var projection = Project(captioned, Diagram("graph TD\n  X --> Y"), Math("mathBlock", " x"));
-        Assert.Equal("⟦c:1⟧\n\n```mermaid\ngraph TD\n  X --> Y\n```\n\n⟦c:2⟧\n", projection.Markdown);
-        Assert.Equal(["diagram", "mathBlock"], projection.Components.Select(x => x.Type));
+        // How a captioned diagram was written before 5.4 (and the editor's text projection) is read back as the diagram.
+        Assert.Equal(Diagram("flowchart LR\n  A[x] --> B", "Tok").ToJsonString(),
+            Parse("Tok\nDiagram (Mermaid):\nflowchart LR\n  A\\[x\\] --> B\n").Single().ToJsonString());
+        // A caption with a backtick has no option form: its diagram keeps the text form and stays a placeholder for AI.
+        var ticked = Diagram("graph TD\n  X --> Y", "a `b`");
+        Assert.Contains("\nDiagram (Mermaid):\ngraph TD", EditorMarkdownWriter.Write(Doc([ticked])), StringComparison.Ordinal);
+        // For AI a captioned diagram is now Markdown it can read and write, no longer a placeholder.
+        var projection = Project(Diagram("graph TD\n  X --> Y", "Tok"), Math("mathBlock", " x"));
+        Assert.Equal("```mermaid caption=\"Tok\"\ngraph TD\n  X --> Y\n```\n\n⟦c:1⟧\n", projection.Markdown);
+        Assert.Equal(["mathBlock"], projection.Components.Select(x => x.Type));
+    }
+
+    [Fact]
+    public void A_mermaid_fence_drops_an_option_the_diagram_does_not_know()
+    {
+        Assert.Equal(Diagram("flowchart LR\n  A --> B").ToJsonString(), Parse("```mermaid size=2\nflowchart LR\n  A --> B\n```\n").Single().ToJsonString());
     }
 
     [Fact]

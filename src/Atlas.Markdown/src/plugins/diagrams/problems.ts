@@ -11,14 +11,17 @@ export interface DiagramProblem {
   readonly fix?: DiagramFix
 }
 
-const directions = String.raw`(?:TB|TD|BT|RL|LR)`
-// A line that starts a diagram. `pie`, `block` or `graph` alone can be a node name, so those need what follows them.
-const header = new RegExp(String.raw`^\s*(?:(?:flowchart|graph)(?:\s+${directions})?\s*;?$|(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|gantt|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4(?:Context|Container|Component|Dynamic|Deployment)|sankey(?:-beta)?|xychart(?:-beta)?|block-beta|packet-beta|architecture-beta|kanban|radar-beta|treemap(?:-beta)?|zenuml)\b|pie(?:\s+(?:showData|title\b).*)?\s*$)`)
+/** The first word of every kind of diagram (Mermaid 12): the source of the header check here and of completion (monacoSetup.ts). */
+export const diagramTypes = ['flowchart', 'graph', 'sequenceDiagram', 'classDiagram', 'classDiagram-v2', 'stateDiagram', 'stateDiagram-v2',
+  'erDiagram', 'gantt', 'journey', 'gitGraph', 'mindmap', 'timeline', 'quadrantChart', 'requirementDiagram', 'pie', 'sankey', 'sankey-beta',
+  'xychart', 'xychart-beta', 'block-beta', 'packet-beta', 'architecture-beta', 'kanban', 'radar-beta', 'treemap', 'treemap-beta',
+  'C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment', 'zenuml'] as const
+export const diagramDirections = ['TB', 'TD', 'BT', 'RL', 'LR'] as const
+// A line that starts a diagram. `pie` or `graph` alone can be a node name, so those need what follows them.
+const plainTypes = diagramTypes.filter(type => !['flowchart', 'graph', 'pie'].includes(type)).sort((a, b) => b.length - a.length)
+const header = new RegExp(String.raw`^\s*(?:(?:flowchart|graph)(?:\s+(?:${diagramDirections.join('|')}))?\s*;?$|(?:${plainTypes.join('|')})(?![\w-])|pie(?:\s+(?:showData|title\b).*)?\s*$)`)
 const projection = /^\s*Diagram \(Mermaid\):\s*$/
 const comment = /^\s*(?:%%.*)?$/
-
-/** Whether a line starts a diagram (`flowchart LR`, `sequenceDiagram`, …). */
-export const isDiagramHeader = (line: string) => header.test(line)
 
 /**
  * The 1-based line where a second diagram starts: a header after the first one, or the editor's text projection
@@ -56,9 +59,10 @@ export function cleanPaste(pasted: string, current: string): { text: string; rep
   const lines = text.split('\n')
   const at = lines.findIndex(line => projection.test(line))
   if (at >= 0 && at <= 1) text = lines.slice(at + 1).join('\n')
-  const firstLine = text.split('\n').find(line => !comment.test(line)) ?? ''
+  const statements = text.split('\n').filter(line => !comment.test(line))
   const currentFirst = current.split('\n').find(line => !comment.test(line)) ?? ''
-  const replace = text.trim() !== '' && (text.trim() === current.trim() || (header.test(firstLine) && header.test(currentFirst)))
+  // A whole diagram: a header and something under it. A pasted first line alone (`flowchart TD` over `flowchart LR`) is an edit.
+  const replace = text.trim() !== '' && (text.trim() === current.trim() || (statements.length > 1 && header.test(statements[0]!) && header.test(currentFirst)))
   return { text, replace }
 }
 
@@ -156,9 +160,11 @@ export function describeParseError(cause: unknown, source: string): DiagramProbl
   return { line: lastLine, message: diagramsStrings.problemGeneric }
 }
 
-/** The one problem worth showing for a source: two diagrams first (a parser would only report a confusing token), then unsafe text. */
-export function sourceProblem(source: string): DiagramProblem | undefined {
+/**
+ * A second diagram glued after the first, the likely cause when Mermaid refuses a source (its own error would only name a confusing
+ * token). Asked only after Mermaid failed: a node may well be called `timeline` or `pie`.
+ */
+export function twoDiagramsProblem(source: string): DiagramProblem | undefined {
   const second = secondDiagramLine(source)
-  if (second !== undefined) return { line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: firstDiagram(source, second) } }
-  return unsafeProblem(source)
+  return second === undefined ? undefined : { line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: firstDiagram(source, second) } }
 }

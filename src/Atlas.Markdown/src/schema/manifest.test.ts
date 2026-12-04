@@ -198,7 +198,7 @@ const webDocument = () => ({
       mimeType: 'application/pdf', description: 'Původní PDF' } } },
     { type: 'contactCard', attrs: { data: { version: 1, contacts: [{ name: 'Petr Svoboda', title: 'Správce', organization: 'Modelsoft', phones: ['+420 123 456 789'],
       emails: ['petr@example.com'], website: 'https://example.com', kind: 'internal', internalUser: { id: 'user-1', name: 'Petr Svoboda' } }] } } },
-    { type: 'diagram', attrs: { data: { version: 1, source: 'flowchart LR\n  A --> B', caption: 'Tok' } } },
+    { type: 'diagram', attrs: { data: { version: 1, source: 'flowchart LR\n  A --> B', caption: 'Tok', layout: 'elk', curve: 'step' } } },
     { type: 'mathBlock', attrs: { data: { version: 1, expression: 'E = mc^2' } } },
     { type: 'tableOfContents', attrs: { data: { version: 1, title: 'Obsah', minLevel: 1, maxLevel: 4 } } },
     { type: 'openapi', attrs: { data: { version: 1, filename: 'api.yaml', mode: 'reference', uploadedBy: 'Jana Nováková',

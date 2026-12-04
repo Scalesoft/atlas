@@ -617,7 +617,9 @@
           "data": {
             "version": 1,
             "source": "flowchart LR\n  A --> B",
-            "caption": "Tok"
+            "caption": "Tok",
+            "layout": "elk",
+            "curve": "step"
           }
         }
       },

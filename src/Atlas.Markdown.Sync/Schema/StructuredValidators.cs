@@ -267,13 +267,19 @@ internal static class StructuredValidators
         "%%[" + JsWhitespace + "]*\\{|(?:^|[\\n\\r\\u2028\\u2029])[" + JsWhitespace + "]*---|</?[a-z!]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    /// <summary>plugins/diagrams/index.ts normalizeDiagram: Mermaid source without init directives, front matter or HTML.</summary>
+    /// <summary>
+    /// plugins/diagrams/index.ts normalizeDiagram: Mermaid source without init directives, front matter or HTML; optional
+    /// <c>layout</c> (elk) and <c>curve</c> (step, linear) since 5.4, absent on every older diagram.
+    /// </summary>
     private static string? Diagram(JsonElement value, JsonElement _)
     {
         if (value.ValueKind != JsonValueKind.Object || !Version1(value)
             || !Field(value, "source", out var source) || !TryString(source, out var text) || text.Length > 20_000
             || !Field(value, "caption", out var caption) || !TryString(caption, out var label) || label.Length > 500)
             return "must have version 1, a source of at most 20000 characters and a caption of at most 500 characters";
+        if ((Field(value, "layout", out var layout) && !(TryString(layout, out var layoutName) && layoutName == "elk"))
+            || (Field(value, "curve", out var curve) && !(TryString(curve, out var curveName) && curveName is "step" or "linear")))
+            return "layout may only be elk and curve only step or linear";
         return DiagramUnsafe.IsMatch(text) ? "the source cannot hold %%{…} directives, front matter (---) or HTML" : null;
     }
 

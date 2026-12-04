@@ -1,34 +1,54 @@
 import { estimateDiagramHeight } from './estimate'
 import { defineMarkdownBlockModule, pickNamedChoice, type MarkdownPlugin } from '../../core'
 import { diagramsStrings } from './strings'
+import { diagramStarters } from './starters'
 
-export interface MarkdownDiagramData { version: 1; source: string; caption: string }
+/**
+ * `layout` and `curve` are optional (5.4): without them a diagram keeps the drawing it always had (dagre, rounded lines), so stored
+ * diagrams need no migration. They apply to the kinds whose renderer reads them (flowchart, state, class, ER); others ignore them.
+ */
+export interface MarkdownDiagramData { version: 1; source: string; caption: string; layout?: 'elk'; curve?: 'step' | 'linear' }
 export const DIAGRAM_SOURCE_LIMIT = 20_000
+const layouts = ['elk'] as const, curves = ['step', 'linear'] as const
 export function normalizeDiagram(value: unknown): MarkdownDiagramData {
   const data = value as Partial<MarkdownDiagramData> | null
   if (!data || data.version !== 1 || typeof data.source !== 'string'
-    || data.source.length > DIAGRAM_SOURCE_LIMIT || typeof data.caption !== 'string' || data.caption.length > 500) {
+    || data.source.length > DIAGRAM_SOURCE_LIMIT || typeof data.caption !== 'string' || data.caption.length > 500
+    || (data.layout !== undefined && !layouts.includes(data.layout)) || (data.curve !== undefined && !curves.includes(data.curve))) {
     throw new TypeError(diagramsStrings.sourceRequired)
   }
   // Source is data, never a channel for changing renderer security or embedding HTML.
   if (/%%\s*\{|^\s*---|<\/?[a-z!]/im.test(data.source)) {
     throw new TypeError(diagramsStrings.htmlNotAllowed)
   }
-  return { version: 1, source: data.source, caption: data.caption }
+  return { version: 1, source: data.source, caption: data.caption, ...data.layout && { layout: data.layout }, ...data.curve && { curve: data.curve } }
 }
 /** A backtick fence longer than any backtick run in the source. */
 function codeFence(language: string, source: string): string {
   const ticks = '`'.repeat(Math.max(3, ...(source.match(/`+/g) ?? []).map(run => run.length + 1)))
   return `${ticks}${language}\n${source}\n${ticks}`
 }
-// `/diagram sekvence`: a starting diagram of that kind; matched by the Czech row title or the Mermaid word.
-export const diagramStarters = {
-  flowchart: { names: ['tok', 'proces'], source: 'flowchart LR\n  A[Začátek] --> B[Konec]' },
-  sequence: { names: ['sekvence'], source: 'sequenceDiagram\n  Klient->>Server: Požadavek\n  Server-->>Klient: Odpověď' },
-  class: { names: ['tridy'], source: 'classDiagram\n  Zakaznik --> Objednavka\n  class Objednavka {\n    +cislo\n  }' },
-  state: { names: ['stavy'], source: 'stateDiagram-v2\n  [*] --> Navrh\n  Navrh --> Hotovo\n  Hotovo --> [*]' },
-  gantt: { names: ['harmonogram'], source: 'gantt\n  dateFormat YYYY-MM-DD\n  Návrh :a1, 2026-01-05, 5d\n  Vývoj :after a1, 10d' },
-} as const
+/**
+ * The options after ```mermaid: `caption="…"` (`\"` and `\\` escaped), `layout=elk`, `curve=step|linear`. Server twin:
+ * MarkdownToRich.cs `DiagramOptions`, EditorMarkdownWriter.cs `case "diagram"`. A caption with a backtick or a line break has
+ * no option form (a backtick ends a fence's info string): such a diagram keeps its text form.
+ */
+export function diagramFenceInfo(data: MarkdownDiagramData): string | undefined {
+  if (/[`\r\n\0]/.test(data.caption)) return undefined
+  return [data.caption && `caption="${data.caption.replace(/[\\"]/g, '\\$&')}"`, data.layout && `layout=${data.layout}`, data.curve && `curve=${data.curve}`]
+    .filter(Boolean).join(' ')
+}
+/** What the options after ```mermaid say; anything unknown is left out (the server warns about it). */
+export function diagramFenceOptions(info: string): Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> {
+  const options: Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> = { caption: '' }
+  for (const [, key, quoted, bare] of info.matchAll(/(\w+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))/g)) {
+    const value = quoted === undefined ? bare! : quoted.replace(/\\(.)/g, '$1')
+    if (key === 'caption') options.caption = value.slice(0, 500)
+    else if (key === 'layout' && (layouts as readonly string[]).includes(value)) options.layout = value as 'elk'
+    else if (key === 'curve' && (curves as readonly string[]).includes(value)) options.curve = value as 'step' | 'linear'
+  }
+  return options
+}
 type Starter = keyof typeof diagramStarters
 const starterTitle = (kind: Starter) => ({ flowchart: diagramsStrings.kindFlowchart, sequence: diagramsStrings.kindSequence, class: diagramsStrings.kindClass,
   state: diagramsStrings.kindState, gantt: diagramsStrings.kindGantt })[kind]
@@ -41,11 +61,14 @@ const module = defineMarkdownBlockModule<MarkdownDiagramData>({
     title: text => starterTitle(starter(text)!) },
   normalize: normalizeDiagram,
   text: data => `${data.caption ? `${data.caption}\n` : ''}Diagram (Mermaid):\n${data.source}`,
-  // The editor dialect parses a ```mermaid fence back into a diagram; a caption has no Markdown form.
-  markdown: data => data.caption || /[\r\0]/.test(data.source) ? undefined : codeFence('mermaid', data.source),
+  // The editor dialect parses a ```mermaid fence back into a diagram, its caption and options from the fence line.
+  markdown: data => {
+    const info = diagramFenceInfo(data)
+    return info === undefined || /[\r\0]/.test(data.source) ? undefined : codeFence(info ? `mermaid ${info}` : 'mermaid', data.source)
+  },
   html: data => ['figure', {}, ['pre', {}, ['code', {}, data.source]], ['figcaption', {}, data.caption]],
-  // Core marks a ```mermaid fence (editor dialect); source failing validation stays a code block.
-  parseHTML: [{ tag: 'div[data-md-fence="mermaid"]', data: element => ({ version: 1, source: element.getAttribute('data-md-source') ?? '', caption: '' }) }],
+  // Core marks a ```mermaid fence (editor dialect), and a diagram's text form; source failing validation stays a code block.
+  parseHTML: [{ tag: 'div[data-md-fence="mermaid"]', data: element => ({ version: 1, source: element.getAttribute('data-md-source') ?? '', ...diagramFenceOptions(element.getAttribute('data-md-info') ?? '') }) }],
   load: () => import('./runtime').then(module => module.diagramRuntime),
 })
 export const createDiagramsPlugin = (): MarkdownPlugin => ({

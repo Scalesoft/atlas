@@ -3,7 +3,7 @@
 // line it does not understand is skipped, and Mermaid stays the judge of what the source means.
 
 export interface FlowLabel { readonly line: number; readonly start: number; readonly end: number; readonly text: string }
-export interface FlowNode { readonly id: string; readonly line: number; readonly label?: FlowLabel; readonly idEnd: number }
+export interface FlowNode { readonly id: string; readonly line: number; readonly label?: FlowLabel; readonly idEnd: number; readonly fixed?: boolean }
 export interface FlowEdge { readonly from: string; readonly to: string; readonly line: number; readonly label?: FlowLabel; readonly arrowEnd: number }
 export interface Flowchart {
   readonly headerLine: number
@@ -49,7 +49,11 @@ function readNode(text: string, at: number, line: number): { node: FlowNode; end
   }
   const style = /:::[\w-]+/y; style.lastIndex = end
   if (style.exec(text)) end = style.lastIndex
-  return { node: { id: id[0], line, label, idEnd }, end }
+  // `A@{ shape: …, label: … }` names its label inside: that node is read, but not renamed (fixed).
+  const shape = /@\{[^}]*\}/y; shape.lastIndex = end
+  const fixed = !!shape.exec(text)
+  if (fixed) end = shape.lastIndex
+  return { node: { id: id[0], line, label, idEnd, ...fixed && { fixed } }, end }
 }
 
 /** Reads `A & B` at `at`. */
@@ -116,9 +120,9 @@ export function readFlowchart(source: string): Flowchart | undefined {
   return { headerLine: headerIndex + 1, direction: header[3], nodes, edges }
 }
 
-/** A label as Mermaid reads it back: quoted when it holds a character that would end or change the shape. */
+/** A label as Mermaid reads it back: quoted when it holds a character that would end or change the shape; `<`/`>` as entities (no HTML). */
 export function flowLabel(text: string): string {
-  const clean = text.replace(/\n/g, ' ').replace(/"/g, '#quot;')
+  const clean = text.replace(/\n/g, ' ').replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;')
   return /[[\](){}|<>&;:#]|^\s|\s$/.test(clean) || clean === '' ? `"${clean}"` : clean
 }
 
@@ -128,7 +132,7 @@ const replaceLine = (source: string, line: number, edit: (text: string) => strin
 /** The source with a node's label renamed: its first labelled definition, or a label added to its first mention. */
 export function renameNode(source: string, id: string, label: string): string | undefined {
   const node = readFlowchart(source)?.nodes.get(id)
-  if (!node) return undefined
+  if (!node || node.fixed) return undefined
   if (node.label) return replaceLine(source, node.label.line, text => text.slice(0, node.label!.start) + flowLabel(label) + text.slice(node.label!.end))
   return replaceLine(source, node.line, text => `${text.slice(0, node.idEnd)}[${flowLabel(label)}]${text.slice(node.idEnd)}`)
 }
@@ -136,8 +140,9 @@ export function renameNode(source: string, id: string, label: string): string | 
 /** The source with the `index`-th edge from `from` to `to` labelled (Mermaid's `L_from_to_index`). */
 export function renameEdge(source: string, from: string, to: string, index: number, label: string): string | undefined {
   const edge = readFlowchart(source)?.edges.filter(item => item.from === from && item.to === to)[index]
-  if (!edge) return undefined
-  if (edge.label) return replaceLine(source, edge.line, text => text.slice(0, edge.label!.start) + (text[edge.label!.start - 1] === '|' ? flowLabel(label) : label.replace(/\n/g, ' ')) + text.slice(edge.label!.end))
+  // shortcut: an empty name does not remove a label (the source does); upgrade when a gesture needs to unlabel an edge.
+  if (!edge || !label.trim()) return undefined
+  if (edge.label) return replaceLine(source, edge.line, text => text.slice(0, edge.label!.start) + flowLabel(label) + text.slice(edge.label!.end))
   return replaceLine(source, edge.line, text => `${text.slice(0, edge.arrowEnd).trimEnd()}|${flowLabel(label)}| ${text.slice(edge.arrowEnd).trimStart()}`)
 }
 
@@ -154,7 +159,8 @@ export const connectNodes = (source: string, from: string, to: string) => `${sou
 export function addNode(source: string, from: string, label: string): { source: string; id: string } {
   const known = readFlowchart(source)?.nodes ?? new Map<string, FlowNode>()
   let number = known.size + 1
-  while (known.has(`N${number}`)) number++
+  // Not only the nodes read: an id in a line the reading skips (`subgraph N4`, `class N4 …`) is taken too.
+  while (known.has(`N${number}`) || new RegExp(`(^|[^\\p{L}\\p{N}_])N${number}($|[^\\p{L}\\p{N}_])`, 'u').test(source)) number++
   const id = `N${number}`
   return { id, source: `${source.trimEnd()}\n${indentOf(source)}${from} --> ${id}[${flowLabel(label)}]` }
 }
@@ -171,11 +177,13 @@ export function findEdge(chart: Flowchart, id: string): FlowEdge & { index: numb
   const parsed = /^L[-_](.+)[-_](\d+)$/.exec(id)
   if (!parsed) return undefined
   const [, joined, number] = parsed as unknown as [string, string, string]
+  // Mermaid counts the edges between two nodes 0, 2, 3, … (its counter is their number so far plus one, the first one excepted).
+  const index = Math.max(0, Number(number) - 1)
   for (let cut = 1; cut < joined.length - 1; cut++) {
     if (joined[cut] !== '_' && joined[cut] !== '-') continue
     const from = joined.slice(0, cut), to = joined.slice(cut + 1)
-    const edge = chart.edges.filter(item => item.from === from && item.to === to)[Number(number)]
-    if (edge) return { ...edge, index: Number(number) }
+    const edge = chart.edges.filter(item => item.from === from && item.to === to)[index]
+    if (edge) return { ...edge, index }
   }
   return undefined
 }

@@ -2,14 +2,11 @@
 // imported only from the diagram runtime when a source panel opens; Monaco itself is the chunk every source view shares.
 // Everything runs in the main thread: a source has at most 20 000 characters (docs/diagrams-5.4-analysis.md § 4.4).
 import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
-import { diagramStarters } from './index'
+import { diagramStarters } from './starters'
+import { diagramDirections as directions, diagramTypes as types } from './problems'
 import { readFlowchart } from './flowchart'
 import { diagramsStrings } from './runtimeStrings'
 
-const types = ['flowchart', 'graph', 'sequenceDiagram', 'classDiagram', 'classDiagram-v2', 'stateDiagram', 'stateDiagram-v2', 'erDiagram',
-  'gantt', 'journey', 'gitGraph', 'mindmap', 'timeline', 'quadrantChart', 'requirementDiagram', 'pie', 'sankey-beta', 'xychart-beta',
-  'block-beta', 'packet-beta', 'architecture-beta', 'kanban', 'radar-beta', 'treemap-beta', 'C4Context', 'C4Container', 'C4Component']
-const directions = ['TB', 'TD', 'BT', 'RL', 'LR']
 // Statements of each kind of diagram a reader types most; the first word of the header picks the list.
 const keywords: Record<string, readonly string[]> = {
   flowchart: ['subgraph', 'end', 'direction', 'classDef', 'class', 'style', 'linkStyle'],

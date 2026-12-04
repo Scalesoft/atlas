@@ -73,7 +73,11 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
     // Esc with nothing of the editor's own to dismiss (the find box, suggestions, a selection, more cursors, a message,
     // marker navigation, a snippet, a running format) goes to the host. Monaco prevents the default of every Esc itself,
     // so a host cannot tell the two apart from outside.
-    if (options.onEscape) mountedEditor.addCommand(monaco.KeyCode.Escape, () => options.onEscape!(),
+    // Actions, not commands: `addCommand` binds its key in the page-wide keybinding service for every editor and is never released,
+    // so with several editors mounted (a page of diagrams) the last one's handler took every editor's key. An action is this editor's.
+    const bind = (id: string, keybinding: number, run: () => void, keybindingContext?: string) =>
+      owned.push(mountedEditor.addAction({ id: `atlas.source.${id}`, label: id, keybindings: [keybinding], keybindingContext, run }))
+    if (options.onEscape) bind('escape', monaco.KeyCode.Escape, () => options.onEscape!(),
       '!findWidgetVisible && !suggestWidgetVisible && !editorHasSelection && !editorHasMultipleSelections && !messageVisible && !markersNavigationVisible && !inSnippetMode && !cancellableOperation')
     let original = options.value
     let changed = false
@@ -85,9 +89,9 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
     if (options.protectedBlocks) enableProtection(options.protectedBlocks)
     const { history, transformPaste } = options
     if (history) {
-      mountedEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => history.undo())
-      mountedEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, () => history.redo())
-      mountedEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ, () => history.redo())
+      bind('undo', monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => history.undo())
+      bind('redo', monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, () => history.redo())
+      bind('redoShift', monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ, () => history.redo())
     }
     if (transformPaste) {
       // Capture: the host sees the paste before Monaco's own textarea takes it.

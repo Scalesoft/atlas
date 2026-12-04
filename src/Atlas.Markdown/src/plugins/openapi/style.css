@@ -45,7 +45,6 @@
 .md-openapi-source-metadata input { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; }
 .md-openapi-source-metadata input:not([type=file]) { border: 1px solid var(--line, #d7dee6); border-radius: var(--radius-sm, 6px); padding: 7px 10px; background: var(--paper, #fff); color: var(--text, #17212b); }
 .md-openapi-source-modes { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 12px; }
-.md-openapi-source-modes .md-btn[aria-pressed=true] { border-color: var(--accent, #176b77); color: var(--accent-ink, #fff); background: var(--accent, #176b77); }
 .md-openapi-source-label { padding: 0 18px 6px; font-size: 12px; font-weight: 600; }
 .md-openapi-source-host { position: relative; flex: 1; min-height: 0; overflow: hidden; border-block: 1px solid var(--line, #d7dee6); }
 .md-openapi-source-host > [role=status] { margin: 14px 18px; }

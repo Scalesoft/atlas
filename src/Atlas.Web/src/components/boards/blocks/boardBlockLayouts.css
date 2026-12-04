@@ -75,11 +75,14 @@
 .board-node[data-block-layout] .board-block .md-chart-visual { flex: 1; height: auto; min-height: 48px; }
 .board-node[data-block-layout] .board-block .md-chart-title ~ details { display: none; }
 
-/* Diagram: the drawing fits the box, proportions kept; its source belongs to editing. */
+/* Diagram: like a chart, the drawing fits the item's box, proportions kept, and the box never follows the source (connectors stay put).
+   At rest it is a picture the board moves; click → line and the handles belong to editing, whose source panel floats beside the item. */
 .board-node[data-block-layout] .board-block .md-diagram { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .board-node[data-block-layout] .board-block .md-diagram-visual { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
-.board-node[data-block-layout] .board-block .md-diagram-visual img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
-.board-node[data-block-layout] .board-block .md-diagram > :is(details, .md-diagram-status) { display: none; }
+.board-node[data-block-layout] .board-block .md-diagram-drawing { width: 100%; height: 100%; }
+.board-node[data-block-layout] .board-block .md-diagram-drawing::part(stage) { height: 100%; }
+.board-node[data-block-layout] .board-block .md-diagram-drawing::part(drawing) { width: 100%; height: 100%; max-width: none; max-height: none; }
+.board-node[data-block-layout] .board-block .md-diagram-foot details, .board-node[data-block-layout] .board-block .md-diagram > .md-diagram-message { display: none; }
 .board-node[data-block-layout] .board-block .md-diagram figcaption { margin: 4px 0 0; }
 
 /* Vzorec: centred; BoardBlock scales it to the box (`fit`). */

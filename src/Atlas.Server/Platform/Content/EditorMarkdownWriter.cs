@@ -900,10 +900,11 @@ public sealed partial class EditorMarkdownWriter
             {
                 var caption = Data(node, "caption");
                 var source = Data(node, "source");
-                // A caption has no Markdown form, so a captioned diagram keeps its plain-text form.
-                if (caption.Length == 0 && !source.Contains('\r') && !source.Contains('\0'))
+                // The caption and options go on the fence line (plugins/diagrams/index.ts diagramFenceInfo); a caption with a backtick or
+                // a line break has no such form, so that diagram keeps its plain-text form.
+                if (DiagramInfo(caption, Data(node, "layout"), Data(node, "curve")) is { } info && !source.Contains('\r') && !source.Contains('\0'))
                 {
-                    Text(Fence("mermaid", source), false);
+                    Text(Fence(info.Length > 0 ? "mermaid " + info : "mermaid", source), false);
                 }
                 else
                 {
@@ -1084,6 +1085,29 @@ public sealed partial class EditorMarkdownWriter
             // Any other inline atom has visible text, so the paragraph is no setext underline.
             _ => "x",
         }));
+    }
+
+    /// <summary>The options after <c>```mermaid</c>: <c>caption="…"</c> (<c>\"</c> and <c>\\</c> escaped), <c>layout=</c>, <c>curve=</c>; null without a form.</summary>
+    internal static string? DiagramInfo(string caption, string layout, string curve)
+    {
+        if (caption.IndexOfAny(['`', '\r', '\n', '\0']) >= 0)
+        {
+            return null;
+        }
+        var parts = new List<string>();
+        if (caption.Length > 0)
+        {
+            parts.Add("caption=\"" + caption.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"");
+        }
+        if (layout.Length > 0)
+        {
+            parts.Add("layout=" + layout);
+        }
+        if (curve.Length > 0)
+        {
+            parts.Add("curve=" + curve);
+        }
+        return string.Join(' ', parts);
     }
 
     /// <summary>A backtick fence longer than any backtick run in the source.</summary>

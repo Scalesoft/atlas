@@ -62,6 +62,8 @@ export interface DiagramsStrings {
   addNode: string
   newNode: string
   connectHint: string
+  /** Accessible name of the connect grip. */
+  connectLabel: string
   nodeLabel: (label: string) => string
   /** The flowchart direction choice in the panel head. */
   directionLabel: string

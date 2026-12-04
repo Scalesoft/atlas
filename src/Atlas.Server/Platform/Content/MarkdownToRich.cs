@@ -122,6 +122,9 @@ public static partial class MarkdownToRich
     [GeneratedRegex(@"\s*\r?\n\s*")]
     private static partial Regex LineBreakRun();
 
+    [GeneratedRegex(@"(\w+)=(?:""((?:[^""\\]|\\.)*)""|(\S+))")]
+    private static partial Regex DiagramOption();
+
     [GeneratedRegex(@"^/api/attachments/(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})/(?<kind>content|download)$")]
     private static partial Regex AttachmentUrl();
 
@@ -341,6 +344,52 @@ public static partial class MarkdownToRich
                 }
             }
         }
+    }
+
+    /// <summary>A diagram's data: its source, and the caption and options of its fence line (absent options are left out).</summary>
+    private static JsonObject DiagramData(string source, (string Caption, string? Layout, string? Curve) options)
+    {
+        var data = new JsonObject { ["version"] = 1, ["source"] = source, ["caption"] = options.Caption };
+        if (options.Layout is not null)
+        {
+            data["layout"] = options.Layout;
+        }
+        if (options.Curve is not null)
+        {
+            data["curve"] = options.Curve;
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The options after <c>```mermaid</c> as plugins/diagrams/index.ts diagramFenceOptions reads them: <c>caption="…"</c>,
+    /// <c>layout=elk</c>, <c>curve=step|linear</c>; <paramref name="unknown"/> is what else stands there (dropped, warned).
+    /// </summary>
+    internal static (string Caption, string? Layout, string? Curve) DiagramOptions(string arguments, out string? unknown)
+    {
+        string caption = "";
+        string? layout = null, curve = null;
+        var rest = DiagramOption().Replace(arguments, match =>
+        {
+            var key = match.Groups[1].Value;
+            var value = match.Groups[2].Success ? Regex.Replace(match.Groups[2].Value, @"\\(.)", "$1") : match.Groups[3].Value;
+            switch (key)
+            {
+                case "caption":
+                    caption = value.Length > 500 ? value[..500] : value;
+                    return "";
+                case "layout" when value == "elk":
+                    layout = value;
+                    return "";
+                case "curve" when value is "step" or "linear":
+                    curve = value;
+                    return "";
+                default:
+                    return match.Value;
+            }
+        }).Trim();
+        unknown = rest.Length > 0 ? rest : null;
+        return (caption, layout, curve);
     }
 
     /// <summary>A plugin component the editor's validator accepts (its <c>normalize</c>), or null.</summary>
@@ -565,6 +614,9 @@ public static partial class MarkdownToRich
                         }
                         break;
                     }
+                    case ParagraphBlock paragraph when depth == 0 && dialect.Diagrams && DiagramText(paragraph) is { } diagram:
+                        result.Add(diagram);
+                        break;
                     case ParagraphBlock paragraph:
                         LookAlike(paragraph);
                         Paragraphs(paragraph.Inline, depth, result);
@@ -625,6 +677,42 @@ public static partial class MarkdownToRich
                 }
             }
             return result;
+        }
+
+        /// <summary>The fence line's text after the language, as written: Markdig unescapes it, and a caption keeps its <c>\"</c>.</summary>
+        private string RawArguments(FencedCodeBlock code)
+        {
+            var start = code.Span.Start;
+            if (start < 0 || start >= source.Length)
+            {
+                return (code.Arguments ?? "").Trim();
+            }
+            var end = source.IndexOf('\n', start);
+            var line = source[start..(end < 0 ? source.Length : end)].TrimEnd('\r').TrimStart(' ', '\t', code.FencedChar);
+            var info = code.Info ?? "";
+            return (line.StartsWith(info, StringComparison.Ordinal) ? line[info.Length..] : line).Trim();
+        }
+
+        /// <summary>
+        /// A diagram's text form, „[caption]\nDiagram (Mermaid):\nsource“ (the editor's plain-text projection and how a captioned diagram was
+        /// written before 5.4), read back as the diagram, as the editor does (markdownImportSyntax.ts diagramProjection). Punctuation the
+        /// old writer escaped is bare again. Null when the paragraph is no such form or the diagram is refused (it stays text).
+        /// </summary>
+        private JsonObject? DiagramText(ParagraphBlock paragraph)
+        {
+            if (paragraph.Span.Start < 0 || paragraph.Span.End >= source.Length)
+            {
+                return null;
+            }
+            var lines = source[paragraph.Span.Start..(paragraph.Span.End + 1)].Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+            var marker = Array.FindIndex(lines, 0, Math.Min(2, lines.Length), line => line.Trim() == "Diagram (Mermaid):");
+            if (marker < 0 || marker + 1 >= lines.Length)
+            {
+                return null;
+            }
+            static string Bare(string text) => Regex.Replace(text, @"\\([!-/:-@\[-`{-~])", "$1");
+            var caption = marker == 1 ? Bare(lines[0].Trim()) : "";
+            return Component("diagram", DiagramData(string.Join('\n', lines[(marker + 1)..].Select(Bare)), (caption, null, null)));
         }
 
         /// <summary>
@@ -704,7 +792,7 @@ public static partial class MarkdownToRich
             var formula = info.ToLowerInvariant() switch
             {
                 "math" when dialect.Math => ("mathBlock", MathData(JsTrim(text))),
-                "mermaid" when dialect.Diagrams => ("diagram", new JsonObject { ["version"] = 1, ["source"] = text, ["caption"] = "" }),
+                "mermaid" when dialect.Diagrams => ("diagram", DiagramData(text, DiagramOptions(RawArguments(code), out _))),
                 _ => (null, null),
             };
             if (formula.Item1 is not null && formula.Item2 is not null)
@@ -729,7 +817,15 @@ public static partial class MarkdownToRich
             var kind = info.ToLowerInvariant();
             var arguments = (code.Arguments ?? "").Trim();
             string? message = null;
-            if (kind is "math" or "mermaid" or "a-contact" or "a-chart" or "a-table" or "a-overview" && arguments.Length > 0 && info == kind)
+            if (kind == "mermaid" && info == kind)
+            {
+                DiagramOptions(RawArguments(code), out var unknown);
+                if (unknown is not null)
+                {
+                    message = $"Za ```mermaid stojí „{unknown}“, což se zahazuje; diagram zná jen caption=\"…\", layout=elk a curve=step nebo linear ({SyntaxTool}).";
+                }
+            }
+            else if (kind is "math" or "a-contact" or "a-chart" or "a-table" or "a-overview" && arguments.Length > 0 && info == kind)
             {
                 message = $"Za jazykem ```{kind} stojí „{arguments}“, což se zahazuje; blok žádné volby ani titulek nemá ({SyntaxTool}).";
             }

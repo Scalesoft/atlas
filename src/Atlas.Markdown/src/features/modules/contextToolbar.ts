@@ -129,9 +129,7 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
     if (visible) { placedFor = anchorNode(); copyMarkdownOverlayTheme(editor.view.dom, element); positioning = place(options.positionAnchor ?? anchor, element, options.placement ?? 'top-start', () => !destroyed && !element.hidden, options.followFrames !== false) }
   }
   const select = (event: MouseEvent) => {
-    const origin = (event.composedPath?.()[0] ?? event.target) as Element
-    if (options.selectOnClick === false || destroyed || !editor.isEditable || (event.target as Element)?.closest('button,a,input,select,textarea,summary,[data-md-no-select]')
-      || origin?.closest?.('button,a,input,select,textarea,summary')) return
+    if (options.selectOnClick === false || destroyed || !editor.isEditable || (event.target as Element)?.closest('button,a,input,select,textarea,summary,[data-md-no-select]')) return
     const position = options.getPos()
     if (position === undefined) return
     const handled = event.defaultPrevented

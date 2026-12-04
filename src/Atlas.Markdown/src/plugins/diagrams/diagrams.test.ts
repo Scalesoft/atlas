@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownModuleContext, type MarkdownPlugin } from '../../core'
 import type { Editor } from '@tiptap/core'
 import { createDiagramNode, createDiagramsPlugin, insertDiagram, normalizeDiagram, type MarkdownDiagramData } from './index'
-import { diagramRuntime, naturalSizeSvg } from './runtime'
+import { diagramRuntime } from './runtime'
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(), parse: vi.fn() }))
 vi.mock('mermaid', () => ({ default: mermaid }))
@@ -13,18 +13,20 @@ const aborts: AbortController[] = []
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>A</text></svg>'
 /** The drawing shown now: inline SVG in the block's shadow root. */
 const drawn = (root: ParentNode) => root.querySelector('.md-diagram-drawing')?.shadowRoot?.querySelector('.stage > svg:not([data-leaving])') ?? null
-async function mountedEditor() {
+async function mountedEditor({ board = false } = {}) {
   mermaid.render.mockResolvedValue({ svg })
   let editor!: Editor
   const capture: MarkdownPlugin = { id: 'capture', apiVersion: 1, create: () => ({ onCreate(context) { editor = context.editor } }) }
   const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createDiagramsPlugin(), capture], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 2 }], document: { type: 'doc', content: [createDiagramNode(data)] } } } })
   controllers.push(controller)
-  const host = document.createElement('div'); document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
+  const host = document.createElement('div'); if (board) host.dataset.mdSingleBlock = ''
+  document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
   await vi.waitFor(() => expect(drawn(host)).not.toBeNull())
   // A click on the drawing only selects the block; a click on its source (or Enter, or the toolbar's „Upravit“ button) opens the source panel in place.
   host.querySelector<HTMLElement>('.md-module')!.click()
   host.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
-  const textarea = host.querySelector('textarea')!
+  // On a board the panel floats beside the block, outside its host.
+  const textarea = document.querySelector<HTMLTextAreaElement>('.md-diagram-source-editor textarea')!
   const input = (source: string) => { textarea.value = source; textarea.dispatchEvent(new Event('input', { bubbles: true })) }
   return { controller, editor, host, textarea, input }
 }
@@ -41,14 +43,14 @@ describe('diagram module', () => {
     expect(createDiagramsPlugin().schemaVersion).toBe(2)
     expect(() => normalizeDiagram({ ...data, version: 2 })).toThrow()
   })
-  it('migrates version one source without changing content and marks markdown fallback as lossy', () => {
+  it('migrates version one source without changing content and writes the caption on the fence line', () => {
     const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createDiagramsPlugin()], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 1 }], document: { type: 'doc', content: [createDiagramNode(data)] } } } })
     try {
       controller.attachView(document.createElement('div'), { ariaLabel: 'Editor' })
       expect(controller.getProjection().rich.document).toMatchObject({ content: [{ attrs: { data } }] })
       expect(controller.getValue().plugins).toEqual([{ id: 'diagrams', version: 2 }])
-      expect(controller.getProjection().markdownLossy).toBe(true)
-      expect(controller.getProjection().markdown).toContain('A --> B')
+      expect(controller.getProjection().markdownLossy).toBe(false)
+      expect(controller.getProjection().markdown).toContain('```mermaid caption="Postup"')
       expect(controller.dispatch(insertDiagram({ ...data, source: '<script>bad</script>' }))).toBe(false)
     } finally { controller.destroy() }
   })
@@ -74,12 +76,6 @@ describe('diagram module', () => {
     expect(container.querySelector('details')?.textContent).toContain(data.source)
     expect(container.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
     expect(document.body.children).toHaveLength(1)
-  })
-  it('gives the image the natural size of the diagram instead of the column width', () => {
-    const sized = naturalSizeSvg('<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 262.5 70" style="max-width: 262.5px;"><g/></svg>', window)
-    const svg = new DOMParser().parseFromString(sized, 'image/svg+xml').documentElement
-    expect([svg.getAttribute('width'), svg.getAttribute('height'), svg.getAttribute('style') ?? '']).toEqual(['263', '70', ''])
-    expect(naturalSizeSvg(svg.outerHTML.replace(/viewBox="[^"]*"/, ''), window)).not.toContain('viewBox')
   })
   it('preserves readable source on errors and does not paint after unmount', async () => {
     const container = document.createElement('div'); document.body.append(container)
@@ -167,6 +163,24 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(drawn(host)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
     drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, composed: true }))
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B\n B --> N3[Nový]')
+    // A key on a focused node is the drawing's, never the editor's: the selected block is not deleted or typed over.
+    editor.commands.setNodeSelection(0)
+    for (const key of ['Backspace', 'x']) {
+      drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }))
+      drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keypress', { key, bubbles: true, composed: true, cancelable: true }))
+    }
+    expect(editor.state.doc.firstChild!.type.name).toBe('diagram')
+  })
+  it('opens the source of a block in a box of its own (a board item) as an anchored panel beside it', async () => {
+    const { host, textarea, input, editor } = await mountedEditor({ board: true })
+    const popover = document.querySelector('.md-context-popover.md-diagram-popover')!
+    expect(popover.contains(textarea)).toBe(true)
+    expect(host.querySelector('.md-diagram')!.hasAttribute('data-editing')).toBe(false)
+    input(`${data.source}\n B --> C`)
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe(`${data.source}\n B --> C`)
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(document.querySelector('.md-diagram-popover')).toBeNull()
+    expect(host.querySelector('.md-diagram .md-diagram-source-editor')!.hasAttribute('hidden')).toBe(true)
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()

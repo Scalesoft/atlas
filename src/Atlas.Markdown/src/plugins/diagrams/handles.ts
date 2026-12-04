@@ -23,14 +23,14 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
   const add = doc.createElement('button'); add.type = 'button'; add.className = 'add'; add.textContent = '+'; add.tabIndex = -1
   add.title = diagramsStrings.addNode; add.setAttribute('aria-label', diagramsStrings.addNode)
   const grip = doc.createElement('button'); grip.type = 'button'; grip.className = 'grip'; grip.tabIndex = -1
-  grip.title = diagramsStrings.connectHint; grip.setAttribute('aria-label', diagramsStrings.connectHint)
+  grip.title = diagramsStrings.connectHint; grip.setAttribute('aria-label', diagramsStrings.connectLabel)
   const rename = doc.createElement('input'); rename.className = 'rename'; rename.setAttribute('aria-label', diagramsStrings.renameLabel)
   const wire = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'); wire.setAttribute('class', 'wire'); wire.setAttribute('aria-hidden', 'true')
   const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line'); wire.append(line)
   const hint = doc.createElement('div'); hint.className = 'hint'; hint.textContent = diagramsStrings.connectHint
   layer.append(wire, add, grip, rename, hint)
   let active: Element | undefined, pendingRename: string | undefined, pendingFocus: string | undefined
-  let editing: { commit(text: string): string | undefined; focusAfter?: string } | undefined
+  let editing: { commit(text: string): string | undefined; focusAfter?: string; was: string } | undefined
   const shown = (element: Element, on: boolean) => element.toggleAttribute('data-shown', on)
   const drawing = () => stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
   const flowchart = () => host.active() ? readFlowchart(host.source()) : undefined
@@ -48,8 +48,9 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
     if (!node || editing) { shown(add, false); shown(grip, false); return }
     node.setAttribute('data-active', '')
     const box = local(node.getBoundingClientRect())
-    place(add, box.left + box.width + 14, box.top + box.height / 2)
-    place(grip, box.left + box.width / 2, box.top + box.height + 14)
+    // Touching the node's edge (their radius is 11 px): the pointer reaches them without crossing bare drawing, which would hide them.
+    place(add, box.left + box.width + 11, box.top + box.height / 2)
+    place(grip, box.left + box.width / 2, box.top + box.height + 11)
     shown(add, true); shown(grip, true)
   }
   const closeRename = () => {
@@ -63,14 +64,14 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
     const width = Math.max(box.width, 120)
     rename.style.width = `${width}px`
     place(rename, box.left + box.width / 2 - width / 2, box.top + box.height / 2 - 14)
-    rename.value = text; editing = { commit, focusAfter }
+    rename.value = text; editing = { commit, focusAfter, was: text }
     shown(rename, true); rename.focus(); rename.select()
   }
   const finishRename = (save: boolean) => {
     const current = editing
     if (!current) return
     closeRename()
-    const next = save ? current.commit(rename.value) : undefined
+    const next = save && rename.value !== current.was ? current.commit(rename.value) : undefined
     // A written name comes back as a new drawing: its node takes the focus once it is there (refresh).
     if (next !== undefined && next !== host.source()) { pendingFocus = current.focusAfter; host.write(next) }
     else (nodeElement(current.focusAfter) as SVGElement | undefined)?.focus()
@@ -169,7 +170,8 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
       if (!layer.isConnected) stage.append(layer)
       const chart = flowchart()
       active = undefined; shown(add, false); shown(grip, false)
-      if (editing) closeRename()
+      // A new drawing while a name is typed (a collaborator, the theme) keeps the field; closing the panel ends it.
+      if (editing && !host.active()) closeRename()
       for (const node of drawing()?.querySelectorAll('g.node') ?? []) {
         const id = nodeIdOf(node)
         if (chart && id && chart.nodes.has(id)) {

@@ -324,6 +324,33 @@ const superscriptDigits = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 const footnotesSupported = (session: MarkdownImportSession) => !session.nodes.has('footnote') && !session.nodes.has('footnoteReference')
 const BLOCK_START = /^(?:#{1,6}[ \t]|>|[-*+][ \t]|\d{1,9}[.)][ \t]|```|~~~|\|)/
 
+/**
+ * A diagram's own text form, „[caption]\nDiagram (Mermaid):\nsource“: the editor's plain-text projection and how a captioned
+ * diagram was written as Markdown before 5.4. It reads back as the diagram (as ```mermaid with its caption) instead of a paragraph
+ * that a copy brought along (docs/atlas-5.4-plan.md § 1, step 8). The source runs to the next blank line.
+ */
+function diagramProjection(state: MdBlockState, startLine: number, endLine: number, silent: boolean): boolean {
+  if (state.sCount[startLine]! - state.blkIndent >= 4 || !markdownDialectActive(state.md, 'nodes', 'diagram')) return false
+  const lineText = (line: number) => state.src.slice(state.bMarks[line]! + state.tShift[line]!, state.eMarks[line]!)
+  const marker = [startLine, startLine + 1].find(line => line < endLine && lineText(line).trim() === DIAGRAM_PROJECTION)
+  if (marker === undefined || marker + 1 >= endLine || !lineText(marker + 1).trim()) return false
+  if (silent) return true
+  let line = marker + 1
+  const source: string[] = []
+  // Markdown written before 5.4 escaped the source's punctuation like any text; Mermaid needs it bare.
+  const bare = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  for (; line < endLine && lineText(line).trim(); line++) source.push(bare(state.src.slice(state.bMarks[line]!, state.eMarks[line]!)))
+  const caption = marker > startLine ? bare(lineText(startLine).trim()) : ''
+  const escape = state.md.utils.escapeHtml
+  const token = state.push('html_block', '', 0)
+  // A diagram the plugin refuses (unsafe or oversized source) stays the text it was: the wrapper's content.
+  const written = Array.from({ length: line - startLine }, (_, index) => escape(lineText(startLine + index))).join('<br>')
+  token.content = `<div data-md-fence="mermaid" data-md-source="${escape(source.join('\n'))}" data-md-info="${escape(caption ? `caption="${caption.replace(/[\\"]/g, '\\$&')}"` : '')}"><p>${written}</p></div>\n`
+  token.map = [startLine, line]
+  state.line = line
+  return true
+}
+
 function footnoteDefinition(state: MdBlockState, startLine: number, endLine: number, silent: boolean): boolean {
   const session = active
   if (!session || !footnotesSupported(session) || state.sCount[startLine]! - state.blkIndent >= 4) return false
@@ -521,6 +548,8 @@ function obsidianComment(state: MdInlineState, silent: boolean): boolean {
 // Installation
 // ---------------------------------------------------------------------------
 
+/** The line between a diagram's caption and its source in its text form (plugins/diagrams `text`). */
+const DIAGRAM_PROJECTION = 'Diagram (Mermaid):'
 const installed = new WeakSet<object>()
 
 /** One level below the nearest top-level heading before `index` (2–6), 3 with none: the rule of a disclosure's heading (legacyDocument.ts). */
@@ -541,6 +570,7 @@ export function installImportSyntax(md: MarkdownIt): void {
   // The `a-` component rules join once the dialect loads (markdownInput); until then Markdown with a component fails.
   md.core.ruler.before('normalize', 'dialect_gate', state => { if (MARKDOWN_DIALECT_SOURCE.test(state.src)) markdownDialect() })
   md.block.ruler.before('reference', 'import_footnote_definition', footnoteDefinition)
+  md.block.ruler.before('paragraph', 'import_diagram_projection', diagramProjection)
   md.inline.ruler.before('link', 'import_footnote_reference', footnoteReference)
   // One rule for `[[…]]` and `![[…]]`: it runs before both `link` and `image`.
   md.inline.ruler.before('link', 'import_wiki_link', wikiLink)
@@ -598,7 +628,8 @@ export function installImportSyntax(md: MarkdownIt): void {
     const html = fence(tokens, index, options, env, self)
     const language = name.toLowerCase()
     if (language === 'math' && markdownDialectActive(md, 'nodes', 'mathBlock')) return `<div data-md-math="block" data-md-expression="${escape(token.content.trim())}">${html}</div>`
-    if (language === 'mermaid' && markdownDialectActive(md, 'nodes', 'diagram')) return `<div data-md-fence="mermaid" data-md-source="${escape(token.content.replace(/\n$/, ''))}">${html}</div>`
+    // What follows the language (`caption="…" layout=elk curve=step`) is the diagram plugin's to read (plugins/diagrams fenceOptions).
+    if (language === 'mermaid' && markdownDialectActive(md, 'nodes', 'diagram')) return `<div data-md-fence="mermaid" data-md-source="${escape(token.content.replace(/\n$/, ''))}" data-md-info="${escape(token.info.trim().slice(name.length).trim())}">${html}</div>`
     return html
   }
 }

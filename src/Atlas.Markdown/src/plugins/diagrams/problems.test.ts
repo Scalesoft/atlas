@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import mermaid from 'mermaid'
-import { cleanPaste, describeParseError, originalLine, secondDiagramLine, sourceProblem } from './problems'
+import { cleanPaste, describeParseError, originalLine, secondDiagramLine, twoDiagramsProblem, unsafeProblem } from './problems'
 
 const failure = async (source: string) => { try { await mermaid.parse(source) } catch (cause) { return cause } throw new Error('parsed') }
 
@@ -10,7 +10,7 @@ describe('diagram source problems', () => {
     const first = 'flowchart LR\n  A --> B\n  class D,F,M done'
     const source = `${first}\nDiagram (Mermaid):\nflowchart LR\n  A --> B`
     expect(secondDiagramLine(source)).toBe(4)
-    expect(sourceProblem(source)).toMatchObject({ line: 4, fix: { source: first } })
+    expect(twoDiagramsProblem(source)).toMatchObject({ line: 4, fix: { source: first } })
     expect(secondDiagramLine('flowchart LR\n  A --> B\nsequenceDiagram\n  A->>B: x')).toBe(3)
     // A node named like a diagram type is no second diagram.
     expect(secondDiagramLine('flowchart LR\n  pie --> graph\n  block')).toBeUndefined()
@@ -22,6 +22,8 @@ describe('diagram source problems', () => {
     expect(cleanPaste('```mermaid\nsequenceDiagram\n  A->>B: x\n```', '')).toEqual({ text: 'sequenceDiagram\n  A->>B: x', replace: false })
     expect(cleanPaste('  C --> D', 'flowchart LR\n  A --> B')).toEqual({ text: '  C --> D', replace: false })
     expect(cleanPaste('flowchart LR\n  A --> B', 'flowchart LR\n  A --> B')).toMatchObject({ replace: true })
+    // A header alone is an edit of the first line, not a new diagram.
+    expect(cleanPaste('flowchart TD', 'flowchart LR\n  A --> B')).toMatchObject({ replace: false })
   })
 
   it('says in Czech where the parser stopped and offers quotes for a bracket in a label', async () => {
@@ -41,7 +43,7 @@ describe('diagram source problems', () => {
   })
 
   it('points at the line of text the node refuses', () => {
-    expect(sourceProblem('flowchart LR\n  A[x<y] --> B')).toMatchObject({ line: 2 })
-    expect(sourceProblem('flowchart LR\n  A --> B')).toBeUndefined()
+    expect(unsafeProblem('flowchart LR\n  A[x<y] --> B')).toMatchObject({ line: 2 })
+    expect(unsafeProblem('flowchart LR\n  A --> B')).toBeUndefined()
   })
 })
