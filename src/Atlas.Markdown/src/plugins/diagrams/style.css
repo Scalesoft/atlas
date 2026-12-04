@@ -1,28 +1,47 @@
-.md-diagram { margin: 0; min-width: 0; }
+/* The block measures its own room: the source opens beside the drawing when the block is wide, below it otherwise. */
+.md-diagram { margin: 0; min-width: 0; container: md-diagram / inline-size; }
 .md-diagram-visual { display: flex; align-items: center; justify-content: center; padding: 22px 12px; min-height: 80px; overflow: auto; }
-/* Natural size (the SVG's viewBox, see naturalSizeSvg), never wider than the column; large diagrams fit it. */
-.md-diagram-visual img { display: block; width: auto; height: auto; max-width: 100%; max-height: 640px; object-fit: contain; }
+.md-diagram-drawing { min-width: 0; max-width: 100%; }
 .md-diagram figcaption { margin: 6px 0 12px; text-align: center; font-size: 12px; color: var(--text-dim, #49676e); }
 .md-diagram pre { margin: 0; max-width: 100%; overflow: auto; white-space: pre; font: 12px/1.6 var(--font-mono, monospace); }
 .md-diagram-message { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
 .md-diagram-message[data-shown] { grid-template-rows: 1fr; opacity: 1; }
 .md-diagram-message > div { min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .md-diagram-status { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--text-dim, #49676e); }
-.md-diagram-fix { border: 1px solid var(--line, #d4e4e7); border-radius: 6px; padding: 3px 9px; font: 550 12px/1.4 var(--font-sans, sans-serif); color: var(--text, #102f36); background: var(--paper, #ffffff); cursor: pointer; }
+.md-diagram-fix { border: 1px solid var(--line, #d4e4e7); border-radius: 6px; padding: 3px 9px; font: 550 12px/1.4 var(--font-sans, sans-serif); color: var(--text, #102f36); background: var(--paper, #ffffff); cursor: pointer; transition: border-color var(--md-motion-fast) var(--md-motion-ease); }
 .md-diagram-fix:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .md-diagram-fix:hover { border-color: var(--accent-line, #9dcbd6); } }
-.md-diagram-source-editor { display: grid; gap: 12px; margin-top: 14px; border: 1px solid var(--line, #d4e4e7); border-radius: 10px; padding: 12px; background: var(--bg-2, #edf5f6); }
+/* The panel rises in and fades out (display swaps last), never popping. */
+.md-diagram-source-editor { display: grid; gap: 12px; margin-top: 14px; border: 1px solid var(--line, #d4e4e7); border-radius: 10px; padding: 12px; background: var(--bg-2, #edf5f6); min-width: 0;
+  transition: opacity var(--md-motion-base) var(--md-motion-ease), translate var(--md-motion-base) var(--md-motion-ease), display var(--md-motion-base) allow-discrete; }
+@starting-style { .md-diagram-source-editor { opacity: 0; translate: 0 var(--md-motion-rise, 4px); } }
 .md-diagram [hidden] { display: none; }
+.md-diagram-source-editor[hidden] { opacity: 0; }
 .md-diagram-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim, #49676e); }
+.md-diagram-editor-tools { display: flex; align-items: center; gap: 8px; }
 .md-diagram-source-editor label { display: grid; gap: 6px; font-size: 11px; font-weight: 550; color: var(--text-dim, #49676e); }
 .md-diagram-source-editor textarea, .md-diagram-source-editor input { width: 100%; box-sizing: border-box; border: 1px solid var(--line, #d4e4e7); border-radius: 7px; padding: 10px 12px; color: var(--text, #102f36); background: var(--paper, #ffffff); }
 .md-diagram-source-editor textarea { font: 12px/1.65 var(--font-mono, monospace); min-height: 160px; max-height: 440px; resize: vertical; tab-size: 2; }
 .md-diagram-source-editor input { font: 12px/1.4 var(--font-sans, sans-serif); }
 .md-diagram-source-editor textarea:focus-visible, .md-diagram-source-editor input:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 1px; }
-.md-diagram-editor-head button { background: transparent; border: 0; border-radius: 5px; padding: 5px 7px; font: inherit; color: var(--text-dim, #49676e); cursor: pointer; }
-.md-diagram-editor-head button:hover { color: var(--text, #102f36); background: var(--bg-3, #e2eef0); }
+/* Monaco needs a box of its own size; the reader may make it taller. */
+.md-diagram-code { position: relative; height: 280px; min-height: 140px; max-height: 70vh; resize: vertical; overflow: hidden; border: 1px solid var(--line, #d4e4e7); border-radius: 7px; background: var(--paper, #ffffff); }
+.md-diagram-code:focus-within { outline: 2px solid var(--accent, #58a9b9); outline-offset: 1px; }
+.md-diagram-editor-head button { background: transparent; border: 0; border-radius: 5px; padding: 5px 7px; font: inherit; color: var(--text-dim, #49676e); cursor: pointer; transition: color var(--md-motion-fast) var(--md-motion-ease), background-color var(--md-motion-fast) var(--md-motion-ease); }
+@media (hover: hover) and (pointer: fine) { .md-diagram-editor-head button:hover { color: var(--text, #102f36); background: var(--bg-3, #e2eef0); } }
 .md-diagram-editor-head button:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 1px; }
+.md-diagram-pills { display: flex; gap: 2px; }
+.md-diagram-editor-head .md-diagram-pills button { min-width: 26px; padding: 3px 6px; border-radius: 999px; font-size: 13px; line-height: 1.2; }
+.md-diagram-editor-head .md-diagram-pills button[aria-pressed=true] { color: var(--accent-ink, #ffffff); background: var(--accent, #176b77); }
 .md-diagram-editor-hint { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dimmer, #71878c); }
+
+/* Wide block with the source open: drawing and source side by side, the drawing staying in view while the source scrolls. */
+@container md-diagram (min-width: 760px) {
+  .md-diagram[data-editing] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  .md-diagram[data-editing] > .md-diagram-source-editor { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; }
+  .md-diagram[data-editing] > :not(.md-diagram-source-editor) { grid-column: 1; }
+  .md-diagram[data-editing] > .md-diagram-visual { position: sticky; top: 12px; }
+}
 
 .md-diagram-foot { position: relative; min-height: 26px; }
 .md-diagram-foot > .md-read-actions { top: -3px; }

@@ -22,22 +22,22 @@ function codeFence(language: string, source: string): string {
   return `${ticks}${language}\n${source}\n${ticks}`
 }
 // `/diagram sekvence`: a starting diagram of that kind; matched by the Czech row title or the Mermaid word.
-const starters = {
+export const diagramStarters = {
   flowchart: { names: ['tok', 'proces'], source: 'flowchart LR\n  A[Začátek] --> B[Konec]' },
   sequence: { names: ['sekvence'], source: 'sequenceDiagram\n  Klient->>Server: Požadavek\n  Server-->>Klient: Odpověď' },
   class: { names: ['tridy'], source: 'classDiagram\n  Zakaznik --> Objednavka\n  class Objednavka {\n    +cislo\n  }' },
   state: { names: ['stavy'], source: 'stateDiagram-v2\n  [*] --> Navrh\n  Navrh --> Hotovo\n  Hotovo --> [*]' },
   gantt: { names: ['harmonogram'], source: 'gantt\n  dateFormat YYYY-MM-DD\n  Návrh :a1, 2026-01-05, 5d\n  Vývoj :after a1, 10d' },
 } as const
-type Starter = keyof typeof starters
+type Starter = keyof typeof diagramStarters
 const starterTitle = (kind: Starter) => ({ flowchart: diagramsStrings.kindFlowchart, sequence: diagramsStrings.kindSequence, class: diagramsStrings.kindClass,
   state: diagramsStrings.kindState, gantt: diagramsStrings.kindGantt })[kind]
-const starter = (text: string) => pickNamedChoice(text, (Object.keys(starters) as Starter[]).map(kind => [kind, starterTitle(kind), kind, ...starters[kind].names] as const))
+const starter = (text: string) => pickNamedChoice(text, (Object.keys(diagramStarters) as Starter[]).map(kind => [kind, starterTitle(kind), kind, ...diagramStarters[kind].names] as const))
 
 const module = defineMarkdownBlockModule<MarkdownDiagramData>({
   id: 'diagrams', name: 'diagram', openOnInsert: true, stubHeight: estimateDiagramHeight, dataValidator: 'diagram', get label() { return diagramsStrings.title }, get description() { return diagramsStrings.slashDescription }, icon: 'workflow', keywords: ['diagram', 'mermaid', 'schema', 'flowchart', 'proces'],
-  defaults: { version: 1, source: starters.flowchart.source, caption: '' },
-  parameter: { get label() { return diagramsStrings.title }, data: text => { const kind = starter(text); return kind && { version: 1, source: starters[kind].source, caption: '' } },
+  defaults: { version: 1, source: diagramStarters.flowchart.source, caption: '' },
+  parameter: { get label() { return diagramsStrings.title }, data: text => { const kind = starter(text); return kind && { version: 1, source: diagramStarters[kind].source, caption: '' } },
     title: text => starterTitle(starter(text)!) },
   normalize: normalizeDiagram,
   text: data => `${data.caption ? `${data.caption}\n` : ''}Diagram (Mermaid):\n${data.source}`,

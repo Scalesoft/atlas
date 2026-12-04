@@ -9,7 +9,8 @@ import type {
   MarkdownSourceProtectedRange, MarkdownSourceSession, MarkdownSourceSessionOptions,
 } from './session'
 
-export type SourceLanguage = 'yaml' | 'json' | 'markdown'
+/** `mermaid` has no grammar of its own here: the view registers it in its `setup`. */
+export type SourceLanguage = 'yaml' | 'json' | 'markdown' | 'mermaid'
 
 /** A problem shown in the editor (squiggle, F8 navigation). Lines and columns are 1-based. */
 export interface SourceDiagnostic {
@@ -66,6 +67,10 @@ export interface SourceEditorOptions {
   /** Esc pressed while the editor has nothing of its own to dismiss (find box, suggestions, a selection…): the host may leave the view. */
   onEscape?: () => void
   setup?: SourceEditorSetup
+  /** The host owns undo and redo (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z): the editor's own stack is not used. */
+  history?: { undo(): void; redo(): void }
+  /** Rewrites a paste before it lands; `replaceAll` replaces the whole content. Undefined leaves the paste as it is. */
+  transformPaste?: (text: string, value: string) => { text: string; replaceAll?: boolean } | undefined
   /** User-visible text; unset keys keep the Czech defaults. `labels: markdownStrings.source` follows the host's dictionary. */
   labels?: SourceEditorLabels
 }
@@ -97,6 +102,11 @@ export interface SourceEditor {
   getValue(): string
   /** Replaces the content without reporting it through `onChange` (and resets undo). */
   setValue(value: string, options?: SourceSetValueOptions): void
+  /**
+   * Applies a change made elsewhere (a collaborator, the host's undo) as one minimal edit: the cursor, selection and
+   * scroll stay where they are. Not reported through `onChange`.
+   */
+  syncValue(value: string): void
   setLanguage(language: SourceLanguage): void
   /** Replaces the diagnostics of `owner` (default `atlas-source`). */
   setDiagnostics(diagnostics: readonly SourceDiagnostic[], owner?: string): void

@@ -5,10 +5,11 @@ import { monaco } from './slim'
 import { installMonacoStyles } from './styles'
 import { acquireMonacoEnvironment, registerWorker } from './environment'
 import { attachProtectedBlocks, type ProtectedBlocksHandle } from './protectedBlocks'
+import { minimalEdit } from './minimalEdit'
 import type { SourceDiagnostic, SourceDisposable, SourceEditor, SourceEditorOptions, SourceLanguage, SourceProtectedBlock } from '../index'
 import type { ProtectedFenceSyntax } from '../protectedFence'
 
-const extensions: Record<SourceLanguage, string> = { yaml: 'yaml', json: 'json', markdown: 'md' }
+const extensions: Record<SourceLanguage, string> = { yaml: 'yaml', json: 'json', markdown: 'md', mermaid: 'mmd' }
 const severities = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info }
 let nextModelId = 0
 type SourceViewOptions = monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions
@@ -24,9 +25,13 @@ const codeOptions: SourceViewOptions = {
   suggestOnTriggerCharacters: true,
 }
 
+// Mermaid: the view's own completion, no word suggestions (they would start the editor worker).
+const mermaidOptions: SourceViewOptions = { ...codeOptions, wordBasedSuggestions: 'off' }
+
 function editorOptions(language: SourceLanguage): SourceViewOptions {
-  return language === 'markdown' ? markdownOptions : codeOptions
+  return language === 'markdown' ? markdownOptions : language === 'mermaid' ? mermaidOptions : codeOptions
 }
+
 
 /**
  * Mounts Monaco into `host`. Loaded only through `mountSourceEditor` (the skeleton lives there), which
@@ -78,6 +83,28 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
       protection.set(blocks)
     }
     if (options.protectedBlocks) enableProtection(options.protectedBlocks)
+    const { history, transformPaste } = options
+    if (history) {
+      mountedEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => history.undo())
+      mountedEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, () => history.redo())
+      mountedEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ, () => history.redo())
+    }
+    if (transformPaste) {
+      // Capture: the host sees the paste before Monaco's own textarea takes it.
+      const paste = (event: ClipboardEvent) => {
+        const text = event.clipboardData?.getData('text/plain')
+        if (!text || mountedEditor.getOption(monaco.editor.EditorOption.readOnly)) return
+        const result = transformPaste(text, mountedModel.getValue())
+        if (!result) return
+        event.preventDefault(); event.stopPropagation()
+        const ranges = result.replaceAll ? [mountedModel.getFullModelRange()] : mountedEditor.getSelections() ?? []
+        mountedEditor.pushUndoStop()
+        mountedEditor.executeEdits('paste', ranges.map(range => ({ range, text: result.text, forceMoveMarkers: true })))
+        mountedEditor.pushUndoStop()
+      }
+      host.addEventListener('paste', paste, true)
+      owned.push({ dispose: () => host.removeEventListener('paste', paste, true) })
+    }
     owned.push(mountedModel.onDidChangeContent(() => {
       if (programmatic) return
       changed = true
@@ -102,6 +129,18 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
         } finally { programmatic = false }
         // Without new blocks the known ones stay; the content change already re-scanned them.
         if (valueOptions.protectedBlocks) enableProtection(valueOptions.protectedBlocks)
+      },
+      syncValue(value) {
+        if (destroyed) return
+        const edit = minimalEdit(mountedModel.getValue(), value)
+        if (edit) {
+          programmatic = true
+          try {
+            const start = mountedModel.getPositionAt(edit.start), end = mountedModel.getPositionAt(edit.end)
+            mountedModel.applyEdits([{ range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column), text: edit.text }])
+          } finally { programmatic = false }
+        }
+        original = value; changed = false
       },
       setLanguage(next) { if (!destroyed) setLanguage(next) },
       setDiagnostics(diagnostics: readonly SourceDiagnostic[], owner = 'atlas-source') {

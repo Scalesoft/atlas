@@ -52,4 +52,29 @@ export interface DiagramsStrings {
   tokenDiagram: string
   /** Announced when a pasted diagram replaced the source instead of being appended to it. */
   pasteReplaced: string
+  /** Details of completion items in the source editor. */
+  completionType: string
+  completionArrow: string
+  completionName: string
+  completionKeyword: string
+  /** Flowchart handles in the preview: rename a node or edge, add a following node, connect two nodes. */
+  renameLabel: string
+  addNode: string
+  newNode: string
+  connectHint: string
+  nodeLabel: (label: string) => string
+  /** The flowchart direction choice in the panel head. */
+  directionLabel: string
+  directionLR: string
+  directionTD: string
+  directionRL: string
+  directionBT: string
+  /** Layout and line options of diagrams that support them (flowchart, state, class, ER). */
+  layoutLabel: string
+  layoutClassic: string
+  layoutElk: string
+  curveLabel: string
+  curveBasis: string
+  curveStep: string
+  curveLinear: string
 }

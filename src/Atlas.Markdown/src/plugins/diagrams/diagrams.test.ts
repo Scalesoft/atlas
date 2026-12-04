@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownModuleContext, type MarkdownPlugin } from '../../core'
 import type { Editor } from '@tiptap/core'
 import { createDiagramNode, createDiagramsPlugin, insertDiagram, normalizeDiagram, type MarkdownDiagramData } from './index'
@@ -11,9 +11,8 @@ const data: MarkdownDiagramData = { version: 1, source: 'flowchart LR\n A --> B'
 const controllers: MarkdownEditorController[] = []
 const aborts: AbortController[] = []
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>A</text></svg>'
-const originalDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode')
-beforeAll(() => Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => {} }))
-afterAll(() => { if (originalDecode) Object.defineProperty(HTMLImageElement.prototype, 'decode', originalDecode); else Reflect.deleteProperty(HTMLImageElement.prototype, 'decode') })
+/** The drawing shown now: inline SVG in the block's shadow root. */
+const drawn = (root: ParentNode) => root.querySelector('.md-diagram-drawing')?.shadowRoot?.querySelector('.stage > svg:not([data-leaving])') ?? null
 async function mountedEditor() {
   mermaid.render.mockResolvedValue({ svg })
   let editor!: Editor
@@ -21,7 +20,7 @@ async function mountedEditor() {
   const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createDiagramsPlugin(), capture], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 2 }], document: { type: 'doc', content: [createDiagramNode(data)] } } } })
   controllers.push(controller)
   const host = document.createElement('div'); document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
-  await vi.waitFor(() => expect(host.querySelector('img')).not.toBeNull())
+  await vi.waitFor(() => expect(drawn(host)).not.toBeNull())
   // A click on the drawing only selects the block; a click on its source (or Enter, or the toolbar's „Upravit“ button) opens the source panel in place.
   host.querySelector<HTMLElement>('.md-module')!.click()
   host.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
@@ -66,11 +65,11 @@ describe('diagram module', () => {
     const container = document.createElement('div'); document.body.append(container)
     const abort = new AbortController(); aborts.push(abort)
     await diagramRuntime.render({ container, data, document: { type: 'doc' }, signal: abort.signal })
-    await vi.waitFor(() => expect(container.querySelector('img')).not.toBeNull())
+    await vi.waitFor(() => expect(drawn(container)).not.toBeNull())
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: 'strict', htmlLabels: false, maxTextSize: 20_000 }))
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ theme: 'base', themeVariables: expect.objectContaining({ primaryColor: '#e3f4f7', primaryTextColor: '#102f36', fontSize: '14px' }) }))
-    expect(container.querySelector('img')?.src).toMatch(/^data:image\/svg\+xml/)
-    expect(container.querySelector('img')?.alt).toBe('Postup')
+    expect(drawn(container)?.textContent).toBe('A')
+    expect(container.querySelector('.md-diagram-drawing')?.getAttribute('aria-label')).toBe('Postup')
     expect(container.querySelector('.md-diagram-visual svg')).toBeNull()
     expect(container.querySelector('details')?.textContent).toContain(data.source)
     expect(container.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
@@ -96,7 +95,7 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(resolve).toBeTypeOf('function'))
     abort.abort(); resolve({ svg: '<svg></svg>' })
     await vi.waitFor(() => expect(document.body.children).toHaveLength(1))
-    expect(container.querySelector('img')).toBeNull()
+    expect(drawn(container)).toBeNull()
   })
   it('edits source inline without remounting, preserves focus and groups typing for undo/redo', async () => {
     const { host, textarea, input, editor } = await mountedEditor()
@@ -114,12 +113,12 @@ describe('diagram module', () => {
   })
   it('keeps last valid image and invalid syntax, rejecting security directives without losing local text', async () => {
     const { host, textarea, input, editor } = await mountedEditor()
-    const originalImage = host.querySelector('img')
+    const originalImage = drawn(host)
     mermaid.render.mockRejectedValue(new Error('Incomplete Mermaid syntax'))
     input('flowchart LR\n BROKEN[')
     await vi.waitFor(() => expect(host.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('poslední platný náhled'))
     await vi.waitFor(() => expect(host.querySelectorAll('[role=status]')).toHaveLength(1))
-    expect(host.querySelector('img')).toBe(originalImage)
+    expect(drawn(host)).toBe(originalImage)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n BROKEN[')
     expect(textarea.value).toBe('flowchart LR\n BROKEN[')
     input('%%{init: {securityLevel:"loose"}}%%')
@@ -147,11 +146,33 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n  X --> Y')
     expect(host.querySelector('.md-diagram-status')!.textContent).toContain('nahradil zdroj')
   })
+  it('writes flowchart gestures in the open drawing as one edit of the source each', async () => {
+    const { host, editor } = await mountedEditor()
+    const node = '<g class="node" data-id="B" id="md-diagram-9-flowchart-B-1"><rect/><text>B</text></g>'
+    mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${node}</svg>` })
+    host.querySelector<HTMLButtonElement>('.md-diagram-pills [data-direction=TD]')!.click()
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
+    await vi.waitFor(() => expect(drawn(host)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
+    const shadow = host.querySelector('.md-diagram-drawing')!.shadowRoot!
+    const b = drawn(host)!.querySelector('[data-id=B]')!
+    expect(b.getAttribute('aria-label')).toBe('Uzel B')
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))
+    const rename = shadow.querySelector<HTMLInputElement>('.rename')!
+    expect(rename.hasAttribute('data-shown')).toBe(true)
+    rename.value = 'Konec (vždy)'
+    rename.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B["Konec (vždy)"]')
+    editor.commands.undo()
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
+    await vi.waitFor(() => expect(drawn(host)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
+    drawn(host)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, composed: true }))
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B\n B --> N3[Nový]')
+  })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()
     input('')
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('')
-    await vi.waitFor(() => expect(host.querySelector('img')).toBeNull())
+    await vi.waitFor(() => expect(drawn(host)).toBeNull())
     controller.setEditable(false)
     await vi.waitFor(() => expect(host.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true))
     textarea.value = 'flowchart LR\n Evil --> Saved'; textarea.dispatchEvent(new Event('input'))
@@ -181,11 +202,11 @@ describe('diagram module', () => {
     input('flowchart LR\n Old --> Result')
     await vi.waitFor(() => expect(pending).toHaveLength(1))
     input('flowchart LR\n New --> Result')
-    pending[0]!.resolve({ svg: '<svg><text>Old</text></svg>' })
+    pending[0]!.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>Old</text></svg>' })
     await vi.waitFor(() => expect(pending).toHaveLength(2))
-    expect(decodeURIComponent(host.querySelector('img')!.src)).not.toContain('>Old<')
-    pending[1]!.resolve({ svg: '<svg><text>New</text></svg>' })
-    await vi.waitFor(() => expect(decodeURIComponent(host.querySelector('img')!.src)).toContain('>New<'))
+    expect(drawn(host)!.textContent).not.toContain('Old')
+    pending[1]!.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>New</text></svg>' })
+    await vi.waitFor(() => expect(drawn(host)!.textContent).toContain('New'))
   })
   it('repaints for changed theme tokens without editing source or losing the inline editor', async () => {
     const { host, textarea, editor } = await mountedEditor()

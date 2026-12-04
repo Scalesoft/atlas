@@ -558,7 +558,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           const onUpdate = () => { if (options.watchDocument) { clearTimeout(watching); watching = setTimeout(refreshWatched, WATCH_IDLE_MS) } }
           editor.on('update', onUpdate); render()
           // The right button is the editor's one menu (P2) on the chip or title button too; inside a field or link it stays the browser's.
-          return { dom, stopEvent: event => event.type !== 'contextmenu' && !!(event.target as HTMLElement)?.closest('button,input,textarea,select,a,details'), ignoreMutation: () => true,
+          // The event's own origin, not its target: a field inside a block's shadow root (a diagram's rename) reaches here retargeted to its host.
+          return { dom, stopEvent: event => event.type !== 'contextmenu' && !!((event.composedPath?.()[0] ?? event.target) as HTMLElement)?.closest?.('button,input,textarea,select,a,details'), ignoreMutation: () => true,
             selectNode() { dom.classList.add('ProseMirror-selectednode'); mounted?.activate() },
             deselectNode() { dom.classList.remove('ProseMirror-selectednode') },
             update(next) {

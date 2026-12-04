@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { addNode, connectNodes, findEdge, flowLabel, flowLine, readFlowchart, renameEdge, renameNode, setDirection } from './flowchart'
+
+const source = [
+  'flowchart LR',
+  '  %% the start',
+  '  A[Začátek] --> B{Platí?}',
+  '  B -->|ano| C(Konec) & D',
+  '  B -- ne --> A',
+  '  D:::warn --> E[["Krok (x)"]]',
+  '  classDef warn fill:#fee',
+].join('\n')
+
+describe('flowchart reading', () => {
+  it('finds where every node and edge is written', () => {
+    const chart = readFlowchart(source)!
+    expect(chart.direction).toBe('LR')
+    expect([...chart.nodes.keys()]).toEqual(['A', 'B', 'C', 'D', 'E'])
+    expect(chart.nodes.get('E')!.label!.text).toBe('Krok (x)')
+    expect(chart.edges.map(edge => `${edge.from}>${edge.to}@${edge.line}:${edge.label?.text ?? ''}`))
+      .toEqual(['A>B@3:', 'B>C@4:ano', 'B>D@4:ano', 'B>A@5:ne', 'D>E@6:'])
+    expect(readFlowchart('sequenceDiagram\n  A->>B: x')).toBeUndefined()
+  })
+
+  it('maps a drawing id to its line', () => {
+    expect(flowLine(source, 'B')).toBe(3)
+    expect(flowLine(source, 'L_B_D_0')).toBe(4)
+    expect(flowLine('graph TD\n  my_a --> b_c', 'L_my_a_b_c_0')).toBe(2)
+    expect(findEdge(readFlowchart(source)!, 'L-B-A-0')?.line).toBe(5)
+    expect(flowLine(source, 'nothing')).toBeUndefined()
+  })
+
+  it('writes each gesture as one text edit', () => {
+    expect(renameNode(source, 'B', 'Platí (vždy)?')!.split('\n')[2]).toBe('  A[Začátek] --> B{"Platí (vždy)?"}')
+    expect(renameNode(source, 'D', 'Dál')!.split('\n')[3]).toBe('  B -->|ano| C(Konec) & D[Dál]')
+    expect(renameEdge(source, 'A', 'B', 0, 'jde')!.split('\n')[2]).toBe('  A[Začátek] -->|jde| B{Platí?}')
+    expect(renameEdge(source, 'B', 'A', 0, 'nikdy')!.split('\n')[4]).toBe('  B -- nikdy --> A')
+    expect(connectNodes(source, 'C', 'A').split('\n').at(-1)).toBe('  C --> A')
+    expect(addNode(source, 'C', 'Nový')).toMatchObject({ id: 'N6', source: expect.stringMatching(/\n  C --> N6\[Nový\]$/) })
+    expect(setDirection(source, 'TD')!.split('\n')[0]).toBe('flowchart TD')
+    expect(setDirection('graph\n  A', 'LR')).toBe('graph LR\n  A')
+    expect(flowLabel('a "b"')).toBe('"a #quot;b#quot;"')
+  })
+})

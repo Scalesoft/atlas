@@ -123,6 +123,8 @@ import ChipExample from "./ChipExample.vue";
 import chipSource from "./ChipExample.vue?raw";
 import ChartExample from "./ChartExample.vue";
 import chartSource from "./ChartExample.vue?raw";
+import DiagramExample from "./DiagramExample.vue";
+import diagramSource from "./DiagramExample.vue?raw";
 import EditabilityExample from "./EditabilityExample.vue";
 import editabilitySource from "./EditabilityExample.vue?raw";
 import AttachmentExample from "./AttachmentExample.vue";
@@ -403,6 +405,7 @@ const navigation = [
   { path: "editor-keyboard", label: "Editor z klávesnice" },
   { path: "chip", label: "Čip v textu" },
   { path: "chart", label: "Graf" },
+  { path: "diagram", label: "Diagram (Mermaid)" },
   { path: "editability", label: "Editovatelnost komponent" },
   { path: "attachment", label: "Příloha" },
   { path: "openapi-card", label: "API ve stránce" },
@@ -891,6 +894,10 @@ const steps: FlowStep[] = [
       <div v-else-if="page === 'chart'">
         <ChartExample />
         <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ chartSource }}</code></pre></details>
+      </div>
+      <div v-else-if="page === 'diagram'">
+        <DiagramExample />
+        <details class="gallery-source"><summary>Zdroj této sestavy</summary><pre class="gallery-example-source"><code>{{ diagramSource }}</code></pre></details>
       </div>
       <div v-else-if="page === 'editability'">
         <EditabilityExample />

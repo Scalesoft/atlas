@@ -138,8 +138,9 @@ export function describeParseError(cause: unknown, source: string): DiagramProbl
     if (hash.token === 'EOF') return { line: lastLine, message: diagramsStrings.problemUnfinished }
     const line = Math.min(originalLine(source, hash.loc.last_line), lines.length)
     const what = named(hash.token ?? '') ?? (hash.text?.trim() ? quoted(hash.text.slice(0, 24)) : diagramsStrings.tokenText)
-    const expected = [...new Set((hash.expected ?? []).map(named).filter((item): item is string => !!item))].slice(0, 3)
     const fixed = /^(PS|PE|DIAMOND_START|DIAMOND_STOP|SQS|SQE)$/.test(hash.token ?? '') ? quoteLabels(lines[line - 1] ?? '') : undefined
+    // With a quote fix at hand one expected closer says enough; otherwise up to three.
+    const expected = [...new Set((hash.expected ?? []).map(named).filter((item): item is string => !!item))].slice(0, fixed === undefined ? 3 : 1)
     return {
       line, message: diagramsStrings.problemUnexpected(what, expected, !!fixed),
       fix: fixed === undefined ? undefined : { label: diagramsStrings.fixQuote, source: lines.map((text, index) => index === line - 1 ? fixed : text).join('\n') },

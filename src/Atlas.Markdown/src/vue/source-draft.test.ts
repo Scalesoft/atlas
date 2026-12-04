@@ -18,7 +18,7 @@ vi.mock('../source', async original => ({
     if (failMount) throw new Error('offline')
     const editor = {
       value: options.value, readonly: !!options.readonly, diagnostics: [] as unknown[],
-      getValue: () => editor.value, setValue(value: string) { editor.value = value }, setLanguage() {},
+      getValue: () => editor.value, setValue(value: string) { editor.value = value }, syncValue(value: string) { editor.value = value }, setLanguage() {},
       setDiagnostics(items: readonly unknown[]) { editor.diagnostics = [...items] }, setReadonly(value: boolean) { editor.readonly = value },
       revealLine: vi.fn(), focus: vi.fn(), layout() {}, destroy: vi.fn(),
     }
