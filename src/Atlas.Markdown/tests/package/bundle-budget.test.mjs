@@ -28,9 +28,10 @@ export const budgets = {
   // turn-into, timed list), the toc/outline and heading anchors +10 KiB, block runtimes (charts, diagrams, contacts) +5 KiB. No single
   // eager import was found that should be dynamic: Monaco, Scalar, Mermaid, KaTeX, ECharts and YAML stay behind import().
   richEager: measured(834372, 265075),
-  // The package's global stylesheet (`./style.css`). Measured again 2026-11-03 (Atlas 3.6): 3.6-G's editor styles had used the margin
-  // (+33 B gzip over), hidden while the `./server` entry reshaped the chunks and so the order of the concatenated CSS.
-  globalCss: measured(170031, 29123),
+  // The package's global stylesheet (`./style.css`). Measured again 2026-12-04 (Atlas 5.4): develop had used the margin to the last
+  // bytes, and the shared pressed state of `.md-btn` (OpenAPI's display mode and a diagram's choices, one rule instead of two copies)
+  // went over. Before: 2026-11-03 (Atlas 3.6), when 3.6-G's editor styles had used the margin.
+  globalCss: measured(176890, 30602),
   // Loaders a host imports up front, `./source` (types, skeleton and a cached `import()` of Monaco) and `./match` (the slash
   // menu's matching for a host's own pickers): fixed caps, since their absolute size matters and 5 % of 2 KiB is one line.
   sourceEntry: { raw: 4 * KiB, gzip: 2 * KiB },
