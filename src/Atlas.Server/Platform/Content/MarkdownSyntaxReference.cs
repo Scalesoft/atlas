@@ -150,14 +150,17 @@ public static class MarkdownSyntaxReference
         },
         new("diagram", "Diagram (Mermaid)", SyntaxSupport.Write, ["diagram"], "Vývojový, sekvenční a jiné diagramy ze zdroje Mermaid.")
         {
-            Syntax = "Blok ```` ```mermaid ```` se zdrojem Mermaid.",
-            Options = "Zdroj s HTML nebo direktivou `%%{…}` editor odmítne a zůstane blokem kódu. Titulek diagramu Markdown nenese (diagram s titulkem se čte jako značka `⟦c:N⟧`).",
+            Syntax = "Blok ```` ```mermaid ```` se zdrojem Mermaid; za slovem mermaid na témže řádku volitelně popisek a vzhled.",
+            Options = "Na řádku ```` ```mermaid ````: `caption=\"…\"` (popisek pod diagramem, v uvozovkách, `\\\"` a `\\\\` escapované, bez zpětného apostrofu), " +
+                "`layout=elk` (přehlednější rozvržení s méně kříženími; vývojový, stavový, třídní a ER diagram), `curve=step` (pravoúhlé čáry) nebo `curve=linear` (rovné; jen vývojový diagram). " +
+                "Bez voleb se kreslí jako dosud. Zdroj s HTML nebo direktivou `%%{…}` editor odmítne a zůstane blokem kódu.",
             Minimal = new("```mermaid\nflowchart LR\n  A --> B\n```"),
-            Full = new("```mermaid\nsequenceDiagram\n  Uživatel->>Server: Požadavek\n  Server-->>Uživatel: Odpověď\n```"),
+            Full = new("```mermaid caption=\"Postup schválení\" layout=elk curve=step\nflowchart LR\n  A[Návrh] --> B{Schváleno?}\n  B -->|ano| C[Vydání]\n  B -->|ne| A\n```"),
             Mistakes =
             [
                 new("```` ```plantuml ````, ```` ```diagram ````, obrázek diagramu", "Jen ```` ```mermaid ```` (jiný jazyk je obyčejný kód)."),
                 new("Mermaid se zdrojem s `<script>` nebo `%%{init}%%`", "Zdroj bez HTML a bez direktiv."),
+                new("Popisek jako text nad blokem nebo `%%{init: {layout: elk}}%%`", "Popisek a vzhled jako volby na řádku ```` ```mermaid caption=\"…\" layout=elk ````."),
             ],
         },
         new("contact", "Kontakt", SyntaxSupport.Write, ["contactCard", "contactInline"],

@@ -206,9 +206,12 @@ Obsah dokumentu odvozuje nadpisy z dat a reaguje na úpravy. V editoru přejde
 na vybraný nadpis, ve statickém rendereru vytvoří kotvy izolované pro každý
 dokument. Nastavení dovoluje název a rozsah úrovní nadpisů.
 
-Diagramy používají zdroj Mermaid, popisek a bezpečný render v režimu strict.
-HTML a konfigurační direktivy ve zdroji nejsou povolené. SVG se zobrazuje
-izolovaně jako obrázek; při syntaktické chybě zůstane dostupný zdroj a oprava.
+Diagramy používají zdroj Mermaid, popisek, volitelně rozvržení (`layout: 'elk'`)
+a čáry (`curve: 'step' | 'linear'`; bez nich dnešní vzhled) a bezpečný render v režimu
+strict. HTML a konfigurační direktivy ve zdroji nejsou povolené. SVG se vkládá
+inline do stínového DOM (označitelný text, Ctrl+F, čtečky) přes allowlist prvků
+a atributů bez skriptů, událostí, cizích odkazů a `url()` mimo kresbu; při
+syntaktické chybě zůstane poslední platný náhled a česká chyba u řádku zdroje.
 Matematika podporuje blok i inline výraz v LaTeXu; KaTeX vytváří nativní
 MathML bez globálního stylesheetu a bez důvěry v příkazy načítající zdroje.
 
@@ -255,8 +258,10 @@ není `markdownLossy`. `undefined` ponechá textový výstup `text(data)` a blok
 zůstává ztrátový. Blokový zdroj se zapisuje po řádcích pod prefixem nadřazeného
 kontejneru (citace, položka seznamu), zdroj inline modulu je jeden řádek. Zpět
 ho převezme `parseHTML` modulu nad obalem, který jádro vytvoří z Markdownu;
-hook novou syntaxi do parseru nepřidává. Diagram bez popisku se zapisuje jako
-```` ```mermaid ````, matematika jako `$$` řádky, ```` ```math ```` nebo
+hook novou syntaxi do parseru nepřidává. Diagram se zapisuje jako
+```` ```mermaid ```` s popiskem a volbami na řádku plotu (`caption="…" layout=elk curve=step`);
+jeho starý textový tvar („popisek / Diagram (Mermaid): / zdroj“) se čte zpět jako
+diagram. Matematika se zapisuje jako `$$` řádky, ```` ```math ```` nebo
 `$…$` ([dialekt editoru](../../src/Atlas.Markdown/README.md#pasting-and-dropping-foreign-wiki-markdown)).
 Informační boxy (`> [!NOTE]` …) a zvýraznění (`==text==`) patří do dialektu
 také. Rozbalovací blok editor nemá (sbaluje se každý nadpis); uložený se při otevření stane nadpisem s obsahem.
@@ -328,7 +333,7 @@ const result = await prepareMarkdownModulesForExport(renderRoot, { signal })
 
 The call captures the modules contained by `renderRoot` when invoked; it does not activate another editor's roots or freeze a live document. Export a stable readonly snapshot when exact content consistency is required. Live replacement or destruction of a captured module may abort preparation; newly inserted modules need another call. Abort rejects the caller's wait promptly. It does not cancel shared module rendering that the reader may still need. Removing a module or destroying its view aborts its owned work and prevents late results from replacing current DOM. Static/readonly renderers use the same activation and fallback rules.
 
-Retained runtimes can implement optional `prepare(): Promise<boolean>` to describe their current asynchronous paint. Returning the view object alone is insufficient when its renderer continues asynchronously. The block factory awaits this method during initial activation and explicit export, and after retained updates; `false` retains a labelled source fallback. The built-in chart waits for ECharts' `finished` event, including its initial animation. The diagram waits for Mermaid and decoding of its generated SVG image. A pending retained repaint exposes the latest saved source synchronously for printing while preserving the previous visual for continuity. KaTeX syntax errors are reported as fallback rather than successful visual preparation.
+Retained runtimes can implement optional `prepare(): Promise<boolean>` to describe their current asynchronous paint. Returning the view object alone is insufficient when its renderer continues asynchronously. The block factory awaits this method during initial activation and explicit export, and after retained updates; `false` retains a labelled source fallback. The built-in chart waits for ECharts' `finished` event, including its initial animation. The diagram waits for Mermaid and the insertion of its inline SVG drawing. A pending retained repaint exposes the latest saved source synchronously for printing while preserving the previous visual for continuity. KaTeX syntax errors are reported as fallback rather than successful visual preparation.
 
 A retained view may declare `fallback: 'runtime'` when it always supplies the
 current readable source and its own status, including during failed or pending

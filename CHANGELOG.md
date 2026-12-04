@@ -4,6 +4,22 @@ Změny Atlasu evidované od zavedení verzování.
 
 Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · Performant Pear`) a pod ním své opravné verze jako menší oddíly (`### 3.5.1 — datum`), od nejstarší.
 
+## 5.4 · Woven Wolfberry (nevydáno)
+
+### Editor diagramů
+- Zdroj Mermaid v Monacu ze sdíleného `@atlas/markdown/source`: zvýraznění, doplňování (typy diagramů se šablonou, uzly podle id i popisku, šipky a příkazy daného typu), Ctrl+Z/Y v historii dokumentu, změna od kolegy bez skoku kurzoru. Na dotyku a do načtení Monaca textové pole.
+- Chyby česky u svého řádku (vlnovka a věta pod polem) s návrhem opravy: text se závorkou do uvozovek, „Ponechat jen první“ u dvou slepených diagramů. Vložení zkopírovaného diagramu do zdroje ho nahradí, nepřilepí podruhé (Ctrl+Z vrátí původní).
+- Diagram se kreslí jako SVG ve stínovém DOM pro čtenáře i pisatele: text popisků jde označit, najít Ctrl+F i přečíst čtečkou. Výstup Mermaid prochází allowlistem (bez skriptů, událostí, cizích odkazů a stahování z `url()`). Nová kresba se prolne přes starou a výška se mezi nimi plynule mění.
+- Při otevřeném zdroji klik v náhledu skočí na řádek (všechny typy, kde Mermaid jméno nese); na širokém bloku je náhled vedle zdroje. Vývojový diagram má tahátka: dvojklik nebo Enter přejmenuje uzel či hranu, „+“ přidá navazující uzel, tažení z tečky spojí dva uzly, šipky v hlavičce mění směr. Každé gesto je jedna úprava textu a jeden krok zpět.
+- Volby „Rozvržení: Klasické / Přehledné (ELK)“ a „Čáry: Oblé / Pravoúhlé / Rovné“ jako nepovinná pole diagramu; bez nich vypadá každý diagram jako dosud (bez migrace). ELK je součástí Mermaid 12.3, žádná nová závislost.
+- Popisek a volby v Markdownu na řádku plotu: ```` ```mermaid caption="Postup" layout=elk curve=step ````, v editoru i na serveru (`EditorMarkdownWriter`, `MarkdownToRich`), takže diagram s popiskem už se při zápisu přes AI nerozpadne na text. Starý textový tvar „popisek / Diagram (Mermaid): / zdroj“ se čte zpět jako diagram. `atlas_get_syntax` volby popisuje.
+- Na tabuli se diagram chová jako graf: v klidu obrázek, který tabule chytá a táhne, rámeček položky se při změně zdroje nemění (spojnice neposkočí); zdroj se otevře jako ukotvený panel vedle položky mimo zoom plátna.
+
+### Vedení čar na tabuli
+- Lomené spojnice se trasují spolu ve stálém pořadí: vyhýbají se už položeným trasám (souběh i křížení stojí), konce na jedné straně karty se rozprostřou, rozvětvení sdílí kmen. Při tažení se přepočítají jen spojnice tažené položky, ostatní po puštění (450 prvků: otevření ≈ 50 ms, snímek tažení ≈ 1,5 ms).
+- Kde se dvě čáry přesto kříží, pozdější má malý oblouček (přeskok).
+- Ruční vedení lomené spojnice: úseky se posouvají tažením i šipkami, dvojklik úsek rozdělí, srovnané úseky se slijí; body napojení (strana, čtvrtiny, rohy) a popisek posuvný po čáře. Nepovinné vlastnosti spojnice `points`, `fromAt`, `toAt`, `labelAt` (ověřené na serveru, v dávce i v `atlas_edit_board`); bez nich dnešní chování. „Automatické vedení“ v liště vrátí spojnici k automatické trase.
+
 ## 5.3 · Vivid Vanilla
 
 *5.3.0 — 2026-12-01*

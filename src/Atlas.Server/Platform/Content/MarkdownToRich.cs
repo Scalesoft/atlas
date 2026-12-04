@@ -30,7 +30,7 @@ namespace Atlas.Server.Platform.Content;
 /// <c>https</c>, <c>mailto</c>, Atlas pages (<c>#/pages/{id}</c>, <c>atlas://pages/{id}</c>) and attachment downloads is text,
 /// each with a warning. With the <c>math</c> and <c>diagrams</c> plugins (<see cref="PagePlugins"/>) formulas and diagrams are read as
 /// the editor reads its dialect (<c>markdownInput.ts</c>, <c>markdownImportSyntax.ts</c>): <c>$…$</c> and <c>$$…$$</c> in running text
-/// as <c>mathInline</c>, <c>$$</c> lines and <c>```math</c> as <c>mathBlock</c>, <c>```mermaid</c> as <c>diagram</c>; data the editor's
+/// as <c>mathInline</c>, <c>$$</c> lines and <c>```math</c> as <c>mathBlock</c>, <c>```mermaid</c> as <c>diagram</c> (its fence-line options, and a diagram's old text form "Diagram (Mermaid):"); data the editor's
 /// validator refuses stays code or text, as there. With the <c>contacts</c> and <c>charts</c> plugins the <c>a-</c> components of the
 /// dialect (<see cref="MarkdownDialect"/>): <c>```a-contact</c> as <c>contactCard</c>, <c>[Jméno](a-contact:?name=…)</c> as
 /// <c>contactInline</c>, <c>```a-chart</c> as <c>chart</c> with the table its <c>{#id}</c> paragraph names; any other <c>a-</c> name is

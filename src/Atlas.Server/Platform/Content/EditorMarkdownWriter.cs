@@ -12,9 +12,9 @@ namespace Atlas.Server.Platform.Content;
 /// is unchanged since 0.7.2) runs: prosemirror-markdown
 /// 1.13's <c>MarkdownSerializerState</c>, tiptap-markdown 0.9's delimiter normalisation and node specs,
 /// and the editor's own specs, including its Markdown dialect: callouts write a GitHub alert
-/// (<c>&gt; [!NOTE]</c> … <c>[!CAUTION]</c>), highlight writes <c>==text==</c>, a diagram without a caption a
-/// <c>```mermaid</c> fence and math <c>$$ … $$</c> / <c>```math</c> / <c>$…$</c>. Where the dialect cannot carry
-/// the data the editor falls back to its plain-text form (a captioned diagram as "Diagram (Mermaid):" source, math
+/// (<c>&gt; [!NOTE]</c> … <c>[!CAUTION]</c>), highlight writes <c>==text==</c>, a diagram a
+/// <c>```mermaid</c> fence (its caption and options on the fence line) and math <c>$$ … $$</c> / <c>```math</c> / <c>$…$</c>. Where the dialect cannot carry
+/// the data the editor falls back to its plain-text form (a diagram whose caption holds a backtick as "Diagram (Mermaid):" source, math
 /// as <c>\[…\]</c> / <c>\(…\)</c>); underline keeps only its text and the
 /// table of contents writes its title. GFM tables and task lists stay. Contacts and charts write the dialect's <c>a-contact</c> and
 /// <c>a-chart</c> (<see cref="MarkdownDialect"/>; a linked table its <c>{#id}</c> paragraph, a code block in an <c>a-</c> language

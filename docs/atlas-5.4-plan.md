@@ -1,6 +1,6 @@
 # Atlas 5.4 — roadmapa (rozpracováno)
 
-Stav: **otevřeno 2026-12-04**, obsah se teprve skládá. Nic se zatím nestaví.
+Stav: **postaveno 2026-12-04** na větvi `claude/atlas-5-4-306e26` (§ 1 kroky 1–9, § 2); odchylky a co zbývá je v § 3. Do develop se slučuje po schválení vlastníkem.
 
 Kódové jméno: **Woven Wolfberry** (kustovnice, goji). Značka: `wolfberry` — větvička s bobulemi a motivem diagramu
 (prototyp v session `codename-54`, větev `claude/atlas-5-4-mark-8d944f`).
@@ -105,6 +105,33 @@ počtem křížení. Rozhodnuto (vlastník 2026-12-04, ELK ano): volba diagramu 
 v panelu editoru, uložená jako nepovinná pole v `data` (bez pole = dnešní vzhled, takže žádná migrace; validátor serveru
 a manifest schématu je přijmou). Platí jen pro typy, které rozvržení podporují (vývojový diagram, stavy, …, ověřit);
 ostatní typy se nemění.
+
+## 3. Stav implementace (2026-12-04)
+
+Postaveno vše z § 1 (kroky 1–9) a § 2 (body 1–3 pro tabule, ELK a čáry pro Mermaid). Kontroly: jednotkové testy editoru
+(diagram, Markdown dialekt, zdroj), serverové testy dialektu a validátoru, korpus verdiktů schématu (nový diagram s `layout` a
+`curve`), testy tabulí (202), vue-tsc, kontrakty editoru a rozpočty balíku (beze změny, všechny prošly); tři nezávislé recenze
+subagenty (správnost a bezpečnost, UX a pohyb, návrh) a jejich nálezy opravené; ověření headless Chromiem (1440, 1920, 390 px,
+omezený pohyb, tabule).
+
+Odchylky od analýzy a plánu:
+
+- **Sanitizace kresby** vlastním allowlistem v `drawing.ts`, ne DOMPurify (není přímou závislostí editoru): povolený je i
+  `foreignObject` s malou podmnožinou HTML, protože ho Mermaid u některých typů (journey) používá i bez HTML popisků; `<a>` zůstává
+  (uzel s odkazem by jinak zmizel), jeho `href` jen jako `#…`. Styly bez escapů, `@import`, `url()` mimo kresbu a `image-set()`.
+  Mermaid sám vykresluje do skrytého prvku v dokumentu ještě před sanitizací, takže CSS autora (např. `classDef … fill:url(https://…)`)
+  může při renderu jednou stáhnout obrázek jako dosud; izolovat i fázi renderu je samostatné rozhodnutí.
+- **Kresba se parsuje jako HTML**, ne XML: Mermaid serializuje SVG jako HTML (`&nbsp;`, `xlink:href` bez deklarace).
+- **Dvě slepené diagramy** se hlásí jen když Mermaid zdroj odmítne: uzel smí být pojmenovaný `timeline` nebo `pie`.
+- **Náhled vedle zdroje** se zapíná podle šířky bloku (container query od 760 px). Blok v článku má čtecí šířku (~714 px), takže
+  na stránce je náhled nad zdrojem; vedle se ukáže v širokém kontejneru. Na tabuli je zdroj v ukotveném panelu a náhledem je sama
+  položka.
+- **Textarea** zůstává na dotyku (`pointer: coarse`) a do načtení Monaca, ne podle šířky panelu.
+- **Čáry** (`curve`) platí pro vývojový diagram; rozvržení ELK pro vývojový, stavový, třídní, ER a diagram požadavků.
+- **Výkon tabule s ~20 diagramy** (inline SVG proti `img`) změřen nebyl; § 2 změřil trasování 450 prvků (otevření ≈ 50 ms, snímek
+  tažení ≈ 1,5 ms, puštění ≈ 14 ms) v Node, ne v prohlížeči.
+- **Vedení čar:** přeskoky a rozprostření konců jen u lomených spojnic; oblá a rovná dál jen `parallelOffsets`; nově nakreslená
+  spojnice končí uprostřed strany (bod napojení se volí při přetažení konce); výběr bodu napojení z klávesnice není (zůstává L / Shift+L).
 
 ## Později
 
