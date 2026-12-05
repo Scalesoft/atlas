@@ -29,6 +29,18 @@ function attach(block: ReturnType<typeof probe>, owner = document) {
 }
 
 describe('lazy content modules', () => {
+  it('opens the inserted block for editing even when another module was queried after it (a slash menu checks every insert)', async () => {
+    const edit = vi.fn()
+    const opening = (id: string, name: string) => defineMarkdownBlockModule({ id, name, label: id, defaults: { text: '' }, openOnInsert: true,
+      normalize: value => value as Probe, text: data => data.text, load: async () => ({ render: () => undefined, edit: name === 'firstBlock' ? edit : undefined }) })
+    const first = opening('first', 'firstBlock'), second = opening('second', 'secondBlock')
+    const controller = createMarkdownEditorController({ profile: 'rich', plugins: [first.createPlugin(), second.createPlugin()], source: { kind: 'local', value: empty() } })
+    controllers.push(controller)
+    const host = document.createElement('div'); document.body.append(host); controller.attachView(host, { ariaLabel: 'Modules' })
+    controller.dispatch(first.insert({ text: 'a' }))
+    controller.query(second.insert({ text: 'b' }))
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce())
+  })
   it('updates an opted-in retained view without remounting and ignores stale writes after removal', async () => {
     const destroy = vi.fn(), update = vi.fn()
     let live!: MarkdownModuleContext<Probe>

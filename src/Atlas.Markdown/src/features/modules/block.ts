@@ -228,10 +228,12 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
   const load = createMarkdownModuleLoader(options.load)
   const insert = options.insertCommand ?? defineMarkdownCommand<T>({
     id: `${options.id}.insert`,
-    apply: data => ({ commands, editor }) => {
+    apply: data => ({ commands, editor, dispatch }) => {
       try {
         const inserted = commands.insertContent({ type: options.name, attrs: { data: normalize(data) } })
-        if (inserted && options.openOnInsert) { openOnInsertRequests.set(editor, options.name); setTimeout(() => { if (openOnInsertRequests.get(editor) === options.name) openOnInsertRequests.delete(editor) }, 3000) }
+        // Only a real insertion asks to open: a dry run (the slash menu asks every module whether it may insert) would replace the
+        // request of the block just inserted, which then stayed closed (as a board's new diagram did).
+        if (inserted && options.openOnInsert && dispatch) { openOnInsertRequests.set(editor, options.name); setTimeout(() => { if (openOnInsertRequests.get(editor) === options.name) openOnInsertRequests.delete(editor) }, 3000) }
         return inserted
       }
       catch { return false }
