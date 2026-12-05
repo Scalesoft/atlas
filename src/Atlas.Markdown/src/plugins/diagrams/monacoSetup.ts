@@ -95,8 +95,10 @@ function register(monaco: typeof Monaco) {
       if (chart) for (const node of chart.nodes.values()) names.set(node.id, node.label?.text)
       else for (const name of source.matchAll(/[\p{L}_][\p{L}\p{N}_]*/gu)) names.set(name[0], undefined)
       const current = model.getValueInRange(range)
-      const statements = keywords[kind] ?? []
-      for (const statement of [...types, ...directions, ...statements]) names.delete(statement)
+      // A statement starts a line: after an arrow the word is a node, and offering `class` for a typed `C` turned Enter into `X --> class`.
+      const lineStart = /^\s*[\p{L}\p{N}_-]*$/u.test(before)
+      const statements = lineStart ? keywords[kind] ?? [] : []
+      for (const statement of [...types, ...directions, ...keywords[kind] ?? []]) names.delete(statement)
       names.delete(current)
       return { suggestions: [
         // A node is found by its id or its label (typing „Pož“ offers A for „A[Požadavek]“).

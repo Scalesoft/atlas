@@ -274,8 +274,14 @@ describe('diagram module', () => {
     expect(host.querySelector<HTMLElement>('.md-diagram .md-diagram-source-editor')!.hidden).toBe(true)
   })
   it('edits a block in a box of its own (a board item) in the same dialog, out of the board zoom', async () => {
-    await mountedEditor({ board: true })
+    const { host, textarea } = await mountedEditor({ board: true })
     expect(document.querySelector('dialog.md-diagram-editor textarea')).not.toBeNull()
+    // Closing it ends the item's editing too (the board hears an Esc from its editor), so the item is at rest and can be dragged.
+    const heard: string[] = []
+    host.addEventListener('keydown', event => heard.push(event.key))
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(heard).toContain('Escape')
+    expect(document.querySelector('dialog.md-diagram-editor')).toBeNull()
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()

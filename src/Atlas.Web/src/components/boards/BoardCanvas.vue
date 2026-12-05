@@ -1448,8 +1448,8 @@ const onPaneReady = () => fitOpened(false);
 
 // Keyboard (spec §3.1–3.2): only while the focus is not in a text field.
 // A slider (an overview's level) keeps its arrows and letters.
-// A connector's segment handle takes only its arrows (BoardEdge): the board's other keys (undo, delete, Esc) go on working there.
-const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.("input, textarea, select, [role='slider']:not([data-board-edge-handle]), [contenteditable]:not([contenteditable='false'])");
+// A connector's segment handle and its label take only their arrows (BoardEdge): the board's other keys (undo, delete, Esc) go on working there.
+const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.("input, textarea, select, [role='slider']:not([data-board-edge-handle], [data-board-edge-label]), [contenteditable]:not([contenteditable='false'])");
 const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** The controls of a component at rest (a link, a disclosure, a reveal, a download): Tab reaches them from their item. */
 // Not a live requirement: its check, chip and pencil keep their own way through Tab (BoardBlock `live`).

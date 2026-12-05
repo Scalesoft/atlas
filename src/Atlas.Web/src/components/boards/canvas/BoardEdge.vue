@@ -93,7 +93,8 @@ const handles = computed(() => {
   return points.slice(1).map((b, index) => {
     const a = points[index]!, across = isAcross(points, index);
     return { index, a, b, across, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, length: Math.abs(b.x - a.x) + Math.abs(b.y - a.y) };
-  }).filter(handle => handle.length > 0);
+  // A segment shorter than two handles has none: its middle would sit on the end dot or on the card's port (a stub at a port).
+  }).filter(handle => handle.length >= 32);
 });
 const GRID = 8;
 /** Saves the connector's routing props as one change, then drops the draft once the board shows the change (no frame of the old route). */
@@ -229,8 +230,6 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
     <path ref="line" :d="geometry[0]" class="vue-flow__edge-path board-edge-line"
       :marker-start="data.arrowStart === 'arrow' ? `url(#${marker})` : undefined" :marker-end="data.arrowEnd === 'arrow' ? `url(#${marker})` : undefined" />
     <path v-if="flowing" :d="geometry[0]" class="board-edge-flow" aria-hidden="true" />
-    <circle v-for="dot in endDots" :key="dot.type" :cx="dot.x" :cy="dot.y" r="5" class="board-edge-end" :class="{ 'is-grabbed': !!routed }" aria-hidden="true" :data-board-edge-end="dot.type"
-      @mousedown="grabEnd($event, dot.type)" />
     <!-- Routing by hand: each segment of the one selected elbow connector moves across itself (its line or its handle), a double-click
          on the handle splits it; a double-click on the line still writes the label. -->
     <Transition name="board-edge-handles">
@@ -245,6 +244,9 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         @keydown.enter.prevent.stop="split(handle.index, { x: handle.x, y: handle.y })" @keydown="nudge($event, handle.index)" />
     </g>
     </Transition>
+    <!-- Over the handles: a press on an end always takes the end (reconnecting), never the segment beside it. -->
+    <circle v-for="dot in endDots" :key="dot.type" :cx="dot.x" :cy="dot.y" r="5" class="board-edge-end" :class="{ 'is-grabbed': !!routed }" aria-hidden="true" :data-board-edge-end="dot.type"
+      @mousedown="grabEnd($event, dot.type)" />
   </g>
   <!-- One layer for what sits over the line, only while there is any: an SVG of its own whose HTML goes to the board's label layer, as
        Vue Flow's EdgeLabelRenderer does (which looked that layer up in the page on each of its renders: 200 ms of a select all). -->

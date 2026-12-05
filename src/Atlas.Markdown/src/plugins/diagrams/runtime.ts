@@ -277,7 +277,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     }
     /** Opens or closes the editor; `instant` when writing was taken away (it goes at once, contract J1.2). */
     // The close that is still animating: opening again finishes it first, so the drawing is back in the figure.
-    let closing: (() => void) | undefined
+    let closing: (() => void) | undefined, afterClose: (() => void) | undefined
     const showEditor = (show: boolean, instant = false) => {
       if (opened === show || (show && !context.editor)) return
       if (show) closing?.()
@@ -325,6 +325,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (leaving.still.parentNode === figure) figure.replaceChild(visual, leaving.still); else figure.prepend(visual)
         figure.insertBefore(message, foot); panel.hidden = true; figure.append(panel)
         handles?.refresh()
+        const after = afterClose; afterClose = undefined; after?.()
       }
       closing = finish
       if (instant || typeof leaving.dialog.animate !== 'function') { finish(); return }
@@ -339,7 +340,17 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const prefetch = () => { if (editable() && wantsMonaco()) prefetchSourceEditor() }
     foot.addEventListener('pointerenter', prefetch); foot.addEventListener('focusin', prefetch)
     // The block itself (a click or Enter opened the editor) is no focus target: back to the editor and its node selection.
-    const returnFocus = () => { anchor?.focus({ preventScroll: true }); if (anchor && doc.activeElement !== anchor) context.editor?.view.focus() }
+    const returnFocus = () => {
+      anchor?.focus({ preventScroll: true }); if (anchor && doc.activeElement !== anchor) context.editor?.view.focus()
+      // A diagram alone in its editor (a board item) is edited in the dialog only: closing it ends that editing as Esc would, so the
+      // item is at rest again and the board takes the pointer (it could not be dragged until a second Esc).
+      // Once the dialog has left: while its overlay is registered the board leaves an Esc to it.
+      const single = context.editor?.view.dom
+      if (single?.closest('[data-md-single-block]')) {
+        const end = () => { if (!stopped && single.isConnected) single.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }
+        if (closing) afterClose = end; else end()
+      }
+    }
     close.onclick = dismiss.onclick = () => { showEditor(false); returnFocus() }
     const syncContent = () => {
       caption.textContent = context.data.caption; caption.hidden = !context.data.caption
