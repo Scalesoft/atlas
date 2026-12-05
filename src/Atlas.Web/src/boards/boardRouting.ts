@@ -28,7 +28,7 @@ export interface RoutedConnector {
   path: string; label: Point; manual: boolean;
 }
 type Box = { x1: number; y1: number; x2: number; y2: number };
-interface Entry { key: string; near: readonly Geometry[]; area: Box; drawn: Point[]; box: Box; hops: number[][]; result: RoutedConnector }
+interface Entry { key: string; near: readonly Geometry[]; area: Box; drawn: Point[]; box: Box; hops: number[][]; result: RoutedConnector; labelAt?: number }
 
 /** How far around its two ends a connector looks for cards and routes to keep clear of (as cardsNear). */
 const REACH = 320;
@@ -105,11 +105,14 @@ export function createRouter() {
     laid.forEach(({ entry }, index) => {
       const id = ordered[index]!.id, old = entries.get(id), input = ordered[index]!;
       let hops = entry.hops;
-      if (old !== entry || changed.some(box => overlaps(box, entry.box))) {
+      const fresh = old !== entry || changed.some(box => overlaps(box, entry.box));
+      // Untouched by this call (most lines during a drag frame): its path and label stand as they were drawn.
+      if (!fresh && entry.labelAt === input.labelAt) { result.set(id, entry.result); return; }
+      if (fresh) {
         const before = laid.slice(0, index).filter(other => overlaps(other.entry.box, entry.box)).map(other => other.entry.drawn);
         hops = crossings(entry.drawn, before);
       }
-      entry.hops = hops;
+      entry.hops = hops; entry.labelAt = input.labelAt;
       const path = roundedPath(entry.drawn, 12, hops);
       const label = input.labelAt === undefined ? pointAtHalf(entry.drawn) : pointAlong(entry.drawn, input.labelAt);
       // The same object while nothing an edge draws changed: the edge then renders nothing anew.

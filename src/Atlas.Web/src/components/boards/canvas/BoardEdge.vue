@@ -103,6 +103,7 @@ function commit(patch: BoardPropsPatch, coalesce?: string) {
   void nextTick(() => ctx.draftRoute(props.id, undefined));
 }
 const MAX_CORNERS = 64;
+const canSplit = computed(() => (routed.value?.points.length ?? 0) + 2 <= MAX_CORNERS);
 const settled = (from: Port, to: Port, corners: readonly Point[]) => { const kept = settle(from, to, corners); return kept.length ? kept : null; };
 /**
  * Follows one pointer over the window until it is let go: handles renumber while a segment moves, so none of them holds it. Let go it
@@ -137,7 +138,8 @@ function dragSegment(event: PointerEvent, index: number) {
 }
 /** A double-click splits a segment where it was clicked: two corners on one spot, so either half moves on its own. */
 function split(event: MouseEvent, index: number) {
-  if (routed.value) commit({ points: splitSegment(routed.value.points, index, ctx.toBoard(event.clientX, event.clientY)) });
+  // A split adds two corners: at the server's limit the segment no longer splits (its label stops offering it).
+  if (routed.value && canSplit.value) commit({ points: splitSegment(routed.value.points, index, ctx.toBoard(event.clientX, event.clientY)) });
 }
 // Arrow presses in a quick series (600 ms apart at most, as an item's nudges) are one undo step.
 let nudged = 0, series = 0;
@@ -223,7 +225,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
       <rect v-for="handle in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
         class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" tabindex="0" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
-        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-valuetext="`${Math.round(handle.across ? handle.y : handle.x)} px`" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
+        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-valuetext="`${Math.round(handle.across ? handle.y : handle.x)} px`" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across, canSplit)" data-board-edge-handle
         @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split($event, handle.index)" @keydown="nudge($event, handle.index)" />
     </g>
     </Transition>

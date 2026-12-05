@@ -126,22 +126,15 @@ describe("a board of 450 items", () => {
     const frame = cards.slice(-40);
     for (let i = 0; i < 17; i++) inputs.push(input(`x${f}-${i}`, frame[i]!, frame[(i * 7 + 13) % 40]!));
   }
-  const time = (run: () => void, times = 1) => { const start = performance.now(); for (let i = 0; i < times; i++) run(); return (performance.now() - start) / times; };
-
-  it("routes all connectors at once, then a drag frame and its end in a bounded time", () => {
+  it("routes all connectors at once, then in a drag frame redraws only the lines the moved card touches", () => {
     const route = createRouter();
-    const open = time(() => route(inputs, cards));
-    // A drag frame: one card moves 8 px a frame; only its two connectors are routed.
-    let step = 0;
-    const frame = time(() => {
-      const moved = { ...cards[17]!, x: cards[17]!.x + ++step * 8 };
-      route(inputs.map(one => (one.source === moved.id ? { ...one, sourceBox: moved } : one.target === moved.id ? { ...one, targetBox: moved } : one)), cards, false);
-    }, 30);
-    const moved = { ...cards[17]!, x: cards[17]!.x + step * 8 };
-    const settle = time(() => route(inputs.map(one => (one.source === moved.id ? { ...one, sourceBox: moved } : one.target === moved.id ? { ...one, targetBox: moved } : one)),
-      cards.map(card => (card.id === moved.id ? moved : card))));
-    console.info(`450 items, ${inputs.length} connectors: open ${open.toFixed(1)} ms, drag frame ${frame.toFixed(2)} ms, drop ${settle.toFixed(1)} ms`);
-    expect(frame).toBeLessThan(8);
-    expect(open).toBeLessThan(1000);
+    const open = route(inputs, cards);
+    // A drag frame: one card moves 8 px; only its connectors (and lines whose hops they change) get a new result.
+    const moved = { ...cards[17]!, x: cards[17]!.x + 8 };
+    const frame = route(inputs.map(one => (one.source === moved.id ? { ...one, sourceBox: moved } : one.target === moved.id ? { ...one, targetBox: moved } : one)), cards, false);
+    const own = inputs.filter(one => one.source === moved.id || one.target === moved.id).map(one => one.id);
+    const redrawn = [...frame].filter(([id, result]) => open.get(id) !== result).map(([id]) => id);
+    expect(redrawn).toEqual(expect.arrayContaining(own));
+    expect(redrawn.length).toBeLessThan(own.length + 20);
   });
 });

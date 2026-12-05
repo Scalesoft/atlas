@@ -285,7 +285,7 @@ export function parallelOffsets(edges: readonly { id: string; source: string; ta
  */
 export function sideOffsets(ends: readonly { key: string; card: string; side: BoardSide; length: number; toward: Point }[], gap = 16): Map<string, number> {
   const sides = new Map<string, (typeof ends)[number][]>();
-  for (const end of ends) sides.set(`${end.card}|${end.side}`, [...(sides.get(`${end.card}|${end.side}`) ?? []), end]);
+  for (const end of ends) { const key = `${end.card}|${end.side}`; const list = sides.get(key); if (list) list.push(end); else sides.set(key, [end]); }
   const offsets = new Map<string, number>();
   for (const shared of sides.values()) {
     if (shared.length < 2) continue;
