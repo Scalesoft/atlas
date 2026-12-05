@@ -65,8 +65,14 @@ describe('diagram source problems', () => {
     expect(drawable.split('\n')).toHaveLength(3)
     // Other spellings: a quoted or escaped key, a CSS escape on a style line, image-set.
     for (const sneaky of ['  A@{ "img": "https://evil.example.test/q.png" }', '  A@{ "\\x69mg": "https://evil.example.test/x.png" }',
-      '  style A fill:u\\72l(//evil.example.test/e)', "  classDef c background:-webkit-image-set('https://evil.example.test/s' 1x)"]) {
-      expect(withoutFetches(`flowchart LR\n${sneaky}`)).not.toContain('evil.example.test')
+      '  style A fill:u\\72l(//evil.example.test/e)', "  classDef c background:-webkit-image-set('https://evil.example.test/s' 1x)",
+      '  A@{\n    img: "https://evil.example.test/m.png" }', '  A@{ label: "}", img: "https://evil.example.test/b.png" }',
+      '  S1 --> S2; style S1 background:u\\72l(//evil.example.test/c.png)']) {
+      const drawable = withoutFetches(`flowchart LR\n${sneaky}`)
+      expect(drawable).not.toContain('evil.example.test')
+      expect(drawable.split('\n')).toHaveLength(`flowchart LR\n${sneaky}`.split('\n').length)
     }
+    // A label with a backslash that spells no fetch keeps it.
+    expect(withoutFetches('flowchart LR\n  A["C:\\temp"]')).toBe('flowchart LR\n  A["C:\\temp"]')
   })
 })

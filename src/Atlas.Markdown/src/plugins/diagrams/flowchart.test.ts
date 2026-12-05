@@ -67,5 +67,9 @@ describe('flowchart reading', () => {
     // Groups joined by & make every pair an edge: past Mermaid's limit the chart is none, not millions of edges (4900 × 4900 here).
     const group = Array.from({ length: 4900 }, (_, i) => `n${i}`).join(' & ')
     expect(readFlowchart(`flowchart LR\n  ${group} --> ${group}`)).toBeUndefined()
+    // A text arrow never closed after a long run of spaces reads in linear time (it was cubic: 12 s at 5000 spaces), and a label
+    // with spaces inside still reads.
+    expect(readFlowchart(`flowchart LR\n  A -- ${' '.repeat(19_000)}x -- ${' '.repeat(100)}`)).toBeDefined()
+    expect(readFlowchart('flowchart LR\n  A -- ja ne --> B')!.edges[0]!.label?.text).toBe('ja ne')
   })
 })

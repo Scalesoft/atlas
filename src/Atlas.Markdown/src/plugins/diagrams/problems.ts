@@ -190,14 +190,15 @@ export function twoDiagramsProblem(source: string): DiagramProblem | undefined {
  * The document keeps its source as written; only the render sees this, line for line, so a click still finds its line.
  */
 export function withoutFetches(source: string): string {
-  return source.split('\n').map(line => {
-    // Shape data that names an image in any spelling (a quoted key, a YAML escape such as \x69mg) goes whole: the node keeps its default shape.
-    let text = line.replace(/@\{[^}\n]*\}/g, data => /img|\\[xu]/i.test(data) ? '' : data)
-    // CSS escapes on a style statement could spell url( or image-set( past the next step: read them as the browser would first.
-    if (styleStatement.test(text)) {
-      text = text.replace(/\\([\da-f]{1,6})\s?/gi, (_, code: string) => String.fromCodePoint(Math.min(parseInt(code, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/g, '$1')
-    }
-    return text.replace(/(?:-webkit-)?(?:url|image-set|image|cross-fade|src)\(\s*(?!['"]?#)[^)\n]*\)?/gi, 'none')
+  // Shape data that names an image in any spelling (a quoted key, a YAML escape such as \x69mg), also over several lines and past a
+  // quoted `}`, goes whole but its line breaks: the node keeps its default shape and every line its number.
+  const shapes = source.replace(/@\{(?:"[^"]*"|'[^']*'|[^}"'])*\}/g, data => /img|\\[xu]/i.test(data) ? data.replace(/[^\n]/g, '') : data)
+  return shapes.split('\n').map(line => {
+    // CSS escapes could spell url( or image-set( past the next step (a statement after `;` too): read them as the browser would, and
+    // where that spells one, the line is taken read so (a label with a backslash keeps it otherwise).
+    const read = line.replace(/\\([\da-f]{1,6})\s?/gi, (_, code: string) => String.fromCodePoint(Math.min(parseInt(code, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/g, '$1')
+    const text = read !== line && fetching.test(read) ? read : line
+    return text.replace(new RegExp(fetching.source, 'gi'), 'none')
   }).join('\n')
 }
-const styleStatement = /^\s*(?:style|classDef|linkStyle|cssClass|Update\w*Style)\b/i
+const fetching = /(?:-webkit-)?(?:url|image-set|image|cross-fade|src)\(\s*(?!['"]?#)[^)\n]*\)?/i

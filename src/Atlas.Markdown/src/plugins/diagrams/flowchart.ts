@@ -22,7 +22,9 @@ const identifier = /[\p{L}\p{N}_]+(?:[-.][\p{L}\p{N}_]+)*/uy
 const shapes: readonly [string, string][] = [['(((', ')))'], ['([', '])'], ['[[', ']]'], ['[(', ')]'], ['((', '))'], ['{{', '}}'], ['[/', '/]'], ['[\\', '\\]'], ['[/', '\\]'], ['[\\', '/]'], ['(', ')'], ['[', ']'], ['{', '}'], ['>', ']']]
 const arrow = /\s*(?:<|x|o)?(?:-{2,}|={2,}|-\.+-?|~{3,})(?:>|x|o)?\s*/y
 const pipeLabel = /\|("[^"]*"|[^|]*)\|\s*/y
-const textArrow = /\s*(?:<|x|o)?(--|==|-\.)\s+([^\n]*?)\s+(-{2,}>|={2,}>|\.-+>|-{2,}|={2,})\s*/y
+// The label starts and ends on a non-space: with spaces on either side free to belong to it a run of spaces could be split many ways
+// (cubic: `A -- ` and 5000 spaces froze every reader's page for seconds).
+const textArrow = /\s*(?:<|x|o)?(--|==|-\.)\s+(?=\S)([^\n]*?\S)\s+(-{2,}>|={2,}>|\.-+>|-{2,}|={2,})\s*/y
 
 /** Reads one node at `at`: its id and, when written, its shape's label. */
 function readNode(text: string, at: number, line: number): { node: FlowNode; end: number } | undefined {
