@@ -109,7 +109,7 @@ public static partial class WikiMarkdownConverter
         return System.Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     }
 
-    [GeneratedRegex(@"%%\s*\{|^[ \t]*---|</?[a-z!]", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    [GeneratedRegex(@"%%\s*\{|(?:^|[\n\r\u2028\u2029])[\t\v\f \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]*---|</?[a-z!]", RegexOptions.IgnoreCase)]
     private static partial Regex DiagramForbidden();
 
     // Non-backtracking: the leading whitespace run is unanchored and would otherwise be retried at every position.

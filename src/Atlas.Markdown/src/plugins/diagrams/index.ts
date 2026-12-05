@@ -20,8 +20,9 @@ export function normalizeDiagram(value: unknown): MarkdownDiagramData {
     throw new TypeError(diagramsStrings.sourceRequired)
   }
   // Source is data, never a channel for changing renderer security or embedding HTML.
-  // `[ \t]*`, not `\s*`: across line breaks it was quadratic on a source of many empty lines.
-  if (/%%\s*\{|^[ \t]*---|<\/?[a-z!]/im.test(data.source)) {
+  // Front matter after any whitespace Mermaid skips (as the server's StructuredValidators), but the space before `---` holds no line
+  // break: with one it was quadratic on a source of many empty lines.
+  if (/%%\s*\{|(?:^|[\n\r\u2028\u2029])[\t\v\f \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]*---|<\/?[a-z!]/i.test(data.source)) {
     throw new TypeError(diagramsStrings.htmlNotAllowed)
   }
   return { version: 1, source: data.source, caption: data.caption, ...data.layout && { layout: data.layout }, ...data.curve && { curve: data.curve } }

@@ -60,5 +60,10 @@ describe('diagram source problems', () => {
     expect(drawable).not.toContain('evil.example.test')
     expect(drawable).toContain('url(#m)')
     expect(drawable.split('\n')).toHaveLength(3)
+    // Other spellings: a quoted or escaped key, a CSS escape on a style line, image-set.
+    for (const sneaky of ['  A@{ "img": "https://evil.example.test/q.png" }', '  A@{ "\\x69mg": "https://evil.example.test/x.png" }',
+      '  style A fill:u\\72l(//evil.example.test/e)', "  classDef c background:-webkit-image-set('https://evil.example.test/s' 1x)"]) {
+      expect(withoutFetches(`flowchart LR\n${sneaky}`)).not.toContain('evil.example.test')
+    }
   })
 })

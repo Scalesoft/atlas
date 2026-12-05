@@ -332,6 +332,8 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-segment.is-down, .board-edge-handle.is-down { cursor: ew-resize; }
 /* The whole pill takes the pointer (Vue Flow's edges take only their stroke): a double-click on it splits, not the line below. */
 .board-edge-handle { pointer-events: all; fill: var(--surface); stroke: var(--accent); stroke-width: 2; transition: fill var(--atlas-motion-fast) var(--atlas-ease-out); }
+/* A finger needs more than the pill: on touch it grows from its middle (as the end grips do). */
+@media (pointer: coarse) { .board-edge-handle { transform-box: fill-box; transform-origin: center; scale: 2; } }
 .board-edge-handle:focus { outline: none; }
 .board-edge-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .board-edge-label.is-slidable { cursor: grab; }

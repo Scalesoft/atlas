@@ -1,6 +1,7 @@
 // A light reading of a Mermaid flowchart source: where each node and edge is written, so a click in the drawing finds
 // its line and a gesture on it becomes one text edit (docs/diagrams-5.4-analysis.md § 4.5, § 4.6). Not a parser: a
 // line it does not understand is skipped, and Mermaid stays the judge of what the source means.
+import { DIAGRAM_EDGE_LIMIT } from './index'
 
 export interface FlowLabel { readonly line: number; readonly start: number; readonly end: number; readonly text: string }
 export interface FlowNode { readonly id: string; readonly line: number; readonly label?: FlowLabel; readonly idEnd: number; readonly fixed?: boolean }
@@ -118,6 +119,9 @@ export function readFlowchart(source: string): Flowchart | undefined {
         const next = readGroup(text, at, line)
         if (!next) break
         next.nodes.forEach(remember)
+        // `A & B & … --> C & D & …` joins every pair: past Mermaid's own limit the chart is none (no handles, no ELK count) instead of
+        // millions of edges built for every reader at every redraw.
+        if (edges.length + group.nodes.length * next.nodes.length > DIAGRAM_EDGE_LIMIT) return undefined
         for (const from of group.nodes) for (const to of next.nodes) edges.push({ from: from.id, to: to.id, line, label, arrowEnd })
         group = next; at = next.end
       }

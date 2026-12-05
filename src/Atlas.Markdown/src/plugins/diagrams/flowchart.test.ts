@@ -64,5 +64,8 @@ describe('flowchart reading', () => {
     expect(flowLine('flowchart LR\n  A --> B; A --> B\n  A --> B', 'L_A_B_2')).toBe(2)
     // A name starting with a slash is quoted, or Mermaid would read a trapezoid.
     expect(flowLabel('/api')).toBe('"/api"')
+    // Groups joined by & make every pair an edge: past Mermaid's limit the chart is none, not millions of edges (4900 × 4900 here).
+    const group = Array.from({ length: 4900 }, (_, i) => `n${i}`).join(' & ')
+    expect(readFlowchart(`flowchart LR\n  ${group} --> ${group}`)).toBeUndefined()
   })
 })

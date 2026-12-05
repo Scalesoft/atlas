@@ -115,6 +115,11 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
     const node = (event.target as Element).closest?.('g.node')
     if (node && flowchart()) setActive(node)
   })
+  // The keyboard leaving the drawing takes the node's handles with it (a pointer still over the node keeps them).
+  root.addEventListener('focusout', event => {
+    const next = (event as FocusEvent).relatedTarget as Node | null
+    if (!editing && !dragging && !(next && root.contains(next)) && !stage.matches(':hover')) setActive(undefined)
+  })
   root.addEventListener('dblclick', event => {
     if (!flowchart()) return
     const target = event.target as Element
@@ -178,7 +183,7 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
       for (const node of drawing()?.querySelectorAll('g.node') ?? []) {
         const id = nodeIdOf(node)
         if (chart && id && chart.nodes.has(id)) {
-          node.setAttribute('tabindex', '0'); node.setAttribute('role', 'button'); node.setAttribute('aria-keyshortcuts', 'Enter F2 +')
+          node.setAttribute('tabindex', '0'); node.setAttribute('role', 'button'); node.setAttribute('aria-keyshortcuts', 'Enter F2 Plus')
           node.setAttribute('aria-label', diagramsStrings.nodeLabel(chart.nodes.get(id)!.label?.text ?? id))
         } else { node.removeAttribute('tabindex'); node.removeAttribute('role'); node.removeAttribute('aria-keyshortcuts') }
       }

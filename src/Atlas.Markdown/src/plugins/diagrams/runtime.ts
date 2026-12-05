@@ -39,6 +39,8 @@ function themeMutation(record: MutationRecord) {
 }
 
 const hex = (channels: ArrayLike<number>) => `#${Array.from(channels).slice(0, 3).map(channel => Math.min(255, Number(channel)).toString(16).padStart(2, '0')).join('')}`
+/** Two #rrggbb colours mixed, `share` of the second. */
+const mixHex = (a: string, b: string, share: number) => hex([1, 3, 5].map(at => Math.round(parseInt(a.slice(at, at + 2), 16) * (1 - share) + parseInt(b.slice(at, at + 2), 16) * share)))
 
 /** Mermaid derives further colors from hex values, so normalize editor CSS colors first. */
 function diagramTheme(container: HTMLElement) {
@@ -63,8 +65,10 @@ function diagramTheme(container: HTMLElement) {
     return painted[3] ? hex(painted) : fallback
   }
   const background = color('--paper', '#ffffff'), primary = color('--accent-soft', '#e3f4f7')
-  const secondary = color('--bg-2', '#edf5f6'), border = color('--accent', '#58a9b9')
+  const secondary = color('--bg-2', '#edf5f6'), accent = color('--accent', '#58a9b9')
   const text = color('--text', '#102f36'), muted = color('--text-dim', '#49676e')
+  // The accent a third of the way to the text: an outline that reads at 3:1 on the light and the dark ground (the bare accent was 2.4:1).
+  const border = mixHex(accent, text, 0.35)
   probe.remove()
   return {
     fontFamily: style?.getPropertyValue('--font-sans').trim() || 'Inter, ui-sans-serif, sans-serif', fontSize: '14px',
@@ -243,7 +247,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       status.textContent = text; message.dataset.shown = ''; message.dataset.tone = error ? 'error' : 'note'
       fixButton.hidden = !problemFix || !editable()
       fixButton.textContent = problemFix?.label ?? ''
-      fix = problemFix && (() => setSource(problemFix.source))
+      // A fix is the whole source it was worked out for: once the source changed (typing, a colleague) it would overwrite that, so it
+      // only asks for a fresh look instead.
+      const basis = textarea.value
+      fix = problemFix && (() => { if (textarea.value === basis) setSource(problemFix.source); else paint(0) })
     }
     const mark = (next: DiagramProblem | undefined) => {
       problem = next
@@ -553,6 +560,14 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
     }
     textarea.onkeydown = keyboard; captionInput.onkeydown = keyboard
+    // Ctrl+Z on a node of the preview undoes the gesture made there (the rename field keeps its own text undo).
+    drawing.root.addEventListener('keydown', keyEvent => {
+      const event = keyEvent as KeyboardEvent
+      if (opened && (event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase()) && !(event.target as Element).closest?.('input')) {
+        event.preventDefault(); event.stopPropagation()
+        if (event.shiftKey || event.key.toLowerCase() === 'y') redo(); else undo()
+      }
+    })
     const beforeInput = (event: InputEvent) => {
       if (event.isComposing || composition.active()) return
       if (!editable() || !['historyUndo', 'historyRedo'].includes(event.inputType)) return

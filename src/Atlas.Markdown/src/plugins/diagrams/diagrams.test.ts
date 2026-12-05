@@ -35,7 +35,7 @@ afterEach(() => { controllers.splice(0).forEach(controller => controller.destroy
 
 describe('diagram module', () => {
   it('rejects executable/configuration source and oversize documents but accepts an empty live source', () => {
-    for (const source of ['%%{init: {securityLevel:"loose"}}%%\ngraph LR\nA-->B', '---\nconfig: {}\n---\ngraph LR\nA-->B', '<img src=x onerror=alert(1)>', 'x'.repeat(20_001)]) {
+    for (const source of ['%%{init: {securityLevel:"loose"}}%%\ngraph LR\nA-->B', '---\nconfig: {}\n---\ngraph LR\nA-->B', `flowchart LR\n${String.fromCharCode(0xa0)}---\nconfig: {}`, '<img src=x onerror=alert(1)>', 'x'.repeat(20_001)]) {
       expect(() => normalizeDiagram({ ...data, source })).toThrow()
     }
     expect(normalizeDiagram(data)).toEqual(data)

@@ -1410,7 +1410,7 @@
       "plugins": [
         {
           "id": "diagrams",
-          "version": 2
+          "version": 3
         },
         {
           "id": "heading-anchors",

@@ -124,7 +124,7 @@ public static partial class MarkdownToRich
 
     // The same reading as the editor's (plugins/diagrams/index.ts diagramFenceOptions): a space is what both runtimes call one.
     // A key starts a word (the lookbehind): otherwise every position of a long word was tried to its end, quadratic on a long line.
-    [GeneratedRegex(@"(?<![A-Za-z0-9_])([A-Za-z0-9_]+)=(?:""((?:[^""\\]|\\[\s\S])*)""|([^\s﻿]+))")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_])([A-Za-z0-9_]+)=(?:""((?:[^""\\]|\\[\s\S])*)""|([^\s\ufeff]+))")]
     private static partial Regex DiagramOption();
 
     [GeneratedRegex(@"^/api/attachments/(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})/(?<kind>content|download)$")]

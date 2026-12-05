@@ -183,5 +183,14 @@ export function twoDiagramsProblem(source: string): DiagramProblem | undefined {
  * The document keeps its source as written; only the render sees this, line for line, so a click still finds its line.
  */
 export function withoutFetches(source: string): string {
-  return source.replace(/\burl\(\s*(?!['"]?#)[^)\n]*\)?/gi, 'none').replace(/(\bimg\s*:\s*)("[^"\n]*"|'[^'\n]*'|[^,}\s]*)/g, '$1""')
+  return source.split('\n').map(line => {
+    // Shape data that names an image in any spelling (a quoted key, a YAML escape such as \x69mg) goes whole: the node keeps its default shape.
+    let text = line.replace(/@\{[^}\n]*\}/g, data => /img|\\[xu]/i.test(data) ? '' : data)
+    // CSS escapes on a style statement could spell url( or image-set( past the next step: read them as the browser would first.
+    if (styleStatement.test(text)) {
+      text = text.replace(/\\([\da-f]{1,6})\s?/gi, (_, code: string) => String.fromCodePoint(Math.min(parseInt(code, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/g, '$1')
+    }
+    return text.replace(/(?:-webkit-)?(?:url|image-set|image|cross-fade|src)\(\s*(?!['"]?#)[^)\n]*\)?/gi, 'none')
+  }).join('\n')
 }
+const styleStatement = /^\s*(?:style|classDef|linkStyle|cssClass|Update\w*Style)\b/i
