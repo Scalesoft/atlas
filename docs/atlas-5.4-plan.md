@@ -122,7 +122,7 @@ Odchylky od analýzy a plánu:
   Mermaid sám vykresluje do skrytého prvku v dokumentu ještě před sanitizací, takže CSS autora (např. `classDef … fill:url(https://…)`)
   může při renderu jednou stáhnout obrázek jako dosud; izolovat i fázi renderu je samostatné rozhodnutí.
 - **Kresba se parsuje jako HTML**, ne XML: Mermaid serializuje SVG jako HTML (`&nbsp;`, `xlink:href` bez deklarace).
-- **Dvě slepené diagramy** se hlásí jen když Mermaid zdroj odmítne: uzel smí být pojmenovaný `timeline` nebo `pie`.
+- **Dva slepené diagramy** se hlásí jen když Mermaid zdroj odmítne: uzel smí být pojmenovaný `timeline` nebo `pie`.
 - **Popisek se zpětným apostrofem** se píše na plot z vlnovek (```` ~~~mermaid caption="a `b`" ````); textový tvar zbývá jen pro
   popisek s koncem řádku. **Starý textový tvar** („popisek / Diagram (Mermaid): / zdroj“) se čte jako diagram jen na nejvyšší úrovni
   (ne v citaci či seznamu) a jeho zdroj končí tam, kde by skončil odstavec — stejně v editoru i na serveru. Odstavec, který tak
@@ -138,6 +138,8 @@ Odchylky od analýzy a plánu:
   tažení ≈ 1,5 ms, puštění ≈ 14 ms) v Node, ne v prohlížeči.
 - **Vedení čar:** přeskoky a rozprostření konců jen u lomených spojnic; oblá a rovná dál jen `parallelOffsets`; nově nakreslená
   spojnice končí uprostřed strany (bod napojení se volí při přetažení konce); výběr bodu napojení z klávesnice není (zůstává L / Shift+L).
+  Galerijní prototyp „Vedení spojnic“ po zapojení do tabule odpadl (byla to kopie gest mimo skutečnou komponentu a ukazoval
+  i gesta, která tabule nemá); spojnice ukazuje galerie „Tabule“.
 
 ## Později
 

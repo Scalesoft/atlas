@@ -27,13 +27,16 @@
 /* The drawing's look: icon choices in the header, the chosen one filled (.md-btn[aria-pressed]). */
 .md-diagram-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .md-diagram-pills { display: inline-flex; }
-.md-diagram-editor .md-diagram-pills .md-btn { display: inline-grid; place-items: center; width: 32px; height: 30px; padding: 0; border-radius: 0; margin-left: -1px; }
+.md-diagram-editor .md-diagram-pills .md-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 0; margin-left: -1px; }
 .md-diagram-pills .md-btn:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
 .md-diagram-pills .md-btn:last-child { border-radius: 0 7px 7px 0; }
 .md-diagram-pills .md-btn[aria-pressed=true] { position: relative; z-index: 1; }
+/* The joined buttons overlap by their border: the focused one comes on top so its ring shows whole. */
+.md-diagram-pills .md-btn:focus-visible { position: relative; z-index: 2; }
 .md-diagram-editor-tools { display: flex; gap: 6px; margin-left: auto; }
 .md-diagram-editor .md-diagram-icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; }
-.md-diagram-editor :is(button, input, textarea, [tabindex]):focus-visible { position: relative; z-index: 2; outline: 2px solid var(--accent, #176b77); outline-offset: 2px; }
+/* D6: one focus look, as the OpenAPI source dialog; the dialog sits in the top layer, outside the editor's focus rules. */
+.md-diagram-editor :is(button, input, textarea, [tabindex]):focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
 /* Source and drawing side by side, each the full height. */
 .md-diagram-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
 .md-diagram-editor-source { min-width: 0; min-height: 0; display: flex; border-right: 1px solid var(--line, #d7dee6); }

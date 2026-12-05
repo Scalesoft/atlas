@@ -139,7 +139,13 @@ describe("BoardBlock editing", () => {
     show({ insert: modules.find(module => module.id === "diagrams.insert"), editing: true });
     const editor = await liveEditor();
     await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("diagram"));
-    escape();
+    // A new diagram opens its editor dialog once its runtime is there (openOnInsert): Esc closes that dialog first, the next one ends
+    // the block's editing. Whichever is open when the key comes, the block ends with what it made.
+    await vi.waitFor(() => {
+      const dialog = document.querySelector("dialog.md-diagram-editor textarea");
+      if (dialog) dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); else escape();
+      expect(wrapper!.emitted("commit")).toBeDefined();
+    });
     expect(wrapper!.emitted("commit")?.[0]?.[0]).toMatchObject({ type: "diagram", attrs: { data: { version: 1 } } });
     wrapper!.unmount();
 

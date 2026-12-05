@@ -209,7 +209,7 @@ describe('diagram module', () => {
     expect(dialog.contains(textarea)).toBe(true)
     expect(dialog.querySelector('.md-diagram-editor-preview .md-diagram-drawing')).not.toBeNull()
     expect(host.querySelector('.md-diagram .md-diagram-still')).not.toBeNull()
-    const maximize = dialog.querySelector<HTMLButtonElement>('.md-diagram-editor-tools [aria-label="Zvětšit na celé okno"]')!
+    const maximize = dialog.querySelector<HTMLButtonElement>('.md-diagram-editor-tools [aria-label="Maximalizovat editor"]')!
     maximize.click()
     expect(dialog.classList.contains('is-maximized')).toBe(true)
     input(`${data.source}\n B --> C`)

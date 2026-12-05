@@ -1,7 +1,7 @@
 import { simplify, type Point, type Port } from "./boardRoute";
 
 /**
- * A connector routed by hand (prototype, gallery „Vedení spojnic“): the elbow's inner corners as absolute board points, edited like
+ * A connector routed by hand (BoardEdge's segment handles): the elbow's inner corners as absolute board points, edited like
  * the elbow connector of PowerPoint or Visio. Every segment between the ends has a handle and moves only across itself, so the route
  * stays in right angles by construction; a double-click splits a segment so one half can move on its own. When an end moves, the
  * route reaches the first and last corner from the port in right angles (`lead`) and keeps the segments the reader placed.

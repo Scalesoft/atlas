@@ -11,12 +11,12 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 :host([data-interactive]) :is(.node, .edgeLabel, .actor, .messageText, .classGroup, .er.entityBox, text) { cursor: pointer; }
 :host([data-interactive]) :is(.node, .edgeLabel) :is(rect, circle, ellipse, polygon, path) { transition: stroke var(--md-motion-fast) var(--md-motion-ease), fill var(--md-motion-fast) var(--md-motion-ease); }
 @media (hover: hover) and (pointer: fine) {
-  :host([data-interactive]) .node:hover > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 2px !important; }
+  :host([data-interactive]) .node:hover > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; }
 }
 :host([data-interactive]) .node:focus { outline: none; }
-/* Focus is never animated and reads apart from hover: a heavier line. */
-:host([data-interactive]) .node:focus-visible > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 3px !important; transition: none; }
-:host([data-interactive]) .node[data-active] > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 2px !important; }
+/* Focus is the one focus look (2 px accent outline), never animated. */
+:host([data-interactive]) .node:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
+:host([data-interactive]) .node[data-active] > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; }
 
 /* Handles over the drawing: absolutely placed, so showing them moves nothing. */
 .handles { position: absolute; inset: 0; pointer-events: none; }

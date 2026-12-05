@@ -248,7 +248,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       open?.dialog.classList.toggle('is-maximized', maximized)
       const label = maximized ? diagramsStrings.fullscreenLeave : diagramsStrings.fullscreenEnter
       maximize.replaceChildren(createIconElement(doc, maximized ? 'minimize-2' : 'maximize-2', 16))
-      maximize.title = label; maximize.setAttribute('aria-label', label); maximize.setAttribute('aria-pressed', String(maximized))
+      maximize.title = label; maximize.setAttribute('aria-label', label)
     }
     maximize.onclick = () => syncMaximize(!open?.dialog.classList.contains('is-maximized'))
     /** The page keeps a still copy of the drawing while the drawing itself works in the dialog. */
@@ -323,6 +323,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directionChoice.group.hidden = !chart; directionChoice.sync(direction)
+      // Only a flowchart has handles (rename, +, connect); the other kinds only jump to the line.
+      hint.textContent = chart ? diagramsStrings.editHintFlowchart : diagramsStrings.editHint
       // Mermaid lays these kinds out with its shared renderer (ELK applies); lines are a flowchart's setting.
       const kind = context.data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] ?? ''
       layoutChoice.group.hidden = !/^(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram|requirementDiagram)$/.test(kind)
