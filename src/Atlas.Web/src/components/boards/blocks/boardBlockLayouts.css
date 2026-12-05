@@ -76,7 +76,7 @@
 .board-node[data-block-layout] .board-block .md-chart-title ~ details { display: none; }
 
 /* Diagram: like a chart, the drawing fits the item's box, proportions kept, and the box never follows the source (connectors stay put).
-   At rest it is a picture the board moves; click → line and the handles belong to editing, whose source panel floats beside the item. */
+   At rest it is a picture the board moves; click → line and the handles belong to editing, in the diagram's wide editor dialog. */
 .board-node[data-block-layout] .board-block .md-diagram { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .board-node[data-block-layout] .board-block .md-diagram-visual { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
 .board-node[data-block-layout] .board-block .md-diagram-drawing { width: 100%; height: 100%; }

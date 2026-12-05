@@ -214,7 +214,7 @@ function walk(event: KeyboardEvent) {
           <button type="button" class="bb" :aria-label="t.toolbar.editLabel" :title="t.toolbar.editLabel" data-board-edit-label @click="emit('editText')"><AtlasIcon name="pencil" :size="16" /></button>
           <!-- A connector routed or ended by hand back to the automatic route (its label stays where it was slid to). -->
           <button v-if="options.points || options.fromAt !== undefined || options.toAt !== undefined" type="button" class="bb" :aria-label="t.edge.autoRoute" :title="t.edge.autoRoute" data-board-auto-route
-            @click="setProps({ points: null, fromAt: null, toAt: null })"><AtlasIcon name="undo-2" :size="16" /></button>
+            @click="setProps({ points: null, fromAt: null, toAt: null })"><AtlasIcon name="refresh-cw" :size="16" /></button>
         </template>
       </template>
 

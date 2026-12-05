@@ -223,7 +223,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
       <rect v-for="handle in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
         class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" tabindex="0" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
-        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
+        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-valuetext="`${Math.round(handle.across ? handle.y : handle.x)} px`" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across)" data-board-edge-handle
         @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split($event, handle.index)" @keydown="nudge($event, handle.index)" />
     </g>
     </Transition>

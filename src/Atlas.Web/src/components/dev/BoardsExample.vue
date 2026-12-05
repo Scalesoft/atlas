@@ -39,8 +39,8 @@ const model = createBoardModel({
     // Two lines that must cross: the later one in the routing order jumps the other; the label slid to a third of the line.
     { id: "c6", kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from: "n2", to: "p2", props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } },
     { id: "c7", kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from: "p1", to: "s1", text: "kontrola", props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid", labelAt: 0.3 } },
-    // A diagram is an item like a chart: a picture at rest that fills its box; double-click or Enter edits its source in a panel
-    // beside it, and a new source redraws inside the same box, so the connector to it never moves.
+    // A diagram is an item like a chart: a picture at rest that fills its box; double-click or Enter edits its source in the wide
+    // editor dialog, and a new source redraws inside the same box, so the connector to it never moves.
     { id: "d1", kind: "block", x: 680, y: 380, width: 420, height: 200, z: 10, props: { block: { type: "diagram", attrs: { data: {
       version: 1, source: "flowchart LR\n  A[Návrh] --> B{Schváleno?}\n  B -->|ano| C[Vydání]\n  B -->|ne| A", caption: "Schválení vydání" } } } } },
     { id: "c8", kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from: "s1", to: "d1", props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } },
