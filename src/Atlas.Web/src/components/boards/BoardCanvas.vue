@@ -279,7 +279,7 @@ const router = createRouter();
 /** Milliseconds a settled routing pass may take before the rest goes on in the next frame. */
 const ROUTE_BUDGET = 8;
 const routePass = ref(0);
-let routeFrame = 0;
+let routeFrame = 0, routeAsked = 0;
 const routeDraft = shallowRef<{ id: string; corners?: Point[]; labelAt?: number }>();
 const shownById = computed(() => (leaving.value.size ? new Map(displayed.value.map(item => [item.id, item])) : byId.value));
 const routes = computed(() => {
@@ -303,9 +303,12 @@ const routes = computed(() => {
     }];
   });
   void routePass.value;
-  const settled = !dragActive.value && !draft, result = router(inputs, obstacles.value, settled, settled ? ROUTE_BUDGET : undefined);
+  // A continuing pass takes half the time since the last one (at most 50 ms): slow frames (an opening board) carry more of the routing.
+  const budget = routeAsked ? Math.min(50, Math.max(ROUTE_BUDGET, (performance.now() - routeAsked) / 2)) : ROUTE_BUDGET;
+  routeAsked = 0;
+  const settled = !dragActive.value && !draft, result = router(inputs, obstacles.value, settled, settled ? budget : undefined);
   // A dense board routes round the other lines over several frames: the first paint and a drop never wait for all of them.
-  if (settled && router.pending() && !routeFrame) routeFrame = requestAnimationFrame(() => { routeFrame = 0; routePass.value++; });
+  if (settled && router.pending() && !routeFrame) { routeAsked = performance.now(); routeFrame = requestAnimationFrame(() => { routeFrame = 0; routePass.value++; }); }
   return result;
 });
 onBeforeUnmount(() => { if (routeFrame) cancelAnimationFrame(routeFrame); });
