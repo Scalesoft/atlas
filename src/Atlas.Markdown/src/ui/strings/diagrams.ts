@@ -40,6 +40,7 @@ export interface DiagramsStrings {
   problemUnknownType: string
   problemUnfinished: string
   problemGeneric: string
+  problemTooManyEdges: (limit: number) => string
   /** The parser found `what` where it expected one of `expected` (up to three, already quoted); `quotable`: a quote fix is offered. */
   problemUnexpected: (what: string, expected: readonly string[], quotable: boolean) => string
   /** Fix buttons. */

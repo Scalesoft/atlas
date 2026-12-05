@@ -37,6 +37,11 @@ describe('diagram source problems', () => {
     expect(describeParseError(await failure('flowchart LR\n A --> B\n C -->\n'), 'flowchart LR\n A --> B\n C -->\n')).toMatchObject({ line: 3 })
     expect(describeParseError(await failure('foo\n a'), 'foo\n a').line).toBe(1)
     expect(describeParseError(await failure('gitGraph\n commit\n  brunch x'), 'gitGraph\n commit\n  brunch x')).toMatchObject({ line: 3, message: expect.stringContaining('„brunch“') })
+    // A bracket left open at the end (a label being typed): the parser names the end with a number; still a Czech sentence at the line.
+    const typing = 'flowchart LR\n  A --> B[Tex'
+    expect(describeParseError(await failure(typing), typing)).toMatchObject({ line: 2, message: expect.stringContaining('Zdroj končí uprostřed zápisu') })
+    // Mermaid's own limit on lines has no line of its own: the sentence says the diagram is too large.
+    expect(describeParseError(new Error('Edge limit exceeded. 520 edges found, but the limit is 500.'), 'flowchart LR\n  A --> B').message).toContain('500 čar')
   })
 
   it('maps a line of the comment-free text Mermaid parses back to the source', () => {

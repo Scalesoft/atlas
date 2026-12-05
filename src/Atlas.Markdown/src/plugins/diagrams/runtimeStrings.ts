@@ -26,6 +26,7 @@ export const diagramsStrings: MarkdownStrings['diagrams'] = registerMarkdownStri
   problemUnknownType: 'První řádek neurčuje typ diagramu. Začněte třeba „flowchart LR“, „sequenceDiagram“ nebo „gantt“.',
   problemUnfinished: 'Zdroj končí uprostřed zápisu: chybí třeba cíl šipky nebo uzavírací závorka.',
   problemGeneric: 'Mermaid tomuto zápisu nerozumí.',
+  problemTooManyEdges: limit => `Diagram má víc než ${limit} čar a Mermaid ho nenakreslí. Rozdělte ho na menší.`,
   problemUnexpected: (what, expected, quotable) => `Tady Mermaid nečeká ${what}${expected.length ? `; čeká třeba ${expected.length > 1 ? `${expected.slice(0, -1).join(', ')} nebo ${expected.at(-1)}` : expected[0]}` : ''}.${quotable ? ' Text se závorkou dejte do uvozovek.' : ''}`,
   fixKeepFirst: 'Ponechat jen první',
   fixQuote: 'Dát text do uvozovek',

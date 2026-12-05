@@ -9,6 +9,8 @@ import { diagramStarters } from './starters'
  */
 export interface MarkdownDiagramData { version: 1; source: string; caption: string; layout?: 'elk'; curve?: 'step' | 'linear' }
 export const DIAGRAM_SOURCE_LIMIT = 20_000
+/** Mermaid's maxEdges: a diagram with more lines is not drawn (Mermaid stops it, the editor says why). */
+export const DIAGRAM_EDGE_LIMIT = 500
 const layouts = ['elk'] as const, curves = ['step', 'linear'] as const
 export function normalizeDiagram(value: unknown): MarkdownDiagramData {
   const data = value as Partial<MarkdownDiagramData> | null

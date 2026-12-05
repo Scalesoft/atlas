@@ -2,6 +2,7 @@
 // the node refuses and the parser's own errors, each at its line in Czech (docs/diagrams-5.4-analysis.md § 4.2, § 4.3).
 // Pure functions: the runtime turns them into editor diagnostics and the sentence under the source.
 import { diagramsStrings } from './runtimeStrings'
+import { DIAGRAM_EDGE_LIMIT } from './index'
 
 export interface DiagramFix { readonly label: string; readonly source: string }
 export interface DiagramProblem {
@@ -128,7 +129,7 @@ function quoteLabels(line: string): string | undefined {
   return fixed === line ? undefined : fixed
 }
 
-interface JisonHash { token?: string; text?: string; expected?: string[]; loc?: { first_line: number; last_line: number } }
+interface JisonHash { token?: string | number; text?: string; expected?: string[]; loc?: { first_line: number; last_line: number } }
 interface LangiumError { line?: number; column?: number; message?: string; token?: { image?: string; startLine?: number } }
 
 /** The parser's error as one Czech sentence at its line, with a fix when the cause is a known pattern. */
@@ -141,11 +142,15 @@ export function describeParseError(cause: unknown, source: string): DiagramProbl
     return { line: first + 1 || 1, message: diagramsStrings.problemUnknownType }
   }
   const hash = error?.hash
+  // Mermaid's own limit on lines (maxEdges): no line of its own, the whole diagram is too large.
+  if (/Edge limit exceeded/i.test(error?.message ?? '')) return { line: lastLine, message: diagramsStrings.problemTooManyEdges(DIAGRAM_EDGE_LIMIT) }
   if (hash?.loc) {
-    if (hash.token === 'EOF') return { line: lastLine, message: diagramsStrings.problemUnfinished }
+    // Jison names the end of the text with its number (1) when a bracket is left open at the end, as while a label is typed.
+    const token = typeof hash.token === 'string' ? hash.token : hash.token === 1 ? 'EOF' : ''
+    if (token === 'EOF') return { line: lastLine, message: diagramsStrings.problemUnfinished }
     const line = Math.min(originalLine(source, hash.loc.last_line), lines.length)
-    const what = named(hash.token ?? '') ?? (hash.text?.trim() ? quoted(hash.text.slice(0, 24)) : diagramsStrings.tokenText)
-    const fixed = /^(PS|PE|DIAMOND_START|DIAMOND_STOP|SQS|SQE)$/.test(hash.token ?? '') ? quoteLabels(lines[line - 1] ?? '') : undefined
+    const what = named(token) ?? (hash.text?.trim() ? quoted(hash.text.slice(0, 24)) : diagramsStrings.tokenText)
+    const fixed = /^(PS|PE|DIAMOND_START|DIAMOND_STOP|SQS|SQE)$/.test(token) ? quoteLabels(lines[line - 1] ?? '') : undefined
     // With a quote fix at hand one expected closer says enough; otherwise up to three.
     const expected = [...new Set((hash.expected ?? []).map(named).filter((item): item is string => !!item))].slice(0, fixed === undefined ? 3 : 1)
     return {

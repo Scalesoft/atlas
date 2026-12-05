@@ -295,6 +295,7 @@ const plugins: Plugins = {
     problemUnknownType: "The first line does not name a diagram type. Start with “flowchart LR”, “sequenceDiagram” or “gantt”, for example.",
     problemUnfinished: "The source ends in the middle of a statement: an arrow without its target or a missing closing bracket, for example.",
     problemGeneric: "Mermaid does not understand this.",
+    problemTooManyEdges: limit => `The diagram has more than ${limit} lines and Mermaid does not draw it. Split it into smaller ones.`,
     problemUnexpected: (what, expected, quotable) => `Mermaid does not expect ${what} here${expected.length ? `; it expects ${expected.length > 1 ? `${expected.slice(0, -1).join(", ")} or ${expected.at(-1)}` : expected[0]}` : ""}.${quotable ? " Put text with brackets in quotes." : ""}`,
     fixKeepFirst: "Keep only the first",
     fixQuote: "Put the text in quotes",

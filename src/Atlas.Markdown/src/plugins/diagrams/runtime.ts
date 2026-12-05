@@ -1,7 +1,7 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
-import { DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
+import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
 import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, withoutFetches, type DiagramProblem } from './problems'
 import { diagramDrawing } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
@@ -10,8 +10,10 @@ import styles from './style.css?inline'
 import drawingStyles from './drawing.css?inline'
 
 const loadMermaid = createMarkdownModuleLoader(async () => (await import('mermaid')).default)
-/** Edges ELK may lay out; above it a flowchart is drawn with the classic layout (ELK took seconds on the main thread). */
+/** Edges ELK may lay out; above it a diagram is drawn with the classic layout (ELK took seconds on the main thread). */
 const ELK_EDGE_LIMIT = 200
+/** A diagram's lines: a flowchart's as read; another kind's (state, class, ER, requirement) as its lines with a link (`--`, `..`). */
+const edgeCount = (source: string) => readFlowchart(source)?.edges.length ?? source.split('\n').filter(line => /--|\.\./.test(line)).length
 let nextDiagram = 0
 let rendering: Promise<unknown> = Promise.resolve()
 const editors = new WeakMap<HTMLElement, (anchor?: HTMLElement) => void>()
@@ -369,7 +371,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       // The page behind the dialog follows the edit: its still copy is the new drawing, so closing changes no height (no jump).
       if (open && open.still.parentNode === figure) { const still = stillCopy(); figure.replaceChild(still, open.still); open.still = still }
     }
-    const paint = (delay = 200) => {
+    // A typing pause redraws after at least 200 ms, longer for a diagram whose last drawing took long (1.5 times that, at most 1.5 s):
+    // a large diagram otherwise froze the keyboard after every word for as long as its drawing took.
+    let drawingCost = 0
+    const paint = (delay = Math.min(1500, Math.max(200, drawingCost * 1.5))) => {
       if (timer !== undefined) { view?.clearTimeout(timer); finishTimer?.(false); finishTimer = undefined }
       const current = ++generation, data = context.data
       const run = async (): Promise<boolean> => {
@@ -382,6 +387,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
           if (stopped || signal.aborted || current !== generation) return false
           const render = async () => {
             if (stopped || signal.aborted || current !== generation) return false
+            const started = performance.now()
             const scratch = doc.createElement('div'); scratch.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none'; doc.body.append(scratch)
             const removeScratch = () => scratch.remove()
             renderLifetime.signal.addEventListener('abort', removeScratch, { once: true })
@@ -389,10 +395,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               normalizeDiagram(data)
               const themeVariables = diagramTheme(container); themeSignature = JSON.stringify(themeVariables)
               // ELK lays a large flowchart out on the reader's main thread for seconds: past its limit the classic layout draws it.
-              const edges = data.layout === 'elk' ? readFlowchart(data.source)?.edges.length ?? 0 : 0
+              const edges = data.layout === 'elk' ? edgeCount(data.source) : 0
               const elkTooLarge = edges > ELK_EDGE_LIMIT
               // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
-              mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: 500,
+              mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: DIAGRAM_EDGE_LIMIT,
                 layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: '.node rect, .actor { rx: 8; ry: 8; }', suppressErrorRendering: true, htmlLabels: false,
                 flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
@@ -411,6 +417,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               if (stopped || signal.aborted || current !== generation) return false
               const drawn = diagramDrawing(svg, doc)
               if (!drawn) throw new Error(diagramsStrings.invalidSource)
+              drawingCost = performance.now() - started
               show(drawn); mark(undefined)
               if (elkTooLarge) say(diagramsStrings.elkTooLarge(edges, ELK_EDGE_LIMIT)); else if (keepNote) keepNote = false; else say('')
               return true
