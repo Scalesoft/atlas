@@ -330,7 +330,8 @@ const cs = {
     placeholder: "Popisek",
     merged: (count: number) => `Sloučené spojnice (${count})`,
     /** A segment of a selected elbow connector, moved across itself by the pointer or the arrows, split by a double-click. */
-    segment: (index: number, across: boolean, splits = true) => `Úsek ${index} spojnice, ${across ? "vodorovný" : "svislý"}. Šipky ho posunou${splits ? ", dvojklik ho rozdělí" : ""}.`,
+    segment: (index: number, across: boolean) => `Úsek ${index} spojnice, ${across ? "vodorovný" : "svislý"}`,
+    segmentHelp: (splits: boolean) => `Šipky ho posunou${splits ? ", Enter nebo dvojklik ho rozdělí" : ""}.`,
     autoRoute: "Automatické vedení",
   },
   node: {

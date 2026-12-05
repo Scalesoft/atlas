@@ -246,8 +246,16 @@ public static class BoardProps
     /// the board's coordinates.</summary>
     private static bool IsCorners(JsonNode node)
     {
-        return node is JsonArray corners && corners.Count is >= 1 and <= MaxCorners
-            && corners.All(corner => corner is JsonObject point && point.Count == 2 && Coordinate(point["x"]) && Coordinate(point["y"]));
+        // A point with a key twice throws when it is first read (JsonObject is parsed lazily): an invalid point, not a failure.
+        try
+        {
+            return node is JsonArray corners && corners.Count is >= 1 and <= MaxCorners
+                && corners.All(corner => corner is JsonObject point && point.Count == 2 && Coordinate(point["x"]) && Coordinate(point["y"]));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static bool Coordinate(JsonNode? node)
@@ -276,10 +284,10 @@ public static class BoardProps
         return node is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
     }
 
-    // NaN and the infinities never come from JSON; a number outside double fails to parse.
+    // A number too large for double (1e400) reads as an infinity: no number here, so a check with one bound cannot take it.
     private static double? Number(JsonNode node)
     {
-        return node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue<double>(out var number) ? number : null;
+        return node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue<double>(out var number) && double.IsFinite(number) ? number : null;
     }
 
     private static IReadOnlyDictionary<string, Key> Keys(params (string Name, bool Required, Func<JsonNode, bool> Valid)[] keys)

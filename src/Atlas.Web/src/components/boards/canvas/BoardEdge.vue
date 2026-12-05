@@ -136,10 +136,12 @@ function dragSegment(event: PointerEvent, index: number) {
   follow(event, at => { corners = moveSegment(points, index, snapSegment(points, index, points[index]![key] + at[key] - start, GRID)); ctx.draftRoute(props.id, { corners }); },
     () => { const now = routed.value; if (corners) commit({ points: settled(now?.from ?? from, now?.to ?? to, corners) }); else ctx.draftRoute(props.id, undefined); });
 }
-/** A double-click splits a segment where it was clicked: two corners on one spot, so either half moves on its own. */
-function split(event: MouseEvent, index: number) {
-  // A split adds two corners: at the server's limit the segment no longer splits (its label stops offering it).
-  if (routed.value && canSplit.value) commit({ points: splitSegment(routed.value.points, index, ctx.toBoard(event.clientX, event.clientY)) });
+/** A double-click (where it was clicked) or Enter (in its middle) splits a segment: two corners on one spot, so either half moves on its own. */
+function split(index: number, at: Point) {
+  // A split adds two corners: at the server's limit the segment no longer splits (its description stops offering it).
+  // On the grid, as a dragged segment lands: the halves then line up with the rest.
+  const snap = (value: number) => Math.round(value / GRID) * GRID;
+  if (routed.value && canSplit.value) commit({ points: splitSegment(routed.value.points, index, { x: snap(at.x), y: snap(at.y) }) });
 }
 // Arrow presses in a quick series (600 ms apart at most, as an item's nudges) are one undo step.
 let nudged = 0, series = 0;
@@ -223,10 +225,12 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
     <g v-if="handles.length" ref="handleGroup" class="board-edge-handles nodrag nopan" data-board-edge-handles>
       <line v-for="handle in handles" :key="`s${handle.index}`" :x1="handle.a.x" :y1="handle.a.y" :x2="handle.b.x" :y2="handle.b.y" class="board-edge-segment"
         :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
-      <rect v-for="handle in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
+      <rect v-for="(handle, order) in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
         class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" tabindex="0" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
-        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-valuetext="`${Math.round(handle.across ? handle.y : handle.x)} px`" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(handle.index + 1, handle.across, canSplit)" data-board-edge-handle
-        @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split($event, handle.index)" @keydown="nudge($event, handle.index)" />
+        :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-valuetext="`${Math.round(handle.across ? handle.y : handle.x)} px`" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(order + 1, handle.across)"
+        :aria-description="t.edge.segmentHelp(canSplit)" data-board-edge-handle
+        @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split(handle.index, ctx.toBoard($event.clientX, $event.clientY))"
+        @keydown.enter.prevent.stop="split(handle.index, { x: handle.x, y: handle.y })" @keydown="nudge($event, handle.index)" />
     </g>
     </Transition>
   </g>
@@ -326,7 +330,8 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-segment { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
 .board-edge-segment.is-across, .board-edge-handle.is-across { cursor: ns-resize; }
 .board-edge-segment.is-down, .board-edge-handle.is-down { cursor: ew-resize; }
-.board-edge-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; transition: fill var(--atlas-motion-fast) var(--atlas-ease-out); }
+/* The whole pill takes the pointer (Vue Flow's edges take only their stroke): a double-click on it splits, not the line below. */
+.board-edge-handle { pointer-events: all; fill: var(--surface); stroke: var(--accent); stroke-width: 2; transition: fill var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-edge-handle:focus { outline: none; }
 .board-edge-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .board-edge-label.is-slidable { cursor: grab; }

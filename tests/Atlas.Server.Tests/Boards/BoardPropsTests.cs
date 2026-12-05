@@ -272,7 +272,9 @@ public sealed class BoardPropsTests
                  {
                      """{"points":[]}""", $$"""{"points":[{{corners}},{"x":0,"y":0}]}""", """{"points":[{"x":1}]}""", """{"points":[{"x":1,"y":2,"z":3}]}""",
                      """{"points":[{"x":"1","y":2}]}""", """{"points":[{"x":1000001,"y":0}]}""", """{"points":[[1,2]]}""", """{"points":{"x":1,"y":2}}""",
-                     """{"fromAt":1.5}""", """{"toAt":-0.1}""", """{"labelAt":"half"}""", """{"labelAt":true}"""
+                     """{"fromAt":1.5}""", """{"toAt":-0.1}""", """{"labelAt":"half"}""", """{"labelAt":true}""",
+                     // A key twice in a point is refused, not a failure of the request; a number beyond double is no number.
+                     """{"points":[{"x":1,"x":2}]}""", """{"points":[{"x":1e400,"y":0}]}"""
                  })
         {
             Assert.Equal(BoardRejection.Invalid, Apply(State(), new BoardChange("set", ItemId: s_link, Props: Json(invalid))).Rejection);

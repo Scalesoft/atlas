@@ -43,6 +43,11 @@ const emit = defineEmits<{
 const theme = useEditorTheme();
 
 const single = computed(() => (props.items.length === 1 ? props.items[0] : undefined));
+/** Back to the automatic route; the button leaves with the hand-made one, so the keyboard stays on the connector. */
+function autoRoute() {
+  if (single.value) document.querySelector<HTMLElement>(`.vue-flow__edge[data-id="${CSS.escape(single.value.id)}"]`)?.focus({ preventScroll: true });
+  setProps({ points: null, fromAt: null, toAt: null });
+}
 /** Only connectors selected (one or several): their quick styles show, read from the first, applied to all. */
 const connectors = computed(() => props.items.length > 0 && props.items.every(item => item.kind === "connector"));
 const kind = computed(() => (connectors.value ? "connector" : single.value?.kind));
@@ -214,7 +219,7 @@ function walk(event: KeyboardEvent) {
           <button type="button" class="bb" :aria-label="t.toolbar.editLabel" :title="t.toolbar.editLabel" data-board-edit-label @click="emit('editText')"><AtlasIcon name="pencil" :size="16" /></button>
           <!-- A connector routed or ended by hand back to the automatic route (its label stays where it was slid to). -->
           <button v-if="options.points || options.fromAt !== undefined || options.toAt !== undefined" type="button" class="bb" :aria-label="t.edge.autoRoute" :title="t.edge.autoRoute" data-board-auto-route
-            @click="setProps({ points: null, fromAt: null, toAt: null })"><AtlasIcon name="refresh-cw" :size="16" /></button>
+            @click="autoRoute"><AtlasIcon name="refresh-cw" :size="16" /></button>
         </template>
       </template>
 

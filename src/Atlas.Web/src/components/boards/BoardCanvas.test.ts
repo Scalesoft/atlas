@@ -1370,6 +1370,25 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     expect(toast.success).toHaveBeenLastCalledWith("Odebráno z tabule", expect.anything());
   });
 
+  it("splits a hand-routed segment from the keyboard and keeps the keyboard on the connector when it returns to the automatic route", async () => {
+    canvas({ items: [note("a"), note("b", { x: 600, y: 500, z: 2 }), link("c", "a", "b", { props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } })] });
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    await vi.waitFor(() => expect(document.querySelector("[data-board-edge-handle]")).not.toBeNull());
+    const handle = document.querySelector<SVGElement>("[data-board-edge-handle]")!;
+    expect(handle.getAttribute("aria-description")).toContain("Enter");
+    key(handle, { key: "Enter" });
+    await nextTick();
+    const split = changes().at(-1)!.find(change => change.type === "set" && change.itemId === "c") as { props: { points: unknown[] } };
+    expect(split.props.points.length).toBeGreaterThan(0);
+    // Its toolbar's „Automatické vedení“ leaves with the hand-made route: the focus goes to the connector, not to the page.
+    wrapper!.unmount(); document.body.innerHTML = "";
+    canvas({ items: [note("a"), note("b", { x: 600, y: 500, z: 2 }), link("c", "a", "b", { props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid", points: [{ x: 400, y: 100 }, { x: 400, y: 600 }] } })] });
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    await vi.waitFor(() => expect(document.querySelector("[data-board-auto-route]")).not.toBeNull());
+    document.querySelector<HTMLButtonElement>("[data-board-auto-route]")!.click();
+    expect(document.activeElement).toBe(document.querySelector('.vue-flow__edge[data-id="c"]'));
+  });
+
   it("keeps the keys on the board when Vue Flow blurs a connector that Shift+click took out of the selection (P7)", async () => {
     canvas({ items: [...twoNotes(), link("c", "a", "b")] });
     const edge = wrapper!.get<SVGGElement>('.vue-flow__edge[data-id="c"]').element;

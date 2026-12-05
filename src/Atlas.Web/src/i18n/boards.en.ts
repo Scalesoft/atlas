@@ -329,7 +329,8 @@ const en: BoardsMessages = {
     label: "Connector label",
     placeholder: "Label",
     merged: (count: number) => `Merged connectors (${count})`,
-    segment: (index: number, across: boolean, splits = true) => `Connector segment ${index}, ${across ? "horizontal" : "vertical"}. The arrows move it${splits ? ", a double-click splits it" : ""}.`,
+    segment: (index: number, across: boolean) => `Connector segment ${index}, ${across ? "horizontal" : "vertical"}`,
+    segmentHelp: (splits: boolean) => `The arrows move it${splits ? ", Enter or a double-click splits it" : ""}.`,
     autoRoute: "Automatic route",
   },
   node: {
