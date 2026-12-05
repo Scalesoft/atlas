@@ -126,6 +126,17 @@ describe("a board of 450 items", () => {
     const frame = cards.slice(-40);
     for (let i = 0; i < 17; i++) inputs.push(input(`x${f}-${i}`, frame[i]!, frame[(i * 7 + 13) % 40]!));
   }
+  it("routes a board over several budgeted calls to the same lines one call draws", () => {
+    const whole = createRouter()(inputs, cards);
+    const sliced = createRouter();
+    let result = sliced(inputs, cards, true, 0), calls = 1;
+    // Every line has a route from the first call; the ones past the budget keep clear of cards only until a later call.
+    expect(result.size).toBe(whole.size);
+    while (sliced.pending() && calls < 1000) { result = sliced(inputs, cards, true, 0); calls++; }
+    expect(calls).toBeGreaterThan(1);
+    for (const [id, route] of whole) expect(result.get(id)!.path).toBe(route.path);
+  });
+
   it("routes all connectors at once, then in a drag frame redraws only the lines the moved card touches", () => {
     const route = createRouter();
     const open = route(inputs, cards);

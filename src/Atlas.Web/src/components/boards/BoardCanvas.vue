@@ -276,6 +276,10 @@ const edges = computed(() => {
  * connectors whose own ends or corners move are routed again; the others follow when it ends.
  */
 const router = createRouter();
+/** Milliseconds a settled routing pass may take before the rest goes on in the next frame. */
+const ROUTE_BUDGET = 12;
+const routePass = ref(0);
+let routeFrame = 0;
 const routeDraft = shallowRef<{ id: string; corners?: Point[]; labelAt?: number }>();
 const shownById = computed(() => (leaving.value.size ? new Map(displayed.value.map(item => [item.id, item])) : byId.value));
 const routes = computed(() => {
@@ -298,8 +302,13 @@ const routes = computed(() => {
       ...((own?.labelAt ?? props?.labelAt) !== undefined && { labelAt: own?.labelAt ?? props!.labelAt }),
     }];
   });
-  return router(inputs, obstacles.value, !dragActive.value && !draft);
+  void routePass.value;
+  const settled = !dragActive.value && !draft, result = router(inputs, obstacles.value, settled, settled ? ROUTE_BUDGET : undefined);
+  // A dense board routes round the other lines over several frames: the first paint and a drop never wait for all of them.
+  if (settled && router.pending() && !routeFrame) routeFrame = requestAnimationFrame(() => { routeFrame = 0; routePass.value++; });
+  return result;
 });
+onBeforeUnmount(() => { if (routeFrame) cancelAnimationFrame(routeFrame); });
 /** The level of the connectors among the items, for their labels' layer. */
 const edgeLevel = computed(() => restingEdges.value[0]?.zIndex ?? 0);
 // Fed to the store directly: Vue Flow ignores a change of its nodes prop for a tick after each of its own syncs, which lost a

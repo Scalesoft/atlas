@@ -34,6 +34,8 @@ interface Entry { key: string; near: readonly Geometry[]; area: Box; drawn: Poin
 const REACH = 320;
 /** The most routes one keeps clear of, the nearest ones: each adds lanes to its grid and a cost to every step (cardsNear caps cards so). */
 const AVOID = 40;
+/** Lines a budgeted call routes whatever the clock says: a small board is always done in one call. */
+const ROUTE_AT_LEAST = 16;
 const boxOf = (points: readonly Point[]): Box => ({
   x1: Math.min(...points.map(p => p.x)), y1: Math.min(...points.map(p => p.y)), x2: Math.max(...points.map(p => p.x)), y2: Math.max(...points.map(p => p.y)),
 });
@@ -50,7 +52,14 @@ const byOrder = (a: RouteInput, b: RouteInput) => Number(!!b.corners?.length) - 
 export function createRouter() {
   let entries = new Map<string, Entry>();
   const stale = new Set<string>();
-  return function route(inputs: readonly RouteInput[], obstacles: readonly (Geometry & { id: string })[], settled = true): ReadonlyMap<string, RoutedConnector> {
+  /**
+   * `budget` (ms) bounds a settled call: past it (after at least ROUTE_AT_LEAST lines) the rest keep clear of cards only and stay stale;
+   * `pending()` then says so and the caller calls again on a later frame, which goes on in the routing order where this one stopped.
+   * A dense board (450 cards, 480 lines) took seconds at once, before its first paint and again at each drop.
+   */
+  const route = function route(inputs: readonly RouteInput[], obstacles: readonly (Geometry & { id: string })[], settled = true, budget?: number): ReadonlyMap<string, RoutedConnector> {
+    const deadline = budget === undefined ? Infinity : performance.now() + budget;
+    let routed = 0;
     const ordered = [...inputs].sort(byOrder);
     const base = new Map(ordered.map(input => [input.id, [pointOn(input.sourceBox, input.fromSide, input.fromAt), pointOn(input.targetBox, input.toSide, input.toAt)] as const]));
     const offsets = sideOffsets(ordered.flatMap(input => {
@@ -77,12 +86,14 @@ export function createRouter() {
       const moved = !old || old.key !== key;
       const nearby = !!old && (!sameBoxes(old.near, near) || changed.some(box => overlaps(box, old.area)));
       let entry = old;
-      if (moved || (settled && (nearby || stale.has(input.id)))) {
+      // Routed round the other lines: settled, and within the budget.
+      const thorough = settled && (routed < ROUTE_AT_LEAST || performance.now() < deadline);
+      if (moved || (thorough && (nearby || stale.has(input.id)))) {
         // During a gesture the moved ones keep clear of cards only (a card with 60 lines cost 250 ms a frame with every route avoided):
         // they are routed round the other lines once it ends.
-        if (settled) stale.delete(input.id); else stale.add(input.id);
+        if (thorough) { stale.delete(input.id); routed++; } else stale.add(input.id);
         const avoid: { drawn: Point[]; box: Box }[] = [], follow: Point[][] = [];
-        if (!manual && settled) for (const other of laid) {
+        if (!manual && thorough) for (const other of laid) {
           if (!overlaps(other.entry.box, area)) continue;
           if (same(other.from, from) || same(other.to, to)) follow.push(other.entry.drawn); else avoid.push(other.entry);
         }
@@ -126,4 +137,6 @@ export function createRouter() {
     for (const id of stale) if (!next.has(id)) stale.delete(id);
     return result;
   };
+  /** Lines still to be routed round the others (a gesture's, or past a settled call's budget). */
+  return Object.assign(route, { pending: () => stale.size > 0 });
 }

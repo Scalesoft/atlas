@@ -102,17 +102,22 @@ const segmentsOf = (routes: readonly (readonly Point[])[]): Segment[] => routes.
   return { x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) };
 })).filter(s => s.x1 !== s.x2 || s.y1 !== s.y2);
 /** What a step from a to b (on one axis) costs beside the segments of other routes: the length it shares with them, the ones it crosses. */
-function sharing(a: Point, b: Point, segments: readonly Segment[], overlap: number, cross: number): number {
+type SegmentIndex = { flat: Map<number, Segment[]>; down: Map<number, Segment[]>; size: number };
+function indexSegments(segments: readonly Segment[]): SegmentIndex {
+  const flat = new Map<number, Segment[]>(), down = new Map<number, Segment[]>();
+  for (const s of segments) { const map = s.y1 === s.y2 ? flat : down, key = s.y1 === s.y2 ? s.y1 : s.x1; const list = map.get(key); if (list) list.push(s); else map.set(key, [s]); }
+  return { flat, down, size: segments.length };
+}
+// Steps join neighbouring grid lines and every segment lies on one: only the segments on the step's own lines can overlap or cross it.
+function sharing(a: Point, b: Point, index: SegmentIndex, overlap: number, cross: number): number {
   const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y), across = y1 === y2;
   let cost = 0;
-  for (const s of segments) {
-    const flat = s.y1 === s.y2;
-    if (across && flat && s.y1 === y1) cost += Math.max(0, Math.min(x2, s.x2) - Math.max(x1, s.x1)) * overlap;
-    else if (!across && !flat && s.x1 === x1) cost += Math.max(0, Math.min(y2, s.y2) - Math.max(y1, s.y1)) * overlap;
-    // The other line usually lies on a grid line itself: the step whose lower end is on it counts the crossing, the one before does not,
-    // so passing through counts once (strictly between, as before, never counted it at all).
-    else if (across && !flat && s.x1 >= x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) cost += cross;
-    else if (!across && flat && s.y1 >= y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) cost += cross;
+  if (across) {
+    for (const s of index.flat.get(y1) ?? []) cost += Math.max(0, Math.min(x2, s.x2) - Math.max(x1, s.x1)) * overlap;
+    for (const s of index.down.get(x1) ?? []) if (y1 > s.y1 && y1 < s.y2) cost += cross;
+  } else {
+    for (const s of index.down.get(x1) ?? []) cost += Math.max(0, Math.min(y2, s.y2) - Math.max(y1, s.y1)) * overlap;
+    for (const s of index.flat.get(y1) ?? []) if (x1 > s.x1 && x1 < s.x2) cost += cross;
   }
   return cost;
 }
@@ -123,7 +128,7 @@ function sharing(a: Point, b: Point, segments: readonly Segment[], overlap: numb
  */
 export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[], options: RouteOptions = {}): Point[] {
   const { margin = 16, stub = 24, bend = 48, avoid = [], lane = 12, overlap = 3, cross = 48, follow = [], share = 0.5 } = options;
-  const others = segmentsOf(avoid), siblings = segmentsOf(follow);
+  const others = segmentsOf(avoid), siblings = segmentsOf(follow), otherIndex = indexSegments(others), siblingIndex = indexSegments(siblings);
   const lanes = (values: number[]) => values.flatMap(value => [value - lane, value, value + lane]);
   const s = out(from, stub), t = out(to, stub);
   const boxes = obstacles.map(box => inflate(box, margin));
@@ -171,9 +176,9 @@ export function routeElbow(from: Port, to: Port, obstacles: readonly Geometry[],
       // A bend right at a stub hugs the card: it costs more than one in the open.
       let added = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + (next !== heading ? bend * (near(cell) ? 1.5 : 1) : 0);
       if (target === goal && next !== entering) added += bend;
-      if (others.length) added += sharing(a, b, others, overlap, cross);
+      if (others.length) added += sharing(a, b, otherIndex, overlap, cross);
       // Counted once however many siblings run there, so a step never costs less than nothing.
-      if (siblings.length) added -= Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), sharing(a, b, siblings, 1, 0)) * share;
+      if (siblings.length) added -= Math.min(Math.abs(a.x - b.x) + Math.abs(a.y - b.y), sharing(a, b, siblingIndex, 1, 0)) * share;
       const key = target * 4 + next;
       if (cost + added < best[key]!) {
         best[key] = cost + added;
