@@ -31,7 +31,7 @@ const page = ref<MarkdownRichValue>({
 </script>
 
 <template>
-  <SettingsPage title="Diagram (Mermaid)" description="Diagram je text Mermaid v dokumentu; editor kolem něj pomáhá, nic v kódu neomezuje. Kreslí se jako SVG ve stínovém DOM (označitelný text, Ctrl+F, čtečky), čtenář i pisatel vidí totéž. Pro volné rozložení a živé karty je tabule; převod mezi nimi se nedělá.">
+  <SettingsPage title="Diagram (Mermaid)" description="Diagram je text Mermaid v dokumentu; editor kolem něj pomáhá, nic v kódu neomezuje. Kreslí se jako SVG ve stínovém DOM (označitelný text, Ctrl+F; čtečka přečte popisek a v rozbalovacím „Zdroj diagramu“ celý zdroj), čtenář i pisatel vidí totéž. Pro volné rozložení a živé karty je tabule; převod mezi nimi se nedělá.">
     <SettingsSection title="Vyzkoušejte"
       description="Enter na vybraném diagramu nebo klik na jeho zdroj otevře široký editor (jako zdroj OpenAPI): vlevo zdroj v Monacu (na dotyku textové pole) se zvýrazněním a doplňováním (typy, uzly, šipky), vpravo náhled přes celou výšku; v hlavičce vzhled (směr, rozvržení, čáry) a maximalizace, v patičce popisek, chyba a Hotovo. Náhled se mění za psaní prolnutím, chyba se objeví česky u svého řádku i v patičce s návrhem opravy. Klik v náhledu skočí na řádek. Vývojový diagram má tahátka: dvojklik nebo Enter na uzlu přejmenuje, + přidá navazující uzel, tažení z tečky pod uzlem na jiný uzel je spojí; každé gesto je jedna úprava zdroje a Ctrl+Z ji vrátí. Vložení zkopírovaného diagramu do zdroje ho nahradí, nepřilepí podruhé. Esc, Hotovo nebo klik mimo editor zavře; stránka mezitím ukazuje nehybnou kopii kresby. Na telefonu zabere editor celou obrazovku s náhledem nad zdrojem.">
       <div class="diagram-example">

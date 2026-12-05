@@ -48,9 +48,9 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
     if (!node || editing) { shown(add, false); shown(grip, false); return }
     node.setAttribute('data-active', '')
     const box = local(node.getBoundingClientRect())
-    // Touching the node's edge (their radius is 11 px): the pointer reaches them without crossing bare drawing, which would hide them.
-    place(add, box.left + box.width + 11, box.top + box.height / 2)
-    place(grip, box.left + box.width / 2, box.top + box.height + 11)
+    // Touching the node's edge (their radius is 12 px): the pointer reaches them without crossing bare drawing, which would hide them.
+    place(add, box.left + box.width + 12, box.top + box.height / 2)
+    place(grip, box.left + box.width / 2, box.top + box.height + 12)
     shown(add, true); shown(grip, true)
   }
   const closeRename = () => {

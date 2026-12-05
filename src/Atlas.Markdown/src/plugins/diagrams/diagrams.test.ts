@@ -145,6 +145,13 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe(data.source)
     undo()
     expect(textarea.value).toBe(data.source)
+    // A colleague's change while the field holds refused typing: the typing stays (it was never saved), and the editor says so.
+    input(`${data.source}\n<img src=x>`)
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, { data: { ...data, source: 'flowchart LR\n  X --> Y' } }).setMeta('addToHistory', false))
+    expect(textarea.value).toBe(`${data.source}\n<img src=x>`)
+    expect(document.querySelector('.md-diagram-status')!.textContent).toContain('mezitím změnil')
+    undo()
+    expect(textarea.value).toBe('flowchart LR\n  X --> Y')
     // A page edit behind the dialog is not the diagram's to undo: it stays, and the editor says so.
     editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'Za diagramem' }] })
     undo()

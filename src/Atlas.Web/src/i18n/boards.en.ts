@@ -332,6 +332,7 @@ const en: BoardsMessages = {
     segment: (index: number, across: boolean) => `Connector segment ${index}, ${across ? "horizontal" : "vertical"}`,
     segmentHelp: (splits: boolean) => `The arrows move it${splits ? ", Enter or a double-click splits it" : ""}.`,
     autoRoute: "Automatic route",
+    labelPlace: "Place of the label along the line in percent; the arrows move it",
   },
   node: {
     noteText: "Note text",

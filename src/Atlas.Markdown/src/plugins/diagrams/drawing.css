@@ -27,7 +27,7 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .handles > * { pointer-events: auto; position: absolute; opacity: 0; visibility: hidden; transition: opacity var(--md-motion-fast) var(--md-motion-ease), visibility 0s linear var(--md-motion-fast); }
 .handles > [data-shown] { opacity: 1; visibility: visible; transition-delay: 0s; }
 .handles > :not([data-shown]) { pointer-events: none; }
-.add, .grip { width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 1px solid var(--accent, #176b77); background: var(--paper, #ffffff); color: var(--accent-ink, #123f49); display: grid; place-items: center; padding: 0; cursor: pointer; font: 600 15px/1 var(--font-sans, sans-serif); }
+.add, .grip { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 1px solid var(--accent, #176b77); background: var(--paper, #ffffff); color: var(--accent-ink, #123f49); display: grid; place-items: center; padding: 0; cursor: pointer; font: 600 15px/1 var(--font-sans, sans-serif); }
 .grip { cursor: crosshair; }
 .grip::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 @media (hover: hover) and (pointer: fine) { :is(.add, .grip):hover { border-color: var(--accent, #58a9b9); background: var(--accent-soft, #e3f4f7); } }

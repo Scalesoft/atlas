@@ -154,7 +154,7 @@
 .md-btn:hover:not(:disabled) { background: var(--bg-3, #e2eef0); }
 .md-btn-primary { border: 1px solid transparent; background: var(--accent, #58a9b9); color: var(--accent-ink, #123f49); }
 /* A choice of buttons (OpenAPI's display mode, a diagram's direction): the chosen one is filled. */
-.md-btn[aria-pressed=true], .md-btn[aria-pressed=true]:hover:not(:disabled) { border-color: var(--accent, #176b77); color: var(--accent-ink, #123f49); background: var(--accent, #176b77); }
+.md-btn[aria-pressed=true], .md-btn[aria-pressed=true]:hover:not(:disabled) { border-color: var(--accent-ink, #123f49); color: var(--accent-ink, #123f49); background: var(--accent, #176b77); }
 .md-btn-primary:hover:not(:disabled) { background: var(--accent-line, #9dcbd6); }
 :is(.md-editor .bubble-menu, .md-context-toolbar, .md-outline-controls, .md-recovery-panel, .md-review-error, .md-review-recovery) .bb:disabled,
 :is(.md-btn, .md-btn-primary, .md-context-popover-body button):disabled { opacity: .5; cursor: not-allowed; }

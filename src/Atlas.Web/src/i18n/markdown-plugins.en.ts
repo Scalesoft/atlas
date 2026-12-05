@@ -283,6 +283,7 @@ const plugins: Plugins = {
     editHintFlowchart: "A click in the preview jumps to its line; a double click, Enter or F2 on a node renames it, + adds a following one. Esc closes, Ctrl+Z undoes, Ctrl+M makes Tab move between fields.",
     sourceKeys: "Ctrl+M makes Tab move between fields.",
     nothingToUndo: "Nothing left to undo in the diagram.",
+    changedMeanwhile: "The diagram changed meanwhile. Your text the document has not accepted yet stays in the field; Ctrl+Z puts the current version there.",
     emptySource: "Write a Mermaid source to show the diagram.",
     invalidSource: "Invalid source.",
     renderFailed: (message, keptPreviousImage) => `${keptPreviousImage ? "The last valid preview is shown. " : ""}The diagram cannot be drawn: ${message}`,

@@ -24,6 +24,7 @@ export interface DiagramsStrings {
   editHint: string
   editHintFlowchart: string
   nothingToUndo: string
+  changedMeanwhile: string
   sourceKeys: string
   emptySource: string
   invalidSource: string

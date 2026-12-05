@@ -386,7 +386,16 @@ public static class BoardEditing
                 break;
             case "set" when (change.Text is not null || change.Color is not null || change.Props is { Count: > 0 } || change.From is not null || change.To is not null)
                             && Text(item.Kind, change.Text) && (change.Color is null or "" || Colors.Contains(change.Color)):
-                var props = change.Props is { Count: > 0 } patch ? BoardProps.Merge(item.Kind, item.Props, patch) : item.Props;
+                var patch = change.Props is { Count: > 0 } given ? given : null;
+                // An end moved to another card leaves the corners routed by hand for the old one behind (as the board does when an end
+                // is dragged to another card), unless the same change sets them.
+                if (item.Kind == BoardItemKinds.Connector && ((change.From is { } newFrom && newFrom != item.FromItemId) || (change.To is { } newTo && newTo != item.ToItemId))
+                    && patch?.ContainsKey("points") != true && item.Props.Contains("\"points\"", StringComparison.Ordinal))
+                {
+                    patch = patch is null ? [] : (JsonObject)patch.DeepClone();
+                    patch["points"] = null;
+                }
+                var props = patch is not null ? BoardProps.Merge(item.Kind, item.Props, patch) : item.Props;
                 if (props is null)
                 {
                     return BoardRejection.Invalid;

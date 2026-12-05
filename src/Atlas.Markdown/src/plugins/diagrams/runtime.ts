@@ -616,8 +616,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (stopped || signal.aborted) return
         const sourceChanged = context.data.source !== next.data.source
         const drawingChanged = sourceChanged || context.data.layout !== next.data.layout || context.data.curve !== next.data.curve
-        // A collaborator's change or the document's undo: the field follows without moving the cursor.
-        if (sourceChanged && textarea.value !== next.data.source) { textarea.value = next.data.source; monaco?.syncValue(next.data.source) }
+        // A collaborator's change or the document's undo: the field follows without moving the cursor. Typing the document refused (it
+        // was never saved) stays, and the editor says the diagram changed meanwhile; Ctrl+Z puts the current version in the field.
+        if (sourceChanged && textarea.value !== next.data.source) {
+          if (textarea.value !== context.data.source) say(diagramsStrings.changedMeanwhile)
+          else { textarea.value = next.data.source; monaco?.syncValue(next.data.source) }
+        }
         if (context.data.caption !== next.data.caption && captionInput.value !== next.data.caption) captionInput.value = next.data.caption
         context = next; syncContent()
         if (!editable()) showEditor(false, true)

@@ -15,6 +15,7 @@ export const diagramsStrings: MarkdownStrings['diagrams'] = registerMarkdownStri
   sourceKeys: 'Ctrl+M přepne Tab na přechod mezi poli.',
   emptySource: 'Napište zdroj Mermaid pro zobrazení diagramu.',
   nothingToUndo: 'V diagramu už není co vrátit.',
+  changedMeanwhile: 'Diagram se mezitím změnil. Váš text, který dokument zatím nepřijal, zůstal v poli; Ctrl+Z do pole vrátí aktuální verzi.',
   invalidSource: 'Neplatný zdroj.',
   renderFailed: (message, keptPreviousImage) => `${keptPreviousImage ? 'Zobrazuje se poslední platný náhled. ' : ''}Diagram nelze vykreslit: ${message}`,
   saveFailed: 'Zdroj nelze uložit.',

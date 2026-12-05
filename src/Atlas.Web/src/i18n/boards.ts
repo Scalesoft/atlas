@@ -333,6 +333,7 @@ const cs = {
     segment: (index: number, across: boolean) => `Úsek ${index} spojnice, ${across ? "vodorovný" : "svislý"}`,
     segmentHelp: (splits: boolean) => `Šipky ho posunou${splits ? ", Enter nebo dvojklik ho rozdělí" : ""}.`,
     autoRoute: "Automatické vedení",
+    labelPlace: "Poloha popisku na čáře v procentech; šipky ho posunou",
   },
   node: {
     noteText: "Text poznámky",

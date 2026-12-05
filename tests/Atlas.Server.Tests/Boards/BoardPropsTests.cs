@@ -281,6 +281,10 @@ public sealed class BoardPropsTests
         }
         // Only a connector has them.
         Assert.Equal(BoardRejection.Invalid, Apply(State(), new BoardChange("set", ItemId: s_note, Props: Json("""{"labelAt":0.5}"""))).Rejection);
+        // An end moved to another card drops the corners routed for the old one (as the board does), unless the change sets them.
+        var handRouted = State([State().Items.Single(x => x.Id == s_link) with { Props = """{"arrowEnd":"arrow","arrowStart":"none","dash":"solid","points":[{"x":320,"y":40}],"route":"elbow"}""" }]);
+        Assert.DoesNotContain("points", Assert.Single(Apply(handRouted, new BoardChange("set", ItemId: s_link, To: s_text)).Changed).Props, StringComparison.Ordinal);
+        Assert.Contains("\"x\":9", Assert.Single(Apply(handRouted, new BoardChange("set", ItemId: s_link, To: s_text, Props: Json("""{"points":[{"x":9,"y":9}]}"""))).Changed).Props, StringComparison.Ordinal);
     }
 
     [Fact]
