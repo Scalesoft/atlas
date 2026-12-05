@@ -115,6 +115,8 @@ subagenty (správnost a bezpečnost, UX a pohyb, návrh) a jejich nálezy oprave
 omezený pohyb, tabule).
 Třetí kolo (2026-12-05): nezávislé recenze návrhu, inženýrství a bezpečnosti nad celou větví, nálezy opravené; celá sada
 (`tests/full.ps1` s e2e v Podmanu, 6/6 dávek), kontrakty editoru a rozpočty balíku na sestaveném dist.
+Další kola (2026-12-05/06): tři kola po pěti pohledech (uživatel v prohlížeči, přístupnost, data a spolupráce, výkon,
+bezpečnost), vždy noví recenzenti nad opraveným kódem; potvrzené nálezy opravené s testy.
 
 Odchylky od analýzy a plánu:
 
@@ -142,6 +144,17 @@ Odchylky od analýzy a plánu:
   spojnice končí uprostřed strany (bod napojení se volí při přetažení konce); výběr bodu napojení z klávesnice není (zůstává L / Shift+L).
   Galerijní prototyp „Vedení spojnic“ po zapojení do tabule odpadl (byla to kopie gest mimo skutečnou komponentu a ukazoval
   i gesta, která tabule nemá); spojnice ukazuje galerie „Tabule“.
+- **Plugin diagramů má verzi schématu 3** (bez přesunu dat): karta se starým buildem by při psaní zahodila `layout` a `curve`,
+  proto dostane SCHEMA_MISMATCH a načte se znovu. Tabule takovou pojistku nemají (bloky tabule se během nasazení mohou
+  starou kartou o volby připravit).
+- **ELK nejvýš 200 čar:** větší diagram se kreslí klasicky a editor to řekne; volba zůstává uložená.
+- **Co by Mermaid stáhl během kreslení** (obrázek tvaru `@{ img }`, `url()`, `image-set()` i zapsané escapy) se ze zdroje pro
+  vykreslení odstraní; dokument drží zdroj, jak byl napsán. Úplná izolace fáze vykreslení (iframe s CSP) zůstává samostatným
+  rozhodnutím.
+- **Trasování tabule po snímcích:** ustálený průchod má rozpočet 8 ms; hustá tabule se dotrasuje v dalších snímcích (stejné čáry
+  jako jeden průchod). Na řídké tabuli se nic nemění.
+- **Souběžné psaní dvou lidí v jednom diagramu** dál vyhrává poslední zápis celého zdroje (jako před 5.4); slučování po znacích
+  (Y.Text) zůstává v „Později“.
 
 ## Později
 
