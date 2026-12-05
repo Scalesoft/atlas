@@ -23,6 +23,8 @@ export interface DiagramsStrings {
   captionPlaceholder: string
   editHint: string
   editHintFlowchart: string
+  nothingToUndo: string
+  sourceKeys: string
   emptySource: string
   invalidSource: string
   /** Render-failed status text; `keptPreviousImage` prefixes a note that the last valid preview is still shown. */

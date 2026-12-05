@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import mermaid from 'mermaid'
-import { cleanPaste, describeParseError, originalLine, secondDiagramLine, twoDiagramsProblem, unsafeProblem } from './problems'
+import { cleanPaste, describeParseError, originalLine, secondDiagramLine, twoDiagramsProblem, unsafeProblem, withoutFetches } from './problems'
 
 const failure = async (source: string) => { try { await mermaid.parse(source) } catch (cause) { return cause } throw new Error('parsed') }
 
@@ -24,6 +24,8 @@ describe('diagram source problems', () => {
     expect(cleanPaste('flowchart LR\n  A --> B', 'flowchart LR\n  A --> B')).toMatchObject({ replace: true })
     // A header alone is an edit of the first line, not a new diagram.
     expect(cleanPaste('flowchart TD', 'flowchart LR\n  A --> B')).toMatchObject({ replace: false })
+    // A long paste opening a fence it never closes reads in linear time (a regex over it was quadratic: 30 s for 200 KB).
+    expect(cleanPaste(`\`\`\`mermaid\n${'\n'.repeat(200_000)}`, '').text.length).toBeGreaterThan(0)
   })
 
   it('says in Czech where the parser stopped and offers quotes for a bracket in a label', async () => {
@@ -45,5 +47,13 @@ describe('diagram source problems', () => {
   it('points at the line of text the node refuses', () => {
     expect(unsafeProblem('flowchart LR\n  A[x<y] --> B')).toMatchObject({ line: 2 })
     expect(unsafeProblem('flowchart LR\n  A --> B')).toBeUndefined()
+  })
+
+  it('renders without what Mermaid would fetch while it draws, line for line', () => {
+    const source = 'flowchart TD\n  A@{ img: "https://evil.example.test/t.png", label: "x" }\n  classDef k fill:url(https://evil.example.test/p.png),stroke:url(#m)'
+    const drawable = withoutFetches(source)
+    expect(drawable).not.toContain('evil.example.test')
+    expect(drawable).toContain('url(#m)')
+    expect(drawable.split('\n')).toHaveLength(3)
   })
 })

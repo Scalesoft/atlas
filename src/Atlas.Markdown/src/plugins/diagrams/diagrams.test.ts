@@ -40,7 +40,7 @@ describe('diagram module', () => {
     }
     expect(normalizeDiagram(data)).toEqual(data)
     expect(normalizeDiagram({ ...data, source: '' }).source).toBe('')
-    expect(createDiagramsPlugin().schemaVersion).toBe(2)
+    expect(createDiagramsPlugin().schemaVersion).toBe(3)
     expect(() => normalizeDiagram({ ...data, version: 2 })).toThrow()
   })
   it('migrates version one source without changing content and writes the caption on the fence line', () => {
@@ -48,7 +48,7 @@ describe('diagram module', () => {
     try {
       controller.attachView(document.createElement('div'), { ariaLabel: 'Editor' })
       expect(controller.getProjection().rich.document).toMatchObject({ content: [{ attrs: { data } }] })
-      expect(controller.getValue().plugins).toEqual([{ id: 'diagrams', version: 2 }])
+      expect(controller.getValue().plugins).toEqual([{ id: 'diagrams', version: 3 }])
       expect(controller.getProjection().markdownLossy).toBe(false)
       expect(controller.getProjection().markdown).toContain('```mermaid caption="Postup"')
       expect(controller.dispatch(insertDiagram({ ...data, source: '<script>bad</script>' }))).toBe(false)
@@ -131,6 +131,25 @@ describe('diagram module', () => {
     expect(fix.hidden).toBe(false)
     fix.click()
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n  A["Text (x)"] --> B')
+    // Fixed, the sentence folds and its button no longer acts: pressed later it would undo what was typed since.
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.md-diagram-message')!.inert).toBe(true))
+    input('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
+    fix.click()
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
+  })
+  it('keeps its undo to the diagram: refused typing goes first, a page edit behind the dialog stays', async () => {
+    const { textarea, input, editor } = await mountedEditor()
+    const undo = () => textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))
+    // Text the document refuses is not saved; Ctrl+Z takes it back to what the drawing shows, and a gesture cannot overwrite it meanwhile.
+    input(`${data.source}\n<img src=x>`)
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe(data.source)
+    undo()
+    expect(textarea.value).toBe(data.source)
+    // A page edit behind the dialog is not the diagram's to undo: it stays, and the editor says so.
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'Za diagramem' }] })
+    undo()
+    expect(editor.getText()).toContain('Za diagramem')
+    expect(document.querySelector('.md-diagram-status')!.textContent).toBe('V diagramu už není co vrátit.')
   })
   it('replaces the source with a pasted copy of a whole diagram instead of appending it', async () => {
     const { host, textarea, editor } = await mountedEditor()
@@ -236,6 +255,9 @@ describe('diagram module', () => {
     const maximize = dialog.querySelector<HTMLButtonElement>('.md-diagram-editor-tools [aria-label="Maximalizovat editor"]')!
     maximize.click()
     expect(dialog.classList.contains('is-maximized')).toBe(true)
+    // A click on a spot that takes no focus (the title, a label in the preview) focuses the dialog itself: the editor stays open.
+    dialog.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    expect(document.querySelector('dialog.md-diagram-editor')).toBe(dialog)
     input(`${data.source}\n B --> C`)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe(`${data.source}\n B --> C`)
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))

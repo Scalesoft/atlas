@@ -15,6 +15,7 @@ describe('inline diagram drawing', () => {
       <foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><span>label</span><iframe src="https://evil.example.test"></iframe></div></foreignObject>
       <image href="https://evil.example.test/i.png"/>
       <rect fill="u\\72l(https://evil.example.test/d.png)"/>
+      <rect style="background:url(https://evil.example.test/eof.png"/>
       <style>:host { position: fixed }</style>
     </svg>`
     const drawing = diagramDrawing(svg, document)!

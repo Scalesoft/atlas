@@ -8,7 +8,7 @@ import {
 } from '../core'
 import { editorForController } from '../core/internal'
 import { slashItems } from '../extensions/SlashCommands'
-import { createDiagramsPlugin } from '../plugins/diagrams'
+import { createDiagramsPlugin, diagramFenceOptions } from '../plugins/diagrams'
 import { createMathPlugin } from '../plugins/math'
 import { markdownStrings } from '../ui/strings'
 import { degradedNoticeTitle } from '../ui/importNotice'
@@ -289,6 +289,8 @@ describe('Editor Markdown dialect', () => {
     const separator = String.fromCharCode(0x2028), mark = String.fromCharCode(0xfeff)
     loaded.editor.commands.setContent('```mermaid layout=elk' + mark + ' caption="a\\' + separator + 'b"\ngraph TD\n```')
     expect(blocks(loaded.editor)[0]).toMatchObject({ attrs: { data: { layout: 'elk', caption: `a${separator}b` } } })
+    // A long fence line without options reads in linear time (each word start once; it was quadratic, 3 s for 100 000 characters).
+    expect(diagramFenceOptions('a'.repeat(1_000_000))).toEqual({ caption: '' })
     // A list that may not interrupt a paragraph (first item not 1) stays in the source, as on the server.
     loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n2. A')
     expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', attrs: { data: { source: 'graph TD\n2. A' } } }])

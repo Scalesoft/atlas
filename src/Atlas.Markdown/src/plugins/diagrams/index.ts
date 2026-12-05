@@ -18,7 +18,8 @@ export function normalizeDiagram(value: unknown): MarkdownDiagramData {
     throw new TypeError(diagramsStrings.sourceRequired)
   }
   // Source is data, never a channel for changing renderer security or embedding HTML.
-  if (/%%\s*\{|^\s*---|<\/?[a-z!]/im.test(data.source)) {
+  // `[ \t]*`, not `\s*`: across line breaks it was quadratic on a source of many empty lines.
+  if (/%%\s*\{|^[ \t]*---|<\/?[a-z!]/im.test(data.source)) {
     throw new TypeError(diagramsStrings.htmlNotAllowed)
   }
   return { version: 1, source: data.source, caption: data.caption, ...data.layout && { layout: data.layout }, ...data.curve && { curve: data.curve } }
@@ -44,7 +45,7 @@ export function diagramFenceInfo(data: MarkdownDiagramData): string | undefined 
 export function diagramFenceOptions(info: string): Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> {
   const options: Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> = { caption: '' }
   // The same reading as the server's (MarkdownToRich.DiagramOption): a space is what both runtimes call one, an escape takes any character.
-  for (const [, key, quoted, bare] of info.matchAll(/(\w+)=(?:"((?:[^"\\]|\\[\s\S])*)"|([^\s\u0085]+))/g)) {
+  for (const [, key, quoted, bare] of info.matchAll(/(?<!\w)(\w+)=(?:"((?:[^"\\]|\\[\s\S])*)"|([^\s\u0085]+))/g)) {
     const value = quoted === undefined ? bare! : quoted.replace(/\\([\s\S])/g, '$1')
     if (key === 'caption') options.caption = value.slice(0, /[\ud800-\udbff]/.test(value[499] ?? '') ? 499 : 500)
     else if (key === 'layout' && (layouts as readonly string[]).includes(value)) options.layout = value as 'elk'
@@ -75,8 +76,9 @@ const module = defineMarkdownBlockModule<MarkdownDiagramData>({
   load: () => import('./runtime').then(module => module.diagramRuntime),
 })
 export const createDiagramsPlugin = (): MarkdownPlugin => ({
-  ...module.createPlugin(), schemaVersion: 2,
-  migrations: [{ from: 1, to: 2, migrate: document => ({ ...document }) }],
+  // 3 (5.4): the optional layout and curve; a tab of version 2 would drop them, so it reloads (CollaborationSchema). Nothing moves.
+  ...module.createPlugin(), schemaVersion: 3,
+  migrations: [{ from: 1, to: 2, migrate: document => ({ ...document }) }, { from: 2, to: 3, migrate: document => ({ ...document }) }],
 })
 export const insertDiagram = module.insert
 export const createDiagramNode = module.node

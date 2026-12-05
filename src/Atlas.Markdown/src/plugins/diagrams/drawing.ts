@@ -21,6 +21,8 @@ export const safeCss = (css: string) => css.replace(/\\(?:[\da-f]{1,6}\s?|.)/gi,
   .replace(/expression\s*\(/gi, '(').replace(/(?:-webkit-)?image(?:-set)?\s*\(/gi, '(').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
   // The drawing's own rules never reach its host (the shadow root's box on the page): such a selector matches nothing.
   .replace(/:host(?:-context)?\b|::slotted\b/gi, ':not(*)')
+  // A url( or src( left (CSS reads an unterminated one to the end of the text) goes with what it names.
+  .replace(/\b(?:url|src)\(\s*(?!['"]?#)[^)]*\)?/gi, 'none')
 /** A presentation attribute (`fill`, `stroke`…) that spells a CSS call with escapes (`u\72l(`): Mermaid writes none; it is dropped. */
 const escapedCall = (name: string, value: string) => name !== 'style' && value.includes('\\') && value.includes('(')
 

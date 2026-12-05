@@ -61,7 +61,7 @@
   .md-diagram-editor-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; gap: 8px; }
   .md-diagram-editor-head h2 { font-size: 16px; }
   .md-diagram-look { grid-column: 1 / -1; grid-row: 2; gap: 6px; }
-  .md-diagram-editor-tools [aria-pressed] { display: none; }
+  .md-diagram-editor .md-diagram-maximize { display: none; }
   .md-diagram-editor-hint { display: none; }
   .md-diagram-editor-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, .9fr) minmax(0, 1.1fr); }
   .md-diagram-editor-source { border-right: 0; border-bottom: 1px solid var(--line, #d7dee6); order: 2; }

@@ -31,9 +31,10 @@
     },
     {
       "id": "diagrams",
-      "version": 2,
+      "version": 3,
       "migratesFrom": [
-        1
+        1,
+        2
       ]
     },
     {

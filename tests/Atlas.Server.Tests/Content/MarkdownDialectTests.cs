@@ -128,6 +128,10 @@ public sealed class MarkdownDialectTests
         string separator = char.ConvertFromUtf32(0x2028), mark = char.ConvertFromUtf32(0xFEFF);
         var options = Parse("```mermaid layout=elk" + mark + " caption=\"a\\" + separator + "b\"\ngraph TD\n```\n").Single()["attrs"]!["data"]!;
         Assert.Equal(("elk", $"a{separator}b"), ((string?)options["layout"], (string?)options["caption"]));
+        // A long fence line without options reads in linear time (each word start once, not each position to the word's end).
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Parse("```mermaid " + new string('a', 1_000_000) + "\ngraph TD\n```\n");
+        Assert.InRange(watch.ElapsedMilliseconds, 0, 2_000);
         // A list that may not interrupt a paragraph (first item not 1) stays in the source, as in the editor.
         Assert.Equal(Diagram("graph TD\n2. A").ToJsonString(), Parse("Diagram (Mermaid):\ngraph TD\n2. A\n").Single().ToJsonString());
         // A caption with a backtick goes on a tilde fence (a backtick fence's info string cannot hold one), blank source lines kept.

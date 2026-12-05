@@ -178,9 +178,9 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
       for (const node of drawing()?.querySelectorAll('g.node') ?? []) {
         const id = nodeIdOf(node)
         if (chart && id && chart.nodes.has(id)) {
-          node.setAttribute('tabindex', '0'); node.setAttribute('role', 'button')
+          node.setAttribute('tabindex', '0'); node.setAttribute('role', 'button'); node.setAttribute('aria-keyshortcuts', 'Enter F2 +')
           node.setAttribute('aria-label', diagramsStrings.nodeLabel(chart.nodes.get(id)!.label?.text ?? id))
-        } else { node.removeAttribute('tabindex'); node.removeAttribute('role') }
+        } else { node.removeAttribute('tabindex'); node.removeAttribute('role'); node.removeAttribute('aria-keyshortcuts') }
       }
       if (!chart) { pendingRename = pendingFocus = undefined; return }
       const renaming = nodeElement(pendingRename)

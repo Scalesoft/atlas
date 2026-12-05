@@ -45,7 +45,11 @@ export function secondDiagramLine(source: string): number | undefined {
  */
 const firstDiagram = (source: string, line: number) => source.split('\n').slice(0, line - 1).join('\n').trimEnd()
 
-const fence = /^\s*(`{3,}|~{3,})\s*mermaid\b[^\n]*\n([\s\S]*?)\n\s*\1\s*$/
+/** The body of a paste wrapped in a ```mermaid fence, read by lines: a regex over the whole paste was quadratic on a long one. */
+function unfenced(text: string): string | undefined {
+  const lines = text.trim().split('\n'), open = /^(`{3,}|~{3,})\s*mermaid\b/.exec(lines[0] ?? '')
+  return open && lines.length >= 3 && lines.at(-1)!.trim() === open[1] ? lines.slice(1, -1).join('\n') : undefined
+}
 
 /**
  * What a paste into the source becomes: without the ```mermaid fence and the „[caption]\nDiagram (Mermaid):“ projection
@@ -54,8 +58,7 @@ const fence = /^\s*(`{3,}|~{3,})\s*mermaid\b[^\n]*\n([\s\S]*?)\n\s*\1\s*$/
  */
 export function cleanPaste(pasted: string, current: string): { text: string; replace: boolean } {
   let text = pasted.replace(/\r\n?/g, '\n')
-  const fenced = text.match(fence)
-  if (fenced) text = fenced[2]!
+  text = unfenced(text) ?? text
   const lines = text.split('\n')
   const at = lines.findIndex(line => projection.test(line))
   if (at >= 0 && at <= 1) text = lines.slice(at + 1).join('\n')
@@ -167,4 +170,13 @@ export function describeParseError(cause: unknown, source: string): DiagramProbl
 export function twoDiagramsProblem(source: string): DiagramProblem | undefined {
   const second = secondDiagramLine(source)
   return second === undefined ? undefined : { line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: firstDiagram(source, second) } }
+}
+
+/**
+ * The source Mermaid renders: what would fetch while it draws, before the drawing is cleaned (drawing.ts), is taken out of it here.
+ * An image shape's `img:` (Mermaid loads it to measure it) and a style's outside `url(` would be a tracking pixel for every reader.
+ * The document keeps its source as written; only the render sees this, line for line, so a click still finds its line.
+ */
+export function withoutFetches(source: string): string {
+  return source.replace(/\burl\(\s*(?!['"]?#)[^)\n]*\)?/gi, 'none').replace(/(\bimg\s*:\s*)("[^"\n]*"|'[^'\n]*'|[^,}\s]*)/g, '$1""')
 }

@@ -80,6 +80,11 @@ public static class CollaborationSchema
         HostSchema([new("atlas-requirements", 4), new("attachments", 1), new("charts", 1), new("concealed", 2), new("contacts", 2), new("diagrams", 2),
             new("emoji", 1), new("heading-anchors", 2), new("math", 1), new("openapi", 1), new("pages", 1), new("secrets", 4), new("toc", 1),
             new("youtrack", 1)], revision: 7),
+        // Atlas 5.4: diagrams 3, a diagram's optional layout and curve. A tab of the previous schema would strip them when it writes the
+        // diagram, so it gets SCHEMA_MISMATCH and reloads; version 2 content is valid version 3 content.
+        HostSchema([new("atlas-requirements", 4), new("attachments", 1), new("charts", 1), new("concealed", 2), new("contacts", 2), new("diagrams", 3),
+            new("emoji", 1), new("heading-anchors", 2), new("math", 1), new("openapi", 1), new("pages", 1), new("secrets", 4), new("toc", 1),
+            new("youtrack", 1)], revision: 7),
     ];
 
     /// <summary>Plugin ids any Atlas web release has negotiated.</summary>
