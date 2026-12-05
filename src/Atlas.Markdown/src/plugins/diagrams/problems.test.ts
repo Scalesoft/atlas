@@ -24,6 +24,9 @@ describe('diagram source problems', () => {
     expect(cleanPaste('flowchart LR\n  A --> B', 'flowchart LR\n  A --> B')).toMatchObject({ replace: true })
     // A header alone is an edit of the first line, not a new diagram.
     expect(cleanPaste('flowchart TD', 'flowchart LR\n  A --> B')).toMatchObject({ replace: false })
+    // The same copied block pasted twice, with or without its caption: one copy.
+    expect(cleanPaste('Diagram (Mermaid):\nflowchart LR\n  A --> B\nDiagram (Mermaid):\nflowchart LR\n  A --> B', '').text).toBe('flowchart LR\n  A --> B')
+    expect(cleanPaste('Tok\nDiagram (Mermaid):\nflowchart LR\n  A --> B\nTok\nDiagram (Mermaid):\nflowchart LR\n  A --> B', '').text).toBe('flowchart LR\n  A --> B')
     // A long paste opening a fence it never closes reads in linear time (a regex over it was quadratic: 30 s for 200 KB).
     expect(cleanPaste(`\`\`\`mermaid\n${'\n'.repeat(200_000)}`, '').text.length).toBeGreaterThan(0)
   })

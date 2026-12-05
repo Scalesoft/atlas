@@ -277,7 +277,7 @@ const edges = computed(() => {
  */
 const router = createRouter();
 /** Milliseconds a settled routing pass may take before the rest goes on in the next frame. */
-const ROUTE_BUDGET = 12;
+const ROUTE_BUDGET = 8;
 const routePass = ref(0);
 let routeFrame = 0;
 const routeDraft = shallowRef<{ id: string; corners?: Point[]; labelAt?: number }>();

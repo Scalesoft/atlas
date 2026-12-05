@@ -5,6 +5,9 @@
 svg { display: block; width: auto; height: auto; max-width: 100%; max-height: 640px; }
 svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; pointer-events: none; }
 :host([data-zoomed]) svg { max-height: none; }
+/* In the editor a wide diagram shrinks to at most 80 % of its natural size (labels stay readable, on a phone too); the preview scrolls. */
+:host([data-zoomed]) svg:not([data-leaving]) { flex-shrink: 0; max-width: max(100%, calc(var(--md-natural-width, 0px) * .8)); }
+:host([data-zoomed]) .stage { justify-content: safe center; }
 :host([data-zoomed]) .stage { height: 100%; align-items: center; }
 
 /* While the source is open, what a click finds in the source answers like a list row: colour, never size. */

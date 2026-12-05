@@ -63,6 +63,13 @@ export function cleanPaste(pasted: string, current: string): { text: string; rep
   const lines = text.split('\n')
   const at = lines.findIndex(line => projection.test(line))
   if (at >= 0 && at <= 1) text = lines.slice(at + 1).join('\n')
+  // The same copied block twice (the owner's case): what follows a second „Diagram (Mermaid):“ repeats what came before it, perhaps
+  // with the copy's caption line above the marker. One copy is kept.
+  const rest = text.split('\n'), again = rest.findIndex((line, index) => index > 0 && projection.test(line))
+  if (again > 0) {
+    const second = rest.slice(again + 1).join('\n').trim()
+    if ([rest.slice(0, again), rest.slice(0, again - 1)].some(first => first.join('\n').trim() === second)) text = second
+  }
   const statements = text.split('\n').filter(line => !comment.test(line))
   const currentFirst = current.split('\n').find(line => !comment.test(line)) ?? ''
   // A whole diagram: a header and something under it. A pasted first line alone (`flowchart TD` over `flowchart LR`) is an edit.

@@ -302,6 +302,13 @@ function created(instance: MarkdownEditorController<"rich">) {
  * Editing starts on the block, once the editor has both its view and its controller: an insertion runs the module's command;
  * a component is selected (its context toolbar) and its form opened; anything else (a callout, a table) gets the caret.
  */
+/**
+ * Nothing is dragged out of a block's own editor: its one block has nowhere to go inside it, and on the board the dropped text came
+ * back as notes (a diagram's Markdown, line by line). A file or link dragged in still drops.
+ */
+function keepInside(event: DragEvent) {
+  if (editable.value) event.preventDefault();
+}
 function begin() {
   if (begun || !editor || !controller || !editable.value) return;
   begun = true;
@@ -402,7 +409,7 @@ defineExpose({ finish });
 
 <template>
   <div ref="root" class="board-block" :class="{ 'is-editing nodrag nopan nowheel': editable, 'is-live': live && !editable, 'is-readable nopan': readonly && !editable }" data-board-block :data-md-single-block="!insert || undefined"
-    :data-block-type="block?.type" @keydown.capture="keydownCapture" @keydown="keydown" @pointerdown="keepControl" @mousedown="keepControl" @touchstart.passive="keepControl">
+    :data-block-type="block?.type" @keydown.capture="keydownCapture" @keydown="keydown" @dragstart.capture="keepInside" @pointerdown="keepControl" @mousedown="keepControl" @touchstart.passive="keepControl">
     <!-- @vue-generic {'rich'} -->
     <MarkdownEditor v-if="editable || live" :key="drawnTone" v-model="draft" profile="rich" :ariaLabel="ariaLabel" :plugins="editPlugins" :outline="editorOutline"
       :readonly="!editable && (readonly || !ownControls)" v-bind="editorChrome" :show-block-add-button="false" :fullscreenable="false" :data-arrived="arrived || undefined"

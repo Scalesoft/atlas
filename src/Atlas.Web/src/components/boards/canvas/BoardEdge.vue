@@ -323,6 +323,9 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-canvas.is-readonly .board-edge-end { display: none; }
 /* An elbow's dot sits at its own end (spread along the side or on a connection point) and hands a press on to Vue Flow's circle. */
 .board-edge-end.is-grabbed { pointer-events: all; cursor: grab; }
+/* While a connector's segment handles show, the wide grab circles of its ends would take the press of a handle near an end (its first
+   or last segment) and reconnect the line: the end dots alone take an end then, as an elbow's dot does anyway. */
+.vue-flow__edge:has(.board-edge-handles) .vue-flow__edgeupdater { pointer-events: none; }
 /* Routing by hand: the segments take the pointer along the line, the handles sit over its middles (nothing moves on hover). */
 .board-edge-handles { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 /* Deselected, the handles fade out as they faded in. */

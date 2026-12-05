@@ -51,6 +51,8 @@ function naturalSize(root: Element): boolean {
   const width = box[2] ?? 0, height = box[3] ?? 0
   if (box.length !== 4 || !box.every(Number.isFinite) || width <= 0 || height <= 0) return false
   root.setAttribute('width', String(Math.ceil(width))); root.setAttribute('height', String(Math.ceil(height)))
+  // The editor's preview keeps a readable scale and scrolls instead (drawing.css :host([data-zoomed])).
+  ;(root as unknown as SVGSVGElement).style?.setProperty('--md-natural-width', `${Math.ceil(width)}px`)
   ;(root as unknown as SVGSVGElement).style?.removeProperty('max-width')
   return true
 }
