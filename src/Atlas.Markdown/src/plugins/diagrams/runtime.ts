@@ -227,7 +227,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const wantsMonaco = () => !!view?.matchMedia && !view.matchMedia('(pointer: coarse)').matches
     let fix: (() => void) | undefined
     /** The sentence about the source: a problem at its line with its fix, a note, or nothing. */
+    // A note (the paste that replaced the source) outlives the drawing it caused and goes with the next one.
+    let keepNote = false
     const say = (text: string, problemFix?: DiagramProblem['fix'], error = false) => {
+      keepNote = !!text && !error
       // A folded sentence keeps its last text while it folds (and its button), and leaves the accessibility tree.
       message.setAttribute('aria-hidden', String(!text))
       if (!text) { delete message.dataset.shown; return }
@@ -259,8 +262,11 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       return still
     }
     /** Opens or closes the editor; `instant` when writing was taken away (it goes at once, contract J1.2). */
+    // The close that is still animating: opening again finishes it first, so the drawing is back in the figure.
+    let closing: (() => void) | undefined
     const showEditor = (show: boolean, instant = false) => {
       if (opened === show || (show && !context.editor)) return
+      if (show) closing?.()
       opened = show
       context.closeHistory?.()
       anchor?.setAttribute('aria-expanded', String(show))
@@ -292,21 +298,24 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         ;(monaco ?? textarea).focus()
         return
       }
-      const closing = open
+      const leaving = open
       open = undefined
-      if (!closing) return
+      if (!leaving) return
       // The drawing comes back once the dialog has left; until then the still copy holds its place on the page.
       const finish = () => {
-        closing.release(); closing.dialog.close?.(); closing.dialog.remove()
+        if (closing !== finish) return
+        closing = undefined
+        leaving.release(); leaving.dialog.close?.(); leaving.dialog.remove()
         drawing.host.toggleAttribute('data-zoomed', false)
-        if (closing.still.parentNode === figure) figure.replaceChild(visual, closing.still); else figure.prepend(visual)
+        if (leaving.still.parentNode === figure) figure.replaceChild(visual, leaving.still); else figure.prepend(visual)
         figure.insertBefore(message, foot); panel.hidden = true; figure.append(panel)
         handles?.refresh()
       }
-      if (instant || typeof closing.dialog.animate !== 'function') { finish(); return }
-      const motion = markdownMotion(closing.dialog), duration = motion.duration('target')
-      animateMarkdownMotion(closing.dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion)
-      void animateMarkdownMotion(closing.dialog, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], { duration, fill: 'forwards' }, motion)
+      closing = finish
+      if (instant || typeof leaving.dialog.animate !== 'function') { finish(); return }
+      const motion = markdownMotion(leaving.dialog), duration = motion.duration('target')
+      animateMarkdownMotion(leaving.dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion)
+      void animateMarkdownMotion(leaving.dialog, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], { duration, fill: 'forwards' }, motion)
         .finished.then(finish, finish)
     }
     editors.set(figure, nextAnchor => { if (editable()) { anchor = nextAnchor; showEditor(!opened) } })
@@ -390,7 +399,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               if (stopped || signal.aborted || current !== generation) return false
               const drawn = diagramDrawing(svg, doc)
               if (!drawn) throw new Error(diagramsStrings.invalidSource)
-              show(drawn); mark(undefined); say('')
+              show(drawn); mark(undefined); if (keepNote) keepNote = false; else say('')
               return true
             } finally { renderLifetime.signal.removeEventListener('abort', removeScratch); scratch.remove() }
           }

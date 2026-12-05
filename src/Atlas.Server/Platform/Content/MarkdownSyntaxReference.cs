@@ -151,7 +151,7 @@ public static class MarkdownSyntaxReference
         new("diagram", "Diagram (Mermaid)", SyntaxSupport.Write, ["diagram"], "Vývojový, sekvenční a jiné diagramy ze zdroje Mermaid.")
         {
             Syntax = "Blok ```` ```mermaid ```` se zdrojem Mermaid; za slovem mermaid na témže řádku volitelně popisek a vzhled.",
-            Options = "Na řádku ```` ```mermaid ````: `caption=\"…\"` (popisek pod diagramem, v uvozovkách, `\\\"` a `\\\\` escapované, bez zpětného apostrofu), " +
+            Options = "Na řádku ```` ```mermaid ````: `caption=\"…\"` (popisek pod diagramem, v uvozovkách, `\\\"` a `\\\\` escapované; popisek se zpětným apostrofem se píše na plot `~~~mermaid`), " +
                 "`layout=elk` (přehlednější rozvržení s méně kříženími; vývojový, stavový, třídní a ER diagram), `curve=step` (pravoúhlé čáry) nebo `curve=linear` (rovné; jen vývojový diagram). " +
                 "Bez voleb se kreslí jako dosud. Zdroj s HTML nebo direktivou `%%{…}` editor odmítne a zůstane blokem kódu.",
             Minimal = new("```mermaid\nflowchart LR\n  A --> B\n```"),

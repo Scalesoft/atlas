@@ -56,4 +56,13 @@ describe('flowchart reading', () => {
     expect(renameNode('flowchart LR\n  A@{ shape: rect, label: "Old" } --> B', 'A', 'New')).toBeUndefined()
     expect(addNode('flowchart LR\n  A --> B\n  subgraph N3\n  end', 'A', 'x').id).toBe('N4')
   })
+
+  it('reads trapezoids and statements joined by ; as Mermaid does, so a gesture edits the right text', () => {
+    // A shape ends at its nearest closer, not at a later node's: renaming A keeps the edge and B.
+    expect(renameNode('flowchart LR\n  A[/in\\] --> B[/out/]', 'A', 'x')).toBe('flowchart LR\n  A[/x\\] --> B[/out/]')
+    // Mermaid numbers the second edge of the first statement L_A_B_2: it is on line 2, not line 3.
+    expect(flowLine('flowchart LR\n  A --> B; A --> B\n  A --> B', 'L_A_B_2')).toBe(2)
+    // A name starting with a slash is quoted, or Mermaid would read a trapezoid.
+    expect(flowLabel('/api')).toBe('"/api"')
+  })
 })

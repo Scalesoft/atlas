@@ -32,7 +32,7 @@ export interface MdInlineState {
   push(type: string, tag: string, nesting: number): MdToken
 }
 export interface MdBlockState {
-  src: string; bMarks: number[]; eMarks: number[]; tShift: number[]; sCount: number[]; blkIndent: number; line: number; level: number; md: MarkdownIt
+  src: string; bMarks: number[]; eMarks: number[]; tShift: number[]; sCount: number[]; blkIndent: number; line: number; level: number; parentType: string; md: MarkdownIt
   push(type: string, tag: string, nesting: number): MdToken
 }
 export interface MdCoreState { src: string; tokens: MdToken[]; md: MarkdownIt; env: unknown; Token: new (type: string, tag: string, nesting: number) => MdToken }
@@ -341,10 +341,14 @@ function diagramProjection(state: MdBlockState, startLine: number, endLine: numb
   // Markdown written before 5.4 escaped the source's punctuation like any text; Mermaid needs it bare.
   const bare = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
   const ends = (state.md.block as unknown as { ruler: { getRules(name: string): BlockRule[] } }).ruler.getRules('paragraph')
+  // As markdown-it's paragraph: a list interrupts only with a first item 1 and a non-empty item, as in Markdig on the server.
+  const parentType = state.parentType
+  state.parentType = 'paragraph'
   for (; line < endLine && lineText(line).trim(); line++) {
     if (line > marker + 1 && state.sCount[line]! - state.blkIndent < 4 && ends.some(rule => rule(state, line, endLine, true))) break
     source.push(bare(state.src.slice(state.bMarks[line]!, state.eMarks[line]!)))
   }
+  state.parentType = parentType
   const caption = marker > startLine ? bare(lineText(startLine).trim()) : ''
   const escape = state.md.utils.escapeHtml
   const open = state.push('html_block', '', 0)

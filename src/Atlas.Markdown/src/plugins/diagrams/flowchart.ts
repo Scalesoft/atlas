@@ -31,8 +31,10 @@ function readNode(text: string, at: number, line: number): { node: FlowNode; end
   let end = identifier.lastIndex
   const idEnd = end
   let label: FlowLabel | undefined
+  // The longest opener that closes wins; of its closers the nearest (`[/in\]` ends there, not at a later node's `/]`).
+  let best: { start: number; finish: number; close: string; open: string } | undefined
   for (const [open, close] of shapes) {
-    if (!text.startsWith(open, end)) continue
+    if (!text.startsWith(open, end) || (best && open.length < best.open.length)) continue
     const start = end + open.length
     let finish: number
     if (text[start] === '"') {
@@ -43,9 +45,11 @@ function readNode(text: string, at: number, line: number): { node: FlowNode; end
       finish = text.indexOf(close, start)
       if (finish < 0) continue
     }
-    label = { line, start, end: finish, text: unquote(text.slice(start, finish)) }
-    end = finish + close.length
-    break
+    if (!best || open.length > best.open.length || finish < best.finish) best = { start, finish, close, open }
+  }
+  if (best) {
+    label = { line, start: best.start, end: best.finish, text: unquote(text.slice(best.start, best.finish)) }
+    end = best.finish + best.close.length
   }
   const style = /:::[\w-]+/y; style.lastIndex = end
   if (style.exec(text)) end = style.lastIndex
@@ -87,34 +91,39 @@ export function readFlowchart(source: string): Flowchart | undefined {
     const text = lines[index]!
     if (!text.trim() || statementKeyword.test(text)) continue
     const line = index + 1
-    let at = text.length - text.trimStart().length
-    let group = readGroup(text, at, line)
-    if (!group) continue
-    group.nodes.forEach(remember); at = group.end
-    for (;;) {
-      let label: FlowLabel | undefined, arrowEnd: number
-      textArrow.lastIndex = at
-      const spoken = textArrow.exec(text)
-      if (spoken) {
-        const start = text.indexOf(spoken[2]!, at + spoken[1]!.length)
-        label = { line, start, end: start + spoken[2]!.length, text: unquote(spoken[2]!) }
-        at = arrowEnd = textArrow.lastIndex
-      } else {
-        arrow.lastIndex = at
-        if (!arrow.exec(text)) break
-        at = arrowEnd = arrow.lastIndex
-        pipeLabel.lastIndex = at
-        const piped = pipeLabel.exec(text)
-        if (piped) {
-          label = { line, start: at + 1, end: at + 1 + piped[1]!.length, text: unquote(piped[1]!) }
-          at = pipeLabel.lastIndex
+    // Statements on one line are separated by `;` (`A --> B; A --> C`): each is read, so edges keep Mermaid's numbering.
+    for (let at = text.length - text.trimStart().length; at < text.length;) {
+      let group = readGroup(text, at, line)
+      if (!group) break
+      group.nodes.forEach(remember); at = group.end
+      for (;;) {
+        let label: FlowLabel | undefined, arrowEnd: number
+        textArrow.lastIndex = at
+        const spoken = textArrow.exec(text)
+        if (spoken) {
+          const start = text.indexOf(spoken[2]!, at + spoken[1]!.length)
+          label = { line, start, end: start + spoken[2]!.length, text: unquote(spoken[2]!) }
+          at = arrowEnd = textArrow.lastIndex
+        } else {
+          arrow.lastIndex = at
+          if (!arrow.exec(text)) break
+          at = arrowEnd = arrow.lastIndex
+          pipeLabel.lastIndex = at
+          const piped = pipeLabel.exec(text)
+          if (piped) {
+            label = { line, start: at + 1, end: at + 1 + piped[1]!.length, text: unquote(piped[1]!) }
+            at = pipeLabel.lastIndex
+          }
         }
+        const next = readGroup(text, at, line)
+        if (!next) break
+        next.nodes.forEach(remember)
+        for (const from of group.nodes) for (const to of next.nodes) edges.push({ from: from.id, to: to.id, line, label, arrowEnd })
+        group = next; at = next.end
       }
-      const next = readGroup(text, at, line)
-      if (!next) break
-      next.nodes.forEach(remember)
-      for (const from of group.nodes) for (const to of next.nodes) edges.push({ from: from.id, to: to.id, line, label, arrowEnd })
-      group = next; at = next.end
+      const separator = /\s*;\s*/y; separator.lastIndex = at
+      if (!separator.exec(text)) break
+      at = separator.lastIndex
     }
   }
   return { headerLine: headerIndex + 1, direction: header[3], nodes, edges }
@@ -123,7 +132,8 @@ export function readFlowchart(source: string): Flowchart | undefined {
 /** A label as Mermaid reads it back: quoted when it holds a character that would end or change the shape; `<`/`>` as entities (no HTML). */
 export function flowLabel(text: string): string {
   const clean = text.replace(/\n/g, ' ').replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;')
-  return /[[\](){}|<>&;:#]|^\s|\s$/.test(clean) || clean === '' ? `"${clean}"` : clean
+  // A leading `/` or `\` would read as a trapezoid's opener (`[/…`).
+  return /[[\](){}|<>&;:#]|^[\s/\\]|\s$/.test(clean) || clean === '' ? `"${clean}"` : clean
 }
 
 const replaceLine = (source: string, line: number, edit: (text: string) => string) =>

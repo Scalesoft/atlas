@@ -14,7 +14,7 @@ namespace Atlas.Server.Platform.Content;
 /// and the editor's own specs, including its Markdown dialect: callouts write a GitHub alert
 /// (<c>&gt; [!NOTE]</c> … <c>[!CAUTION]</c>), highlight writes <c>==text==</c>, a diagram a
 /// <c>```mermaid</c> fence (its caption and options on the fence line) and math <c>$$ … $$</c> / <c>```math</c> / <c>$…$</c>. Where the dialect cannot carry
-/// the data the editor falls back to its plain-text form (a diagram whose caption holds a backtick as "Diagram (Mermaid):" source, math
+/// the data the editor falls back to its plain-text form (a diagram whose caption holds a line break as "Diagram (Mermaid):" source, math
 /// as <c>\[…\]</c> / <c>\(…\)</c>); underline keeps only its text and the
 /// table of contents writes its title. GFM tables and task lists stay. Contacts and charts write the dialect's <c>a-contact</c> and
 /// <c>a-chart</c> (<see cref="MarkdownDialect"/>; a linked table its <c>{#id}</c> paragraph, a code block in an <c>a-</c> language
@@ -897,8 +897,8 @@ public sealed partial class EditorMarkdownWriter
             {
                 var caption = Data(node, "caption");
                 var source = Data(node, "source");
-                // The caption and options go on the fence line (plugins/diagrams/index.ts diagramFenceInfo); a caption with a backtick or
-                // a line break has no such form, so that diagram keeps its plain-text form.
+                // The caption and options go on the fence line (plugins/diagrams/index.ts diagramFenceInfo), a caption with a backtick on a
+                // tilde fence; a caption with a line break has no such form, so that diagram keeps its plain-text form.
                 if (DiagramInfo(caption, Data(node, "layout"), Data(node, "curve")) is { } info && !source.Contains('\r') && !source.Contains('\0'))
                 {
                     Text(Fence(info.Length > 0 ? "mermaid " + info : "mermaid", source, info.Contains('`') ? '~' : '`'), false);

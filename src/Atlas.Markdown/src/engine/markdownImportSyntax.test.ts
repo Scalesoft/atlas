@@ -285,6 +285,9 @@ describe('Editor Markdown dialect', () => {
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['blockquote'])
     loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n- A')
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['diagram', 'bulletList'])
+    // A list that may not interrupt a paragraph (first item not 1) stays in the source, as on the server.
+    loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n2. A')
+    expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', attrs: { data: { source: 'graph TD\n2. A' } } }])
     loaded.editor.commands.setContent('Tok\nDiagram (Mermaid):\ngraph TD\n  A[x<br>y] **b** \\[c\\]')
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph'])
     expect(loaded.editor.getText()).toContain('[c]')

@@ -140,6 +140,10 @@ describe('diagram module', () => {
     textarea.dispatchEvent(paste)
     expect(paste.defaultPrevented).toBe(true)
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n  X --> Y')
+    // The note outlives the drawing of the pasted source.
+    const before = drawn(document)
+    await vi.waitFor(() => expect(drawn(document)).not.toBe(before))
+    expect(document.querySelector('.md-diagram-message')!.hasAttribute('data-shown')).toBe(true)
     expect(document.querySelector('.md-diagram-status')!.textContent).toContain('nahradil zdroj')
   })
   it('writes flowchart gestures in the open drawing as one edit of the source each', async () => {
@@ -188,6 +192,21 @@ describe('diagram module', () => {
     editor.commands.undo()
     await vi.waitFor(() => expect(drawn(document)).not.toBe(before))
     expect(document.activeElement).toBe(textarea)
+  })
+  it('opens again while its closing still animates, with the drawing back in the page first', async () => {
+    const { host, textarea } = await mountedEditor()
+    let leave!: () => void
+    const animate = vi.fn(() => ({ finished: new Promise<void>(resolve => { leave = resolve }), cancel() {} }))
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+    try {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      document.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
+      expect(document.querySelectorAll('dialog.md-diagram-editor')).toHaveLength(1)
+      expect(host.querySelectorAll('.md-diagram-still')).toHaveLength(1)
+      leave()
+      await Promise.resolve()
+      expect(document.querySelector('dialog.md-diagram-editor .md-diagram-editor-preview .md-diagram-drawing')).not.toBeNull()
+    } finally { delete (HTMLDialogElement.prototype as { animate?: unknown }).animate }
   })
   it('sets the layout and lines as optional fields that typing keeps and Mermaid draws with', async () => {
     const { host, input, editor } = await mountedEditor()
