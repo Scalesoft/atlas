@@ -122,7 +122,8 @@ public static partial class MarkdownToRich
     [GeneratedRegex(@"\s*\r?\n\s*")]
     private static partial Regex LineBreakRun();
 
-    [GeneratedRegex(@"([A-Za-z0-9_]+)=(?:""((?:[^""\\]|\\.)*)""|(\S+))")]
+    // The same reading as the editor's (plugins/diagrams/index.ts diagramFenceOptions): a space is what both runtimes call one.
+    [GeneratedRegex(@"([A-Za-z0-9_]+)=(?:""((?:[^""\\]|\\[\s\S])*)""|([^\s﻿]+))")]
     private static partial Regex DiagramOption();
 
     [GeneratedRegex(@"^/api/attachments/(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})/(?<kind>content|download)$")]
@@ -372,7 +373,7 @@ public static partial class MarkdownToRich
         var rest = DiagramOption().Replace(arguments, match =>
         {
             var key = match.Groups[1].Value;
-            var value = match.Groups[2].Success ? Regex.Replace(match.Groups[2].Value, @"\\(.)", "$1") : match.Groups[3].Value;
+            var value = match.Groups[2].Success ? Regex.Replace(match.Groups[2].Value, @"\\([\s\S])", "$1") : match.Groups[3].Value;
             switch (key)
             {
                 case "caption":
@@ -687,8 +688,8 @@ public static partial class MarkdownToRich
             {
                 return (code.Arguments ?? "").Trim();
             }
-            var end = source.IndexOf('\n', start);
-            var line = source[start..(end < 0 ? source.Length : end)].TrimEnd('\r').TrimStart(' ', '\t', code.FencedChar);
+            var end = source.IndexOfAny(['\r', '\n'], start);
+            var line = source[start..(end < 0 ? source.Length : end)].TrimStart(' ', '\t', code.FencedChar);
             var info = code.Info ?? "";
             return (line.StartsWith(info, StringComparison.Ordinal) ? line[info.Length..] : line).Trim();
         }

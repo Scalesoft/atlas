@@ -19,6 +19,10 @@ const linkAttributes = new Set(['href', 'xlink:href'])
  */
 export const safeCss = (css: string) => css.replace(/\\(?:[\da-f]{1,6}\s?|.)/gi, '').replace(/@import[^;]*;?/gi, '')
   .replace(/expression\s*\(/gi, '(').replace(/(?:-webkit-)?image(?:-set)?\s*\(/gi, '(').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
+  // The drawing's own rules never reach its host (the shadow root's box on the page): such a selector matches nothing.
+  .replace(/:host(?:-context)?\b|::slotted\b/gi, ':not(*)')
+/** A presentation attribute (`fill`, `stroke`…) that spells a CSS call with escapes (`u\72l(`): Mermaid writes none; it is dropped. */
+const escapedCall = (name: string, value: string) => name !== 'style' && value.includes('\\') && value.includes('(')
 
 function clean(element: Element): void {
   for (const child of [...element.children]) {
@@ -27,7 +31,7 @@ function clean(element: Element): void {
     for (const attribute of [...child.attributes]) {
       const name = attribute.name.toLowerCase(), value = attribute.value
       if (name.startsWith('on') || /^\s*(?:javascript|vbscript|data):/i.test(value)
-        || (linkAttributes.has(name) && !value.trim().startsWith('#'))) child.removeAttribute(attribute.name)
+        || (linkAttributes.has(name) && !value.trim().startsWith('#')) || escapedCall(name, value)) child.removeAttribute(attribute.name)
       else if (name === 'style' || /url\s*\(/i.test(value)) child.setAttribute(attribute.name, safeCss(value))
     }
     if (child.localName === 'style') child.textContent = safeCss(child.textContent ?? '')
@@ -63,7 +67,7 @@ export function diagramDrawing(svg: string, doc: Document): SVGSVGElement | unde
   if (!root) return undefined
   naturalSize(root)
   for (const attribute of [...root.attributes]) {
-    if (attribute.name.toLowerCase().startsWith('on')) root.removeAttribute(attribute.name)
+    if (attribute.name.toLowerCase().startsWith('on') || escapedCall(attribute.name.toLowerCase(), attribute.value)) root.removeAttribute(attribute.name)
     else if (attribute.name === 'style' || /url\s*\(/i.test(attribute.value)) root.setAttribute(attribute.name, safeCss(attribute.value))
   }
   clean(root)

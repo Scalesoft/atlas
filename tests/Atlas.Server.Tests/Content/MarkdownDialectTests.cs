@@ -124,6 +124,10 @@ public sealed class MarkdownDialectTests
         // How a captioned diagram was written before 5.4 (and the editor's text projection) is read back as the diagram.
         Assert.Equal(Diagram("flowchart LR\n  A[x] --> B", "Tok").ToJsonString(),
             Parse("Tok\nDiagram (Mermaid):\nflowchart LR\n  A\\[x\\] --> B\n").Single().ToJsonString());
+        // The fence line reads as in the editor: a byte order mark ends a value, an escape takes a line separator.
+        string separator = char.ConvertFromUtf32(0x2028), mark = char.ConvertFromUtf32(0xFEFF);
+        var options = Parse("```mermaid layout=elk" + mark + " caption=\"a\\" + separator + "b\"\ngraph TD\n```\n").Single()["attrs"]!["data"]!;
+        Assert.Equal(("elk", $"a{separator}b"), ((string?)options["layout"], (string?)options["caption"]));
         // A list that may not interrupt a paragraph (first item not 1) stays in the source, as in the editor.
         Assert.Equal(Diagram("graph TD\n2. A").ToJsonString(), Parse("Diagram (Mermaid):\ngraph TD\n2. A\n").Single().ToJsonString());
         // A caption with a backtick goes on a tilde fence (a backtick fence's info string cannot hold one), blank source lines kept.

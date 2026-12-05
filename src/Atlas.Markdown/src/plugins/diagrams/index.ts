@@ -43,8 +43,9 @@ export function diagramFenceInfo(data: MarkdownDiagramData): string | undefined 
 /** What the options after ```mermaid say; anything unknown is left out (the server warns about it). */
 export function diagramFenceOptions(info: string): Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> {
   const options: Pick<MarkdownDiagramData, 'caption' | 'layout' | 'curve'> = { caption: '' }
-  for (const [, key, quoted, bare] of info.matchAll(/(\w+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))/g)) {
-    const value = quoted === undefined ? bare! : quoted.replace(/\\(.)/g, '$1')
+  // The same reading as the server's (MarkdownToRich.DiagramOption): a space is what both runtimes call one, an escape takes any character.
+  for (const [, key, quoted, bare] of info.matchAll(/(\w+)=(?:"((?:[^"\\]|\\[\s\S])*)"|([^\s\u0085]+))/g)) {
+    const value = quoted === undefined ? bare! : quoted.replace(/\\([\s\S])/g, '$1')
     if (key === 'caption') options.caption = value.slice(0, /[\ud800-\udbff]/.test(value[499] ?? '') ? 499 : 500)
     else if (key === 'layout' && (layouts as readonly string[]).includes(value)) options.layout = value as 'elk'
     else if (key === 'curve' && (curves as readonly string[]).includes(value)) options.curve = value as 'step' | 'linear'

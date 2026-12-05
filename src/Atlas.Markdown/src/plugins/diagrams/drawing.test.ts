@@ -14,6 +14,8 @@ describe('inline diagram drawing', () => {
       <use href="#arrow"/><use xlink:href="https://evil.example.test/s.svg#x"/>
       <foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><span>label</span><iframe src="https://evil.example.test"></iframe></div></foreignObject>
       <image href="https://evil.example.test/i.png"/>
+      <rect fill="u\\72l(https://evil.example.test/d.png)"/>
+      <style>:host { position: fixed }</style>
     </svg>`
     const drawing = diagramDrawing(svg, document)!
     const html = drawing.outerHTML
@@ -22,6 +24,8 @@ describe('inline diagram drawing', () => {
     // A linked node stays drawn, without its link.
     expect(drawing.querySelector('a [data-id=L]')?.textContent).toBe('link')
     expect(html).toContain('url(#grad)')
+    // A rule for the drawing's host matches nothing.
+    expect(html).not.toMatch(/:host/)
     expect(drawing.querySelector('use')?.getAttribute('href')).toBe('#arrow')
     expect(drawing.querySelector('foreignObject span')?.textContent).toBe('label')
     expect(drawing.querySelector('[data-id=A] text')?.textContent).toBe('A')
