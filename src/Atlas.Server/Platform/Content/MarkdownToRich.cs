@@ -367,9 +367,13 @@ public static partial class MarkdownToRich
     /// The options after <c>```mermaid</c> as plugins/diagrams/index.ts diagramFenceOptions reads them: <c>caption="…"</c>,
     /// <c>layout=elk</c>, <c>curve=step|linear</c>; <paramref name="unknown"/> is what else stands there (dropped, warned).
     /// </summary>
-    internal static (string Caption, string? Layout, string? Curve) DiagramOptions(string arguments, out string? unknown)
+    internal static (string Caption, string? Layout, string? Curve) DiagramOptions(string arguments, out string? unknown) => DiagramOptions(arguments, out unknown, out _);
+
+    /// <param name="cut">The caption was longer than 500 characters and keeps its first 500.</param>
+    internal static (string Caption, string? Layout, string? Curve) DiagramOptions(string arguments, out string? unknown, out bool cut)
     {
         string caption = "";
+        var shortened = false;
         string? layout = null, curve = null;
         var rest = DiagramOption().Replace(arguments, match =>
         {
@@ -378,7 +382,8 @@ public static partial class MarkdownToRich
             switch (key)
             {
                 case "caption":
-                    caption = value.Length <= 500 ? value : value[..(char.IsHighSurrogate(value[499]) ? 499 : 500)];
+                    shortened = value.Length > 500;
+                    caption = shortened ? value[..(char.IsHighSurrogate(value[499]) ? 499 : 500)] : value;
                     return "";
                 case "layout" when value == "elk":
                     layout = value;
@@ -391,6 +396,7 @@ public static partial class MarkdownToRich
             }
         }).Trim();
         unknown = rest.Length > 0 ? rest : null;
+        cut = shortened;
         return (caption, layout, curve);
     }
 
@@ -821,10 +827,14 @@ public static partial class MarkdownToRich
             string? message = null;
             if (kind == "mermaid" && info == kind)
             {
-                DiagramOptions(RawArguments(code), out var unknown);
+                DiagramOptions(RawArguments(code), out var unknown, out var cut);
                 if (unknown is not null)
                 {
                     message = $"Za ```mermaid stojí „{unknown}“, což se zahazuje; diagram zná jen caption=\"…\", layout=elk a curve=step nebo linear ({SyntaxTool}).";
+                }
+                else if (cut)
+                {
+                    message = "Popisek diagramu (caption=\"…\") má víc než 500 znaků; uloží se jen prvních 500.";
                 }
             }
             else if (kind is "math" or "a-contact" or "a-chart" or "a-table" or "a-overview" && arguments.Length > 0 && info == kind)

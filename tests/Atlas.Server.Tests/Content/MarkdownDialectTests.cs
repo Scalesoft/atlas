@@ -149,6 +149,10 @@ public sealed class MarkdownDialectTests
     public void A_mermaid_fence_drops_an_option_the_diagram_does_not_know()
     {
         Assert.Equal(Diagram("flowchart LR\n  A --> B").ToJsonString(), Parse("```mermaid size=2\nflowchart LR\n  A --> B\n```\n").Single().ToJsonString());
+        // A caption over 500 characters keeps its first 500 and says so to the writer (an agent, an import).
+        var parsed = MarkdownToRich.Parse($"```mermaid caption=\"{new string('a', 600)}\"\nflowchart LR\n  A --> B\n```\n", MarkdownToRich.PagePlugins, strict: true);
+        Assert.Equal(500, ((string)parsed.Blocks[0]!["attrs"]!["data"]!["caption"]!).Length);
+        Assert.Contains(parsed.Warnings, warning => warning.Contains("víc než 500 znaků", StringComparison.Ordinal));
     }
 
     [Fact]
