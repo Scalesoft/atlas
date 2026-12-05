@@ -113,6 +113,8 @@ Postaveno vše z § 1 (kroky 1–9) a § 2 (body 1–3 pro tabule, ELK a čáry 
 `curve`), testy tabulí (202), vue-tsc, kontrakty editoru a rozpočty balíku (beze změny, všechny prošly); tři nezávislé recenze
 subagenty (správnost a bezpečnost, UX a pohyb, návrh) a jejich nálezy opravené; ověření headless Chromiem (1440, 1920, 390 px,
 omezený pohyb, tabule).
+Třetí kolo (2026-12-05): nezávislé recenze návrhu, inženýrství a bezpečnosti nad celou větví, nálezy opravené; celá sada
+(`tests/full.ps1` s e2e v Podmanu, 6/6 dávek), kontrakty editoru a rozpočty balíku na sestaveném dist.
 
 Odchylky od analýzy a plánu:
 
