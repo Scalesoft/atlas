@@ -21,7 +21,7 @@ describe('isolated authority reducer', () => {
     expect(run(result.snapshot, [{ id: 'math', version: 1 }])).toEqual(result)
   })
   it('preserves safe diagram source and schema version', () => {
-    const source = 'graph LR\n A-->B', result = run(snapshot('diagram', { data: { version: 1, source, caption: 'Diagram' } }), [{ id: 'diagrams', version: 2 }])
+    const source = 'graph LR\n A-->B', result = run(snapshot('diagram', { data: { version: 1, source, caption: 'Diagram' } }), [{ id: 'diagrams', version: 3 }])
     expect(result.plainText).toContain(source)
   })
   it.each(['unknown', 'mathBlock', 'script'])('rejects unsupported %s nodes without repairing the source', type => {
@@ -30,7 +30,7 @@ describe('isolated authority reducer', () => {
   })
   it('rejects unknown attributes before ProseMirror can discard them', () => expect(() => run(snapshot('paragraph', { hiddenPayload: 'x' }))).toThrow())
   it.each(['<script>alert(1)</script>', '%%{init: {}}%%\ngraph LR\n A-->B', '---\nconfig: x'])('rejects active diagram source %s', source => {
-    expect(() => run(snapshot('diagram', { data: { version: 1, source, caption: '' } }), [{ id: 'diagrams', version: 2 }])).toThrow()
+    expect(() => run(snapshot('diagram', { data: { version: 1, source, caption: '' } }), [{ id: 'diagrams', version: 3 }])).toThrow()
   })
   it('rejects an additional nonempty shared root', () => {
     const base = processAuthorityRequest({ schema, fragment: 'default', seedMarkdown: 'Good' })
