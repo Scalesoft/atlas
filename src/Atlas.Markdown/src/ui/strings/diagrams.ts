@@ -76,6 +76,7 @@ export interface DiagramsStrings {
   layoutLabel: string
   layoutClassic: string
   layoutElk: string
+  elkTooLarge: (edges: number, limit: number) => string
   /** The editor's maximize toggle. */
   fullscreenEnter: string
   fullscreenLeave: string

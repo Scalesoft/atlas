@@ -10,6 +10,8 @@ import styles from './style.css?inline'
 import drawingStyles from './drawing.css?inline'
 
 const loadMermaid = createMarkdownModuleLoader(async () => (await import('mermaid')).default)
+/** Edges ELK may lay out; above it a flowchart is drawn with the classic layout (ELK took seconds on the main thread). */
+const ELK_EDGE_LIMIT = 200
 let nextDiagram = 0
 let rendering: Promise<unknown> = Promise.resolve()
 const editors = new WeakMap<HTMLElement, (anchor?: HTMLElement) => void>()
@@ -380,9 +382,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
             try {
               normalizeDiagram(data)
               const themeVariables = diagramTheme(container); themeSignature = JSON.stringify(themeVariables)
+              // ELK lays a large flowchart out on the reader's main thread for seconds: past its limit the classic layout draws it.
+              const edges = data.layout === 'elk' ? readFlowchart(data.source)?.edges.length ?? 0 : 0
+              const elkTooLarge = edges > ELK_EDGE_LIMIT
               // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
               mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: 500,
-                layout: data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: '.node rect, .actor { rx: 8; ry: 8; }', suppressErrorRendering: true, htmlLabels: false,
+                layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: '.node rect, .actor { rx: 8; ry: 8; }', suppressErrorRendering: true, htmlLabels: false,
                 flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
                 secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
@@ -399,7 +404,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               if (stopped || signal.aborted || current !== generation) return false
               const drawn = diagramDrawing(svg, doc)
               if (!drawn) throw new Error(diagramsStrings.invalidSource)
-              show(drawn); mark(undefined); if (keepNote) keepNote = false; else say('')
+              show(drawn); mark(undefined)
+              if (elkTooLarge) say(diagramsStrings.elkTooLarge(edges, ELK_EDGE_LIMIT)); else if (keepNote) keepNote = false; else say('')
               return true
             } finally { renderLifetime.signal.removeEventListener('abort', removeScratch); scratch.remove() }
           }

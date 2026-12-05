@@ -53,6 +53,7 @@ export const diagramsStrings: MarkdownStrings['diagrams'] = registerMarkdownStri
   layoutLabel: 'Rozvržení',
   layoutClassic: 'Klasické',
   layoutElk: 'Přehledné (ELK), méně křížení čar',
+  elkTooLarge: (edges, limit) => `Diagram má ${edges} čar, přehledné rozvržení (ELK) zvládá nejvýš ${limit}: kreslí se klasicky. Volba zůstává uložená a platí, jakmile čar ubude.`,
   fullscreenEnter: 'Maximalizovat editor',
   fullscreenLeave: 'Obnovit velikost editoru',
   curveLabel: 'Čáry',

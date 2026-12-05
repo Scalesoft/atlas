@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from "vue";
+import { loadMarkdownDialect } from "@atlas/markdown/core";
 import { ApiError } from "../../api";
 import type { BoardBlockNode } from "../../boards/boardApi";
 import { defaultBlockNode, useEditorBlockModules, type BoardBlockHost, type EditorBlockModule } from "../../boards/editorBlocks";
@@ -27,10 +28,13 @@ const host: BoardBlockHost = { youTrack: {
 } };
 const blocks = ref<{ id: string; label: string; block: BoardBlockNode }[]>([
   { id: "contact", label: "Kontakt", block: { type: "contactCard", attrs: { data: { version: 1, contacts: [{ name: "Jana Nováková", title: "Vedoucí provozu", organization: "Modelsoft", emails: ["jana.novakova@example.cz"], phones: ["+420 777 123 456"] }] } } } },
-  { id: "chart", label: "Graf", block: defaultBlockNode(modules.find(module => module.id === "charts.insert")!)! },
   { id: "youtrack", label: "Úkol YouTrack", block: { type: "youtrackIssue", attrs: issues[0]! } },
   { id: "unknown", label: "Neznámý plugin", block: { type: "kanban", attrs: { columns: 3 }, content: [{ type: "text", text: "Sloupce K řešení, Probíhá, Hotovo" }] } },
 ]);
+// A component's default block is written as Markdown with the editor's dialect, which loads on demand (as BoardView loads it).
+void loadMarkdownDialect().then(() => {
+  blocks.value.splice(1, 0, { id: "chart", label: "Graf", block: defaultBlockNode(modules.find(module => module.id === "charts.insert")!)! });
+});
 const editing = ref("");
 const lastBlock = ref("");
 function committed(id: string, node: BoardBlockNode) {

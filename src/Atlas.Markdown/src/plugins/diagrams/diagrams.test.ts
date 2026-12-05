@@ -216,6 +216,11 @@ describe('diagram module', () => {
     input(`${data.source}\n B --> C`)
     expect(editor.state.doc.firstChild!.attrs.data).toMatchObject({ layout: 'elk', curve: 'step' })
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ layout: 'elk', flowchart: expect.objectContaining({ curve: 'step' }) })))
+    // Past ELK's limit the flowchart is drawn classically and says so; the stored choice stays.
+    input(`flowchart LR\n${Array.from({ length: 201 }, (_, i) => ` N${i} --> N${i + 1}`).join('\n')}`)
+    await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ layout: 'dagre' })))
+    await vi.waitFor(() => expect(document.querySelector('.md-diagram-status')!.textContent).toContain('201 čar'))
+    expect(editor.state.doc.firstChild!.attrs.data).toMatchObject({ layout: 'elk' })
     press('Rozvržení', 'Klasické')
     expect(editor.state.doc.firstChild!.attrs.data).not.toHaveProperty('layout')
     // A sequence diagram has neither choice.

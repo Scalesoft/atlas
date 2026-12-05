@@ -322,6 +322,7 @@ const plugins: Plugins = {
     layoutLabel: "Layout",
     layoutClassic: "Classic",
     layoutElk: "Tidy (ELK), fewer crossings",
+    elkTooLarge: (edges, limit) => `The diagram has ${edges} lines; the tidy layout (ELK) handles at most ${limit}, so it is drawn classically. The choice stays saved and applies once there are fewer lines.`,
     fullscreenEnter: "Maximize editor",
     fullscreenLeave: "Restore editor size",
     curveLabel: "Lines",
