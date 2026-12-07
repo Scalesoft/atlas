@@ -135,13 +135,18 @@ function serializeImage(state: MarkdownImageState, node: MarkdownImageNode): voi
 }
 
 type MarkdownCodeBlockState = { write(text: string): void; text(text: string, escape?: boolean): void; ensureNewLine(): void; closeBlock(node: unknown): void }
-/** tiptap-markdown's code block output; a language in the reserved `a-` namespace is written `a-code <language>` (dialect §2.5). */
+/**
+ * tiptap-markdown's code block output; a language in the reserved `a-` namespace is written `a-code <language>` (dialect §2.5).
+ * The fence outgrows every backtick run of the code (§2.2) and a final line break gets its own line, so both read back.
+ */
 function serializeCodeBlock(state: MarkdownCodeBlockState, node: ProseMirrorNode): void {
   const language = String(node.attrs.language || '')
-  state.write(`\`\`\`${language.startsWith('a-') ? `a-code ${language}` : language}\n`)
-  state.text(node.textContent, false)
+  const code = node.textContent
+  const ticks = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map(run => run.length + 1)))
+  state.write(`${ticks}${language.startsWith('a-') ? `a-code ${language}` : language}\n`)
+  state.text(code.endsWith('\n') ? `${code}\n` : code, false)
   state.ensureNewLine()
-  state.write('```')
+  state.write(ticks)
   state.closeBlock(node)
 }
 /**

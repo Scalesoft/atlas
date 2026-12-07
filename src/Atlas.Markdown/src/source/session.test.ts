@@ -322,6 +322,14 @@ describe('Markdown source session: protection', () => {
     expect(onlyBlock(session)).toMatchObject({ reason: 'reserved-code', kind: 'codeBlock', label: 'Chráněný blok: Blok kódu „md-protected-widget“' })
   })
 
+  it('leaves code with a fence inside or a final line break editable', () => {
+    // A page whose JSON block took in pasted Markdown, fences included, was locked whole in the source (5.3.7).
+    const fenced: JSONContent = { type: 'codeBlock', attrs: { language: 'json' }, content: [t('{ }\n\n```powershell\ncreatedb x\n```\n')] }
+    const session = open(rich([p('Text.'), fenced]))
+    expect(session.blocks.size).toBe(0)
+    expect(contentOf(session.apply(session.text.replace('createdb x', 'createdb y')))[1]).toEqual({ ...fenced, content: [t('{ }\n\n```powershell\ncreatedb y\n```\n')] })
+  })
+
   it.each<[string, JSONContent]>([
     // The editor dialect reads ```mermaid as a diagram, so an older mermaid code block no longer comes back as code.
     ['a mermaid code block', { type: 'codeBlock', attrs: { language: 'mermaid' }, content: [t('flowchart LR')] }],

@@ -799,12 +799,15 @@ public sealed partial class EditorMarkdownWriter
                 break;
             case "codeBlock":
             {
-                // A language in the reserved a- namespace is written ```a-code <language> (dialect §2.5).
+                // A language in the reserved a- namespace is written ```a-code <language> (dialect §2.5). The fence outgrows
+                // every backtick run of the code (§2.2) and a final line break gets its own line, so both read back (as the editor).
                 var language = Attr(node, "language") ?? "";
-                Write("```" + (language.StartsWith("a-", StringComparison.Ordinal) ? "a-code " + language : language) + "\n");
-                Text(string.Concat(Children(node).Select(TextOf)), false);
+                var code = string.Concat(Children(node).Select(TextOf));
+                var ticks = new string('`', Math.Max(3, Regex.Matches(code, "`+").Select(run => run.Length + 1).DefaultIfEmpty(0).Max()));
+                Write(ticks + (language.StartsWith("a-", StringComparison.Ordinal) ? "a-code " + language : language) + "\n");
+                Text(code.EndsWith('\n') ? code + "\n" : code, false);
                 EnsureNewLine();
-                Write("```");
+                Write(ticks);
                 CloseBlock(node);
                 break;
             }

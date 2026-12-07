@@ -150,6 +150,8 @@
       "document": { "type": "doc", "content": [
         { "type": "codeBlock", "attrs": { "language": "ts" }, "content": [{ "type": "text", "text": "const x = `a`;\nif (x) {\n  return \"*\";\n}" }] },
         { "type": "codeBlock", "attrs": { "language": null }, "content": [{ "type": "text", "text": "bez jazyka ⟦c:1⟧" }] },
+        { "type": "codeBlock", "attrs": { "language": "markdown" }, "content": [{ "type": "text", "text": "## Obnova\n\n```powershell\ncreatedb portal_restore\n```" }] },
+        { "type": "codeBlock", "attrs": { "language": "json" }, "content": [{ "type": "text", "text": "{ \"a\": 1 }\n" }] },
         { "type": "horizontalRule" },
         { "type": "table", "content": [
           { "type": "tableRow", "content": [

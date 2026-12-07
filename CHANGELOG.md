@@ -23,6 +23,9 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 ### API ve stránce
 - Tabulky v popisech operací a schémat v dokumentaci API (Scalar) už nezužují sloupce na pár písmen: sloupec je široký aspoň jako jeho nejdelší slovo či kód, kód a slova se uvnitř nelámou, dlouhý text se zalamuje a tabulka širší než sloupec se posouvá ve vlastním rámečku.
 
+### Zdroj stránky
+- Blok kódu, jehož text končí prázdným řádkem nebo obsahuje vlastní ohraničení ```` ``` ```` (třeba vložený Markdown), už se ve zdroji stránky nezamyká jako „Chráněný blok“: zapisuje se delším ohraničením a koncový řádek si drží, takže se čte zpět beze změny a dá se upravovat. Totéž platí pro Markdown, který vrací API a MCP.
+
 ## 5.3 · Vivid Vanilla
 
 *5.3.0 — 2026-12-01*
