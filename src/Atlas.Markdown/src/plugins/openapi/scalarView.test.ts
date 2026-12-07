@@ -38,7 +38,7 @@ describe('mountScalarFrame', () => {
 
     send({ type: 'openapi-frame-loaded' })
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'openapi-frame-config', allowRequests: false,
-      configuration: expect.objectContaining({ content: 'openapi: 3.0.0', hideTestRequestButton: true, persistAuth: false }) }), '*')
+      configuration: expect.objectContaining({ content: 'openapi: 3.0.0', hideTestRequestButton: true, persistAuth: false, customCss: expect.stringContaining('table-layout:auto') }) }), '*')
     send({ type: 'openapi-frame-ready' })
     expect(callbacks.onReady).toHaveBeenCalledOnce()
     const cancel = vi.fn(); dialog.addEventListener('cancel', cancel)

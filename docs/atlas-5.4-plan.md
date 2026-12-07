@@ -155,6 +155,8 @@ Odchylky od analýzy a plánu:
   jako jeden průchod). Na řídké tabuli se nic nemění.
 - **Souběžné psaní dvou lidí v jednom diagramu** dál vyhrává poslední zápis celého zdroje (jako před 5.4); slučování po znacích
   (Y.Text) zůstává v „Později“.
+- **API ve stránce (vlastník 2026-12-07):** tabulky v popisech Scalaru mačkaly sloupce (pevné rozvržení tabulky a `word-break`
+  ze stylů Scalaru); rám dostává `customCss` jen pro tabulky v jeho Markdownu (`scalarView.ts`), vlastní rozvržení Scalaru zůstává.
 
 ## Později
 

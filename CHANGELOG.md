@@ -20,6 +20,9 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Kde se dvě čáry přesto kříží, pozdější má malý oblouček (přeskok).
 - Ruční vedení lomené spojnice: úseky se posouvají tažením i šipkami, dvojklik úsek rozdělí, srovnané úseky se slijí; body napojení (strana, čtvrtiny, rohy) a popisek posuvný po čáře. Nepovinné vlastnosti spojnice `points`, `fromAt`, `toAt`, `labelAt` (ověřené na serveru, v dávce i v `atlas_edit_board`); bez nich dnešní chování. „Automatické vedení“ v liště vrátí spojnici k automatické trase.
 
+### API ve stránce
+- Tabulky v popisech operací a schémat v dokumentaci API (Scalar) už nezužují sloupce na pár písmen: sloupec je široký aspoň jako jeho nejdelší slovo či kód, kód a slova se uvnitř nelámou, dlouhý text se zalamuje a tabulka širší než sloupec se posouvá ve vlastním rámečku.
+
 ## 5.3 · Vivid Vanilla
 
 *5.3.0 — 2026-12-01*

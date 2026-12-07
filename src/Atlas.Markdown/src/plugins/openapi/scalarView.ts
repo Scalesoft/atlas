@@ -13,6 +13,15 @@ export interface ScalarFrameCallbacks {
   onError(message: string): void
 }
 
+/**
+ * Tables in the spec's descriptions (Scalar's `.markdown`): its fixed table layout capped at the column split the width by the first
+ * row, and `word-break: break-word` then broke inline code and short words every few letters (`ope/rat/ion`). A column is at least
+ * its longest word or code span, the prose column wraps, and a table wider than its column scrolls in its own box. One element more
+ * than Scalar's `.scalar-app .markdown …` rules, so it holds whatever order the styles load in; Scalar's own layout is untouched.
+ */
+const SCALAR_DESCRIPTION_CSS = '.scalar-app div.markdown table{table-layout:auto;display:block;width:max-content;max-width:100%;overflow-x:auto}'
+  + '.scalar-app div.markdown :is(th,td){word-break:normal;overflow-wrap:normal}.scalar-app div.markdown :is(th,td) code{white-space:nowrap}'
+
 const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 /**
@@ -52,6 +61,7 @@ export function mountScalarFrame(host: HTMLElement, data: OpenApiData, options: 
     persistAuth: false,
     telemetry: false,
     agent: { disabled: true },
+    customCss: SCALAR_DESCRIPTION_CSS,
     ...(options.proxyUrl ? { proxyUrl: options.proxyUrl } : {}),
   }
   // Only this frame's messages count; what it may say is harmless to the host (ready, failed, close the dialog).

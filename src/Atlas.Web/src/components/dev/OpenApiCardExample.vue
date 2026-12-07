@@ -16,7 +16,7 @@ const theme = useEditorTheme();
 const detail = useOpenApiDetail({ readonly: () => false });
 onBeforeUnmount(detail.dispose);
 const plugins = createDocumentWidgets({ kind: "edit", uploaderName: "Jana Nováková", openDetail: detail.openDetail });
-const source = "openapi: 3.1.0\ninfo:\n  title: Objednávky\n  version: '1.2'\npaths:\n  /orders:\n    get:\n      responses:\n        '200': { description: Seznam objednávek }\n";
+const source = "openapi: 3.1.0\ninfo:\n  title: Objednávky\n  version: '1.2'\npaths:\n  /orders:\n    get:\n      description: |\n        Seznam objednávek. Stav říká, kdo objednávku naposledy změnil:\n\n        | `status` | Kdo mění | Význam | Podmínka `changedAt` |\n        | --- | --- | --- | --- |\n        | `created` | Portál | Nová objednávka, kterou zákazník odeslal a sklad ji zatím nepotvrdil; čeká na kontrolu dostupnosti všech položek. | Novější než poslední záznam (záznam neexistuje) |\n        | `complete` | Sklad | Objednávka vyřízená a předaná dopravci. | Libovolná |\n      responses:\n        '200': { description: Seznam objednávek }\n";
 const page = ref<MarkdownRichValue>({ format: "atlas-rich", version: 1, plugins: [{ id: "openapi", version: 1 }],
   document: { type: "doc", content: [{ type: "paragraph" }, { type: "openapi", attrs: { data: { version: 1, filename: "objednavky.yaml", source } } }, { type: "paragraph" }] } });
 </script>
