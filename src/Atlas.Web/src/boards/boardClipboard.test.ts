@@ -5,7 +5,7 @@ import type { BoardViewItem } from "./boardSession";
 import { copyPayload, pasteChanges, readPayload } from "./boardClipboard";
 
 const note = (id: string, extra: Partial<BoardItem> = {}): BoardItem => ({ id, kind: "note", x: 0, y: 0, width: 200, height: 200, z: 1, text: id, color: "yellow", ...extra });
-const link = (id: string, from: string, to: string): BoardItem => ({ id, kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from, to });
+const link = (id: string, from: string, to: string, extra: Partial<BoardItem> = {}): BoardItem => ({ id, kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from, to, ...extra });
 let counter = 0;
 const newId = () => `n${++counter}`;
 
@@ -38,6 +38,15 @@ describe("board clipboard (interaction spec §3.2)", () => {
       { type: "create", item: expect.objectContaining({ id: "n2", kind: "note", x: 1050, y: 900, z: 11, text: "b" }) },
       { type: "create", item: expect.objectContaining({ id: "n3", kind: "connector", from: "n1", to: "n2" }) },
     ]);
+  });
+
+  it("moves a hand-routed connector's corners with the pasted copies, and pastes them again from the clipboard's own", () => {
+    const routed = link("c", "a", "b", { props: { route: "elbow", points: [{ x: 250, y: 100 }, { x: 250, y: 300 }] } });
+    const copied = readPayload(copyPayload([note("a"), note("b", { x: 300 }), routed], ["a", "b"])!.json)!;
+    const pasted = (at: { x: number; y: number }) => pasteChanges(copied, at, newId, 10).changes.find(change => change.type === "create" && change.item.kind === "connector");
+    // The cards' bounds (0, 0)–(500, 200) centred on the paste point: 750 across, 900 down.
+    expect(pasted({ x: 1000, y: 1000 })).toEqual({ type: "create", item: expect.objectContaining({ props: { route: "elbow", points: [{ x: 1000, y: 1000 }, { x: 1000, y: 1200 }] } }) });
+    expect(pasted({ x: 250, y: 140 })).toEqual({ type: "create", item: expect.objectContaining({ props: { route: "elbow", points: [{ x: 250, y: 140 }, { x: 250, y: 340 }] } }) });
   });
 
   it("reads only its own format, and from it only well-formed items, with clean text", () => {

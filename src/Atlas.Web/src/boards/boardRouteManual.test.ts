@@ -51,6 +51,15 @@ describe("connector routes edited by hand", () => {
     expect(route.some((p, i) => i < route.length - 1 && p.x === 320 && route[i + 1]!.x === 320)).toBe(true);
   });
 
+  it("straightens stored corners that are not in line (another client, an old version) into right angles", () => {
+    const route = manualRoute(from, to, [{ x: 0, y: 0 }, { x: 100, y: 100 }]);
+    expect(orthogonal(route)).toBe(true);
+    expect(route).toContainEqual({ x: 0, y: 0 });
+    expect(route).toContainEqual({ x: 100, y: 100 });
+    expect(route[0]).toEqual({ x: 200, y: 50 });
+    expect(route.at(-1)).toEqual({ x: 600, y: 250 });
+  });
+
   it("splits a segment so one half moves, and merges a segment dragged in line with its neighbour", () => {
     const split = manualRoute(from, to, splitSegment(auto, 0, { x: 230, y: 50 }));
     expect(split.length).toBe(auto.length + 2);
