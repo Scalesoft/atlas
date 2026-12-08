@@ -140,6 +140,16 @@ Rizika:
 - Tokeny uvnitř řádku v Monacu potřebují stejný guard jako chráněné bloky, včetně IME, vícenásobného kurzoru a nahrazení všeho.
 - Spec z října se musí vrátit do repozitáře a znovu potvrdit (O-otázky v §8). Vrátit ho jako živý dokument v `docs/markdown/`, ne jako historii.
 
+## Rozhodnutí (vlastník 2026-12-08)
+
+**P1–P6 do 5.4**, P7 a P8 do 5.5. Stavba podle jednoho principu: zdroj je obyčejný Markdown a každá komponenta v něm má čitelný tvar, který jde upravit jako text; chráněný blok zůstává jen tam, kde to jinak nejde. Jeden test generovaný z manifestu to vynucuje i pro komponenty, které přibudou. Pořadí P1 a P2, P3, P4 a P5, P6.
+
+Bezpečné výchozí odpovědi na otevřené otázky 2–4 (platí, dokud vlastník nerozhodne jinak):
+
+- **Spec dialektu** se nevrací jako celek (většina by popisovala, co neexistuje). Závazný je test shody (P3); `page-source-editor.md` popisuje tvary, které skutečně fungují, a ze specu z `7e83d98dd` se přebírají jen tvary, které 5.4 implementuje.
+- **Lehká editace** znamená klíče komponenty v jejím textovém tvaru (název, druh, hloubka, popisek, klíč úkolu, jméno emoji); co text nenese, se vrací podle identity. Obsah OpenAPI a skrytého obsahu ve zdroji je P8 (5.5).
+- **Chyba při uložení**: P6 opraví závod s vlastními živými úpravami a zapíše odmítnutí 409 do logu podle domněnky z § 1; přesné znění od Viktora zatím nemáme.
+
 ## 7. Otázky na vlastníka
 
 1. Rozsah 5.4: P1–P6 (doporučeno), nebo jen P1–P3 a zbytek do 5.5?

@@ -9,6 +9,7 @@ Obsah verze:
 
 1. **Editor diagramů** (§ 1) — hlavní téma (rozhodnutí vlastníka 2026-12-04).
 2. **Vedení čar** (§ 2) — lepší trasy spojnic na tabulích a v diagramech Mermaid (přidáno 2026-12-04).
+3. **Zdroj stránky a Markdown** (§ 4) — spolehlivější zápis a čtení, komponenty upravitelné ve zdroji (přidáno 2026-12-08).
 
 ## 1. Editor diagramů
 
@@ -157,6 +158,26 @@ Odchylky od analýzy a plánu:
   (Y.Text) zůstává v „Později“.
 - **API ve stránce (vlastník 2026-12-07):** tabulky v popisech Scalaru mačkaly sloupce (pevné rozvržení tabulky a `word-break`
   ze stylů Scalaru); rám dostává `customCss` jen pro tabulky v jeho Markdownu (`scalarView.ts`), vlastní rozvržení Scalaru zůstává.
+
+## 4. Zdroj stránky a Markdown
+
+Podklad: [markdown/analysis-source-5.4.md](markdown/analysis-source-5.4.md) (podnět: zamčený blok kódu na stránce „Záloha
+databází“, opraveno v `f1c1e36ea`). Rozhodnuto (vlastník 2026-12-08): **P1–P6 do 5.4**, P7 (jemnější ochrana v seznamech
+a tabulkách) a P8 (OpenAPI a skrytý obsah v dialektu) do 5.5.
+
+Princip: zdroj je obyčejný Markdown a každá komponenta má čitelný tvar, který jde upravit jako text; chráněný blok jen tam,
+kde to jinak nejde. Test shody generovaný z manifestu schématu to vynucuje i pro nové komponenty. Bez migrace dat: mění se
+jen zápis a čtení Markdownu (zdroj, MCP, export, vyhledávání).
+
+1. **P1 Writer bez pastí:** escapování `==`, `$`, `&entita;`; mezery mimo formátování; editor i server.
+2. **P2 Diagnostiky zdroje:** blok kódu do konce stránky, řádek ```` ```jazyk ```` uvnitř kódu.
+3. **P3 Smlouva a test shody:** tvar Markdownu každého uzlu a značky v manifestu, korpus generovaný editorem, serverový test.
+4. **P4 Řádkové komponenty ve zdroji:** odstavec s řádkovou komponentou zůstane upravitelný.
+5. **P5 Lehká editace komponent:** graf propojený s tabulkou, obsah dokumentu, YouTrack, emoji, příloha.
+6. **P6 Uložení ze zdroje:** závod s živými úpravami, pravdivá hláška v logu, záznam odmítnutí 409.
+
+Otevřené otázky analýzy § 7 (2–4) mají do rozhodnutí vlastníka bezpečné výchozí odpovědi zapsané v analýze („Rozhodnutí“):
+spec dialektu se nevrací celý, závazný je test; lehká editace = klíče komponenty; P6 podle domněnky bez znění hlášky.
 
 ## Později
 
