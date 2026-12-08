@@ -10,6 +10,7 @@ import { brandMarks } from "../../whatsNew/brandMarks";
  * - `hero`: large, with the intro, on the splash after the update (ReleaseSplash);
  * - `watermark`: large and faded out by a gradient mask behind a version's heading (ReleaseEntry); the parent positions it;
  * - `icon`: 20 px in the notice about the new release (whatsNew/notice.ts).
+ * A mark may bring a version of its own for the small places (`assets/brand/<mark>-icon.svg`): the watermark and the icon show it instead.
  * The SVG carries its own motion (outline, unfolding wireframe, quickening light, then a slow sway). It is drawn inline, so the motion
  * starts when the mark appears (an <img> runs on the page's clock and would show it finished); it stands still at once under reduced
  * motion, the system's or Atlas's own (`data-still`). The space is held while the SVG loads.
@@ -22,7 +23,8 @@ const suffix = `m${++instances}`;
 
 onMounted(async () => {
   still.value = prefersReducedMotion(root.value);
-  const text = await brandMarks[props.mark]?.().catch(() => "") ?? "";
+  const small = props.variant !== "hero" && brandMarks[`${props.mark}-icon`];
+  const text = await (small || brandMarks[props.mark])?.().catch(() => "") ?? "";
   // A mark that ends invisible (data-vanishes) plays its intro only as the hero; the changelog watermark and the icon rest as the full mark.
   if (props.variant !== "hero" && text.includes("data-vanishes")) still.value = true;
   // Ids per instance: the same mark may stand on the page twice, one copy in a hidden subtree.

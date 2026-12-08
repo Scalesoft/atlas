@@ -21,6 +21,14 @@ describe("ReleaseMark", () => {
     second.unmount();
   });
 
+  it("shows a mark's own small version (<mark>-icon.svg) as the icon and the watermark, the mark itself as the hero", async () => {
+    const [hero, icon, watermark] = (["hero", "icon", "watermark"] as const).map(variant => mount(ReleaseMark, { props: { mark: "wolfberry", variant } }));
+    await vi.waitFor(() => expect([hero, icon, watermark].every(wrapper => wrapper.find("svg").exists())).toBe(true));
+    expect(hero.find("svg").classes()).toContain("wm-wolfberry");
+    expect(icon.find("svg").classes()).toContain("wm-wolfberry-icon");
+    expect(watermark.find("svg").classes()).toContain("wm-wolfberry-icon");
+  });
+
   it("leaves an unknown mark empty", async () => {
     const wrapper = mount(ReleaseMark, { props: { mark: "none", variant: "icon" } });
     await flushPromises();
