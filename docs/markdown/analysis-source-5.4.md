@@ -150,6 +150,11 @@ Bezpečné výchozí odpovědi na otevřené otázky 2–4 (platí, dokud vlastn
 - **Lehká editace** znamená klíče komponenty v jejím textovém tvaru (název, druh, hloubka, popisek, klíč úkolu, jméno emoji); co text nenese, se vrací podle identity. Obsah OpenAPI a skrytého obsahu ve zdroji je P8 (5.5).
 - **Chyba při uložení**: P6 opraví závod s vlastními živými úpravami a zapíše odmítnutí 409 do logu podle domněnky z § 1; přesné znění od Viktora zatím nemáme.
 
+Doplněno (vlastník 2026-12-08): **přílohy a hesla se ve zdroji upravovat nebudou.** Příloha (```` ```a-attachment ````) se nedělá a
+zůstává chráněným tokenem; odkaz na heslo (`::secret{…}`, `:secret{…}`) má být ve zdroji také token, ne upravitelný zápis (dnes je v
+`markdownForms.ts` veden jako `dialect`; změní se v rámci nového návrhu komponent). Implementace P1–P6 je zastavená, dokud vlastník
+neschválí návrh komponentového modelu (`docs/markdown/design-markdown-components.md`).
+
 ## 7. Otázky na vlastníka
 
 1. Rozsah 5.4: P1–P6 (doporučeno), nebo jen P1–P3 a zbytek do 5.5?
