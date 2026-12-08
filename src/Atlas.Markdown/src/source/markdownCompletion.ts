@@ -46,15 +46,19 @@ const COMPONENTS: readonly (readonly [name: string, label: keyof SourceCompletio
   ['mermaid', 'diagram', ['${1|flowchart LR,sequenceDiagram,classDiagram,stateDiagram-v2,erDiagram,gantt|}', '  $0']],
 ]
 
-/** Whether `line` (1-based) lies inside a fenced block that opens above it: a fence typed there closes the block. */
-export function insideFence(lines: readonly string[], line: number): boolean {
+/**
+ * Whether `line` (1-based) lies inside a fenced block that opens above it: a fence typed there closes the block. `lineAt` reads a
+ * line by its 1-based number (Monaco's model, without copying the text).
+ */
+export function insideFence(lineAt: (line: number) => string, line: number): boolean {
   let open: string | undefined
-  for (let index = 0; index < line - 1; index++) {
-    const fence = /^\s*(?:>\s?)*(`{3,}|~{3,})/.exec(lines[index] ?? '')?.[1]
+  for (let index = 1; index < line; index++) {
+    const text = lineAt(index)
+    const fence = /^\s*(?:>\s?)*(`{3,}|~{3,})/.exec(text)?.[1]
     if (!fence) continue
     if (!open) open = fence
     // A closing fence: the same character, at least as long, and nothing after it.
-    else if (fence[0] === open[0] && fence.length >= open.length && /^\s*(?:>\s?)*(`{3,}|~{3,})\s*$/.test(lines[index]!)) open = undefined
+    else if (fence[0] === open[0] && fence.length >= open.length && /^\s*(?:>\s?)*(`{3,}|~{3,})\s*$/.test(text)) open = undefined
   }
   return !!open
 }
@@ -63,16 +67,20 @@ const pad = (value: number) => String(value).padStart(2, '0')
 
 /**
  * The suggestions for the cursor at `column` (1-based) of `line`. `explicit`: the reader asked (Ctrl+Space); block starters are
- * offered only then, never while typing. Returns a page query after `[[`, nothing where nothing can be offered.
+ * offered only then, never while typing. Returns a page query after `[[`, nothing where nothing can be offered. `insideFence` reads
+ * the lines above, so it runs only once the current line could offer something (it is asked on every key).
  */
-export function markdownCompletions(line: string, column: number, options: { explicit: boolean; insideFence: boolean; labels?: SourceCompletionLabels; now?: Date }): readonly SourceCompletion[] | SourcePageQuery | undefined {
+export function markdownCompletions(line: string, column: number, options: { explicit: boolean; insideFence: () => boolean; labels?: SourceCompletionLabels; now?: Date }): readonly SourceCompletion[] | SourcePageQuery | undefined {
   const labels = options.labels ?? SOURCE_COMPLETION_LABELS
   const before = line.slice(0, column - 1)
-  if (options.insideFence) return undefined
+  const fence = /^(\s*(?:>\s?)*)(`{3,}|~{3,})([\w+#.-]*)$/.exec(before)
+  const callout = /^(\s*(?:>\s?)+)\[!?([A-Za-z]*)$/.exec(before)
+  const page = /\[\[([^[\]]*)$/.exec(before)
+  const start = options.explicit ? /^(\s*(?:>\s?)*)$/.exec(before) : null
+  if ((!fence && !callout && !page && !start) || options.insideFence()) return undefined
   // Continuation lines of a block in a quote (a callout) keep its `> `.
   const quoted = (prefix: string, text: string) => text.split('\n').join(`\n${prefix}`)
 
-  const fence = /^(\s*(?:>\s?)*)(`{3,}|~{3,})([\w+#.-]*)$/.exec(before)
   if (fence) {
     const [, prefix = '', marks = '', typed = ''] = fence
     const from = column - typed.length
@@ -86,7 +94,6 @@ export function markdownCompletions(line: string, column: number, options: { exp
     ]
   }
 
-  const callout = /^(\s*(?:>\s?)+)\[!?([A-Za-z]*)$/.exec(before)
   if (callout) {
     const prefix = callout[1]!.replace(/\s*$/, ' ')
     const from = column - (callout[0].length - callout[1]!.length)
@@ -94,15 +101,13 @@ export function markdownCompletions(line: string, column: number, options: { exp
       ({ label: `[!${kind}]`, detail: `${labels.callout} · ${labels[label]}`, insert: `[!${kind}]\n${prefix}$0`, kind: 'callout', from }))
   }
 
-  const page = /\[\[([^[\]]*)$/.exec(before)
   if (page) {
     // The editor closes a typed `[` itself: the `]]` after the caret goes with the link.
     const closing = /^\]{0,2}/.exec(line.slice(column - 1))![0].length
     return { query: page[1]!, from: page.index + 1, to: column + closing }
   }
 
-  const start = /^(\s*(?:>\s?)*)$/.exec(before)
-  if (start && options.explicit) {
+  if (start) {
     const prefix = start[1]!
     const now = options.now ?? new Date()
     // A date at the start of an item is escaped (`3\.`), else Markdown reads a numbered list; `\\` is a backslash in a snippet.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { insideFence, markdownCompletions, type SourceCompletion, type SourcePageQuery } from './markdownCompletion'
 
 const at = (line: string, options: Partial<Parameters<typeof markdownCompletions>[2]> = {}) =>
-  markdownCompletions(line, line.length + 1, { explicit: false, insideFence: false, ...options })
+  markdownCompletions(line, line.length + 1, { explicit: false, insideFence: () => false, ...options })
 const items = (line: string, options?: Partial<Parameters<typeof markdownCompletions>[2]>) => at(line, options) as readonly SourceCompletion[]
 
 describe('page source completion', () => {
@@ -18,10 +18,13 @@ describe('page source completion', () => {
 
   it('keeps the quote of a callout on every inserted line and offers nothing for a closing fence', () => {
     expect(items('> ```').find(item => item.label === '```a-contact')!.insert).toBe('a-contact\n> - name: ${1}\n> ```')
-    expect(at('```', { insideFence: true })).toBeUndefined()
-    expect(insideFence(['```js', 'x', ''], 3)).toBe(true)
-    expect(insideFence(['````md', '```', 'x', '````', ''], 5)).toBe(false)
-    expect(insideFence(['```js', 'x', '```', ''], 4)).toBe(false)
+    expect(at('```', { insideFence: () => true })).toBeUndefined()
+    const lines = (...text: string[]) => (line: number) => text[line - 1]!
+    expect(insideFence(lines('```js', 'x', ''), 3)).toBe(true)
+    expect(insideFence(lines('````md', '```', 'x', '````', ''), 5)).toBe(false)
+    expect(insideFence(lines('```js', 'x', '```', ''), 4)).toBe(false)
+    // Asked on every key: plain typing never reads the lines above.
+    expect(at('Odstavec a', { insideFence: () => { throw new Error('read the document') } })).toBeUndefined()
   })
 
   it('offers the five kinds of a callout after `> [`', () => {
@@ -33,7 +36,7 @@ describe('page source completion', () => {
 
   it('asks the host for pages after `[[`, taking the closing brackets the editor added', () => {
     const line = 'Viz [[Prov]] dál'
-    expect(markdownCompletions(line, 11, { explicit: false, insideFence: false })).toEqual<SourcePageQuery>({ query: 'Prov', from: 5, to: 13 })
+    expect(markdownCompletions(line, 11, { explicit: false, insideFence: () => false })).toEqual<SourcePageQuery>({ query: 'Prov', from: 5, to: 13 })
     expect(at('[[')).toEqual({ query: '', from: 1, to: 3 })
   })
 

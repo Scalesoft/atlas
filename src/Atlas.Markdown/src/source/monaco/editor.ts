@@ -41,7 +41,7 @@ function registerMarkdownCompletion() {
       const labels = host.labels?.completion
       const result = markdownCompletions(model.getLineContent(position.lineNumber), position.column, {
         explicit: context.triggerKind === CompletionTriggerKind.Invoke, labels,
-        insideFence: insideFence(model.getLinesContent(), position.lineNumber),
+        insideFence: () => insideFence(line => model.getLineContent(line), position.lineNumber),
       })
       if (!result) return { suggestions: [] }
       const range = (from: number, to = position.column) => new monaco.Range(position.lineNumber, from, position.lineNumber, to)
