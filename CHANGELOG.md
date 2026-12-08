@@ -20,6 +20,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Poškozený zdroj diagramu (neuzavřené `@{` nebo dlouhý řádek závorek) už při kreslení nezamrazí stránku.
 - Diagramy se kreslí bez měření celé stránky a bez dvojího čtení zdroje; stránka s nimi necuká při úpravě kolegy ani při změně motivu.
 - Editor diagramu: zdroj při načítání editoru nezmizí, znovuotevření během zavírání plynule navazuje a nápověda při tažení mění jen barvu.
+- Šipky ve vývojovém diagramu se upravují v náhledu: pod ukazatelem se zvýrazní po celé délce, klik ukáže lištu s popiskem, typem (se šipkou, bez šipky, oboustranná), čárou (plná, tečkovaná, tlustá) a smazáním; dvojklik nebo F2 upraví popisek i šipce, která ho nemá, prázdný popisek ho odebere, Delete šipku smaže. Uzel má body na všech čtyřech stranách: klik přidá navazující uzel (ze strany, odkud diagram přichází, předchozí), tažení vede šipku k jinému uzlu nebo do volného místa, kde vznikne nový. Tažená čára končí šipkou na okraji cílového uzlu, ne v jeho středu. Pole názvu nového uzlu sedí na uzlu i během překreslení.
 
 ### Vedení čar na tabuli
 - Lomené spojnice se trasují spolu ve stálém pořadí: vyhýbají se už položeným trasám (souběh i křížení stojí), konce na jedné straně karty se rozprostřou, rozvětvení sdílí kmen. Při tažení se přepočítají jen spojnice tažené položky, ostatní po puštění (450 prvků: otevření ≈ 50 ms, snímek tažení ≈ 1,5 ms).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addNode, connectNodes, findEdge, flowLabel, flowLine, readFlowchart, renameEdge, renameNode, setDirection } from './flowchart'
+import { addNode, connectNodes, edgeStyle, findEdge, flowLabel, flowLine, readFlowchart, removeEdge, renameEdge, renameNode, restyleEdge, setDirection } from './flowchart'
 
 const source = [
   'flowchart LR',
@@ -49,9 +49,10 @@ describe('flowchart reading', () => {
     expect(flowLine(parallel, 'L_A_B_0')).toBe(2)
     expect(flowLine(parallel, 'L_A_B_2')).toBe(3)
     expect(flowLine(parallel, 'L_A_B_3')).toBe(4)
-    // Text that would read as an arrow stays the label; an empty name changes nothing.
+    // Text that would read as an arrow stays the label; an empty name removes the label, and on an edge without one changes nothing.
     expect(renameEdge(source, 'B', 'A', 0, 'a --> b')!.split('\n')[4]).toBe('  B -- "a --#gt; b" --> A')
-    expect(renameEdge(source, 'B', 'A', 0, ' ')).toBeUndefined()
+    expect(renameEdge(source, 'B', 'A', 0, ' ')!.split('\n')[4]).toBe('  B --> A')
+    expect(renameEdge(source, 'A', 'B', 0, '')).toBeUndefined()
     // A node in the shape syntax names its label inside and is not renamed; a new node takes an id no line uses.
     expect(renameNode('flowchart LR\n  A@{ shape: rect, label: "Old" } --> B', 'A', 'New')).toBeUndefined()
     expect(addNode('flowchart LR\n  A --> B\n  subgraph N3\n  end', 'A', 'x').id).toBe('N4')
@@ -71,5 +72,28 @@ describe('flowchart reading', () => {
     // with spaces inside still reads.
     expect(readFlowchart(`flowchart LR\n  A -- ${' '.repeat(19_000)}x -- ${' '.repeat(100)}`)).toBeDefined()
     expect(readFlowchart('flowchart LR\n  A -- ja ne --> B')!.edges[0]!.label?.text).toBe('ja ne')
+  })
+
+  it('draws an edge another way, removes it and adds a node before another, each as one text edit', () => {
+    expect(['-->', '-.-', '<==>', '----->', '~~~', '--o'].map(edgeStyle)).toEqual([{ line: 'solid', head: 'arrow' }, { line: 'dotted', head: 'none' },
+      { line: 'thick', head: 'both' }, { line: 'solid', head: 'arrow' }, { line: undefined, head: 'none' }, { line: 'solid', head: undefined }])
+    // The text form becomes the pipe form; the link of `C & D` changes for both pairs.
+    expect(restyleEdge(source, 'B', 'A', 0, { line: 'dotted' })!.split('\n')[4]).toBe('  B -.->|ne| A')
+    expect(restyleEdge(source, 'B', 'D', 0, { head: 'both', line: 'thick' })!.split('\n')[3]).toBe('  B <==>|ano| C(Konec) & D')
+    expect(restyleEdge(source, 'B', 'C', 0, { label: '' })!.split('\n')[3]).toBe('  B --> C(Konec) & D')
+    // A label left as it is stays a Markdown string; ends of their own (a circle, a cross) stay when only the line changes.
+    expect(restyleEdge('flowchart LR\n  A -- "`**Ano**`" --> B', 'A', 'B', 0, { line: 'dotted' })).toBe('flowchart LR\n  A -.->|"`**Ano**`"| B')
+    expect(restyleEdge('flowchart LR\n  A --o B', 'A', 'B', 0, { line: 'dotted' })).toBe('flowchart LR\n  A -.-o B')
+    expect(restyleEdge('flowchart LR\n  A x--x B', 'A', 'B', 0, { line: 'thick' })).toBe('flowchart LR\n  A x==x B')
+    expect(restyleEdge('flowchart LR\n  A <--> B', 'A', 'B', 0, { head: 'none' })).toBe('flowchart LR\n  A --- B')
+    // A chain splits where the link was; a node drawn elsewhere does not stay behind alone; a shared link is left to the source.
+    const chain = 'flowchart LR\n  A[Start] --> B --> C\n  C --> D'
+    expect(removeEdge(chain, 'A', 'B', 0)).toBe('flowchart LR\n  A[Start]\n  B --> C\n  C --> D')
+    expect(removeEdge(chain, 'B', 'C', 0)).toBe('flowchart LR\n  A[Start] --> B\n  C --> D')
+    expect(removeEdge('flowchart LR\n  A --> B', 'A', 'B', 0)).toBe('flowchart LR\n  A\n  B')
+    expect(removeEdge(source, 'B', 'C', 0)).toBeUndefined()
+    expect(addNode(source, 'C', 'Před', true).source.split('\n').at(-1)).toBe('  N6[Před] --> C')
+    // A text `-` is found after its opener, not in it.
+    expect(readFlowchart('flowchart LR\n  A -- - --> B')!.edges[0]!.label).toMatchObject({ start: 7, text: '-' })
   })
 })

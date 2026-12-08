@@ -5,7 +5,15 @@ import { DIAGRAM_EDGE_LIMIT } from './index'
 
 export interface FlowLabel { readonly line: number; readonly start: number; readonly end: number; readonly text: string }
 export interface FlowNode { readonly id: string; readonly line: number; readonly label?: FlowLabel; readonly idEnd: number; readonly fixed?: boolean }
-export interface FlowEdge { readonly from: string; readonly to: string; readonly line: number; readonly label?: FlowLabel; readonly arrowEnd: number }
+export interface FlowEdge {
+  readonly from: string; readonly to: string; readonly line: number; readonly label?: FlowLabel
+  /** Where the link is written on its line: from the end of the node before it to the node after it (`next`). */
+  readonly arrowStart: number; readonly arrowEnd: number; readonly next: number
+  /** The link as written, its text left out (`-->`, `-.->`; `-- ano -->` reads `----->`). */
+  readonly arrow: string
+  /** The link joins more than one pair (`A & B --> C`): one change of it changes them all. */
+  readonly shared?: boolean
+}
 export interface Flowchart {
   readonly headerLine: number
   readonly direction?: string
@@ -24,7 +32,7 @@ const arrow = /\s*(?:<|x|o)?(?:-{2,}|={2,}|-\.+-?|~{3,})(?:>|x|o)?\s*/y
 const pipeLabel = /\|("[^"]*"|[^|]*)\|\s*/y
 // The label starts and ends on a non-space: with spaces on either side free to belong to it a run of spaces could be split many ways
 // (cubic: `A -- ` and 5000 spaces froze every reader's page for seconds).
-const textArrow = /\s*(?:<|x|o)?(--|==|-\.)\s+(?=\S)([^\n]*?\S)\s+(-{2,}>|={2,}>|\.-+>|-{2,}|={2,})\s*/y
+const textArrow = /\s*((?:<|x|o)?(?:--|==|-\.))\s+(?=\S)([^\n]*?\S)\s+(-{2,}>|={2,}>|\.-+>|-{2,}|={2,})\s*/y
 
 /** Reads one node at `at`: its id and, when written, its shape's label. */
 function readNode(text: string, at: number, line: number): { node: FlowNode; end: number } | undefined {
@@ -108,16 +116,21 @@ function parseFlowchart(source: string): Flowchart | undefined {
       if (!group) break
       group.nodes.forEach(remember); at = group.end
       for (;;) {
-        let label: FlowLabel | undefined, arrowEnd: number
+        let label: FlowLabel | undefined, arrowEnd: number, written: string
+        const arrowStart = at
         textArrow.lastIndex = at
         const spoken = textArrow.exec(text)
         if (spoken) {
-          const start = text.indexOf(spoken[2]!, at + spoken[1]!.length)
+          // The text begins at the first non-space after its opener (a text `-` would otherwise be found in the opener).
+          const start = text.indexOf(spoken[2]!, text.indexOf(spoken[1]!, at) + spoken[1]!.length)
           label = { line, start, end: start + spoken[2]!.length, text: unquote(spoken[2]!) }
+          written = spoken[1]! + spoken[3]!
           at = arrowEnd = textArrow.lastIndex
         } else {
           arrow.lastIndex = at
-          if (!arrow.exec(text)) break
+          const link = arrow.exec(text)
+          if (!link) break
+          written = link[0].trim()
           at = arrowEnd = arrow.lastIndex
           pipeLabel.lastIndex = at
           const piped = pipeLabel.exec(text)
@@ -132,7 +145,10 @@ function parseFlowchart(source: string): Flowchart | undefined {
         // `A & B & … --> C & D & …` joins every pair: past Mermaid's own limit the chart is none (no handles, no ELK count) instead of
         // millions of edges built for every reader at every redraw.
         if (edges.length + group.nodes.length * next.nodes.length > DIAGRAM_EDGE_LIMIT) return undefined
-        for (const from of group.nodes) for (const to of next.nodes) edges.push({ from: from.id, to: to.id, line, label, arrowEnd })
+        const shared = group.nodes.length * next.nodes.length > 1
+        for (const from of group.nodes) for (const to of next.nodes) {
+          edges.push({ from: from.id, to: to.id, line, label, arrowStart, arrowEnd, next: at, arrow: written, ...shared && { shared } })
+        }
         group = next; at = next.end
       }
       const separator = /\s*;\s*/y; separator.lastIndex = at
@@ -161,13 +177,69 @@ export function renameNode(source: string, id: string, label: string): string | 
   return replaceLine(source, node.line, text => `${text.slice(0, node.idEnd)}[${flowLabel(label)}]${text.slice(node.idEnd)}`)
 }
 
-/** The source with the `index`-th edge from `from` to `to` labelled (Mermaid's `L_from_to_index`). */
+const edgeAt = (chart: Flowchart | undefined, from: string, to: string, index: number) =>
+  chart?.edges.filter(item => item.from === from && item.to === to)[index]
+
+/** The source with the `index`-th edge from `from` to `to` labelled (Mermaid's `L_from_to_index`); an empty label removes it. */
 export function renameEdge(source: string, from: string, to: string, index: number, label: string): string | undefined {
-  const edge = readFlowchart(source)?.edges.filter(item => item.from === from && item.to === to)[index]
-  // shortcut: an empty name does not remove a label (the source does); upgrade when a gesture needs to unlabel an edge.
-  if (!edge || !label.trim()) return undefined
+  const edge = edgeAt(readFlowchart(source), from, to, index)
+  if (!edge) return undefined
+  if (!label.trim()) return edge.label ? restyleEdge(source, from, to, index, { label: '' }) : undefined
   if (edge.label) return replaceLine(source, edge.line, text => text.slice(0, edge.label!.start) + flowLabel(label) + text.slice(edge.label!.end))
   return replaceLine(source, edge.line, text => `${text.slice(0, edge.arrowEnd).trimEnd()}|${flowLabel(label)}| ${text.slice(edge.arrowEnd).trimStart()}`)
+}
+
+export type EdgeLine = 'solid' | 'dotted' | 'thick'
+export type EdgeHead = 'arrow' | 'none' | 'both'
+/** A line's stem and what ends it without a mark (`---`, `-.-`, `===`); its marks go around (`<-->`, `o-.-o`, `==x`). */
+const stems: Record<EdgeLine, [string, string]> = { solid: ['--', '-'], dotted: ['-.-', ''], thick: ['==', '='] }
+const heads: Record<EdgeHead, [string, string]> = { none: ['', ''], arrow: ['', '>'], both: ['<', '>'] }
+
+/** How a link is drawn; undefined for what the choices do not offer (`~~~` is invisible, `--o` and `--x` end in a circle or a cross). */
+export function edgeStyle(arrow: string): { line?: EdgeLine; head?: EdgeHead } {
+  const line = arrow.includes('~') ? undefined : arrow.includes('=') ? 'thick' : arrow.includes('.') ? 'dotted' : 'solid'
+  const head = /^[xo]|[xo]$/.test(arrow) ? undefined : arrow.startsWith('<') ? 'both' : arrow.endsWith('>') ? 'arrow' : 'none'
+  return { line, head }
+}
+
+/**
+ * The source with an edge's link drawn another way or its label changed (an empty one removes it): the link is written anew as
+ * `A -.->|label| B`. Every pair the link joins (`A & B --> C`) changes with it.
+ */
+export function restyleEdge(source: string, from: string, to: string, index: number, change: { line?: EdgeLine; head?: EdgeHead; label?: string }): string | undefined {
+  const edge = edgeAt(readFlowchart(source), from, to, index)
+  if (!edge) return undefined
+  const spoken = !!edge.label && edge.label.start < edge.arrowEnd
+  // A head left as it is keeps the link's own marks (`--o` drawn dotted is `-.-o`).
+  const [start, end] = change.head ? heads[change.head] : [edge.arrow.match(/^[<xo]/)?.[0] ?? '', edge.arrow.match(/[>xo]$/)?.[0] ?? '']
+  const [stem, open] = stems[change.line ?? edgeStyle(edge.arrow).line ?? 'solid']
+  // shortcut: a longer link (`--->`, one rank more) drawn another way or written without its text (`-- a ---> B`) becomes the usual
+  // length; upgrade when someone misses it.
+  const link = change.line || change.head || spoken ? `${start}${stem}${end || open}` : edge.arrow
+  return replaceLine(source, edge.line, text => {
+    // A label left as it is keeps how it is written (`"`**Ano**`"` stays a Markdown string).
+    const written = edge.label && text.slice(edge.label.start, edge.label.end)
+    const label = change.label !== undefined ? change.label.trim() && flowLabel(change.label.trim())
+      : written?.startsWith('"') ? written : edge.label && flowLabel(edge.label.text)
+    return `${text.slice(0, edge.arrowStart).trimEnd()} ${link}${label ? `|${label}|` : ''} ${text.slice(edge.next)}`
+  })
+}
+
+/**
+ * The source without one edge: its line splits where the link was (`A --> B --> C` without B → C is `A --> B` and `C`). A node left
+ * alone on a line goes too when it is still drawn elsewhere. Undefined for a link that joins more pairs (`A & B --> C`).
+ */
+export function removeEdge(source: string, from: string, to: string, index: number): string | undefined {
+  const chart = readFlowchart(source), edge = edgeAt(chart, from, to, index)
+  if (!chart || !edge || edge.shared) return undefined
+  const lines = source.split('\n'), text = lines[edge.line - 1]!, indent = text.match(/^\s*/)![0]
+  const before = text.slice(0, edge.arrowStart).trimEnd(), after = text.slice(edge.next).trimEnd()
+  const elsewhere = (part: string) => {
+    const id = part.trim()
+    return chart.nodes.has(id) && (chart.nodes.get(id)!.line !== edge.line || chart.edges.some(item => item !== edge && (item.from === id || item.to === id)))
+  }
+  lines.splice(edge.line - 1, 1, ...[before, indent + after].filter(part => part.trim() && !elsewhere(part)))
+  return lines.join('\n')
 }
 
 /** Indentation of the last statement, so a new line looks like the ones around it. */
@@ -179,14 +251,15 @@ function indentOf(source: string): string {
 /** The source with one more line: an edge from `from` to `to`. */
 export const connectNodes = (source: string, from: string, to: string) => `${source.trimEnd()}\n${indentOf(source)}${from} --> ${to}`
 
-/** The source with a new node after `from`, and the new node's id (unused so far). */
-export function addNode(source: string, from: string, label: string): { source: string; id: string } {
+/** The source with a new node after `from` (or before it), and the new node's id (unused so far). */
+export function addNode(source: string, from: string, label: string, before = false): { source: string; id: string } {
   const known = readFlowchart(source)?.nodes ?? new Map<string, FlowNode>()
   let number = known.size + 1
   // Not only the nodes read: an id in a line the reading skips (`subgraph N4`, `class N4 …`) is taken too.
   while (known.has(`N${number}`) || new RegExp(`(^|[^\\p{L}\\p{N}_])N${number}($|[^\\p{L}\\p{N}_])`, 'u').test(source)) number++
   const id = `N${number}`
-  return { id, source: `${source.trimEnd()}\n${indentOf(source)}${from} --> ${id}[${flowLabel(label)}]` }
+  const added = `${id}[${flowLabel(label)}]`
+  return { id, source: `${source.trimEnd()}\n${indentOf(source)}${before ? `${added} --> ${from}` : `${from} --> ${added}`}` }
 }
 
 /** The source with the flowchart's direction set on its first line. */

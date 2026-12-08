@@ -62,13 +62,13 @@ export interface DiagramsStrings {
   completionArrow: string
   completionName: string
   completionKeyword: string
-  /** Flowchart handles in the preview: rename a node or edge, add a following node, connect two nodes. */
+  /** Flowchart handles in the preview: rename a node or edge, add a node after or before one, connect two nodes. */
   renameLabel: string
   addNode: string
+  addNodeBefore: string
   newNode: string
+  /** Tooltip of the points on a node's sides: a click adds a node, a drag draws an edge. */
   connectHint: string
-  /** Accessible name of the connect grip. */
-  connectLabel: string
   /** The hint line while a connection is dragged: before a node is reached, and over one (`from` and `to` are node labels). */
   connectDragging: string
   connectTo: (from: string, to: string) => string
@@ -76,6 +76,19 @@ export interface DiagramsStrings {
   openDetail: string
   viewHint: string
   nodeLabel: (label: string) => string
+  /** An edge of the flowchart (`label` is its own text, when it has one) and the bar of the selected one. */
+  edgeName: (from: string, to: string, label?: string) => string
+  edgeBar: string
+  edgeRename: string
+  edgeHeadArrow: string
+  edgeHeadNone: string
+  edgeHeadBoth: string
+  edgeLineSolid: string
+  edgeLineDotted: string
+  edgeLineThick: string
+  edgeRemove: string
+  /** Why an edge that joins more pairs at once (`A & B --> C`) is removed in the source. */
+  edgeShared: string
   /** The flowchart direction choice. */
   directionLabel: string
   directionLR: string

@@ -561,9 +561,11 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     }
     code.addEventListener('focusin', () => context.closeHistory?.()); code.addEventListener('focusout', () => context.closeHistory?.())
     // A click in the drawing while the source is open finds its line (§ 4.5).
-    const reveal = (line: number) => {
-      if (monaco) { monaco.revealLine(line); return }
+    // Without the focus (an edge the handles select keeps it, for Esc, F2 and Delete) the caret only moves to the line.
+    const reveal = (line: number, focus = true) => {
+      if (monaco) { monaco.revealLine(line, { focus }); return }
       const start = textarea.value.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0)
+      if (!focus) { textarea.setSelectionRange(start, start); return }
       textarea.focus(); textarea.setSelectionRange(start, start + (textarea.value.split('\n')[line - 1]?.length ?? 0))
     }
     // ProseMirror would take a press in the open drawing as a click on the block and pull the focus back to the page.
@@ -573,7 +575,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     drawing.root.addEventListener('click', event => {
       if (!opened || !(event.target instanceof Element) || event.defaultPrevented) return
       const line = drawingLine(context.data.source, clickedNames(event.target))
-      if (line) reveal(line)
+      // A flowchart's edge (its wide stroke or its label) is selected by the handles and keeps the keyboard.
+      const edge = event.target.closest('.md-edge-hit') ?? (drawing.root.querySelector('.md-edge-hit') && event.target.closest('g.edgeLabel'))
+      if (line) reveal(line, !edge)
     })
     handles = attachFlowchartHandles({
       root: drawing.root, stage: drawing.stage, doc,

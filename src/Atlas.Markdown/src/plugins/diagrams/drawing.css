@@ -27,15 +27,50 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .handles > * { pointer-events: auto; position: absolute; opacity: 0; visibility: hidden; transition: opacity var(--md-motion-fast) var(--md-motion-ease), visibility 0s linear var(--md-motion-fast); }
 .handles > [data-shown] { opacity: 1; visibility: visible; transition-delay: 0s; }
 .handles > :not([data-shown]) { pointer-events: none; }
-.add, .grip { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 1px solid var(--accent, #176b77); background: var(--paper, #ffffff); color: var(--accent-ink, #123f49); display: grid; place-items: center; padding: 0; cursor: pointer; font: 600 15px/1 var(--font-sans, sans-serif); }
-.grip { cursor: crosshair; }
-.grip::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-@media (hover: hover) and (pointer: fine) { :is(.add, .grip):hover { border-color: var(--accent, #58a9b9); background: var(--accent-soft, #e3f4f7); } }
-:is(.add, .grip):active { transform: translateY(calc(var(--md-motion-rise, 4px) * .25)); }
-:is(.add, .grip, .rename):focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
+/* The points on a node's sides (handles.ts): a ring on the outline that fills with the accent and shows its + under the pointer; the
+   button around it is the larger target. While a line is dragged only its starting point stays, filled. */
+.port { width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: crosshair; }
+.port::before, .port::after { content: ""; grid-area: 1 / 1; }
+.port::before { box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent, #176b77); background: var(--paper, #ffffff);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .18); transition: background-color var(--md-motion-fast) var(--md-motion-ease); }
+.port::after { content: "+"; font: 700 13px/1 var(--font-sans, sans-serif); color: var(--on-accent, #ffffff); opacity: 0; transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
+.port[data-origin]::before { background: var(--accent, #176b77); }
+@media (hover: hover) and (pointer: fine) {
+  .port:hover::before { background: var(--accent, #176b77); }
+  .port:hover::after { opacity: 1; }
+}
+/* While a line is dragged its starting point is filled, without its +. */
+.port[data-origin]::after { opacity: 0; }
+.port:focus-visible { outline: none; }
+.port:focus-visible::before { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
+/* The selected edge's bar, above its label or the middle of its line. */
+.edge-bar { display: flex; align-items: center; gap: 2px; padding: 3px; translate: -50% calc(-100% - 10px); white-space: nowrap;
+  border: 1px solid var(--line, #d7dee6); border-radius: 8px; background: var(--paper, #ffffff); box-shadow: 0 6px 20px rgb(0 0 0 / .14); }
+.edge-bar > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text, #17212b); cursor: pointer;
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease); }
+@media (hover: hover) and (pointer: fine) { .edge-bar > button:not(:disabled):hover { background: var(--bg-2, #eef3f5); } }
+.edge-bar > button[aria-pressed=true] { background: var(--accent-soft, #e3f4f7); color: var(--accent-ink, #123f49); }
+.edge-bar > button:disabled { opacity: .45; cursor: default; }
+.edge-bar > .separator { width: 1px; height: 18px; margin: 0 3px; background: var(--line, #d7dee6); }
+:is(.edge-bar > button, .rename):focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
+/* An edge answers along its whole line: a wide invisible stroke over it (handles.ts) shows a halo of the accent under the pointer,
+   and the selected edge keeps a stronger one and draws its line in the accent; focus is the strongest halo, never animated (an
+   outline would frame the whole box of a slanted line). Same specificity, in this order: focus over selection over hover. */
+.md-edge-hit { fill: none !important; stroke: transparent !important; stroke-width: 14px !important; stroke-linecap: round; pointer-events: stroke; cursor: pointer;
+  transition: stroke var(--md-motion-fast) var(--md-motion-ease); }
+@media (hover: hover) and (pointer: fine) { :host([data-interactive]) .md-edge-hit:hover { stroke: color-mix(in srgb, var(--accent, #58a9b9) 18%, transparent) !important; } }
+:host([data-interactive]) .md-edge-hit[data-selected] { stroke: color-mix(in srgb, var(--accent, #58a9b9) 28%, transparent) !important; }
+:host([data-interactive]) .md-edge-hit:focus { outline: none; }
+:host([data-interactive]) .md-edge-hit:focus-visible { stroke: color-mix(in srgb, var(--accent, #58a9b9) 45%, transparent) !important; transition: none; }
+:host([data-interactive]) .edgePaths path { transition: stroke var(--md-motion-fast) var(--md-motion-ease); }
+:host([data-interactive]) .edgePaths path[data-selected] { stroke: var(--accent, #58a9b9) !important; }
 .rename { box-sizing: border-box; min-width: 80px; border: 1px solid var(--accent, #58a9b9); border-radius: 6px; padding: 3px 6px; font: 14px/1.3 var(--font-sans, sans-serif); color: var(--text, #102f36); background: var(--paper, #ffffff); text-align: center; box-shadow: 0 4px 14px rgb(0 0 0 / .12); }
 .wire { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; pointer-events: none; overflow: visible; }
 .wire line { stroke: var(--accent, #58a9b9); stroke-width: 2px; stroke-dasharray: 5 4; }
+.wire marker path { fill: var(--accent, #58a9b9); }
+/* The target's points while a line is dragged onto it; the line's arrowhead takes the place of the one it ends on. */
+.wire circle { fill: var(--paper, #ffffff); stroke: var(--accent, #58a9b9); stroke-width: 2px; opacity: 0; transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
+.wire circle[data-shown]:not([data-chosen]) { opacity: 1; }
 /* Connecting (handles.ts): every node a drag may end on gets a dashed accent outline, the one under the pointer a full one and a tint,
    and the rest of the drawing (lines and their labels) steps back, so the targets stand out and no label hides them. */
 :host([data-interactive]) .stage > svg :is(.edgePaths, .edgeLabels, .edgeLabel) { transition: opacity var(--md-motion-fast) var(--md-motion-ease); }

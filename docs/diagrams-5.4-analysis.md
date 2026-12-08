@@ -212,9 +212,11 @@ Každé gesto je **jeden textový edit zdroje** (jeden krok historie), ne druhý
 
 | Gesto v náhledu | Zápis do zdroje |
 |---|---|
-| Dvojklik na popisek uzlu/hrany → pole přímo nad ním | `A[staré]` → `A[nové]`, `-->|staré|` → `-->|nové|` (uvozovky, když text obsahuje závorky) |
-| Táhnout z úchytu uzlu na jiný uzel | nový řádek `A --> B` |
-| „+“ u uzlu | nový řádek `A --> N1[Nový]` a rovnou přejmenování |
+| Dvojklik na popisek uzlu/hrany (i na čáru hrany bez popisku) → pole přímo nad ním | `A[staré]` → `A[nové]`, `-->|staré|` → `-->|nové|` (uvozovky, když text obsahuje závorky); prázdný popisek hrany ho odebere |
+| Táhnout z bodu na straně uzlu na jiný uzel | nový řádek `A --> B` |
+| Táhnout z bodu do volného místa / klik na bod | nový řádek `A --> N1[Nový]` a rovnou přejmenování; klik na bod ze strany, odkud diagram přichází, `N1[Nový] --> A` |
+| Lišta vybrané hrany: typ a čára | odkaz hrany přepsaný na `-->`, `---`, `<-->` / `-.->`, `==>`… (popisek v `|…|`) |
+| Lišta vybrané hrany: smazat, Delete | řádek se rozdělí, kde odkaz byl (`A --> B --> C` bez B → C je `A --> B` a `C`); hranu `A & B --> C` jen ve zdroji |
 | Přepínač směru LR/TD v hlavičce panelu | první řádek `flowchart LR` ↔ `flowchart TD` |
 | Alt+↑/↓ v kódu | přesun řádků (už v Monaco: `linesOperations`) |
 
