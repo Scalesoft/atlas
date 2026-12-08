@@ -312,9 +312,12 @@ defineExpose({ open, close, publish: () => perform(null) });
       <span ref="group" class="publish-control" role="group" :aria-label="t.control.group" :aria-busy="pending || busy || undefined">
         <Tooltip :disabled="!description">
           <TooltipTrigger as-child>
-            <Button :variant="quiet ? 'secondary' : 'default'" class="publish-main publish-button" :disabled="inert" :aria-busy="pending || busy || publishing" :aria-description="description" @click="perform(null)">
+            <!-- Where the page bar has no room the label shortens to `data-short-label`, then to the icon, in sight only (styles below):
+                 the full label stays the button's text and name. -->
+            <Button :variant="quiet ? 'secondary' : 'default'" class="publish-main publish-button" :data-short-label="t.control.publish" :disabled="inert" :aria-busy="pending || busy || publishing" :aria-description="description" @click="perform(null)">
               <AtlasIcon v-if="publishingNow" name="loader-circle" :size="15" class="atlas-spinner" />
-              {{ publishingNow ? t.control.publishing : label }}
+              <AtlasIcon v-else name="published" :size="15" class="publish-icon" />
+              <span class="publish-label">{{ publishingNow ? t.control.publishing : label }}</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent>{{ description }}</TooltipContent>
@@ -366,8 +369,31 @@ defineExpose({ open, close, publish: () => perform(null) });
 </template>
 
 <style>
-/* The split button: two halves of one control. */
+/* The split button: two halves of one control, always of one height (a touch rule may raise only one of them). */
 .publish-control { display: inline-flex; align-items: stretch; }
+.publish-control > button { height: auto; }
+.publish-control .publish-icon { display: none; }
+/* In the page bar (shell.css sizes it with the lock and Upravit): the arrow is an icon, narrow under touch too. Loaded with this
+   control, so the narrow forms below cost the first screen nothing. */
+.atlas .bar-actions .document-actions .publish-control > .publish-arrow { min-width: 30px; padding-inline: 0; }
+/* Publikovat where the page bar runs out of room: one word (its `data-short-label`, drawn with an empty alternative text), then its icon
+   alone. Only in sight: the full label stays its text and name; while it publishes, the spinner alone. */
+@container workspace (max-width: 680px) {
+  .atlas .bar-actions .publish-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .atlas .bar-actions .publish-main:not(:has(.atlas-spinner))::after { content: attr(data-short-label); content: attr(data-short-label) / ""; }
+  .atlas .bar-actions .publish-main { min-width: 0; }
+}
+/* The icon alone where „Publikovat“ no longer fits beside the switch: sooner beside the lock of a locked page (Czech, 2026-12). */
+@container workspace (max-width: 420px) {
+  .atlas .bar-actions .publish-main { aspect-ratio: 1; padding-inline: 0; }
+  .atlas .bar-actions .publish-main.publish-button::after { content: none; }
+  .atlas .bar-actions .publish-icon { display: block; }
+}
+@container workspace (max-width: 480px) {
+  .atlas .bar-actions:has(.edit-lock.is-locked) .publish-main { aspect-ratio: 1; padding-inline: 0; }
+  .atlas .bar-actions:has(.edit-lock.is-locked) .publish-main::after { content: none; }
+  .atlas .bar-actions:has(.edit-lock.is-locked) .publish-icon { display: block; }
+}
 .publish-control .publish-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .publish-control .publish-arrow {
   width: 30px; padding-inline: 0;

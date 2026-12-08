@@ -24,6 +24,14 @@ function mountControl(props: Record<string, unknown> = {}) {
 async function type(value: string) { field().value = value; field().dispatchEvent(new Event("input", { bubbles: true })); await flushPromises(); }
 
 describe("PublishControl", () => {
+  it("keeps its full label as its name where a narrow bar shows one word or the icon", () => {
+    const { main } = mountControl({ label: "Publikovat změny" });
+    expect(main().text()).toBe("Publikovat změny");
+    // The bar's narrow forms (shell.css) are for sight only: the word is drawn from this attribute, the icon is hidden from a reader.
+    expect(main().attributes("data-short-label")).toBe("Publikovat");
+    expect(main().get(".publish-icon").attributes("aria-hidden")).toBe("true");
+  });
+
   it("offers Zahodit změny… in the panel only when the page can return to a published version, and hands it to the host", async () => {
     const { arrow, publish } = mountControl();
     await arrow().trigger("click"); await settle();

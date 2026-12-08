@@ -810,10 +810,14 @@ body {
   align-items: center;
   gap: 7px;
 }
-/* One size for the page header row (the shell's --control-h, as Publikovat and the lock): the generated icon buttons are 32 px. */
+/* One size for the page header row's icon buttons (the shell's --control-h): the generated ones are 32 px. */
 .atlas .bar-actions .document-actions .size-8:not(.md-editor):not(.md-editor *),
 .atlas .bar-actions .new-page-button:not(.md-editor):not(.md-editor *) { min-width: var(--control-h); height: var(--control-h); }
 .atlas .bar-actions .document-actions .size-8:not(.md-editor):not(.md-editor *) { width: var(--control-h); }
+/* Its filled and outlined controls (Publikovat's two halves, the lock, Upravit) are compact, the small control height with the switch
+   beside them about the same, whatever a touch rule gives a single button (its arrow and narrow forms: PublishControl.vue). */
+.atlas .bar-actions .document-primary-actions :is(.publish-control > button, .edit-lock.is-locked, .edit-unlock) { height: var(--control-h-sm); min-height: var(--control-h-sm); }
+.atlas .bar-actions .document-primary-actions .edit-lock.is-locked { min-width: 32px; }
 /* The last-change timestamp doubles as a quiet entry into page history. */
 .atlas .document-updated:not(.md-editor):not(.md-editor *) {
   align-self: flex-start;
@@ -1542,12 +1546,19 @@ body {
   .atlas [data-slot="button"]:not(.md-editor):not(.md-editor *) { min-height: 44px; min-width: 44px; }
   .atlas .new-page-label-full:not(.md-editor):not(.md-editor *) { display: none; }
   .atlas .new-page-label-short:not(.md-editor):not(.md-editor *) { display: inline; }
+  /* The lock says „Jen pro čtení“ by its icon alone here (EditLockToggle): a square. */
+  .atlas .bar-actions .document-primary-actions .edit-lock.is-locked { aspect-ratio: 1; padding-inline: 0; }
 }
 /* The 44px touch target above only fired on a narrow viewport, missing touch input on a
    wide one (a tablet in landscape, a touch-screen laptop). Target the input method
    directly instead of inferring it from viewport width. */
 @media (pointer: coarse) {
   .atlas [data-slot="button"]:not(.md-editor):not(.md-editor *) { min-height: 44px; min-width: 44px; }
+}
+/* The page bar's filled and outlined controls stay compact where the rules above would make them 40–44 px slabs: 32 px as on a desktop,
+   all above the 24 px minimum target size. */
+@media (max-width: 680px), (pointer: coarse) {
+  .atlas .bar-actions .document-primary-actions { --control-h-sm: 32px; }
 }
 /* Too little vertical room for chrome and a footer both: drop the footer and
    shrink the header so at least one result stays clickable (390x420). Declared
