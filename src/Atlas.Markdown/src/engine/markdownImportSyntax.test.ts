@@ -306,6 +306,30 @@ describe('Editor Markdown dialect', () => {
     // An unknown option or value is left out, not an error.
     loaded.editor.commands.setContent('```mermaid layout=grid size=2\nflowchart LR\n  A --> B\n```')
     expect(blocks(loaded.editor)[0]!.attrs!.data).toEqual({ version: 1, source: 'flowchart LR\n  A --> B', caption: '' })
+    // A caption over 500 characters keeps its first 500, a character across the cut not half of it (as the server).
+    const caption = (text: string) => {
+      loaded.editor.commands.setContent(`\`\`\`mermaid caption="${text}"\nflowchart LR\n\`\`\``)
+      return (blocks(loaded.editor)[0]!.attrs!.data as { caption: string }).caption
+    }
+    expect(caption('a'.repeat(600))).toBe('a'.repeat(500))
+    expect(caption(`${'a'.repeat(499)}${String.fromCodePoint(0x1f600)}b`)).toBe('a'.repeat(499))
+  })
+
+  it('keeps the blank lines of an old text form\'s source up to the next unindented block', () => {
+    // 5.3 wrote the source as it was: after a blank line its indented body (paragraph or indented code) is still the source,
+    // an unindented line or another block is the page's own. The same inputs as the server's MarkdownDialectTests.
+    const loaded = mount('rich', { plugins: plugins() })
+    loaded.editor.commands.setContent('Tok\nDiagram (Mermaid):\nflowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F\n\nZávěr')
+    expect(blocks(loaded.editor)).toMatchObject([
+      { type: 'diagram', attrs: { data: { source: 'flowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F', caption: 'Tok' } } },
+      { type: 'paragraph' },
+    ])
+    expect(blocks(loaded.editor)).toHaveLength(2)
+    loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n\n  - A\n\nB')
+    expect(blocks(loaded.editor).map(node => node.type)).toEqual(['diagram', 'bulletList', 'paragraph'])
+    // A refused diagram leaves every block as it reads.
+    loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n\n  A[x<br>y]\n\n      kód')
+    expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph', 'paragraph', 'codeBlock'])
   })
 
   it('keeps the quote prefix before a first paragraph that starts with a mark', () => {

@@ -464,6 +464,8 @@ public static partial class MarkdownToRich
         // read once the whole document is: a chart may stand before its table.
         private readonly Dictionary<Table, string> m_linkedTables = [];
         private readonly HashSet<ParagraphBlock> m_idParagraphs = [];
+        // Blocks after a blank line of a diagram's old text form that are its source (DiagramText).
+        private readonly HashSet<Block> m_diagramBodies = [];
         private readonly Dictionary<string, JsonObject> m_tablesById = new(StringComparer.Ordinal);
         private readonly List<(JsonObject Node, string Body, int Line, int Column)> m_charts = [];
 
@@ -590,6 +592,8 @@ public static partial class MarkdownToRich
             {
                 switch (block)
                 {
+                    case LeafBlock body when m_diagramBodies.Contains(body):
+                        break;
                     case HeadingBlock heading:
                     {
                         var attributes = new JsonObject { ["level"] = heading.Level };
@@ -712,15 +716,36 @@ public static partial class MarkdownToRich
             {
                 return null;
             }
-            var lines = source[paragraph.Span.Start..(paragraph.Span.End + 1)].Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+            string[] Lines(int end) => source[paragraph.Span.Start..(end + 1)].Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+            var lines = Lines(paragraph.Span.End);
             var marker = Array.FindIndex(lines, 0, Math.Min(2, lines.Length), line => line.Trim() == "Diagram (Mermaid):");
             if (marker < 0 || marker + 1 >= lines.Length)
             {
                 return null;
             }
+            // The old form kept a source's blank lines: after one the source goes on with text whose first line is indented, as a
+            // diagram's body is (a paragraph or indented code); an unindented line or another block is the page's own.
+            var body = new List<Block>();
+            var parent = paragraph.Parent!;
+            for (var index = parent.IndexOf(paragraph) + 1; index < parent.Count && parent[index] is ParagraphBlock or (CodeBlock and not FencedCodeBlock)
+                && parent[index].Span.Start is > 0 and var start && start <= source.Length && source[source.LastIndexOf('\n', start - 1) + 1] is ' ' or '\t'; index++)
+            {
+                body.Add(parent[index]);
+            }
+            if (body.Count > 0)
+            {
+                lines = Lines(Math.Min(body[^1].Span.End, source.Length - 1));
+                // An indented code block's span takes in the blank lines after it.
+                lines = lines[..(Array.FindLastIndex(lines, line => line.Trim(' ', '\t').Length > 0) + 1)];
+            }
             static string Bare(string text) => Regex.Replace(text, @"\\([!-/:-@\[-`{-~])", "$1");
             var caption = marker == 1 ? Bare(lines[0].Trim()) : "";
-            return Component("diagram", DiagramData(string.Join('\n', lines[(marker + 1)..].Select(Bare)), (caption, null, null)));
+            var diagram = Component("diagram", DiagramData(string.Join('\n', lines[(marker + 1)..].Select(Bare)), (caption, null, null)));
+            if (diagram is not null)
+            {
+                m_diagramBodies.UnionWith(body);
+            }
+            return diagram;
         }
 
         /// <summary>

@@ -146,6 +146,19 @@ public sealed class MarkdownDialectTests
     }
 
     [Fact]
+    public void An_old_text_form_keeps_the_blank_lines_of_its_source_up_to_the_next_unindented_block()
+    {
+        // 5.3 wrote the source as it was: after a blank line its indented body (paragraph or indented code) is still the source,
+        // an unindented line or another block is the page's own. The same inputs as markdownImportSyntax.test.ts.
+        var blocks = Parse("Tok\nDiagram (Mermaid):\nflowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F\n\nZávěr");
+        Assert.Equal(Diagram("flowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F", "Tok").ToJsonString(), blocks[0].ToJsonString());
+        Assert.Equal(["diagram", "paragraph"], blocks.Select(RichDocument.TypeOf));
+        Assert.Equal(["diagram", "bulletList", "paragraph"], Parse("Diagram (Mermaid):\ngraph TD\n\n  - A\n\nB").Select(RichDocument.TypeOf));
+        // A refused diagram leaves every block as it reads.
+        Assert.Equal(["paragraph", "paragraph", "codeBlock"], Parse("Diagram (Mermaid):\ngraph TD\n\n  A[x<br>y]\n\n      kód").Select(RichDocument.TypeOf));
+    }
+
+    [Fact]
     public void A_mermaid_fence_drops_an_option_the_diagram_does_not_know()
     {
         Assert.Equal(Diagram("flowchart LR\n  A --> B").ToJsonString(), Parse("```mermaid size=2\nflowchart LR\n  A --> B\n```\n").Single().ToJsonString());
@@ -153,6 +166,9 @@ public sealed class MarkdownDialectTests
         var parsed = MarkdownToRich.Parse($"```mermaid caption=\"{new string('a', 600)}\"\nflowchart LR\n  A --> B\n```\n", MarkdownToRich.PagePlugins, strict: true);
         Assert.Equal(500, ((string)parsed.Blocks[0]!["attrs"]!["data"]!["caption"]!).Length);
         Assert.Contains(parsed.Warnings, warning => warning.Contains("víc než 500 znaků", StringComparison.Ordinal));
+        // A character across the cut goes whole (as the editor, markdownImportSyntax.test.ts).
+        var emoji = char.ConvertFromUtf32(0x1F600);
+        Assert.Equal(new string('a', 499), (string)Parse($"```mermaid caption=\"{new string('a', 499)}{emoji}b\"\nflowchart LR\n```\n").Single()["attrs"]!["data"]!["caption"]!);
     }
 
     [Fact]

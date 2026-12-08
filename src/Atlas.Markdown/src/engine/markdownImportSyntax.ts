@@ -45,7 +45,7 @@ type CoreRule = (state: MdCoreState) => void
 interface Ruler<R> { before(name: string, rule: string, fn: R, options?: { alt: string[] }): void; after(name: string, rule: string, fn: R): void; push(rule: string, fn: R): void }
 export interface MarkdownIt {
   inline: { ruler: Ruler<InlineRule>; tokenize(state: MdInlineState): void; skipToken(state: MdInlineState): void; parse(src: string, md: MarkdownIt, env: unknown, out: MdToken[]): void }
-  block: { ruler: Ruler<BlockRule> }
+  block: { ruler: Ruler<BlockRule>; tokenize(state: MdBlockState, startLine: number, endLine: number): void }
   core: { ruler: Ruler<CoreRule> }
   renderer: { rules: Record<string, MdRender | undefined> }
   render(src: string): string
@@ -331,37 +331,49 @@ const BLOCK_START = /^(?:#{1,6}[ \t]|>|[-*+][ \t]|\d{1,9}[.)][ \t]|```|~~~|\|)/
  * DiagramText); the source runs as far as a paragraph would, to a blank line or a block that ends a paragraph.
  */
 function diagramProjection(state: MdBlockState, startLine: number, endLine: number, silent: boolean): boolean {
-  if (state.level !== 0 || state.sCount[startLine]! - state.blkIndent >= 4 || !markdownDialectActive(state.md, 'nodes', 'diagram')) return false
+  if (state.level !== 0 || state.parentType === DIAGRAM_PROJECTION || state.sCount[startLine]! - state.blkIndent >= 4 || !markdownDialectActive(state.md, 'nodes', 'diagram')) return false
   const lineText = (line: number) => state.src.slice(state.bMarks[line]! + state.tShift[line]!, state.eMarks[line]!)
   const marker = [startLine, startLine + 1].find(line => line < endLine && lineText(line).trim() === DIAGRAM_PROJECTION)
   if (marker === undefined || marker + 1 >= endLine || !lineText(marker + 1).trim()) return false
   if (silent) return true
-  let line = marker + 1
-  const source: string[] = []
   // Markdown written before 5.4 escaped the source's punctuation like any text; Mermaid needs it bare.
   const bare = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
   const ends = (state.md.block as unknown as { ruler: { getRules(name: string): BlockRule[] } }).ruler.getRules('paragraph')
-  // As markdown-it's paragraph: a list interrupts only with a first item 1 and a non-empty item, as in Markdig on the server.
-  const parentType = state.parentType
-  state.parentType = 'paragraph'
-  for (; line < endLine && lineText(line).trim(); line++) {
-    if (line > marker + 1 && state.sCount[line]! - state.blkIndent < 4 && ends.some(rule => rule(state, line, endLine, true))) break
-    source.push(bare(state.src.slice(state.bMarks[line]!, state.eMarks[line]!)))
+  const indent = (line: number) => state.sCount[line]! - state.blkIndent
+  const blank = (line: number) => state.bMarks[line]! + state.tShift[line]! >= state.eMarks[line]!
+  // Whether a line ends a paragraph (`within` it: a list only with a first item 1 and a non-empty item, as in Markdig on the
+  // server) or starts a block of its own.
+  const breaks = (line: number, within: string) => {
+    const parentType = state.parentType
+    state.parentType = within
+    try { return indent(line) < 4 && ends.some(rule => rule(state, line, endLine, true)) } finally { state.parentType = parentType }
   }
-  state.parentType = parentType
+  // Where a paragraph ends, and an indented code block (at a line indented less, its trailing blank lines left out).
+  const paragraphEnd = (from: number) => { let line = from + 1; while (line < endLine && !blank(line) && !breaks(line, 'paragraph')) line++; return line }
+  const codeEnd = (from: number) => { let last = from; for (let line = from + 1; line < endLine && (blank(line) || indent(line) >= 4); line++) if (!blank(line)) last = line; return last + 1 }
+  // The old form kept a source's blank lines: after one the source goes on with text whose first line is indented, as a
+  // diagram's body is (a paragraph or indented code); an unindented line or another block is the page's own.
+  let end = paragraphEnd(marker + 1)
+  for (;;) {
+    let next = end
+    while (next < endLine && blank(next)) next++
+    if (next >= endLine || indent(next) < 1 || breaks(next, state.parentType)) break
+    end = indent(next) >= 4 ? codeEnd(next) : paragraphEnd(next)
+  }
+  const source: string[] = []
+  for (let line = marker + 1; line < end; line++) source.push(bare(state.src.slice(state.bMarks[line]!, state.eMarks[line]!)))
   const caption = marker > startLine ? bare(lineText(startLine).trim()) : ''
   const escape = state.md.utils.escapeHtml
   const open = state.push('html_block', '', 0)
   open.content = `<div data-md-fence="mermaid" data-md-source="${escape(source.join('\n'))}" data-md-info="${escape(caption ? `caption="${caption.replace(/[\\"]/g, '\\$&')}"` : '')}">`
-  open.map = [startLine, line]
-  // A diagram the plugin refuses (unsafe or oversized source) stays the paragraph it was, its Markdown read as any paragraph's.
-  state.push('paragraph_open', 'p', 1).map = [startLine, line]
-  const inline = state.push('inline', '', 0)
-  inline.content = state.src.slice(state.bMarks[startLine]! + state.tShift[startLine]!, state.eMarks[line - 1]!).trim()
-  inline.map = [startLine, line]; inline.children = []
-  state.push('paragraph_close', 'p', -1)
+  open.map = [startLine, end]
+  // A diagram the plugin refuses (unsafe or oversized source) stays the blocks it was, its Markdown read as any (not as this form).
+  const parentType = state.parentType
+  state.parentType = DIAGRAM_PROJECTION
+  state.md.block.tokenize(state, startLine, end)
+  state.parentType = parentType
   state.push('html_block', '', 0).content = '</div>\n'
-  state.line = line
+  state.line = end
   return true
 }
 
