@@ -91,6 +91,8 @@ async function appendDocument(page: Page, marker: string) {
 }
 
 const switchButton = (page: Page, name: 'Dokument' | 'Zdroj') => page.locator('.source-switch').getByRole('button', { name, exact: true });
+// Použít and Zahodit změny stand in the switch's row (the source panel's toolbar slot), beside the region of the source.
+const applyButton = (page: Page) => page.locator('.source-bar').getByRole('button', { name: 'Použít', exact: true });
 
 async function openSource(page: Page) {
   await switchButton(page, 'Zdroj').click();
@@ -133,7 +135,7 @@ test('document edits survive a local source draft, the question before leaving i
   const panel = await openSource(page);
   expect(containsText(await readPage(context, fixture!.id), documentMarker)).toBe(true);
   await appendSource(page, sourceMarker);
-  await expect(panel.getByRole('button', { name: 'Použít', exact: true })).toBeEnabled();
+  await expect(applyButton(page)).toBeEnabled();
 
   // „Dokument“ (and Esc) over an unsaved draft asks first; the draft never reaches the document or the server unapplied.
   const question = page.getByRole('dialog', { name: 'Neuložené změny', exact: true });
@@ -151,7 +153,7 @@ test('document edits survive a local source draft, the question before leaving i
 
   await expectSourceMarker(page, sourceMarker);
   const saved = page.waitForResponse(response => response.url().endsWith(`/api/pages/${fixture!.id}/source`) && response.request().method() === 'PUT');
-  await panel.getByRole('button', { name: 'Použít', exact: true }).click();
+  await applyButton(page).click();
   expect((await saved).status()).toBe(200);
   await expect.poll(async () => containsText(await readPage(context, fixture!.id), sourceMarker)).toBe(true);
   await page.reload();
@@ -165,14 +167,14 @@ test('remote edits make a dirty source stale without losing either author’s wo
   await startEditing(page);
   const panel = await openSource(page);
   await appendSource(page, localMarker);
-  await expect(panel.getByRole('button', { name: 'Použít', exact: true })).toBeEnabled();
+  await expect(applyButton(page)).toBeEnabled();
 
   const remote = await context.newPage();
   await remote.goto(`/#/pages/${fixture!.id}`);
   await startEditing(remote);
   await appendDocument(remote, remoteMarker);
   await expect(panel.getByRole('alert').filter({ hasText: 'Stránka se mezitím změnila' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Použít', exact: true })).toBeDisabled();
+  await expect(applyButton(page)).toBeDisabled();
   await expectSourceMarker(page, localMarker);
   await expectSaved(remote);
   const checkpoint = await readPage(context, fixture!.id);
@@ -184,7 +186,7 @@ test('remote edits make a dirty source stale without losing either author’s wo
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: 'Zůstat', exact: true }).click();
   await expectSourceMarker(page, localMarker);
-  await expect(panel.getByRole('button', { name: 'Použít', exact: true })).toBeDisabled();
+  await expect(applyButton(page)).toBeDisabled();
 
   // The reader keeps their authored addition, then explicitly rebuilds it on the current document instead of overwriting a collaborator.
   await panel.getByRole('button', { name: 'Načíst aktuální verzi', exact: true }).click();
@@ -193,7 +195,7 @@ test('remote edits make a dirty source stale without losing either author’s wo
   await expectDocumentMarker(page, remoteMarker);
   await openSource(page);
   await appendSource(page, localMarker);
-  await expect(panel.getByRole('button', { name: 'Použít', exact: true })).toBeEnabled();
+  await expect(applyButton(page)).toBeEnabled();
   // Whose tab saves the shared session's checkpoint first decides what Apply meets: this tab's own checkpoint (it goes before the
   // source) brings the current version and the source is saved; after the colleague's checkpoint the version here is old and the
   // server refuses it. Both keep both authors' work.
@@ -203,7 +205,7 @@ test('remote edits make a dirty source stale without losing either author’s wo
     return response.url().endsWith(`/api/pages/${fixture!.id}`) && response.status() >= 400
       && (await response.json()).code !== 'collaboration_pending';
   });
-  await panel.getByRole('button', { name: 'Použít', exact: true }).click();
+  await applyButton(page).click();
   const answer = await answered;
   if (answer.status() !== 200) {
     const conflict = answer;
@@ -222,9 +224,9 @@ test('remote edits make a dirty source stale without losing either author’s wo
     await expectDocumentMarker(page, remoteMarker);
     await openSource(page);
     await appendSource(page, localMarker);
-    await expect(panel.getByRole('button', { name: 'Použít', exact: true })).toBeEnabled();
+    await expect(applyButton(page)).toBeEnabled();
     const recovered = page.waitForResponse(response => response.url().endsWith(`/api/pages/${fixture!.id}/source`) && response.request().method() === 'PUT');
-    await panel.getByRole('button', { name: 'Použít', exact: true }).click();
+    await applyButton(page).click();
     expect((await recovered).status()).toBe(200);
   }
   await page.reload();

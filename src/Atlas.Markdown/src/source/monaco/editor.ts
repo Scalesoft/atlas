@@ -8,6 +8,8 @@ import { attachProtectedBlocks, type ProtectedBlocksHandle } from './protectedBl
 import { minimalEdit } from './minimalEdit'
 import type { SourceDiagnostic, SourceDisposable, SourceEditor, SourceEditorOptions, SourceLanguage, SourceProtectedBlock } from '../index'
 import type { ProtectedFenceSyntax } from '../protectedFence'
+// Type only: the eager entry's modules stay out of this chunk.
+import type { SourceLook } from '../skeleton'
 
 const extensions: Record<SourceLanguage, string> = { yaml: 'yaml', json: 'json', markdown: 'md', mermaid: 'mmd' }
 const severities = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info }
@@ -32,12 +34,68 @@ function editorOptions(language: SourceLanguage): SourceViewOptions {
   return language === 'markdown' ? markdownOptions : language === 'mermaid' ? mermaidOptions : codeOptions
 }
 
+/**
+ * Monaco's light or dark theme with the host's surface: its paper, text, line, accent and selection colours, so the editor
+ * reads as part of the page. Token (syntax) colours stay Monaco's. Defined again on every mount: the theme is page-wide and
+ * the last host wins, which is the one the reader looks at. Without a canvas (tests) the plain theme stays.
+ */
+let definedTheme = ''
+function hostTheme(host: HTMLElement): string {
+  const view = host.ownerDocument.defaultView
+  const dark = !!view?.getComputedStyle(host).colorScheme.includes('dark')
+  const base = dark ? 'vs-dark' : 'vs'
+  const canvas = host.ownerDocument.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const context = view && 'CanvasRenderingContext2D' in view ? canvas.getContext('2d', { willReadFrequently: true }) : null
+  if (!context) return base
+  const probe = host.ownerDocument.createElement('span')
+  probe.style.display = 'none'
+  host.append(probe)
+  // Any CSS colour the host gives (a variable, color-mix) as #rrggbbaa: the browser resolves it, a pixel reads it back.
+  const hex = (css: string) => {
+    probe.style.color = ''
+    probe.style.color = css
+    context.clearRect(0, 0, 1, 1)
+    context.fillStyle = view!.getComputedStyle(probe).color
+    context.fillRect(0, 0, 1, 1)
+    return '#' + [...context.getImageData(0, 0, 1, 1).data].map(part => part.toString(16).padStart(2, '0')).join('')
+  }
+  const paper = 'var(--paper, Canvas)', text = 'var(--text, CanvasText)', accent = 'var(--accent, #58a9b9)'
+  const colors: Record<string, string> = {
+    'editor.background': hex(paper), 'editorGutter.background': hex(paper),
+    'editor.foreground': hex(text),
+    'editorLineNumber.foreground': hex(`color-mix(in srgb, var(--text-dim, GrayText) 70%, transparent)`),
+    'editorLineNumber.activeForeground': hex(text),
+    'editor.lineHighlightBackground': hex(`color-mix(in srgb, ${text} 4%, transparent)`), 'editor.lineHighlightBorder': '#00000000',
+    'editor.selectionBackground': hex(`color-mix(in srgb, ${accent} 24%, transparent)`),
+    'editor.inactiveSelectionBackground': hex(`color-mix(in srgb, ${accent} 14%, transparent)`),
+    'editorCursor.foreground': hex(accent),
+    'editorIndentGuide.background1': hex('var(--line, #d4e4e7)'),
+    'editorWidget.background': hex(paper), 'editorWidget.border': hex('var(--line, #d4e4e7)'),
+    'editorSuggestWidget.background': hex(paper), 'editorSuggestWidget.border': hex('var(--line, #d4e4e7)'),
+    'editorSuggestWidget.selectedBackground': hex(`color-mix(in srgb, ${accent} 16%, ${paper})`),
+    'editorHoverWidget.background': hex(paper), 'editorHoverWidget.border': hex('var(--line, #d4e4e7)'),
+    'scrollbarSlider.background': hex(`color-mix(in srgb, ${text} 14%, transparent)`),
+    'scrollbarSlider.hoverBackground': hex(`color-mix(in srgb, ${text} 22%, transparent)`),
+    'scrollbarSlider.activeBackground': hex(`color-mix(in srgb, ${text} 30%, transparent)`),
+    'focusBorder': '#00000000',
+  }
+  probe.remove()
+  // Defined only when it changed: setting a theme repaints every editor on the page.
+  const key = base + JSON.stringify(colors)
+  if (key !== definedTheme) {
+    definedTheme = key
+    monaco.editor.defineTheme('atlas-source', { base, inherit: true, rules: [], colors })
+  }
+  return 'atlas-source'
+}
+
 
 /**
  * Mounts Monaco into `host`. Loaded only through `mountSourceEditor` (the skeleton lives there), which
  * also hands over the protected-fence syntax it shares with the headless session.
  */
-export async function mountSourceEditor(host: HTMLElement, options: SourceEditorOptions, fence: ProtectedFenceSyntax): Promise<SourceEditor> {
+export async function mountSourceEditor(host: HTMLElement, options: SourceEditorOptions, fence: ProtectedFenceSyntax, look: SourceLook): Promise<SourceEditor> {
   installMonacoStyles(host)
   const releaseEnvironment = acquireMonacoEnvironment()
   const owned: SourceDisposable[] = []
@@ -65,11 +123,31 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
       ariaLabel: options.ariaLabel, accessibilitySupport: 'on',
       readOnly: options.readonly === true, readOnlyMessage: readonlyMessage(options.readOnlyMessage),
       automaticLayout: true, minimap: { enabled: false }, scrollBeyondLastLine: false,
-      theme: host.ownerDocument.defaultView?.getComputedStyle(host).colorScheme.includes('dark') ? 'vs-dark' : 'vs',
+      theme: hostTheme(host),
+      // The host's type and rhythm (the skeleton is laid out the same) and a quiet frame: no ruler border, no scroll shadows.
+      fontFamily: look.fontFamily, fontSize: look.fontSize, lineHeight: look.lineHeight, padding: { top: look.padding, bottom: look.padding },
+      lineNumbersMinChars: 3 /* skeleton.ts SOURCE_LINE_NUMBER_DIGITS */, overviewRulerBorder: false, hideCursorInOverviewRuler: true,
+      scrollbar: { useShadows: false, verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+      // Suggestions and hovers are not clipped by a rounded host that hides its overflow.
+      fixedOverflowWidgets: true,
       wordWrap: 'on', tabSize: 2, insertSpaces: true, glyphMargin: false,
       ...editorOptions(language),
     })
     const mountedModel = model, mountedEditor = editor
+    // The eager entry finds the surface by this mark to fade it in (it never names Monaco's classes: bundle-report.mjs).
+    const surface = mountedEditor.getDomNode()
+    if (surface) surface.dataset.sourceSurface = ''
+    // The page switches light and dark on its root (an attribute or class) or follows the system: the theme follows, once per frame.
+    const view = host.ownerDocument.defaultView
+    if (view) {
+      let frame = 0
+      const retheme = () => { view.cancelAnimationFrame(frame); frame = view.requestAnimationFrame(() => { const before = definedTheme; const theme = hostTheme(host); if (definedTheme !== before) monaco.editor.setTheme(theme) }) }
+      const observer = new view.MutationObserver(retheme)
+      for (const root of [host.ownerDocument.documentElement, host.ownerDocument.body]) observer.observe(root, { attributes: true, attributeFilter: ['class', 'style', 'data-mode', 'data-theme'] })
+      const scheme = view.matchMedia?.('(prefers-color-scheme: dark)')
+      scheme?.addEventListener('change', retheme)
+      owned.push({ dispose: () => { observer.disconnect(); scheme?.removeEventListener('change', retheme); view.cancelAnimationFrame(frame) } })
+    }
     // Esc with nothing of the editor's own to dismiss (the find box, suggestions, a selection, more cursors, a message,
     // marker navigation, a snippet, a running format) goes to the host. Monaco prevents the default of every Esc itself,
     // so a host cannot tell the two apart from outside.

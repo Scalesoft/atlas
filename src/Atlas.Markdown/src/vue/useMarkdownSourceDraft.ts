@@ -54,6 +54,27 @@ export interface MarkdownSourceNotice {
   readonly detail?: string
 }
 
+/** The status line of `MarkdownSourcePanel`'s toolbar: nothing to say, loading, saving, a quiet outcome, read only or unsaved work. */
+export type MarkdownSourceToolbarTone = 'idle' | 'loading' | 'busy' | 'saved' | 'readonly' | 'dirty'
+/** The props of `MarkdownSourcePanel`'s `toolbar` slot: a host that renders the status and actions in its own bar. */
+export interface MarkdownSourceToolbar {
+  readonly tone: MarkdownSourceToolbarTone
+  /** Worded already; empty when there is nothing to say. Render it in one `role="status"` element. */
+  readonly message: string
+  readonly readonly: boolean
+  readonly dirty: boolean
+  readonly busy: boolean
+  readonly canApply: boolean
+  readonly canDiscard: boolean
+  readonly applyLabel: string
+  readonly discardLabel: string
+  /** What applying does (a tooltip of the apply action). */
+  readonly applyHint: string
+  /** Applies the draft; on errors in the text it moves the editor to the first one. */
+  apply(): Promise<void>
+  discard(): void
+}
+
 export interface MarkdownSourceDraft {
   /** The draft text; bind the editor to it. */
   readonly text: Ref<string>

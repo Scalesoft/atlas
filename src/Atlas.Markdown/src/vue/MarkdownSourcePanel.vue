@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 // The tiny `./source` entry: `mountSourceEditor` loads Monaco through its own cached import().
 import { mountSourceEditor, type MarkdownSourceDiagnostic, type SourceEditor } from '../source'
@@ -6,7 +6,7 @@ import { markdownStrings } from '../ui/strings'
 import { panelsStrings as t } from '../ui/strings/panels'
 import { sourceStrings } from '../ui/strings/source'
 import MarkdownDraftConfirmation from './MarkdownDraftConfirmation.vue'
-import { markdownSourceDraftViewActivity, type MarkdownSourceDraft, type MarkdownSourceNoticeKind } from './useMarkdownSourceDraft'
+import { markdownSourceDraftViewActivity, type MarkdownSourceDraft, type MarkdownSourceNoticeKind, type MarkdownSourceToolbar, type MarkdownSourceToolbarTone } from './useMarkdownSourceDraft'
 
 // The „Zdroj“ view of a page (docs/page-source-editor.md): Monaco with protected blocks over a
 // `useMarkdownSourceDraft` draft. Presentation only; the draft owns the session and the host save. A
@@ -46,6 +46,8 @@ const loading = computed(() => status.value === 'loading' || mounting.value)
 // The one delayed loading status: session first, then the editor (its skeleton stays silent inside aria-busy).
 const loadingMessage = computed(() => slow.value ? (status.value === 'loading' ? t.preparing : sourceStrings.loadingLabel) : '')
 const alertKinds = new Set<MarkdownSourceNoticeKind>(['conflict', 'live-edits', 'changed', 'error', 'invalid', 'unavailable'])
+/** An alert stays in the panel, over the text; a quiet outcome (saved, unchanged) is the toolbar's status. */
+const alert = computed(() => notice.value && alertKinds.has(notice.value.kind) ? notice.value : undefined)
 const loadError = computed(() => status.value === 'error' ? t.loadFailed : '')
 const errors = computed(() => diagnostics.value.filter(item => item.severity === 'error').length)
 let editor: SourceEditor | undefined
@@ -148,20 +150,51 @@ function requestReload() {
 }
 function confirmDiscardAndReload() { confirmReload.value = false; void props.draft.reload() }
 
+/** What the toolbar shows: one status line and the two actions. A host may render it in its own bar (the `toolbar` slot). */
+const toolbar = computed<MarkdownSourceToolbar>(() => {
+  const quiet = notice.value && !alertKinds.has(notice.value.kind) ? notice.value : undefined
+  const [tone, message]: [MarkdownSourceToolbarTone, string] =
+    loading.value ? ['loading', loadingMessage.value]
+    : busy.value ? ['busy', t.saving]
+    : quiet ? ['saved', NOTICES.value[quiet.kind] + (quiet.detail ? ` ${quiet.detail}` : '')]
+    : readonly.value ? ['readonly', t.readOnly]
+    : dirty.value ? ['dirty', t.dirtyStatus]
+    : ['idle', '']
+  return {
+    tone, message, readonly: readonly.value, dirty: dirty.value, busy: busy.value,
+    canApply: canApply.value && editorReady.value, canDiscard: dirty.value && !busy.value,
+    applyLabel: markdownStrings.apply, discardLabel: t.discardChanges, applyHint: t.dirtyHint,
+    apply, discard: () => props.draft.discard(),
+  }
+})
+defineSlots<{ toolbar?: (props: MarkdownSourceToolbar) => unknown }>()
+
 onMounted(() => { bindViewActivity(); void start() })
 onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
 </script>
 
+
 <template>
   <!-- The workspace tab panel („Zdroj“) names this view; no second region here. -->
   <div class="md-source-panel">
-    <div v-if="notice" class="md-source-notice" :class="'md-source-notice-' + notice.kind" :role="alertKinds.has(notice.kind) ? 'alert' : 'status'">
-      <span>{{ NOTICES[notice.kind] }}<template v-if="notice.detail"> {{ notice.detail }}</template></span>
-      <button v-if="(stale || notice.kind === 'unavailable') && !readonly" type="button" class="md-btn" :disabled="busy" @click="requestReload">{{ t.reloadCurrent }}</button>
+    <!-- One status line and the actions, above the text. A host may place them in its own bar (the `toolbar` slot). -->
+    <slot name="toolbar" v-bind="toolbar">
+      <div class="md-source-toolbar">
+        <span class="md-source-state" role="status"><Transition name="md-source-fade" mode="out-in"><span :key="toolbar.message" :data-tone="toolbar.tone">{{ toolbar.message }}</span></Transition></span>
+        <template v-if="!readonly">
+          <button type="button" class="md-btn" :disabled="!toolbar.canDiscard" @click="toolbar.discard">{{ t.discardChanges }}</button>
+          <button type="button" class="md-btn-primary" :disabled="!toolbar.canApply" :title="t.dirtyHint" @click="apply">{{ markdownStrings.apply }}</button>
+        </template>
+      </div>
+    </slot>
+    <div v-if="alert" class="md-source-notice" :class="'md-source-notice-' + alert.kind" role="alert">
+      <span>{{ NOTICES[alert.kind] }}<template v-if="alert.detail"> {{ alert.detail }}</template></span>
+      <button v-if="(stale || alert.kind === 'unavailable') && !readonly" type="button" class="md-btn" :disabled="busy" @click="requestReload">{{ t.reloadCurrent }}</button>
     </div>
     <div class="md-source-body" :aria-busy="loading || undefined">
       <div ref="host" class="md-source-editor" @focusin="setViewActive(true)" @focusout="onFocusOut" />
-      <p v-if="loading" class="md-source-status" role="status">{{ loadingMessage }}</p>
+      <!-- Work in progress, once it takes a moment: a light passing along the top edge (standing still under reduced motion). -->
+      <div v-if="loading && slow" class="md-source-progress" aria-hidden="true" />
       <!-- Monaco failed (offline, CSP): the text stays readable and selectable. -->
       <pre v-if="editorError" class="md-source-fallback" tabindex="0" :aria-label="t.fallbackAriaLabel(ariaLabel)">{{ text }}</pre>
     </div>
@@ -177,42 +210,44 @@ onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
         </button>
       </li>
     </ul>
-    <footer v-if="!readonly" class="md-source-actions">
-      <span class="md-source-hint">{{ busy ? t.saving : dirty ? t.dirtyHint : t.cleanHint }}</span>
-      <button type="button" class="md-btn" :disabled="!dirty || busy" @click="draft.discard()">{{ t.discardChanges }}</button>
-      <button type="button" class="md-btn-primary" :disabled="!canApply || !editorReady" @click="apply">{{ markdownStrings.apply }}</button>
-    </footer>
-    <p v-else class="md-source-hint md-source-readonly">{{ t.readOnly }}</p>
     <MarkdownDraftConfirmation :open="confirmReload" :label="t.reloadCurrent" :message="t.reloadConfirmMessage"
       :discard-label="t.discardDraftAndLoad" @continue="confirmReload = false" @discard="confirmDiscardAndReload" />
   </div>
 </template>
 
 <style scoped>
-.md-source-panel { height:100%; min-height:0; display:flex; flex-direction:column; color:var(--text,#102f36); background:var(--paper,#fff); font-family:var(--font-sans,inherit); }
-.md-source-notice { display:flex; align-items:center; gap:12px; margin:0; padding:10px 20px; font-size:13px; line-height:1.45; border-bottom:1px solid var(--line,#d4e4e7);
-  background:color-mix(in oklab, var(--amber,#b66b12) 14%, var(--paper,#fff)); }
+.md-source-panel { container:md-source-panel / inline-size; height:100%; min-height:0; display:flex; flex-direction:column; color:var(--text,#102f36); background:var(--paper,#fff); font-family:var(--font-sans,inherit); }
+.md-source-toolbar { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line,#d4e4e7); }
+.md-source-state { flex:1; min-width:0; font-size:12.5px; color:var(--text-dim,#49676e); }
+.md-source-state > span { display:inline-flex; align-items:center; gap:7px; }
+/* Unsaved work: a small accent dot before the words. */
+.md-source-state > [data-tone=dirty]::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent,#58a9b9); }
+.md-source-fade-enter-active, .md-source-fade-leave-active { transition:opacity var(--md-motion-fast) var(--md-motion-ease); }
+.md-source-fade-enter-from, .md-source-fade-leave-to { opacity:0; }
+/* An alert: a tinted card with a thin outline of its own colour, inside the panel, above the text. */
+.md-source-notice { --tone:var(--amber,#b66b12); display:flex; align-items:center; gap:12px; margin:10px 12px 0; padding:9px 12px; font-size:13px; line-height:1.45;
+  border:1px solid color-mix(in srgb, var(--tone) 32%, transparent); border-radius:var(--radius-sm,8px); background:color-mix(in srgb, var(--tone) 9%, var(--paper,#fff));
+  animation:md-fade-in var(--md-motion-base) var(--md-motion-ease); }
 .md-source-notice > span { flex:1; }
-.md-source-notice-saved,.md-source-notice-unchanged { background:color-mix(in oklab, var(--green,#137b70) 12%, var(--paper,#fff)); }
-.md-source-notice-error,.md-source-notice-invalid,.md-source-notice-conflict { background:color-mix(in oklab, var(--red,#b42318) 12%, var(--paper,#fff)); }
+.md-source-notice-error,.md-source-notice-invalid,.md-source-notice-conflict { --tone:var(--red,#b42318); }
 .md-source-body { position:relative; flex:1; min-height:0; }
 .md-source-editor { position:absolute; inset:0; }
-/* Same metrics as the editor skeleton and Monaco (13px/19px, gutter offset). */
-.md-source-status { position:absolute; top:0; left:0; margin:0; padding:6px 12px; font-size:12px; line-height:1.4; color:var(--text-dim,#49676e); }
-.md-source-fallback { position:absolute; inset:0; margin:0; padding:29px 12px 0 26px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;
-  font:13px/19px var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace); color:var(--text,#102f36); background:var(--paper,#fff); }
+.md-source-progress { position:absolute; inset:0 0 auto; z-index:1; height:2px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--accent,#58a9b9), transparent); background-size:200% 100%;
+  animation:md-fade-in var(--md-motion-base) var(--md-motion-ease), md-source-progress var(--md-motion-loop) var(--md-motion-ease-io) infinite; }
+@keyframes md-source-progress { from { background-position:200% 0; } to { background-position:-200% 0; } }
+.md-source-fallback { position:absolute; inset:0; margin:0; padding:12px 14px 12px 26px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;
+  font:13px/20px var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace); color:var(--text,#102f36); background:var(--paper,#fff); }
 .md-source-fallback:focus-visible { outline:var(--focus-ring,2px solid var(--accent,#58a9b9)); outline-offset:-2px; }
-.md-source-error { display:flex; align-items:center; gap:12px; padding:10px 20px; font-size:13px; color:var(--red,#b42318); border-top:1px solid var(--line,#d4e4e7); }
+.md-source-error { display:flex; align-items:center; gap:12px; padding:10px 16px; font-size:13px; color:var(--red,#b42318); border-top:1px solid var(--line,#d4e4e7); }
 .md-source-error > span { flex:1; }
-.md-source-diagnostics { max-height:132px; overflow:auto; margin:0; padding:6px 12px; list-style:none; border-top:1px solid var(--line,#d4e4e7); font-size:12px; }
-.md-source-diagnostics button { width:100%; display:flex; gap:8px; padding:5px 8px; border:0; border-radius:var(--radius-sm,6px); background:transparent; color:var(--text,#102f36); font:inherit; text-align:left; cursor:pointer; }
-.md-source-diagnostics button:hover { background:var(--bg-3,#e2eef0); }
-.md-source-diagnostics button:focus-visible { outline:var(--focus-ring,2px solid var(--accent,#58a9b9)); }
+.md-source-diagnostics { max-height:132px; overflow:auto; margin:0; padding:6px; list-style:none; border-top:1px solid var(--line,#d4e4e7); font-size:12.5px; }
+.md-source-diagnostics button { width:100%; display:flex; gap:8px; padding:5px 8px; border:0; border-radius:var(--radius-sm,6px); background:transparent; color:var(--text,#102f36); font:inherit; text-align:left; cursor:pointer;
+  transition:background-color var(--md-motion-fast) var(--md-motion-ease); }
+@media (hover:hover) and (pointer:fine) { .md-source-diagnostics button:hover { background:var(--bg-3,#e2eef0); } }
+.md-source-diagnostics button:focus-visible { outline:var(--focus-ring,2px solid var(--accent,#58a9b9)); outline-offset:-2px; }
 .md-source-diagnostic-kind { flex:none; font-weight:600; }
 .md-source-diagnostic-error .md-source-diagnostic-kind { color:var(--red,#b42318); }
 .md-source-diagnostic-warning .md-source-diagnostic-kind { color:var(--amber,#b66b12); }
-.md-source-actions { display:flex; align-items:center; gap:8px; padding:12px 20px; border-top:1px solid var(--line,#d4e4e7); }
-.md-source-hint { flex:1; font-size:12px; color:var(--text-dim,#49676e); }
-.md-source-readonly { flex:none; margin:0; padding:12px 20px; border-top:1px solid var(--line,#d4e4e7); }
-@media(max-width:600px) { .md-source-actions { flex-wrap:wrap; padding:10px; } .md-source-hint { flex-basis:100%; } .md-source-notice { flex-wrap:wrap; padding:10px; } }
+@container md-source-panel (max-width:600px) { .md-source-toolbar { flex-wrap:wrap; } .md-source-state { flex-basis:100%; } .md-source-notice { flex-wrap:wrap; } }
 </style>

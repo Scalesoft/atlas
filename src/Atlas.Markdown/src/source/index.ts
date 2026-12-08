@@ -4,7 +4,7 @@
 // dynamic imports. Monaco, its CSS and workers load only through `import('./monaco/editor')`, the headless
 // session only through `import('./session')`. No public type here mentions Monaco.
 // Plugins and `./vue` may import this entry; core may not (tests/contracts/architecture.mjs).
-import { showSourceSkeleton } from './skeleton'
+import { showSourceSkeleton, sourceLook } from './skeleton'
 import type {
   MarkdownSourceProtectedRange, MarkdownSourceSession, MarkdownSourceSessionOptions,
 } from './session'
@@ -148,13 +148,27 @@ export function prefetchSourceEditor(): boolean {
  * `value` shows at once and Monaco replaces it when its chunk arrives. Call `destroy()` when done.
  */
 export async function mountSourceEditor(host: HTMLElement, options: SourceEditorOptions): Promise<SourceEditor> {
-  const removeSkeleton = showSourceSkeleton(host, options.value, options.labels?.loadingLabel)
+  const look = sourceLook(host)
+  const removeSkeleton = showSourceSkeleton(host, options.value, options.labels?.loadingLabel, { look, glyphMargin: !!options.protectedBlocks?.length })
+  let editor: SourceEditor
   try {
     const [{ mountSourceEditor: mount }, { protectedFence }] = await loadEditor()
     // The skeleton stays while a view's own setup chunk may still be arriving; it is absolutely
     // positioned, so Monaco measures the host as if it were not there.
-    return await mount(host, options, protectedFence)
-  } finally { removeSkeleton() }
+    editor = await mount(host, options, protectedFence, look)
+  } catch (error) { removeSkeleton(); throw error }
+  // Monaco fades in over the skeleton, which is laid out the same, and only then goes: the text never blinks.
+  const surface = host.querySelector(':scope > [data-source-surface]')
+  const style = host.ownerDocument.defaultView?.getComputedStyle(host)
+  // The editor's motion tokens as the host resolves them (motion.css; reduced motion included).
+  const base = style?.getPropertyValue('--md-motion-base').trim() ?? ''
+  const duration = base.endsWith('ms') ? parseFloat(base) : base.endsWith('s') ? parseFloat(base) * 1000 : NaN
+  const fade = Number.isFinite(duration)
+    ? surface?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration, easing: style?.getPropertyValue('--md-motion-ease').trim() || 'linear' })
+    : undefined
+  if (fade) fade.finished.then(removeSkeleton, removeSkeleton)
+  else removeSkeleton()
+  return editor
 }
 
 // Headless Markdown source session (phase 2), loaded on first use.

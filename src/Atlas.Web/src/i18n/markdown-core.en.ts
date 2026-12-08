@@ -592,8 +592,8 @@ const core: Core = {
     errorKind: "Error",
     warningKind: "Warning",
     diagnosticLine: (line, message) => `Line ${line}: ${message}`,
-    dirtyHint: "Changes in progress. Apply replaces the page as a new version.",
-    cleanHint: "No changes.",
+    dirtyHint: "Apply replaces the page with the source as a new version.",
+    dirtyStatus: "Unsaved changes",
     discardChanges: "Discard changes",
   },
 };

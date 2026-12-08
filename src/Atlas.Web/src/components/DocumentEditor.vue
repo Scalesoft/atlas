@@ -86,7 +86,7 @@ import { historyApi } from "../history";
 import { reapplyUnsent } from "../editor/unsentEdits";
 import OpenApiDetailPanels from "./OpenApiDetailPanels.vue";
 import { prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
-import { MarkdownSourcePanel, markdownProjection, usePageSourceDraft } from "../pageSourceDraft";
+import { MarkdownSourcePanel, markdownProjection, usePageSourceDraft, type MarkdownSourceToolbar } from "../pageSourceDraft";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import {
   createMarkdownImportHooks,
@@ -545,6 +545,8 @@ const sourceDraft = usePageSourceDraft({
 const sourceDirty = computed(() => sourceDraft.dirty.value);
 // The raised segment of the switch is one thumb that glides to the chosen view, like the other segmented switches (segmentedThumb.ts).
 const sourceSwitch = ref<HTMLElement>();
+/** The row of the switch; the source panel puts its status and actions into it. */
+const sourceBar = ref<HTMLElement>();
 const sourceThumb = useSegmentedThumb(sourceSwitch, '[aria-pressed="true"]', sourceTab);
 /** The document rises in only when it comes back from the source, never when the page opens; off again once it has (see the pane). */
 const sourceVisited = ref(false);
@@ -1220,9 +1222,12 @@ defineExpose({
   </div>
   <!-- Dokument | Zdroj: a plain switch between two panes. The document stays mounted (hidden) while the source is shown,
        so switching never remounts the editor or resets its undo history. -->
-  <div v-if="sourceOffered" ref="sourceSwitch" v-bind="sourceThumb" class="source-switch" :class="{ 'is-locked': !canEdit }" :inert="!canEdit || undefined" role="group" :aria-label="shellMore.doc.pageView">
-    <button type="button" :aria-pressed="!sourceTab" @click="requestSourceClose">{{ shellMore.doc.documentTab }}</button>
-    <button type="button" :aria-pressed="sourceTab" @pointerenter="prefetchPageSource" @focus="prefetchPageSource" @click="!sourceTab && emit('requestSource')">{{ shellMore.doc.sourceTab }}</button>
+  <!-- The switch's row is the source's bar too: its status at the left, Zahodit / Použít at the right (the panel's toolbar slot). -->
+  <div v-if="sourceOffered" ref="sourceBar" class="source-bar">
+    <div ref="sourceSwitch" v-bind="sourceThumb" class="source-switch" :class="{ 'is-locked': !canEdit }" :inert="!canEdit || undefined" role="group" :aria-label="shellMore.doc.pageView">
+      <button type="button" :aria-pressed="!sourceTab" @click="requestSourceClose">{{ shellMore.doc.documentTab }}</button>
+      <button type="button" :aria-pressed="sourceTab" @pointerenter="prefetchPageSource" @focus="prefetchPageSource" @click="!sourceTab && emit('requestSource')">{{ shellMore.doc.sourceTab }}</button>
+    </div>
   </div>
   <!-- The enter class goes with its animation: a finished one still holds a transform on the pane, and the editor's fixed layers
        (fullscreen, toolbars) would then be placed from the pane, not from the window. -->
@@ -1279,7 +1284,17 @@ defineExpose({
   </div>
   <div v-if="sourceTab" ref="sourcePane" class="source-pane" :style="{ '--source-height': sourceHeight }" :aria-label="shellMore.doc.pageSource" role="region">
     <!-- The panel rises in, not the pane: the pane is measured where it stands. -->
-    <component :is="MarkdownSourcePanel" :draft="sourceDraft" class="atlas-view-enter" @escape="requestSourceClose" />
+    <component :is="MarkdownSourcePanel" :draft="sourceDraft" class="atlas-view-enter" @escape="requestSourceClose">
+      <template #toolbar="bar: MarkdownSourceToolbar">
+        <Teleport :to="sourceBar" :disabled="!sourceBar">
+          <span class="source-state" role="status"><Transition name="source-state" mode="out-in"><span :key="bar.message" :data-tone="bar.tone">{{ bar.message }}</span></Transition></span>
+          <div v-if="!bar.readonly" class="source-actions">
+            <Button type="button" variant="ghost" size="sm" :disabled="!bar.canDiscard" @click="bar.discard">{{ bar.discardLabel }}</Button>
+            <Button type="button" size="sm" :disabled="!bar.canApply" :title="bar.applyHint" @click="bar.apply">{{ bar.applyLabel }}</Button>
+          </div>
+        </Teleport>
+      </template>
+    </component>
     <!-- The shared unsaved-changes question (Zůstat / Zahodit / Použít a zavřít); a host operation offers no Apply. -->
     <UnsavedChangesDialog :open="!!sourceConfirmation" :can-save="!!sourceConfirmation?.apply" :saving="sourceDraft.busy.value"
       :message="sourceConfirmation?.apply ? shellMore.doc.sourceUnsaved : shellMore.doc.sourceUnsavedExcluded" :save-label="shellMore.doc.applyAndClose"
@@ -1298,7 +1313,27 @@ defineExpose({
 .editor-connection-error summary { cursor: pointer; }
 /* Refresh 2.5 (board 04): a quiet segmented control, the chosen view on a raised white segment. The header above it ends
    at its metadata row with no padding, so the switch keeps its own distance: at -2px it sat on the state chip. */
-.source-switch { --thumb-inset: 2px; --thumb-radius: calc(9px - 2px); align-self: center; display: flex; gap: 2px; margin: 12px 0 8px; padding: 2px; border-radius: 9px; background: var(--hover); }
+.source-switch { --thumb-inset: 2px; --thumb-radius: calc(9px - 2px); grid-column: 2; display: flex; gap: 2px; margin: 12px 0 8px; padding: 2px; border-radius: 9px; background: var(--hover); }
+/* The switch stays in the middle of its row whatever stands beside it: the source's status at the left, its actions at the right. */
+.source-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
+.source-state { grid-row: 1; grid-column: 1; min-width: 0; color: var(--muted); font-size: 12.5px; }
+.source-state > span { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Unsaved work: a small accent dot before the words. */
+.source-state > [data-tone="dirty"]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.source-state-enter-active, .source-state-leave-active { transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
+.source-state-enter-from, .source-state-leave-to { opacity: 0; }
+.source-actions { grid-row: 1; grid-column: 3; justify-self: end; display: flex; gap: 6px; }
+.source-actions :deep(button) { height: 28px; }
+/* The switch's own margins, so all three share one centre line. */
+.source-state, .source-actions { margin: 12px 0 8px; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out) both; }
+/* A narrow room: the switch keeps its own line, the status and the actions share the next one. */
+@container workspace-content (max-width: 600px) {
+  .source-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .source-switch { grid-column: 1 / -1; justify-self: center; }
+  .source-state, .source-actions { grid-row: 2; margin-top: 0; }
+  .source-state { grid-column: 1; }
+  .source-actions { grid-column: 2; }
+}
 /* A locked page keeps the row's place (J7.1): the switch is only invisible, so no heading moves when the lock is toggled. */
 .source-switch.is-locked { visibility: hidden; }
 /* A phone has no room for an invisible row (30 px above the first block): there it leaves the layout. */
@@ -1341,8 +1376,11 @@ defineExpose({
   --source-gap: 16px;
   height: max(320px, calc(var(--source-height, 100dvh) - var(--source-gap)));
   min-width: 0;
+  /* A card of the page, like a table or a code block in it; the editor inside takes its colours (Monaco's theme reads them). */
   overflow: hidden;
   border: 1px solid var(--line);
+  border-radius: var(--radius, 10px);
+  background: var(--surface);
   /* The source panel's tokens follow the wiki theme. */
   --paper: var(--surface);
   --text-dim: var(--muted);

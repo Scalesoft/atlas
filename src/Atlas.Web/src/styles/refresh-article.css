@@ -40,6 +40,9 @@
     margin-right: var(--article-gutter);
   }
 }
+/* The page source stands on the header's column: its bar (switch, status, actions) and its card share the title's edges. */
+.atlas .document-body :is(.source-bar, .source-pane) { box-sizing: border-box; width: calc(100% - 2 * var(--article-gutter)); margin-inline: auto; }
+.atlas[data-reading-width="comfortable"] .document-body :is(.source-bar, .source-pane) { max-width: var(--article-measure); }
 /* Room above the first line for the toolbar of a component there (42 px and its 6 px gap, contextToolbar.css): it stays inside the
    editor, under the Dokument/Zdroj switch, never over it. */
 .atlas .document-body { --article-top: 34px; }

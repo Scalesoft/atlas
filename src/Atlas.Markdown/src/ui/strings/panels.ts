@@ -31,7 +31,8 @@ export interface PanelsStrings {
   warningKind: string
   diagnosticLine: (line: number, message: string) => string
   dirtyHint: string
-  cleanHint: string
+  /** The toolbar's status of unsaved work, a few words. */
+  dirtyStatus: string
   discardChanges: string
 }
 
@@ -63,7 +64,7 @@ export const panelsStrings: PanelsStrings = registerMarkdownStrings('panels', {
   errorKind: 'Chyba',
   warningKind: 'Upozornění',
   diagnosticLine: (line, message) => `Řádek ${line}: ${message}`,
-  dirtyHint: 'Rozpracované změny. Použít nahradí stránku jako novou revizi.',
-  cleanHint: 'Beze změn.',
+  dirtyHint: 'Použít nahradí stránku zdrojem jako novou revizi.',
+  dirtyStatus: 'Neuložené změny',
   discardChanges: 'Zahodit změny',
 } satisfies PanelsStrings)

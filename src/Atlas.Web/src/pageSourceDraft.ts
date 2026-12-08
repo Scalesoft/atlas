@@ -7,6 +7,9 @@ import {
 } from "@atlas/markdown/vue";
 import type { PageSourceSaveResult } from "./pageSource";
 
+/** The source panel's `toolbar` slot: DocumentEditor puts the status and the actions into the row of its switch. */
+export type { MarkdownSourceToolbar } from "@atlas/markdown/vue";
+
 /** The part of the editor's `MarkdownSourceDraft` Atlas drives. */
 export interface PageSourceDraft {
   readonly dirty: ComputedRef<boolean>;
