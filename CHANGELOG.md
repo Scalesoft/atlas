@@ -23,6 +23,9 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 ### API ve stránce
 - Tabulky v popisech operací a schémat v dokumentaci API (Scalar) už nezužují sloupce na pár písmen: sloupec je široký aspoň jako jeho nejdelší slovo či kód, kód a slova se uvnitř nelámou, dlouhý text se zalamuje a tabulka širší než sloupec se posouvá ve vlastním rámečku.
 
+### Tabulky na telefonu
+- Tabulka v úzkém dokumentu (telefon, úzký sloupec vedle panelu) využije celou šířku textu: její okraje lícují s odstavci a bloky kódu, nad ní už není prázdný pruh a text v buňkách se láme méně. Úchyty řádků a sloupců a „+“ pro vložení leží při úpravách přes okraj tabulky místo rezervovaného místa kolem ní, takže odemknutí úprav tabulku neposune a kolem tabulky, která se vejde, se neobjeví posuvník. Na širší stránce se nic nemění.
+
 ### Zdroj stránky
 - Blok kódu, jehož text končí prázdným řádkem nebo obsahuje vlastní ohraničení ```` ``` ```` (třeba vložený Markdown), už se ve zdroji stránky nezamyká jako „Chráněný blok“: zapisuje se delším ohraničením a koncový řádek si drží, takže se čte zpět beze změny a dá se upravovat. Totéž platí pro Markdown, který vrací API a MCP.
 - Text jako `&lt;yyyy&gt;`, doslovné `==rovnítka==` nebo `$x$` a mezera na okraji tučného textu či kurzívy už blok ve zdroji nezamknou: Markdown je escapuje (`&amp;lt;`, `\==`, `\$`), takže se čtou zpět jako text. API a MCP proto vracejí text, jaký je na stránce, místo `<` nebo vzorce.

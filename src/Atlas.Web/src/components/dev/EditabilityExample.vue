@@ -16,8 +16,8 @@ import SettingsSection from "../settings/SettingsSection.vue";
 // and the public view. The contract 3.6-0: all three look the same, editing adds only affordances (src/contracts/editability.ts).
 const theme = useEditorTheme();
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
-const page = (plugin: { id: string; version: number }, ...content: object[]): MarkdownRichValue =>
-  ({ format: "atlas-rich", version: 1, plugins: [plugin], document: { type: "doc", content } }) as MarkdownRichValue;
+const page = (plugin: { id: string; version: number } | null, ...content: object[]): MarkdownRichValue =>
+  ({ format: "atlas-rich", version: 1, plugins: plugin ? [plugin] : [], document: { type: "doc", content } }) as MarkdownRichValue;
 const staticPlugins = atlasContentPlugins({ kind: "history" });
 const requirement = (id: string, title: string, attrs: object, ...nested: object[]) =>
   ({ type: "requirement", attrs: { id: `0b6f7c1e-5d2a-4f3b-9c8d-1e2f3a4b5c${id}`, ...attrs }, content: [paragraph(title), ...nested] });
@@ -55,6 +55,11 @@ const samples = [
   sample("Požadavky", page({ id: "atlas-requirements", version: 2 }, ...requirements)),
   sample("Přehled požadavků", page({ id: "atlas-requirements", version: 2 }, { type: "overview", attrs: { id: "5d1b8a3e-2c47-4e9f-8a60-7b3c9d2e1f40", kind: "requirements" } }, ...requirements)),
   sample("Diagram", page({ id: "diagrams", version: 2 }, { type: "diagram", attrs: { data: { version: 1, source: "flowchart LR\n  A[Požadavek] --> B[Schválení] --> C[Nasazení]", caption: "Postup zakázky" } } })),
+  // A table's edges line up with the code block and the text on a phone too; its controls take no room of their own.
+  sample("Tabulka", page(null, { type: "codeBlock", attrs: { language: "json" }, content: [{ type: "text", text: "{ \"stav\": \"aktivní\" }" }] },
+    { type: "table", content: [["Pole", "Využití"], ["stav", "Zobrazuje se v přehledu zakázek a ve filtru stavů"], ["vlastník", "Komu přijde upozornění na změnu"]]
+      .map((row, index) => ({ type: "tableRow", content: row.map(text => ({ type: index ? "tableCell" : "tableHeader", content: [paragraph(text)] })) })) },
+    paragraph("Text pod tabulkou."))),
   sample("Vzorec", page({ id: "math", version: 1 }, { type: "mathBlock", attrs: { data: { version: 1, expression: "E = mc^2" } } })),
   sample("Obsah", page({ id: "toc", version: 1 }, { type: "tableOfContents", attrs: { data: { version: 1, title: "Obsah dokumentu", minLevel: 1, maxLevel: 3 } } },
     { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Úvod" }] }, paragraph("Text úvodu."),

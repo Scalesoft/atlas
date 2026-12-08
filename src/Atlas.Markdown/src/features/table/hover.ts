@@ -33,6 +33,7 @@ export function trackTableHover(overlay: HTMLDivElement, table: HTMLTableElement
         const boundary = rowIdx + 1
         mover.style.setProperty('--tt-insert-offset', `${rowOffset}px`)
         mover.dataset.boundary = String(boundary)
+        mover.toggleAttribute('data-edge', !row.nextElementSibling)
         mover.setAttribute('aria-label', tableStrings.insertRowAfterLabel(boundary))
         mover.setAttribute('data-active', '1')
       }
@@ -46,6 +47,7 @@ export function trackTableHover(overlay: HTMLDivElement, table: HTMLTableElement
         const boundary = colIdx + 1
         mover.style.setProperty('--tt-insert-offset', `${colOffset}px`)
         mover.dataset.boundary = String(boundary)
+        mover.toggleAttribute('data-edge', !cell.nextElementSibling)
         mover.setAttribute('aria-label', tableStrings.insertColumnAfterLabel(boundary))
         mover.setAttribute('data-active', '1')
       }

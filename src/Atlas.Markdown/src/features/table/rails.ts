@@ -192,6 +192,8 @@ function inserter(doc: Document, axis: RailAxis, count: number, run: RunCommand)
   button.dataset.testid = `table-${axis}-insert`
   button.append(Object.assign(doc.createElement('span'), { className: 'tt-insert-icon' }))
   button.dataset.boundary = String(count)
+  // The table's last boundary: a narrow document draws its inserter inside the table (tables.css).
+  button.toggleAttribute('data-edge', true)
   button.setAttribute('aria-label', axis === 'col' ? tableStrings.insertColumnAfterLabel(count) : tableStrings.insertRowAfterLabel(count))
   button.addEventListener('mousedown', preventBubbleAndDefault)
   button.addEventListener('pointerdown', preventBubbleAndDefault)
