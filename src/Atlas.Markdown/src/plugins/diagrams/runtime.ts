@@ -373,8 +373,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directionChoice.group.hidden = !chart; directionChoice.sync(direction)
-      // Only a flowchart has handles (rename, +, connect); the other kinds only jump to the line.
-      hint.textContent = restHint()
+      // Only a flowchart has handles (rename, +, connect); the other kinds only jump to the line. Closed, the panel reads the same to
+      // a reader and a writer (editability contract, rule 3): opening words it for the mode (syncMode).
+      if (opened) hint.textContent = restHint()
       // Mermaid lays these kinds out with its shared renderer (ELK applies); lines are a flowchart's setting.
       const kind = context.data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] ?? ''
       layoutChoice.group.hidden = !/^(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram|requirementDiagram)$/.test(kind)

@@ -72,6 +72,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - `/api/tags` má vlastní limit `tag-suggestions` místo limitu sdíleného s osobním API a Znalostmi (nabídka štítků dostávala 429).
 - Posuvník Detail má názvy úrovní; výchozí úroveň čtenáře se pamatuje pro všechny stránky (`overviewKinds.ts`). Karta Kanbanu otevře požadavek jako jeho sekci stránky (`is-opened`), Esc vrátí kurzor na přehled.
 - Přesun sloupce a řádku tabulky tažením, nabídka řádku stromu bez posuvníku (`maxHeight` popupu) a nabídka nad výběrem, která sleduje posun stránky.
+- Zavřený panel diagramu vypadá pro čtenáře i pisatele stejně (kontrakt editovatelnosti, pravidlo 3): nápověda podle režimu se nastaví až při otevření.
 
 ### Značka
 - Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).
