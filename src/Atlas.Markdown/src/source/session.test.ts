@@ -755,6 +755,17 @@ describe('Markdown source session: diagnostics', () => {
       message: `Chráněný blok „${block.id}“ je uvnitř neuzavřeného bloku kódu z řádku 1. Uzavřete blok kódu řádkem \`\`\`.` }])
   })
 
+  it('refuses a code block that swallows the rest of the page or a fence with a language', () => {
+    // The page „Záloha databází“ (5.3.7): a ```json block left open took in the headings and ```powershell blocks after it.
+    const session = open(rich([p('Úvod.')]))
+    expect(errors(session.apply(['Úvod.', '', '```json', '{ "a": 1 }', '', '## Obnova', '', '```powershell', 'createdb x', '```', '', 'Konec.'].join('\n')))).toEqual([{ line: 8,
+      message: 'Řádek ```powershell blok kódu z řádku 3 neuzavře (uzavírací řádek nemá jazyk), takže text za ním zůstane kódem. Uzavřete blok kódu řádkem ``` před ním, nebo má-li ukázka obsahovat ohraničení, ohraničte ji delším ````.' }])
+    expect(errors(session.apply(['Úvod.', '', '~~~sh', 'make', '', 'Konec.'].join('\n')))).toEqual([{ line: 3,
+      message: 'Blok kódu z řádku 3 není uzavřený a pohltil by zbytek stránky. Uzavřete ho řádkem ~~~.' }])
+    // A longer fence carries a sample with its own fences, as the writer writes it.
+    expect(ok(session.apply(['Úvod.', '', '````md', '```sh', 'make', '```', '````'].join('\n'))).changed).toBe(true)
+  })
+
   // The Monaco guard (monaco/protectedBlocks.ts) must protect exactly the fences this session reads.
   it('shares its fence grammar with the Monaco guard', () => {
     const { session, block, range, all } = withChart()

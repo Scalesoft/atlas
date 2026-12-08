@@ -620,7 +620,7 @@ class SourceSession implements MarkdownSourceSession {
     const seen = new Map<string, number>()
     let segment: string[] = []
     let segmentStart = 1
-    let fence: { char: string; length: number; line: number } | null = null
+    let fence: { char: string; length: number; line: number; nested?: boolean } | null = null
 
     const cache = new Map<string, readonly SessionItem[]>()
     const isList = (item: SessionItem | undefined) => item?.kind === 'markdown' && LISTS.has(item.json.type!)
@@ -684,7 +684,13 @@ class SourceSession implements MarkdownSourceSession {
         segment.push(line)
         const close = FENCE_OPEN.exec(line)
         if (close && close[2]![0] === fence.char && close[2]!.length >= fence.length && !close[3]!.trim()) fence = null
-        else {
+        else if (close && close[2]![0] === fence.char && close[2]!.length >= fence.length && !fence.nested && !PROTECTED_OPEN.test(line)) {
+          // ```lang inside a ``` block reads as code, and the next bare ``` closes the block early: pasted Markdown
+          // with its own fences, or a block left open (the page „Záloha databází“, 5.3.7). The writer never writes it.
+          fence.nested = true
+          errors.push({ line: lineNumber, column: 1, severity: 'error',
+            message: sourceStrings.fenceInsideCode(fence.line, line.trim(), fence.char.repeat(fence.length)) })
+        } else {
           // Session ids are random: a known fence inside code means a broken code fence swallowed it.
           const swallowed = PROTECTED_OPEN.exec(line)
           if (swallowed && this.protectedMap.has(swallowed[1]!)) {
@@ -749,6 +755,8 @@ class SourceSession implements MarkdownSourceSession {
       }
       segment.push(line)
     }
+    // Markdown would end the block with the page; the writer always closes it, so an open block is an edit's mistake.
+    if (fence) errors.push({ line: fence.line, column: 1, severity: 'error', message: sourceStrings.unclosedCode(fence.line, fence.char.repeat(fence.length)) })
     flush(lines.length + 1)
     settle()
     // Only the latest text's segments are kept: an edit reparses just the segments it touched.
