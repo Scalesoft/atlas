@@ -59,10 +59,13 @@ function elementIssue(element: Element, message: string): MarkdownDialectIssue |
   if (!construct) return null
   return { line: Number(element.getAttribute('data-md-line')) || 1, column: Number(element.getAttribute('data-md-column')) || 1, construct, message }
 }
-/** A dialect element (fence or link) whose data failed validation; it stays a code block or literal text. */
+/**
+ * A dialect element (fence or link) whose data failed validation; it stays a code block or literal text. A ```mermaid fence the
+ * diagram refuses is only a warning, as the server reads it (MarkdownToRich): such a code block may already be stored.
+ */
 export function reportMarkdownDialectFailure(element: Element, error: unknown): void {
   const issue = elementIssue(element, error instanceof Error ? error.message : String(error))
-  if (issue) reportMarkdownDialectIssue('invalid', { ...issue, message: inputStrings.dialectInvalidComponent(issue.construct, issue.message) })
+  if (issue) reportMarkdownDialectIssue(issue.construct.startsWith('a-') ? 'invalid' : 'warning', { ...issue, message: inputStrings.dialectInvalidComponent(issue.construct, issue.message) })
 }
 /** A warning about a dialect element that is otherwise read, e.g. a chart grid overridden by its linked table. */
 export function reportMarkdownDialectWarning(element: Element, message: string): void {
