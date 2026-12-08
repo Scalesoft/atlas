@@ -5,7 +5,7 @@ import {
   MarkdownSourcePanel as EditorSourcePanel,
   useMarkdownSourceDraft,
 } from "@atlas/markdown/vue";
-import type { PageSourceSaveResult } from "./pageSource";
+import type { PageSourceBackupStore, PageSourceSaveResult } from "./pageSource";
 
 /** The source panel's `toolbar` slot: DocumentEditor puts the status and the actions into the row of its switch. */
 export type { MarkdownSourceToolbar } from "@atlas/markdown/vue";
@@ -25,6 +25,8 @@ export interface PageSourceDraftOptions {
   readonly?: () => boolean;
   /** `base`: the page the source text was made from (useMarkdownSourceDraft `MarkdownSourceSaveContext`). */
   save(value: MarkdownRichValue, text: string, context: { readonly signal: AbortSignal; readonly base: MarkdownRichValue }): Promise<PageSourceSaveResult>;
+  /** Keeps an unsaved draft through a crash or a closed tab (`pageSourceBackup`). */
+  backup?: PageSourceBackupStore;
 }
 
 // Through `unknown`: in source mode the editor's own declarations carry a second copy of Vue's ref and component

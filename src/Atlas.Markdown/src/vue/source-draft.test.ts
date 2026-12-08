@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, isRef, nextTick, ref, shallowRef, type App, type EffectScope, type Ref } from 'vue'
 import type { MarkdownRichValue } from '../core'
 import type { SourceEditor, SourceEditorOptions } from '../source'
-import type { MarkdownSourceDraftOptions } from './useMarkdownSourceDraft'
+import type { MarkdownSourceBackup, MarkdownSourceDraftOptions } from './useMarkdownSourceDraft'
 
 // The panel must never pull Monaco in a unit test: stand in for the lazy editor.
 const mounts: { host: HTMLElement; options: SourceEditorOptions; editor: SourceEditor & { value: string; readonly: boolean; diagnostics: unknown[] } }[] = []
@@ -151,6 +151,90 @@ describe('useMarkdownSourceDraft', () => {
     expect(draft.stale.value).toBe(false)
   })
 
+  describe('backup of an unsaved draft', () => {
+    /** The host's storage (Atlas: localStorage per account and page), in memory. */
+    const memory = (entry?: MarkdownSourceBackup) => {
+      const store = { entry, load: () => store.entry, save: vi.fn((next: MarkdownSourceBackup | undefined) => { store.entry = next }) }
+      return store
+    }
+    const backedDraft = (store: ReturnType<typeof memory>, value = ref(page('První', 'Druhý')), save?: Save) => {
+      const scope = effectScope(); scopes.push(scope)
+      return scope.run(() => useMarkdownSourceDraft({ value, readonly: false, save: save ?? vi.fn(async () => ({ ok: true as const })), backup: store }))!
+    }
+
+    it('keeps typing a moment after it stops and on close, and offers it back on the same page', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      vi.setSystemTime(new Date(2026, 11, 8, 15, 42))
+      const store = memory()
+      const first = backedDraft(store)
+      await first.open()
+      first.text.value = 'První upravený\n\nDruhý\n'
+      await nextTick()
+      expect(store.entry).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(store.entry).toEqual({ text: 'První upravený\n\nDruhý\n', base: 'První\n\nDruhý\n', savedAt: new Date(2026, 11, 8, 15, 42, 0, 400).getTime() })
+      first.text.value = 'První upravený znovu\n\nDruhý\n'
+      // The tab closes before the pause: closing keeps the last text.
+      first.close()
+      expect(store.entry?.text).toBe('První upravený znovu\n\nDruhý\n')
+
+      const second = backedDraft(store)
+      await second.open()
+      expect(second.backup.value).toEqual({ savedAt: store.entry!.savedAt, current: true })
+      second.restoreBackup()
+      expect(second.backup.value).toBeUndefined()
+      expect(second.text.value).toBe('První upravený znovu\n\nDruhý\n')
+      expect(second.canApply.value).toBe(true)
+      expect(await second.apply()).toBe(true)
+      expect(store.entry).toBeUndefined()
+    })
+
+    it('restores a draft made on a page changed since as stale, never to apply, and keeps the base it came from', async () => {
+      const store = memory({ text: 'Stará upravená\n', base: 'Stará\n', savedAt: 1 })
+      const draft = backedDraft(store, ref(page('Nová')))
+      await draft.open()
+      expect(draft.backup.value).toEqual({ savedAt: 1, current: false })
+      draft.restoreBackup()
+      expect(draft.text.value).toBe('Stará upravená\n')
+      expect(draft.stale.value).toBe(true)
+      expect(draft.notice.value?.kind).toBe('changed')
+      expect(draft.canApply.value).toBe(false)
+      draft.text.value = 'Stará upravená ještě víc\n'
+      draft.close()
+      // Still a draft of the old page: the next open offers it as stale again, never as current.
+      expect(store.entry).toMatchObject({ text: 'Stará upravená ještě víc\n', base: 'Stará\n' })
+    })
+
+    it('keeps the offered backup while the reader types elsewhere, and drops it on Discard or by choice', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const kept = { text: 'Záloha\n', base: 'První\n\nDruhý\n', savedAt: 1 }
+      const store = memory(kept)
+      const draft = backedDraft(store)
+      await draft.open()
+      draft.text.value = 'Něco jiného\n'
+      await vi.advanceTimersByTimeAsync(500)
+      expect(store.entry).toEqual(kept)
+      draft.dropBackup()
+      expect(draft.backup.value).toBeUndefined()
+      expect(store.entry).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(store.entry?.text).toBe('Něco jiného\n')
+      draft.discard()
+      expect(store.entry).toBeUndefined()
+      // Nothing unsaved: closing writes nothing.
+      draft.close()
+      expect(store.entry).toBeUndefined()
+    })
+
+    it('offers nothing for a backup that equals the page', async () => {
+      const store = memory({ text: 'První\n\nDruhý\n', base: 'První\n\nDruhý\n', savedAt: 1 })
+      const draft = backedDraft(store)
+      await draft.open()
+      expect(draft.backup.value).toBeUndefined()
+      expect(store.entry).toBeUndefined()
+    })
+  })
+
   it('reports protected block edits as diagnostics without saving, and honours readonly', async () => {
     const { draft, save, readonly } = draftFor(ref(withProtected()))
     await draft.open()
@@ -264,6 +348,21 @@ describe('MarkdownSourcePanel', () => {
     return host
   }
   const alive = () => mounts.filter(item => !(item.editor.destroy as ReturnType<typeof vi.fn>).mock.calls.length)
+
+  it('offers a kept draft above the text and puts it into the editor on Obnovit návrh', async () => {
+    const savedAt = new Date().setHours(9, 5, 0, 0)
+    const store = { entry: { text: 'Záloha\n', base: 'První\n\nDruhý\n', savedAt } as MarkdownSourceBackup | undefined, load() { return this.entry }, save(next: MarkdownSourceBackup | undefined) { this.entry = next } }
+    const scope = effectScope(); scopes.push(scope)
+    const draft = scope.run(() => useMarkdownSourceDraft({ value: ref(page('První', 'Druhý')), save: vi.fn(async () => ({ ok: true as const })), backup: store }))!
+    const host = mountPanel(draft)
+    await vi.waitFor(() => expect(mounts).toHaveLength(1))
+    await vi.waitFor(() => expect(host.querySelector('.md-source-notice-backup')?.textContent).toContain('Našel se neuložený návrh zdroje z 09:05.'))
+    const restore = [...host.querySelectorAll('button')].find(button => button.textContent === 'Obnovit návrh')!
+    restore.click()
+    await nextTick()
+    expect(host.querySelector('.md-source-notice-backup')).toBeNull()
+    expect(mounts[0]!.editor.value).toBe('Záloha\n')
+  })
 
   it('mounts again after the draft closed and reopened while Monaco was still loading', async () => {
     let release!: () => void

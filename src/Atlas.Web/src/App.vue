@@ -78,7 +78,7 @@ import { PagePrefetchMap } from "./lib/pagePrefetchMap";
 // A placeholder has the shape of what it stands in for: a form is a field and a button, a dialog is the open dialog (so nothing moves when it arrives).
 import { badgePlaceholder, dialogSkeleton, formSkeleton, skeletonOf } from "./components/loadingPlaceholders";
 const PageCreationFlow = lazyComponent(() => import("./components/PageCreationFlow.vue"), { loading: formSkeleton });
-import { pageSourceApi, pageSourceFailure, sameDocument, type PageSourceSaveResult } from "./pageSource";
+import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure, sameDocument, type PageSourceSaveResult } from "./pageSource";
 import { searchRequestPath as buildSearchRequestPath } from "./searchRequest";
 import { loadBatchesTogether } from "./searchPaging";
 import { orderSearchGroups } from "./searchGroupOrder";
@@ -1695,6 +1695,8 @@ async function logout() {
   if (!confirmLeave(false, () => void logout())) return;
   await run(async () => {
     await post("/auth/logout");
+    // A deliberate sign-out leaves nothing typed in this browser; a session the server ended keeps the kept source drafts for its account.
+    forgetPageSourceBackups();
     await crossFade(resetSessionState);
   });
 }
@@ -5172,6 +5174,7 @@ onUnmounted(() => {
               :accent="appearance.accent"
               :space-id="page.spaceId"
               :page-id="page.id"
+              :account-id="user?.id"
               :catalog="!!page.isCatalog"
               @update:catalog="setCatalog"
               :document-title="title"

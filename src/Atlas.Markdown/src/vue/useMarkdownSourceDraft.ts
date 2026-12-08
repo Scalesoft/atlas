@@ -43,6 +43,33 @@ export interface MarkdownSourceDraftOptions {
    * conflict, bring `value` up to date so Reload can regenerate from the current page.
    */
   save(value: MarkdownRichValue, text: string, context: MarkdownSourceSaveContext): Promise<MarkdownSourceSaveResult>
+  /**
+   * Keeps unsaved work through a crash or a closed tab: the host's storage for this page (Atlas: localStorage per account and
+   * page). A dirty draft is written a moment after typing stops and when the draft closes, dropped on Apply and Discard; the
+   * next `open()` offers it back (`backup`, `restoreBackup`, `dropBackup`).
+   */
+  backup?: MarkdownSourceBackupStore
+}
+
+/** An unsaved draft kept by the host: its text, the text of the page it was made from, and when (ms since the epoch). */
+export interface MarkdownSourceBackup {
+  readonly text: string
+  readonly base: string
+  readonly savedAt: number
+}
+export interface MarkdownSourceBackupStore {
+  load(): MarkdownSourceBackup | undefined
+  /** `undefined` removes it. */
+  save(backup: MarkdownSourceBackup | undefined): void
+}
+/**
+ * A kept draft found on open. `current`: made from the page as it is now, so restoring it is an ordinary draft. Otherwise
+ * the page changed since: it restores as a stale draft that cannot be applied (it would overwrite those changes) but can be read
+ * and copied until the reader loads the current version.
+ */
+export interface MarkdownSourceBackupOffer {
+  readonly savedAt: number
+  readonly current: boolean
 }
 
 export type MarkdownSourceDraftStatus = 'closed' | 'loading' | 'ready' | 'error'
@@ -105,6 +132,12 @@ export interface MarkdownSourceDraft {
   reload(): Promise<boolean>
   /** Ends the session; `open()` starts again. Called automatically when the owning scope ends. */
   close(): void
+  /** A kept draft of this page found on `open()`, until the reader restores or drops it. */
+  readonly backup: Readonly<Ref<MarkdownSourceBackupOffer | undefined>>
+  /** Puts the kept draft into the editor (stale and not to apply when the page changed since). */
+  restoreBackup(): void
+  /** Forgets the kept draft. */
+  dropBackup(): void
 }
 
 // `MarkdownSourcePanel` reports whether the reader works in the editor (see `SourceDraftState.viewActive`).
@@ -126,11 +159,12 @@ export function useMarkdownSourceDraft(options: MarkdownSourceDraftOptions): Mar
   const revision = ref(0)
   const staleReason = ref<'changed' | 'conflict' | 'live-edits'>()
   const viewActive = ref(false)
+  const backup = shallowRef<MarkdownSourceBackupOffer>()
   const readonly = computed(() => !!toValue(options.readonly))
   const dirty = computed(() => status.value === 'ready' && text.value !== baseText.value)
   const canApply = computed(() => status.value === 'ready' && !readonly.value && !busy.value && dirty.value
     && staleReason.value !== 'changed' && staleReason.value !== 'conflict')
-  const state: SourceDraftState = { text, baseText, protectedBlocks, diagnostics, status, notice, stale, busy, revision, staleReason, viewActive, dirty, canApply }
+  const state: SourceDraftState = { text, baseText, protectedBlocks, diagnostics, status, notice, stale, busy, revision, staleReason, viewActive, dirty, canApply, backup }
 
   // The behaviour (and through it the session and Monaco) loads on the first open().
   let controller: SourceDraftController | undefined
@@ -163,14 +197,24 @@ export function useMarkdownSourceDraft(options: MarkdownSourceDraftOptions): Mar
   // draft stale as soon as they start editing on the old base.
   watch(viewActive, active => { if (!active) controller?.reconcile() })
   watch(dirty, value => { if (value) controller?.reconcile() })
+  // The backup follows the typing; a closing tab (no scope ends then) writes what the pause has not written yet.
+  if (options.backup) {
+    watch(text, () => controller?.textChanged())
+    const view = globalThis.window as Window | undefined
+    const flush = () => controller?.flushBackup()
+    view?.addEventListener('pagehide', flush)
+    onScopeDispose(() => view?.removeEventListener('pagehide', flush))
+  }
   onScopeDispose(close)
 
   const draft: MarkdownSourceDraft = {
-    text, baseText, protectedBlocks, diagnostics, status, notice, dirty, stale, busy, readonly, canApply, revision,
+    text, baseText, protectedBlocks, diagnostics, status, notice, dirty, stale, busy, readonly, canApply, revision, backup,
     open, close,
     apply: () => controller?.apply() ?? Promise.resolve(false),
     discard: () => controller?.discard(),
     reload: () => controller?.reload() ?? Promise.resolve(false),
+    restoreBackup: () => controller?.restoreBackup(),
+    dropBackup: () => controller?.dropBackup(),
   }
   viewActivity.set(draft, viewActive)
   return draft

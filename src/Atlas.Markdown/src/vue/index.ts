@@ -25,6 +25,7 @@ export { useMarkdownSourceDraft } from './useMarkdownSourceDraft'
 export type {
   MarkdownSourceDraft, MarkdownSourceDraftOptions, MarkdownSourceDraftStatus, MarkdownSourceNotice, MarkdownSourceNoticeKind,
   MarkdownSourceSaveContext, MarkdownSourceSaveFailure, MarkdownSourceSaveResult, MarkdownSourceToolbar, MarkdownSourceToolbarTone,
+  MarkdownSourceBackup, MarkdownSourceBackupOffer, MarkdownSourceBackupStore,
 } from './useMarkdownSourceDraft'
 export const MarkdownSectionReview = defineAsyncComponent({
   loader: () => import('./MarkdownSectionReview.vue'),

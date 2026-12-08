@@ -602,6 +602,10 @@ const core: Core = {
     dirtyHint: "Apply replaces the page with the source as a new version.",
     dirtyStatus: "Unsaved changes",
     discardChanges: "Discard changes",
+    backupFound: when => `An unsaved draft of the source from ${when} was found.`,
+    backupFoundStale: when => `An unsaved draft of the source from ${when} was found. The page has changed since: the restored draft cannot be applied, only taken from.`,
+    restoreBackup: "Restore draft",
+    dropBackup: "Discard the backup",
   },
 };
 export default core;

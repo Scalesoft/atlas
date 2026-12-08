@@ -47,6 +47,16 @@ const loading = computed(() => status.value === 'loading' || mounting.value)
 // The one delayed loading status: session first, then the editor (its skeleton stays silent inside aria-busy).
 const loadingMessage = computed(() => slow.value ? (status.value === 'loading' ? t.preparing : sourceStrings.loadingLabel) : '')
 const alertKinds = new Set<MarkdownSourceNoticeKind>(['conflict', 'live-edits', 'changed', 'error', 'invalid', 'unavailable'])
+const backup = computed(() => props.draft.backup.value)
+/** When the kept draft was written: its time today, its date and time on another day, in the page's language. */
+const backupTime = computed(() => {
+  const at = backup.value?.savedAt
+  if (at === undefined) return ''
+  // The editor's own language (Czech) where the page names none: the same words on every machine.
+  const date = new Date(at), lang = host.value?.ownerDocument.documentElement.lang || 'cs'
+  const today = date.toDateString() === new Date().toDateString()
+  return new Intl.DateTimeFormat(lang, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date)
+})
 /** An alert stays in the panel, over the text; a quiet outcome (saved, unchanged) is the toolbar's status. */
 const alert = computed(() => notice.value && alertKinds.has(notice.value.kind) ? notice.value : undefined)
 const loadError = computed(() => status.value === 'error' ? t.loadFailed : '')
@@ -189,6 +199,12 @@ onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
         </template>
       </div>
     </slot>
+    <!-- A draft kept from an earlier visit (a crash, a closed tab): offered once, restored or dropped by the reader. -->
+    <div v-if="backup && !readonly" class="md-source-notice md-source-notice-backup" role="status">
+      <span>{{ backup.current ? t.backupFound(backupTime) : t.backupFoundStale(backupTime) }}</span>
+      <button type="button" class="md-btn" @click="draft.dropBackup()">{{ t.dropBackup }}</button>
+      <button type="button" class="md-btn-primary" :disabled="busy" @click="draft.restoreBackup()">{{ t.restoreBackup }}</button>
+    </div>
     <div v-if="alert" class="md-source-notice" :class="'md-source-notice-' + alert.kind" role="alert">
       <span>{{ NOTICES[alert.kind] }}<template v-if="alert.detail"> {{ alert.detail }}</template></span>
       <button v-if="(stale || alert.kind === 'unavailable') && !readonly" type="button" class="md-btn" :disabled="busy" @click="requestReload">{{ t.reloadCurrent }}</button>
@@ -232,6 +248,7 @@ onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
   animation:md-fade-in var(--md-motion-base) var(--md-motion-ease); }
 .md-source-notice > span { flex:1; }
 .md-source-notice-error,.md-source-notice-invalid,.md-source-notice-conflict { --tone:var(--red,#b42318); }
+.md-source-notice-backup { --tone:var(--accent,#58a9b9); }
 .md-source-body { position:relative; flex:1; min-height:0; }
 .md-source-editor { position:absolute; inset:0; }
 .md-source-progress { position:absolute; inset:0 0 auto; z-index:1; height:2px; pointer-events:none;

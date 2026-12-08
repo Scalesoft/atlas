@@ -34,6 +34,11 @@ export interface PanelsStrings {
   /** The toolbar's status of unsaved work, a few words. */
   dirtyStatus: string
   discardChanges: string
+  /** A kept draft found on open (`when`: its time, or date and time): made on the page as it is, or on an older one. */
+  backupFound: (when: string) => string
+  backupFoundStale: (when: string) => string
+  restoreBackup: string
+  dropBackup: string
 }
 
 export const panelsStrings: PanelsStrings = registerMarkdownStrings('panels', {
@@ -67,4 +72,8 @@ export const panelsStrings: PanelsStrings = registerMarkdownStrings('panels', {
   dirtyHint: 'Použít nahradí stránku zdrojem jako novou revizi.',
   dirtyStatus: 'Neuložené změny',
   discardChanges: 'Zahodit změny',
+  backupFound: when => `Našel se neuložený návrh zdroje z ${when}.`,
+  backupFoundStale: when => `Našel se neuložený návrh zdroje z ${when}. Stránka se od té doby změnila: obnovený návrh nepůjde použít, jen z něj převezmete, co potřebujete.`,
+  restoreBackup: 'Obnovit návrh',
+  dropBackup: 'Zahodit zálohu',
 } satisfies PanelsStrings)

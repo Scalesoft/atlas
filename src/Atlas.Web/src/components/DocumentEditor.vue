@@ -85,7 +85,7 @@ import { useOpenApiDetail, type OpenApiDetailContext } from "../openApiDetail";
 import { historyApi } from "../history";
 import { reapplyUnsent } from "../editor/unsentEdits";
 import OpenApiDetailPanels from "./OpenApiDetailPanels.vue";
-import { prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
+import { pageSourceBackup, prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
 import { MarkdownSourcePanel, markdownProjection, usePageSourceDraft, type MarkdownSourceToolbar } from "../pageSourceDraft";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import {
@@ -137,6 +137,8 @@ const props = defineProps<{
   accent: Appearance["accent"];
   spaceId: string;
   pageId?: string;
+  /** The signed-in account: an unsaved page source draft is kept in this browser per account and page (pageSourceBackup). */
+  accountId?: string;
   documentTitle?: string;
   identity?: CollaborationIdentity;
   collaborationAllowed?: boolean;
@@ -534,6 +536,7 @@ const sourceDraft = usePageSourceDraft({
   value: () => value.value,
   plugins: () => (sourcePlugins ??= contentPlugins()),
   readonly: () => !sourceAllowed.value,
+  backup: pageSourceBackup(() => props.accountId, () => props.pageId),
   async save(next, _text, { signal, base }) {
     let markdown: string;
     try { markdown = markdownProjection(next, contentPlugins()); }

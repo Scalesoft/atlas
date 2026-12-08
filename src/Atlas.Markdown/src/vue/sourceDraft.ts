@@ -1,7 +1,7 @@
 import { toValue, type ComputedRef, type Ref } from 'vue'
 import type { MarkdownRichValue } from '../core'
 import type { MarkdownSourceDiagnostic, MarkdownSourceProtectedRange, MarkdownSourceSession } from '../source'
-import type { MarkdownSourceDraftOptions, MarkdownSourceDraftStatus, MarkdownSourceNotice, MarkdownSourceSaveResult } from './useMarkdownSourceDraft'
+import type { MarkdownSourceBackup, MarkdownSourceBackupOffer, MarkdownSourceDraftOptions, MarkdownSourceDraftStatus, MarkdownSourceNotice, MarkdownSourceSaveResult } from './useMarkdownSourceDraft'
 
 // The page source draft's behaviour, loaded on the first `open()` (docs/page-source-editor.md). The
 // eager `useMarkdownSourceDraft` shell owns the reactive state; this module drives it.
@@ -25,6 +25,8 @@ export interface SourceDraftState {
   viewActive: Ref<boolean>
   dirty: ComputedRef<boolean>
   canApply: ComputedRef<boolean>
+  /** A kept draft found on open (options.backup). */
+  backup: Ref<MarkdownSourceBackupOffer | undefined>
 }
 export interface SourceDraftController {
   open(): Promise<boolean>
@@ -33,6 +35,12 @@ export interface SourceDraftController {
   reload(): Promise<boolean>
   close(): void
   reconcile(): void
+  restoreBackup(): void
+  dropBackup(): void
+  /** The text changed: written to the backup once typing pauses. */
+  textChanged(): void
+  /** Writes a pending backup now (the tab is closing). */
+  flushBackup(): void
 }
 
 const loadSource = () => import('../source')
@@ -55,7 +63,7 @@ const sameValue = (left: MarkdownRichValue | undefined, right: MarkdownRichValue
   left === right || (!!left && !!right && canonical(left) === canonical(right))
 
 export function createSourceDraftController(state: SourceDraftState, options: MarkdownSourceDraftOptions): SourceDraftController {
-  const { text, baseText, protectedBlocks, diagnostics, status, notice, stale, busy, revision, staleReason, viewActive, dirty, canApply } = state
+  const { text, baseText, protectedBlocks, diagnostics, status, notice, stale, busy, revision, staleReason, viewActive, dirty, canApply, backup } = state
   let session: MarkdownSourceSession | undefined
   let base: MarkdownRichValue | undefined
   let generation = 0
@@ -64,6 +72,56 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
   // The page before our own successful save, while the host has not shown the saved one yet.
   let superseded: MarkdownRichValue | undefined
   let refresh: ReturnType<typeof setTimeout> | undefined
+  // The backup (options.backup): the kept draft offered on open, the pause before writing, and the text of the page a restored
+  // stale draft was made from (it stays its base in the backup, so it is never offered as current).
+  let offered: MarkdownSourceBackup | undefined
+  let backupTimer: ReturnType<typeof setTimeout> | undefined
+  let backupBase: string | undefined
+  /** The text last written to the backup: closing writes a newer one even when the pause has not started yet. */
+  let backedUp: string | undefined
+  const BACKUP_PAUSE = 400
+
+  function writeBackup() {
+    clearTimeout(backupTimer); backupTimer = undefined
+    // Until the reader decides about a kept draft, it is not overwritten by what they type meanwhile.
+    if (!options.backup || status.value !== 'ready' || offered) return
+    backedUp = dirty.value ? text.value : undefined
+    options.backup.save(dirty.value ? { text: text.value, base: backupBase ?? baseText.value, savedAt: Date.now() } : undefined)
+  }
+  function textChanged() {
+    if (!options.backup || status.value !== 'ready' || offered) return
+    clearTimeout(backupTimer); backupTimer = setTimeout(writeBackup, BACKUP_PAUSE)
+  }
+  function flushBackup() { if (backupTimer !== undefined || (dirty.value && backedUp !== text.value)) writeBackup() }
+  /** Nothing unsaved any more (applied or discarded): the backup goes, unless a kept draft still waits for the reader. */
+  function clearBackup() {
+    clearTimeout(backupTimer); backupTimer = undefined; backupBase = undefined; backedUp = undefined
+    if (!offered) options.backup?.save(undefined)
+  }
+  function offerBackup() {
+    const kept = options.backup?.load()
+    if (!kept) return
+    // Nothing to give back: the kept text is the page itself.
+    if (kept.text === kept.base || kept.text === text.value) { options.backup!.save(undefined); return }
+    offered = kept
+    backup.value = { savedAt: kept.savedAt, current: kept.base === baseText.value }
+  }
+  function restoreBackup() {
+    const kept = offered
+    if (!kept || status.value !== 'ready' || busy.value) return
+    offered = undefined; backup.value = undefined
+    text.value = kept.text; diagnostics.value = []
+    revision.value++
+    // Made on a page changed since: readable, never applied over those changes (Načíst aktuální verzi drops it).
+    if (kept.base !== baseText.value) { backupBase = kept.base; markStale('changed'); notice.value = { kind: 'changed' } }
+    writeBackup()
+  }
+  function dropBackup() {
+    if (!offered) return
+    offered = undefined; backup.value = undefined
+    options.backup?.save(undefined)
+    textChanged()
+  }
 
   const current = () => toValue(options.value)
   const create = async (value: MarkdownRichValue) => (await loadSource()).createMarkdownSourceSession({ value, plugins: toValue(options.plugins) })
@@ -74,7 +132,7 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
   }
   function install(next: MarkdownSourceSession, value: MarkdownRichValue) {
     session?.destroy()
-    session = next; base = value
+    session = next; base = value; backupBase = undefined
     baseText.value = next.text; text.value = next.text; protectedBlocks.value = next.protectedBlocks
     stale.value = false; staleReason.value = undefined
     status.value = 'ready'
@@ -128,6 +186,7 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     const opening = pendingOpen = create(value).then(next => {
       if (token !== generation) { next.destroy(); return false }
       install(next, value)
+      offerBackup()
       return true
     }, () => {
       if (token === generation) status.value = 'error'
@@ -166,6 +225,7 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     if (outcome.ok) {
       superseded = base
       notice.value = { kind: 'saved' }
+      clearBackup()
       // The saved page is the new base. It regenerates the text, so the editor starts a fresh history.
       await regenerate(result.value)
       notice.value = { kind: 'saved' }
@@ -183,6 +243,7 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     text.value = baseText.value
     diagnostics.value = []; notice.value = undefined
     revision.value++
+    clearBackup()
     const value = current()
     if (!sameValue(value, base) && !(superseded && sameValue(value, superseded))) void regenerate(value)
     else if (staleReason.value === 'live-edits') { stale.value = false; staleReason.value = undefined }
@@ -195,6 +256,9 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
   }
 
   function close() {
+    // Closing with unsaved text (the tab, a lost permission) keeps it for the next open.
+    flushBackup()
+    offered = undefined; backup.value = undefined; backupBase = undefined
     generation++; clearTimeout(refresh); superseded = undefined
     saving?.abort(); saving = undefined
     session?.destroy(); session = undefined; base = undefined; pendingOpen = undefined
@@ -203,5 +267,5 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     stale.value = false; staleReason.value = undefined; busy.value = false
   }
 
-  return { open, apply, discard, reload, close, reconcile }
+  return { open, apply, discard, reload, close, reconcile, restoreBackup, dropBackup, textChanged, flushBackup }
 }
