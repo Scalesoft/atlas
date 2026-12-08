@@ -129,7 +129,7 @@ describe('secret references in Markdown', () => {
     expect(parseSecretDirectiveAttributes(`secretId=${id}  fields="url  title"`)).toEqual(all({ secretId: id, fields: ['url', 'title'] }))
   })
 
-  it('treats text that only looks like a directive as lossy, so the page source protects it', () => {
+  it('escapes text that only looks like a directive, and protects a reference right after a colon', () => {
     const literal = envelope([
       paragraph({ type: 'text', text: `Write :secret{secretId=${id}} to reference a password.` }),
       paragraph(text('Code '), { type: 'text', text: `:secret{secretId=${id}}`, marks: [{ type: 'code' }] }),
@@ -138,7 +138,9 @@ describe('secret references in Markdown', () => {
     const { controller } = controllerFor(literal)
     expect(controller.getProjection().markdownLossy).toBe(true)
     const session = sessionFor(literal)
-    expect(session.protectedBlocks.map(range => range.label)).toHaveLength(2)
+    // 5.4: the text is written `\:secret{…}` and reads back as text; only the reference after `:` stays protected.
+    expect(session.protectedBlocks.map(range => range.label)).toHaveLength(1)
+    expect(session.text).toContain(`Write \\:secret{secretId=${id}} to reference`)
     expect(session.text).toContain(`\`:secret{secretId=${id}}\``)
     const result = session.apply(session.text)
     expect(result).toMatchObject({ ok: true, changed: false })

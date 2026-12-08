@@ -6,7 +6,7 @@ import type { MarkdownRichValue } from '../core/types'
 import { RICH_FORMAT } from '../core/types'
 import { clonePlainData, deepFreezePlainData } from '../core/plainData'
 import { MAX_MARKDOWN_TEXT_LENGTH } from '../core/documentConstraints'
-import { MarkdownDocumentCodec, readMarkdownLiterally } from '../engine/documentCodec'
+import { markdownBlockTokens, MarkdownDocumentCodec, readMarkdownLiterally } from '../engine/documentCodec'
 import { loadedMarkdownDialect, loadMarkdownDialect } from '../engine/markdownDialectLoader'
 import { createTiptapEditor } from '../engine/editorFactory'
 import { destroyEditor, initializationFailure } from '../engine/editorLifecycle'
@@ -148,11 +148,14 @@ function sameJson(left: unknown, right: unknown): boolean {
  * image presentation (absent from stored JSON, filled in when Markdown is parsed) and a code block's
  * empty language (the same as none).
  */
-/** Marks the writer closes before a space at their edge (`** a**` is not Markdown): prosemirror-markdown's `expelEnclosingWhitespace`. */
-const EXPELLING_MARKS = new Set(['bold', 'italic', 'strike', 'highlight'])
+/**
+ * Marks the writer closes before a space at their edge (`** a**` is not Markdown, prosemirror-markdown's
+ * `expelEnclosingWhitespace`) where nobody sees the space lose them; a highlighted or struck-through space shows, so it stays protected.
+ */
+const EXPELLING_MARKS = new Set(['bold', 'italic'])
 
 /**
- * Inline content as the writer leaves it: a space or tab at the edge of bold, italic, strike or highlight moves outside the mark,
+ * Inline content as the writer leaves it: a space or tab at the edge of bold or italic moves outside the mark,
  * so a block that differs from its text only there reads back as itself (the space stops being bold, which nobody sees).
  */
 function expelWhitespace(content: unknown[]): unknown[] {
@@ -347,6 +350,8 @@ class SourceSession implements MarkdownSourceSession {
       const id = item.json.attrs!.headingId as string
       if (!this.headings.has(id)) scanned.errors.push({ line: item.line ?? 1, message: sourceStrings.unknownHeadingId(id), severity: 'error' })
     }
+    // The scanner's own errors name a swallowed protected block more precisely.
+    if (text !== this.text && !scanned.errors.length) scanned.errors.push(...this.fenceErrors(text))
     if (scanned.errors.length) return { ok: false, diagnostics: this.sorted([...scanned.errors, ...scanned.warnings]) }
     const content = this.merge(scanned.items)
     if (this.stripped.length) return { ok: false, diagnostics: this.sorted([...this.stripped, ...scanned.warnings]) }
@@ -620,7 +625,7 @@ class SourceSession implements MarkdownSourceSession {
     const seen = new Map<string, number>()
     let segment: string[] = []
     let segmentStart = 1
-    let fence: { char: string; length: number; line: number; nested?: boolean } | null = null
+    let fence: { char: string; length: number; line: number } | null = null
 
     const cache = new Map<string, readonly SessionItem[]>()
     const isList = (item: SessionItem | undefined) => item?.kind === 'markdown' && LISTS.has(item.json.type!)
@@ -684,13 +689,7 @@ class SourceSession implements MarkdownSourceSession {
         segment.push(line)
         const close = FENCE_OPEN.exec(line)
         if (close && close[2]![0] === fence.char && close[2]!.length >= fence.length && !close[3]!.trim()) fence = null
-        else if (close && close[2]![0] === fence.char && close[2]!.length >= fence.length && !fence.nested && !PROTECTED_OPEN.test(line)) {
-          // ```lang inside a ``` block reads as code, and the next bare ``` closes the block early: pasted Markdown
-          // with its own fences, or a block left open (the page „Záloha databází“, 5.3.7). The writer never writes it.
-          fence.nested = true
-          errors.push({ line: lineNumber, column: 1, severity: 'error',
-            message: sourceStrings.fenceInsideCode(fence.line, line.trim(), fence.char.repeat(fence.length)) })
-        } else {
+        else {
           // Session ids are random: a known fence inside code means a broken code fence swallowed it.
           const swallowed = PROTECTED_OPEN.exec(line)
           if (swallowed && this.protectedMap.has(swallowed[1]!)) {
@@ -755,13 +754,39 @@ class SourceSession implements MarkdownSourceSession {
       }
       segment.push(line)
     }
-    // Markdown would end the block with the page; the writer always closes it, so an open block is an edit's mistake.
-    if (fence) errors.push({ line: fence.line, column: 1, severity: 'error', message: sourceStrings.unclosedCode(fence.line, fence.char.repeat(fence.length)) })
     flush(lines.length + 1)
     settle()
     // Only the latest text's segments are kept: an edit reparses just the segments it touched.
     this.segmentCache = cache
     return { items, errors, warnings }
+  }
+
+  /**
+   * A code block an edit left open, or one holding a ```lang line it cannot close (the page „Záloha databází“, 5.3.7: a
+   * ```json block took in the headings and ```powershell blocks after it). The writer writes neither, so both are an edit's
+   * mistake; as errors they are fixed before the page changes (a warning would be gone with the text the save regenerates).
+   * markdown-it decides what is a fence, as the reader does, in lists and quotes too.
+   */
+  private fenceErrors(text: string): MarkdownSourceDiagnostic[] {
+    const lines = text.replace(/\r\n?/g, '\n').split('\n')
+    const errors: MarkdownSourceDiagnostic[] = []
+    for (const token of markdownBlockTokens(this.editor!, lines.join('\n'))) {
+      if (token.type !== 'fence' || !token.map) continue
+      const [start, end] = token.map
+      const char = token.markup[0]!, length = token.markup.length
+      // The closing line, after the prefix of the quote or list the block stands in.
+      const last = lines[end - 1]!.replace(/^[ \t>]*/, '').trimEnd()
+      if (end - 1 <= start || last.length < length || [...last].some(character => character !== char)) {
+        errors.push({ line: start + 1, column: 1, severity: 'error', message: sourceStrings.unclosedCode(start + 1, token.markup) })
+      }
+      const content = token.content.split('\n')
+      const inner = content.findIndex(line => {
+        const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+        return !!open && open[1]![0] === char && open[1]!.length >= length && !!open[2]!.trim() && !(char === '`' && open[2]!.includes('`'))
+      })
+      if (inner >= 0) errors.push({ line: start + 2 + inner, column: 1, severity: 'error', message: sourceStrings.fenceInsideCode(start + 1, content[inner]!.trim(), token.markup) })
+    }
+    return errors
   }
 
   /** Recovery for a damaged protected fence: skip to its closing line so the rest still scans. */

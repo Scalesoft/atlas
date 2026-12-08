@@ -76,7 +76,7 @@ public sealed partial class EditorMarkdownWriter
     private static partial Regex EntityAmpersand();
 
     /// <summary>What would open the dialect's markup; the editor's <c>DIALECT_ESCAPES</c> (core/markdownText.ts), with JavaScript's <c>\s</c>.</summary>
-    [GeneratedRegex(@"(?<!(?:^|[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])(?:(?:https?|ftp)://|www\.)[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*)==(?=[^=\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)")]
+    [GeneratedRegex(@"(?<!(?:^|[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])(?:(?:https?|ftp)://|www\.)[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*)==(?=[^=\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|:(?=secret\{)")]
     private static partial Regex DialectEscapes();
 
     /// <summary>JavaScript's <c>/^\s*=+\s*$/</c>: a paragraph that would read as a setext heading underline.</summary>
@@ -1156,7 +1156,7 @@ public sealed partial class EditorMarkdownWriter
 
     /// <summary>
     /// <c>$$</c> lines as written by hand; a <c>```math</c> fence for source they cannot carry (a blank or indented line,
-    /// or <c>$$</c> inside); null keeps the plain-text form.
+    /// <c>$$</c> inside, or a line that starts like a fence); null keeps the plain-text form.
     /// </summary>
     private static string? MathBlockSource(string expression)
     {
@@ -1164,7 +1164,8 @@ public sealed partial class EditorMarkdownWriter
         {
             return null;
         }
-        if (expression.Split('\n').All(line => line.Length > 0 && IsJsTrimmed(line) && !line.Contains("$$", StringComparison.Ordinal)))
+        if (expression.Split('\n').All(line => line.Length > 0 && IsJsTrimmed(line) && !line.Contains("$$", StringComparison.Ordinal)
+            && !line.StartsWith("```", StringComparison.Ordinal) && !line.StartsWith("~~~", StringComparison.Ordinal)))
         {
             return "$$\n" + expression + "\n$$";
         }

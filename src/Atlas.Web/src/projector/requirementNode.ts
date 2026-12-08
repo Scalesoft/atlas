@@ -1,6 +1,6 @@
 import { Node, type Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { defineMarkdownAttributeValidator, type MarkdownValueConstraint } from "@atlas/markdown/core";
+import { defineMarkdownAttributeValidator, withDialectEscapes, type MarkdownTextState, type MarkdownValueConstraint } from "@atlas/markdown/core";
 import t from "../i18n/projector";
 import { dependencyNames, markdownText, requirementCheckbox, requirementMeta } from "./requirementSummary";
 import type { PageRequirement } from "./requirementModel";
@@ -173,7 +173,8 @@ export const RequirementNode = Node.create({
       if (title.childCount) { own.write("**"); own.renderInline(title, false); own.write("**"); }
       // The serializer is not told which document it writes; dependencies are named from the editor's (as the summary counts it).
       const dependencies = this.editor ? namesOf(this.editor.state.doc) : undefined;
-      own.text(markdownText((title.childCount ? " — " : "") + requirementMeta(attrs, dependencies)));
+      // Escaped as all text is (EditorMarkdownWriter.Esc), whatever the page wrote before it.
+      withDialectEscapes(own as unknown as MarkdownTextState).text(markdownText((title.childCount ? " — " : "") + requirementMeta(attrs, dependencies)));
       node.forEach((child, _offset, index) => {
         if (index === 0) return;
         // The title line closed no block; later children follow tightly, as in a tight list.

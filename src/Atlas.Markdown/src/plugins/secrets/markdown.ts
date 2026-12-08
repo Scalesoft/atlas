@@ -20,8 +20,6 @@ type Layout = 'inline' | 'block'
 /** The directive name in `:secret{…}` / `::secret{…}`. */
 export const SECRET_DIRECTIVE = 'secret'
 const OPENER = `:${SECRET_DIRECTIVE}{`
-/** Plain text that would read as a directive: a document holding it cannot round-trip through Markdown. */
-const DIRECTIVE_TEXT = new RegExp(`:${SECRET_DIRECTIVE}\\{`)
 const MAX_DIRECTIVE_LENGTH = 512
 
 /**
@@ -190,7 +188,6 @@ export function secretMarkdownLossy(document: PMNode): boolean {
   let lossy = false
   document.descendants(node => {
     if (lossy) return false
-    if (node.isText && !node.marks.some(mark => mark.type.spec.code) && DIRECTIVE_TEXT.test(node.text ?? '')) lossy = true
     if (node.isTextblock) {
       node.forEach((child, _offset, index) => {
         if (child.type.name !== 'secretInlineReference' || index === 0) return

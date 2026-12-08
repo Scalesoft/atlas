@@ -87,7 +87,7 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   protectedBlockInsideUnclosedCode: (id, fenceLine, fenceMarker) =>
     `Chráněný blok „${id}“ je uvnitř neuzavřeného bloku kódu z řádku ${fenceLine}. Uzavřete blok kódu řádkem ${fenceMarker}.`,
   unclosedCode: (fenceLine, fenceMarker) =>
-    `Blok kódu z řádku ${fenceLine} není uzavřený a pohltil by zbytek stránky. Uzavřete ho řádkem ${fenceMarker}.`,
+    `Blok kódu z řádku ${fenceLine} není uzavřený, takže kódem je i text za ním. Uzavřete ho řádkem ${fenceMarker}.`,
   fenceInsideCode: (fenceLine, line, fenceMarker) =>
     `Řádek ${line} blok kódu z řádku ${fenceLine} neuzavře (uzavírací řádek nemá jazyk), takže text za ním zůstane kódem. Uzavřete blok kódu řádkem ${fenceMarker} před ním, nebo má-li ukázka obsahovat ohraničení, ohraničte ji delším ${fenceMarker[0]!.repeat(fenceMarker.length + 1)}.`,
   protectedLanguageReserved: 'Jazyk „md-protected“ je vyhrazen pro chráněné bloky. Chráněný blok začíná na začátku řádku přesně jako ```md-protected <id>; pro ukázku kódu zvolte jiný jazyk.',

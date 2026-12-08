@@ -20,11 +20,11 @@ const importedMath = (display: 'block' | 'inline') => [{
 const representable = (expression: string) => expression === expression.trim() && !/[\r\0]/.test(expression)
 /**
  * `$$` lines as written by hand; a ```math fence (longer than any backtick run) for source those lines
- * cannot carry: a blank or indented line, or `$$` inside.
+ * cannot carry: a blank or indented line, `$$` inside, or a line that starts like a fence (TeX's `~` is a space).
  */
 function blockMarkdown({ expression }: MarkdownMathData): string | undefined {
   if (!representable(expression)) return undefined
-  if (expression.split('\n').every(line => line && line === line.trim() && !line.includes('$$'))) return `$$\n${expression}\n$$`
+  if (expression.split('\n').every(line => line && line === line.trim() && !line.includes('$$') && !/^(?:```|~~~)/.test(line))) return `$$\n${expression}\n$$`
   const ticks = '`'.repeat(Math.max(3, ...(expression.match(/`+/g) ?? []).map(run => run.length + 1)))
   return `${ticks}math\n${expression}\n${ticks}`
 }

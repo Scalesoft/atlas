@@ -4,7 +4,7 @@ import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } fro
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { VueNodeViewRenderer } from "@tiptap/vue-3";
 import { defineMarkdownAttributeValidator, defineMarkdownCommand, dispatchMarkdownHistoryOperation, MARKDOWN_BLOCK_REMOVAL_META,
-  type MarkdownValueConstraint } from "@atlas/markdown/core";
+  withDialectEscapes, type MarkdownTextState, type MarkdownValueConstraint } from "@atlas/markdown/core";
 import { effectScope, watch } from "vue";
 import { afterPaint } from "../idle";
 import { revealBlock } from "../motion/aiMotion";
@@ -265,13 +265,13 @@ export const OverviewNode = Node.create<{ host?: OverviewHost }>({
   },
   addExtensions: () => [OverviewArrows],
   addProseMirrorPlugins() { return [levelPlugin(() => this.options.host?.pageId())]; },
-  addStorage: () => ({ label: t.nodeLabel, markdown: { serialize(this: { editor?: Editor }, state: { write(text: string): void; text(text: string, escape?: boolean): void; closeBlock(node: PMNode): void },
+  addStorage: () => ({ label: t.nodeLabel, markdown: { serialize(this: { editor?: Editor }, state: MarkdownTextState & { write(text: string): void; closeBlock(node: PMNode): void },
     node: PMNode, parent: PMNode) {
     // A kind with a line (requirements) writes its readable line; any other the dialect's fence, which reads back. As the server (EditorMarkdownWriter).
     const name = kindOfNode(node.type.name, node.attrs) ?? "", kind = overviewKind(name);
     if (kind?.text) {
       state.write(`**${kind.label}:** `);
-      state.text(escapeHtml(kind.text(documentOf(parent, this.editor))));
+      withDialectEscapes(state).text(escapeHtml(kind.text(documentOf(parent, this.editor))));
     } else if (name) state.text(overviewFenceText(name), false);
     else return;
     state.closeBlock(node);

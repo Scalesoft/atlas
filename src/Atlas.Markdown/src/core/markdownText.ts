@@ -1,19 +1,19 @@
 /** An `&` that would read as an entity (`&lt;`, `&#38;`); written `&amp;`, it reads back as itself. */
 const ENTITY_AMPERSAND = /&(?=#\d+;|#[xX][\da-fA-F]+;|[A-Za-z][A-Za-z\d]*;)/g
 /**
- * What would open the dialect's markup (§2.5), as markdownImportSyntax `highlight` and markdownInput `mathInline` read it:
- * `==` before a character other than `=` or a space (not in a word that starts as an address, `https://`, `ftp://`,
- * `www.`, which the reader's linkify leaves alone) and `$` before
- * one other than a space. Without an opener nothing closes, so the text reads back as itself. Only for a schema that has
- * the mark or the node: without them the reader leaves both as text.
+ * What would open the dialect's markup (§2.5), each only for a schema that has the mark or node (without it the reader
+ * leaves the text alone); without an opener nothing closes, so the text reads back as itself:
+ * - `==` before a character other than `=` or a space, as markdownImportSyntax `highlight` reads it (not in a word that
+ *   starts as an address, `https://`, `ftp://`, `www.`, which the reader's linkify leaves alone);
+ * - `$` before a character other than a space, as markdownInput `mathInline` reads it;
+ * - the `:` of `:secret{` (secrets/markdown.ts), which would read as a reference to a password, or refuse the text.
  */
-const HIGHLIGHT_OPENER = String.raw`(?<!(?:^|\s)(?:(?:https?|ftp):\/\/|www\.)\S*)==(?=[^=\s]|$)`
-const MATH_OPENER = String.raw`\$(?=\S|$)`
-const DIALECT_ESCAPES = {
-  both: new RegExp(`${HIGHLIGHT_OPENER}|${MATH_OPENER}`, 'g'),
-  highlight: new RegExp(HIGHLIGHT_OPENER, 'g'),
-  math: new RegExp(MATH_OPENER, 'g'),
+const OPENERS = {
+  highlight: String.raw`(?<!(?:^|\s)(?:(?:https?|ftp):\/\/|www\.)\S*)==(?=[^=\s]|$)`,
+  mathInline: String.raw`\$(?=\S|$)`,
+  secretInlineReference: String.raw`:(?=secret\{)`,
 }
+const escapes = new Map<string, RegExp | undefined>()
 
 export interface MarkdownTextState {
   options: { escapeExtraCharacters?: RegExp }
@@ -26,14 +26,16 @@ export interface MarkdownTextState {
 
 /** prosemirror-markdown's own hook escapes these with its other characters, so a backslash is not escaped twice. */
 export function withDialectEscapes<S extends MarkdownTextState>(state: S): S {
-  const highlight = 'highlight' in state.marks, math = 'mathInline' in state.nodes
-  state.options.escapeExtraCharacters = highlight && math ? DIALECT_ESCAPES.both : highlight ? DIALECT_ESCAPES.highlight : math ? DIALECT_ESCAPES.math : undefined
+  const active = (Object.keys(OPENERS) as Array<keyof typeof OPENERS>).filter(name => name in (name === 'highlight' ? state.marks : state.nodes))
+  const key = active.join()
+  if (!escapes.has(key)) escapes.set(key, active.length ? new RegExp(active.map(name => OPENERS[name]).join('|'), 'g') : undefined)
+  state.options.escapeExtraCharacters = escapes.get(key)
   return state
 }
 
 /**
- * Writes text that reads back as itself: Markdown's characters, an `&` of an entity and the dialect's `==` and `$`
- * are escaped; `tags` also writes `<` and `>` as entities, as a text node does. EditorMarkdownWriter writes the same.
+ * Writes text that reads back as itself: Markdown's characters, an `&` of an entity and the dialect's openers are
+ * escaped; `tags` also writes `<` and `>` as entities, as a text node does. EditorMarkdownWriter writes the same.
  */
 export function writeMarkdownText(state: MarkdownTextState, text: string, tags = false): void {
   const value = text.replace(ENTITY_AMPERSAND, '&amp;')

@@ -761,9 +761,18 @@ describe('Markdown source session: diagnostics', () => {
     expect(errors(session.apply(['Úvod.', '', '```json', '{ "a": 1 }', '', '## Obnova', '', '```powershell', 'createdb x', '```', '', 'Konec.'].join('\n')))).toEqual([{ line: 8,
       message: 'Řádek ```powershell blok kódu z řádku 3 neuzavře (uzavírací řádek nemá jazyk), takže text za ním zůstane kódem. Uzavřete blok kódu řádkem ``` před ním, nebo má-li ukázka obsahovat ohraničení, ohraničte ji delším ````.' }])
     expect(errors(session.apply(['Úvod.', '', '~~~sh', 'make', '', 'Konec.'].join('\n')))).toEqual([{ line: 3,
-      message: 'Blok kódu z řádku 3 není uzavřený a pohltil by zbytek stránky. Uzavřete ho řádkem ~~~.' }])
+      message: 'Blok kódu z řádku 3 není uzavřený, takže kódem je i text za ním. Uzavřete ho řádkem ~~~.' }])
     // A longer fence carries a sample with its own fences, as the writer writes it.
     expect(ok(session.apply(['Úvod.', '', '````md', '```sh', 'make', '```', '````'].join('\n'))).changed).toBe(true)
+    // What the reader takes for a fence decides: a block in a list item, a fence indented as code, a backtick in the info
+    // string (not a fence), a `$$` math line that starts like a fence.
+    for (const text of [
+      ['- ```bash', '  make', '  ```'], ['```md', '1. Krok', '    ```bash', '    make', '    ```', '```'], ['```md', '``` a`b', '```'],
+      ['$$', '~~~x = 1', '$$'], ['> ```sh', '> make', '> ```'],
+    ]) expect(ok(session.apply(['Úvod.', '', ...text].join('\n'))).changed).toBe(true)
+    // The page's own text opens and applies unchanged: a math line like a fence, a language with a backtick.
+    const own = open(rich([p('Úvod.'), { type: 'mathBlock', attrs: { data: { version: 1, expression: '~~~x = 1' } } }, { type: 'codeBlock', attrs: { language: 'a`b' }, content: [t('x')] }]))
+    expect(ok(own.apply(own.text)).changed).toBe(false)
   })
 
   // The Monaco guard (monaco/protectedBlocks.ts) must protect exactly the fences this session reads.

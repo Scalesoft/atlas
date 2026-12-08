@@ -399,6 +399,10 @@ const core: Core = {
     markdownParseFailed: (message) => `The Markdown cannot be loaded: ${message}`,
     protectedBlockInsideUnclosedCode: (id, fenceLine, fenceMarker) =>
       `The protected block “${id}” is inside an unclosed code block from line ${fenceLine}. Close the code block with a line ${fenceMarker}.`,
+    unclosedCode: (fenceLine, fenceMarker) =>
+      `The code block from line ${fenceLine} is not closed, so the text after it is code too. Close it with a line ${fenceMarker}.`,
+    fenceInsideCode: (fenceLine, line, fenceMarker) =>
+      `The line ${line} does not close the code block from line ${fenceLine} (a closing line has no language), so the text after it stays code. Close the code block with a line ${fenceMarker} before it or, if the sample shows fences itself, fence it with a longer ${fenceMarker[0]!.repeat(fenceMarker.length + 1)}.`,
     protectedLanguageReserved:
       "The language “md-protected” is reserved for protected blocks. A protected block starts at the beginning of a line exactly as ```md-protected <id>; choose another language for a code sample.",
     unknownProtectedBlock: (id) => `Unknown protected block “${id}”. Protected blocks cannot be created or renamed.`,

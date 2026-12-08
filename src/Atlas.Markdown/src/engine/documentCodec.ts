@@ -25,8 +25,19 @@ import { isDefaultImagePresentation } from '../features/images/presentation'
 function markdownStorage(editor: Editor) {
   return (editor.storage as unknown as {
     markdown: { serializer: { serialize(document: Node): string }
-      parser: { parse(content: string | JSONContent): string | JSONContent; md: { set(options: { linkify: boolean }): unknown } } }
+      parser: { parse(content: string | JSONContent): string | JSONContent; md: { set(options: { linkify: boolean }): unknown; parse(src: string, env: object): MarkdownBlockToken[] } } }
   }).markdown
+}
+
+/** A markdown-it token: `map` is its 0-based line range, `markup` a fence's marker, `content` its text. */
+export interface MarkdownBlockToken { readonly type: string; readonly map: [number, number] | null; readonly markup: string; readonly info: string; readonly content: string }
+
+/** markdown-it's tokens for the Markdown, as the editor's reader sees it (for diagnostics that need the parser's own view). */
+export function markdownBlockTokens(editor: Editor, markdown: string): MarkdownBlockToken[] {
+  const parser = markdownStorage(editor).parser
+  // tiptap-markdown installs the extensions' rules (math, alerts, …) on every parse.
+  parser.parse('')
+  return parser.md.parse(markdown, {})
 }
 
 /** Parse using the editor's installed Markdown codec and validate the resulting document. */
