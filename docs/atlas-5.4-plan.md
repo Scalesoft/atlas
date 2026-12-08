@@ -187,7 +187,9 @@ Stav (2026-12-08), vše s testem napřed a recenzí subagentem po balíku:
   bloku čtená z Markdownu, seznam čekajících jen ubývá), korpus pro server, shoda zápisu a cesta MCP (`MarkdownConformanceTests`).
   Opraveno, co test našel: odkaz na stránku v nadpisu, `:secret{` v buňce (zdroj se neotevřel), vzorec s řádkem `~~~`.
 - **P4** hotovo: řádkové komponenty psané jako odkaz nebo znak (odkaz na stránku, YouTrack, emoji) se vracejí podle identity.
-- **P5** částečně: obsah dokumentu jako ```` ```a-toc ````. Zbývá graf propojený s tabulkou (čtení dává buňkám nová id) a příloha.
+- **P5** hotovo kromě přílohy: obsah dokumentu jako ```` ```a-toc ```` (editor, server i čtení přes MCP), graf propojený s tabulkou
+  (id buněk se vracejí podle pozice, graf zůstane propojený); zdroj čte napsané komponenty přísně. Příloha (```` ```a-attachment ````,
+  analýza: „podle času“) zůstává tokenem.
 - **P6** hotovo: opakované uložení na verzi s vlastními uloženými živými úpravami, 409 v logu, pravdivá hláška kontrolního uložení.
 
 Čeká (seznamy v testech): server pro MCP ukazuje neprůhledně `==` v adrese, mezeru u tučného textu, tučné `___` a text
