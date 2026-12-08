@@ -85,7 +85,8 @@ import { useOpenApiDetail, type OpenApiDetailContext } from "../openApiDetail";
 import { historyApi } from "../history";
 import { reapplyUnsent } from "../editor/unsentEdits";
 import OpenApiDetailPanels from "./OpenApiDetailPanels.vue";
-import { pageSourceBackup, prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
+import { prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
+import { pageSourceBackup } from "../editor/pageSourceBackup";
 import { MarkdownSourcePanel, markdownProjection, usePageSourceDraft, type MarkdownSourceToolbar } from "../pageSourceDraft";
 import UnsavedChangesDialog from "./UnsavedChangesDialog.vue";
 import {

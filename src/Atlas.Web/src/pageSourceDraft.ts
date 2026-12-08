@@ -5,7 +5,8 @@ import {
   MarkdownSourcePanel as EditorSourcePanel,
   useMarkdownSourceDraft,
 } from "@atlas/markdown/vue";
-import type { PageSourceBackupStore, PageSourceSaveResult } from "./pageSource";
+import type { PageSourceSaveResult } from "./pageSource";
+import type { PageSourceBackupStore } from "./editor/pageSourceBackup";
 
 /** The source panel's `toolbar` slot: DocumentEditor puts the status and the actions into the row of its switch. */
 export type { MarkdownSourceToolbar } from "@atlas/markdown/vue";
@@ -37,6 +38,13 @@ export const MarkdownSourcePanel = EditorSourcePanel as unknown as Component;
 /** The draft for the „Zdroj“ tab. Call during setup; the draft logic loads on the first `open()`. */
 export function usePageSourceDraft(options: PageSourceDraftOptions): PageSourceDraft {
   return (useMarkdownSourceDraft as unknown as (options: PageSourceDraftOptions) => PageSourceDraft)(options);
+}
+
+/** Whether two pages hold the same document, whatever order their keys came in (a server round trip reorders them). */
+export function sameDocument(left: { document: unknown }, right: { document: unknown }): boolean {
+  const canonical = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : item);
+  return canonical(left.document) === canonical(right.document);
 }
 
 /**

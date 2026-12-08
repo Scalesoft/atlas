@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, clearCsrf } from "./api";
-import { forgetPageSourceBackups, pageSourceApi, pageSourceBackup, pageSourceFailure } from "./pageSource";
+import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure } from "./pageSource";
+import { pageSourceBackup } from "./editor/pageSourceBackup";
 
 afterEach(() => { vi.unstubAllGlobals(); clearCsrf(); });
 

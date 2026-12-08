@@ -78,7 +78,7 @@ import { PagePrefetchMap } from "./lib/pagePrefetchMap";
 // A placeholder has the shape of what it stands in for: a form is a field and a button, a dialog is the open dialog (so nothing moves when it arrives).
 import { badgePlaceholder, dialogSkeleton, formSkeleton, skeletonOf } from "./components/loadingPlaceholders";
 const PageCreationFlow = lazyComponent(() => import("./components/PageCreationFlow.vue"), { loading: formSkeleton });
-import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure, sameDocument, type PageSourceSaveResult } from "./pageSource";
+import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure, type PageSourceSaveResult } from "./pageSource";
 import { searchRequestPath as buildSearchRequestPath } from "./searchRequest";
 import { loadBatchesTogether } from "./searchPaging";
 import { orderSearchGroups } from "./searchGroupOrder";
@@ -3266,7 +3266,8 @@ async function savePageSource(value: MarkdownRichValue, markdown: string, signal
       page.value = fresh;
       // 5.4, P6: leaving the document for the source makes the server store the reader's own live edits, a newer version that
       // holds exactly the page the source was made from. Saving on it overwrites nobody's change; anything else stays a conflict.
-      if (base && !signal.aborted && sameDocument(readDocument(fresh.contentJson), base)) {
+      // The comparison lives with the draft (loaded while the source is open), not in the first screen.
+      if (base && !signal.aborted && (await import("./pageSourceDraft")).sameDocument(readDocument(fresh.contentJson), base)) {
         const updated = await pageSourceApi.replace(id, { contentJson: JSON.stringify(value), markdown, expectedVersion: fresh.version }, signal);
         if (page.value?.id === id) await applySavedSource(updated);
         return { ok: true };
