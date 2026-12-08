@@ -32,6 +32,7 @@ import { surfaceStrings } from '../ui/strings/surface'
 import { MarkdownInput } from '../engine/markdownInput'
 import { flushDomSelection } from './internal'
 import { MarkdownParagraph } from '../extensions/MarkdownParagraph'
+import { escapeMarkdownText, writeMarkdownText, type MarkdownTextState } from './markdownText'
 import { ChipText } from '../features/chips/chipText'
 import { TimedItem, TimedList } from '../features/timed/timedList'
 import { Intentions } from '../features/intentions/intentions'
@@ -62,13 +63,14 @@ export interface MarkdownContentKitOptions {
 
 /**
  * Text as tiptap-markdown writes it, except inside an address written `<url>`: Markdown reads no backslash escapes
- * in an autolink, so an escaped `*` or `~` came back as part of the address. EditorMarkdownWriter writes the same.
+ * in an autolink, so an escaped `*` or `~` came back as part of the address. Text that looks like an entity or like
+ * the dialect's highlight or math is escaped, so it reads back as text. EditorMarkdownWriter writes the same.
  */
 const autolinkText = (extension: AnyExtension) => extension.extend({
   addStorage() {
-    return { ...this.parent?.(), markdown: { parse: {}, serialize(state: { inAutolink?: boolean; text(text: string, escape?: boolean): void }, node: ProseMirrorNode) {
+    return { ...this.parent?.(), markdown: { parse: {}, serialize(state: MarkdownTextState & { inAutolink?: boolean }, node: ProseMirrorNode) {
       if (state.inAutolink) state.text(node.text!, false)
-      else state.text(node.text!.replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+      else writeMarkdownText(state, node.text!, true)
     } } }
   },
 })
@@ -126,11 +128,11 @@ const MarkdownSafeTableCommands = Extension.create({
 })
 
 type MarkdownImageNode = { isBlock: boolean; attrs: { src: string; alt?: string | null; title?: string | null } }
-type MarkdownImageState = { write(text: string): void; esc(text: string): string; closeBlock(node: unknown): void }
+type MarkdownImageState = MarkdownTextState & { write(text: string): void; closeBlock(node: unknown): void }
 /** prosemirror-markdown's image output, closed as its own block when the image is a block node. */
 function serializeImage(state: MarkdownImageState, node: MarkdownImageNode): void {
   const title = node.attrs.title ? ` "${node.attrs.title.replace(/"/g, '\\"')}"` : ''
-  state.write(`![${state.esc(node.attrs.alt || '')}](${node.attrs.src.replace(/[()]/g, '\\$&')}${title})`)
+  state.write(`![${escapeMarkdownText(state, node.attrs.alt || '')}](${node.attrs.src.replace(/[()]/g, '\\$&')}${title})`)
   if (node.isBlock) state.closeBlock(node)
 }
 

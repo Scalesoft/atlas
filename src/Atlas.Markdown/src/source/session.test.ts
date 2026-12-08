@@ -330,6 +330,19 @@ describe('Markdown source session: protection', () => {
     expect(contentOf(session.apply(session.text.replace('createdb x', 'createdb y')))[1]).toEqual({ ...fenced, content: [t('{ }\n\n```powershell\ncreatedb y\n```\n')] })
   })
 
+  it('leaves text that looks like an entity, a highlight or math, and a space at the edge of bold, editable', () => {
+    // The page „Záloha databází“ held `&lt;yyyy&gt;`; such text, `==…==`, `$…$` and ` **a**` locked their block (5.3.7).
+    const value = rich([p('Soubor &lt;yyyy&gt; AT&T ==ne== $x$ $HOME'), p('před', t(' tučně ', [{ type: 'bold' }]), 'po')])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expect(session.text).toContain('Soubor &amp;lt;yyyy&amp;gt; AT&T \\==ne== \\$x$ \\$HOME')
+    expect(session.apply(session.text)).toMatchObject({ ok: true, changed: false })
+    // An edit keeps the text; the spaces end up outside the bold, which nobody sees.
+    expect(contentOf(session.apply(session.text.replace('Soubor', 'Záloha').replace('tučně', 'silně')))).toMatchObject([
+      p('Záloha &lt;yyyy&gt; AT&T ==ne== $x$ $HOME'), p('před ', t('silně', [{ type: 'bold' }]), ' po'),
+    ])
+  })
+
   it.each<[string, JSONContent]>([
     // The editor dialect reads ```mermaid as a diagram, so an older mermaid code block no longer comes back as code.
     ['a mermaid code block', { type: 'codeBlock', attrs: { language: 'mermaid' }, content: [t('flowchart LR')] }],

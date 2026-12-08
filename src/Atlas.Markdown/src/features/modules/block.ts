@@ -18,6 +18,7 @@ import { markdownStrings } from '../../ui/strings'
 import { modulesStrings } from '../../ui/strings/modules'
 import { chipToTextShortcut, convertMarkdownChipToText, markdownChipText } from '../chips/chipText'
 import { defineMarkdownAttributeValidator } from '../../schema/constraints'
+import { withDialectEscapes, type MarkdownTextState } from '../../core/markdownText'
 import { loadedMarkdownDialect, markdownDialect, serializedMarkdownDocument } from '../../engine/markdownDialectLoader'
 
 /** How long the document is quiet before a `watchDocument` block reads it again (contract J12.6: idle, ≤ 150 ms). */
@@ -520,10 +521,10 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           }, options.html?.(data) ?? [options.inline ? 'span' : 'p', {}, options.text(data)]]
         },
         renderText: ({ node }) => options.text(normalize(node.attrs.data)),
-        addStorage: () => ({ markdown: { serialize(state: { text(value: string, escape?: boolean): void; closeBlock(node: PMNode): void }, node: PMNode) {
+        addStorage: () => ({ markdown: { serialize(state: MarkdownTextState & { closeBlock(node: PMNode): void }, node: PMNode) {
           const source = markdownSource(node.attrs.data, serializedMarkdownDocument())
           if (source !== undefined) state.text(source, false)
-          else state.text(options.text(normalize(node.attrs.data)))
+          else withDialectEscapes(state).text(options.text(normalize(node.attrs.data)))
           if (!options.inline) state.closeBlock(node)
         } }, /** The module's label, e.g. for the page source's protected block labels. */ label: options.label }),
         addNodeView: () => ({ node: initial, editor, getPos, view }) => {

@@ -322,6 +322,46 @@
             ]
           },
           {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Entity &lt;yyyy&gt; &amp; &#38; AT&T, $HOME a $5, a = b, === nadpis?"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "před"
+              },
+              {
+                "type": "text",
+                "text": " tučně ",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "po ="
+              },
+              {
+                "type": "text",
+                "text": "=x=",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              }
+            ]
+          },
+          {
             "type": "paragraph"
           }
         ]
@@ -333,7 +373,7 @@
         }
       ]
     },
-    "markdown": "\\*hvězdy\\* \\_podtržítka\\_ snake_case \\[hranaté\\] \\`tick\\` \\~tilda\\~ \\\\zpětné lomítko &lt;tag&gt; & ⟦c:1⟧ ==rovnítka== $x$ :secret{secretId=1}\n\n\\# není nadpis\n\n1\\. není seznam\n\n\\- není odrážka\n\n\\+ ani plus\n\n&gt; není citace\n\n!\\[není obrázek\\](x)"
+    "markdown": "\\*hvězdy\\* \\_podtržítka\\_ snake_case \\[hranaté\\] \\`tick\\` \\~tilda\\~ \\\\zpětné lomítko &lt;tag&gt; & ⟦c:1⟧ \\==rovnítka== \\$x$ :secret{secretId=1}\n\n\\# není nadpis\n\n1\\. není seznam\n\n\\- není odrážka\n\n\\+ ani plus\n\n&gt; není citace\n\n!\\[není obrázek\\](x)\n\nEntity &amp;lt;yyyy&amp;gt; &amp;amp; &amp;#38; AT&T, \\$HOME a \\$5, a = b, === nadpis?\n\npřed **tučně** po =*=x=*"
   },
   {
     "name": "headings",

@@ -106,7 +106,7 @@ Chráněné zůstává (měření po úpravách: 108 bloků mimo staré bloky po
 - přehled požadavků: oba writery ho píší jako vypočtený řádek „Stav nasazení: …“, který se nečte zpět (```` ```a-overview ```` mají jen ostatní druhy přehledu);
 - tabulka, na kterou odkazuje graf: čtení dává buňkám nová id (dialekt N4), samostatně upravená tabulka by se od grafu odpojila;
 - tabulka bez řádku záhlaví nebo se záhlavím v těle a s jiným zarovnáním buňky než sloupce: writery pro ni volí GFM, které to neunese;
-- komponenty bez zápisu, který by se četl zpět (OpenAPI, diagram s popiskem, skrytý obsah, YouTrack úkol, graf s tabulkou mimo stránku), podtržení, zarovnání odstavce a nadpisu, šířky sloupců, barvy buněk, výšky řádků;
+- komponenty bez zápisu, který by se četl zpět (OpenAPI, skrytý obsah, YouTrack úkol, graf s tabulkou mimo stránku), podtržení, zarovnání odstavce a nadpisu, šířky sloupců, barvy buněk, výšky řádků;
 - text s mezerou na začátku nebo konci bloku a adresa, kterou čtení přepíše (znaky mimo ASCII v odkazu).
 
 ### Markdown dialekt editoru (doplněk 28. 9. 2026)
@@ -118,10 +118,10 @@ Zdroj píše stejný Markdown jako editor ve všech cestách (načtení hodnoty,
 | `#### Nadpis` | Nadpis úrovně 4. `#####` a `######` se převedou na úroveň 4 s varováním. |
 | `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, `> [!IMPORTANT]`, `> [!CAUTION]` + citovaný obsah | Informační box `note` / `tip` / `warning` / `important` / `caution`; všech pět se zobrazí zpět beze změny. Ostatní typy Obsidianu se mapují jako při vložení; sbalitelný `> [!tip]- Název` vytvoří nadpis nad informačním boxem (o úroveň pod nadpisem před ním; sbaluje se každý nadpis). Obyčejná citace zůstává citací. |
 | `==text==` | Zvýraznění; ne v inline kódu, cíli odkazu, autolinku ani holé URL (ani ve zdroji, kde holá URL zůstává textem). |
-| ```` ```mermaid ```` | Diagram (plugin `diagrams`); diagram s popiskem zůstává chráněný. |
+| ```` ```mermaid ```` | Diagram (plugin `diagrams`); popisek je volba na řádku: ```` ```mermaid caption="…" ````. |
 | `$$` … `$$`, ```` ```math ````, `$…$` | Blok / řádková matematika (plugin `math`). Výraz, který tyto zápisy nepřenesou beze změny, zůstává chráněný. |
 
-Text, který dialekt jen připomíná, se neescapuje: doslovné `==x==` nebo `$x$` v odstavci a dřívější blok kódu s jazykem `mermaid` nebo `math` by se po zpětném načtení změnily, proto je chrání kontrola round tripu jako celý blok (`round-trip`). Wiki.js třídy, wiki odkazy, poznámky pod čarou a další zápisy cizích wiki platí dál jen pro vložení a přetažení souboru.
+Text, který dialekt jen připomíná, se escapuje (5.4, oba writery stejně, `core/markdownText.ts` a `EditorMarkdownWriter`): `&` entity se píše `&amp;` (`&amp;lt;yyyy&amp;gt;`), `==`, které by otevřelo zvýraznění, jako `\==` (ne ve slově, které začíná `https://`, `ftp://` nebo `www.`; to čtení nechává textem), a `$`, které by otevřelo vzorec, jako `\$`. Escapuje se jen to, co by se jinak přečetlo jako značka: `a == b` nebo `$ 5` zůstanou, jak jsou, a bez zvýraznění či matematiky ve schématu se nic z toho neescapuje. Mezera na okraji tučného textu, kurzívy, přeškrtnutí nebo zvýraznění se píše vně značky (`** a**` Markdown není); kontrola round tripu tuto neviditelnou změnu nebere jako rozdíl, takže blok zůstane upravitelný. Dřívější blok kódu s jazykem `mermaid` nebo `math` by se po zpětném načtení změnil, proto ho chrání kontrola round tripu jako celý blok (`round-trip`). Wiki.js třídy, wiki odkazy, poznámky pod čarou a další zápisy cizích wiki platí dál jen pro vložení a přetažení souboru.
 
 ## Fáze
 

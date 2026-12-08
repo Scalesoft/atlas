@@ -148,12 +148,41 @@ function sameJson(left: unknown, right: unknown): boolean {
  * image presentation (absent from stored JSON, filled in when Markdown is parsed) and a code block's
  * empty language (the same as none).
  */
+/** Marks the writer closes before a space at their edge (`** a**` is not Markdown): prosemirror-markdown's `expelEnclosingWhitespace`. */
+const EXPELLING_MARKS = new Set(['bold', 'italic', 'strike', 'highlight'])
+
+/**
+ * Inline content as the writer leaves it: a space or tab at the edge of bold, italic, strike or highlight moves outside the mark,
+ * so a block that differs from its text only there reads back as itself (the space stops being bold, which nobody sees).
+ */
+function expelWhitespace(content: unknown[]): unknown[] {
+  const result: JsonRecord[] = []
+  const push = (node: JsonRecord) => {
+    const last = result.at(-1)
+    if (last?.type === 'text' && node.type === 'text' && sameJson(last.marks ?? null, node.marks ?? null)) result[result.length - 1] = { ...last, text: `${last.text}${node.text}` }
+    else result.push(node)
+  }
+  for (const node of content) {
+    if (!isRecord(node)) return content
+    const marks = node.type === 'text' && Array.isArray(node.marks) ? node.marks as JsonRecord[] : []
+    const kept = marks.filter(mark => !EXPELLING_MARKS.has(String(mark.type)))
+    const [, lead = '', core = '', trail = ''] = kept.length < marks.length ? /^(\s*)([\s\S]*?)(\s*)$/.exec(String(node.text))! : []
+    if (kept.length === marks.length || (!lead && !trail)) { push(node); continue }
+    const outside = (text: string): JsonRecord => ({ type: 'text', text, ...(kept.length ? { marks: kept } : {}) })
+    if (lead) push(outside(lead))
+    if (core) push({ ...node, text: core })
+    if (trail) push(outside(trail))
+  }
+  return result
+}
+
 function comparable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(comparable)
   if (!isRecord(value)) return value
   const result: JsonRecord = {}
   for (const [key, item] of Object.entries(value)) {
-    if (key === 'attrs' && isRecord(item)) {
+    if (key === 'content' && Array.isArray(item)) result.content = expelWhitespace(item).map(comparable)
+    else if (key === 'attrs' && isRecord(item)) {
       const { headingId: _headingId, tight: _tight, ...attrs } = item
       if (value.type === 'image' && isDefaultImagePresentation(attrs.presentation)) delete attrs.presentation
       if (value.type === 'codeBlock' && !attrs.language) delete attrs.language

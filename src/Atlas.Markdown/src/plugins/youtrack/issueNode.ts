@@ -1,7 +1,7 @@
 import { Node } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { youtrackStrings } from './strings'
-import { createMarkdownChip, defineMarkdownAttributeValidator, markdownChipSpec, registerMarkdownChipText, type MarkdownChipOptions, type MarkdownValueConstraint } from '../../core'
+import { createMarkdownChip, defineMarkdownAttributeValidator, markdownChipSpec, registerMarkdownChipText, writeMarkdownText, type MarkdownChipOptions, type MarkdownTextState, type MarkdownValueConstraint } from '../../core'
 import { normalizeYouTrackIssue, validateIssueText, validateIssueUrl, type YouTrackIssue } from './types'
 
 // Back to text, an issue is its key („PX2-1235“), as typed in a requirement's title.
@@ -18,9 +18,8 @@ export const youTrackIssueChip = (issue: YouTrackIssue, editable: boolean): Mark
   title: issue.state ? youtrackStrings.savedStateTitle(issue.title, issue.state) : issue.title,
 })
 
-interface MarkdownSerializerState {
+interface MarkdownSerializerState extends MarkdownTextState {
   write(value: string): void
-  text(value: string): void
 }
 
 export const YouTrackIssueNode = Node.create({
@@ -85,7 +84,7 @@ export const YouTrackIssueNode = Node.create({
         serialize(state: MarkdownSerializerState, node: ProseMirrorNode) {
           const issue = normalizeYouTrackIssue(node.attrs)
           state.write('[')
-          state.text(`${issue.key}: ${issue.title}${issue.state ? ` · ${issue.state}` : ''}`)
+          writeMarkdownText(state, `${issue.key}: ${issue.title}${issue.state ? ` · ${issue.state}` : ''}`)
           state.write(`](${issue.url.replace(/[\\()]/g, '\\$&')})`)
         },
       },

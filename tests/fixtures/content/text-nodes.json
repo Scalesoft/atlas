@@ -58,6 +58,13 @@
         { "type": "paragraph", "content": [{ "type": "text", "text": "+ ani plus" }] },
         { "type": "paragraph", "content": [{ "type": "text", "text": "> není citace" }] },
         { "type": "paragraph", "content": [{ "type": "text", "text": "![není obrázek](x)" }] },
+        { "type": "paragraph", "content": [{ "type": "text", "text": "Entity &lt;yyyy&gt; &amp; &#38; AT&T, $HOME a $5, a = b, === nadpis?" }] },
+        { "type": "paragraph", "content": [
+          { "type": "text", "text": "před" },
+          { "type": "text", "text": " tučně ", "marks": [{ "type": "bold" }] },
+          { "type": "text", "text": "po =" },
+          { "type": "text", "text": "=x=", "marks": [{ "type": "italic" }] }
+        ] },
         { "type": "paragraph" }
       ] },
       "plugins": [{ "id": "heading-anchors", "version": 2 }]

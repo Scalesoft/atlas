@@ -71,6 +71,14 @@ public sealed partial class EditorMarkdownWriter
     [GeneratedRegex(@"^[A-Za-z0-9_]+:")]
     private static partial Regex Scheme();
 
+    /// <summary>An <c>&amp;</c> that would read as an entity; the editor's <c>ENTITY_AMPERSAND</c> (core/markdownText.ts).</summary>
+    [GeneratedRegex(@"&(?=#[0-9]+;|#[xX][0-9a-fA-F]+;|[A-Za-z][A-Za-z0-9]*;)")]
+    private static partial Regex EntityAmpersand();
+
+    /// <summary>What would open the dialect's markup; the editor's <c>DIALECT_ESCAPES</c> (core/markdownText.ts), with JavaScript's <c>\s</c>.</summary>
+    [GeneratedRegex(@"(?<!(?:^|[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])(?:(?:https?|ftp)://|www\.)[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*)==(?=[^=\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)")]
+    private static partial Regex DialectEscapes();
+
     /// <summary>JavaScript's <c>/^\s*=+\s*$/</c>: a paragraph that would read as a setext heading underline.</summary>
     [GeneratedRegex(@"^[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*=+[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*$")]
     private static partial Regex SetextUnderline();
@@ -461,7 +469,7 @@ public sealed partial class EditorMarkdownWriter
             result = LineStartHeading().Replace(result, "$1\\$2$3", 1);
             result = LineStartOrdered().Replace(result, "$1\\. ", 1);
         }
-        return result;
+        return DialectEscapes().Replace(result, "\\$&");
     }
 
     private static bool IsAsciiWord(char character)
@@ -710,7 +718,7 @@ public sealed partial class EditorMarkdownWriter
                 Text(TextOf(node), false);
                 break;
             case "text":
-                Text(TextOf(node).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal));
+                Text(EntityAmpersand().Replace(TextOf(node), "&amp;").Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal));
                 break;
             case MarkdownToRich.PageLinkNodeType when m_projection:
                 // A parsed page link by title, before the merge resolves it.
@@ -840,7 +848,7 @@ public sealed partial class EditorMarkdownWriter
                 // The image is a block node; since editor 0.3.0 it is closed as its own block (0.2.0 glued the
                 // next block onto its line).
                 var title = Attr(node, "title");
-                Write("![" + Esc(Attr(node, "alt") ?? "", false) + "](" + EscapeChars(Attr(node, "src") ?? "", "()")
+                Write("![" + Esc(EntityAmpersand().Replace(Attr(node, "alt") ?? "", "&amp;"), false) + "](" + EscapeChars(Attr(node, "src") ?? "", "()")
                     + (string.IsNullOrEmpty(title) ? "" : " \"" + title.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"") + ")");
                 CloseBlock(node);
                 break;
@@ -942,7 +950,7 @@ public sealed partial class EditorMarkdownWriter
                 // In the dependency line the link is a section's, written as atlas://pages/… (dialect §2).
                 var url = Attr(node, "url")?.Trim() ?? "";
                 Write("[");
-                Text(Attr(node, "title")?.Trim() ?? "");
+                Text(EntityAmpersand().Replace(Attr(node, "title")?.Trim() ?? "", "&amp;"));
                 Write("](" + EscapeChars(RequirementHeadingMarkdown.IsDependencyLine(parent) ? RequirementHeadingMarkdown.MarkdownUrl(url) : url, "\\()") + ")");
                 break;
             }
@@ -950,7 +958,7 @@ public sealed partial class EditorMarkdownWriter
             {
                 var state = Attr(node, "state")?.Trim();
                 Write("[");
-                Text((Attr(node, "key")?.Trim() ?? "") + ": " + (Attr(node, "title")?.Trim() ?? "") + (state is null ? "" : " · " + state));
+                Text(EntityAmpersand().Replace((Attr(node, "key")?.Trim() ?? "") + ": " + (Attr(node, "title")?.Trim() ?? "") + (state is null ? "" : " · " + state), "&amp;"));
                 Write("](" + EscapeChars(WhatwgHref(Attr(node, "url") ?? ""), "\\()") + ")");
                 break;
             }

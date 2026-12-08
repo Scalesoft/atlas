@@ -1,7 +1,7 @@
 import { Extension, Node, type Command, type JSONContent } from '@tiptap/core'
 import { PluginKey } from '@tiptap/pm/state'
 import Suggestion from '@tiptap/suggestion'
-import { createMarkdownChip, iconMarkup, markdownChipSpec, createMarkdownSuggestionRenderer, defineMarkdownAttributeValidator, defineMarkdownCommand, dispatchMarkdownHistoryOperation, defineMarkdownEntityKind, markdownModuleUrl, registerMarkdownChipText, registerMarkdownRecognizer, shouldShowMarkdownSuggestion, type MarkdownChipOptions, type MarkdownIconName, type MarkdownLexiconPage, type MarkdownPlugin, type MarkdownRecognizer } from '../../core'
+import { createMarkdownChip, iconMarkup, markdownChipSpec, createMarkdownSuggestionRenderer, defineMarkdownAttributeValidator, defineMarkdownCommand, dispatchMarkdownHistoryOperation, defineMarkdownEntityKind, markdownModuleUrl, registerMarkdownChipText, registerMarkdownRecognizer, shouldShowMarkdownSuggestion, writeMarkdownText, type MarkdownChipOptions, type MarkdownIconName, type MarkdownLexiconPage, type MarkdownPlugin, type MarkdownRecognizer, type MarkdownTextState } from '../../core'
 import { pagesStrings } from './strings'
 
 // „Převést na text“ keeps the title the reference shows; „Převést na běžný odkaz“ keeps the link too.
@@ -133,8 +133,8 @@ function pageNode(options: PagesPluginOptions) {
     } }],
     renderHTML: ({ node }) => { const page = normalizePageReference(node.attrs); return markdownChipSpec(pageChip(page), { 'data-page-reference': page.id, 'data-page-title': page.title }) },
     renderText: ({ node }) => normalizePageReference(node.attrs).title,
-    addStorage: () => ({ markdown: { serialize(state: { write(s: string): void; text(s: string): void }, node: { attrs: unknown }) {
-      const p = normalizePageReference(node.attrs); state.write('['); state.text(p.title); state.write(`](${p.url.replace(/[\\()]/g, '\\$&')})`)
+    addStorage: () => ({ markdown: { serialize(state: MarkdownTextState & { write(s: string): void }, node: { attrs: unknown }) {
+      const p = normalizePageReference(node.attrs); state.write('['); writeMarkdownText(state, p.title); state.write(`](${p.url.replace(/[\\()]/g, '\\$&')})`)
     } } }),
     addNodeView() { return ({ view, node, decorations }) => {
       const dom = view.dom.ownerDocument.createElement('a')
