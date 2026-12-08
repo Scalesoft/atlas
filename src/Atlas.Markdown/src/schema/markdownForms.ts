@@ -17,7 +17,8 @@ export const MARKDOWN_FORMS: Readonly<Record<string, MarkdownForm>> = {
   // Written as a link or a character; the page source gives the page's own node back by that text (identity, `restore`).
   pageReference: 'standard', youtrackIssue: 'standard', emoji: 'standard',
   chart: 'dialect', contactCard: 'dialect', contactInline: 'dialect', secretReference: 'dialect', secretInlineReference: 'dialect',
-  attachment: 'token', concealedContent: 'token', openapi: 'token', tableOfContents: 'token',
+  tableOfContents: 'dialect',
+  attachment: 'token', concealedContent: 'token', openapi: 'token',
   'mark:link': 'standard', 'mark:bold': 'standard', 'mark:italic': 'standard', 'mark:strike': 'standard',
   'mark:highlight': 'standard', 'mark:code': 'standard', 'mark:underline': 'token',
 }

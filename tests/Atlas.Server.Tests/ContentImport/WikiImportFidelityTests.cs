@@ -370,7 +370,8 @@ public sealed class WikiImportFidelityTests
         var declared = Root(result)["plugins"]!.AsArray();
         Assert.Equal(["diagrams", "heading-anchors", "math", "toc"], declared.Select(x => x!["id"]!.GetValue<string>()));
         Assert.All(declared, plugin => Assert.Equal(host[plugin!["id"]!.GetValue<string>()], plugin["version"]!.GetValue<int>()));
-        Assert.StartsWith("Obsah dokumentu (automaticky podle nadpisů 1–3)\n\n# A", result.Markdown, StringComparison.Ordinal);
+        // 5.4: the table of contents is the dialect's ```a-toc, as the editor writes it.
+        Assert.StartsWith("```a-toc\ntitle: Obsah dokumentu\nminLevel: 1\nmaxLevel: 3\n```\n\n# A", result.Markdown, StringComparison.Ordinal);
     }
 
     [Fact]

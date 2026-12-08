@@ -181,6 +181,8 @@ function difference(actual: unknown, expected: unknown, path = ''): string | und
   }
   if (expected && typeof expected === 'object') {
     if (!actual || typeof actual !== 'object') return `${path}: ${JSON.stringify(actual)} instead of an object`
+    // Marks are not defaults: one more on a node is a change.
+    if ('marks' in actual && !('marks' in expected) && (actual as { marks?: unknown[] }).marks?.length) return `${path}.marks: ${JSON.stringify((actual as { marks: unknown }).marks)} added`
     for (const [key, item] of Object.entries(expected)) {
       if (key === 'headingId') continue
       const found = difference((actual as Record<string, unknown>)[key], item, `${path}.${key}`)

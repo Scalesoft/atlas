@@ -16,7 +16,7 @@ import '../ui/strings/inputDialect'
 
 // `a-overview` is Atlas's own overview block (the host's `overview` node, outside this package): the host's parse rule reads its `kind`.
 /** Block fences of the dialect and the node each becomes. */
-export const MARKDOWN_DIALECT_FENCES: Readonly<Record<string, string>> = Object.freeze({ 'a-contact': 'contactCard', 'a-chart': 'chart', 'a-overview': 'overview', 'a-table': 'table' })
+export const MARKDOWN_DIALECT_FENCES: Readonly<Record<string, string>> = Object.freeze({ 'a-contact': 'contactCard', 'a-chart': 'chart', 'a-overview': 'overview', 'a-table': 'table', 'a-toc': 'tableOfContents' })
 /** Inline link schemes of the dialect and the node each becomes. */
 export const MARKDOWN_DIALECT_LINKS: Readonly<Record<string, string>> = Object.freeze({ 'a-contact': 'contactInline' })
 /** A name in the reserved `a-` namespace; `a-code <language>` is a code block whose language starts with `a-`. */

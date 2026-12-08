@@ -923,9 +923,16 @@ public sealed partial class EditorMarkdownWriter
             }
             case "tableOfContents":
             {
-                var title = Data(node, "title");
                 var data = node["attrs"]?["data"];
-                Text((title.Length > 0 ? title : "Obsah dokumentu") + " (automaticky podle nadpisů " + data?["minLevel"] + "–" + data?["maxLevel"] + ")");
+                if (MarkdownDialect.TocMarkdown(data as JsonObject) is { } toc)
+                {
+                    Text(toc, false);
+                }
+                else
+                {
+                    var title = Data(node, "title");
+                    Text((title.Length > 0 ? title : "Obsah dokumentu") + " (automaticky podle nadpisů " + data?["minLevel"] + "–" + data?["maxLevel"] + ")");
+                }
                 CloseBlock(node);
                 break;
             }

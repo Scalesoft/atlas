@@ -22,6 +22,9 @@ public static partial class MarkdownDialect
     /// <summary>Atlas's overview block (<c>overview</c>, src/Atlas.Web/src/overview/overviewNode.ts): <c>```a-overview</c> with <c>kind: …</c>.</summary>
     public const string Overview = "a-overview";
 
+    /// <summary>The table of contents (<c>tableOfContents</c>): <c>```a-toc</c> with <c>title</c>, <c>minLevel</c> and <c>maxLevel</c>.</summary>
+    public const string Toc = "a-toc";
+
     /// <summary>A table GFM cannot carry (§4.12): cells of several blocks, merged cells, unequal rows.</summary>
     public const string Table = "a-table";
 
@@ -773,6 +776,23 @@ public static partial class MarkdownDialect
     }
 
     /// <summary>The ```a-contact fence of contact data; null when the data is not a contact list.</summary>
+    /// <summary>
+    /// The table of contents as the editor writes it (plugins/toc/index.ts <c>tocMarkdown</c>, 5.4): <c>```a-toc</c> with its title and
+    /// levels; null for data the editor's normalize refuses, which keeps the text form.
+    /// </summary>
+    public static string? TocMarkdown(JsonObject? data)
+    {
+        if (data?["version"] is not JsonValue version || !version.TryGetValue(out int number) || number != 1
+            || data["title"] is not JsonValue title || !title.TryGetValue(out string? text) || text.Length > 200
+            || data["minLevel"] is not JsonValue min || !min.TryGetValue(out int minLevel)
+            || data["maxLevel"] is not JsonValue max || !max.TryGetValue(out int maxLevel)
+            || minLevel < 1 || maxLevel > 6 || minLevel > maxLevel)
+        {
+            return null;
+        }
+        return Fence(Toc, WriteYaml(new JsonObject { ["title"] = text, ["minLevel"] = minLevel, ["maxLevel"] = maxLevel }));
+    }
+
     public static string? ContactsMarkdown(JsonObject? data)
     {
         if (data?["contacts"] is not JsonArray { Count: > 0 } contacts || contacts.Any(x => x is not JsonObject))

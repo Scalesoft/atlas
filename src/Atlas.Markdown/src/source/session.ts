@@ -100,6 +100,8 @@ export interface MarkdownSourceSession {
 }
 
 const MAX_LABEL_LENGTH = 80
+/** User-perceived characters: an emoji with a skin tone, a flag or a ZWJ sequence is one. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const FENCE_OPEN = /^([ \t]*)(`{3,}|~{3,})(.*)$/
 const FENCE_ID_MENTION = new RegExp(`md-protected[ \\t]+(${PROTECTED_ID_PATTERN})`, 'gi')
 /** The line between two blocks Markdown would read as one (two lists of a kind): an empty HTML comment, as Markdown writers use. */
@@ -308,7 +310,7 @@ class SourceSession implements MarkdownSourceSession {
   private readonly presentations = new Map<string, unknown>()
   private readonly references = new Map<string, unknown>()
   /** The texts of components known by a symbol, to find them inside text. */
-  private symbols: RegExp | undefined
+  private symbols = new Set<string>()
   /** The top-level headings' attributes by id, and the ids the stored page has twice (not this session's to judge). */
   private readonly headings = new Map<string, Record<string, unknown>>()
   private readonly repeatedIds = new Set<string>()
@@ -431,10 +433,17 @@ class SourceSession implements MarkdownSourceSession {
     for (const pool of [this.presentations, this.references]) {
       for (const [key, value] of pool) if (value === null || ambiguous.has(key)) pool.delete(key)
     }
-    // A component known by a symbol (an emoji) is found inside text; one known by a word would take ordinary text.
-    const symbols = [...this.references.keys()].filter(key => key.startsWith('\n') && !/[\p{L}\p{N}\s]/u.test(key.slice(1)))
-      .map(key => key.slice(1)).sort((a, b) => b.length - a.length)
-    this.symbols = symbols.length ? new RegExp(symbols.map(symbol => symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gu') : undefined
+    // A component known by one character (an emoji) is found inside text; one known by a word would take ordinary text. The
+    // same character as text elsewhere on the page (outside code) is ambiguous: a typed one could be either.
+    this.symbols = new Set([...this.references.keys()].filter(key => key.startsWith('\n') && [...graphemes.segment(key.slice(1))].length === 1
+      && !/[\p{L}\p{N}\s]/u.test(key.slice(1))).map(key => key.slice(1)))
+    if (this.symbols.size) document.descendants(node => {
+      if (node.type.spec.code) return false
+      if (node.isText && !node.marks.some(mark => mark.type.spec.code)) {
+        for (const { segment } of graphemes.segment(node.text!)) if (this.symbols.delete(segment)) this.references.delete(pageKey('', segment))
+      }
+      return true
+    })
     document.forEach(node => {
       const id = node.type.name === 'heading' ? node.attrs.headingId as unknown : null
       if (typeof id !== 'string') return
@@ -559,6 +568,8 @@ class SourceSession implements MarkdownSourceSession {
       return { ...node, attrs: host ? host(attrs, original) : attrs }
     }
     const node = read
+    // Code is code: nothing in it is a component.
+    if (this.codec.schema.nodes[node.type!]?.spec.code) return node
     if (node.type === 'image' && isDefaultImagePresentation(node.attrs?.presentation) && this.presentations.has(String(node.attrs?.src))) {
       return { ...node, attrs: { ...node.attrs, presentation: this.presentations.get(String(node.attrs?.src)) } }
     }
@@ -578,16 +589,19 @@ class SourceSession implements MarkdownSourceSession {
       const marks = node.marks!.filter(mark => mark !== link)
       return [{ ...reference as JSONContent, ...(marks.length ? { marks } : {}) }]
     }
-    if (!this.symbols || node.marks?.some(mark => mark.type === 'code')) return [node]
+    if (!this.symbols.size || node.marks?.some(mark => mark.type === 'code')) return [node]
+    // Whole characters only: 👍 is not the start of 👍🏽, nor 🇨 of 🇨🇿.
     const parts: JSONContent[] = []
-    let last = 0
-    for (const match of node.text!.matchAll(this.symbols)) {
-      if (match.index > last) parts.push({ ...node, text: node.text!.slice(last, match.index) })
-      parts.push({ ...this.references.get(pageKey('', match[0])) as JSONContent, ...(node.marks?.length ? { marks: node.marks } : {}) })
-      last = match.index + match[0].length
+    let text = ''
+    for (const { segment } of graphemes.segment(node.text!)) {
+      if (!this.symbols.has(segment)) { text += segment; continue }
+      if (text) parts.push({ ...node, text })
+      text = ''
+      parts.push({ ...this.references.get(pageKey('', segment)) as JSONContent, ...(node.marks?.length ? { marks: node.marks } : {}) })
     }
-    if (last && last < node.text!.length) parts.push({ ...node, text: node.text!.slice(last) })
-    return parts.length ? parts : [node]
+    if (!parts.length) return [node]
+    if (text) parts.push({ ...node, text })
+    return parts
   }
 
   /** The link or the text an inline component reads back as, when it is one: its key for `restoreInline`. */

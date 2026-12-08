@@ -462,6 +462,19 @@ describe('Markdown source session: protection', () => {
       expect(changed).toEqual([t('Viz '), t('ATL-1', [{ type: 'link', attrs: expect.objectContaining({ href: 'https://youtrack.example.test/issue/ATL-1' }) as never }]), t(' a '), emoji, t(' '), emoji])
     })
 
+    it('an emoji character stays text in code, in a longer emoji, and where the page has it as text too', () => {
+      // Review of P4: only a whole character that stands for one emoji of the page, outside code, is that emoji again.
+      const smile: JSONContent = { type: 'emoji', attrs: { name: 'smile' } }
+      const thumbs: JSONContent = { type: 'emoji', attrs: { name: '+1' } }
+      const session = open(rich([p('A ', smile, ' a ', thumbs, '.')]))
+      const added = contentOf(session.apply(`${session.text}\n\`\`\`\nx 😄 y\n\`\`\`\n\nPalec 👍🏽 a 😄.\n`))
+      expect(added[1]).toMatchObject({ type: 'codeBlock', content: [t('x 😄 y')] })
+      expect(added[2]!.content).toEqual([t('Palec 👍🏽 a '), smile, t('.')])
+      // The page has 😄 as text as well: which one a typed 😄 is, the text cannot say, so neither is carried.
+      const mixed = open(rich([p('Emoji ', smile, '.'), p('Text 😄.')]))
+      expect([...mixed.blocks.values()].map(block => block.text)).toEqual(['Emoji 😄.'])
+    })
+
     it('a page reference in a heading is the reference again', () => {
       // The conformance test found it: a heading was read back with a plain link and stayed protected.
       const value = rich([{ type: 'heading', attrs: { level: 2 }, content: [t('Viz '), page] }])
@@ -839,7 +852,8 @@ describe('Markdown source session: random edits in editable segments', () => {
   it('keeps every protected node deep-equal and in order', () => {
     const value = mixedDocument()
     const session = open(value)
-    expect(session.blocks.size).toBe(5)
+    // 5.4: the table of contents is a ```a-toc fence, text in the source.
+    expect(session.blocks.size).toBe(4)
     const protectedLines = new Set(session.protectedBlocks.flatMap(range => Array.from({ length: range.endLine - range.startLine + 1 }, (_line, offset) => range.startLine + offset)))
     const protectedNodes = [...session.protectedBlocks].map(range => canonical(session.blocks.get(range.id)!.node))
     const next = random(20260926)
