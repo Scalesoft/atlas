@@ -123,7 +123,7 @@ public class AccessRevocationTests
     }
 
     [Fact]
-    public async Task Refresh_of_readers_revalidates_only_the_read_only_peers_of_the_selected_documents()
+    public async Task Refresh_of_documents_revalidates_the_writers_and_readers_of_the_selected_documents_only()
     {
         const string other = "other-document";
         var auth = new MutableAuthenticator();
@@ -143,14 +143,14 @@ public class AccessRevocationTests
 
         foreach (var user in new[] { "alice", "bob" })
             foreach (var document in new[] { Doc, other }) auth.Set(user, document, DocAccess.Denied);
-        await host.Access.RefreshReadersAsync(id => id == Doc).WaitAsync(Timeout);
+        await host.Access.RefreshDocumentsAsync(id => id == Doc).WaitAsync(Timeout);
 
-        Assert.Equal([alice.ConnectionId!], host.Registry.TryGet(Doc)!.Peers.Keys);
-        Assert.Contains(bob.ConnectionId!, host.Registry.TryGet(other)!.Peers.Keys);
+        Assert.Empty(host.Registry.TryGet(Doc)!.Peers.Keys);
+        Assert.Equal(2, host.Registry.TryGet(other)!.Peers.Count);
         using var deadline = new CancellationTokenSource(Timeout);
-        while (changed.IsEmpty) await Task.Delay(10, deadline.Token);
+        while (changed.Count < 2) await Task.Delay(10, deadline.Token);
         await Task.Delay(100, deadline.Token);
-        Assert.Equal(["bob " + Doc], changed.ToArray());
+        Assert.Equal(["alice " + Doc, "bob " + Doc], changed.Order());
     }
 
     [Fact]

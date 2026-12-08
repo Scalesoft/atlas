@@ -470,7 +470,8 @@ export class SignalRYjsProvider {
   }
 
   private async drainOutbox(): Promise<OutboxDrainResult> {
-    if (this.outboxPump) return this.outboxPump
+    // The pump may have passed its last check already (it finished and its callers run first): what was queued goes right after it.
+    if (this.outboxPump) { this.outboxContinuationRequested = true; return this.outboxPump }
     // Install the single-flight promise before recovery observers can synchronously edit.
     let resolveOperation!: (result: OutboxDrainResult) => void
     let rejectOperation!: (error: unknown) => void

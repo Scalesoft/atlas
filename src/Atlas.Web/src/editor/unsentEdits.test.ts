@@ -13,6 +13,21 @@ it("puts back what was typed and keeps what the server changed elsewhere", () =>
   expect(texts(reapplyUnsent(doc("A", "B"), doc("A", "B typed"), doc("A", "New", "B")))).toEqual(["A", "New", "B typed"]);
 });
 
+it("puts it in place between two places the server changed, not after them as a second copy", () => {
+  // The source replaced the heading and the list; the paragraph typed into stands unchanged between them.
+  expect(texts(reapplyUnsent(doc("H", "P", "L"), doc("H", "P typed", "L"), doc("H2", "P", "L2")))).toEqual(["H2", "P typed", "L2"]);
+  // A block typed first goes before the block it stood before.
+  expect(texts(reapplyUnsent(doc("A", "B"), doc("Mine", "A", "B"), doc("New", "A", "B2")))).toEqual(["New", "Mine", "A", "B2"]);
+});
+
+it("tells identical blocks apart by their neighbours and never takes another one's place", () => {
+  // Typed into the last of two empty paragraphs, then at the very end; the server added blocks at the top.
+  expect(texts(reapplyUnsent(doc("A", "", "B", ""), doc("A", "", "B", "typed"), doc("N1", "N2", "A", "", "B", "")))).toEqual(["N1", "N2", "A", "", "B", "typed"]);
+  expect(texts(reapplyUnsent(doc("A", "", "B", ""), doc("A", "", "B", "", "new"), doc("N1", "N2", "A", "", "B", "")))).toEqual(["N1", "N2", "A", "", "B", "", "new"]);
+  // The server removed the empty paragraph typed into: the other one stays, the text follows the server's change.
+  expect(texts(reapplyUnsent(doc("A", "", "B", ""), doc("A", "typed", "B", ""), doc("A", "B", "")))).toEqual(["A", "typed", "B", ""]);
+});
+
 it("keeps both where the server changed the same place, and nothing when there is nothing to put back", () => {
   expect(texts(reapplyUnsent(doc("A", "B"), doc("A", "B typed"), doc("A", "B by AI")))).toEqual(["A", "B by AI", "B typed"]);
   expect(reapplyUnsent(doc("A", "B"), doc("A", "B"), doc("A", "B by AI"))).toBeNull();
