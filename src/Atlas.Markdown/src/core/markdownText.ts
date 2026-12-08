@@ -9,11 +9,33 @@ const ENTITY_AMPERSAND = /&(?=#\d+;|#[xX][\da-fA-F]+;|[A-Za-z][A-Za-z\d]*;)/g
  * - the `:` of `:secret{` (secrets/markdown.ts), which would read as a reference to a password, or refuse the text.
  */
 const OPENERS = {
-  highlight: String.raw`(?<!(?:^|\s)(?:(?:https?|ftp):\/\/|www\.)\S*)==(?=[^=\s]|$)`,
+  highlight: String.raw`==(?=[^=\s]|$)`,
   mathInline: String.raw`\$(?=\S|$)`,
   secretInlineReference: String.raw`:(?=secret\{)`,
 }
+/** A word that starts as an address, up to a `$` that ends it (whether that one opens math depends on what follows). */
+const ADDRESS = String.raw`(?<=^|\s)(?:(?:https?|ftp):\/\/|www\.)(?:[^\s$]|\$(?=\S))*`
 const escapes = new Map<string, RegExp | undefined>()
+
+/**
+ * prosemirror-markdown escapes with `text.replace(escapeExtraCharacters, '\\$&')`; this pattern takes an address whole and
+ * escapes only its other openers. A lookbehind for the address rescanned the word for every `==`: quadratic.
+ */
+class AddressAwareEscapes extends RegExp {
+  constructor(openers: string, private readonly inAddress?: RegExp) { super(`(${ADDRESS})|${openers}`, 'g') }
+
+  override [Symbol.replace](text: string): string {
+    return super[Symbol.replace](text, (match: string, address?: string) =>
+      address === undefined ? `\\${match}` : this.inAddress ? address.replace(this.inAddress, '\\$&') : address)
+  }
+}
+
+function dialectEscapes(active: Array<keyof typeof OPENERS>): RegExp | undefined {
+  const source = (names: typeof active) => names.map(name => OPENERS[name]).join('|')
+  const others = active.filter(name => name !== 'highlight')
+  if (others.length === active.length) return others.length ? new RegExp(source(others), 'g') : undefined
+  return new AddressAwareEscapes(source(active), others.length ? new RegExp(source(others), 'g') : undefined)
+}
 
 export interface MarkdownTextState {
   options: { escapeExtraCharacters?: RegExp }
@@ -28,7 +50,7 @@ export interface MarkdownTextState {
 export function withDialectEscapes<S extends MarkdownTextState>(state: S): S {
   const active = (Object.keys(OPENERS) as Array<keyof typeof OPENERS>).filter(name => name in (name === 'highlight' ? state.marks : state.nodes))
   const key = active.join()
-  if (!escapes.has(key)) escapes.set(key, active.length ? new RegExp(active.map(name => OPENERS[name]).join('|'), 'g') : undefined)
+  if (!escapes.has(key)) escapes.set(key, dialectEscapes(active))
   state.options.escapeExtraCharacters = escapes.get(key)
   return state
 }

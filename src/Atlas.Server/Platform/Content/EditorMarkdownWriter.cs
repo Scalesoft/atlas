@@ -75,9 +75,16 @@ public sealed partial class EditorMarkdownWriter
     [GeneratedRegex(@"&(?=#[0-9]+;|#[xX][0-9a-fA-F]+;|[A-Za-z][A-Za-z0-9]*;)")]
     private static partial Regex EntityAmpersand();
 
-    /// <summary>What would open the dialect's markup; the editor's <c>DIALECT_ESCAPES</c> (core/markdownText.ts), with JavaScript's <c>\s</c>.</summary>
-    [GeneratedRegex(@"(?<!(?:^|[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])(?:(?:https?|ftp)://|www\.)[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*)==(?=[^=\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|:(?=secret\{)")]
+    /// <summary>
+    /// What would open the dialect's markup; the editor's <c>AddressAwareEscapes</c> (core/markdownText.ts), with JavaScript's <c>\s</c>:
+    /// a word that starts as an address is taken whole, up to a <c>$</c> that ends it, and keeps its <c>==</c>.
+    /// </summary>
+    [GeneratedRegex(@"(?<address>(?<=^|[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF])(?:(?:https?|ftp)://|www\.)(?:[^$\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]))*)|==(?=[^=\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|:(?=secret\{)")]
     private static partial Regex DialectEscapes();
+
+    /// <summary>The openers an address escapes: all but <c>==</c>, which the reader's linkify leaves alone.</summary>
+    [GeneratedRegex(@"\$(?=[^\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]|$)|:(?=secret\{)")]
+    private static partial Regex AddressEscapes();
 
     /// <summary>JavaScript's <c>/^\s*=+\s*$/</c>: a paragraph that would read as a setext heading underline.</summary>
     [GeneratedRegex(@"^[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*=+[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*$")]
@@ -469,7 +476,8 @@ public sealed partial class EditorMarkdownWriter
             result = LineStartHeading().Replace(result, "$1\\$2$3", 1);
             result = LineStartOrdered().Replace(result, "$1\\. ", 1);
         }
-        return DialectEscapes().Replace(result, "\\$&");
+        // A lookbehind for the address rescanned the word for every ==: quadratic, on every save.
+        return DialectEscapes().Replace(result, match => match.Groups["address"].Success ? AddressEscapes().Replace(match.Value, "\\$&") : "\\" + match.Value);
     }
 
     private static bool IsAsciiWord(char character)

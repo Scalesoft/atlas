@@ -207,6 +207,17 @@ public sealed class MarkdownDialectTests
         Assert.Equal(5_000, Parse(open).Count);
     }
 
+    [Fact]
+    public void The_writer_keeps_the_highlight_opener_of_an_address_and_escapes_many_in_linear_time()
+    {
+        // As the editor (core/markdownText.test.ts): an address keeps its ==, a $ ending a word opens math only before what is not a space.
+        Assert.Equal(@"https://example.test/?a==b\$c x\==y $ www.a==b\$", EditorMarkdownWriter.Write(Doc([Paragraph(Text("https://example.test/?a==b$c x==y $ www.a==b$"))])));
+        // A lookbehind for the address rescanned the word for every == (47 s for 160 KB); every save writes the Markdown.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(string.Concat(Enumerable.Repeat(@"a\==", 100_000)), EditorMarkdownWriter.Write(Doc([Paragraph(Text(string.Concat(Enumerable.Repeat("a==", 100_000))))])));
+        Assert.InRange(watch.ElapsedMilliseconds, 0, 2_000);
+    }
+
     // ---- a-contact and a-chart (spec §4.3, §4.5; the editor's markdownDialect.test.ts) ----
 
     private static readonly JsonObject Jana = new()
