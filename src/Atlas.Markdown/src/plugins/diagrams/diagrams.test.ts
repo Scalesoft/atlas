@@ -70,6 +70,10 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(drawn(container)).not.toBeNull())
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: 'strict', htmlLabels: false, maxTextSize: 20_000 }))
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ theme: 'base', themeVariables: expect.objectContaining({ primaryColor: '#e3f4f7', primaryTextColor: '#102f36', fontSize: '14px' }) }))
+    // A stored diagram keeps the drawing it always had: Mermaid 12 alone would lay it out with ELK, in its "neo" look, with other lines.
+    expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ layout: 'dagre', look: 'classic', flowchart: expect.objectContaining({ curve: 'basis' }) }))
+    // Rendering parses the source itself: a parse is asked only to explain a failure.
+    expect(mermaid.parse).not.toHaveBeenCalled()
     expect(drawn(container)?.textContent).toBe('A')
     expect(container.querySelector('.md-diagram-drawing')?.getAttribute('aria-label')).toBe('Postup')
     expect(container.querySelector('.md-diagram-visual svg')).toBeNull()
@@ -126,7 +130,8 @@ describe('diagram module', () => {
   })
   it('says at which line the parser stopped and fixes it with one click', async () => {
     const { host, input, editor } = await mountedEditor()
-    mermaid.parse.mockRejectedValueOnce(Object.assign(new Error('Parse error'), { hash: { token: 'PS', text: '(', expected: ["'SQE'"], loc: { first_line: 2, last_line: 2 } } }))
+    const parseError = Object.assign(new Error('Parse error'), { hash: { token: 'PS', text: '(', expected: ["'SQE'"], loc: { first_line: 2, last_line: 2 } } })
+    mermaid.render.mockRejectedValueOnce(parseError); mermaid.parse.mockRejectedValueOnce(parseError)
     input('flowchart LR\n  A[Text (x)] --> B')
     await vi.waitFor(() => expect(document.querySelector('.md-diagram-status')!.textContent).toBe('Řádek 2: Tady Mermaid nečeká „(“; čeká třeba „]“. Text se závorkou dejte do uvozovek.'))
     const fix = document.querySelector<HTMLButtonElement>('.md-diagram-fix')!
@@ -221,20 +226,49 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(drawn(document)).not.toBe(before))
     expect(document.activeElement).toBe(textarea)
   })
-  it('opens again while its closing still animates, with the drawing back in the page first', async () => {
+  it('opens again while its closing still animates by playing the closing back on the same dialog', async () => {
     const { host, textarea } = await mountedEditor()
     let leave!: () => void
-    const animate = vi.fn(() => ({ finished: new Promise<void>(resolve => { leave = resolve }), cancel() {} }))
+    const reverse = vi.fn()
+    const animate = vi.fn(() => ({ finished: new Promise<void>(resolve => { leave = resolve }), cancel() {}, reverse }))
     Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
     try {
+      const dialog = document.querySelector('dialog.md-diagram-editor')!
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      expect(animate).toHaveBeenCalledTimes(2)
       document.querySelector<HTMLElement>('.md-diagram-foot .md-read-action')!.click()
-      expect(document.querySelectorAll('dialog.md-diagram-editor')).toHaveLength(1)
-      expect(host.querySelectorAll('.md-diagram-still')).toHaveLength(1)
+      // The dialog and its backdrop turn back from where they are; nothing new opens.
+      expect(reverse).toHaveBeenCalledTimes(2)
+      expect(animate).toHaveBeenCalledTimes(2)
+      expect([...document.querySelectorAll('dialog.md-diagram-editor')]).toEqual([dialog])
+      expect(document.activeElement).toBe(textarea)
+      // The played-back closing ends where the dialog is open: it takes nothing away.
       leave()
-      await Promise.resolve()
-      expect(document.querySelector('dialog.md-diagram-editor .md-diagram-editor-preview .md-diagram-drawing')).not.toBeNull()
+      await new Promise(resolve => setTimeout(resolve))
+      expect(dialog.isConnected).toBe(true)
+      expect(dialog.querySelector('.md-diagram-editor-preview .md-diagram-drawing')).not.toBeNull()
+      expect(host.querySelectorAll('.md-diagram-still')).toHaveLength(1)
     } finally { delete (HTMLDialogElement.prototype as { animate?: unknown }).animate }
+  })
+  it('measures no layout to draw on the page, only in the open editor where the height eases', async () => {
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    const stageReads = () => measured.mock.contexts.filter(element => (element as Element).classList.contains('stage')).length
+    try {
+      // Drawn on the page first (the dialog opens after it), then redrawn in the dialog.
+      const { textarea, input, editor } = await mountedEditor()
+      expect(stageReads()).toBe(0)
+      const before = drawn(document)
+      input(`${data.source}\n B --> C`)
+      await vi.waitFor(() => expect(drawn(document)).not.toBe(before))
+      const inDialog = stageReads()
+      expect(inDialog).toBeGreaterThan(0)
+      // Closed, a colleague's edit redraws without measuring the page.
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      const shown = drawn(document)
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, { data: { ...data, source: 'flowchart LR\n  X --> Y' } }))
+      await vi.waitFor(() => expect(drawn(document)).not.toBe(shown))
+      expect(stageReads()).toBe(inDialog)
+    } finally { measured.mockRestore() }
   })
   it('sets the layout and lines as optional fields that typing keeps and Mermaid draws with', async () => {
     const { host, input, editor } = await mountedEditor()

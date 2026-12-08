@@ -78,6 +78,6 @@
 .md-image-panel-crop .md-image-panel-form { gap: 8px; }
 .md-image-panel-crop .md-image-panel-actions { position: sticky; bottom: -8px; padding: 8px 0; background: var(--bg-2, #edf5f6); }
 .md-image-zoom-close { flex: none; display: block; margin: 0 0 12px auto; padding: 6px 11px; border: 1px solid var(--line, #d4e4e7); border-radius: 6px; font: inherit; color: inherit; background: var(--bg-2, #edf5f6); cursor: pointer; }
-.md-image-zoom-close { transition: background-color var(--md-motion-fast), border-color var(--md-motion-fast); }
+.md-image-zoom-close { transition: background-color var(--md-motion-fast) var(--md-motion-ease), border-color var(--md-motion-fast) var(--md-motion-ease); }
 @media (hover: hover) and (pointer: fine) { .md-image-zoom-close:hover { border-color: var(--accent-line, #9dcbd6); background: var(--accent-soft, #e3f4f7); } }
 .md-image-zoom-close:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }

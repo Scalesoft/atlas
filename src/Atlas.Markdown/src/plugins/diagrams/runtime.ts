@@ -228,7 +228,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let stopped = false, generation = 0, timer: number | undefined, hasVisual = false, anchor: HTMLElement | undefined
     const renderLifetime = new AbortController()
     let preparation: Promise<boolean> = Promise.resolve(false), finishTimer: ((ready: boolean) => void) | undefined
-    let themeSignature = JSON.stringify(diagramTheme(container))
+    // Set by each drawing, which reads the theme anyway: reading it here too resolved every diagram's style twice on mount.
+    let themeSignature = ''
     let monaco: SourceEditor | undefined, mounting = false, problem: DiagramProblem | undefined
     let handles: { refresh(): void; destroy(): void } | undefined
     const editable = () => !stopped && !signal.aborted && !!context.editor?.isEditable && !!context.update
@@ -293,17 +294,17 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       return still
     }
     /** Opens or closes the editor; `instant` when writing was taken away (it goes at once, contract J1.2). */
-    // The close that is still animating: opening again finishes it first, so the drawing is back in the figure.
-    let closing: (() => void) | undefined, afterClose: (() => void) | undefined
+    // The close that is still animating, and how opening again plays it back on the same dialog from where it is.
+    let closing: (() => void) | undefined, reopen: (() => void) | undefined, afterClose: (() => void) | undefined
     const showEditor = (show: boolean, instant = false) => {
       if (opened === show || (show && !context.editor)) return
-      if (show) closing?.()
       opened = show
       context.closeHistory?.()
       anchor?.setAttribute('aria-expanded', String(show))
       drawing.host.toggleAttribute('data-interactive', show)
       // The drawing is a picture at rest and a group of nodes to work with while the source is open.
       drawing.host.setAttribute('role', show ? 'group' : 'img')
+      if (show && reopen) { reopen(); syncMode(); handles?.refresh(); (monaco ?? textarea).focus(); return }
       if (show) {
         const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-editor'
         copyMarkdownOverlayTheme(context.rootContainer ?? container, dialog)
@@ -335,7 +336,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       // The drawing comes back once the dialog has left; until then the still copy holds its place on the page.
       const finish = () => {
         if (closing !== finish) return
-        closing = undefined
+        closing = reopen = undefined
         leaving.release(); leaving.dialog.close?.(); leaving.dialog.remove()
         drawing.host.toggleAttribute('data-zoomed', false)
         if (leaving.still.parentNode === figure) figure.replaceChild(visual, leaving.still); else figure.prepend(visual)
@@ -346,9 +347,16 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       closing = finish
       if (instant || typeof leaving.dialog.animate !== 'function') { finish(); return }
       const motion = markdownMotion(leaving.dialog), duration = motion.duration('target')
-      animateMarkdownMotion(leaving.dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion)
-      void animateMarkdownMotion(leaving.dialog, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], { duration, fill: 'forwards' }, motion)
-        .finished.then(finish, finish)
+      const fading = [
+        animateMarkdownMotion(leaving.dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion),
+        animateMarkdownMotion(leaving.dialog, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], { duration, fill: 'forwards' }, motion),
+      ]
+      void fading[1]!.finished.then(finish, finish)
+      // Played back, the leaving ends where the dialog is open (a reversed `forwards` fill holds nothing), and its end finishes nothing.
+      reopen = () => {
+        closing = reopen = afterClose = undefined; open = leaving
+        for (const animation of fading) (animation as Partial<Animation>).reverse?.()
+      }
     }
     editors.set(figure, nextAnchor => { if (editable()) { anchor = nextAnchor; showEditor(!opened) } })
     // The source editor downloads when the reader shows that they may open it, never with the page.
@@ -386,20 +394,24 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     // A draft kept when writing stopped (text the node does not accept) comes back into the fields once the page is writable again.
     const kept = context.editor?.isEditable ? takeMarkdownDraft<MarkdownDiagramData>(context.editor, 'diagram', context.data) : undefined
     textarea.value = kept?.source ?? context.data.source; captionInput.value = kept?.caption ?? context.data.caption; syncContent()
-    /** The new drawing fades in over the old one, and the height between them eases instead of jumping (nothing flashes). */
+    /** The new drawing fades in over the old one; in the open editor the height between them eases too (nothing flashes). */
     const show = (next: SVGSVGElement) => {
       next.setAttribute('part', 'drawing')
       const motion = markdownMotion(visual), duration = motion.duration('base')
-      const from = hasVisual ? drawing.stage.getBoundingClientRect().height : 0
+      // Not on the page: there an eased height reflowed the whole document every frame (a colleague's edit, a theme change), and
+      // measuring it laid the page out for every diagram drawn.
+      const from = hasVisual && opened ? drawing.stage.getBoundingClientRect().height : 0
       for (const leaving of drawing.stage.querySelectorAll(':scope > svg:not([data-leaving])')) {
         leaving.setAttribute('data-leaving', '')
         void animateMarkdownMotion(leaving, [{ opacity: 1 }, { opacity: 0 }], { duration }, motion).finished.then(() => leaving.remove(), () => leaving.remove())
       }
       if (drawing.host.parentElement !== visual) visual.replaceChildren(drawing.host)
       drawing.stage.append(next)
-      const to = drawing.stage.getBoundingClientRect().height
       animateMarkdownMotion(next, [{ opacity: 0 }, { opacity: 1 }], { duration, fill: 'none' }, motion)
-      if (from && Math.abs(to - from) >= 1) animateMarkdownMotion(drawing.stage, [{ height: `${from}px` }, { height: `${to}px` }], { duration, fill: 'none' }, motion)
+      if (from) {
+        const to = drawing.stage.getBoundingClientRect().height
+        if (Math.abs(to - from) >= 1) animateMarkdownMotion(drawing.stage, [{ height: `${from}px` }, { height: `${to}px` }], { duration, fill: 'none' }, motion)
+      }
       hasVisual = true
       handles?.refresh()
       // The page behind the dialog follows the edit: its still copy is the new drawing, so closing changes no height (no jump).
@@ -438,16 +450,20 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
                 secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
               })
-              // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays.
               const drawable = withoutFetches(data.source)
-              try { await mermaid.parse(drawable) } catch (cause) {
-                if (!stopped && !signal.aborted && current === generation) sayProblem(twoDiagramsProblem(data.source) ?? describeParseError(cause, data.source))
-                return false
-              }
-              if (stopped || signal.aborted || current !== generation) return false
               let id: string
               do { id = `md-diagram-${++nextDiagram}` } while (doc.getElementById(id))
-              const { svg } = await mermaid.render(id, drawable, scratch)
+              let svg: string
+              try { ({ svg } = await mermaid.render(id, drawable, scratch)) } catch (failure) {
+                if (stopped || signal.aborted || current !== generation) return false
+                // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays. Asked only
+                // once drawing failed: render parses the source itself, and a parse first made every drawing parse twice.
+                try { await mermaid.parse(drawable) } catch (cause) {
+                  if (!stopped && !signal.aborted && current === generation) sayProblem(twoDiagramsProblem(data.source) ?? describeParseError(cause, data.source))
+                  return false
+                }
+                throw failure
+              }
               if (stopped || signal.aborted || current !== generation) return false
               const drawn = diagramDrawing(svg, doc)
               if (!drawn) throw new Error(diagramsStrings.invalidSource)
@@ -531,10 +547,13 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         monaco = editor
         if (editor.getValue() !== textarea.value) editor.syncValue(textarea.value)
         mark(problem)
-        // The textarea was the field while Monaco loaded: Monaco takes its place (and its keyboard) once it is there.
+        // The textarea was the field while Monaco loaded: Monaco takes its keyboard at once and fades in over it (laid over it, style.css),
+        // which goes only then, as the page source's skeleton does: the source never blanks.
         const typing = doc.activeElement === textarea
-        sourceLabel.hidden = true; code.hidden = false; editor.layout()
+        code.hidden = false; editor.layout()
         if (typing) editor.focus()
+        const motion = markdownMotion(code), covered = () => { sourceLabel.hidden = true }
+        void animateMarkdownMotion(code, [{ opacity: 0 }, { opacity: 1 }], { duration: motion.duration('base'), fill: 'none' }, motion).finished.then(covered, covered)
       }, () => {
         // Monaco did not load (offline, a blocked chunk): the textarea stays the field.
         mounting = false
@@ -611,7 +630,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       if (themeCheck !== undefined) view.clearTimeout(themeCheck)
       themeCheck = view.setTimeout(() => {
         themeCheck = undefined
-        if (stopped || signal.aborted) return
+        // Nothing drawn yet: the drawing under way reads the theme itself (an ancestor's class changing meanwhile must not restart it).
+        if (stopped || signal.aborted || !themeSignature) return
         const next = JSON.stringify(diagramTheme(container))
         if (next !== themeSignature) { themeSignature = next; paint() }
       }, 150)

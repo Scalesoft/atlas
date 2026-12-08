@@ -18,6 +18,8 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Na tabuli se diagram chová jako graf: v klidu obrázek, který tabule chytá a táhne, rámeček položky se při změně zdroje nemění (spojnice neposkočí); zdroj se upravuje v témže širokém editoru, mimo zoom plátna.
 - Diagram v textové podobě „Diagram (Mermaid):“ (jak ho psala verze 5.3) se načte celý i s prázdnými řádky ve zdroji, ne useknutý s volnými odstavci.
 - Poškozený zdroj diagramu (neuzavřené `@{` nebo dlouhý řádek závorek) už při kreslení nezamrazí stránku.
+- Diagramy se kreslí bez měření celé stránky a bez dvojího čtení zdroje; stránka s nimi necuká při úpravě kolegy ani při změně motivu.
+- Editor diagramu: zdroj při načítání editoru nezmizí, znovuotevření během zavírání plynule navazuje a nápověda při tažení mění jen barvu.
 
 ### Vedení čar na tabuli
 - Lomené spojnice se trasují spolu ve stálém pořadí: vyhýbají se už položeným trasám (souběh i křížení stojí), konce na jedné straně karty se rozprostřou, rozvětvení sdílí kmen. Při tažení se přepočítají jen spojnice tažené položky, ostatní po puštění (450 prvků: otevření ≈ 50 ms, snímek tažení ≈ 1,5 ms).
