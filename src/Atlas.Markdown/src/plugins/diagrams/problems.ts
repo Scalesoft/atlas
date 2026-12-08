@@ -127,12 +127,31 @@ const named = (token: string): string | undefined => {
 }
 const quoted = (text: string) => `„${text.trim()}“`
 
+/**
+ * `text` with quotes around each label from `open` to the next `close` (no quote or line end between) that holds a parenthesis,
+ * after a node id when `named`. Where each place's label would end is found once from the right: the regexes this replaces were
+ * retried from every opener, 93 s for one line of 20 000 characters, at every reader's paint.
+ */
+function quoteBetween(text: string, open: string, close: string, named: boolean): string {
+  const stop = new Int32Array(text.length + 1), paren = new Int32Array(text.length + 1)
+  stop[text.length] = paren[text.length] = text.length
+  for (let at = text.length - 1; at >= 0; at--) {
+    const char = text[at]
+    stop[at] = char === '"' || char === close || char === '\n' ? at : stop[at + 1]!
+    paren[at] = char === '(' || char === ')' ? at : paren[at + 1]!
+  }
+  let result = '', done = 0
+  for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
+    const end = stop[at + 1]!
+    if (text[end] !== close || paren[at + 1]! >= end || (named && !/[\w-]/.test(text[at - 1] ?? ''))) continue
+    result += `${text.slice(done, at + 1)}"${text.slice(at + 1, end)}"`; done = at = end
+  }
+  return result + text.slice(done)
+}
+
 /** A label with a bracket in it, put in quotes: the fix for „got 'PS'“ and its kin. */
 function quoteLabels(line: string): string | undefined {
-  const fixed = line
-    .replace(/([\w-]+)\[(?!")([^"\]\n]*[()][^"\]\n]*)\]/g, '$1["$2"]')
-    .replace(/([\w-]+)\{(?!")([^"}\n]*[()][^"}\n]*)\}/g, '$1{"$2"}')
-    .replace(/\|(?!")([^"|\n]*[()][^"|\n]*)\|/g, '|"$1"|')
+  const fixed = quoteBetween(quoteBetween(quoteBetween(line, '[', ']', true), '{', '}', true), '|', '|', false)
   return fixed === line ? undefined : fixed
 }
 
@@ -192,7 +211,22 @@ export function twoDiagramsProblem(source: string): DiagramProblem | undefined {
 export function withoutFetches(source: string): string {
   // Shape data that names an image in any spelling (a quoted key, a YAML escape such as \x69mg), also over several lines and past a
   // quoted `}`, goes whole but its line breaks: the node keeps its default shape and every line its number.
-  const shapes = source.replace(/@\{(?:"[^"]*"|'[^']*'|[^}"'])*\}/g, data => /img|\\[xu]/i.test(data) ? data.replace(/[^\n]/g, '') : data)
+  // ends[at]: the `}` that closes shape data read from `at` outside a quote, -1 for none. Found once from the right: a regex scanned
+  // to the end from every unclosed `@{` (126 ms for 18 KB, at every reader's paint).
+  const ends = new Int32Array(source.length + 1).fill(-1)
+  for (let at = source.length - 1, double = -1, single = -1; at >= 0; at--) {
+    const char = source[at]
+    ends[at] = char === '}' ? at : char === '"' ? (double < 0 ? -1 : ends[double + 1]!) : char === "'" ? (single < 0 ? -1 : ends[single + 1]!) : ends[at + 1]!
+    if (char === '"') double = at; else if (char === "'") single = at
+  }
+  let shapes = '', done = 0
+  for (let at = source.indexOf('@{'); at >= 0; at = source.indexOf('@{', at + 1)) {
+    const end = ends[at + 2]!
+    if (end < 0) continue
+    const data = source.slice(at, end + 1)
+    shapes += source.slice(done, at) + (/img|\\[xu]/i.test(data) ? data.replace(/[^\n]/g, '') : data); done = end + 1; at = end
+  }
+  shapes += source.slice(done)
   return shapes.split('\n').map(line => {
     // CSS escapes could spell url( or image-set( past the next step (a statement after `;` too): read them as the browser would, and
     // where that spells one, the line is taken read so (a label with a backslash keeps it otherwise).

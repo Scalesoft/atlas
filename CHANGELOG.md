@@ -17,6 +17,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Tažení spojnice ukazuje, kam lze pustit: uzly, které jde spojit, dostanou čárkovaný obrys, ten pod ukazatelem se rozsvítí a čára se k němu přichytí, hrany s popisky ustoupí do pozadí. Řádek pod náhledem řekne, co se spojí. Bublina, která překrývala popisky, zmizela; Esc tažení zruší.
 - Na tabuli se diagram chová jako graf: v klidu obrázek, který tabule chytá a táhne, rámeček položky se při změně zdroje nemění (spojnice neposkočí); zdroj se upravuje v témže širokém editoru, mimo zoom plátna.
 - Diagram v textové podobě „Diagram (Mermaid):“ (jak ho psala verze 5.3) se načte celý i s prázdnými řádky ve zdroji, ne useknutý s volnými odstavci.
+- Poškozený zdroj diagramu (neuzavřené `@{` nebo dlouhý řádek závorek) už při kreslení nezamrazí stránku.
 
 ### Vedení čar na tabuli
 - Lomené spojnice se trasují spolu ve stálém pořadí: vyhýbají se už položeným trasám (souběh i křížení stojí), konce na jedné straně karty se rozprostřou, rozvětvení sdílí kmen. Při tažení se přepočítají jen spojnice tažené položky, ostatní po puštění (450 prvků: otevření ≈ 50 ms, snímek tažení ≈ 1,5 ms).

@@ -75,4 +75,17 @@ describe('diagram source problems', () => {
     // A label with a backslash that spells no fetch keeps it.
     expect(withoutFetches('flowchart LR\n  A["C:\\temp"]')).toBe('flowchart LR\n  A["C:\\temp"]')
   })
+
+  it('reads unclosed shape data and an unclosed bracketed label in linear time', () => {
+    // Both were regexes retried from every opener: 126 ms for 18 KB of `@{` at every reader's paint, 93 s for a 20 000-character
+    // line of `a[(` under a parse error.
+    const started = performance.now()
+    expect(withoutFetches(`flowchart LR\n${'@{'.repeat(100_000)}img`)).toHaveLength(200_016)
+    const unclosed = 'a[('.repeat(7_000)
+    const error = Object.assign(new Error('Parse error'), { hash: { token: 'PS', text: '(', loc: { first_line: 1, last_line: 1 } } })
+    expect(describeParseError(error, unclosed)).toMatchObject({ line: 1, fix: undefined })
+    expect(performance.now() - started).toBeLessThan(2_000)
+    // Shape data still ends at its first `}` outside a quote, after a `@{` that never closes.
+    expect(withoutFetches(`flowchart LR\n  A@{ 'x\n  B@{ img: "https://evil.example.test/i.png", label: "}" }`)).toBe(`flowchart LR\n  A@{ 'x\n  B`)
+  })
 })

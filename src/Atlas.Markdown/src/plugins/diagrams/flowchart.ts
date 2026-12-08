@@ -79,8 +79,16 @@ function readGroup(text: string, at: number, line: number): { nodes: FlowNode[];
 
 const unquote = (label: string) => label.length > 1 && label.startsWith('"') && label.endsWith('"') ? label.slice(1, -1) : label
 
+// The same source is read many times a keystroke (the runtime's update, completion) and on every pointer move over the drawing.
+let lastReading: { source: string; chart: Flowchart | undefined } | undefined
+
 /** The flowchart a source holds, or undefined for another kind of diagram. */
 export function readFlowchart(source: string): Flowchart | undefined {
+  if (lastReading?.source !== source) lastReading = { source, chart: parseFlowchart(source) }
+  return lastReading.chart
+}
+
+function parseFlowchart(source: string): Flowchart | undefined {
   const lines = source.split('\n')
   const headerIndex = lines.findIndex(line => line.trim() !== '' && !/^\s*%%/.test(line))
   const header = headerIndex < 0 ? null : lines[headerIndex]!.match(flowHeader)

@@ -32,6 +32,16 @@ const kindOf = (header: string) => {
   return word === 'graph' ? 'flowchart' : word.replace(/-v2$/, '')
 }
 
+// Monaco asks again without an edit (a retrigger, Ctrl+Space): the whole source is read once per version of the model.
+const readings = new WeakMap<Monaco.editor.ITextModel, { version: number; source: string; lines: string[] }>()
+function reading(model: Monaco.editor.ITextModel) {
+  const version = model.getVersionId(), known = readings.get(model)
+  if (known?.version === version) return known
+  const source = model.getValue(), read = { version, source, lines: source.split('\n') }
+  readings.set(model, read)
+  return read
+}
+
 let registered = false
 function register(monaco: typeof Monaco) {
   if (registered) return
@@ -61,7 +71,7 @@ function register(monaco: typeof Monaco) {
     triggerCharacters: ['-', '.', '=', '<', '|', 'o', '*', '}'],
     provideCompletionItems(model, position) {
       const { Kind, InsertTextRule } = { Kind: monaco.languages.CompletionItemKind, InsertTextRule: monaco.languages.CompletionItemInsertTextRule }
-      const source = model.getValue(), lines = source.split('\n')
+      const { source, lines } = reading(model)
       const headerIndex = lines.findIndex(line => line.trim() && !/^\s*%%/.test(line))
       const before = model.getLineContent(position.lineNumber).slice(0, position.column - 1)
       const word = model.getWordUntilPosition(position)
