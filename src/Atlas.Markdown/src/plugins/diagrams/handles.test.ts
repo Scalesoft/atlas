@@ -5,11 +5,11 @@ import { attachFlowchartHandles } from './handles'
 afterEach(() => { document.body.replaceChildren() })
 
 /** A flowchart drawn as Mermaid marks its nodes (`g.node[data-id]`) and edges (`path[data-id]`), in a shadow root like the diagram's. */
-function drawing(source: string) {
+function drawing(source: string, markup?: string) {
   const element = document.createElement('div'); document.body.append(element)
   const root = element.attachShadow({ mode: 'open' })
   const stage = document.createElement('div'); stage.className = 'stage'; root.append(stage)
-  stage.innerHTML = '<svg><g class="edgePaths"><path data-id="L_A_B_0" d="M0,0L10,0"/></g>'
+  stage.innerHTML = markup ?? '<svg><g class="edgePaths"><path data-id="L_A_B_0" d="M0,0L10,0"/></g>'
     + '<g class="node" data-id="A"><rect/></g><g class="node" data-id="B"><rect/></g><g class="node" data-id="Z"><rect/></g></svg>'
   const said: (string | undefined)[] = []
   const written: string[] = []
@@ -64,7 +64,7 @@ describe('editing an edge of a flowchart', () => {
     const hit = stage.querySelector<SVGPathElement>('path.md-edge-hit')!
     expect(hit.getAttribute('aria-label')).toBe('Šipka A → B')
     hit.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }))
-    const bar = root.querySelector('.edge-bar')!, button = (label: string) => bar.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+    const bar = root.querySelector('.bar[data-for=edge]')!, button = (label: string) => bar.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
     expect(bar.hasAttribute('data-shown')).toBe(true)
     expect(['Se šipkou', 'Plná čára', 'Tečkovaná čára'].map(label => button(label).getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false'])
     button('Tečkovaná čára').click()
@@ -82,5 +82,32 @@ describe('editing an edge of a flowchart', () => {
     for (let press = 0; press < 2; press++) hit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
     expect(written).toEqual(['flowchart LR\n  A -.-> B', 'flowchart LR\n  A\n  B'])
     expect(stage.querySelector('path.md-edge-hit')).toBeNull()
+  })
+
+  it('selects a node and draws it in another shape or removes it with its edges', () => {
+    const { root, node, written } = drawing('flowchart LR\n  A --> B')
+    node('A').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }))
+    const bar = root.querySelector('.bar[data-for=node]')!, button = (label: string) => bar.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+    expect(bar.hasAttribute('data-shown')).toBe(true)
+    expect(['Obdélník', 'Kruh'].map(label => button(label).getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    button('Kruh').click()
+    node('A').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    expect(written).toEqual(['flowchart LR\n  A((A)) --> B', 'flowchart LR\n  B'])
+  })
+})
+
+describe('editing a text of another kind of diagram', () => {
+  it('edits a text the source has once and says why one it has more often is left to the source', () => {
+    const { root, stage, said, written } = drawing('sequenceDiagram\n  Klient->>Server: Požadavek\n  Server-->>Klient: Odpověď',
+      '<svg><text class="actor">Klient</text><text class="messageText">Požadavek</text></svg>')
+    const [actor, message] = [...stage.querySelectorAll('text')]
+    message!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+    const field = root.querySelector<HTMLInputElement>('.rename')!
+    expect(field.value).toBe('Požadavek')
+    field.value = 'Dotaz'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(written).toEqual(['sequenceDiagram\n  Klient->>Server: Dotaz\n  Server-->>Klient: Odpověď'])
+    actor!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+    expect(said.at(-1)).toMatch(/víckrát/)
+    expect(written).toHaveLength(1)
   })
 })

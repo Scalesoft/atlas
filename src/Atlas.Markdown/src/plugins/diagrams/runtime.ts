@@ -575,9 +575,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     drawing.root.addEventListener('click', event => {
       if (!opened || !(event.target instanceof Element) || event.defaultPrevented) return
       const line = drawingLine(context.data.source, clickedNames(event.target))
-      // A flowchart's edge (its wide stroke or its label) is selected by the handles and keeps the keyboard.
-      const edge = event.target.closest('.md-edge-hit') ?? (drawing.root.querySelector('.md-edge-hit') && event.target.closest('g.edgeLabel'))
-      if (line) reveal(line, !edge)
+      // A flowchart's node or edge (its wide stroke or its label) is selected by the handles and keeps the keyboard.
+      const selects = event.target.closest('.md-edge-hit, g.node[role=button]') ?? (drawing.root.querySelector('.md-edge-hit') && event.target.closest('g.edgeLabel'))
+      if (line) reveal(line, !selects)
     })
     handles = attachFlowchartHandles({
       root: drawing.root, stage: drawing.stage, doc,

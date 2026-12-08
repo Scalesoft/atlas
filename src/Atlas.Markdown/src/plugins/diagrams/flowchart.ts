@@ -4,13 +4,19 @@
 import { DIAGRAM_EDGE_LIMIT } from './index'
 
 export interface FlowLabel { readonly line: number; readonly start: number; readonly end: number; readonly text: string }
-export interface FlowNode { readonly id: string; readonly line: number; readonly label?: FlowLabel; readonly idEnd: number; readonly fixed?: boolean }
+export interface FlowNode {
+  readonly id: string; readonly line: number; readonly label?: FlowLabel; readonly idEnd: number; readonly fixed?: boolean
+  /** The brackets of its labelled definition (`([` and `])`); a node without them is drawn as a rectangle. */
+  readonly shape?: { readonly open: string; readonly close: string }
+}
 export interface FlowEdge {
   readonly from: string; readonly to: string; readonly line: number; readonly label?: FlowLabel
   /** Where the link is written on its line: from the end of the node before it to the node after it (`next`). */
   readonly arrowStart: number; readonly arrowEnd: number; readonly next: number
   /** The link as written, its text left out (`-->`, `-.->`; `-- ano -->` reads `----->`). */
   readonly arrow: string
+  /** Its own id (`A e1@--> B`), which Mermaid gives the drawn edge instead of `L_A_B_0`. */
+  readonly edgeId?: string
   /** The link joins more than one pair (`A & B --> C`): one change of it changes them all. */
   readonly shared?: boolean
 }
@@ -32,6 +38,8 @@ const arrow = /\s*(?:<|x|o)?(?:-{2,}|={2,}|-\.+-?|~{3,})(?:>|x|o)?\s*/y
 const pipeLabel = /\|("[^"]*"|[^|]*)\|\s*/y
 // The label starts and ends on a non-space: with spaces on either side free to belong to it a run of spaces could be split many ways
 // (cubic: `A -- ` and 5000 spaces froze every reader's page for seconds).
+// An edge's own id before its link (`A e1@--> B`, Mermaid 11): read, so the edges after it keep their numbers in `linkStyle`.
+const edgeIdBefore = /\s+([\p{L}\p{N}_]+)@(?=[-=~.<xo])/uy
 const textArrow = /\s*((?:<|x|o)?(?:--|==|-\.))\s+(?=\S)([^\n]*?\S)\s+(-{2,}>|={2,}>|\.-+>|-{2,}|={2,})\s*/y
 
 /** Reads one node at `at`: its id and, when written, its shape's label. */
@@ -68,7 +76,7 @@ function readNode(text: string, at: number, line: number): { node: FlowNode; end
   const shape = /@\{[^}]*\}/y; shape.lastIndex = end
   const fixed = !!shape.exec(text)
   if (fixed) end = shape.lastIndex
-  return { node: { id: id[0], line, label, idEnd, ...fixed && { fixed } }, end }
+  return { node: { id: id[0], line, label, idEnd, ...fixed && { fixed }, ...best && { shape: { open: best.open, close: best.close } } }, end }
 }
 
 /** Reads `A & B` at `at`. */
@@ -104,7 +112,8 @@ function parseFlowchart(source: string): Flowchart | undefined {
   const nodes = new Map<string, FlowNode>(), edges: FlowEdge[] = []
   const remember = (node: FlowNode) => {
     const known = nodes.get(node.id)
-    if (!known || (!known.label && node.label)) nodes.set(node.id, node)
+    // Mermaid draws a node as its last definition says (`A[One]` … `A(Two)` is round): that one is edited.
+    if (!known || node.label || node.fixed) nodes.set(node.id, node)
   }
   for (let index = headerIndex + 1; index < lines.length; index++) {
     const text = lines[index]!
@@ -118,6 +127,9 @@ function parseFlowchart(source: string): Flowchart | undefined {
       for (;;) {
         let label: FlowLabel | undefined, arrowEnd: number, written: string
         const arrowStart = at
+        edgeIdBefore.lastIndex = at
+        const edgeId = edgeIdBefore.exec(text)?.[1]
+        if (edgeId) at = edgeIdBefore.lastIndex
         textArrow.lastIndex = at
         const spoken = textArrow.exec(text)
         if (spoken) {
@@ -147,7 +159,7 @@ function parseFlowchart(source: string): Flowchart | undefined {
         if (edges.length + group.nodes.length * next.nodes.length > DIAGRAM_EDGE_LIMIT) return undefined
         const shared = group.nodes.length * next.nodes.length > 1
         for (const from of group.nodes) for (const to of next.nodes) {
-          edges.push({ from: from.id, to: to.id, line, label, arrowStart, arrowEnd, next: at, arrow: written, ...shared && { shared } })
+          edges.push({ from: from.id, to: to.id, line, label, arrowStart, arrowEnd, next: at, arrow: written, ...shared && { shared }, ...edgeId && { edgeId } })
         }
         group = next; at = next.end
       }
@@ -221,7 +233,7 @@ export function restyleEdge(source: string, from: string, to: string, index: num
     const written = edge.label && text.slice(edge.label.start, edge.label.end)
     const label = change.label !== undefined ? change.label.trim() && flowLabel(change.label.trim())
       : written?.startsWith('"') ? written : edge.label && flowLabel(edge.label.text)
-    return `${text.slice(0, edge.arrowStart).trimEnd()} ${link}${label ? `|${label}|` : ''} ${text.slice(edge.next)}`
+    return `${text.slice(0, edge.arrowStart).trimEnd()} ${edge.edgeId ? `${edge.edgeId}@` : ''}${link}${label ? `|${label}|` : ''} ${text.slice(edge.next)}`
   })
 }
 
@@ -239,7 +251,75 @@ export function removeEdge(source: string, from: string, to: string, index: numb
     return chart.nodes.has(id) && (chart.nodes.get(id)!.line !== edge.line || chart.edges.some(item => item !== edge && (item.from === id || item.to === id)))
   }
   lines.splice(edge.line - 1, 1, ...[before, indent + after].filter(part => part.trim() && !elsewhere(part)))
-  return lines.join('\n')
+  // `linkStyle 3 …` names an edge by its number: the edges after the removed one move up by one.
+  const removed = chart.edges.indexOf(edge)
+  return lines.flatMap(line => {
+    const styled = /^(\s*linkStyle\s+)([\d\s,]*\d)(\s.*)$/.exec(line)
+    if (!styled) return [line]
+    const kept = styled[2]!.split(',').map(Number).filter(number => number !== removed).map(number => number > removed ? number - 1 : number)
+    return kept.length ? [`${styled[1]}${kept.join(',')}${styled[3]}`] : []
+  }).join('\n')
+}
+
+export type NodeShape = 'rect' | 'round' | 'stadium' | 'circle' | 'diamond' | 'hexagon' | 'database' | 'subroutine'
+export const nodeShapes: Record<NodeShape, readonly [string, string]> = {
+  rect: ['[', ']'], round: ['(', ')'], stadium: ['([', '])'], circle: ['((', '))'],
+  diamond: ['{', '}'], hexagon: ['{{', '}}'], database: ['[(', ')]'], subroutine: ['[[', ']]'],
+}
+
+/** The shape a node is drawn with; undefined for one the choices do not offer (a trapezoid, `@{ shape: … }`). */
+export function nodeShape(node: FlowNode): NodeShape | undefined {
+  if (node.fixed) return undefined
+  if (!node.shape) return 'rect'
+  return (Object.keys(nodeShapes) as NodeShape[]).find(shape => nodeShapes[shape][0] === node.shape!.open && nodeShapes[shape][1] === node.shape!.close)
+}
+
+/** The source with a node drawn in another shape: its brackets change, its label stays as written (`A(text)` → `A{text}`). */
+export function reshapeNode(source: string, id: string, shape: NodeShape): string | undefined {
+  const node = readFlowchart(source)?.nodes.get(id)
+  if (!node || node.fixed) return undefined
+  const [open, close] = nodeShapes[shape]
+  if (!node.label || !node.shape) return replaceLine(source, node.line, text => `${text.slice(0, node.idEnd)}${open}${flowLabel(id)}${close}${text.slice(node.idEnd)}`)
+  const { label, shape: written } = node
+  return replaceLine(source, label.line, text => {
+    // A quoted label keeps its quotes; another one is written for its new brackets (a `)` ends a round node).
+    const raw = text.slice(label.start, label.end)
+    return text.slice(0, node.idEnd) + open + (raw.startsWith('"') ? raw : flowLabel(label.text)) + close + text.slice(label.end + written.close.length)
+  })
+}
+
+/**
+ * The source without a node: every edge to or from it goes (`removeEdge`), then the lines that name only it (its definition,
+ * `style`, `click`; `class` lists lose it). Undefined for a node in a group (`A & B --> C`), which the source has to split.
+ */
+export function removeNode(source: string, id: string): string | undefined {
+  let chart = readFlowchart(source)
+  if (!chart?.nodes.has(id) || chart.edges.some(edge => edge.shared && (edge.from === id || edge.to === id))) return undefined
+  for (let edge = chart.edges.find(item => item.from === id || item.to === id); edge; edge = chart.edges.find(item => item.from === id || item.to === id)) {
+    const current = edge
+    const next = removeEdge(source, current.from, current.to, chart.edges.filter(item => item.from === current.from && item.to === current.to).indexOf(current))
+    if (next === undefined) return undefined
+    source = next; chart = readFlowchart(source)!
+  }
+  const named = new RegExp(`^\\s*(?:style|click)\\s+${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`)
+  const result = source.split('\n').flatMap((text, index) => {
+    if (index === chart!.headerLine - 1) return [text]
+    if (named.test(text)) return []
+    const classes = /^(\s*class\s+)(\S+)(\s+\S.*)$/.exec(text)
+    if (classes) {
+      const kept = classes[2]!.split(',').filter(item => item !== id)
+      return kept.length ? [`${classes[1]}${kept.join(',')}${classes[3]}`] : []
+    }
+    // Statements on one line (`A --> B; B`): a statement that names only the node goes.
+    const statements = text.split(';')
+    const kept = statements.filter(statement => {
+      const alone = readGroup(statement, statement.length - statement.trimStart().length, index + 1)
+      return !(alone?.nodes.length === 1 && alone.nodes[0]!.id === id && !statement.slice(alone.end).trim())
+    })
+    return kept.length === statements.length ? [text] : kept.join(';').trim() ? [kept.join(';')] : []
+  }).join('\n')
+  // A node still named somewhere this does not read (another statement form) is left to the source rather than half removed.
+  return readFlowchart(result)?.nodes.has(id) ? undefined : result
 }
 
 /** Indentation of the last statement, so a new line looks like the ones around it. */
@@ -271,6 +351,8 @@ export function setDirection(source: string, direction: 'TB' | 'TD' | 'BT' | 'RL
 
 /** The edge a drawing id names (`L_A_B_0`, `L-A-B-0`): ids may hold `_` or `-` themselves, so every split is tried. */
 export function findEdge(chart: Flowchart, id: string): FlowEdge & { index: number } | undefined {
+  const named = chart.edges.find(edge => edge.edgeId === id)
+  if (named) return { ...named, index: chart.edges.filter(item => item.from === named.from && item.to === named.to).indexOf(named) }
   const parsed = /^L[-_](.+)[-_](\d+)$/.exec(id)
   if (!parsed) return undefined
   const [, joined, number] = parsed as unknown as [string, string, string]

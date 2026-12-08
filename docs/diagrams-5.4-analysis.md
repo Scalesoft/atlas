@@ -216,11 +216,14 @@ Každé gesto je **jeden textový edit zdroje** (jeden krok historie), ne druhý
 | Táhnout z bodu na straně uzlu na jiný uzel | nový řádek `A --> B` |
 | Táhnout z bodu do volného místa / klik na bod | nový řádek `A --> N1[Nový]` a rovnou přejmenování; klik na bod ze strany, odkud diagram přichází, `N1[Nový] --> A` |
 | Lišta vybrané hrany: typ a čára | odkaz hrany přepsaný na `-->`, `---`, `<-->` / `-.->`, `==>`… (popisek v `|…|`) |
-| Lišta vybrané hrany: smazat, Delete | řádek se rozdělí, kde odkaz byl (`A --> B --> C` bez B → C je `A --> B` a `C`); hranu `A & B --> C` jen ve zdroji |
+| Lišta vybrané hrany: smazat, Delete | řádek se rozdělí, kde odkaz byl (`A --> B --> C` bez B → C je `A --> B` a `C`); hranu `A & B --> C` jen ve zdroji; čísla v `linkStyle` se posunou |
+| Lišta vybraného uzlu: tvar | závorky definice (`A[text]` → `A{text}`, `A([text])`…), popisek zůstane, jak byl zapsán; uzel `A@{ … }` jen ve zdroji |
+| Lišta vybraného uzlu: smazat, Delete | všechny jeho hrany (jako výše), pak řádky, které jmenují jen jeho (definice, `style`, `click`; ze seznamu `class` vypadne); uzel ve skupině `&` jen ve zdroji |
+| Jiné typy než vývojový diagram: dvojklik na text | text, který je ve zdroji právě jednou, se přepíše na místě; jméno, které se opakuje (účastník, třída), jen ve zdroji |
 | Přepínač směru LR/TD v hlavičce panelu | první řádek `flowchart LR` ↔ `flowchart TD` |
 | Alt+↑/↓ v kódu | přesun řádků (už v Monaco: `linesOperations`) |
 
-Mimo 5.4: mazání uzlu z náhledu, přesun uzlu myší (nemá kam se zapsat), tahátka pro jiné typy.
+Mimo 5.4: přesun uzlu myší (nemá kam se zapsat), přejmenování opakovaného jména a tahátka pro jiné typy než úprava textu.
 Úchyty podle AGENTS.md: hover nesmí hýbat cílem, místo pro úchyty rezervované, fokus viditelný, celé gesto i
 z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
 

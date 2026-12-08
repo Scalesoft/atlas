@@ -189,7 +189,7 @@ describe('diagram module', () => {
     const shadow = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!
     const b = drawn(document)!.querySelector('[data-id=B]')!
     expect(b.getAttribute('aria-label')).toBe('Uzel B')
-    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
     const rename = shadow.querySelector<HTMLInputElement>('.rename')!
     expect(rename.hasAttribute('data-shown')).toBe(true)
     rename.value = 'Konec (vždy)'

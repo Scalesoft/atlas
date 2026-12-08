@@ -1,0 +1,49 @@
+// A text of a diagram other than a flowchart, edited where the drawing shows it (handles.ts). Only a whole label is rewritten: the
+// text after a line's colon, in quotes or in brackets, a whole line, a title or section, a task's name before its colon. A text that
+// is no such label (a keyword, a number Mermaid counts, a name other lines refer to) or that is one of several equal ones is left to
+// the source.
+
+type Span = { start: number; end: number }
+
+/** Where the labels of a source are, each with the text it reads as. */
+function labels(source: string): (Span & { text: string })[] {
+  const found = new Map<string, Span & { text: string }>()
+  const add = (start: number, end: number) => {
+    const text = source.slice(start, end)
+    const inner = text.trim()
+    if (!inner) return
+    const from = start + text.indexOf(inner)
+    found.set(`${from}:${from + inner.length}`, { start: from, end: from + inner.length, text: inner })
+  }
+  let offset = 0
+  for (const line of source.split('\n')) {
+    const at = (index: number) => offset + index
+    const colon = line.indexOf(':')
+    if (colon >= 0) { add(at(colon + 1), at(line.length)); add(at(0), at(colon)) }
+    for (const quoted of line.matchAll(/"([^"]*)"/g)) add(at(quoted.index! + 1), at(quoted.index! + 1 + quoted[1]!.length))
+    for (const bracketed of line.matchAll(/[[({]{1,3}([^\])}\n]+?)[\])}]{1,3}/g)) add(at(bracketed.index! + bracketed[0].indexOf(bracketed[1]!)), at(bracketed.index! + bracketed[0].indexOf(bracketed[1]!) + bracketed[1]!.length))
+    const titled = /^(\s*(?:pie\s+(?:showData\s+)?)?(?:title|section)\s+)(.+)$/.exec(line)
+    if (titled) add(at(titled[1]!.length), at(line.length))
+    add(at(0), at(line.length))
+    offset += line.length + 1
+  }
+  return [...found.values()]
+}
+
+const sameText = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+
+/** The one label of the source that reads as `text`; undefined when none or several do. */
+export function editableText(source: string, text: string): Span | undefined {
+  const matching = labels(source).filter(label => sameText(label.text, text))
+  return matching.length === 1 ? matching[0] : undefined
+}
+
+/** Characters that would end or change a label in some diagram, as Mermaid's entity codes (which every kind decodes). */
+export const diagramText = (text: string) => text.replace(/\s+/g, ' ').trim()
+  .replace(/[#;":<>]/g, character => ({ '#': '#35;', ';': '#59;', '"': '#quot;', ':': '#58;', '<': '#lt;', '>': '#gt;' })[character]!)
+
+/** The source with its one label `was` written as `next`; undefined when that label is not there once (a colleague changed it). */
+export function replaceText(source: string, was: string, next: string): string | undefined {
+  const span = editableText(source, was), written = diagramText(next)
+  return span && written ? source.slice(0, span.start) + written + source.slice(span.end) : undefined
+}

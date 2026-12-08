@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addNode, connectNodes, edgeStyle, findEdge, flowLabel, flowLine, readFlowchart, removeEdge, renameEdge, renameNode, restyleEdge, setDirection } from './flowchart'
+import { addNode, connectNodes, edgeStyle, findEdge, flowLabel, flowLine, nodeShape, readFlowchart, removeEdge, removeNode, renameEdge, renameNode, reshapeNode, restyleEdge, setDirection } from './flowchart'
 
 const source = [
   'flowchart LR',
@@ -74,6 +74,30 @@ describe('flowchart reading', () => {
     expect(readFlowchart('flowchart LR\n  A -- ja ne --> B')!.edges[0]!.label?.text).toBe('ja ne')
   })
 
+  it('draws a node in another shape and removes a node with its edges and the lines that name it', () => {
+    const chart = readFlowchart(source)!
+    expect(['A', 'B', 'C', 'D', 'E'].map(id => nodeShape(chart.nodes.get(id)!))).toEqual(['rect', 'diamond', 'round', 'rect', 'subroutine'])
+    expect(reshapeNode(source, 'B', 'circle')!.split('\n')[2]).toBe('  A[Začátek] --> B((Platí?))')
+    // A quoted label keeps its quotes; a label that would end the new brackets is quoted; a bare node gets its id as the label.
+    expect(reshapeNode(source, 'E', 'round')!.split('\n')[5]).toBe('  D:::warn --> E("Krok (x)")')
+    expect(reshapeNode('flowchart LR\n  A[a)b] --> B', 'A', 'round')).toBe('flowchart LR\n  A("a)b") --> B')
+    expect(reshapeNode('flowchart LR\n  A --> B', 'B', 'stadium')).toBe('flowchart LR\n  A --> B([B])')
+    expect(reshapeNode('flowchart LR\n  A@{ shape: rect } --> B', 'A', 'circle')).toBeUndefined()
+    const styled = 'flowchart LR\n  A[Start] --> B --> C\n  B --> D\n  style B fill:#fee\n  class A,B warn\n  click B href "#x"\n  linkStyle 2 stroke:red'
+    expect(removeNode(styled, 'B')).toBe('flowchart LR\n  A[Start]\n  C\n  D\n  class A warn')
+    // A node in a group is left to the source; statements joined by `;` lose the ones that name only the node.
+    expect(removeNode(source, 'C')).toBeUndefined()
+    expect(removeNode('flowchart LR\n  A --> B; B --> C', 'B')).toBe('flowchart LR\n  A\n  C')
+    expect(removeNode('flowchart LR\n  X --> Y; A --> B', 'A')).toBe('flowchart LR\n  X --> Y\n  B')
+    // Mermaid draws a node as its last definition: that one changes.
+    expect(reshapeNode('flowchart LR\n  A[One] --> B\n  A(Two)', 'A', 'circle')).toBe('flowchart LR\n  A[One] --> B\n  A((Two))')
+    // An edge with its own id is read (the numbers in linkStyle stay right), found by that id and keeps it.
+    const named = 'flowchart LR\n  A e1@--> B\n  C --> D\n  linkStyle 0 stroke:red'
+    expect(findEdge(readFlowchart(named)!, 'e1')).toMatchObject({ from: 'A', to: 'B', edgeId: 'e1' })
+    expect(removeEdge(named, 'C', 'D', 0)).toBe('flowchart LR\n  A e1@--> B\n  C\n  D\n  linkStyle 0 stroke:red')
+    expect(restyleEdge(named, 'A', 'B', 0, { line: 'thick' })!.split('\n')[1]).toBe('  A e1@==> B')
+  })
+
   it('draws an edge another way, removes it and adds a node before another, each as one text edit', () => {
     expect(['-->', '-.-', '<==>', '----->', '~~~', '--o'].map(edgeStyle)).toEqual([{ line: 'solid', head: 'arrow' }, { line: 'dotted', head: 'none' },
       { line: 'thick', head: 'both' }, { line: 'solid', head: 'arrow' }, { line: undefined, head: 'none' }, { line: 'solid', head: undefined }])
@@ -93,6 +117,9 @@ describe('flowchart reading', () => {
     expect(removeEdge('flowchart LR\n  A --> B', 'A', 'B', 0)).toBe('flowchart LR\n  A\n  B')
     expect(removeEdge(source, 'B', 'C', 0)).toBeUndefined()
     expect(addNode(source, 'C', 'Před', true).source.split('\n').at(-1)).toBe('  N6[Před] --> C')
+    // An edge's number in `linkStyle` follows the removal.
+    expect(removeEdge('flowchart LR\n  A --> B\n  B --> C\n  C --> D\n  linkStyle 0,2 stroke:red\n  linkStyle 1 stroke:blue', 'B', 'C', 0))
+      .toBe('flowchart LR\n  A --> B\n  C --> D\n  linkStyle 0,1 stroke:red')
     // A text `-` is found after its opener, not in it.
     expect(readFlowchart('flowchart LR\n  A -- - --> B')!.edges[0]!.label).toMatchObject({ start: 7, text: '-' })
   })

@@ -89,6 +89,15 @@ export interface DiagramsStrings {
   edgeRemove: string
   /** Why an edge that joins more pairs at once (`A & B --> C`) is removed in the source. */
   edgeShared: string
+  /** The selected node's bar: rename, its shape, remove; why a node in a group or written as `@{ … }` is changed in the source. */
+  nodeBar: string
+  nodeRename: string
+  nodeShapes: Record<'rect' | 'round' | 'stadium' | 'circle' | 'diamond' | 'hexagon' | 'database' | 'subroutine', string>
+  nodeRemove: string
+  nodeShared: string
+  nodeFixed: string
+  /** A double click on a text of another kind of diagram that is no label written once in the source (a name, a keyword, a number). */
+  textInSource: string
   /** The flowchart direction choice. */
   directionLabel: string
   directionLR: string
