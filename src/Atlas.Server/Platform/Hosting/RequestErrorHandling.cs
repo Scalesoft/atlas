@@ -52,7 +52,8 @@ public static class RequestErrorHandling
             var message = context.Request.Path.StartsWithSegments("/api/v1") ? Rules.ForApiClient(e.Template) : e.Template;
             // A refused save (a version conflict, someone's unsaved live edits) is what a person reports as „it did not save“:
             // its code and route make it findable in the log (5.4; the page „Záloha databází“ left no trace).
-            if (e.Status == StatusCodes.Status409Conflict)
+            // collaboration_pending is an expected wait the client retries every 80 ms, not a refused save.
+            if (e.Status == StatusCodes.Status409Conflict && e.Code != "collaboration_pending")
             {
                 // The route only where its error is diagnosable (SEC-A-8): no other path may carry a token.
                 var route = DiagnosableRoutes.Any(route => context.Request.Path.StartsWithSegments(route)) ? context.Request.Path.Value : "(route not logged)";

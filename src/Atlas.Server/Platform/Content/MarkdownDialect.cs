@@ -775,7 +775,6 @@ public static partial class MarkdownDialect
         return result;
     }
 
-    /// <summary>The ```a-contact fence of contact data; null when the data is not a contact list.</summary>
     /// <summary>
     /// The table of contents as the editor writes it (plugins/toc/index.ts <c>tocMarkdown</c>, 5.4): <c>```a-toc</c> with its title and
     /// levels; null for data the editor's normalize refuses, which keeps the text form.
@@ -793,6 +792,7 @@ public static partial class MarkdownDialect
         return Fence(Toc, WriteYaml(new JsonObject { ["title"] = text, ["minLevel"] = minLevel, ["maxLevel"] = maxLevel }));
     }
 
+    /// <summary>The ```a-contact fence of contact data; null when the data is not a contact list.</summary>
     public static string? ContactsMarkdown(JsonObject? data)
     {
         if (data?["contacts"] is not JsonArray { Count: > 0 } contacts || contacts.Any(x => x is not JsonObject))
@@ -842,6 +842,25 @@ public static partial class MarkdownDialect
         var label = Spaces().Replace(StringOf(contact["name"]) ?? "", " ");
         label = Regex.Replace(label, @"[\\\[\]]", @"\$&");
         return "[" + label + "](" + Contact + ":" + (parameters.Count > 0 ? "?" + string.Join('&', parameters) : "") + ")";
+    }
+
+    /// <summary>
+    /// The table of contents of a ```a-toc body (plugins/toc/index.ts <c>readTocFence</c>): the keys <c>title</c>, <c>minLevel</c> and
+    /// <c>maxLevel</c>, validated as the editor's <c>normalizeToc</c>; a missing key has the editor's default.
+    /// </summary>
+    public static JsonObject ReadToc(string body)
+    {
+        var map = Known(ParseYaml(body, path => path is ["title"]), ["title", "minLevel", "maxLevel"]);
+        var title = map["title"] is JsonValue text && text.TryGetValue(out string? value) ? value : map["title"] is null ? "" : null;
+        // The YAML reader keeps a number in its own numeric type: an integer is one that reads as one.
+        int? Level(string key, int fallback) => map[key] is null ? fallback
+            : map[key] is JsonValue { } level && level.GetValueKind() == System.Text.Json.JsonValueKind.Number
+              && int.TryParse(level.ToJsonString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : null;
+        if (title is null || title.Length > 200 || Level("minLevel", 1) is not { } min || Level("maxLevel", 3) is not { } max || min < 1 || max > 6 || min > max)
+        {
+            throw new DialectException("Obsah vyžaduje název (nejvýše 200 znaků) a rozsah úrovní nadpisů 1–6.");
+        }
+        return new JsonObject { ["version"] = 1, ["title"] = title, ["minLevel"] = min, ["maxLevel"] = max };
     }
 
     /// <summary>The contacts of a ```a-contact body, before validation.</summary>

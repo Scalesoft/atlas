@@ -352,7 +352,7 @@ class SourceSession implements MarkdownSourceSession {
     if (text.length > MAX_MARKDOWN_TEXT_LENGTH) {
       return { ok: false, diagnostics: [{ line: 1, message: sourceStrings.sourceTooLarge, severity: 'error' }] }
     }
-    const scanned = this.scan(text)
+    const scanned = this.scan(text, true)
     // A heading named in the text is a heading of the page, and the only one of that name.
     const named = scanned.items.filter(item => item.named)
     for (const item of named) {
@@ -730,7 +730,7 @@ class SourceSession implements MarkdownSourceSession {
   /**
    * Own line scanner: protected fences and reserved `md-protected` fences outside code.
    */
-  private scan(text: string): ScannedText {
+  private scan(text: string, strict = false): ScannedText {
     const lines = text.replace(/\r\n?/g, '\n').split('\n')
     const items: SessionItem[] = []
     const errors: MarkdownSourceDiagnostic[] = []
@@ -762,7 +762,10 @@ class SourceSession implements MarkdownSourceSession {
         try {
           const parsed: SessionItem[] = []
           const read = () => this.parse(markdown)
-          const { result, errors: refused } = loadedMarkdownDialect()?.withMarkdownDialectSession(false, read) ?? { result: read(), errors: [] }
+          // Strict for what the reader wrote (5.4): an unknown or invalid `a-` component is an error on its line, not a code block
+          // that replaces it on save. Opening reads leniently: a chart whose table stands in another, protected segment is
+          // protected by the round trip, and an untouched segment is taken from the cache of what opening read.
+          const { result, errors: refused } = loadedMarkdownDialect()?.withMarkdownDialectSession(strict, read) ?? { result: read(), errors: [] }
           for (const issue of refused) errors.push({ line: start + issue.line - 1, column: issue.column, message: issue.message, severity: 'error' })
           // Where each top-level heading's line is: the heading lines outside code, in order (when every heading is such a line).
           let code: string | null = null

@@ -787,6 +787,18 @@ describe('Markdown source session: diagnostics', () => {
       message: `Chráněný blok „${block.id}“ je uvnitř neuzavřeného bloku kódu z řádku 1. Uzavřete blok kódu řádkem \`\`\`.` }])
   })
 
+  it('refuses an invalid component instead of keeping it as code', () => {
+    // Review of P5: a ```a-toc with a level out of range, or an unknown key, silently became a code block and the
+    // table of contents was gone after saving.
+    const session = open(rich([p('Úvod.')]))
+    for (const body of ['maxLevel: 7', 'foo: 1', 'minLevel: 4\nmaxLevel: 2']) {
+      const diagnostics = errors(session.apply(['Úvod.', '', '```a-toc', body, '```'].join('\n')))
+      expect(diagnostics, body).toHaveLength(1)
+      expect(diagnostics[0]!.line).toBe(3)
+    }
+    expect(ok(session.apply(['Úvod.', '', '```a-toc', 'title: Obsah', 'minLevel: 2', 'maxLevel: 4', '```'].join('\n'))).changed).toBe(true)
+  })
+
   it('refuses a code block that swallows the rest of the page or a fence with a language', () => {
     // The page „Záloha databází“ (5.3.7): a ```json block left open took in the headings and ```powershell blocks after it.
     const session = open(rich([p('Úvod.')]))
@@ -862,22 +874,24 @@ describe('Markdown source session: random edits in editable segments', () => {
     for (let iteration = 0; iteration < 60; iteration++) {
       const text = lines(session).map((line, index) => ({ line, locked: protectedLines.has(index + 1) }))
       let inCode = false
+      let inComponent = false
       const classified = text.map(entry => {
         const fence = !entry.locked && /^\s*(```|~~~)/.test(entry.line)
-        const item = { ...entry, fence, inCode: inCode && !fence }
-        if (fence) inCode = !inCode
+        // The body of an a- component (```a-toc) is its data: an edit there is refused as an invalid component (5.4).
+        const item = { ...entry, fence, inCode: inCode && !fence, component: inComponent && !fence }
+        if (fence) { inCode = !inCode; inComponent = inCode && /^\s*(```|~~~)a-(?!code)/.test(entry.line) }
         return item
       })
       for (let edit = 0, edits = 1 + Math.floor(next() * 3); edit < edits; edit++) {
-        const editable = classified.map((entry, index) => ({ ...entry, index })).filter(entry => !entry.locked && !entry.fence)
+        const editable = classified.map((entry, index) => ({ ...entry, index })).filter(entry => !entry.locked && !entry.fence && !entry.component)
         const operation = pick(['append', 'insert', 'delete'] as const)
         if (operation === 'append') {
           const target = pick(editable.filter(entry => entry.line.trim()))
           classified[target.index] = { ...target, line: `${target.line} upraveno` }
         } else if (operation === 'insert') {
           const target = pick(editable.filter(entry => !entry.line.trim() && !entry.inCode))
-          classified.splice(target.index, 0, { line: '', locked: false, fence: false, inCode: false },
-            { line: `Nový odstavec ${++inserted}`, locked: false, fence: false, inCode: false })
+          classified.splice(target.index, 0, { line: '', locked: false, fence: false, inCode: false, component: false },
+            { line: `Nový odstavec ${++inserted}`, locked: false, fence: false, inCode: false, component: false })
         } else classified.splice(pick(editable).index, 1)
       }
       const result = session.apply(classified.map(entry => entry.line).join('\n'))

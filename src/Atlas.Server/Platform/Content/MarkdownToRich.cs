@@ -159,7 +159,7 @@ public static partial class MarkdownToRich
         markdown = EscapeLeadingDates(markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
         var dialect = new Dialect(plugins?.Contains("math") == true, plugins?.Contains("diagrams") == true)
         {
-            Components = plugins is not null, Contacts = plugins?.Contains("contacts") == true, Charts = plugins?.Contains("charts") == true,
+            Components = plugins is not null, Contacts = plugins?.Contains("contacts") == true, Charts = plugins?.Contains("charts") == true, Tocs = plugins?.Contains("toc") == true,
             Overviews = plugins?.Contains("atlas-requirements") == true, Requirements = plugins?.Contains("atlas-requirements") == true,
         };
         var headings = new Dictionary<int, JsonObject>();
@@ -748,7 +748,7 @@ public static partial class MarkdownToRich
                 line += offset;
                 var fallback = Code(info);
                 if (!MarkdownDialect.Name().IsMatch(info) || !(info == MarkdownDialect.Table || (info == MarkdownDialect.Contact ? dialect.Contacts
-                    : info == MarkdownDialect.Overview ? dialect.Overviews : info == MarkdownDialect.Chart && dialect.Charts)))
+                    : info == MarkdownDialect.Overview ? dialect.Overviews : info == MarkdownDialect.Toc ? dialect.Tocs : info == MarkdownDialect.Chart && dialect.Charts)))
                 {
                     Issue(true, line, column, info, MarkdownDialect.UnknownComponent(info));
                     return fallback;
@@ -774,6 +774,19 @@ public static partial class MarkdownToRich
                     }
                     Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, "Přehled má jediný klíč kind, např. kind: contacts."));
                     return fallback;
+                }
+                if (info == MarkdownDialect.Toc)
+                {
+                    // The table of contents (5.4): its title and levels; the list is computed from the headings.
+                    try
+                    {
+                        return Component("tableOfContents", MarkdownDialect.ReadToc(text))!;
+                    }
+                    catch (MarkdownDialect.DialectException error)
+                    {
+                        Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, error.Message));
+                        return fallback;
+                    }
                 }
                 if (info == MarkdownDialect.Chart)
                 {
@@ -1489,6 +1502,9 @@ public static partial class MarkdownToRich
         public bool Contacts { get; init; }
 
         public bool Charts { get; init; }
+
+        /// <summary>The table of contents (the toc plugin): <c>```a-toc</c>.</summary>
+        public bool Tocs { get; init; }
 
         /// <summary>The overview block (Atlas's requirements plugin registers it): <c>```a-overview</c>.</summary>
         public bool Overviews { get; init; }

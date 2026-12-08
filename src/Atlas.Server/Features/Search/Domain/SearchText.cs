@@ -301,7 +301,8 @@ public static partial class SearchText
     [GeneratedRegex(@"^[ \t]{2,}(?:-[ \t]+)?(?<key>[A-Za-z][\w-]*)[ \t]*:[ \t]*(?<value>.*)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex IndentedDialectKey();
     // Ids and technical keys of a component, which no reader needs in a snippet.
-    [GeneratedRegex(@"^(?:\w*Ids?|id|version|kind|photo|internalUser)$", RegexOptions.CultureInvariant)] private static partial Regex HiddenDialectKey();
+    // minLevel and maxLevel: a table of contents (```a-toc, 5.4) is found by its title, not its levels.
+    [GeneratedRegex(@"^(?:\w*Ids?|id|version|kind|photo|internalUser|minLevel|maxLevel)$", RegexOptions.CultureInvariant)] private static partial Regex HiddenDialectKey();
     [GeneratedRegex(@"(?m)^\*\*Stav nasazení[^\n*]*:\*\*[^\n]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)] private static partial Regex SummaryLine();
     [GeneratedRegex(@"(?m)^\s{0,3}(?:#{1,6}\s|>\s?|[-*+]\s|\d+[.)]\s)|`{3,}|~{3,}|[*`]{1,3}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex MarkdownMarkers();

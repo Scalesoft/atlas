@@ -518,6 +518,21 @@ public sealed class MarkdownDialectTests
         Assert.Equal(projection.Markdown.Count(x => x == '\n') + 2, (int)refused.Extensions!["line"]!);
     }
 
+    /// <summary>The table of contents (5.4): the writer's ```a-toc fence reads back as the same block through MCP and the API; a wrong key or level is refused.</summary>
+    [Fact]
+    public void A_table_of_contents_reads_back_from_its_a_toc_fence()
+    {
+        var toc = RichNodes.Node("tableOfContents", null, new JsonObject { ["data"] = new JsonObject { ["version"] = 1, ["title"] = "Obsah: přehled", ["minLevel"] = 2, ["maxLevel"] = 4 } });
+        var markdown = EditorMarkdownWriter.Write(Doc([toc]));
+
+        var parsed = MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins, strict: true);
+
+        Assert.True(RichDocument.TypeOf(parsed.Blocks[0]) == "tableOfContents", markdown + "\n" + parsed.Blocks.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(toc["attrs"]!["data"], parsed.Blocks[0]!["attrs"]!["data"]));
+        Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nmaxLevel: 7\n```").Single(), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nlevel: 2\n```").Single(), StringComparison.Ordinal);
+    }
+
     /// <summary>The overview (src/Atlas.Web/src/overview/overviewNode.ts, overview.test.ts): a kind without a line is the fence ```a-overview, read back
     /// as the same overview (its id is the editor's, kept by the merge); the requirements kind keeps its readable line and stays a placeholder.</summary>
     [Fact]
