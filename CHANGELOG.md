@@ -27,6 +27,8 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Blok kódu, jehož text končí prázdným řádkem nebo obsahuje vlastní ohraničení ```` ``` ```` (třeba vložený Markdown), už se ve zdroji stránky nezamyká jako „Chráněný blok“: zapisuje se delším ohraničením a koncový řádek si drží, takže se čte zpět beze změny a dá se upravovat. Totéž platí pro Markdown, který vrací API a MCP.
 - Text jako `&lt;yyyy&gt;`, doslovné `==rovnítka==` nebo `$x$` a mezera na okraji tučného textu či kurzívy už blok ve zdroji nezamknou: Markdown je escapuje (`&amp;lt;`, `\==`, `\$`), takže se čtou zpět jako text. API a MCP proto vracejí text, jaký je na stránce, místo `<` nebo vzorce.
 - Zdroj stránky nepoužije text, ve kterém blok kódu zůstal neuzavřený a pohltil by zbytek stránky, ani blok kódu, uvnitř kterého je řádek jako ```` ```powershell ```` (ten blok neuzavře). Chyba ukáže řádek a řekne, jak blok uzavřít.
+- Nadpis s odkazem na stránku se ve zdroji dá upravovat (dosud byl chráněný) a odkaz zůstane odkazem na stránku. Text jako `:secret{…}` v tabulce už nebrání otevření zdroje.
+- Každý uzel a značka editoru má deklarovaný tvar v Markdownu a test shody ho ověřuje ve všech kontextech (odstavec, nadpis, seznamy, citace, informační box, buňka tabulky) se záludnými texty, v editoru, na serveru i na cestě MCP. Nová komponenta bez tvaru, nebo taková, kterou by zdroj zbytečně zamkl, neprojde sestavením.
 
 ## 5.3 · Vivid Vanilla
 

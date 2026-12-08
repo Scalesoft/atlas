@@ -2,20 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, defineMarkdownEntityKind, type MarkdownPlugin, type MarkdownRichValue } from '../core'
 import { describeMarkdownSchema, type MarkdownSchemaManifest } from '.'
-import { createAttachmentsPlugin } from '../plugins/attachments'
-import { createChartsPlugin } from '../plugins/charts'
-import { createConcealedContentPlugin } from '../plugins/concealed'
-import { createContactsPlugin } from '../plugins/contacts'
-import { createDiagramsPlugin } from '../plugins/diagrams'
-import { createEditorToolsPlugin } from '../plugins/editor-tools'
+import { builtinPlugins } from './builtinPlugins.testSupport'
 import { createEmojiPlugin } from '../plugins/emoji'
-import { createHeadingAnchorsPlugin } from '../plugins/heading-anchors'
 import { createMathPlugin } from '../plugins/math'
-import { createOpenApiPlugin } from '../plugins/openapi'
-import { createPagesPlugin } from '../plugins/pages'
-import { createSecretsPlugin } from '../plugins/secrets'
-import { createTocPlugin } from '../plugins/toc'
-import { createYouTrackPlugin } from '../plugins/youtrack'
 
 // The schema manifest of every built-in plugin is shipped with the npm package (@atlas/markdown/schema.json) and embedded
 // in Atlas.Markdown.Sync, whose MarkdownDocumentValidator and collaboration content guard enforce it. This test keeps three
@@ -42,19 +31,6 @@ const manifestPath = local('../../schema/markdown-schema.json')
 const fixtures = '../../../../tests/Atlas.Markdown.Sync.Tests/Fixtures/document-schema/'
 const documentPath = local(`${fixtures}web-document.json`)
 const verdictsPath = local(`${fixtures}verdicts.json`)
-
-/** Every built-in plugin, as a host installs all of them (Atlas does). */
-function builtinPlugins(): MarkdownPlugin[] {
-  return [
-    createAttachmentsPlugin(), createChartsPlugin(), createConcealedContentPlugin(), createContactsPlugin(), createDiagramsPlugin(),
-    createEditorToolsPlugin(), createEmojiPlugin(), createHeadingAnchorsPlugin(), createMathPlugin(), createOpenApiPlugin(), createPagesPlugin(),
-    createSecretsPlugin({ services: {
-      discover: async () => 'hidden', requestAccess: async () => {}, reveal: async () => { throw new Error('unused') },
-      copy: async () => {}, subscribeRevocation: () => () => {},
-    } }),
-    createTocPlugin(), createYouTrackPlugin({ client: { search: async () => [] } }),
-  ]
-}
 
 /** Write the file when regenerating, else require it to equal `generated` (a checkout may use CRLF). */
 function compareGenerated(path: string, generated: string, label: string): void {

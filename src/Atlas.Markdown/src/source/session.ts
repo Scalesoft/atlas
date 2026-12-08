@@ -530,10 +530,12 @@ class SourceSession implements MarkdownSourceSession {
    * address the page already shows gets that image's presentation (size, crop, caption), and a link
    * with the address and title of a page reference of the page (and no tooltip of its own) is that reference again.
    */
-  private restore(node: JSONContent, top = false): JSONContent {
+  private restore(read: JSONContent, top = false): JSONContent {
     // A top-level heading its line names (`{#id}`) is the page's heading of that id: named alone it holds what that one held;
     // with more in its block it holds that, the aliases (which the block does not say) and what the host makes of the change.
-    if (top && node.type === 'heading') {
+    // Its text is restored as any other (a page reference in it).
+    if (top && read.type === 'heading') {
+      const node = read.content ? { ...read, content: read.content.map(child => this.restore(child)) } : read
       const id = node.attrs?.headingId as unknown
       const original = typeof id === 'string' && !this.repeatedIds.has(id) ? this.headings.get(id) : undefined
       if (!original) return node
@@ -543,6 +545,7 @@ class SourceSession implements MarkdownSourceSession {
       const host = storages.find(storage => typeof storage?.markdown?.headingRead === 'function')?.markdown!.headingRead
       return { ...node, attrs: host ? host(attrs, original) : attrs }
     }
+    const node = read
     if (node.type === 'image' && isDefaultImagePresentation(node.attrs?.presentation) && this.presentations.has(String(node.attrs?.src))) {
       return { ...node, attrs: { ...node.attrs, presentation: this.presentations.get(String(node.attrs?.src)) } }
     }

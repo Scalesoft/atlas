@@ -22,6 +22,7 @@ namespace Atlas.Server.Tests.Content;
 public sealed class EditorMarkdownWriterParityTests
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [Theory]
     [InlineData("text-nodes.json")]
@@ -29,6 +30,9 @@ public sealed class EditorMarkdownWriterParityTests
     [InlineData("mark-order.json")]
     // Projector's requirement blocks and summary (spec 2026-10-27 §2.3): the web writes them in src/projector/requirementNode.ts.
     [InlineData("requirements.json")]
+    // The conformance corpus the editor generates (src/Atlas.Markdown/src/schema/conformance.test.ts): every node and mark in
+    // every context with hostile texts, a document per line.
+    [InlineData("conformance.json")]
     public async Task Server_writer_matches_the_golden_file_the_editor_checks(string file)
     {
         var input = JsonNode.Parse(await File.ReadAllTextAsync(Fixture(file)))!.AsArray();
@@ -38,7 +42,7 @@ public sealed class EditorMarkdownWriterParityTests
             ["content"] = item["content"]!.DeepClone(),
             ["markdown"] = EditorMarkdownWriter.Write(item["content"]!["document"]!.AsObject()),
         }).ToArray());
-        await AssertGoldenAsync(file, golden);
+        await AssertGoldenAsync(file, golden, compact: file == "conformance.json");
     }
 
     /// <summary>
@@ -66,9 +70,11 @@ public sealed class EditorMarkdownWriterParityTests
     /// Compares <paramref name="golden"/> with tests/fixtures/content/expected/<paramref name="file"/>, or rewrites that file
     /// under <c>ATLAS_UPDATE_GOLDEN=1</c>. The web golden test opens every file there in the editor.
     /// </summary>
-    internal static async Task AssertGoldenAsync(string file, JsonArray golden)
+    internal static async Task AssertGoldenAsync(string file, JsonArray golden, bool compact = false)
     {
-        var actual = golden.ToJsonString(Indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        var actual = compact
+            ? "[" + string.Join(",", golden.Select(item => "\n" + item!.ToJsonString(Compact))) + "\n]\n"
+            : golden.ToJsonString(Indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
         if (Environment.GetEnvironmentVariable("ATLAS_UPDATE_GOLDEN") == "1")
         {
             var target = Path.Combine(SourceDirectory(), "..", "..", "fixtures", "content", "expected");

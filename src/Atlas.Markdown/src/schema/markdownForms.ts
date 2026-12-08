@@ -1,0 +1,21 @@
+/**
+ * How each node and mark of the built-in schema is written in Markdown (docs/markdown/analysis-source-5.4.md §5):
+ * - `standard`: CommonMark, GFM or the dialect's unprefixed forms (`==`, `$`, ```mermaid, `> [!NOTE]`, `{#id}`);
+ * - `dialect`: an `a-` fence or link (```a-chart, `[…](a-contact:…)`) or a directive (`::secret{…}`);
+ * - `token`: no form that reads back yet; the page source shows the component as a protected block.
+ * The page source edits a `standard` or `dialect` one as text in a paragraph, list, quote and table cell; the conformance
+ * test (conformance.test.ts) fails for a node or mark missing here and for one that does not behave as declared.
+ */
+export type MarkdownForm = 'standard' | 'dialect' | 'token'
+
+export const MARKDOWN_FORMS: Readonly<Record<string, MarkdownForm>> = {
+  doc: 'standard', text: 'standard', paragraph: 'standard', heading: 'standard', blockquote: 'standard', callout: 'standard',
+  bulletList: 'standard', orderedList: 'standard', listItem: 'standard', taskList: 'standard', taskItem: 'standard',
+  timedList: 'standard', timedItem: 'standard', codeBlock: 'standard', horizontalRule: 'standard', hardBreak: 'standard',
+  image: 'standard', table: 'standard', tableRow: 'standard', tableHeader: 'standard', tableCell: 'standard',
+  pageReference: 'standard', diagram: 'standard', mathBlock: 'standard', mathInline: 'standard',
+  chart: 'dialect', contactCard: 'dialect', contactInline: 'dialect', secretReference: 'dialect', secretInlineReference: 'dialect',
+  attachment: 'token', concealedContent: 'token', emoji: 'token', openapi: 'token', tableOfContents: 'token', youtrackIssue: 'token',
+  'mark:link': 'standard', 'mark:bold': 'standard', 'mark:italic': 'standard', 'mark:strike': 'standard',
+  'mark:highlight': 'standard', 'mark:code': 'standard', 'mark:underline': 'token',
+}

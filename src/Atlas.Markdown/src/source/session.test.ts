@@ -449,6 +449,12 @@ describe('Markdown source session: protection', () => {
       expect(renamed).toMatchObject({ type: 'text', text: 'návod', marks: [{ type: 'link', attrs: { href: '/wiki/it/vpn' } }] })
     })
 
+    it('a page reference in a heading is the reference again', () => {
+      // The conformance test found it: a heading was read back with a plain link and stayed protected.
+      const value = rich([{ type: 'heading', attrs: { level: 2 }, content: [t('Viz '), page] }])
+      expect(edit(value, '## Viz', '## Podle')[0]!.content).toEqual([t('Podle '), page])
+    })
+
     it('text that only looks like an address stays text, and a link stays a link', () => {
       const link = t('https://example.com/docs', [{ type: 'link', attrs: { href: 'https://example.com/docs' } }])
       const value = rich([p('Server mail.example.com a https://example.com/api bez odkazu, ', link, ' s odkazem.')])
