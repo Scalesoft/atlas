@@ -3390,13 +3390,16 @@ async function checkpointDocument(source = false, timed = false) {
   const ready = () => canSaveEditor.value || (source && canEditSource.value && browserOnline.value && editorReady.value && !!collaborationStatus.value?.sourceCheckpointReady);
   if (!ready()) await untilSaveReady();
   if (!ready()) throw new Error(browserOnline.value ? t.toast.waitForSync : t.toast.offlineSaved);
+  // The server saves what its shared log holds. A change made during the waits below that the session has not acknowledged by the
+  // capture is not saved by it (an unsent edit put back after a replace was then shown as „Uloženo“ and lost): it waits for the next.
+  const acknowledged = documentEditEpoch.value;
   // The server takes the checkpoint once its projection of the shared log is current (U4-11): waited for, not refused and polled.
   await untilProjected(() => collaborationStatus.value);
   // The wait above can end in the middle of a drag that began after the scheduler looked: the capture serialises the whole page.
   if (timed) await untilQuiet();
   if (page.value?.id !== pageId) return;
   const checkpoint = captureCheckpoint();
-  if (checkpoint) await sendCheckpoint(checkpoint, timed);
+  if (checkpoint) await sendCheckpoint(ready() ? checkpoint : { ...checkpoint, edits: acknowledged }, timed);
 }
 const checkpointError = ref("");
 /** The page whose checkpoint went in this view: from then on the save state stays shown (Uloženo). */

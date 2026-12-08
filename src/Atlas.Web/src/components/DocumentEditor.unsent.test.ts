@@ -45,7 +45,12 @@ vi.mock('@atlas/markdown/vue', () => ({
 }));
 afterEach(() => { vi.clearAllMocks(); sessions.live.length = 0; sessions.starts.length = 0; });
 
-it('joins a superseded session again by itself and puts back what was typed but never sent', async () => {
+// A replace ends the session on the writer's next write (SUPERSEDED), or at once: the server revalidates the older generation's peers
+// (FORBIDDEN, CollaborationGenerationFence). Either way the writer joins the new generation and what it typed goes along.
+it.each([
+  '[SUPERSEDED] The document was replaced; join it again.',
+  '[FORBIDDEN] Access to the document has been revoked. Local changes remain in this session.',
+])('joins a replaced session again by itself and puts back what was typed but never sent (%s)', async message => {
   // The first session holds A B; the page then starts again from a revision whose B an agent rewrote.
   sessions.starts.push(doc('A', 'B'), doc('A', 'B by AI'));
   const wrapper = mount(DocumentEditor, { props: { value: emptyDocument(), readonly: false, dark: false, accent: 'blue', spaceId: 's', pageId: 'p',
@@ -55,8 +60,7 @@ it('joins a superseded session again by itself and puts back what was typed but 
     const first = sessions.live[0]!;
     first.type(doc('A typed', 'B'));
     first.publish({ pendingChanges: 1 });
-    first.publish({ lifecycle: 'failed', connection: 'failed', editable: false,
-      error: { kind: 'collaboration', message: '[SUPERSEDED] The document was replaced; join it again.', recoverable: false } });
+    first.publish({ lifecycle: 'failed', connection: 'failed', editable: false, error: { kind: 'collaboration', message, recoverable: false } });
     await flushPromises();
     // No refusal and no „Připojit znovu“: the session that was online opens the new generation quietly, and the host is told.
     expect(wrapper.find('[role=alert]').exists()).toBe(false);

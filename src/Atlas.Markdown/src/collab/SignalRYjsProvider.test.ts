@@ -1556,6 +1556,29 @@ describe('SignalRYjsProvider single-flight completion races', () => {
     }
   })
 
+  it('sends an edit a host makes on its next tick after the outbox drained', async () => {
+    // The page editor puts back what a replaced session left unsent once the new one is synced, on Vue's next tick: the drained
+    // pump was still registered then, and the edit waited, unsent, for one that never came (a writer that is not the snapshotter).
+    const connection = new FakeConnection(), ydoc = new Y.Doc()
+    let armed = false
+    const pending = vi.fn()
+    const provider = new SignalRYjsProvider({ hubUrl: '/hubs/markdown', documentId: 'wiki:home', ydoc, onPendingUpdates: pending,
+      onSynced: value => {
+        if (!value || !armed) return
+        armed = false
+        queueMicrotask(() => ydoc.getText('content').insert(0, 'put back '))
+      },
+    }, connection)
+    providers.push(provider)
+    try {
+      await provider.start()
+      armed = true
+      ydoc.getText('content').insert(0, 'typed')
+      await vi.waitFor(() => expect(connection.calls('SendUpdate')).toHaveLength(2))
+      await vi.waitFor(() => expect(pending).toHaveBeenLastCalledWith(0))
+    } finally { provider.destroy(); ydoc.destroy() }
+  })
+
   it.each([false, true])('sends a callback edit beyond the local cap without busy retry after server full (serverFull=%s)', async serverFull => {
     vi.useFakeTimers()
     const connection = new FakeConnection(), ydoc = new Y.Doc(), secondAck = deferred<number>()

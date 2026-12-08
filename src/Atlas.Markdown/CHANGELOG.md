@@ -5,6 +5,14 @@ while it is below 1.0.0, a minor release may contain breaking changes, which are
 
 ## Unreleased
 
+### Nahrazený dokument (Atlas 5.4)
+
+- **Breaking (Sync):** `DocumentAccessCoordinator.RefreshReadersAsync` je `RefreshDocumentsAsync` a znovu ověří všechny účastníky
+  vybraných dokumentů, i zapisující. Pisatel nahrazeného dokumentu se to dozví hned, ne až při dalším zápisu, a to, co mezitím napsal,
+  se nemusí vracet do novějšího.
+- **Oprava `SignalRYjsProvider`:** změna provedená po vyprázdnění fronty, ale dřív, než odesílání skončilo (hostitel reaguje na
+  `synced` až v příštím ticku), čekala neodeslaná na další změnu; u pisatele, který neposílá snímky, i navždy.
+
 ### y-tiptap 3.3 bez patche (Atlas 5.2)
 
 - **Breaking:** `@tiptap/y-tiptap` 3.3.1 a bez pnpm patche. Kurzory spolupracovníků kreslí a vlastní kurzor publikuje

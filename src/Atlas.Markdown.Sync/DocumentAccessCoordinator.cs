@@ -51,14 +51,14 @@ public sealed class DocumentAccessCoordinator(
             await RefreshDocumentAsync(doc, revalidation, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Revalidates the read-only peers of the live documents <paramref name="documents"/> selects, for a host change that ends
-    /// those documents without changing anyone's access (a document replaced by a newer one). A reader never writes, so nothing else would
-    /// tell it; writers keep learning it from their next write.</summary>
-    public async Task RefreshReadersAsync(Func<string, bool> documents, CancellationToken ct = default)
+    /// <summary>Revalidates the peers of the live documents <paramref name="documents"/> selects, for a host change that ends those
+    /// documents without changing anyone's access (a document replaced by a newer one). Nothing else would tell a reader, which never
+    /// writes; a writer would learn it only from its next write, and what it typed meanwhile would have to be put back into the newer one.</summary>
+    public async Task RefreshDocumentsAsync(Func<string, bool> documents, CancellationToken ct = default)
     {
         var revalidation = Interlocked.Increment(ref revalidations);
         foreach (var doc in registry.All().Where(doc => documents(doc.DocumentId)))
-            await RefreshDocumentAsync(doc, revalidation, ct, readersOnly: true).ConfigureAwait(false);
+            await RefreshDocumentAsync(doc, revalidation, ct).ConfigureAwait(false);
     }
 
     public async Task RefreshAsync(string documentId, CancellationToken ct = default)
@@ -134,11 +134,11 @@ public sealed class DocumentAccessCoordinator(
     // The peers are read under the gate after the revalidation began: a join either finished before (its peer is here) or checks
     // CurrentAsync after it. The lookups run without the gate; a result is applied only to the same peer, and only when no
     // lookup begun later was applied to it already.
-    private async Task RefreshDocumentAsync(LiveDocument doc, long revalidation, CancellationToken ct, bool readersOnly = false)
+    private async Task RefreshDocumentAsync(LiveDocument doc, long revalidation, CancellationToken ct)
     {
         Peer[] peers;
         await doc.Gate.WaitAsync(ct).ConfigureAwait(false);
-        try { peers = doc.Peers.Values.Where(peer => !readersOnly || !peer.CanWrite).ToArray(); }
+        try { peers = doc.Peers.Values.ToArray(); }
         finally { doc.Gate.Release(); }
         var results = await Task.WhenAll(peers.Select(peer => AuthorizeAsync(peer.User, doc.DocumentId, ct)))
             .ConfigureAwait(false);

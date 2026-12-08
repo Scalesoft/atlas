@@ -7,9 +7,9 @@ namespace Atlas.Server.Features.Collaboration;
 
 /// <summary>
 /// A save, restore or source replace outside the live session starts a new generation of the page's live document. After the change
-/// commits, the read-only peers still joined to an older generation are revalidated (denied: DocumentAccessChanged), so a live page's
-/// reader joins the writers' generation at once (3.6-I Živě). A reader never writes, so [SUPERSEDED] never tells it, and the periodic
-/// refresh runs only every minute since 2026-11-08. Writers are left alone: their next write meets [SUPERSEDED] as before.
+/// commits, the peers still joined to an older generation are revalidated (denied: DocumentAccessChanged), so they join the current one
+/// at once: a live page's reader (3.6-I Živě), which never writes and so never meets [SUPERSEDED], and a writer, which otherwise learnt
+/// it only from its next write and had that text put back into the new generation. The periodic refresh runs only every minute.
 /// </summary>
 public sealed class CollaborationGenerationFence(DocumentAccessCoordinator access, ISession session) : IPageChangeObserver
 {
@@ -19,6 +19,6 @@ public sealed class CollaborationGenerationFence(DocumentAccessCoordinator acces
             .Select(x => x.Generation).SingleOrDefaultAsync<Guid>(ct);
         var prefix = $"page:{pageId:N}:";
         var current = generation == Guid.Empty ? null : new WikiDocumentId(pageId, generation).ToString();
-        await access.RefreshReadersAsync(id => id.StartsWith(prefix, StringComparison.Ordinal) && id != current, ct);
+        await access.RefreshDocumentsAsync(id => id.StartsWith(prefix, StringComparison.Ordinal) && id != current, ct);
     }
 }

@@ -669,6 +669,24 @@ describe("navigation responses belong to the authenticated account", () => {
     window.dispatchEvent(acknowledged);
     expect(acknowledged.defaultPrevented).toBe(false);
   });
+  it("does not call a change saved that the shared session had not acknowledged when the checkpoint found it ready", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const fetchMock = requestMock();
+    const app = await mountApp(fetchMock);
+    await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
+    await app.get('.tree-page').trigger('click'); await flushPromises();
+    const editor = await startEditing(app);
+    editor.vm.$emit('change'); await flushPromises();
+    // Ready, so the checkpoint goes and waits for the server's projection.
+    editor.vm.$emit('collaborationStatus', { ...synced, projectionSave: 'pending' }); await flushPromises();
+    await vi.advanceTimersByTimeAsync(1500); await flushPromises();
+    expect(puts(fetchMock)).toHaveLength(0);
+    // Meanwhile an edit (the unsent text of a replaced session, put back) is on its way to the shared log, not in it.
+    editor.vm.$emit('change');
+    editor.vm.$emit('collaborationStatus', { ...synced, canSave: false, pendingChanges: 1 }); await flushPromises();
+    expect(puts(fetchMock)).toHaveLength(1);
+    expect(app.get('[data-page-save-state]').text()).toContain('Ukládám');
+  });
   // UX open blink: the revision state stands from the first frame; only a join slower than a second takes its place, in the header.
   it("shows the revision state while the session connects and says a join slower than a second in the same chip", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

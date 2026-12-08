@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Administration.Contracts;
+using Atlas.Server.Features.Pages.Live;
 using Atlas.Server.Tests.Platform;
 using Xunit;
 using static Atlas.Server.Tests.Collaboration.CollaborationContentGuardHttpTests;
@@ -72,6 +73,14 @@ public sealed class CollaborationAccessRefreshHttpTests
     }
 
     [PostgreSqlFact]
+    public async Task Replacing_the_page_source_ends_the_live_writers_session_of_the_older_generation_at_once()
+    {
+        // The writer types nothing first: a replace is refused while another user's live edits are unsaved.
+        await using var live = await LiveSession.CreateAsync("atlas_collab_replaced_", writerEdits: false);
+        await live.AssertReplacedPromptlyAsync();
+    }
+
+    [PostgreSqlFact]
     public async Task A_live_reader_follows_the_writers_and_the_hub_refuses_its_updates()
     {
         // The setup proves the reader joined (GET …/collaboration) and received the writer's update.
@@ -99,14 +108,14 @@ public sealed class CollaborationAccessRefreshHttpTests
         public Guid WriterId { get; private set; }
         public Guid PageId => m_pageId;
 
-        public static async Task<LiveSession> CreateAsync(string schemaPrefix, bool hubMembership = false, bool liveReader = false)
+        public static async Task<LiveSession> CreateAsync(string schemaPrefix, bool hubMembership = false, bool liveReader = false, bool writerEdits = true)
         {
             var live = new LiveSession();
             live.m_site = await AtlasHttpSite.CreateAsync(schemaPrefix, configureServices: services =>
                 CollaborationContentGuardHttpTests.BrowserSeeds(services.Replace(ServiceDescriptor.Singleton(new MarkdownSyncOptions { AccessRefreshInterval = hubMembership ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromHours(1) }))));
             try
             {
-                await live.StartAsync(hubMembership, liveReader);
+                await live.StartAsync(hubMembership, liveReader, writerEdits);
                 return live;
             }
             catch
@@ -116,7 +125,7 @@ public sealed class CollaborationAccessRefreshHttpTests
             }
         }
 
-        private async Task StartAsync(bool hubMembership, bool liveReader)
+        private async Task StartAsync(bool hubMembership, bool liveReader, bool writerEdits)
         {
             var adminCookies = new CookieContainer();
             var writerCookies = new CookieContainer();
@@ -185,7 +194,7 @@ public sealed class CollaborationAccessRefreshHttpTests
             // Both directions work while the writer holds access.
             await m_adminHub.InvokeAsync<long>("SendUpdate", m_documentId, Guid.NewGuid().ToString("D"), HonestEdit);
             await WaitUntilAsync(() => Count(m_writerUpdates) == 1 && Count(m_observerUpdates) == 1);
-            if (liveReader) return;
+            if (liveReader || !writerEdits) return;
             await m_writerHub.InvokeAsync<long>("SendUpdate", m_documentId, Guid.NewGuid().ToString("D"), HonestEdit);
             await WaitUntilAsync(() => Count(m_observerUpdates) == 2);
         }
@@ -221,6 +230,35 @@ public sealed class CollaborationAccessRefreshHttpTests
             }
             // The writer has processed the refusal or disconnected after the prior broadcast.
             Assert.Equal(writerBefore, Count(m_writerUpdates));
+        }
+
+        /// <summary>The administrator replaces the page from its source: the writer, still joined to the generation the replace ended,
+        /// hears it with the response (the periodic refresh is an hour away), not from its next write.</summary>
+        public async Task AssertReplacedPromptlyAsync()
+        {
+            // The page-change listener relays the replace to the fence (CollaborationGenerationFence); a busy test run may start it late.
+            var started = Stopwatch.StartNew();
+            while ((long)(await m_site.ScalarAsync("""
+                SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND application_name = @name AND query LIKE 'LISTEN%'
+                """, ("name", PageChangeListener.ApplicationName)))! == 0)
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(20), "the page-change listener does not listen");
+                await Task.Delay(50);
+            }
+            var version = (await AtlasHttpSite.Json(await Admin.GetAsync($"/api/pages/{m_pageId}"), HttpStatusCode.OK))["version"]!.GetValue<int>();
+            const string replaced = """{"format":"atlas-rich","version":1,"document":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Replaced"}]}]}}""";
+            Assert.Equal(HttpStatusCode.OK, (await AtlasHttpSite.SendAsync(Admin, HttpMethod.Put, $"/api/pages/{m_pageId}/source",
+                new { contentJson = replaced, markdown = "", expectedVersion = version })).StatusCode);
+            var clock = Stopwatch.StartNew();
+            await WaitUntilAsync(() => Count(m_accessChanges) > 0);
+            Assert.True(clock.Elapsed < AfterResponse, $"the replace arrived {clock.Elapsed} after the response");
+            lock (m_accessChanges)
+            {
+                Assert.Equal((false, false), Assert.Single(m_accessChanges));
+            }
+            var refused = await Assert.ThrowsAsync<HubException>(() =>
+                m_writerHub.InvokeAsync<long>("SendUpdate", m_documentId, Guid.NewGuid().ToString("D"), HonestEdit));
+            Assert.Contains("[FORBIDDEN]", refused.Message, StringComparison.Ordinal);
         }
 
         /// <summary>A read-only peer's update is refused and reaches no one; the peer stays joined and keeps receiving.</summary>
