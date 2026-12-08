@@ -228,6 +228,33 @@ public sealed class SearchTextTests
         Assert.Equal("Pro vývojáře: agent a \\ b", SearchText.Excerpt("Pro vývojáře:\\\nagent a \\\\ b", 300));
     }
 
+    /// <summary>5.4 writes a diagram's caption and options on its fence line and a table of contents as an a-toc fence: an excerpt and a
+    /// snippet show the caption and the title, no option, level or fence.</summary>
+    [Fact]
+    public void A_diagram_fence_line_and_a_table_of_contents_read_as_their_caption_and_title()
+    {
+        const string markdown = """
+            Úvod.
+
+            ```mermaid caption="Tok \"schválení\"" layout=elk curve=step
+            flowchart LR
+              A --> B
+            ```
+
+            ~~~Mermaid layout=elk
+            graph TD
+            ~~~
+
+            ```a-toc
+            title: Obsah
+            minLevel: 2
+            maxLevel: 4
+            ```
+            """;
+        Assert.Equal("Úvod. Tok \"schválení\" flowchart LR A --> B graph TD Obsah", SearchText.Excerpt(markdown, 300));
+        Assert.Equal("Úvod. Tok \"schválení\" flowchart LR A --> B graph TD Obsah", SearchText.Snippet(markdown, "schvaleni"));
+    }
+
     /// <summary>UX SE3-6: a hit's snippet is readable text like a card's excerpt (NV3-3). On the real wiki „nasazení“ showed
     /// „…e5def-…/content) Postupy…“: the headline fragment opened with an image whose target the snippet window cut into.</summary>
     [Fact]

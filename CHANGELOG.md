@@ -77,6 +77,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Publikovat v horní liště stránky je kompaktní: jeho dvě poloviny mají vždy jednu výšku (dotykové pravidlo 44 px zvedalo jen šipku), plné a orámované prvky lišty (Publikovat, zámek, Upravit) mají 32 px i na telefonu a dotyku, šipka je úzká. Kde v liště není místo (kontejner `workspace`), popisek se zkrátí na „Publikovat“ (≤ 680 px) a pak na ikonu (≤ 420 px, u zamčené stránky ≤ 480 px); jen pro oko, jméno tlačítka zůstává celé. Na 390 px se lišta vejde na jeden řádek i česky.
 - Zavřený panel diagramu vypadá pro čtenáře i pisatele stejně (kontrakt editovatelnosti, pravidlo 3): nápověda podle režimu se nastaví až při otevření.
 - Uložení stránky s dlouhým textem bez mezer plným `==` už nezatíží server ani editor (dřív i desítky sekund při každém uložení).
+- Výsledky hledání a náhledy stránek na tabulích ukazují u diagramu jeho popisek, ne volby `caption=`, `layout=` a `curve=`.
 
 ### Značka
 - Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).
