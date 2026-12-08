@@ -36,4 +36,10 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .rename { box-sizing: border-box; min-width: 80px; border: 1px solid var(--accent, #58a9b9); border-radius: 6px; padding: 3px 6px; font: 14px/1.3 var(--font-sans, sans-serif); color: var(--text, #102f36); background: var(--paper, #ffffff); text-align: center; box-shadow: 0 4px 14px rgb(0 0 0 / .12); }
 .wire { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; pointer-events: none; overflow: visible; }
 .wire line { stroke: var(--accent, #58a9b9); stroke-width: 2px; stroke-dasharray: 5 4; }
-.hint { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; padding: 2px 8px; border-radius: 6px; font: 11px/1.5 var(--font-sans, sans-serif); color: var(--text-dim, #49676e); background: var(--paper, #ffffff); white-space: nowrap; }
+/* Connecting (handles.ts): every node a drag may end on gets a dashed accent outline, the one under the pointer a full one and a tint,
+   and the rest of the drawing (lines and their labels) steps back, so the targets stand out and no label hides them. */
+:host([data-interactive]) .stage > svg :is(.edgePaths, .edgeLabels, .edgeLabel) { transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
+.stage[data-connecting] > svg :is(.edgePaths, .edgeLabels, .edgeLabel) { opacity: .3; }
+:host([data-interactive]) .node[data-drop] > :is(rect, circle, ellipse, polygon, path) { stroke: var(--accent, #58a9b9) !important; stroke-dasharray: 5 3; }
+:host([data-interactive]) .node[data-drop-target] > :is(rect, circle, ellipse, polygon, path) { stroke-dasharray: none; stroke-width: 2px !important;
+  fill: color-mix(in srgb, var(--accent, #58a9b9) 16%, var(--paper, #ffffff)) !important; }

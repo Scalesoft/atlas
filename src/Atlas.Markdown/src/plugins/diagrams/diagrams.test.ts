@@ -22,9 +22,9 @@ async function mountedEditor({ board = false } = {}) {
   const host = document.createElement('div'); if (board) host.dataset.mdSingleBlock = ''
   document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
   await vi.waitFor(() => expect(drawn(document)).not.toBeNull())
-  // A click on the drawing only selects the block; a click on its source (or Enter, or the toolbar's „Upravit“ button) opens the source panel in place.
+  // A click on the drawing only selects the block; a double click (or the corner's „Otevřít diagram“, or the toolbar's „Diagram“) opens its dialog.
   document.querySelector<HTMLElement>('.md-module')!.click()
-  document.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
+  document.querySelector<HTMLElement>('.md-diagram-visual')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   // The source opens in the wide editor dialog, outside the block's host.
   const textarea = document.querySelector<HTMLTextAreaElement>('.md-diagram-source-editor textarea')!
   const input = (source: string) => { textarea.value = source; textarea.dispatchEvent(new Event('input', { bubbles: true })) }
@@ -73,7 +73,9 @@ describe('diagram module', () => {
     expect(drawn(container)?.textContent).toBe('A')
     expect(container.querySelector('.md-diagram-drawing')?.getAttribute('aria-label')).toBe('Postup')
     expect(container.querySelector('.md-diagram-visual svg')).toBeNull()
-    expect(container.querySelector('details')?.textContent).toContain(data.source)
+    // No inline source: its one detail is the dialog; the corner opens it or copies the source.
+    expect(container.querySelector('details')).toBeNull()
+    expect([...container.querySelectorAll('.md-diagram-foot .md-read-action')].map(button => button.getAttribute('aria-label'))).toEqual(['Otevřít diagram', 'Kopírovat zdroj diagramu'])
     expect(container.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
     expect(document.body.children).toHaveLength(1)
   })
@@ -226,7 +228,7 @@ describe('diagram module', () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
     try {
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-      document.querySelector<HTMLElement>('.md-diagram-foot pre')!.click()
+      document.querySelector<HTMLElement>('.md-diagram-foot .md-read-action')!.click()
       expect(document.querySelectorAll('dialog.md-diagram-editor')).toHaveLength(1)
       expect(host.querySelectorAll('.md-diagram-still')).toHaveLength(1)
       leave()
@@ -282,6 +284,24 @@ describe('diagram module', () => {
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     expect(heard).toContain('Escape')
     expect(document.querySelector('dialog.md-diagram-editor')).toBeNull()
+  })
+  it('opens the same dialog to read for a reader, and to edit once writing is allowed', async () => {
+    mermaid.render.mockResolvedValue({ svg })
+    const controller = createMarkdownEditorController({ profile: 'rich', editable: false, plugins: [createDiagramsPlugin()], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 2 }], document: { type: 'doc', content: [createDiagramNode(data)] } } } })
+    controllers.push(controller)
+    const host = document.createElement('div'); document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
+    await vi.waitFor(() => expect(drawn(document)).not.toBeNull())
+    host.querySelector<HTMLElement>('.md-diagram-foot .md-read-action')!.click()
+    const dialog = document.querySelector<HTMLDialogElement>('dialog.md-diagram-editor')!
+    expect(dialog.getAttribute('aria-label')).toBe('Diagram')
+    expect(dialog.querySelector('textarea')!.readOnly).toBe(true)
+    expect(dialog.querySelector<HTMLElement>('.md-diagram-look')!.hidden).toBe(true)
+    expect(dialog.querySelector('.md-diagram-editor-foot .md-btn-primary')!.textContent).toBe('Zavřít')
+    expect(dialog.querySelector('.md-diagram-editor-hint')!.textContent).toBe('Klik v náhledu skočí na řádek ve zdroji. Esc zavře.')
+    controller.setEditable(true)
+    await vi.waitFor(() => expect(dialog.getAttribute('aria-label')).toBe('Upravit diagram'))
+    expect(dialog.querySelector('textarea')!.readOnly).toBe(false)
+    expect(dialog.querySelector('.md-diagram-editor-foot .md-btn-primary')!.textContent).toBe('Hotovo')
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()

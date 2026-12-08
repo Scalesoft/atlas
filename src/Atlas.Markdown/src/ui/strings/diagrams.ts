@@ -69,6 +69,12 @@ export interface DiagramsStrings {
   connectHint: string
   /** Accessible name of the connect grip. */
   connectLabel: string
+  /** The hint line while a connection is dragged: before a node is reached, and over one (`from` and `to` are node labels). */
+  connectDragging: string
+  connectTo: (from: string, to: string) => string
+  /** The read action that opens the diagram's dialog (read only for a reader), and that dialog's hint for a reader. */
+  openDetail: string
+  viewHint: string
   nodeLabel: (label: string) => string
   /** The flowchart direction choice. */
   directionLabel: string

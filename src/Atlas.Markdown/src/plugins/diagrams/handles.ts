@@ -13,6 +13,8 @@ export interface FlowchartHandleHost {
   active(): boolean
   source(): string
   write(source: string): void
+  /** A sentence about the gesture under way (the editor's hint line), or undefined when it is over. */
+  status?(text: string | undefined): void
 }
 
 const nodeIdOf = (node: Element) => node.getAttribute('data-id') ?? node.id.match(/flowchart-(.+)-\d+$/)?.[1]
@@ -27,8 +29,7 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
   const rename = doc.createElement('input'); rename.className = 'rename'; rename.tabIndex = -1; rename.setAttribute('aria-label', diagramsStrings.renameLabel)
   const wire = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'); wire.setAttribute('class', 'wire'); wire.setAttribute('aria-hidden', 'true')
   const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line'); wire.append(line)
-  const hint = doc.createElement('div'); hint.className = 'hint'; hint.textContent = diagramsStrings.connectHint
-  layer.append(wire, add, grip, rename, hint)
+  layer.append(wire, add, grip, rename)
   let active: Element | undefined, pendingRename: string | undefined, pendingFocus: string | undefined
   let editing: { commit(text: string): string | undefined; focusAfter?: string; was: string } | undefined
   const shown = (element: Element, on: boolean) => element.toggleAttribute('data-shown', on)
@@ -136,38 +137,61 @@ export function attachFlowchartHandles(host: FlowchartHandleHost): { refresh(): 
     else if (event.key === '+') { event.preventDefault(); event.stopPropagation(); addAfter(node) }
   })
 
-  // Connecting: drag from the grip onto another node.
-  let dragging: { from: string; pointer: number } | undefined
+  // Connecting: drag from the grip onto another node. While it lasts every node it may end on is marked (a dashed accent outline), the
+  // one under the pointer lights up and takes the line's end, the rest of the drawing steps back, and the hint line says what a release does.
+  let dragging: { from: string; pointer: number; target?: Element } | undefined
+  const labelOf = (id: string) => flowchart()?.nodes.get(id)?.label?.text ?? id
+  const candidates = () => [...drawing()?.querySelectorAll('g.node') ?? []]
+  const target = (node: Element | undefined) => {
+    if (!dragging || dragging.target === node) return
+    dragging.target?.removeAttribute('data-drop-target'); dragging.target = node
+    node?.setAttribute('data-drop-target', '')
+    host.status?.(node ? diagramsStrings.connectTo(labelOf(dragging.from), labelOf(nodeIdOf(node)!)) : diagramsStrings.connectDragging)
+  }
   const endDrag = () => {
     if (!dragging) return
     if (grip.hasPointerCapture(dragging.pointer)) grip.releasePointerCapture(dragging.pointer)
-    dragging = undefined; shown(wire, false); shown(hint, false)
+    dragging = undefined; shown(wire, false)
+    stage.removeAttribute('data-connecting')
+    for (const node of candidates()) { node.removeAttribute('data-drop'); node.removeAttribute('data-drop-target') }
+    host.status?.(undefined)
+    doc.removeEventListener('keydown', cancel, true)
   }
+  // Esc ends the drag wherever the keyboard is (the grip takes no focus), before it would close the dialog.
+  const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape' && dragging) { event.preventDefault(); event.stopPropagation(); endDrag() } }
   grip.addEventListener('pointerdown', event => {
     const from = active && nodeIdOf(active)
     if (!from || event.button !== 0) return
     event.preventDefault(); event.stopPropagation()
     dragging = { from, pointer: event.pointerId }
     grip.setPointerCapture(event.pointerId)
+    const chart = flowchart()
+    for (const node of candidates()) { const id = nodeIdOf(node); if (id && id !== from && chart?.nodes.has(id)) node.setAttribute('data-drop', '') }
+    stage.setAttribute('data-connecting', ''); shown(add, false)
+    host.status?.(diagramsStrings.connectDragging)
+    doc.addEventListener('keydown', cancel, true)
     const start = local(grip.getBoundingClientRect())
     line.setAttribute('x1', String(start.left + start.width / 2)); line.setAttribute('y1', String(start.top + start.height / 2))
     line.setAttribute('x2', line.getAttribute('x1')!); line.setAttribute('y2', line.getAttribute('y1')!)
-    shown(wire, true); shown(hint, true)
+    shown(wire, true)
   })
   grip.addEventListener('pointermove', event => {
     if (!dragging) return
-    const at = local(new DOMRect(event.clientX, event.clientY, 0, 0))
+    const over = (root.elementFromPoint?.(event.clientX, event.clientY) ?? null)?.closest('g.node[data-drop]') ?? undefined
+    target(over)
+    // Over a node the line ends at its middle: the connection it will make, not where the pointer happens to be.
+    const end = over ? local(over.getBoundingClientRect()) : undefined
+    const at = end ? { left: end.left + end.width / 2, top: end.top + end.height / 2 } : local(new DOMRect(event.clientX, event.clientY, 0, 0))
     line.setAttribute('x2', String(at.left)); line.setAttribute('y2', String(at.top))
   })
   grip.addEventListener('pointerup', event => {
     const from = dragging?.from
+    const dropped = dragging?.target ?? (root.elementFromPoint?.(event.clientX, event.clientY) ?? null)?.closest('g.node[data-drop]')
     endDrag()
-    const target = (root.elementFromPoint?.(event.clientX, event.clientY) ?? null)?.closest('g.node')
-    const to = target && nodeIdOf(target)
+    const to = dropped && nodeIdOf(dropped)
     if (from && to && to !== from && flowchart()?.nodes.has(to)) host.write(connectNodes(host.source(), from, to))
   })
   grip.addEventListener('pointercancel', endDrag)
-  grip.addEventListener('keydown', event => { if (event.key === 'Escape' && dragging) { event.stopPropagation(); endDrag() } })
 
   return {
     /** After a new drawing or when the panel opens or closes: nodes become reachable by Tab, a node just added opens its name. */

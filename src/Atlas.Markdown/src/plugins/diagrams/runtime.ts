@@ -138,8 +138,6 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const message = doc.createElement('div'); message.className = 'md-diagram-message'
     const fixButton = doc.createElement('button'); fixButton.type = 'button'; fixButton.className = 'md-btn md-diagram-fix'; fixButton.hidden = true
     const messageBody = doc.createElement('div'); messageBody.append(status, fixButton); message.append(messageBody)
-    const details = doc.createElement('details'), summary = doc.createElement('summary'), sourcePreview = doc.createElement('pre')
-    summary.textContent = diagramsStrings.sourceSummary; details.append(summary, sourcePreview)
     // Editing is a wide dialog over the page, as the OpenAPI source is: the source on the left and the drawing on the right at full
     // height, the drawing's look as icon choices in the header, the caption and the problems in the footer. Writing stays live
     // (decision 7): no Apply, Esc or „Hotovo“ closes. The same elements move into the dialog and back; the page keeps a still copy.
@@ -203,8 +201,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const curveChoice = choice(diagramsStrings.curveLabel, [[undefined, diagramsStrings.curveBasis, 'activity'], ['step', diagramsStrings.curveStep, 'git-branch'], ['linear', diagramsStrings.curveLinear, 'minus']],
       value => setOption({ curve: value as 'step' | 'linear' | undefined }))
     const composition = trackMarkdownComposition(panel)
-    // The source disclosure and the read actions share a line (outside <details>, whose closed content is not rendered).
-    const foot = doc.createElement('div'); foot.className = 'md-diagram-foot'; foot.append(details)
+    // The read actions' line under the drawing, the same for a reader and a writer (J7.1).
+    const foot = doc.createElement('div'); foot.className = 'md-diagram-foot'
     figure.append(visual, caption, message, foot, panel); container.append(style, figure)
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const current = () => drawing.stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
@@ -214,14 +212,17 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const copy = drawingHost(doc); copy.stage.append(drawn.cloneNode(true)); copy.host.dataset.zoomed = ''; body.append(copy.host)
       } })
     }
-    visual.addEventListener('dblclick', event => {
+    // One detail of a diagram, whichever way it is asked for (the toolbar's „Diagram“, the corner's „Otevřít diagram“, a double click):
+    // its dialog, source beside the drawing, to edit for one who may write and to read for the others. Without an editor (a static
+    // rendering) the drawing only enlarges.
+    const openDetail = (opener: HTMLElement) => {
       if (opened) return
-      // A board's block being edited (its editor closed by Esc) opens its source again, as the first double click did.
-      const block = visual.closest<HTMLElement>('[data-md-module]') ?? visual
-      if (editable() && context.editor?.view.dom.closest('[data-md-single-block]')) editors.get(figure)?.(block); else zoom(block)
-    })
+      if (!context.editor) { zoom(opener); return }
+      anchor = opener; showEditor(true)
+    }
+    visual.addEventListener('dblclick', () => openDetail(visual.closest<HTMLElement>('[data-md-module]') ?? visual))
     addMarkdownReadActions(foot, signal, [
-      { label: markdownStrings.modules.zoomBlock, icon: 'maximize-2', run: zoom },
+      { label: diagramsStrings.openDetail, icon: 'maximize-2', run: openDetail },
       { label: markdownStrings.modules.copyWhat(diagramsStrings.sourceSummary.toLowerCase()), icon: 'copy', run: button => copyMarkdownText(button, context.data.source) },
     ])
     let stopped = false, generation = 0, timer: number | undefined, hasVisual = false, anchor: HTMLElement | undefined
@@ -261,6 +262,22 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     fixButton.onclick = () => { fix?.(); if (opened) (monaco ?? textarea).focus() }
     let opened = false
     let open: { dialog: HTMLDialogElement; release: () => void; still: HTMLElement } | undefined
+    const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart : diagramsStrings.editHint
+    /** The open dialog edits (the reader may write) or only shows the diagram. */
+    let writing = false
+    const syncMode = () => {
+      writing = editable()
+      panel.toggleAttribute('data-readonly', !writing)
+      title.textContent = writing ? diagramsStrings.sourceEditorTitle : diagramsStrings.title
+      open?.dialog.setAttribute('aria-label', title.textContent)
+      close.textContent = writing ? diagramsStrings.hideSource : markdownStrings.close
+      textarea.readOnly = !writing; captionInput.readOnly = !writing
+      captionLabel.hidden = !writing && !context.data.caption
+      look.hidden = !writing
+      hint.textContent = restHint()
+      // A reader reads the source in the plain field: Monaco (megabytes) loads only for writing.
+      if (writing && opened && wantsMonaco()) mountMonaco()
+    }
     const syncMaximize = (maximized: boolean) => {
       open?.dialog.classList.toggle('is-maximized', maximized)
       const label = maximized ? diagramsStrings.fullscreenLeave : diagramsStrings.fullscreenEnter
@@ -288,7 +305,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       // The drawing is a picture at rest and a group of nodes to work with while the source is open.
       drawing.host.setAttribute('role', show ? 'group' : 'img')
       if (show) {
-        const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-editor'; dialog.setAttribute('aria-label', diagramsStrings.sourceEditorTitle)
+        const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-editor'
         copyMarkdownOverlayTheme(context.rootContainer ?? container, dialog)
         const still = stillCopy(); figure.replaceChild(still, visual)
         previewPane.prepend(visual); editorFoot.insertBefore(message, close)
@@ -303,13 +320,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         doc.addEventListener('pointerdown', away, true); doc.addEventListener('focusin', away, true)
         const unlisten = () => { doc.removeEventListener('pointerdown', away, true); doc.removeEventListener('focusin', away, true) }
         open = { dialog, release, still }
-        syncMaximize(false)
+        syncMaximize(false); syncMode()
         if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '')
         const motion = markdownMotion(dialog)
         animateMarkdownMotion(dialog, [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: motion.duration('base'), fill: 'none' }, motion)
         animateMarkdownMotion(dialog, [{ opacity: 0 }, { opacity: 1 }], { duration: motion.duration('base'), fill: 'none', pseudoElement: '::backdrop' }, motion)
         handles?.refresh()
-        if (wantsMonaco()) mountMonaco()
         ;(monaco ?? textarea).focus()
         return
       }
@@ -335,7 +351,6 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         .finished.then(finish, finish)
     }
     editors.set(figure, nextAnchor => { if (editable()) { anchor = nextAnchor; showEditor(!opened) } })
-    sourcePreview.addEventListener('click', event => { const block = figure.closest<HTMLElement>('[data-md-module]'); if (block && editable() && !opened) { event.preventDefault(); editors.get(figure)?.(block) } })
     // The source editor downloads when the reader shows that they may open it, never with the page.
     const prefetch = () => { if (editable() && wantsMonaco()) prefetchSourceEditor() }
     foot.addEventListener('pointerenter', prefetch); foot.addEventListener('focusin', prefetch)
@@ -354,12 +369,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     close.onclick = dismiss.onclick = () => { showEditor(false); returnFocus() }
     const syncContent = () => {
       caption.textContent = context.data.caption; caption.hidden = !context.data.caption
-      sourcePreview.textContent = context.data.source
+
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directionChoice.group.hidden = !chart; directionChoice.sync(direction)
       // Only a flowchart has handles (rename, +, connect); the other kinds only jump to the line.
-      hint.textContent = chart ? diagramsStrings.editHintFlowchart : diagramsStrings.editHint
+      hint.textContent = restHint()
       // Mermaid lays these kinds out with its shared renderer (ELK applies); lines are a flowchart's setting.
       const kind = context.data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] ?? ''
       layoutChoice.group.hidden = !/^(?:flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram|requirementDiagram)$/.test(kind)
@@ -546,6 +561,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       active: () => opened && editable() && !diverged(),
       source: () => context.data.source,
       write: setSource,
+      // A drag says what it will do on the hint line under the drawing, never over the drawing's own labels.
+      status: text => { hint.textContent = text ?? restHint(); hint.toggleAttribute('data-live', !!text) },
     })
     textarea.oninput = save; captionInput.oninput = save
     // A copied block brings its fence or text projection, and a whole diagram pasted into one replaces it (§ 4.3).
@@ -635,8 +652,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         }
         if (context.data.caption !== next.data.caption && captionInput.value !== next.data.caption) captionInput.value = next.data.caption
         context = next; syncContent()
-        if (!editable()) showEditor(false, true)
         monaco?.setReadonly(!editable())
+        // Writing taken away closes the dialog opened to edit at once (J1.2); one opened to read stays, and turns to editing when it may.
+        if (opened && writing && !editable()) showEditor(false, true); else if (opened) syncMode()
         if (drawingChanged) paint()
       },
       // The diagram stays drawn (contract J1.2). Writing stopped: the panel closes, and text the node does not hold stays in the fields,
@@ -644,8 +662,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       editable(on) {
         if (stopped || signal.aborted || !context.editor) return
         monaco?.setReadonly(!on)
-        if (on) { takeMarkdownDraft(context.editor, 'diagram', context.data); return }
-        showEditor(false, true)
+        if (on) { takeMarkdownDraft(context.editor, 'diagram', context.data); if (opened) syncMode(); return }
+        if (writing) showEditor(false, true); else if (opened) syncMode()
         if (textarea.value !== context.data.source || captionInput.value !== context.data.caption) {
           retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { ...context.data, source: textarea.value, caption: captionInput.value })
         }
