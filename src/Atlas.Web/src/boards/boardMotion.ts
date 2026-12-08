@@ -39,6 +39,18 @@ export function planMotion(
   return motion;
 }
 
+/**
+ * The connectors whose end glides (planMotion) fade in where they now run: their route is final at once, neither interpolated nor
+ * routed per frame, and drawn at once it left the gliding card behind. What follows my own hand plans no glide, so none of its
+ * connectors fades; a connector with a motion of its own keeps it. The canvas lays this over the other plans.
+ */
+export function planConnectorMotion(motion: ReadonlyMap<string, ItemMotion>, items: Iterable<BoardItem>): Map<string, ItemMotion> {
+  const gliding = (id: string | undefined) => motion.get(id ?? "")?.kind === "glide";
+  const faded = new Map<string, ItemMotion>();
+  for (const item of items) if (item.kind === "connector" && !motion.has(item.id) && (gliding(item.from) || gliding(item.to))) faded.set(item.id, { kind: "fade", order: 0 });
+  return faded;
+}
+
 const membersOf = (items: ReadonlyMap<string, BoardItem>, groupId: string) =>
   [...items.values()].filter(item => item.kind !== "connector" && parentOf(item, items)?.id === groupId);
 const sameIds = (a: readonly BoardItem[], b: readonly BoardItem[]) => a.length === b.length && a.every(item => b.some(other => other.id === item.id));

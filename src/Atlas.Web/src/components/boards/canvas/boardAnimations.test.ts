@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { playNodeMotion } from "./boardAnimations";
+import { playEdgeMotion, playNodeMotion } from "./boardAnimations";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -35,6 +35,16 @@ it("starts a move that arrives mid-glide where the card is drawn, and drops the 
   played[1]!.animation.playState = "finished";
   playNodeMotion(el, { kind: "glide", order: 0, key: 3, from: box(400), to: box(500) }, { x: 400, y: 0 });
   expect(played[2]!.frames[0]!.transform).toBe("translate(400px,0px)");
+});
+
+it("fades a connector whose end glides in at its new route, its label with it, never redrawing the line along the way", () => {
+  const animated: { el: Element; frames: Keyframe[] }[] = [];
+  const watched = <T extends Element>(el: T) => { el.animate = ((frames: Keyframe[]) => { animated.push({ el, frames }); return null; }) as unknown as Element["animate"]; return el; };
+  const group = watched(document.createElementNS("http://www.w3.org/2000/svg", "g")), path = watched(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  const label = watched(document.createElement("div"));
+  group.append(path);
+  playEdgeMotion(path, group, { kind: "fade", order: 0, key: 1 }, false, label);
+  expect(animated).toEqual([{ el: label, frames: [{ opacity: 0 }, { opacity: 1 }] }, { el: path, frames: [{ opacity: 0 }, { opacity: 1 }] }]);
 });
 
 it("reads a board's motion tokens once for all the items a change plays, and again once the page is idle", () => {

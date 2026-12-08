@@ -115,9 +115,17 @@ export function playNodeMotion(el: HTMLElement, motion: PlayedMotion, at: Placed
   }
 }
 
-/** A connector that enters draws itself from its start to its end (a dashed one fades in); one that leaves fades out. */
-export function playEdgeMotion(path: SVGPathElement, group: SVGElement, motion: PlayedMotion, dashed: boolean): Animation | null {
+/**
+ * A connector that enters draws itself from its start to its end (a dashed one fades in); one that leaves fades out. One whose end
+ * glides fades in at its new route, its label in the label layer with it, on the glide's curve: it shows as the card arrives.
+ */
+export function playEdgeMotion(path: SVGPathElement, group: SVGElement, motion: PlayedMotion, dashed: boolean, label?: HTMLElement): Animation | null {
   if (motion.kind === "leave") return animate(group, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(group, "--atlas-motion-surface"), fill: "forwards" });
+  if (motion.kind === "fade") {
+    const fade = { duration: ms(path, "--atlas-motion-base"), easing: travel(path) };
+    animate(label ?? null, [{ opacity: 0 }, { opacity: 1 }], fade);
+    return animate(path, [{ opacity: 0 }, { opacity: 1 }], fade);
+  }
   if (motion.kind !== "enter") return null;
   const length = typeof path.getTotalLength === "function" ? path.getTotalLength() : 0;
   if (dashed || !length) return animate(group, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(group, "--atlas-motion-slow") });

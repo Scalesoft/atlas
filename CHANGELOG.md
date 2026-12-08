@@ -22,6 +22,8 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Lomené spojnice se trasují spolu ve stálém pořadí: vyhýbají se už položeným trasám (souběh i křížení stojí), konce na jedné straně karty se rozprostřou, rozvětvení sdílí kmen. Při tažení se přepočítají jen spojnice tažené položky, ostatní po puštění (450 prvků: otevření ≈ 50 ms, snímek tažení ≈ 1,5 ms).
 - Kde se dvě čáry přesto kříží, pozdější má malý oblouček (přeskok).
 - Ruční vedení lomené spojnice: úseky se posouvají tažením i šipkami, dvojklik úsek rozdělí, srovnané úseky se slijí; body napojení (strana, čtvrtiny, rohy) a popisek posuvný po čáře. Nepovinné vlastnosti spojnice `points`, `fromAt`, `toAt`, `labelAt` (ověřené na serveru, v dávce i v `atlas_edit_board`); bez nich dnešní chování. „Automatické vedení“ v liště vrátí spojnici k automatické trase.
+- Spojnice karty, kterou posunul kolega, vrácení nebo zarovnání, se na nové trase plynule objeví spolu s kartou a nezůstanou viset na jejím starém místě.
+- Psaní v kartě tabule s mnoha spojnicemi už znovu nehledá karty kolem každé spojnice.
 
 ### API ve stránce
 - Tabulky v popisech operací a schémat v dokumentaci API (Scalar) už nezužují sloupce na pár písmen: sloupec je široký aspoň jako jeho nejdelší slovo či kód, kód a slova se uvnitř nelámou, dlouhý text se zalamuje a tabulka širší než sloupec se posouvá ve vlastním rámečku.

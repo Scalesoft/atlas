@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { COLLAPSED_GROUP } from "./boardGroups";
 import type { BoardItem } from "./boardModel";
-import { planGroupMotion, planMotion } from "./boardMotion";
+import { planConnectorMotion, planGroupMotion, planMotion } from "./boardMotion";
 
 const at = (x: number, y = 0, width = 200, height = 200) => ({ x, y, width, height });
 const shown = (entries: [string, ReturnType<typeof at>][]) => new Map(entries);
@@ -47,6 +47,23 @@ describe("when and how a board item moves (interaction spec §5)", () => {
     expect(plan(shown([["a", at(0)], ["gone", at(0)]]), shown([["a", at(300)], ["new", at(0)]]), { reduced: true })).toEqual({
       a: { kind: "fade", order: 0 }, new: { kind: "enter", order: 0 }, gone: { kind: "leave", order: 0 },
     });
+  });
+
+  it("fades in the connectors of a gliding item at their new route, none of what follows my own hand", () => {
+    const card = (id: string, x: number): BoardItem => ({ id, kind: "note", x, y: 0, width: 200, height: 200, z: 1 });
+    const link = (id: string, from: string, to: string): BoardItem => ({ id, kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from, to });
+    const items = [card("a", 300), card("b", 600), card("c", 900), link("ab", "a", "b"), link("ba", "b", "a"), link("bc", "b", "c"), link("new", "c", "a")];
+    const before = shown([["a", at(0)], ["b", at(600)], ["c", at(900)], ["ab", at(0, 0, 8, 8)], ["ba", at(0, 0, 8, 8)], ["bc", at(0, 0, 8, 8)]]);
+    const now = new Map(items.map(item => [item.id, at(item.x, item.y, item.width, item.height)]));
+    const connectors = (extra: Partial<Parameters<typeof planMotion>[2]> = {}) => {
+      const motion = planMotion(before, now, { local: new Set(), reduced: false, own: false, ...extra });
+      return Object.fromEntries(planConnectorMotion(motion, items));
+    };
+    // Either end gliding fades the line; a new one keeps its entering.
+    expect(connectors()).toEqual({ ab: { kind: "fade", order: 0 }, ba: { kind: "fade", order: 0 } });
+    expect(connectors({ local: new Set(["a"]) })).toEqual({});
+    // Under reduced motion the card does not travel (it fades where it now stands): no line is left behind.
+    expect(connectors({ reduced: true })).toEqual({});
   });
 });
 

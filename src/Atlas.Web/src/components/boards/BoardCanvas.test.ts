@@ -4,10 +4,11 @@ import { useVueFlow, VueFlow } from "@vue-flow/core";
 import { NodeResizeControl, NodeResizer } from "@vue-flow/node-resizer";
 import { nextTick, toRaw } from "vue";
 import { toast } from "vue-sonner";
-import type { BoardChange, BoardSettings } from "../../boards/boardApi";
+import type { BoardChange, BoardEdit, BoardSettings } from "../../boards/boardApi";
 import { boardClipboardType, copyPayload } from "../../boards/boardClipboard";
 import { toFlowEdges, toFlowNodes } from "../../boards/boardFlow";
 import { registerBoardIntentions } from "../../boards/boardIntentions";
+import { createBoardModel } from "../../boards/boardModel";
 import type { BoardViewItem } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { contactCardShare } from "../../boards/contactCardShare";
@@ -862,6 +863,20 @@ describe("BoardCanvas: motion (spec §5)", () => {
     expect(motionOf("b")).toBeUndefined();
   });
 
+  it("fades in the connector of a card someone else moved at its new route, and not the one of my own drag", async () => {
+    const board = canvas({ items: [...twoNotes(), link("c", "a", "b")] });
+    await nextTick();
+    const motionOfEdge = () => (store().findEdge("c")!.data as { motion?: { kind: string; key: number } }).motion;
+    expect(motionOfEdge()).toBeUndefined();
+    await board.setProps({ items: [note("a", { x: 50 }), note("b", { x: 400, z: 2 }), link("c", "a", "b")] });
+    const faded = motionOfEdge();
+    expect(faded?.kind).toBe("fade");
+    await drag("b", ["b"], { x: 450, y: 0 });
+    await stop();
+    await board.setProps({ items: [note("a", { x: 50 }), note("b", { x: 450, z: 2 }), link("c", "a", "b")] });
+    expect(motionOfEdge()?.key).toBe(faded!.key);
+  });
+
   it("glides a colleague's move from where the card stood to its new place, not from the old place to the old place (COL2-2)", async () => {
     const played: { el: Element; frames: Keyframe[] }[] = [];
     Object.defineProperty(Element.prototype, "animate", {
@@ -1387,6 +1402,37 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     await vi.waitFor(() => expect(document.querySelector("[data-board-auto-route]")).not.toBeNull());
     document.querySelector<HTMLButtonElement>("[data-board-auto-route]")!.click();
     expect(document.activeElement).toBe(document.querySelector('.vue-flow__edge[data-id="c"]'));
+  });
+
+  it("undoes a series of arrow presses on a connector's segment, and on its label, in one step", async () => {
+    const points = [{ x: 400, y: 100 }, { x: 400, y: 600 }];
+    const board = createBoardModel({ title: "Plán", sequence: 1, items: [note("a"), note("b", { x: 600, y: 500, z: 2 }),
+      link("c", "a", "b", { text: "Popisek", props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid", points } })] });
+    const connector = () => board.items.find(item => item.id === "c")!;
+    // The board session as BoardView runs it: a gesture applied with its `coalesce`, the items handed back.
+    canvas({ items: board.items, onChange: (batch: BoardEdit[], coalesce?: string) => { board.apply(batch, coalesce); void wrapper!.setProps({ items: board.items }); },
+      onUndo: () => { board.undo(); void wrapper!.setProps({ items: board.items }); } });
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    await vi.waitFor(() => expect(document.querySelector("[data-board-edge-handle].is-down")).not.toBeNull());
+    for (let press = 0; press < 2; press++) {
+      key(document.querySelector("[data-board-edge-handle].is-down")!, { key: "ArrowRight" });
+      await flushPromises();
+    }
+    // Two grid steps; the corner in line with the start's port is implied (settle).
+    expect(connector().props!.points).toEqual([{ x: 416, y: 600 }]);
+    const surface = wrapper!.get("[data-board-surface]").element;
+    key(surface, { key: "z", ctrlKey: true });
+    await flushPromises();
+    expect(connector().props!.points).toEqual(points);
+    for (let press = 0; press < 2; press++) {
+      key(document.querySelector('[data-board-edge-label="c"]')!, { key: "ArrowRight" });
+      await flushPromises();
+    }
+    expect(connector().props!.labelAt).toBe(0.6);
+    key(surface, { key: "z", ctrlKey: true });
+    await flushPromises();
+    expect(connector().props!.labelAt).toBeUndefined();
+    expect(connector().props!.points).toEqual(points);
   });
 
   it("keeps the keys on the board when Vue Flow blurs a connector that Shift+click took out of the selection (P7)", async () => {

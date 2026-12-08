@@ -43,10 +43,10 @@ import { boardToolKeys } from "../../boards/boardKeymap";
 import { arrangeChanges, COLLAPSED_GROUP, collapsedOwners, containerAt, dropTargets, dropTargetsOf, escapeSelection, groupChanges, membersOf, ungroupChanges, withMembers } from "../../boards/boardGroups";
 import { loadConnectorStyle, rememberConnectorStyle, saveConnectorStyle, type ConnectorStyle } from "../../boards/boardConnectorStyle";
 import { nearestConnection, pointOn, type Port } from "../../boards/boardRoute";
-import { createRouter, type RouteInput } from "../../boards/boardRouting";
+import { createRouter, keepObstacles, type RouteInput } from "../../boards/boardRouting";
 import { linkOf, neighbourhood, pathBetween, type Highlight } from "../../boards/boardNeighbours";
 import type { BoardItem } from "../../boards/boardModel";
-import { planGroupMotion, planMotion } from "../../boards/boardMotion";
+import { planConnectorMotion, planGroupMotion, planMotion } from "../../boards/boardMotion";
 import { appPasteContext, dropAccepts, parsePaste, placedContacts, readDrop, type PasteContext, type PasteItem } from "../../boards/boardPaste";
 import type { BoardBlockHost, EditorBlockModule } from "../../boards/editorBlocks";
 import type { BoardDetailTab } from "../../boards/boardDetail";
@@ -209,11 +209,12 @@ let dragGeometry: ReadonlyMap<string, Geometry> = new Map();
 function toneOf(item: BoardViewItem): BoardColor | undefined {
   return item.color ?? (item.kind === "frame" ? "gray" : undefined);
 }
-/** The cards a connector's route goes around: everything drawn but connectors, frames, open groups and hidden members. */
-const obstacles = computed(() => {
+/** The cards a connector's route goes around: everything drawn but connectors, frames, open groups and hidden members; the same array
+ * while none of them moved, so a change of a card's text looks for no line's cards again. */
+const obstacles = computed<readonly (Geometry & { id: string })[]>(previous => {
   const hidden = collapsedOwners(items.value);
-  return items.value.filter(item => item.kind !== "connector" && item.kind !== "frame" && !(item.kind === "group" && !item.props?.collapsed) && !hidden.has(item.id))
-    .map(item => ({ id: item.id, ...geometryOf(item), ...(item.kind === "group" && COLLAPSED_GROUP) }));
+  return keepObstacles(previous, items.value.filter(item => item.kind !== "connector" && item.kind !== "frame" && !(item.kind === "group" && !item.props?.collapsed) && !hidden.has(item.id))
+    .map(item => ({ id: item.id, ...geometryOf(item), ...(item.kind === "group" && COLLAPSED_GROUP) })));
 });
 /** The look the next new connector takes: the last one this person gave a connector (per browser). */
 let connectorStyle = loadConnectorStyle();
@@ -577,6 +578,7 @@ watch(() => props.items, items => {
   // A group's outline is drawn around what is on screen: a component that flows by its measured height.
   const drawn = new Map(items.map(item => [item.id, byId.value.get(item.id) ?? item]));
   for (const [id, step] of planGroupMotion(shownBefore && itemsBefore, drawn)) planned.set(id, step);
+  for (const [id, step] of planConnectorMotion(planned, items)) planned.set(id, step);
   ownChange = false;
   settled = new Set();
   if (planned.size) {

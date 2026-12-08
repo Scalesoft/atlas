@@ -28,7 +28,8 @@ export interface RoutedConnector {
   path: string; label: Point; manual: boolean;
 }
 type Box = { x1: number; y1: number; x2: number; y2: number };
-interface Entry { key: string; near: readonly Geometry[]; area: Box; drawn: Point[]; box: Box; hops: number[][]; result: RoutedConnector; labelAt?: number }
+/** `among`: the obstacles `near` holds for; the same array again (BoardCanvas keeps it while no card moved) needs no new look. */
+interface Entry { key: string; near: readonly Geometry[]; among?: readonly Geometry[]; area: Box; drawn: Point[]; box: Box; hops: number[][]; result: RoutedConnector; labelAt?: number }
 
 /** How far around its two ends a connector looks for cards and routes to keep clear of (as cardsNear). */
 const REACH = 320;
@@ -47,6 +48,11 @@ const sameBoxes = (a: readonly Geometry[], b: readonly Geometry[]) =>
   a.length === b.length && a.every((p, i) => { const q = b[i]!; return p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height; });
 const sideLength = (box: Geometry, side: BoardSide) => (side === "top" || side === "bottom" ? box.width : box.height);
 const byOrder = (a: RouteInput, b: RouteInput) => Number(!!b.corners?.length) - Number(!!a.corners?.length) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** `previous` while it holds the same cards at the same places (only a card's text changed): the router then looks for no line's cards again. */
+export function keepObstacles<T extends Geometry & { id: string }>(previous: readonly T[] | undefined, next: readonly T[]): readonly T[] {
+  return previous && sameBoxes(previous, next) && previous.every((box, index) => box.id === next[index]!.id) ? previous : next;
+}
 
 /** A router that remembers its routes between calls; each call answers every connector's route (the same object while it stays). */
 export function createRouter() {
@@ -79,13 +85,19 @@ export function createRouter() {
       const manual = !!input.corners?.length;
       // Its own cards are obstacles too: a card resized round a port that stays (its height, with the line on its top) routes it again.
       const own = (box: Geometry) => `${box.x},${box.y},${box.width},${box.height}`;
-      const key = `${from.x},${from.y},${from.side} ${to.x},${to.y},${to.side} ${own(input.sourceBox)} ${own(input.targetBox)} ${manual ? JSON.stringify(input.corners) : ""}`;
+      // Its ends' ids too: the cards near it leave them out.
+      const key = `${input.source} ${input.target} ${from.x},${from.y},${from.side} ${to.x},${to.y},${to.side} ${own(input.sourceBox)} ${own(input.targetBox)} ${manual ? JSON.stringify(input.corners) : ""}`;
       const old = entries.get(input.id);
       const area = { x1: Math.min(from.x, to.x) - REACH, y1: Math.min(from.y, to.y) - REACH, x2: Math.max(from.x, to.x) + REACH, y2: Math.max(from.y, to.y) + REACH };
-      // The cards near it: only worked out when it may be routed (during a gesture, only for the connectors it moves).
-      const near = manual || (old && !settled && old.key === key) ? old?.near ?? [] : cardsNear(obstacles, from, to, [input.source, input.target]);
+      // The cards near it: only worked out when it may be routed (during a gesture, only for the connectors it moves) and the cards
+      // changed since (a colleague typing in a card changes none: every line looked again on each save).
+      const reuse = manual || (!!old && old.key === key && (!settled || old.among === obstacles));
+      const near = reuse ? old?.near ?? [] : cardsNear(obstacles, from, to, [input.source, input.target]);
       const moved = !old || old.key !== key;
-      const nearby = !!old && (!sameBoxes(old.near, near) || changed.some(box => overlaps(box, old.area)));
+      const sameNear = !!old && (old.near === near || sameBoxes(old.near, near));
+      // A line kept as it was holds for these obstacles too.
+      if (old && !reuse && sameNear) old.among = obstacles;
+      const nearby = !!old && (!sameNear || changed.some(box => overlaps(box, old.area)));
       let entry = old;
       // Routed round the other lines: settled, and within the budget.
       const thorough = settled && (small || routed < 1 || performance.now() < deadline);
@@ -104,7 +116,7 @@ export function createRouter() {
         const kept = avoid.length > AVOID ? [...avoid].sort((a, b) => distance(a.box) - distance(b.box)).slice(0, AVOID) : avoid;
         const points = manual ? manualRoute(from, to, input.corners!) : routeElbow(from, to, [input.sourceBox, input.targetBox, ...near], { avoid: kept.map(other => other.drawn), follow });
         const drawn = simplify(points);
-        entry = { key, near, area, drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector) };
+        entry = { key, near, among: reuse ? old?.among : obstacles, area, drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector) };
         // A new route, or one that left or joined the hand-routed ones at the front of the order, changes what comes after it.
         if (!old || !samePoints(old.drawn, drawn) || !!old.result.manual !== manual) changed.push(entry.box, ...(old ? [old.box] : []));
         entry.result = { from, to, points: manual ? points : drawn, path: "", label: { x: 0, y: 0 }, manual };

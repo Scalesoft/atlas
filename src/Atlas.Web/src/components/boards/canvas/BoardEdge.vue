@@ -210,9 +210,10 @@ watch(popover, on => { if (on) popoverShown.value = true; });
 // The label is inline Markdown, edited by the page editor in its one-line mode (Enter, Esc or a click outside end it).
 const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown) };
 
+const labelBox = ref<HTMLElement>();
 function play() {
   const motion = props.data.motion;
-  if (motion && line.value && group.value) playEdgeMotion(line.value, group.value, motion, props.data.dash === "dashed");
+  if (motion && line.value && group.value) playEdgeMotion(line.value, group.value, motion, props.data.dash === "dashed", labelBox.value);
 }
 onMounted(play);
 watch(() => props.data.motion?.key, play, { flush: "post" });
@@ -262,7 +263,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         </div>
       </Transition>
     </div>
-    <div v-if="label || editing" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': !!routed && ctx.canEdit.value && !editing }"
+    <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': !!routed && ctx.canEdit.value && !editing }"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
       :data-board-edge-label="id" :tabindex="handles.length && label && !editing ? 0 : undefined" :role="handles.length && label && !editing ? 'slider' : undefined"
       :aria-label="handles.length && label && !editing ? t.edge.labelPlace : undefined" :aria-valuenow="handles.length && label && !editing ? Math.round((props.data.item.props?.labelAt ?? 0.5) * 100) : undefined"

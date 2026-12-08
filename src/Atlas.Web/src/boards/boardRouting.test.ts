@@ -1,9 +1,15 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Geometry } from "./boardApi";
 import { autoSides } from "./boardFlow";
 import { cardsNear, routeElbow, simplify, type Point } from "./boardRoute";
-import { createRouter, type RouteInput } from "./boardRouting";
+import { createRouter, keepObstacles, type RouteInput } from "./boardRouting";
+
+// As it is, watched: which lines look for the cards near them.
+vi.mock("./boardRoute", async importOriginal => {
+  const original = await importOriginal<typeof import("./boardRoute")>();
+  return { ...original, cardsNear: vi.fn(original.cardsNear) };
+});
 
 type Card = Geometry & { id: string };
 const segments = (points: readonly Point[]) => points.slice(1).map((point, index) => [points[index]!, point] as const);
@@ -101,6 +107,23 @@ describe("connectors routed together", () => {
     expect(m.from).toEqual({ x: 120, y: 0, side: "right" });
     expect(m.points).toContainEqual({ x: 300, y: 360 });
     expect(m.label).not.toEqual(createRouter()([input("m", a, b, { fromAt: 0, corners })], cards).get("m")!.label);
+  });
+
+  it("looks for the cards near each line again only when the cards changed, not when a card's text did", () => {
+    expect(keepObstacles(cards, cards.map(card => ({ ...card })))).toBe(cards);
+    const moved = cards.map(card => (card.id === "r2" ? { ...card, y: card.y + 8 } : card));
+    expect(keepObstacles(cards, moved)).toBe(moved);
+    const route = createRouter(), first = route(inputs, cards);
+    vi.mocked(cardsNear).mockClear();
+    expect(route(inputs, cards)).toEqual(first);
+    expect(cardsNear).not.toHaveBeenCalled();
+    // A new array (a card moved): every line looks again, once while it stays, the lines that kept their route too.
+    const other = [...cards];
+    route(inputs, other);
+    expect(cardsNear).toHaveBeenCalledTimes(inputs.length);
+    vi.mocked(cardsNear).mockClear();
+    route(inputs, other);
+    expect(cardsNear).not.toHaveBeenCalled();
   });
 
   it("spreads the ends that share a side so they do not leave on one line", () => {
