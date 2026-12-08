@@ -377,11 +377,15 @@ defineExpose({ open, close, publish: () => perform(null) });
    control, so the narrow forms below cost the first screen nothing. */
 .atlas .bar-actions .document-actions .publish-control > .publish-arrow { min-width: 30px; padding-inline: 0; }
 /* Publikovat where the page bar runs out of room: one word (its `data-short-label`, drawn with an empty alternative text), then its icon
-   alone. Only in sight: the full label stays its text and name; while it publishes, the spinner alone. */
+   alone. Only in sight: the full label stays its text and name. */
 @container workspace (max-width: 680px) {
   .atlas .bar-actions .publish-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .atlas .bar-actions .publish-main:not(:has(.atlas-spinner))::after { content: attr(data-short-label); content: attr(data-short-label) / ""; }
+  .atlas .bar-actions .publish-main::after { content: attr(data-short-label); content: attr(data-short-label) / ""; }
   .atlas .bar-actions .publish-main { min-width: 0; }
+  /* While it publishes the word stays, unseen, and keeps the width: the spinner sits over it, nothing beside it moves. */
+  .atlas .bar-actions .publish-main:has(> .atlas-spinner) { position: relative; }
+  .atlas .bar-actions .publish-main:has(> .atlas-spinner)::after { color: transparent; }
+  .atlas .bar-actions .publish-main > .atlas-spinner { position: absolute; inset: 0; margin: auto; }
 }
 /* The icon alone where „Publikovat“ no longer fits beside the switch: sooner beside the lock of a locked page (Czech, 2026-12). */
 @container workspace (max-width: 420px) {
