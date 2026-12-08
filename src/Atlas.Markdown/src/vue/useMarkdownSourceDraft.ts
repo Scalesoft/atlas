@@ -73,8 +73,11 @@ export interface MarkdownSourceBackupOffer {
 }
 
 export type MarkdownSourceDraftStatus = 'closed' | 'loading' | 'ready' | 'error'
-/** What happened last; `MarkdownSourcePanel` words it. `unavailable`: the current page could not be converted again. */
-export type MarkdownSourceNoticeKind = MarkdownSourceSaveFailure | 'changed' | 'invalid' | 'saved' | 'unchanged' | 'unavailable'
+/**
+ * What happened last; `MarkdownSourcePanel` words it. `unavailable`: the current page could not be converted again. `merged` and
+ * `merge-conflicts`: `merge()` took the current page into the draft, without or with conflicts marked in the text.
+ */
+export type MarkdownSourceNoticeKind = MarkdownSourceSaveFailure | 'changed' | 'invalid' | 'saved' | 'unchanged' | 'unavailable' | 'merged' | 'merge-conflicts'
 export interface MarkdownSourceNotice {
   readonly kind: MarkdownSourceNoticeKind
   /** The host's own message of a failed save, when it gave one. */
@@ -130,6 +133,11 @@ export interface MarkdownSourceDraft {
   discard(): void
   /** Regenerates the text from the current value, dropping the draft (confirm first when dirty). */
   reload(): Promise<boolean>
+  /**
+   * Takes the current value into a draft written on an older one: changes only one side made are kept, lines both changed
+   * differently are marked in the text as conflicts (error diagnostics, Apply refuses them). The draft is then on the current page.
+   */
+  merge(): Promise<boolean>
   /** Ends the session; `open()` starts again. Called automatically when the owning scope ends. */
   close(): void
   /** A kept draft of this page found on `open()`, until the reader restores or drops it. */
@@ -213,6 +221,7 @@ export function useMarkdownSourceDraft(options: MarkdownSourceDraftOptions): Mar
     apply: () => controller?.apply() ?? Promise.resolve(false),
     discard: () => controller?.discard(),
     reload: () => controller?.reload() ?? Promise.resolve(false),
+    merge: () => controller?.merge() ?? Promise.resolve(false),
     restoreBackup: () => controller?.restoreBackup(),
     dropBackup: () => controller?.dropBackup(),
   }

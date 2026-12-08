@@ -25,6 +25,8 @@ const NOTICES = computed<Record<MarkdownSourceNoticeKind, string>>(() => ({
   changed: t.noticeChanged,
   error: t.noticeError,
   unavailable: t.noticeUnavailable,
+  merged: t.noticeMerged,
+  'merge-conflicts': t.noticeMergeConflicts,
 }))
 
 const host = ref<HTMLElement>()
@@ -46,7 +48,7 @@ const diagnostics = computed(() => props.draft.diagnostics.value)
 const loading = computed(() => status.value === 'loading' || mounting.value)
 // The one delayed loading status: session first, then the editor (its skeleton stays silent inside aria-busy).
 const loadingMessage = computed(() => slow.value ? (status.value === 'loading' ? t.preparing : sourceStrings.loadingLabel) : '')
-const alertKinds = new Set<MarkdownSourceNoticeKind>(['conflict', 'live-edits', 'changed', 'error', 'invalid', 'unavailable'])
+const alertKinds = new Set<MarkdownSourceNoticeKind>(['conflict', 'live-edits', 'changed', 'error', 'invalid', 'unavailable', 'merge-conflicts'])
 const backup = computed(() => props.draft.backup.value)
 /** When the kept draft was written: its time today, its date and time on another day, in the page's language. */
 const backupTime = computed(() => {
@@ -208,6 +210,8 @@ onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
     <div v-if="alert" class="md-source-notice" :class="'md-source-notice-' + alert.kind" role="alert">
       <span>{{ NOTICES[alert.kind] }}<template v-if="alert.detail"> {{ alert.detail }}</template></span>
       <button v-if="(stale || alert.kind === 'unavailable') && !readonly" type="button" class="md-btn" :disabled="busy" @click="requestReload">{{ t.reloadCurrent }}</button>
+      <!-- A draft the page moved under: the current page merged in, conflicts marked in the text. -->
+      <button v-if="(alert.kind === 'changed' || alert.kind === 'conflict') && dirty && !readonly" type="button" class="md-btn-primary" :disabled="busy" @click="draft.merge()">{{ t.mergeCurrent }}</button>
     </div>
     <div class="md-source-body" :aria-busy="loading || undefined">
       <div ref="host" class="md-source-editor" @focusin="setViewActive(true)" @focusout="onFocusOut" />

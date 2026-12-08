@@ -114,6 +114,19 @@ describe('useMarkdownSourceDraft', () => {
     expect(draft.dirty.value).toBe(false)
   })
 
+  it('does not merge a conflict with the page it was refused on, before the current version arrives', async () => {
+    const save = vi.fn(async () => ({ ok: false as const, reason: 'conflict' as const }))
+    const { draft } = draftFor(undefined, save)
+    await draft.open()
+    draft.text.value = 'Můj návrh\n\nDruhý\n'
+    await draft.apply()
+    // Merging with the same page would only lift the block, and Apply would then overwrite the version that won.
+    expect(await draft.merge()).toBe(false)
+    expect(draft.notice.value?.kind).toBe('conflict')
+    expect(draft.canApply.value).toBe(false)
+    expect(draft.text.value).toBe('Můj návrh\n\nDruhý\n')
+  })
+
   it('treats a thrown 409 as a conflict and lets a draft retry after others finish live edits', async () => {
     const save = vi.fn()
       .mockResolvedValueOnce({ ok: false, reason: 'live-edits' })
@@ -149,6 +162,33 @@ describe('useMarkdownSourceDraft', () => {
     draft.discard()
     await vi.waitFor(() => expect(draft.text.value).toBe('Ještě novější\n'))
     expect(draft.stale.value).toBe(false)
+  })
+
+  it('merges a stale draft with the current page, and a conflict blocks Apply until its markers are gone', async () => {
+    const save = vi.fn(async (_value: MarkdownRichValue, _text: string) => ({ ok: true as const }))
+    const { draft, value } = draftFor(undefined, save)
+    await draft.open()
+    draft.text.value = 'První můj\n\nDruhý\n'
+    value.value = page('První', 'Druhý od kolegy')
+    await nextTick()
+    expect(draft.canApply.value).toBe(false)
+    expect(await draft.merge()).toBe(true)
+    expect(draft.text.value).toBe('První můj\n\nDruhý od kolegy\n')
+    expect(draft.baseText.value).toBe('První\n\nDruhý od kolegy\n')
+    expect(draft.notice.value?.kind).toBe('merged')
+    expect(draft.canApply.value).toBe(true)
+
+    value.value = page('První od kolegy', 'Druhý od kolegy')
+    await nextTick()
+    expect(await draft.merge()).toBe(true)
+    expect(draft.text.value).toBe('<<<<<<< Váš návrh\nPrvní můj\n=======\nPrvní od kolegy\n>>>>>>> Aktuální verze\n\nDruhý od kolegy\n')
+    expect(draft.notice.value?.kind).toBe('merge-conflicts')
+    expect(draft.diagnostics.value.map(item => item.line)).toEqual([1])
+    expect(await draft.apply()).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+    draft.text.value = 'První můj i od kolegy\n\nDruhý od kolegy\n'
+    expect(await draft.apply()).toBe(true)
+    expect(save.mock.calls[0]![1]).toBe('První můj i od kolegy\n\nDruhý od kolegy\n')
   })
 
   describe('backup of an unsaved draft', () => {
@@ -203,6 +243,20 @@ describe('useMarkdownSourceDraft', () => {
       draft.close()
       // Still a draft of the old page: the next open offers it as stale again, never as current.
       expect(store.entry).toMatchObject({ text: 'Stará upravená ještě víc\n', base: 'Stará\n' })
+    })
+
+    it('merges a restored stale draft from the page it was written on', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const store = memory({ text: 'Stará upravená\n\nDruhý\n', base: 'Stará\n\nDruhý\n', savedAt: 1 })
+      const draft = backedDraft(store, ref(page('Stará', 'Druhý nový')))
+      await draft.open()
+      draft.restoreBackup()
+      expect(await draft.merge()).toBe(true)
+      expect(draft.text.value).toBe('Stará upravená\n\nDruhý nový\n')
+      expect(draft.canApply.value).toBe(true)
+      await vi.advanceTimersByTimeAsync(500)
+      // Now a draft of the current page.
+      expect(store.entry).toMatchObject({ text: 'Stará upravená\n\nDruhý nový\n', base: 'Stará\n\nDruhý nový\n' })
     })
 
     it('keeps the offered backup while the reader types elsewhere, and drops it on Discard or by choice', async () => {
@@ -362,6 +416,19 @@ describe('MarkdownSourcePanel', () => {
     await nextTick()
     expect(host.querySelector('.md-source-notice-backup')).toBeNull()
     expect(mounts[0]!.editor.value).toBe('Záloha\n')
+  })
+
+  it('offers to merge a draft the page moved under, and shows the merged text', async () => {
+    const { draft, value } = draftFor()
+    const host = mountPanel(draft)
+    await vi.waitFor(() => expect(mounts).toHaveLength(1))
+    draft.text.value = 'První můj\n\nDruhý\n'
+    value.value = page('První', 'Druhý od kolegy')
+    await vi.waitFor(() => expect(host.querySelector('.md-source-notice-changed')).not.toBeNull())
+    const merge = [...host.querySelectorAll<HTMLButtonElement>('.md-source-notice-changed button')].find(button => button.textContent === 'Sloučit s aktuální verzí')!
+    merge.click()
+    await vi.waitFor(() => expect(mounts[0]!.editor.value).toBe('První můj\n\nDruhý od kolegy\n'))
+    expect(host.querySelector('.md-source-notice')).toBeNull()
   })
 
   it('mounts again after the draft closed and reopened while Monaco was still loading', async () => {

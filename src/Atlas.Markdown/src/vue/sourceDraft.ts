@@ -33,6 +33,7 @@ export interface SourceDraftController {
   apply(): Promise<boolean>
   discard(): void
   reload(): Promise<boolean>
+  merge(): Promise<boolean>
   close(): void
   reconcile(): void
   restoreBackup(): void
@@ -255,6 +256,31 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     return regenerate()
   }
 
+  async function merge(): Promise<boolean> {
+    if (status.value !== 'ready' || busy.value) return false
+    const value = current()
+    // Refused (409) on a version that has not arrived yet: merging with the same page would only lift the block, and Apply would
+    // then overwrite the version that won.
+    if (staleReason.value === 'conflict' && sameValue(value, base)) return false
+    const token = ++generation
+    try {
+      const next = await create(value)
+      if (token !== generation) { next.destroy(); return false }
+      // The draft as it is now, from the page text it was written on (a restored backup keeps its own).
+      const merged = next.mergeDraft(backupBase ?? baseText.value, text.value)
+      install(next, value)
+      text.value = merged.text; diagnostics.value = merged.diagnostics
+      revision.value++
+      notice.value = { kind: merged.diagnostics.length ? 'merge-conflicts' : 'merged' }
+      // The page may have moved again while the session was built: now dirty, the draft turns stale.
+      reconcile()
+      return true
+    } catch {
+      if (token === generation) notice.value = { kind: 'unavailable' }
+      return false
+    }
+  }
+
   function close() {
     // Closing with unsaved text (the tab, a lost permission) keeps it for the next open.
     flushBackup()
@@ -267,5 +293,5 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     stale.value = false; staleReason.value = undefined; busy.value = false
   }
 
-  return { open, apply, discard, reload, close, reconcile, restoreBackup, dropBackup, textChanged, flushBackup }
+  return { open, apply, discard, reload, merge, close, reconcile, restoreBackup, dropBackup, textChanged, flushBackup }
 }

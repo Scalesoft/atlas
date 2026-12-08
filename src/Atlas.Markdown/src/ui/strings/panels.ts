@@ -24,6 +24,9 @@ export interface PanelsStrings {
   noticeError: string
   noticeUnavailable: string
   reloadCurrent: string
+  mergeCurrent: string
+  noticeMerged: string
+  noticeMergeConflicts: string
   reloadConfirmMessage: string
   discardDraftAndLoad: string
   diagnosticsLabel: string
@@ -57,12 +60,15 @@ export const panelsStrings: PanelsStrings = registerMarkdownStrings('panels', {
   noticeSaved: 'Zdroj stránky byl uložen.',
   noticeUnchanged: 'Obsah stránky se nezměnil.',
   noticeInvalid: 'Zdroj obsahuje chyby. Opravte je a použijte změny znovu.',
-  noticeConflict: 'Stránku mezitím uložil někdo jiný. Návrh zůstává zachovaný, ale nelze jej použít; zkopírujte si jej a načtěte aktuální verzi.',
+  noticeConflict: 'Stránku mezitím uložil někdo jiný. Návrh zůstává zachovaný; slučte jej s aktuální verzí a použijte znovu.',
   noticeLiveEdits: 'Na stránce jsou neuložené živé úpravy jiných uživatelů. Návrh zůstává zachovaný; zkuste jej použít znovu později.',
-  noticeChanged: 'Stránka se mezitím změnila. Návrh vychází ze starší verze; načtěte aktuální verzi.',
+  noticeChanged: 'Stránka se mezitím změnila a návrh vychází ze starší verze. Slučte jej s aktuální verzí, nebo jej zahoďte a načtěte aktuální.',
   noticeError: 'Uložení se nepodařilo. Návrh zůstává zachovaný.',
   noticeUnavailable: 'Aktuální verzi stránky se nepodařilo převést na zdroj. Zkuste ji načíst znovu.',
   reloadCurrent: 'Načíst aktuální verzi',
+  mergeCurrent: 'Sloučit s aktuální verzí',
+  noticeMerged: 'Sloučeno s aktuální verzí.',
+  noticeMergeConflicts: 'Některé vaše změny se překrývají se změnami na stránce. Kolize jsou v textu vyznačené: v každé ponechte správný text a smažte značky.',
   reloadConfirmMessage: 'Načtení aktuální verze stránky zahodí rozpracovaný návrh zdroje.',
   discardDraftAndLoad: 'Zahodit návrh a načíst',
   diagnosticsLabel: 'Problémy ve zdroji',
@@ -73,7 +79,7 @@ export const panelsStrings: PanelsStrings = registerMarkdownStrings('panels', {
   dirtyStatus: 'Neuložené změny',
   discardChanges: 'Zahodit změny',
   backupFound: when => `Našel se neuložený návrh zdroje z ${when}.`,
-  backupFoundStale: when => `Našel se neuložený návrh zdroje z ${when}. Stránka se od té doby změnila: obnovený návrh nepůjde použít, jen z něj převezmete, co potřebujete.`,
+  backupFoundStale: when => `Našel se neuložený návrh zdroje z ${when}. Stránka se od té doby změnila: obnovený návrh před použitím sloučíte s aktuální verzí.`,
   restoreBackup: 'Obnovit návrh',
   dropBackup: 'Zahodit zálohu',
 } satisfies PanelsStrings)

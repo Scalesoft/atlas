@@ -48,6 +48,11 @@ export interface SourceStrings {
   /** A protected fence missing its closing line. */
   protectedBlockMustClose: (id: string) => string
   unknownHeadingId: (id: string) => string
+  /** The marker lines of a merge conflict (`<<<<<<< Váš návrh`, `>>>>>>> Aktuální verze`): the reader's draft and the current page. */
+  mergeYours: string
+  mergeCurrent: string
+  /** A conflict marker left in the text: Apply refuses it. */
+  mergeConflict: string
   duplicateHeadingId: (id: string) => string
   headingNameRemoved: (id: string) => string
 
@@ -103,6 +108,9 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   unknownProtectedBlock: id => `Neznámý chráněný blok „${id}“. Chráněné bloky nelze vytvářet ani přejmenovávat.`,
   duplicateProtectedBlock: (id, firstLine) => `Chráněný blok „${id}“ je v textu podruhé (poprvé na řádku ${firstLine}). Chráněný blok lze přesunout nebo smazat, ne duplikovat.`,
   protectedBlockContentChanged: (id, label) => `Obsah chráněného bloku „${id}“ byl změněn. Vraťte původní řádek „${label}“, nebo smažte celý blok.`,
+  mergeYours: 'Váš návrh',
+  mergeCurrent: 'Aktuální verze',
+  mergeConflict: 'Nevyřešená kolize sloučení: ponechte správný text a smažte značky <<<<<<<, ======= a >>>>>>>.',
   unknownHeadingId: id => `Nadpis s ID „${id}“ na stránce není. Nový nadpis pište bez {#…}; ID existujícího nadpisu neměňte.`,
   headingNameRemoved: id => `Nadpis „${id}“ by přišel o své ID a s ním o stav požadavku nebo dřívější názvy: vraťte {#${id} …}, nebo smažte celý nadpis.`,
   duplicateHeadingId: id => `ID nadpisu „${id}“ je v textu dvakrát. Každý nadpis má své ID; kopii pište bez {#…}.`,

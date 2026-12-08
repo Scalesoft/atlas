@@ -85,6 +85,12 @@ export type MarkdownSourceApplyResult =
   | { readonly ok: true; readonly value: MarkdownRichValue; readonly changed: boolean; readonly diagnostics: readonly MarkdownSourceDiagnostic[] }
   | { readonly ok: false; readonly diagnostics: readonly MarkdownSourceDiagnostic[] }
 
+export interface MarkdownSourceMergeResult {
+  readonly text: string
+  /** One error per conflict, on its `<<<<<<<` line. */
+  readonly diagnostics: readonly MarkdownSourceDiagnostic[]
+}
+
 export interface MarkdownSourceSessionOptions {
   readonly value: MarkdownRichValue
   /** The same content plugins the document is edited with. */
@@ -96,6 +102,12 @@ export interface MarkdownSourceSession {
   readonly blocks: ReadonlyMap<string, MarkdownSourceBlock>
   readonly protectedBlocks: readonly MarkdownSourceProtectedRange[]
   apply(text: string): MarkdownSourceApplyResult
+  /**
+   * Merges a draft written on an older text of the page (`base`, another session's) into this session's text, line by line
+   * (`mergeLines`). A protected block `base` holds as this page still does takes this session's id. `apply` refuses the text
+   * while a conflict marker is left in it.
+   */
+  mergeDraft(base: string, draft: string): MarkdownSourceMergeResult
   destroy(): void
 }
 
@@ -268,7 +280,9 @@ export const MAX_ALIGNMENT_CELLS = 4 * 1024 * 1024
 
 /** Longest common subsequence of item pairs, with common prefix/suffix trimmed first. */
 export function alignItems(left: readonly SessionItem[], right: readonly SessionItem[]): Array<[number, number]> {
-  const equal = (a: SessionItem, b: SessionItem) => a.kind === b.kind && (a.kind === 'protected' ? a.id === b.id : a.key === b.key)
+  return align(left, right, (a, b) => a.kind === b.kind && (a.kind === 'protected' ? a.id === b.id : a.key === b.key))
+}
+function align<T>(left: readonly T[], right: readonly T[], equal: (a: T, b: T) => boolean = Object.is): Array<[number, number]> {
   let start = 0
   while (start < left.length && start < right.length && equal(left[start]!, right[start]!)) start++
   let leftEnd = left.length, rightEnd = right.length
@@ -292,6 +306,41 @@ export function alignItems(left: readonly SessionItem[], right: readonly Session
   }
   for (let offset = 0; offset < left.length - leftEnd; offset++) pairs.push([leftEnd + offset, rightEnd + offset])
   return pairs
+}
+
+const conflictOpen = () => `<<<<<<< ${sourceStrings.mergeYours}`
+const conflictClose = () => `>>>>>>> ${sourceStrings.mergeCurrent}`
+const sameLines = (left: readonly string[], right: readonly string[]) => left.length === right.length && left.every((line, index) => line === right[index])
+
+/**
+ * Three-way merge of lines (diff3): `mine` and `theirs` both changed `base`. A part only one side changed takes that change, a part
+ * both changed alike takes it once, and a part both changed differently is written as a conflict between `<<<<<<< Váš návrh`,
+ * `=======` and `>>>>>>> Aktuální verze` (its 1-based line in `conflicts`). Beyond MAX_ALIGNMENT_CELLS a side's changed middle
+ * counts as rewritten as a whole, which can only widen a conflict.
+ */
+export function mergeLines(base: readonly string[], mine: readonly string[], theirs: readonly string[]): { lines: string[]; conflicts: number[] } {
+  const matched = (side: readonly string[]) => {
+    const at = new Int32Array(base.length).fill(-1)
+    for (const [i, j] of align(base, side)) at[i] = j
+    return at
+  }
+  const inMine = matched(mine), inTheirs = matched(theirs)
+  const lines: string[] = [], conflicts: number[] = []
+  const add = (part: readonly string[]) => { for (const line of part) lines.push(line) }
+  let i = 0, j = 0, k = 0
+  while (i < base.length || j < mine.length || k < theirs.length) {
+    if (i < base.length && inMine[i] === j && inTheirs[i] === k) { lines.push(base[i]!); i++; j++; k++; continue }
+    // The next base line both sides kept ends the changed part.
+    let next = i
+    while (next < base.length && (inMine[next]! < 0 || inTheirs[next]! < 0)) next++
+    const mineEnd = next < base.length ? inMine[next]! : mine.length, theirsEnd = next < base.length ? inTheirs[next]! : theirs.length
+    const was = base.slice(i, next), ours = mine.slice(j, mineEnd), current = theirs.slice(k, theirsEnd)
+    if (sameLines(ours, was) || sameLines(ours, current)) add(current)
+    else if (sameLines(current, was)) add(ours)
+    else { conflicts.push(lines.length + 1); add([conflictOpen(), ...ours, '=======', ...current, conflictClose()]) }
+    i = next; j = mineEnd; k = theirsEnd
+  }
+  return { lines, conflicts }
 }
 
 class SourceSession implements MarkdownSourceSession {
@@ -346,12 +395,40 @@ class SourceSession implements MarkdownSourceSession {
 
   get blocks(): ReadonlyMap<string, MarkdownSourceBlock> { return this.protectedMap }
 
+  mergeDraft(base: string, draft: string): MarkdownSourceMergeResult {
+    if (this.destroyed) throw new Error('Source session is destroyed.')
+    // Every session names its blocks anew: a fence of `base` followed by the very lines of a block here is that block.
+    const baseLines = base.split('\n')
+    const free = [...this.protectedMap.values()].map(block => ({ id: block.id, lines: protectedFenceLines(block.id, block.label, block.text).slice(1) }))
+    const ids = new Map<string, string>()
+    baseLines.forEach((line, index) => {
+      const id = PROTECTED_OPEN.exec(line)?.[1]
+      const found = id && !ids.has(id) ? free.findIndex(block => block.lines.every((expected, offset) => baseLines[index + 1 + offset] === expected)) : -1
+      if (found >= 0) ids.set(id!, free.splice(found, 1)[0]!.id)
+    })
+    const renamed = (lines: string[]) => lines.map(line => {
+      const id = ids.get(PROTECTED_OPEN.exec(line)?.[1] ?? '')
+      return id ? protectedFenceLines(id, '')[0]! : line
+    })
+    const merged = mergeLines(renamed(baseLines), renamed(draft.split('\n')), this.text.split('\n'))
+    return { text: merged.lines.join('\n'), diagnostics: merged.conflicts.map(line => this.conflict(line)) }
+  }
+
+  private conflict(line: number): MarkdownSourceDiagnostic {
+    return { line, message: sourceStrings.mergeConflict, severity: 'error' }
+  }
+
   apply(text: string): MarkdownSourceApplyResult {
     if (this.destroyed) throw new Error('Source session is destroyed.')
     if (typeof text !== 'string') throw new TypeError('Source text must be a string.')
     if (text.length > MAX_MARKDOWN_TEXT_LENGTH) {
       return { ok: false, diagnostics: [{ line: 1, message: sourceStrings.sourceTooLarge, severity: 'error' }] }
     }
+    // A marker the page shows itself (a sample of this feature) is its text, not a conflict.
+    const shown = new Set(this.text.split('\n'))
+    const markers = new Set([conflictOpen(), conflictClose()].filter(marker => !shown.has(marker)))
+    const unresolved = text.split(/\r\n?|\n/).flatMap((line, index) => markers.has(line.trimEnd()) ? [this.conflict(index + 1)] : [])
+    if (unresolved.length) return { ok: false, diagnostics: unresolved }
     const scanned = this.scan(text, true)
     // A heading named in the text is a heading of the page, and the only one of that name.
     const named = scanned.items.filter(item => item.named)

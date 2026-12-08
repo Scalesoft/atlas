@@ -1294,7 +1294,7 @@ defineExpose({
     <component :is="MarkdownSourcePanel" :draft="sourceDraft" :pages="pageLinks" :class="{ 'atlas-view-enter': sourceEntering }" @animationend.self="sourceEntering = false" @escape="requestSourceClose">
       <template #toolbar="bar: MarkdownSourceToolbar">
         <Teleport :to="sourceBar" :disabled="!sourceBar">
-          <span class="source-state" role="status"><Transition name="source-state" mode="out-in"><span :key="bar.message" :data-tone="bar.tone">{{ bar.message }}</span></Transition></span>
+          <span class="source-state" role="status"><Transition name="source-state" mode="out-in"><span :key="bar.message" :data-tone="bar.tone" :title="bar.message || undefined">{{ bar.message }}</span></Transition></span>
           <div v-if="!bar.readonly" class="source-actions">
             <Button type="button" variant="ghost" size="sm" :disabled="!bar.canDiscard" @click="bar.discard">{{ bar.discardLabel }}</Button>
             <Button type="button" size="sm" :disabled="!bar.canApply" :title="bar.applyHint" @click="bar.apply">{{ bar.applyLabel }}</Button>
@@ -1324,9 +1324,10 @@ defineExpose({
 /* The switch stays in the middle of its row whatever stands beside it: the source's status at the left, its actions at the right. */
 .source-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
 .source-state { grid-row: 1; grid-column: 1; min-width: 0; color: var(--muted); font-size: 12.5px; }
-.source-state > span { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A block, not a flex box: only a block's own text gets the ellipsis. */
+.source-state > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Unsaved work: a small accent dot before the words. */
-.source-state > [data-tone="dirty"]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.source-state > [data-tone="dirty"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--accent); }
 .source-state-enter-active, .source-state-leave-active { transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
 .source-state-enter-from, .source-state-leave-to { opacity: 0; }
 .source-actions { grid-row: 1; grid-column: 3; justify-self: end; display: flex; gap: 6px; }
@@ -1388,9 +1389,12 @@ defineExpose({
   border: 1px solid var(--line);
   border-radius: var(--radius, 10px);
   background: var(--surface);
-  /* The source panel's tokens follow the wiki theme. */
+  /* The source panel's tokens follow the wiki theme. Its filled buttons (Restore, Merge) take the wiki accent's own ink: the
+     editor's dark fallback ink is unreadable on it. */
   --paper: var(--surface);
   --text-dim: var(--muted);
+  --accent-ink: var(--on-accent);
+  --accent-line: color-mix(in srgb, var(--accent) 90%, var(--surface));
 }
 
 /* The footer's Alt+F10 hint means nothing on a touch screen (UX PG4-7). */
