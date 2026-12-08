@@ -10,6 +10,7 @@ import type { SourceDiagnostic, SourceDisposable, SourceEditor, SourceEditorOpti
 import type { ProtectedFenceSyntax } from '../protectedFence'
 // Type only: the eager entry's modules stay out of this chunk.
 import type { SourceLook } from '../skeleton'
+import { insideFence, markdownCompletions, SOURCE_COMPLETION_LABELS } from '../markdownCompletion'
 
 const extensions: Record<SourceLanguage, string> = { yaml: 'yaml', json: 'json', markdown: 'md', mermaid: 'mmd' }
 const severities = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info }
@@ -18,8 +19,53 @@ type SourceViewOptions = monaco.editor.IEditorOptions & monaco.editor.IGlobalEdi
 
 // Markdown needs no language worker: without word-based and quick suggestions nothing asks for
 // `editorWorkerService`, so opening a page source starts no worker at all.
+// Markdown's own completion (markdownCompletion.ts) answers its trigger characters, typing (a page title after `[[`) and
+// Ctrl+Space in the main thread; it offers nothing elsewhere, so typing text shows no list.
 const markdownOptions: SourceViewOptions = {
-  wordBasedSuggestions: 'off', quickSuggestions: false, suggestOnTriggerCharacters: false,
+  wordBasedSuggestions: 'off', quickSuggestions: { other: 'on', comments: 'on', strings: 'on' }, suggestOnTriggerCharacters: true,
+}
+
+/** What the Markdown completion of one model needs: the host's words and pages. */
+const completionHosts = new WeakMap<monaco.editor.ITextModel, Pick<SourceEditorOptions, 'pages' | 'labels'>>()
+let completionRegistered = false
+function registerMarkdownCompletion() {
+  if (completionRegistered) return
+  completionRegistered = true
+  const { CompletionItemKind: Kind, CompletionItemInsertTextRule: InsertTextRule, CompletionTriggerKind } = monaco.languages
+  const kinds = { component: Kind.Module, language: Kind.Value, callout: Kind.EnumMember, block: Kind.Snippet }
+  monaco.languages.registerCompletionItemProvider('markdown', {
+    triggerCharacters: ['`', '~', '[', '!'],
+    async provideCompletionItems(model, position, context, token) {
+      const host = completionHosts.get(model)
+      if (!host) return { suggestions: [] }
+      const labels = host.labels?.completion
+      const result = markdownCompletions(model.getLineContent(position.lineNumber), position.column, {
+        explicit: context.triggerKind === CompletionTriggerKind.Invoke, labels,
+        insideFence: insideFence(model.getLinesContent(), position.lineNumber),
+      })
+      if (!result) return { suggestions: [] }
+      const range = (from: number, to = position.column) => new monaco.Range(position.lineNumber, from, position.lineNumber, to)
+      if (!('query' in result)) {
+        return { suggestions: result.map((item, index) => ({
+          label: { label: item.label, description: item.detail }, kind: kinds[item.kind], insertText: item.insert,
+          insertTextRules: InsertTextRule.InsertAsSnippet, range: range(item.from), sortText: String(index).padStart(3, '0'),
+          // A word typed after the fence filters by the name (the fence is outside the range); the bare fence then drops out.
+          filterText: item.label.replace(/^[`~]+/, ''),
+        })) }
+      }
+      if (!host.pages) return { suggestions: [] }
+      const controller = new AbortController()
+      token.onCancellationRequested(() => controller.abort())
+      const pages = await host.pages.search(result.query, { signal: controller.signal }).catch(() => [])
+      const typed = model.getValueInRange(range(result.from))
+      return { incomplete: true, suggestions: pages.map((page, index) => ({
+        label: { label: page.title, description: page.detail }, detail: (labels ?? SOURCE_COMPLETION_LABELS).page, kind: Kind.Reference,
+        // Brackets in a title would end the link text early.
+        insertText: `[${page.title.replace(/[[\]\\]/g, '\\$&')}](${page.url})`,
+        filterText: typed + page.title, sortText: String(index).padStart(3, '0'), range: range(result.from, result.to),
+      })) }
+    },
+  })
 }
 // Monaco's defaults, restated so a language switch away from Markdown restores them.
 const codeOptions: SourceViewOptions = {
@@ -73,7 +119,10 @@ function hostTheme(host: HTMLElement): string {
     'editorIndentGuide.background1': hex('var(--line, #d4e4e7)'),
     'editorWidget.background': hex(paper), 'editorWidget.border': hex('var(--line, #d4e4e7)'),
     'editorSuggestWidget.background': hex(paper), 'editorSuggestWidget.border': hex('var(--line, #d4e4e7)'),
+    'editorSuggestWidget.foreground': hex(text),
     'editorSuggestWidget.selectedBackground': hex(`color-mix(in srgb, ${accent} 16%, ${paper})`),
+    'editorSuggestWidget.selectedForeground': hex(text), 'editorSuggestWidget.selectedIconForeground': hex(text),
+    'editorSuggestWidget.highlightForeground': hex(accent), 'editorSuggestWidget.focusHighlightForeground': hex(accent),
     'editorHoverWidget.background': hex(paper), 'editorHoverWidget.border': hex('var(--line, #d4e4e7)'),
     'scrollbarSlider.background': hex(`color-mix(in srgb, ${text} 14%, transparent)`),
     'scrollbarSlider.hoverBackground': hex(`color-mix(in srgb, ${text} 22%, transparent)`),
@@ -165,6 +214,8 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
       protection.set(blocks)
     }
     if (options.protectedBlocks) enableProtection(options.protectedBlocks)
+    registerMarkdownCompletion()
+    completionHosts.set(mountedModel, { pages: options.pages, labels: options.labels })
     const { history, transformPaste } = options
     if (history) {
       bind('undo', monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => history.undo())

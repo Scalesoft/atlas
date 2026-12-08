@@ -550,6 +550,9 @@ const sourceBar = ref<HTMLElement>();
 const sourceThumb = useSegmentedThumb(sourceSwitch, '[aria-pressed="true"]', sourceTab);
 /** The document rises in only when it comes back from the source, never when the page opens; off again once it has (see the pane). */
 const sourceVisited = ref(false);
+/** The source panel rises in when it opens, then drops the class: a filled transform would make the panel the frame of the
+ *  editor's fixed layers (Monaco's suggestions and hovers), which then stood far from the caret. */
+const sourceEntering = ref(false);
 // The source reaches from where its pane starts down to the bottom of the window. The page's header above it has no fixed
 // height and the page's column does not stretch, so the pane is measured: when it appears and when the window is resized.
 const sourcePane = ref<HTMLElement>();
@@ -586,6 +589,7 @@ function openSource() {
   detail.dispose();
   sourceTab.value = true;
   sourceVisited.value = true;
+  sourceEntering.value = true;
   return true;
 }
 /** „Dokument“ in the switch: back to the page, asking first about an unsaved draft. */
@@ -1284,7 +1288,7 @@ defineExpose({
   </div>
   <div v-if="sourceTab" ref="sourcePane" class="source-pane" :style="{ '--source-height': sourceHeight }" :aria-label="shellMore.doc.pageSource" role="region">
     <!-- The panel rises in, not the pane: the pane is measured where it stands. -->
-    <component :is="MarkdownSourcePanel" :draft="sourceDraft" class="atlas-view-enter" @escape="requestSourceClose">
+    <component :is="MarkdownSourcePanel" :draft="sourceDraft" :pages="pageLinks" :class="{ 'atlas-view-enter': sourceEntering }" @animationend.self="sourceEntering = false" @escape="requestSourceClose">
       <template #toolbar="bar: MarkdownSourceToolbar">
         <Teleport :to="sourceBar" :disabled="!sourceBar">
           <span class="source-state" role="status"><Transition name="source-state" mode="out-in"><span :key="bar.message" :data-tone="bar.tone">{{ bar.message }}</span></Transition></span>

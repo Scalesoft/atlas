@@ -5,6 +5,8 @@
 // session only through `import('./session')`. No public type here mentions Monaco.
 // Plugins and `./vue` may import this entry; core may not (tests/contracts/architecture.mjs).
 import { showSourceSkeleton, sourceLook } from './skeleton'
+import type { SourceCompletionLabels } from './markdownCompletion'
+export type { SourceCompletionLabels } from './markdownCompletion'
 import type {
   MarkdownSourceProtectedRange, MarkdownSourceSession, MarkdownSourceSessionOptions,
 } from './session'
@@ -73,6 +75,13 @@ export interface SourceEditorOptions {
   transformPaste?: (text: string, value: string) => { text: string; replaceAll?: boolean } | undefined
   /** User-visible text; unset keys keep the Czech defaults. `labels: markdownStrings.source` follows the host's dictionary. */
   labels?: SourceEditorLabels
+  /** Markdown: pages offered after `[[` (a `MarkdownPageSource` fits); each inserts `[title](url)`. */
+  pages?: SourcePageSearch
+}
+
+/** The host's pages for `[[` in a Markdown source. */
+export interface SourcePageSearch {
+  search(query: string, context: { signal: AbortSignal }): Promise<readonly { readonly title: string; readonly url: string; readonly detail?: string }[]>
 }
 
 /**
@@ -89,6 +98,8 @@ export interface SourceEditorLabels {
   selectProtectedBlockLabel?: string
   /** Hover Markdown of a protected block, given its escaped short label and shortcut. */
   protectedBlockHover?: (label: string, shortcut: string) => string
+  /** Words of the Markdown suggestion list (Ctrl+Space, after a fence, `> [` or `[[`). */
+  completion?: SourceCompletionLabels
 }
 
 export interface SourceSetValueOptions {

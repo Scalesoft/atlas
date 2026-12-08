@@ -56,6 +56,15 @@ export interface SourceStrings {
   selectProtectedBlockLabel: string
   /** Hover/glyph-margin tooltip markdown for a protected block. */
   protectedBlockHover: (label: string, shortcut: string) => string
+  /** Words of the page source's suggestion list (Ctrl+Space, after a fence, `> [` or `[[`). */
+  completion: SourceCompletionLabels
+}
+
+/** Words of the page source's suggestion list (source/markdownCompletion.ts keeps the same Czech defaults for hosts without a dictionary). */
+export interface SourceCompletionLabels {
+  codeBlock: string; language: string; table: string; chart: string; contact: string; overview: string; toc: string; diagram: string
+  math: string; callout: string; note: string; tip: string; important: string; warning: string; caution: string; heading: string
+  bulletList: string; orderedList: string; taskList: string; timedList: string; quote: string; rule: string; page: string
 }
 
 export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
@@ -102,4 +111,11 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   protectedEditRejectedMessage: shortcut => `Chráněný blok nelze upravovat po částech. Vyberte celý blok (${shortcut}) a smažte nebo přesuňte ho vcelku.`,
   selectProtectedBlockLabel: 'Vybrat chráněný blok',
   protectedBlockHover: (label, shortcut) => `**Chráněný blok** · ${label}\n\nLze ho jen celý smazat nebo přesunout. ${shortcut} vybere celý blok.`,
+  completion: {
+    codeBlock: 'Blok kódu', language: 'Jazyk bloku kódu', table: 'Tabulka', chart: 'Graf', contact: 'Kontakt', overview: 'Přehled',
+    toc: 'Obsah dokumentu', diagram: 'Diagram', math: 'Vzorec', callout: 'Informační box', note: 'Poznámka', tip: 'Tip',
+    important: 'Důležité', warning: 'Upozornění', caution: 'Pozor', heading: 'Nadpis', bulletList: 'Odrážky',
+    orderedList: 'Číslovaný seznam', taskList: 'Úkoly', timedList: 'Časová odrážka', quote: 'Citace', rule: 'Vodorovná čára',
+    page: 'Odkaz na stránku',
+  },
 } satisfies SourceStrings)

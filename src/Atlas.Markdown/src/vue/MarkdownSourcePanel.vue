@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 // The tiny `./source` entry: `mountSourceEditor` loads Monaco through its own cached import().
-import { mountSourceEditor, type MarkdownSourceDiagnostic, type SourceEditor } from '../source'
+import { mountSourceEditor, type MarkdownSourceDiagnostic, type SourceEditor, type SourcePageSearch } from '../source'
 import { markdownStrings } from '../ui/strings'
 import { panelsStrings as t } from '../ui/strings/panels'
 import { sourceStrings } from '../ui/strings/source'
@@ -11,7 +11,8 @@ import { markdownSourceDraftViewActivity, type MarkdownSourceDraft, type Markdow
 // The „Zdroj“ view of a page (docs/page-source-editor.md): Monaco with protected blocks over a
 // `useMarkdownSourceDraft` draft. Presentation only; the draft owns the session and the host save. A
 // replaced `draft` prop remounts the editor on the new draft.
-const props = withDefaults(defineProps<{ draft: MarkdownSourceDraft; ariaLabel?: string }>(), { ariaLabel: () => t.sourceAriaLabel })
+// `pages`: the host's pages, offered after `[[` in the text.
+const props = withDefaults(defineProps<{ draft: MarkdownSourceDraft; ariaLabel?: string; pages?: SourcePageSearch }>(), { ariaLabel: () => t.sourceAriaLabel })
 // `escape`: Esc in the editor with nothing of its own to dismiss; a host may take it as leaving the view.
 const emit = defineEmits<{ applied: []; escape: [] }>()
 
@@ -91,6 +92,7 @@ async function mountEditor() {
       language: 'markdown', value: draft.text.value, ariaLabel: props.ariaLabel,
       readonly: editorReadonly(), readOnlyMessage: readonlyMessage(),
       protectedBlocks: draft.protectedBlocks.value,
+      labels: sourceStrings, pages: props.pages,
       onChange: value => { draft.text.value = value },
       onEscape: () => emit('escape'),
     })

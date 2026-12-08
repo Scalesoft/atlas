@@ -419,6 +419,13 @@ const core: Core = {
     selectProtectedBlockLabel: "Select protected block",
     protectedBlockHover: (label, shortcut) =>
       `**Protected block** · ${label}\n\nIt can only be deleted or moved as a whole. ${shortcut} selects the whole block.`,
+    completion: {
+      codeBlock: "Code block", language: "Code block language", table: "Table", chart: "Chart", contact: "Contact", overview: "Overview",
+      toc: "Table of contents", diagram: "Diagram", math: "Formula", callout: "Callout", note: "Note", tip: "Tip",
+      important: "Important", warning: "Warning", caution: "Caution", heading: "Heading", bulletList: "Bullets",
+      orderedList: "Numbered list", taskList: "Tasks", timedList: "Timed entry", quote: "Quote", rule: "Horizontal rule",
+      page: "Page link",
+    },
   },
   collaboration: {
     localDocumentLabel: "Local document",
