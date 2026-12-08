@@ -77,10 +77,13 @@ export function parseMarkdownDialect(editor: Editor, markdown: string, options: 
   return errors.length ? { errors, warnings } : { document: result, errors, warnings }
 }
 
-/** Serialize a document or block using the editor's installed Markdown codec. */
-export function serializeMarkdownContent(editor: Editor, node: Node): string {
+/**
+ * Serialize a document or block using the editor's installed Markdown codec; `context` is the page a block belongs to, for
+ * components that write what they refer to (a chart and the table it draws from).
+ */
+export function serializeMarkdownContent(editor: Editor, node: Node, context?: Node): string {
   const document = node.type === node.type.schema.topNodeType ? node : editor.schema.topNodeType.create(null, [node])
-  return withMarkdownSerialization(document, () => markdownStorage(editor).serializer.serialize(document))
+  return withMarkdownSerialization(context ?? document, () => markdownStorage(editor).serializer.serialize(document))
 }
 /** One content configuration for construction, replacement and all projections. */
 export class MarkdownDocumentCodec<P extends MarkdownProfile> {
@@ -174,8 +177,8 @@ export class MarkdownDocumentCodec<P extends MarkdownProfile> {
   }
 
   /** Markdown of a document or of one top-level block, without fidelity checks. */
-  serializeMarkdown(editor: Editor, node: Node): string {
-    return serializeMarkdownContent(editor, node)
+  serializeMarkdown(editor: Editor, node: Node, context?: Node): string {
+    return serializeMarkdownContent(editor, node, context)
   }
 
   project(editor: Editor, document: Node): MarkdownProjection {

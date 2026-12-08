@@ -40,7 +40,7 @@ const PENDING: Readonly<Record<string, { reasons: string; why: string }>> = {
   'block bulletList': { reasons: 'round-trip', why: 'A nested ordered list from 3 does not interrupt its item paragraph (CommonMark: only from 1); both writers should separate it with a blank line, 5.5 (P7).' },
   'block bulletList in bullet': { reasons: 'round-trip', why: 'The same list, nested once more.' },
   'block bulletList in quote': { reasons: 'round-trip', why: 'The same list in a quote.' },
-  'block table+chart': { reasons: 'lossy, round-trip', why: 'P5: the source checks a chart without the table it draws from.' },
+  'block table+chart': { reasons: 'round-trip', why: 'The table holds column widths, a colour, a row height and a cell aligned apart from its column, which Markdown does not carry; carrying them by identity is 5.5 (P7). Without them the pair is text (the next test).' },
 }
 
 /** Texts that look like Markdown or the dialect (the measurement of the analysis, §3). */
@@ -239,6 +239,29 @@ describe('Markdown contract of the schema', () => {
     expect(mismatches).toEqual([])
     expect(Object.keys(PENDING).filter(name => !pending.has(name)), 'No longer protected: remove from PENDING').toEqual([])
   }, 180_000)
+
+  it('keeps a chart linked to the table it draws from when that table is edited in the source', () => {
+    // P5: a chart and its table were protected together. The table's cells keep their ids by position, so the chart stays linked.
+    const blocks = webDocument.document.content as JSONContent[]
+    const strip = (node: JSONContent): JSONContent => ({ ...node, ...(node.attrs ? { attrs: Object.fromEntries(Object.entries(node.attrs).filter(([key]) => !['colwidth', 'height', 'backgroundColor', 'textAlign'].includes(key))) } : {}),
+      ...(node.content ? { content: node.content.map(strip) } : {}) })
+    const table = strip(blocks.find(block => block.type === 'table')!), chart = blocks.find(block => block.type === 'chart')!
+    const session = createMarkdownSourceSession({ value: value([table, chart]), plugins: builtinPlugins() })
+    try {
+      expect([...session.blocks.values()].map(block => block.reason)).toEqual([])
+      expect(session.text).toContain('Leden')
+      const result = session.apply(session.text.replace('| Leden', '| Březen'))
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
+      const [readTable, readChart] = (result.value.document.content as unknown as JSONContent[]).slice(1)
+      const ids = (node: JSONContent): unknown => [node.attrs?.chartRef ?? null, ...(node.content ?? []).filter(child => child.type !== 'paragraph').map(ids)]
+      expect(ids(readTable!)).toEqual(ids(table))
+      const data = readChart!.attrs!.data as { source: unknown; grid: string[][] }
+      expect(data.source).toEqual((chart.attrs!.data as { source: unknown }).source)
+      expect(data.grid[1]![0]).toBe('Březen')
+    } finally {
+      session.destroy()
+    }
+  })
 
   it('keeps the corpus the server writer is checked on', () => {
     // The server writer's output must equal the editor's for each document (golden file). One document per context, its

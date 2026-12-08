@@ -311,6 +311,11 @@ class SourceSession implements MarkdownSourceSession {
   private readonly references = new Map<string, unknown>()
   /** The texts of components known by a symbol, to find them inside text. */
   private symbols = new Set<string>()
+  /** The page as opened: the context a block is written in (a chart and the table it draws from). */
+  private page: Node | undefined
+  /** The page's tables a chart can draw from, by their id; a read cell's new id to the page's cell id. */
+  private readonly linkedTables = new Map<string, JSONContent>()
+  private readonly cellIds = new Map<string, string>()
   /** The top-level headings' attributes by id, and the ids the stored page has twice (not this session's to judge). */
   private readonly headings = new Map<string, Record<string, unknown>>()
   private readonly repeatedIds = new Set<string>()
@@ -402,7 +407,7 @@ class SourceSession implements MarkdownSourceSession {
 
   private analyze(): void {
     const editor = this.editor!
-    const document = this.codec.parseRichDocument(this.normalized)
+    const document = this.page = this.codec.parseRichDocument(this.normalized)
     const json = (this.normalized.document.content ?? []) as JSONContent[]
     const textSerializers = getTextSerializersFromSchema(editor.schema)
     const usedIds = new Set<string>()
@@ -418,7 +423,13 @@ class SourceSession implements MarkdownSourceSession {
       else pool.set(key, value)
     }
     const keys = new Map<string, string | undefined>()
+    const tables = new Set<string>()
     document.descendants(node => {
+      // Two tables of one id (a pasted copy) are known by neither.
+      if (node.type.name === 'table' && typeof node.attrs.chartRef === 'string') {
+        if (tables.has(node.attrs.chartRef)) this.linkedTables.delete(node.attrs.chartRef)
+        else { tables.add(node.attrs.chartRef); this.linkedTables.set(node.attrs.chartRef, node.toJSON() as JSONContent) }
+      }
       if (node.type.name === 'image') carry(this.presentations, String(node.attrs.src), isDefaultImagePresentation(node.attrs.presentation) ? null : node.attrs.presentation)
       // An inline component written as one link or one text (a page reference, a YouTrack issue, an emoji) is known by it.
       if (node.isInline && node.isAtom && !node.isText) {
@@ -526,12 +537,20 @@ class SourceSession implements MarkdownSourceSession {
     // A table GFM cannot carry is written as ```a-table (dialect §4.12): the round trip decides what that fence keeps.
     if (node.type.name === 'table') return undefined
     // Heading ids (see merge), image presentation and page references (see restore) are carried separately, so their loss does not protect a block.
-    return this.codec.getMarkdownLossy(this.codec.schema.topNodeType.create(null, [node]), { ignoreIdentity: true }) ? 'lossy' : undefined
+    // A chart is checked with the table it draws from, which its Markdown names ({#id}) and the source reads with it.
+    const tableId = isRecord(node.attrs.data) && isRecord(node.attrs.data.source) ? node.attrs.data.source.tableId : undefined
+    // Only the table's structure and cell ids: its own presentation (colours, widths) is the table block's to answer for.
+    let table: Node | undefined
+    if (typeof tableId === 'string') this.page?.forEach(block => { if (block.type.name === 'table' && block.attrs.chartRef === tableId) table ??= block })
+    const structure = (json: JSONContent): JSONContent => ({ type: json.type, ...(json.text !== undefined ? { text: json.text } : {}),
+      ...(json.attrs?.chartRef ? { attrs: { chartRef: json.attrs.chartRef } } : {}), ...(json.content ? { content: json.content.map(structure) } : {}) })
+    const linked = table ? [this.codec.schema.nodeFromJSON(structure(table.toJSON() as JSONContent)), node] : [node]
+    return this.codec.getMarkdownLossy(this.codec.schema.topNodeType.create(null, linked), { ignoreIdentity: true }) ? 'lossy' : undefined
   }
 
   /** A block's Markdown; `attrs` are a read heading's once `restore` gave it its aliases. */
-  private key(node: Node, attrs: Record<string, unknown> = node.attrs): string {
-    const markdown = this.codec.serializeMarkdown(this.editor!, node).replace(/\n+$/, '')
+  private key(node: Node, attrs: Record<string, unknown> = node.attrs, context: Node | undefined = this.page): string {
+    const markdown = this.codec.serializeMarkdown(this.editor!, node, context).replace(/\n+$/, '')
     // A heading with aliases names itself, so they follow it by its id. Without a reader of the form it does not read back and stays protected.
     const id = node.type.name === 'heading' && attrs.aliases ? attrs.headingId as unknown : null
     return typeof id === 'string' && !markdown.includes('\n') && !namesHeading(markdown, id) ? `${markdown} {#${id}}` : markdown
@@ -567,9 +586,18 @@ class SourceSession implements MarkdownSourceSession {
       const host = storages.find(storage => typeof storage?.markdown?.headingRead === 'function')?.markdown!.headingRead
       return { ...node, attrs: host ? host(attrs, original) : attrs }
     }
-    const node = read
+    let node = read
     // Code is code: nothing in it is a component.
     if (this.codec.schema.nodes[node.type!]?.spec.code) return node
+    // A table a chart draws from is known by its id ({#id}): its rows and cells keep their ids by position, which Markdown
+    // reads anew (dialect N4), and a chart read with it points at them again. A table or chart that moved is the same one.
+    const original = node.type === 'table' && typeof node.attrs?.chartRef === 'string' ? this.linkedTables.get(node.attrs.chartRef) : undefined
+    if (original) node = this.withCellIds(node, original)
+    const source = node.type === 'chart' && isRecord(node.attrs?.data) && isRecord(node.attrs.data.source) ? node.attrs.data.source : undefined
+    if (source && Array.isArray(source.cells)) {
+      const cells = (source.cells as unknown[][]).map(row => row.map(id => (typeof id === 'string' && this.cellIds.get(id)) || id))
+      node = { ...node, attrs: { ...node.attrs, data: { ...node.attrs!.data as JsonRecord, source: { ...source, cells } } } }
+    }
     if (node.type === 'image' && isDefaultImagePresentation(node.attrs?.presentation) && this.presentations.has(String(node.attrs?.src))) {
       return { ...node, attrs: { ...node.attrs, presentation: this.presentations.get(String(node.attrs?.src)) } }
     }
@@ -602,6 +630,32 @@ class SourceSession implements MarkdownSourceSession {
     if (!parts.length) return [node]
     if (text) parts.push({ ...node, text })
     return parts
+  }
+
+  /** A read table or chart with what it refers to on the page (the charts drawing from the table, the chart's table), to be written in. */
+  private linkContext(node: Node): Node {
+    const partners: Node[] = []
+    const source = isRecord(node.attrs.data) && isRecord(node.attrs.data.source) ? node.attrs.data.source.tableId : undefined
+    this.page?.forEach(block => {
+      const draws = isRecord(block.attrs.data) && isRecord(block.attrs.data.source) ? block.attrs.data.source.tableId : undefined
+      if (node.type.name === 'table' && block.type.name === 'chart' && draws === node.attrs.chartRef) partners.push(block)
+      if (node.type.name === 'chart' && block.type.name === 'table' && block.attrs.chartRef === source) partners.push(block)
+    })
+    return this.codec.schema.topNodeType.create(null, node.type.name === 'chart' ? [...partners, node] : [node, ...partners])
+  }
+
+  /** A read table with the ids of the page's table in the same places; a read cell's id maps to the page's (`cellIds`). */
+  private withCellIds(read: JSONContent, original: JSONContent): JSONContent {
+    return { ...read, content: (read.content ?? []).map((row, r) => {
+      const was = original.content?.[r]
+      const id = (node: JSONContent | undefined) => typeof node?.attrs?.chartRef === 'string' ? node.attrs.chartRef : undefined
+      return { ...row, ...(id(was) ? { attrs: { ...row.attrs, chartRef: id(was) } } : {}), content: (row.content ?? []).map((cell, c) => {
+        const kept = id(was?.content?.[c])
+        if (!kept) return cell
+        if (id(cell)) this.cellIds.set(id(cell)!, kept)
+        return { ...cell, attrs: { ...cell.attrs, chartRef: kept } }
+      }) }
+    }) }
   }
 
   /** The link or the text an inline component reads back as, when it is one: its key for `restoreInline`. */
@@ -723,7 +777,9 @@ class SourceSession implements MarkdownSourceSession {
           result.forEach(node => {
             if (node.type.name === 'paragraph' && node.childCount === 0 && !node.attrs.textAlign) return
             const json = this.restore(node.toJSON() as JSONContent, true)
-            const item: SessionItem = { kind: 'markdown', key: this.key(node, json.attrs), json: deepFreezePlainData(json) }
+            // A table or chart that got its page ids back is written with them, as the page's own block is.
+            const linked = json.type === 'chart' || (json.type === 'table' && json.attrs?.chartRef) ? this.codec.schema.nodeFromJSON(json) : undefined
+            const item: SessionItem = { kind: 'markdown', key: linked ? this.key(linked, json.attrs, this.linkContext(linked)) : this.key(node, json.attrs), json: deepFreezePlainData(json) }
             if (node.type.name !== 'heading') { parsed.push(item); return }
             // Markdown reads no heading id but from a heading's own block: such a heading is named.
             const offset = headings === headingLines.length ? headingLines[heading++] : undefined
