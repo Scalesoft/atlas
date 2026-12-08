@@ -16,6 +16,7 @@ import { createDiagramsPlugin } from '../plugins/diagrams'
 import { createTocNode, createTocPlugin } from '../plugins/toc'
 import { createYouTrackPlugin } from '../plugins/youtrack'
 import { createPagesPlugin, pageReferenceNode } from '../plugins/pages'
+import { createEmojiPlugin } from '../plugins/emoji'
 import { alignItems, createMarkdownSourceSession, MAX_ALIGNMENT_CELLS, type MarkdownSourceApplyResult, type MarkdownSourceSession, type SessionItem } from './session'
 import { createProtectedFenceGuard } from './monaco/protectedBlocks'
 import { protectedFence } from './protectedFence'
@@ -26,7 +27,7 @@ const importedPages = import.meta.glob<MarkdownRichValue>('./fixtures/*.json', {
 
 const plugins = (): MarkdownPlugin[] => [
   createHeadingAnchorsPlugin(), createChartsPlugin(), createContactsPlugin(), createAttachmentsPlugin(), createOpenApiPlugin(),
-  createMathPlugin(), createDiagramsPlugin(), createTocPlugin(), createYouTrackPlugin({ client: { search: async () => [] } }), createPagesPlugin(),
+  createMathPlugin(), createDiagramsPlugin(), createTocPlugin(), createYouTrackPlugin({ client: { search: async () => [] } }), createPagesPlugin(), createEmojiPlugin(),
 ]
 
 // One detached editor builds test documents from Markdown, as the value loader does.
@@ -284,15 +285,13 @@ describe('Markdown source session: protection', () => {
     expectNoOp(reopened, result.value)
   })
 
-  it('protects a paragraph with a YouTrack issue, which would serialize as a plain link', () => {
+  it('keeps a paragraph with a YouTrack issue editable: the issue is written as a link and read back by it (5.4)', () => {
     const issue = { type: 'youtrackIssue', attrs: { id: '2-17', key: 'ATLAS-17', title: 'Oprava importu', url: 'https://youtrack.example.com/issue/ATLAS-17', state: 'Open' } }
     const value = rich([p('Viz ', issue, '.')])
     const markdown = codec.serializeMarkdown(editor, codec.parseRichDocument(value))
     expect(markdown).toBe('Viz [ATLAS-17: Oprava importu · Open](https://youtrack.example.com/issue/ATLAS-17).')
     const session = open(value)
-    const block = onlyBlock(session)
-    expect(block).toMatchObject({ reason: 'lossy', kind: 'paragraph', label: 'Chráněný blok: Odstavec „Viz ATLAS-17: Oprava importu · Open (https://youtrack…“' })
-    expect(block.label.length).toBeLessThanOrEqual(80)
+    expect(session.blocks.size).toBe(0)
     expectNoOp(session, value)
   })
 
@@ -304,8 +303,9 @@ describe('Markdown source session: protection', () => {
       chart: 'Chráněný blok: Graf „Tržby 2025“',
       openapi: 'Chráněný blok: API „New API“',
       attachment: 'Chráněný blok: Příloha „smlouva.pdf“',
-      'Chráněný blok: Odstavec „Úkol ATLAS-17: ': 'Chráněný blok: Odstavec „Úkol ATLAS-17: Oprava importu (https://youtrack.examp…“',
     })
+    // 5.4: a YouTrack issue is a link the source reads back, so its paragraph is text.
+    expect(session.text).toContain('Úkol [ATLAS-17')
     expect([...session.blocks.values()].every(block => block.reason === 'lossy')).toBe(true)
     expect(session.text).toContain('# Přehled\n\n```md-protected ')
     expect(session.text).toContain('\n\nMezi grafem a kontakty.\n\n')
@@ -447,6 +447,19 @@ describe('Markdown source session: protection', () => {
       const session = open(value)
       const renamed = contentOf(session.apply(session.text.replace('[Připojení VPN]', '[návod]')))[0]!.content![0]!.content![0]!.content![1]!
       expect(renamed).toMatchObject({ type: 'text', text: 'návod', marks: [{ type: 'link', attrs: { href: '/wiki/it/vpn' } }] })
+    })
+
+    it('a YouTrack issue and an emoji in a paragraph: the paragraph is text and both stay what they were', () => {
+      // 5.4 P4: an inline component written as a link or a character no longer protects its paragraph.
+      const issue: JSONContent = { type: 'youtrackIssue', attrs: { id: '2-1', key: 'ATL-1', title: 'Chyba', url: 'https://youtrack.example.test/issue/ATL-1', state: 'Open' } }
+      const emoji: JSONContent = { type: 'emoji', attrs: { name: 'smile' } }
+      const value = rich([{ type: 'bulletList', content: [item(p('Viz ', issue, ' a ', emoji, ' dál.'))] }])
+      expect(open(value).text).toBe('- Viz [ATL-1: Chyba · Open](https://youtrack.example.test/issue/ATL-1) a 😄 dál.\n')
+      expect(edit(value, 'dál.', 'ještě dál.')[0]!.content![0]!.content![0]!.content).toEqual([t('Viz '), issue, t(' a '), emoji, t(' ještě dál.')])
+      // A link with other text is the writer's own link; the character typed again is the emoji again.
+      const session = open(value)
+      const changed = contentOf(session.apply(session.text.replace('[ATL-1: Chyba · Open]', '[ATL-1]').replace('dál.', '😄')))[0]!.content![0]!.content![0]!.content!
+      expect(changed).toEqual([t('Viz '), t('ATL-1', [{ type: 'link', attrs: expect.objectContaining({ href: 'https://youtrack.example.test/issue/ATL-1' }) as never }]), t(' a '), emoji, t(' '), emoji])
     })
 
     it('a page reference in a heading is the reference again', () => {

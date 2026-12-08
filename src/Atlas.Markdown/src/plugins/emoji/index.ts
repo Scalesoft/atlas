@@ -185,7 +185,8 @@ export function createEmojiPlugin(options: EmojiPluginOptions = {}): MarkdownPlu
     return {
       extensions: [profile === 'rich' ? createRichEmoji(suggestion, options.enableEmoticons ?? false) : safeEmoji], commands: [insertEmoji, openEmojiPicker],
       actions: { slash: [{ id: 'emoji.picker', label: emojiStrings.pickerLabel, description: emojiStrings.pickerDescription, icon: 'svg:smile', keywords: ['emoji', 'smajlík', 'smajlik'], command: openEmojiPicker() }] },
-      markdownLossy(document) { let found = false; document.descendants(node => { found ||= node.type.name === 'emoji' }); return found },
+      // Written as its character; the page source gives the emoji back by that character (identity).
+      markdownLossy(document, options) { let found = false; if (!options?.ignoreIdentity) document.descendants(node => { found ||= node.type.name === 'emoji' }); return found },
       // Ctrl+Space on a written shortcode („:smile“ or „:smile:“): that emoji in its place, one undo step.
       intentions: ({ editor, from, to, text }) => {
         const name = /^:([a-zA-Z0-9_+-]+):?$/u.exec(text)?.[1], item = name ? resolve(name) : undefined

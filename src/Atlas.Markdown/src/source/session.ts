@@ -304,9 +304,11 @@ class SourceSession implements MarkdownSourceSession {
   private items: OriginalItem[] = []
   private trailingBlanks: JSONContent[] = []
   private segmentCache = new Map<string, readonly SessionItem[]>()
-  /** Carried image presentations by address, and page references by address and title (see `restore`). */
+  /** Carried image presentations by address, and inline components by the link or text they are written as (see `restore`). */
   private readonly presentations = new Map<string, unknown>()
-  private readonly pageReferences = new Map<string, unknown>()
+  private readonly references = new Map<string, unknown>()
+  /** The texts of components known by a symbol, to find them inside text. */
+  private symbols: RegExp | undefined
   /** The top-level headings' attributes by id, and the ids the stored page has twice (not this session's to judge). */
   private readonly headings = new Map<string, Record<string, unknown>>()
   private readonly repeatedIds = new Set<string>()
@@ -413,15 +415,26 @@ class SourceSession implements MarkdownSourceSession {
       if (pool.has(key) && !sameJson(pool.get(key), value)) ambiguous.add(key)
       else pool.set(key, value)
     }
+    const keys = new Map<string, string | undefined>()
     document.descendants(node => {
       if (node.type.name === 'image') carry(this.presentations, String(node.attrs.src), isDefaultImagePresentation(node.attrs.presentation) ? null : node.attrs.presentation)
-      if (node.type.name === 'pageReference') carry(this.pageReferences, pageKey(node.attrs.url, node.attrs.title), { type: node.type.name, attrs: { ...node.attrs } })
+      // An inline component written as one link or one text (a page reference, a YouTrack issue, an emoji) is known by it.
+      if (node.isInline && node.isAtom && !node.isText) {
+        const json = JSON.stringify(node.toJSON())
+        if (!keys.has(json)) keys.set(json, this.identityKey(node))
+        const key = keys.get(json)
+        if (key !== undefined) carry(this.references, key, { type: node.type.name, attrs: { ...node.attrs } })
+      }
       const link = node.isText ? node.marks.find(mark => mark.type.name === 'link') : undefined
-      if (link) carry(this.pageReferences, pageKey(link.attrs.href, node.text), null)
+      if (link) carry(this.references, pageKey(link.attrs.href, node.text), null)
     })
-    for (const pool of [this.presentations, this.pageReferences]) {
+    for (const pool of [this.presentations, this.references]) {
       for (const [key, value] of pool) if (value === null || ambiguous.has(key)) pool.delete(key)
     }
+    // A component known by a symbol (an emoji) is found inside text; one known by a word would take ordinary text.
+    const symbols = [...this.references.keys()].filter(key => key.startsWith('\n') && !/[\p{L}\p{N}\s]/u.test(key.slice(1)))
+      .map(key => key.slice(1)).sort((a, b) => b.length - a.length)
+    this.symbols = symbols.length ? new RegExp(symbols.map(symbol => symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gu') : undefined
     document.forEach(node => {
       const id = node.type.name === 'heading' ? node.attrs.headingId as unknown : null
       if (typeof id !== 'string') return
@@ -535,7 +548,7 @@ class SourceSession implements MarkdownSourceSession {
     // with more in its block it holds that, the aliases (which the block does not say) and what the host makes of the change.
     // Its text is restored as any other (a page reference in it).
     if (top && read.type === 'heading') {
-      const node = read.content ? { ...read, content: read.content.map(child => this.restore(child)) } : read
+      const node = read.content ? { ...read, content: read.content.flatMap(child => this.restoreInline(child)) } : read
       const id = node.attrs?.headingId as unknown
       const original = typeof id === 'string' && !this.repeatedIds.has(id) ? this.headings.get(id) : undefined
       if (!original) return node
@@ -549,14 +562,43 @@ class SourceSession implements MarkdownSourceSession {
     if (node.type === 'image' && isDefaultImagePresentation(node.attrs?.presentation) && this.presentations.has(String(node.attrs?.src))) {
       return { ...node, attrs: { ...node.attrs, presentation: this.presentations.get(String(node.attrs?.src)) } }
     }
-    if (node.type === 'text') {
-      const link = node.marks?.find(mark => mark.type === 'link')
-      const page = link && !link.attrs?.title && this.pageReferences.get(pageKey(link.attrs?.href, node.text))
-      if (!page) return node
+    return node.content ? { ...node, content: node.content.flatMap(child => this.restoreInline(child)) } : node
+  }
+
+  /**
+   * Text that is an inline component of the page as it is written: a link with the address and text of a page reference or a
+   * YouTrack issue (and no tooltip of its own) is that component again, and so is the character of an emoji inside text.
+   */
+  private restoreInline(node: JSONContent): JSONContent[] {
+    if (node.type !== 'text') return [this.restore(node)]
+    const link = node.marks?.find(mark => mark.type === 'link')
+    if (link) {
+      const reference = !link.attrs?.title && this.references.get(pageKey(link.attrs?.href, node.text))
+      if (!reference) return [node]
       const marks = node.marks!.filter(mark => mark !== link)
-      return { ...page as JSONContent, ...(marks.length ? { marks } : {}) }
+      return [{ ...reference as JSONContent, ...(marks.length ? { marks } : {}) }]
     }
-    return node.content ? { ...node, content: node.content.map(child => this.restore(child)) } : node
+    if (!this.symbols || node.marks?.some(mark => mark.type === 'code')) return [node]
+    const parts: JSONContent[] = []
+    let last = 0
+    for (const match of node.text!.matchAll(this.symbols)) {
+      if (match.index > last) parts.push({ ...node, text: node.text!.slice(last, match.index) })
+      parts.push({ ...this.references.get(pageKey('', match[0])) as JSONContent, ...(node.marks?.length ? { marks: node.marks } : {}) })
+      last = match.index + match[0].length
+    }
+    if (last && last < node.text!.length) parts.push({ ...node, text: node.text!.slice(last) })
+    return parts.length ? parts : [node]
+  }
+
+  /** The link or the text an inline component reads back as, when it is one: its key for `restoreInline`. */
+  private identityKey(node: Node): string | undefined {
+    try {
+      const read = this.parse(this.codec.serializeMarkdown(this.editor!, this.codec.schema.nodes.paragraph!.create(null, [node.mark([])]))).firstChild
+      const text = read?.childCount === 1 ? read.firstChild : null
+      const link = text?.marks.find(mark => mark.type.name === 'link')
+      if (!text?.isText || text.marks.length > (link ? 1 : 0) || link?.attrs.title) return undefined
+      return pageKey(link?.attrs.href ?? '', text.text)
+    } catch { return undefined }
   }
 
   /** The Markdown of the block that `markdown` alone reads back, when that is `node` again. */

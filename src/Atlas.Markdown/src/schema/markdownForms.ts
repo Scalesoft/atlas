@@ -13,9 +13,11 @@ export const MARKDOWN_FORMS: Readonly<Record<string, MarkdownForm>> = {
   bulletList: 'standard', orderedList: 'standard', listItem: 'standard', taskList: 'standard', taskItem: 'standard',
   timedList: 'standard', timedItem: 'standard', codeBlock: 'standard', horizontalRule: 'standard', hardBreak: 'standard',
   image: 'standard', table: 'standard', tableRow: 'standard', tableHeader: 'standard', tableCell: 'standard',
-  pageReference: 'standard', diagram: 'standard', mathBlock: 'standard', mathInline: 'standard',
+  diagram: 'standard', mathBlock: 'standard', mathInline: 'standard',
+  // Written as a link or a character; the page source gives the page's own node back by that text (identity, `restore`).
+  pageReference: 'standard', youtrackIssue: 'standard', emoji: 'standard',
   chart: 'dialect', contactCard: 'dialect', contactInline: 'dialect', secretReference: 'dialect', secretInlineReference: 'dialect',
-  attachment: 'token', concealedContent: 'token', emoji: 'token', openapi: 'token', tableOfContents: 'token', youtrackIssue: 'token',
+  attachment: 'token', concealedContent: 'token', openapi: 'token', tableOfContents: 'token',
   'mark:link': 'standard', 'mark:bold': 'standard', 'mark:italic': 'standard', 'mark:strike': 'standard',
   'mark:highlight': 'standard', 'mark:code': 'standard', 'mark:underline': 'token',
 }

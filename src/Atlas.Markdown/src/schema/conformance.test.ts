@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JSONContent } from '@tiptap/core'
 import type { MarkdownRichValue } from '../core'
+import { MarkdownPluginRegistry } from '../core/plugins/registry'
+import { MarkdownDocumentCodec } from '../engine/documentCodec'
 import { createMarkdownSourceSession } from '../source/session'
 import { describeMarkdownSchema } from '.'
 import { builtinPlugins } from './builtinPlugins.testSupport'
@@ -9,10 +11,13 @@ import { MARKDOWN_FORMS } from './markdownForms'
 
 // The Markdown contract of the schema (docs/markdown/analysis-source-5.4.md §5, contract R1–R4 of the dialect):
 // - every node and mark declares its Markdown form (markdownForms.ts);
-// - a `standard` or `dialect` one stays editable in the page source in every context (paragraph, list, task, quote, alert,
-//   table cell, heading), with every hostile text, and unchanged text gives back the same page (R1);
+// - a `standard` or `dialect` one stays editable in the page source in every context (paragraph, heading, lists, task,
+//   quote, alert, table cell; a block component also inside a list item and a quote), with every hostile text;
+// - an edit next to it keeps it exactly (the edited block is read from Markdown, not given back from the page), and a
+//   copy of a block read from its Markdown is the block again (R1);
 // - the server writes the same Markdown (R4): the samples go to tests/fixtures/content/conformance.json, whose Markdown
-//   EditorMarkdownWriterParityTests writes and the web golden test (src/Atlas.Web/src/wikiImportGolden.test.ts) checks.
+//   EditorMarkdownWriterParityTests writes and the web golden test (src/Atlas.Web/src/wikiImportGolden.test.ts) checks;
+//   MarkdownConformanceTests sends an edit through the MCP path.
 // The samples come from the web document fixture, which holds every node and mark as the editor saves them, so a new
 // component is in the corpus once it is in that fixture (manifest.test.ts requires it there).
 // After a change, regenerate the corpus and the server's golden file:
@@ -26,13 +31,16 @@ const webDocument = JSON.parse(fs.readFileSync(local('../../../../tests/Atlas.Ma
 const corpusPath = local('../../../../tests/fixtures/content/conformance.json')
 
 /**
- * What the page source still protects although the form says it could be text, with the package that removes it. The
- * test fails both when a sample outside this list is protected and when one listed here no longer is: shrink it.
+ * What the page source still protects although the form says it could be text, with the reasons it gives and the package
+ * that removes it. The test fails when a sample outside this list is protected, when one here is protected for other
+ * reasons, and when one here no longer is: the list only shrinks.
  */
-const PENDING: Readonly<Record<string, string>> = {
-  'block heading aligned': 'Markdown carries no alignment of a paragraph or heading; carrying it by the block\'s identity is 5.5 (P7).',
-  'block bulletList': 'A nested ordered list from 3 does not interrupt its item\'s paragraph (CommonMark: only from 1); both writers should separate it with a blank line, 5.5 (P7).',
-  'block table+chart': 'P5: the source checks a chart without the table it draws from.',
+const PENDING: Readonly<Record<string, { reasons: string; why: string }>> = {
+  'block heading aligned': { reasons: 'lossy', why: 'Markdown carries no alignment of a paragraph or heading; carrying it by the block identity is 5.5 (P7).' },
+  'block bulletList': { reasons: 'round-trip', why: 'A nested ordered list from 3 does not interrupt its item paragraph (CommonMark: only from 1); both writers should separate it with a blank line, 5.5 (P7).' },
+  'block bulletList in bullet': { reasons: 'round-trip', why: 'The same list, nested once more.' },
+  'block bulletList in quote': { reasons: 'round-trip', why: 'The same list in a quote.' },
+  'block table+chart': { reasons: 'lossy, round-trip', why: 'P5: the source checks a chart without the table it draws from.' },
 }
 
 /** Texts that look like Markdown or the dialect (the measurement of the analysis, §3). */
@@ -62,7 +70,8 @@ const CONTEXTS: Record<string, (content: JSONContent[]) => JSONContent> = {
   ] }),
 }
 
-interface Sample { name: string; blocks: JSONContent[] }
+/** A sample with inline content ends in `po.`; an edit turns it into `potom.` (one word next to the component). */
+interface Sample { name: string; blocks: JSONContent[]; inline: boolean }
 
 /** Every node and mark type a value uses, as `MARKDOWN_FORMS` names them. */
 function typesOf(nodes: readonly JSONContent[]): Set<string> {
@@ -76,15 +85,30 @@ function typesOf(nodes: readonly JSONContent[]): Set<string> {
   return types
 }
 
+const schema = new MarkdownDocumentCodec('rich', new MarkdownPluginRegistry(builtinPlugins(), 'rich'), { profile: 'rich' }).schema
+/** Whether the schema allows the block (a component inside a list item or a quote). */
+function allowed(block: JSONContent): boolean {
+  try { schema.nodeFromJSON(block).check(); return true } catch { return false }
+}
+
 function samples(): Sample[] {
   const blocks = webDocument.document.content as JSONContent[]
   const result: Sample[] = []
-  // Each block of the fixture alone; a chart with the table it draws from, as they come together.
+  // Each block of the fixture alone, and inside a list item and a quote where the schema allows it; a chart with the table
+  // it draws from, as they come together.
   for (const block of blocks) {
     if (block.type === 'paragraph' && !block.content?.length) continue
     if (block.type === 'chart') continue
     const chart = block.type === 'table' ? blocks.find(item => item.type === 'chart') : undefined
-    result.push({ name: `block ${block.type}${chart ? '+chart' : ''}${block.attrs?.textAlign ? ' aligned' : ''}`, blocks: chart ? [block, chart] : [block] })
+    result.push({ name: `block ${block.type}${chart ? '+chart' : ''}${block.attrs?.textAlign ? ' aligned' : ''}`, blocks: chart ? [block, chart] : [block], inline: false })
+    if (chart || block.type === 'paragraph' || block.type === 'heading') continue
+    const nested = {
+      bullet: { type: 'bulletList', content: [{ type: 'listItem', content: [p([t('Bod')]), block] }] },
+      quote: { type: 'blockquote', content: [block] },
+    }
+    for (const [context, wrapped] of Object.entries(nested)) {
+      if (allowed(wrapped)) result.push({ name: `block ${block.type} in ${context}`, blocks: [wrapped], inline: false })
+    }
   }
   // Each inline node and marked text of the fixture's paragraph, in every context.
   const inline = (blocks.find(block => block.type === 'paragraph' && (block.content?.length ?? 0) > 5)?.content ?? [])
@@ -94,14 +118,14 @@ function samples(): Sample[] {
     for (const [context, wrap] of Object.entries(CONTEXTS)) {
       if (context === 'heading' && item.type === 'hardBreak') continue
       // A line break between spaces would start its line with one, which Markdown drops (and nobody sees).
-      result.push({ name: `${name} in ${context}`, blocks: [wrap(item.type === 'hardBreak' ? [t('Před'), item, t('po.')] : [t('Před '), item, t(' po.')])] })
+      result.push({ name: `${name} in ${context}`, blocks: [wrap(item.type === 'hardBreak' ? [t('Před'), item, t('po.')] : [t('Před '), item, t(' po.')])], inline: true })
     }
   }
   // Each hostile text, plain and bold, in every context.
   for (const text of HOSTILE) {
     for (const [context, wrap] of Object.entries(CONTEXTS)) {
-      result.push({ name: `${JSON.stringify(text)} in ${context}`, blocks: [wrap([t(`Před ${text} po.`)])] })
-      result.push({ name: `${JSON.stringify(text)} bold in ${context}`, blocks: [wrap([t('Před '), t(text, [{ type: 'bold' }]), t(' po.')])] })
+      result.push({ name: `${JSON.stringify(text)} in ${context}`, blocks: [wrap([t(`Před ${text} po.`)])], inline: true })
+      result.push({ name: `${JSON.stringify(text)} bold in ${context}`, blocks: [wrap([t('Před '), t(text, [{ type: 'bold' }]), t(' po.')])], inline: true })
     }
   }
   return result
@@ -109,6 +133,63 @@ function samples(): Sample[] {
 
 const value = (blocks: JSONContent[]): MarkdownRichValue => ({ format: 'atlas-rich', version: 1, plugins: webDocument.plugins,
   document: { type: 'doc', content: [p([t('Úvod.')]), ...blocks] } as MarkdownRichValue['document'] })
+
+/**
+ * The edit of an inline sample: its last text ends in `potom.` instead of `po.`; a space at the edge of bold or italic
+ * moves outside the mark, as the writer writes it (`** a**` is not Markdown) and nobody sees.
+ */
+function edited(blocks: JSONContent[]): JSONContent[] {
+  const copy = structuredClone(blocks)
+  let last: JSONContent | undefined
+  const visit = (node: JSONContent) => {
+    if (node.type === 'text' && node.text!.endsWith('po.')) last = node
+    if (node.content?.some(child => child.marks?.some(mark => mark.type === 'bold' || mark.type === 'italic'))) node.content = expel(node.content)
+    node.content?.forEach(visit)
+  }
+  copy.forEach(visit)
+  last!.text = `${last!.text!.slice(0, -3)}potom.`
+  return copy
+}
+
+function expel(content: JSONContent[]): JSONContent[] {
+  const split = content.flatMap(node => {
+    const marks = node.marks?.filter(mark => mark.type !== 'bold' && mark.type !== 'italic') ?? []
+    if (node.type !== 'text' || marks.length === (node.marks?.length ?? 0)) return [node]
+    const [, lead, core, trail] = /^(\s*)([^]*?)(\s*)$/.exec(node.text!)!
+    const outside = (text: string): JSONContent => ({ type: 'text', text, ...(marks.length ? { marks } : {}) })
+    return [...lead ? [outside(lead)] : [], ...core ? [{ ...node, text: core }] : [], ...trail ? [outside(trail)] : []]
+  })
+  return split.reduce<JSONContent[]>((all, node) => {
+    const last = all.at(-1)
+    return last?.type === 'text' && node.type === 'text' && JSON.stringify(last.marks ?? []) === JSON.stringify(node.marks ?? [])
+      ? [...all.slice(0, -1), { ...last, text: `${last.text}${node.text}` }] : [...all, node]
+  }, [])
+}
+
+/**
+ * Where `actual` differs from `expected`: every key of `expected` must be there (the editor adds attribute defaults), and a
+ * heading's id is the source's to give (a copied heading gets a new one).
+ */
+function difference(actual: unknown, expected: unknown, path = ''): string | undefined {
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual) || actual.length !== expected.length) return `${path}: ${JSON.stringify(actual)?.slice(0, 160)} instead of ${JSON.stringify(expected).slice(0, 160)}`
+    for (let index = 0; index < expected.length; index++) {
+      const found = difference(actual[index], expected[index], `${path}[${index}]`)
+      if (found) return found
+    }
+    return undefined
+  }
+  if (expected && typeof expected === 'object') {
+    if (!actual || typeof actual !== 'object') return `${path}: ${JSON.stringify(actual)} instead of an object`
+    for (const [key, item] of Object.entries(expected)) {
+      if (key === 'headingId') continue
+      const found = difference((actual as Record<string, unknown>)[key], item, `${path}.${key}`)
+      if (found) return found
+    }
+    return undefined
+  }
+  return actual === expected || (expected === null && actual === undefined) ? undefined : `${path}: ${JSON.stringify(actual)} instead of ${JSON.stringify(expected)}`
+}
 
 beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) })
 afterEach(() => { vi.restoreAllMocks() })
@@ -120,12 +201,9 @@ describe('Markdown contract of the schema', () => {
     const types = [...manifest.nodes.map(node => node.name), ...manifest.marks.map(mark => `mark:${mark.name}`)]
     expect(types.filter(type => !declared.has(type)), 'Declare it in schema/markdownForms.ts').toEqual([])
     expect([...declared].filter(type => !types.includes(type)), 'Remove it from schema/markdownForms.ts').toEqual([])
-    // The fixture the samples come from holds every one of them.
-    const used = typesOf([webDocument.document as JSONContent])
-    expect(types.filter(type => !used.has(type))).toEqual([])
   })
 
-  it('keeps every standard and dialect form editable in the page source, and unchanged text the same page', () => {
+  it('keeps every standard and dialect form editable in the page source, and an edit next to it keeps it exactly', () => {
     const plugins = builtinPlugins()
     const mismatches: string[] = []
     const pending = new Set<string>()
@@ -133,37 +211,50 @@ describe('Markdown contract of the schema', () => {
       const token = [...typesOf(sample.blocks)].some(type => MARKDOWN_FORMS[type] === 'token')
       const session = createMarkdownSourceSession({ value: value(sample.blocks), plugins })
       try {
-        const reasons = [...session.blocks.values()].map(block => block.reason)
-        if (sample.name in PENDING) {
-          if (reasons.length) pending.add(sample.name)
-        } else if (reasons.length && !token) mismatches.push(`${sample.name}: protected (${reasons.join(', ')})`)
-        else if (!reasons.length && token) mismatches.push(`${sample.name}: a token is editable, declare its form`)
-        const result = session.apply(session.text)
-        if (!result.ok || result.changed) mismatches.push(`${sample.name}: unchanged text ${result.ok ? 'changes the page' : `is refused: ${result.diagnostics[0]?.message}`}`)
+        const reasons = [...new Set([...session.blocks.values()].map(block => block.reason))].join(', ')
+        const listed = PENDING[sample.name]
+        if (listed) {
+          if (reasons && reasons !== listed.reasons) mismatches.push(`${sample.name}: protected (${reasons}), PENDING says ${listed.reasons}`)
+          if (reasons) pending.add(sample.name)
+        } else if (reasons && !token) mismatches.push(`${sample.name}: protected (${reasons})`)
+        else if (!reasons && token) mismatches.push(`${sample.name}: a token is editable, declare its form`)
+        const unchanged = session.apply(session.text)
+        if (!unchanged.ok || unchanged.changed) mismatches.push(`${sample.name}: unchanged text ${unchanged.ok ? 'changes the page' : `is refused: ${unchanged.diagnostics[0]?.message}`}`)
+        if (reasons) continue
+        // The edited block is read from its Markdown; a copy of a block after a paragraph is read from Markdown as well.
+        const body = session.text.slice('Úvod.\n\n'.length)
+        const at = session.text.lastIndexOf('po.')
+        const [text, expected] = sample.inline
+          ? [`${session.text.slice(0, at)}potom.${session.text.slice(at + 3)}`, edited(sample.blocks)]
+          : [`${session.text}\nOddělovač.\n\n${body}`, [...sample.blocks, p([t('Oddělovač.')]), ...sample.blocks]]
+        const result = session.apply(text)
+        const found = result.ok ? difference((result.value.document.content as unknown as JSONContent[]).slice(1), expected) : `refused: ${result.diagnostics[0]?.message}`
+        if (found) mismatches.push(`${sample.name}: the edit ${found}`)
       } finally {
         session.destroy()
       }
     }
     expect(mismatches).toEqual([])
     expect(Object.keys(PENDING).filter(name => !pending.has(name)), 'No longer protected: remove from PENDING').toEqual([])
-  }, 120_000)
+  }, 180_000)
 
   it('keeps the corpus the server writer is checked on', () => {
     // The server writer's output must equal the editor's for each document (golden file). One document per context, its
-    // samples in one list, quote or table, keeps the file small; the page source checks above take them one by one.
+    // samples in one list, quote, alert or table, keeps the file small; the page source checks above take them one by one.
     const merged = (blocks: JSONContent[]) => blocks.reduce<JSONContent[]>((all, block) => {
       const last = all.at(-1)
-      if (!last || last.type !== block.type || !['bulletList', 'blockquote', 'table'].includes(block.type!)) return [...all, block]
+      if (!last || last.type !== block.type || !['bulletList', 'orderedList', 'taskList', 'blockquote', 'callout', 'table'].includes(block.type!)) return [...all, block]
       return [...all.slice(0, -1), { ...last, content: [...last.content!, ...block.content!.slice(block.type === 'table' ? 1 : 0)] }]
     }, [])
-    const contexts = ['paragraph', 'heading', 'bullet', 'quote', 'cell'] as const
+    const contexts = Object.keys(CONTEXTS)
     const blocks = webDocument.document.content as JSONContent[]
     const inline = (blocks.find(block => block.type === 'paragraph' && (block.content?.length ?? 0) > 5)?.content ?? [])
       .filter(node => node.type !== 'text' || node.marks?.length)
     const corpus = [
       { name: 'blocks', content: value(blocks.filter(block => block.type !== 'paragraph' || block.content?.length)) },
       ...contexts.map(context => ({ name: `inline in ${context}`, content: value(merged(inline
-        .filter(item => context !== 'heading' || item.type !== 'hardBreak').map(item => CONTEXTS[context]!([t('Před '), item, t(' po.')])))) })),
+        .filter(item => context !== 'heading' || item.type !== 'hardBreak')
+        .map(item => CONTEXTS[context]!(item.type === 'hardBreak' ? [t('Před'), item, t('po.')] : [t('Před '), item, t(' po.')])))) })),
       ...contexts.map(context => ({ name: `hostile in ${context}`, content: value(merged(HOSTILE
         .map(text => CONTEXTS[context]!([t(`Před ${text} / `), t(text, [{ type: 'bold' }]), t(' po.')])))) })),
     ]

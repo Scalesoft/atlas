@@ -212,9 +212,10 @@ export function createYouTrackPlugin(options: YouTrackPluginOptions): MarkdownPl
           return [{ id: 'youtrack.from-text', label: youtrackStrings.issueFromText(key), icon: 'svg:ticket', keywords: ['youtrack', 'ukol'],
             run: () => { editor.commands.command(searchAt({ query: key, at, replaces: written })) } }]
         },
-        markdownLossy(document) {
+        // Written as a link; the page source gives the issue back by that link (identity).
+        markdownLossy(document, options) {
           let lossy = false
-          document.descendants(node => { if (node.type.name === 'youtrackIssue') lossy = true })
+          if (!options?.ignoreIdentity) document.descendants(node => { if (node.type.name === 'youtrackIssue') lossy = true })
           return lossy
         },
         onCreate: () => () => { signal.removeEventListener('abort', onAbort); cancel() },
