@@ -180,6 +180,19 @@ public sealed class WikiImportFidelityTests
     }
 
     [Fact]
+    public void Mermaid_judges_whitespace_before_a_directive_or_front_matter_as_the_diagram_plugin_does()
+    {
+        // JavaScript's \s, as plugins/diagrams normalizeDiagram and the server's validator: a byte order mark before a directive's {,
+        // a no-break space or a line separator before front matter refuse the diagram; a next-line character is no such space.
+        string bom = char.ConvertFromUtf32(0xFEFF), noBreak = char.ConvertFromUtf32(0xA0), separator = char.ConvertFromUtf32(0x2028), nextLine = char.ConvertFromUtf32(0x85);
+        foreach (var source in new[] { $"%%{bom}{{init: {{}}}}%%\nflowchart LR", $"flowchart LR\n{noBreak}---\n  A", $"flowchart LR{separator}---" })
+        {
+            Assert.Empty(Nodes(Root(Convert($"```mermaid\n{source}\n```")), "diagram"));
+        }
+        Assert.Single(Nodes(Root(Convert($"```mermaid\n%%{nextLine}{{x}}\nflowchart LR\n```")), "diagram"));
+    }
+
+    [Fact]
     public void GitHub_and_Obsidian_alerts_and_WikiJs_classes_become_callouts()
     {
         var result = Convert("> [!NOTE]\n> Frozen on Fridays.\n\n> [!warning]- Budget risk\n> Over by **10 %**.\n\n> Pager duty.\n{.is-danger}\n\n> [!custom]\n> Sample.\n\n> Plain quote.");

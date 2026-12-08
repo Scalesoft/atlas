@@ -78,6 +78,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Zavřený panel diagramu vypadá pro čtenáře i pisatele stejně (kontrakt editovatelnosti, pravidlo 3): nápověda podle režimu se nastaví až při otevření.
 - Uložení stránky s dlouhým textem bez mezer plným `==` už nezatíží server ani editor (dřív i desítky sekund při každém uložení).
 - Výsledky hledání a náhledy stránek na tabulích ukazují u diagramu jeho popisek, ne volby `caption=`, `layout=` a `curve=`.
+- Import wiki: diagram Mermaid s neviditelným znakem (BOM) před direktivou `%%{` už neshodí import stránky, zůstane blokem kódu.
 
 ### Značka
 - Vivid Vanilla: vanilkový lusk ve stylu Bloom se promíchá do duhy a jednou po něm přejede odlesk (`tooling/brand/vanilla-mark.mjs`).

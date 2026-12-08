@@ -109,7 +109,9 @@ public static partial class WikiMarkdownConverter
         return System.Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     }
 
-    [GeneratedRegex(@"%%\s*\{|(?:^|[\n\r\u2028\u2029])[\t\v\f \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]*---|</?[a-z!]", RegexOptions.IgnoreCase)]
+    // The plugin's pattern with JavaScript's \s (.NET's has no byte order mark): a diagram the validator refuses failed the page's import.
+    [GeneratedRegex(@"%%[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*\{|(?:^|[\n\r\u2028\u2029])[\t\v\f \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]*---|</?[a-z!]",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DiagramForbidden();
 
     // Non-backtracking: the leading whitespace run is unanchored and would otherwise be retried at every position.
