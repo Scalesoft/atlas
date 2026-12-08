@@ -35,7 +35,12 @@ span.md-module > * { min-width: 0; }
 .md-image-view.ProseMirror-selectednode { outline: 2px solid var(--md-accent, #4675bf); }
 .md-image-view figcaption { text-align: center; font-size: .85em; margin-top: .6rem; color: var(--md-text-muted, #667085); }
 .md-image-resize { cursor: ew-resize !important; touch-action: none; }
-.md-image-zoom { border: 0; border-radius: 12px; width: min(1000px, 85vw); max-height: 85vh; overflow: auto; }
+/* The zoom is a dialog in <body>, outside the editor: it takes the editor's type and colours itself (Times otherwise). Only its
+   content scrolls, so a drawing wider than a phone keeps „Zavřít“ in view. */
+.md-image-zoom { box-sizing: border-box; border: 0; border-radius: 12px; width: min(1000px, calc(100vw - 32px)); max-width: none; max-height: 85dvh;
+  overflow: hidden; padding: 16px; color: var(--text, #17212b); background: var(--paper, #fff); font: 14px/1.5 var(--font-sans, Inter, ui-sans-serif, sans-serif); }
+.md-image-zoom[open] { display: flex; flex-direction: column; }
+.md-image-zoom > :where(:not(.md-image-zoom-close)) { min-height: 0; overflow: auto; }
 .md-image-zoom::backdrop { background: #101928bb; }
 .md-callout { margin: 1rem 0; padding: 1rem 1.2rem; border-inline-start: 4px solid #5684c4; border-radius: 8px; background: color-mix(in srgb, #5684c4 9%, transparent); }
 .md-callout[data-variant=tip] { border-color: #33836b; background: color-mix(in srgb, #33836b 9%, transparent); }

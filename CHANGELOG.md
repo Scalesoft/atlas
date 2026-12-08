@@ -25,6 +25,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 
 ### Tabulky na telefonu
 - Tabulka v úzkém dokumentu (telefon, úzký sloupec vedle panelu) využije celou šířku textu: její okraje lícují s odstavci a bloky kódu, nad ní už není prázdný pruh a text v buňkách se láme méně. Úchyty řádků a sloupců a „+“ pro vložení leží při úpravách přes okraj tabulky místo rezervovaného místa kolem ní, takže odemknutí úprav tabulku neposune a kolem tabulky, která se vejde, se neobjeví posuvník. Na širší stránce se nic nemění.
+- Zvětšený diagram, graf nebo obrázek má písmo a barvy editoru (tlačítko „Zavřít“ bylo patkovým písmem a v tmavém režimu svítil bílý dialog). Na telefonu se široká kresba posouvá uvnitř dialogu a „Zavřít“ zůstává vpravo nahoře na očích.
 
 ### Zdroj stránky
 - Blok kódu, jehož text končí prázdným řádkem nebo obsahuje vlastní ohraničení ```` ``` ```` (třeba vložený Markdown), už se ve zdroji stránky nezamyká jako „Chráněný blok“: zapisuje se delším ohraničením a koncový řádek si drží, takže se čte zpět beze změny a dá se upravovat. Totéž platí pro Markdown, který vrací API a MCP.
