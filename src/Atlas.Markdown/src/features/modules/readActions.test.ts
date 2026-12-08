@@ -54,4 +54,23 @@ describe('read actions of a block', () => {
     expect(release).toHaveBeenCalledOnce()
     expect(document.activeElement).toBe(opener)
   })
+
+  it('grows in and leaves on the same curve, and goes only once it has left', async () => {
+    let leave!: () => void
+    const animate = vi.fn((frames: Keyframe[]) => ({ cancel() {}, finished: frames.some(frame => frame.transform === 'scale(.98)' && frame.opacity === 0) && frames[0]!.opacity === 1
+      ? new Promise<void>(resolve => { leave = resolve }) : Promise.resolve() }))
+    Object.defineProperty(Element.prototype, 'animate', { configurable: true, writable: true, value: animate })
+    try {
+      const opener = document.body.appendChild(document.createElement('button'))
+      const release = vi.fn()
+      const close = zoomMarkdownBlock({ opener, label: 'Graf', render: () => release })
+      expect(animate.mock.calls[0]![0]).toEqual([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }])
+      close()
+      expect(document.querySelector('dialog.md-block-zoom')).not.toBeNull()
+      expect(release).not.toHaveBeenCalled()
+      leave(); await Promise.resolve(); await Promise.resolve()
+      expect(document.querySelector('dialog.md-block-zoom')).toBeNull()
+      expect(release).toHaveBeenCalledOnce()
+    } finally { delete (Element.prototype as { animate?: unknown }).animate }
+  })
 })

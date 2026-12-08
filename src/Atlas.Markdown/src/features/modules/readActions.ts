@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { animateMarkdownMotion, markdownMotion } from '../../core/motion'
 import { registerMarkdownOverlay } from '../../core/overlay'
 import { copyMarkdownOverlayTheme } from '../../core/overlayTheme'
 import { createIconElement, type MarkdownIconName } from '../../ui/iconMarkup'
@@ -88,16 +89,31 @@ export function zoomMarkdownBlock(options: MarkdownZoomOptions): () => void {
   const unregister = editor && !editor.isDestroyed ? registerMarkdownOverlay(editor, dialog, { modal: true }) : () => {}
   const release = options.render(body)
   let done = false
+  const leave = () => {
+    try { if (typeof release === 'function') release() } finally {
+      dialog.close?.(); dialog.remove()
+      if (opener.isConnected) opener.focus({ preventScroll: true })
+      if (editor && !editor.isDestroyed && opener.ownerDocument.activeElement !== opener) editor.view.focus()
+    }
+  }
   const finish = () => {
     if (done) return
     done = true; unregister(); options.signal?.removeEventListener('abort', finish)
-    try { if (typeof release === 'function') release() } finally { dialog.remove(); if (opener.isConnected) opener.focus({ preventScroll: true }); if (editor && !editor.isDestroyed && opener.ownerDocument.activeElement !== opener) editor.view.focus() }
+    if (typeof dialog.animate !== 'function') { leave(); return }
+    // It leaves as the diagram editor's dialog does (contract: in 200 ms, out 160 ms on the same curve), and goes once it has.
+    const motion = markdownMotion(dialog), duration = motion.duration('target')
+    animateMarkdownMotion(dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion)
+    void animateMarkdownMotion(dialog, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98)' }], { duration, fill: 'forwards' }, motion)
+      .finished.then(leave, leave)
   }
   close.onclick = finish
   dialog.addEventListener('cancel', event => { event.preventDefault(); finish() })
   dialog.addEventListener('click', event => { if (event.target === dialog) finish() })
   options.signal?.addEventListener('abort', finish, { once: true })
   if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '')
+  const motion = markdownMotion(dialog)
+  animateMarkdownMotion(dialog, [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: motion.duration('base'), fill: 'none' }, motion)
+  animateMarkdownMotion(dialog, [{ opacity: 0 }, { opacity: 1 }], { duration: motion.duration('base'), fill: 'none', pseudoElement: '::backdrop' }, motion)
   close.focus({ preventScroll: true })
   return finish
 }

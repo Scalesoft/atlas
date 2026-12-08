@@ -6,13 +6,11 @@ import { observeMarkdownEditability } from '../modules/editability'
 import { checkPixelBudget, imageSource, resourcePolicyFor } from './resourcePolicy'
 import { runResourceTask } from './resourceQueue'
 import { createMarkdownContextToolbar, openMarkdownContextPopover, markdownContextIcon, type MarkdownContextToolbar } from '../modules/contextToolbar'
-import { registerMarkdownOverlay } from '../../core/overlay'
-import { copyMarkdownOverlayTheme } from '../../core/overlayTheme'
+import { zoomMarkdownBlock } from '../modules/readActions'
 import { defaultImagePresentation, imagePresentation, imageStyle, imageFilter, imageViewportStyle, imageCropStyle, imageGeometry, type ImagePresentation } from './presentation'
 import { renderImagePanel, imagePanelTitles, type ImagePanel } from './imageControls'
 import { dispatchMarkdownHistoryOperation } from '../../engine/historyBoundary'
 import { imageCropInsets, moveImageCropCorner, type CropCorner } from './imageCrop'
-import { markdownStrings } from '../../ui/strings'
 import { imagesStrings } from '../../ui/strings/images'
 
 export function createImageView({ node: initial, editor, getPos, view }: NodeViewRendererProps) {
@@ -56,16 +54,13 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
     if (abort.signal.aborted || editor.isDestroyed || pos === undefined || editor.state.doc.nodeAt(pos)?.type.name !== 'image') return
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos))); editor.view.focus(); toolbar?.refresh()
   }
+  // The image's zoom is the blocks' one (readActions): the same dialog, motion and closing.
   const zoom = () => {
     closePanel?.()
     closeZoom?.()
-    const dialog = doc.createElement('dialog'); dialog.className = 'md-image-zoom'; dialog.setAttribute('aria-label', imagesStrings.zoomedImageLabel)
     const preview = viewport.cloneNode(true) as HTMLElement; preview.style.width = '100%'; preview.querySelectorAll('button').forEach(button => button.remove())
-    const close = doc.createElement('button'); close.type = 'button'; close.textContent = markdownStrings.close; close.className = 'md-image-zoom-close'
-    dialog.append(close, preview); copyMarkdownOverlayTheme(dom, dialog); doc.body.append(dialog)
-    const unregister = registerMarkdownOverlay(editor, dialog, { modal: true })
-    closeZoom = () => { unregister(); dialog.remove(); closeZoom = undefined }
-    close.onclick = closeZoom; dialog.addEventListener('cancel', e => { e.preventDefault(); closeZoom?.() }); dialog.showModal()
+    const finish = zoomMarkdownBlock({ opener: dom, editor, label: imagesStrings.zoomedImageLabel, signal: abort.signal, render: body => { body.append(preview) } })
+    closeZoom = () => { closeZoom = undefined; finish() }
   }
   const openPanel = (panel: ImagePanel, anchor: HTMLElement) => {
     const p = presentation()
