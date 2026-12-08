@@ -48,7 +48,8 @@ public sealed class LiveCheckpointsHandler(ISession session, Outbox outbox, ISer
                 }
             }
         }
-        log.LogInformation("No author of the unsaved live edits of page {PageId} may edit it now; they wait in the log for the next editor", command.PageId);
+        // Not only rights: the page may have left live editing meanwhile (a save of its source replaced the document), 5.4.
+        log.LogInformation("No author of the unsaved live edits of page {PageId} could store them now (none active, the page not open to them for editing, or no longer live); they wait in the log for the next editor", command.PageId);
     }
 
     /// <summary>The authors of the unsaved updates, who typed last first, when the generation is current; empty otherwise.</summary>

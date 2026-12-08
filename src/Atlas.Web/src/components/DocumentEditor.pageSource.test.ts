@@ -241,10 +241,10 @@ describe("page source tab in the page editor", () => {
     exposed(view).openSource(); await flushPromises();
     const next: MarkdownRichValue = { format: "atlas-rich", version: 1, document: { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Opraveno" }] }] } };
     const signal = new AbortController().signal;
-    await expect(options().save(next, "## Opraveno", { signal })).resolves.toEqual({ ok: false, reason: "conflict", message: undefined });
-    expect(saveSource).toHaveBeenLastCalledWith(next, expect.stringContaining("## Opraveno"), signal);
-    await expect(options().save(next, "", { signal })).resolves.toEqual({ ok: false, reason: "live-edits", message: undefined });
-    await expect(options().save(next, "", { signal })).resolves.toEqual({ ok: true });
+    await expect(options().save(next, "## Opraveno", { signal, base: next })).resolves.toEqual({ ok: false, reason: "conflict", message: undefined });
+    expect(saveSource).toHaveBeenLastCalledWith(next, expect.stringContaining("## Opraveno"), signal, next);
+    await expect(options().save(next, "", { signal, base: next })).resolves.toEqual({ ok: false, reason: "live-edits", message: undefined });
+    await expect(options().save(next, "", { signal, base: next })).resolves.toEqual({ ok: true });
   });
 
   it("gives the source the document's plugins, so password references read and save as ::secret{…} directives", async () => {
@@ -257,8 +257,8 @@ describe("page source tab in the page editor", () => {
       format: "atlas-rich", version: 1, plugins: [{ id: "secrets", version: 4 }],
       document: { type: "doc", content: [{ type: "secretReference", attrs: { secretId, showDetails: true } }] },
     };
-    await expect(options().save(next, "", { signal: new AbortController().signal })).resolves.toEqual({ ok: true });
-    expect(saveSource).toHaveBeenLastCalledWith(next, expect.stringContaining(`::secret{secretId=${secretId} showDetails=true}`), expect.anything());
+    await expect(options().save(next, "", { signal: new AbortController().signal, base: next })).resolves.toEqual({ ok: true });
+    expect(saveSource).toHaveBeenLastCalledWith(next, expect.stringContaining(`::secret{secretId=${secretId} showDetails=true}`), expect.anything(), expect.anything());
   });
 
   it("closes the source view when editing ends or the permission is lost and drops the draft on host request", async () => {

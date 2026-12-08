@@ -150,7 +150,7 @@ const props = defineProps<{
   /** The author may replace the page from its Markdown source (space Admin or WikiAdmin); offered while editing only. */
   canEditSource?: boolean;
   /** Host save of the „Zdroj“ tab: flushes the author's own live edits, then replaces the page on the server. */
-  saveSource?: (value: MarkdownRichValue, markdown: string, signal: AbortSignal) => Promise<PageSourceSaveResult>;
+  saveSource?: (value: MarkdownRichValue, markdown: string, signal: AbortSignal, base?: MarkdownRichValue) => Promise<PageSourceSaveResult>;
   /** Pages of the current space (loaded tree) for wiki links in imported Markdown. */
   pages?: readonly (ImportPage & { readonly parentId?: string | null })[];
   /** „Návrhy při psaní“ (plan §12 H.4): the lazily loaded adapter, or null while off or unavailable. Live editors only. */
@@ -534,11 +534,11 @@ const sourceDraft = usePageSourceDraft({
   value: () => value.value,
   plugins: () => (sourcePlugins ??= contentPlugins()),
   readonly: () => !sourceAllowed.value,
-  async save(next, _text, { signal }) {
+  async save(next, _text, { signal, base }) {
     let markdown: string;
     try { markdown = markdownProjection(next, contentPlugins()); }
     catch (error) { return { ok: false, reason: "error", message: errorMessage(error) }; }
-    const result = await props.saveSource!(next, markdown, signal);
+    const result = await props.saveSource!(next, markdown, signal, base);
     return result.ok ? { ok: true } : { ok: false, reason: result.reason, message: result.message };
   },
 });

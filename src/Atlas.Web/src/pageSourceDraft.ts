@@ -20,7 +20,8 @@ export interface PageSourceDraftOptions {
   value: () => MarkdownRichValue;
   plugins?: () => readonly MarkdownPlugin[];
   readonly?: () => boolean;
-  save(value: MarkdownRichValue, text: string, context: { readonly signal: AbortSignal }): Promise<PageSourceSaveResult>;
+  /** `base`: the page the source text was made from (useMarkdownSourceDraft `MarkdownSourceSaveContext`). */
+  save(value: MarkdownRichValue, text: string, context: { readonly signal: AbortSignal; readonly base: MarkdownRichValue }): Promise<PageSourceSaveResult>;
 }
 
 // Through `unknown`: in source mode the editor's own declarations carry a second copy of Vue's ref and component

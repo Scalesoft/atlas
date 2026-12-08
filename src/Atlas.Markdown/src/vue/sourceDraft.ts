@@ -153,7 +153,7 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     busy.value = true; notice.value = undefined
     let outcome: Exclude<MarkdownSourceSaveResult, void>
     try {
-      outcome = (await options.save(result.value, submitted, { signal: controller.signal })) ?? { ok: true }
+      outcome = (await options.save(result.value, submitted, { signal: controller.signal, base: base! })) ?? { ok: true }
     } catch (error) {
       const failure = error as { status?: unknown; message?: unknown } | undefined
       outcome = { ok: false, reason: failure?.status === 409 ? 'conflict' : 'error', message: typeof failure?.message === 'string' ? failure.message : undefined }

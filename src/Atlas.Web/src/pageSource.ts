@@ -30,6 +30,13 @@ export const pageSourceApi = {
   },
 };
 
+/** Whether two pages hold the same document, whatever order their keys came in (a server round trip reorders them). */
+export function sameDocument(left: { document: unknown }, right: { document: unknown }): boolean {
+  const canonical = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : item);
+  return canonical(left.document) === canonical(right.document);
+}
+
 /**
  * Maps a failed replace to the draft's outcome: 409 + `collaboration_unsaved` is others' live edits, any other
  * 409 a version conflict. The panel words both itself; only an unexpected error carries the server message.

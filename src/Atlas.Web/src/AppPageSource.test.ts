@@ -67,7 +67,7 @@ async function menuItem(app: VueWrapper, label: string) {
   return [...document.querySelectorAll<HTMLElement>('[role="menuitem"], button')].find(item => item.textContent?.trim() === label);
 }
 async function closeMenu() { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flushPromises(); }
-type SaveSource = (value: unknown, markdown: string, signal: AbortSignal) => Promise<Record<string, unknown>>;
+type SaveSource = (value: unknown, markdown: string, signal: AbortSignal, base?: unknown) => Promise<Record<string, unknown>>;
 const saveSource = () => editor.props!.saveSource as SaveSource;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 /** A button of the open UnsavedChangesDialog (Zůstat, Zahodit, Uložit). */
@@ -132,6 +132,27 @@ describe("page source in the host", () => {
     expect(editor.mounts).toBe(2);
     expect(JSON.parse(JSON.stringify(editor.props!.value))).toEqual(fixed);
     expect(success).toHaveBeenCalledWith(expect.stringContaining("Zdroj stránky byl uložen"), expect.anything());
+  });
+
+  it("saves again on a newer version that holds exactly the page the source was made from (own live edits stored meanwhile)", async () => {
+    // 5.4, P6: leaving the document for the source makes the server store the reader's live edits, which raises the version.
+    let stored = false;
+    const own = { format: "atlas-rich", version: 1, document: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Vlastní" }] }] } };
+    const app = await start("Admin", (path, init) => {
+      if (path === "/api/pages/page-1/source") {
+        const body = JSON.parse(init!.body as string);
+        return Promise.resolve(body.expectedVersion === 3 ? response({ ...page, ...body, version: 4 }) : response({ title: "Konflikt" }, 409));
+      }
+      if (path === "/api/pages/page-1" && (init?.method ?? "GET") === "GET" && stored) return Promise.resolve(response({ ...page, version: 3, contentJson: JSON.stringify(own) }));
+    });
+    await beginEditing(app);
+    stored = true;
+    const result = await saveSource()(fixed, "Fixed", new AbortController().signal, own);
+    expect(result).toEqual({ ok: true });
+    expect(requests.filter(request => request.path === "/api/pages/page-1/source").map(request => (request.body as { expectedVersion: number }).expectedVersion)).toEqual([2, 3]);
+    // Someone else's version is still a conflict.
+    const other = await saveSource()(fixed, "Fixed", new AbortController().signal, fixed);
+    expect(other).toEqual({ ok: false, reason: "conflict" });
   });
 
   it("keeps the draft on a version conflict, retries against the current version and reports others' live edits", async () => {

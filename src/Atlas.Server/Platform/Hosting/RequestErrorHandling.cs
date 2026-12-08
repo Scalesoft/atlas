@@ -50,6 +50,14 @@ public static class RequestErrorHandling
         {
             // An API client has no editor to keep its changes in: its conflict is worded for it.
             var message = context.Request.Path.StartsWithSegments("/api/v1") ? Rules.ForApiClient(e.Template) : e.Template;
+            // A refused save (a version conflict, someone's unsaved live edits) is what a person reports as „it did not save“:
+            // its code and route make it findable in the log (5.4; the page „Záloha databází“ left no trace).
+            if (e.Status == StatusCodes.Status409Conflict)
+            {
+                // The route only where its error is diagnosable (SEC-A-8): no other path may carry a token.
+                var route = DiagnosableRoutes.Any(route => context.Request.Path.StartsWithSegments(route)) ? context.Request.Path.Value : "(route not logged)";
+                logger.LogInformation("Request {TraceId} {Method} {Path} refused as a conflict: {Code}", context.TraceIdentifier, context.Request.Method, route, e.Code);
+            }
             await ProblemResponse.WriteAsync(context, e.Status, message, e.Code, e.Extensions, e.Args);
         }
         catch (AiCallException)

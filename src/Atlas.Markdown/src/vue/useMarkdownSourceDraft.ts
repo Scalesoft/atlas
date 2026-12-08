@@ -19,6 +19,11 @@ export type MarkdownSourceSaveResult =
 export interface MarkdownSourceSaveContext {
   /** Aborted when the draft closes (tab closed, permission lost) before the request settles. */
   readonly signal: AbortSignal
+  /**
+   * The page the source text was made from. A host whose save meets a newer version that holds exactly this (its own
+   * live edits stored meanwhile) may save again on that version: nothing of anyone else is overwritten.
+   */
+  readonly base: MarkdownRichValue
 }
 
 export interface MarkdownSourceDraftOptions {

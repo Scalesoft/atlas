@@ -78,7 +78,7 @@ import { PagePrefetchMap } from "./lib/pagePrefetchMap";
 // A placeholder has the shape of what it stands in for: a form is a field and a button, a dialog is the open dialog (so nothing moves when it arrives).
 import { badgePlaceholder, dialogSkeleton, formSkeleton, skeletonOf } from "./components/loadingPlaceholders";
 const PageCreationFlow = lazyComponent(() => import("./components/PageCreationFlow.vue"), { loading: formSkeleton });
-import { pageSourceApi, pageSourceFailure, type PageSourceSaveResult } from "./pageSource";
+import { pageSourceApi, pageSourceFailure, sameDocument, type PageSourceSaveResult } from "./pageSource";
 import { searchRequestPath as buildSearchRequestPath } from "./searchRequest";
 import { loadBatchesTogether } from "./searchPaging";
 import { orderSearchGroups } from "./searchGroupOrder";
@@ -3242,7 +3242,7 @@ async function openPageSource() {
  * Host save of the source draft: the author's own live edits made since the source opened are saved first
  * (they are part of the draft's base), then the page is replaced on the server like a history restore.
  */
-async function savePageSource(value: MarkdownRichValue, markdown: string, signal: AbortSignal): Promise<PageSourceSaveResult> {
+async function savePageSource(value: MarkdownRichValue, markdown: string, signal: AbortSignal, base?: MarkdownRichValue): Promise<PageSourceSaveResult> {
   const current = page.value;
   if (!current || !canEditSource.value) return { ok: false, reason: "error", message: t.toast.sourcePermission };
   if (pending.value) return { ok: false, reason: "error", message: t.search.waitForAction };
@@ -3260,8 +3260,19 @@ async function savePageSource(value: MarkdownRichValue, markdown: string, signal
     // The live document already follows the version that won; the next Apply needs its version.
     try {
       const fresh = await api<Page>(`/pages/${encodeURIComponent(id)}`);
-      if (page.value?.id === id) page.value = fresh;
-    } catch { /* The next Apply reports the conflict again. */ }
+      if (page.value?.id !== id) return result;
+      page.value = fresh;
+      // 5.4, P6: leaving the document for the source makes the server store the reader's own live edits, a newer version that
+      // holds exactly the page the source was made from. Saving on it overwrites nobody's change; anything else stays a conflict.
+      if (base && !signal.aborted && sameDocument(readDocument(fresh.contentJson), base)) {
+        const updated = await pageSourceApi.replace(id, { contentJson: JSON.stringify(value), markdown, expectedVersion: fresh.version }, signal);
+        if (page.value?.id === id) await applySavedSource(updated);
+        return { ok: true };
+      }
+    } catch (retry) {
+      // A failed second save is reported as itself; a failed refresh leaves the conflict for the next Apply.
+      if (retry instanceof ApiError) return pageSourceFailure(retry);
+    }
     return result;
   } finally { pending.value = false; }
 }
