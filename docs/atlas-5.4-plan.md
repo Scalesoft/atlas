@@ -179,6 +179,20 @@ jen zápis a čtení Markdownu (zdroj, MCP, export, vyhledávání).
 Otevřené otázky analýzy § 7 (2–4) mají do rozhodnutí vlastníka bezpečné výchozí odpovědi zapsané v analýze („Rozhodnutí“):
 spec dialektu se nevrací celý, závazný je test; lehká editace = klíče komponenty; P6 podle domněnky bez znění hlášky.
 
+Stav (2026-12-08), vše s testem napřed a recenzí subagentem po balíku:
+
+- **P1** hotovo: escapování entit, `==`, `$`, `:secret{`; mezera u tučného textu a kurzívy. Z 3 682 případů chráněno 8 místo 316.
+- **P2** hotovo: neuzavřený blok kódu a ```` ```jazyk ```` uvnitř kódu jsou chyby při Použít (markdown-it rozhoduje, co je blok).
+- **P3** hotovo: `markdownForms.ts`, `conformance.test.ts` (každý uzel × 8 kontextů × 62 záludných textů, skutečná úprava a kopie
+  bloku čtená z Markdownu, seznam čekajících jen ubývá), korpus pro server, shoda zápisu a cesta MCP (`MarkdownConformanceTests`).
+  Opraveno, co test našel: odkaz na stránku v nadpisu, `:secret{` v buňce (zdroj se neotevřel), vzorec s řádkem `~~~`.
+- **P4** hotovo: řádkové komponenty psané jako odkaz nebo znak (odkaz na stránku, YouTrack, emoji) se vracejí podle identity.
+- **P5** částečně: obsah dokumentu jako ```` ```a-toc ````. Zbývá graf propojený s tabulkou (čtení dává buňkám nová id) a příloha.
+- **P6** hotovo: opakované uložení na verzi s vlastními uloženými živými úpravami, 409 v logu, pravdivá hláška kontrolního uložení.
+
+Čeká (seznamy v testech): server pro MCP ukazuje neprůhledně `==` v adrese, mezeru u tučného textu, tučné `___` a text
+`:secret(` (starší rozdíly serverového čtení, nic se neztrácí); vnořený číslovaný seznam od 3 a zarovnání odstavce (→ 5.5, P7).
+
 ## Později
 
 - Souběžné psaní do jednoho zdroje po znacích (`Y.Text`).
