@@ -54,6 +54,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 ## 5.3 · Vivid Vanilla
 
 *5.3.0 — 2026-12-01*
+- Upozornění ve zdroji (nalezená záloha, zastaralý návrh, kolize) se plynule rozbalí a sbalí; text pod nimi neposkočí.
 
 ### Znalosti a Lidé
 - Knihovna → Lidé: shluky témat po kategoriích (`SkillClusters`), výsledky tématu s filtry Úroveň a Organizace (`PeopleResults`), při hledání jména dosavadní adresář. Ctrl K má skupinu „Znalosti · téma“; přesná shoda je vždy nad příbuznými a širšími tématy.

@@ -413,8 +413,8 @@ describe('MarkdownSourcePanel', () => {
     await vi.waitFor(() => expect(host.querySelector('.md-source-notice-backup')?.textContent).toContain('Našel se neuložený návrh zdroje z 09:05.'))
     const restore = [...host.querySelectorAll('button')].find(button => button.textContent === 'Obnovit návrh')!
     restore.click()
-    await nextTick()
-    expect(host.querySelector('.md-source-notice-backup')).toBeNull()
+    // It folds away (a transition), then leaves.
+    await vi.waitFor(() => expect(host.querySelector('.md-source-notice-backup')).toBeNull())
     expect(mounts[0]!.editor.value).toBe('Záloha\n')
   })
 
@@ -428,7 +428,7 @@ describe('MarkdownSourcePanel', () => {
     const merge = [...host.querySelectorAll<HTMLButtonElement>('.md-source-notice-changed button')].find(button => button.textContent === 'Sloučit s aktuální verzí')!
     merge.click()
     await vi.waitFor(() => expect(mounts[0]!.editor.value).toBe('První můj\n\nDruhý od kolegy\n'))
-    expect(host.querySelector('.md-source-notice')).toBeNull()
+    await vi.waitFor(() => expect(host.querySelector('.md-source-notice')).toBeNull())
   })
 
   it('mounts again after the draft closed and reopened while Monaco was still loading', async () => {

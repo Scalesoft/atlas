@@ -201,18 +201,27 @@ onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
         </template>
       </div>
     </slot>
+    <!-- The notices unfold and fold (height and opacity), so the text below never jumps; a leaving one keeps its words. -->
     <!-- A draft kept from an earlier visit (a crash, a closed tab): offered once, restored or dropped by the reader. -->
-    <div v-if="backup && !readonly" class="md-source-notice md-source-notice-backup" role="status">
-      <span>{{ backup.current ? t.backupFound(backupTime) : t.backupFoundStale(backupTime) }}</span>
-      <button type="button" class="md-btn" @click="draft.dropBackup()">{{ t.dropBackup }}</button>
-      <button type="button" class="md-btn-primary" :disabled="busy" @click="draft.restoreBackup()">{{ t.restoreBackup }}</button>
-    </div>
-    <div v-if="alert" class="md-source-notice" :class="'md-source-notice-' + alert.kind" role="alert">
-      <span>{{ NOTICES[alert.kind] }}<template v-if="alert.detail"> {{ alert.detail }}</template></span>
-      <button v-if="(stale || alert.kind === 'unavailable') && !readonly" type="button" class="md-btn" :disabled="busy" @click="requestReload">{{ t.reloadCurrent }}</button>
-      <!-- A draft the page moved under: the current page merged in, conflicts marked in the text. -->
-      <button v-if="(alert.kind === 'changed' || alert.kind === 'conflict') && dirty && !readonly" type="button" class="md-btn-primary" :disabled="busy" @click="draft.merge()">{{ t.mergeCurrent }}</button>
-    </div>
+    <Transition name="md-source-reveal">
+      <div v-if="backup && !readonly" class="md-source-reveal"><div>
+        <div class="md-source-notice md-source-notice-backup" role="status">
+          <span>{{ backup.current ? t.backupFound(backupTime) : t.backupFoundStale(backupTime) }}</span>
+          <button type="button" class="md-btn" @click="draft.dropBackup()">{{ t.dropBackup }}</button>
+          <button type="button" class="md-btn-primary" :disabled="busy" @click="draft.restoreBackup()">{{ t.restoreBackup }}</button>
+        </div>
+      </div></div>
+    </Transition>
+    <Transition name="md-source-reveal">
+      <div v-if="alert" class="md-source-reveal"><div>
+        <div class="md-source-notice" :class="'md-source-notice-' + alert.kind" role="alert">
+          <span>{{ NOTICES[alert.kind] }}<template v-if="alert.detail"> {{ alert.detail }}</template></span>
+          <button v-if="(stale || alert.kind === 'unavailable') && !readonly" type="button" class="md-btn" :disabled="busy" @click="requestReload">{{ t.reloadCurrent }}</button>
+          <!-- A draft the page moved under: the current page merged in, conflicts marked in the text. -->
+          <button v-if="(alert.kind === 'changed' || alert.kind === 'conflict') && dirty && !readonly" type="button" class="md-btn-primary" :disabled="busy" @click="draft.merge()">{{ t.mergeCurrent }}</button>
+        </div>
+      </div></div>
+    </Transition>
     <div class="md-source-body" :aria-busy="loading || undefined">
       <div ref="host" class="md-source-editor" @focusin="setViewActive(true)" @focusout="onFocusOut" />
       <!-- Work in progress, once it takes a moment: a light passing along the top edge (standing still under reduced motion). -->
@@ -248,8 +257,11 @@ onBeforeUnmount(() => { clearTimeout(slowTimer); destroyEditor() })
 .md-source-fade-enter-from, .md-source-fade-leave-to { opacity:0; }
 /* An alert: a tinted card with a thin outline of its own colour, inside the panel, above the text. */
 .md-source-notice { --tone:var(--amber,#b66b12); display:flex; align-items:center; gap:12px; margin:10px 12px 0; padding:9px 12px; font-size:13px; line-height:1.45;
-  border:1px solid color-mix(in srgb, var(--tone) 32%, transparent); border-radius:var(--radius-sm,8px); background:color-mix(in srgb, var(--tone) 9%, var(--paper,#fff));
-  animation:md-fade-in var(--md-motion-base) var(--md-motion-ease); }
+  border:1px solid color-mix(in srgb, var(--tone) 32%, transparent); border-radius:var(--radius-sm,8px); background:color-mix(in srgb, var(--tone) 9%, var(--paper,#fff)); }
+.md-source-reveal { display:grid; grid-template-rows:1fr; }
+.md-source-reveal > div { min-height:0; overflow:hidden; }
+.md-source-reveal-enter-active, .md-source-reveal-leave-active { transition:grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
+.md-source-reveal-enter-from, .md-source-reveal-leave-to { grid-template-rows:0fr; opacity:0; }
 .md-source-notice > span { flex:1; }
 .md-source-notice-error,.md-source-notice-invalid,.md-source-notice-conflict { --tone:var(--red,#b42318); }
 .md-source-notice-backup { --tone:var(--accent,#58a9b9); }
