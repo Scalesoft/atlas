@@ -17,23 +17,10 @@ public static class GroupHistory
             return;
         }
         await session.FlushAsync(ct);
-        var previous = await session.CreateSQLQuery("""
-            UPDATE "UserGroupRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-            WHERE "GroupId" = :id AND "ActiveTo" IS NULL
-            RETURNING "ActiveTo", "Name"
-            """).SetParameter("id", group.Id).UniqueResultAsync<object[]>(ct);
         var revisionId = Guid.NewGuid();
-        await session.CreateSQLQuery("""
-            INSERT INTO "UserGroupRevision"("Id","GroupId","Name","ChangedBy","ActiveFrom","ActiveTo")
-            VALUES (:revision, :id, :name, :actor, COALESCE(:boundary, clock_timestamp()), NULL)
-            """)
-            .SetParameter("revision", revisionId)
-            .SetParameter("id", group.Id)
-            .SetParameter("name", group.Name)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("boundary", previous?[0], NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
-        if (previous is null || !Equals(previous[1], group.Name))
+        var previous = await TemporalHistory.AppendAsync(session, r => r.GroupId == group.Id, (UserGroup g) => g.Id == group.Id,
+            new UserGroupRevision { Id = revisionId, GroupId = group.Id, Name = group.Name, ChangedBy = actorId }, ct);
+        if (previous is null || previous.Name != group.Name)
         {
             await AccessAuditLog.RecordAsync(session, actorId, previous is null ? "group.created" : "group.renamed", AccessAuditLog.GroupRevision, revisionId, ct);
         }

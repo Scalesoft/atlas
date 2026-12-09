@@ -221,7 +221,6 @@ public sealed partial class SqlTextConventionTests
         // 5: events, history, account
         ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = new(2, 5),
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Administration.Domain.GroupHistory.RecordAsync"] = new(2, 5),
         ["Atlas.Server.Features.ApiActivity.Commands.RecordApiActivityHandler.Handle"] = new(1, 5),
         ["Atlas.Server.Features.Auth.Commands.MarkReleaseNotesSeenHandler.Handle"] = new(1, 5),
         ["Atlas.Server.Features.Auth.Commands.SaveAiPreferencesHandler.Handle"] = new(2, 5),
@@ -236,12 +235,8 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.ModuleSettings.Queries.OidcSettingsReader.ToViewAsync"] = new(1, 5),
         ["Atlas.Server.Features.PageAccess.PageAccessAudit.RecordOpeningAsync"] = new(1, 5),
         ["Atlas.Server.Features.Security.Commands.EndReauthWindowHandler.Handle"] = new(2, 5),
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.AddressAsync"] = new(2, 5),
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.ConfigurationAsync"] = new(2, 5),
-        ["Atlas.Server.Features.Vaults.Domain.VaultLocationHistory.RecordAsync"] = new(2, 5),
         ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = new(2, 5),
         ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = new(1, 5),
-        ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = new(2, 5),
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(1, 5),
         // 6: SQL fragments outside access
         ["Atlas.Server.Features.Access.Domain.AccessQuery.Contains"] = new(1, 6),
@@ -676,7 +671,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 577;
+    private const int DebtCeiling = 567;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 109;
@@ -695,7 +690,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = 8,
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.PermanentAdmins"] = 1,
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = 1,
-        ["Atlas.Server.Features.Administration.Domain.GroupHistory.RecordAsync"] = 2,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationGroupViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationUserViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.GroupMemberViewMap..ctor"] = 1,
@@ -1078,8 +1072,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ResolveAsync"] = 1,
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = 2,
         ["Atlas.Server.Features.Security.Commands.EndReauthWindowHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.AddressAsync"] = 2,
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.ConfigurationAsync"] = 2,
         ["Atlas.Server.Features.Skills.SkillStore.ActiveGenerationAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.CategoriesAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.CategorizeAsync"] = 1,
@@ -1129,7 +1121,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.TreeReferences.TreeReferenceRelations..ctor"] = 1,
         ["Atlas.Server.Features.Vaults.Audit.Queries.GetVaultAuditHandler.Handle"] = 4,
         ["Atlas.Server.Features.Vaults.Commands.VaultGrantHandler.ApplyAsync"] = 2,
-        ["Atlas.Server.Features.Vaults.Domain.VaultLocationHistory.RecordAsync"] = 2,
         ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory..cctor"] = 1,
         ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory.GroupsAsync"] = 2,
         ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory.LastChangeAsync"] = 1,
@@ -1153,7 +1144,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.ReadAsync"] = 1,
         ["Atlas.Server.Platform.Identity.GrantQueryLimits.CurrentlyValid"] = 1,
         ["Atlas.Server.Platform.Identity.GrantSubjects.RequireExistsAsync"] = 1,
-        ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = 2,
         ["Atlas.Server.Platform.Identity.PageListing.Listed"] = 1,
         ["Atlas.Server.Platform.Identity.Persistence.GroupMembershipMap..ctor"] = 1,
         ["Atlas.Server.Platform.Identity.Persistence.PageAccessEntryMap..ctor"] = 1,
@@ -1212,7 +1202,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 906;
+    private const int SqlLiteralCeiling = 896;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

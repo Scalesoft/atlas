@@ -21,23 +21,10 @@ public static class SecurityHistory
             return;
         }
         await session.FlushAsync(ct);
-        var previous = await session.CreateSQLQuery("""
-            UPDATE "SecurityConfigurationRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-            WHERE "ActiveTo" IS NULL
-            RETURNING "ActiveTo", "Version", "ProxyHopLimit"
-            """).UniqueResultAsync<object[]>(ct);
         var revisionId = Guid.NewGuid();
-        await session.CreateSQLQuery("""
-            INSERT INTO "SecurityConfigurationRevision"("Id","Version","ProxyHopLimit","ChangedBy","ActiveFrom","ActiveTo")
-            VALUES (:id, :version, :hops, :actor, COALESCE(:boundary, clock_timestamp()), NULL)
-            """)
-            .SetParameter("id", revisionId)
-            .SetParameter("version", configuration.Version)
-            .SetParameter("hops", configuration.ProxyHopLimit)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("boundary", previous?[0], NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
-        if (previous is not null && Convert.ToInt64(previous[1]) == configuration.Version - 1 && Convert.ToInt16(previous[2]) != configuration.ProxyHopLimit)
+        var previous = await TemporalHistory.AppendAsync(session, r => true, (SecurityConfiguration c) => c.Id == configuration.Id,
+            new SecurityConfigurationRevision { Id = revisionId, Version = configuration.Version, ProxyHopLimit = configuration.ProxyHopLimit, ChangedBy = actorId }, ct);
+        if (previous is not null && previous.Version == configuration.Version - 1 && previous.ProxyHopLimit != configuration.ProxyHopLimit)
         {
             await AccessAuditLog.RecordAsync(session, actorId, "security.proxy_hops_changed", AccessAuditLog.SecurityRevision, revisionId, ct);
         }
@@ -52,26 +39,17 @@ public static class SecurityHistory
             return;
         }
         await session.FlushAsync(ct);
-        var boundary = await session.CreateSQLQuery("""
-            UPDATE "TrustedAddressRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-            WHERE "AddressId" = :id AND "ActiveTo" IS NULL
-            RETURNING "ActiveTo"
-            """).SetParameter("id", address.Id).UniqueResultAsync<DateTime?>(ct);
+        // The address and the configuration version its change activated were just flushed; the revision copies them as written.
+        var version = (await session.GetAsync<SecurityConfiguration>((short)1, ct))?.Version
+            ?? throw new InvalidOperationException("The security configuration is missing.");
         var revisionId = Guid.NewGuid();
-        await session.CreateSQLQuery("""
-            INSERT INTO "TrustedAddressRevision"("Id","AddressId","Purpose","Name","Kind","Range","IsActive","ArchivedAt","ConfigurationVersion",
-                "ChangedBy","ActiveFrom","ActiveTo")
-            SELECT :revision, a."Id", a."Purpose", a."Name", a."Kind", a."Range", a."IsActive", a."ArchivedAt",
-                (SELECT c."Version" FROM "SecurityConfiguration" c WHERE c."Id" = 1), :actor, COALESCE(:boundary, clock_timestamp()), NULL
-            FROM "TrustedAddress" a WHERE a."Id" = :id
-            """)
-            .SetParameter("revision", revisionId)
-            .SetParameter("id", address.Id)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("boundary", boundary, NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
+        var previous = await TemporalHistory.AppendAsync(session, r => r.AddressId == address.Id, (TrustedAddress a) => a.Id == address.Id, new TrustedAddressRevision
+        {
+            Id = revisionId, AddressId = address.Id, Purpose = address.Purpose, Name = address.Name, Kind = address.Kind, Range = address.Range,
+            IsActive = address.IsActive, ArchivedAt = address.ArchivedAt, ConfigurationVersion = version, ChangedBy = actorId,
+        }, ct);
         var action = (address.Purpose == TrustedAddress.NetworkPurpose ? "trusted_network." : "trusted_proxy.")
-            + (boundary is null ? "created" : address.ArchivedAt is not null ? "removed" : "updated");
+            + (previous is null ? "created" : address.ArchivedAt is not null ? "removed" : "updated");
         await AccessAuditLog.RecordAsync(session, actorId, action, AccessAuditLog.TrustedAddressRevision, revisionId, ct);
     }
 }

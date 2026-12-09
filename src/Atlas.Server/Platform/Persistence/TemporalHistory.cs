@@ -28,13 +28,19 @@ public static class TemporalHistory
 {
     /// <summary>Closes the owner's open revision, if any, and saves <paramref name="next"/> from its end; the closed revision. The clock
     /// is read from the <paramref name="owner"/> row in the same round trip: it exists, the revision references it, and a query needs a FROM.</summary>
+    /// <param name="unchanged">When the open revision already says what <paramref name="next"/> would, nothing is written.</param>
     public static async Task<TRevision?> AppendAsync<TRevision, TOwner>(ISession session, Expression<Func<TRevision, bool>> ofOwner,
-        Expression<Func<TOwner, bool>> owner, TRevision next, CancellationToken ct) where TRevision : class, IRevision
+        Expression<Func<TOwner, bool>> owner, TRevision next, CancellationToken ct, Func<TRevision, bool>? unchanged = null)
+        where TRevision : class, IRevision
     {
         var open = session.Query<TRevision>().Where(ofOwner).Where(r => r.ActiveTo == null).ToFuture();
         var clock = DatabaseWallClock.Future(session, owner);
         var previous = (await open.GetEnumerableAsync(ct)).SingleOrDefault();
         var now = await clock.GetValueAsync(ct) ?? throw new InvalidOperationException("The owner of the history does not exist.");
+        if (previous is not null && unchanged?.Invoke(previous) == true)
+        {
+            return previous;
+        }
         if (previous is not null)
         {
             previous.ActiveTo = Max(DateTime.SpecifyKind(now, DateTimeKind.Utc), previous.ActiveFrom.AddTicks(TimeSpan.TicksPerMicrosecond));
