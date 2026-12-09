@@ -10,6 +10,8 @@ Obsah verze:
 1. **Editor diagramů** (§ 1) — hlavní téma (rozhodnutí vlastníka 2026-12-04).
 2. **Vedení čar** (§ 2) — lepší trasy spojnic na tabulích a v diagramech Mermaid (přidáno 2026-12-04).
 3. **Zdroj stránky a Markdown** (§ 4) — spolehlivější zápis a čtení, komponenty upravitelné ve zdroji (přidáno 2026-12-08).
+4. **Jedna synchronizace** (§ 5) — souběžné psaní se slučuje po znacích i v blocích a poznámkách na tabuli, kontakt ve stránce
+   živě (přidáno 2026-12-09).
 
 ## 1. Editor diagramů
 
@@ -194,6 +196,30 @@ Stav (2026-12-08), vše s testem napřed a recenzí subagentem po balíku:
 
 Čeká (seznamy v testech): server pro MCP ukazuje neprůhledně `==` v adrese, mezeru u tučného textu, tučné `___` a text
 `:secret(` (starší rozdíly serverového čtení, nic se neztrácí); vnořený číslovaný seznam od 3 a zarovnání odstavce (→ 5.5, P7).
+
+## 5. Jedna synchronizace
+
+Podklad: [collaboration-unification-analysis.md](collaboration-unification-analysis.md). Rozhodnuto (vlastník 2026-12-09):
+**F0–F4 do 5.4**, bez mezivarianty (třícestné sloučení `props.block`); F5 (kontrakt záznamů, graf na uzlech, journal V2,
+trvalá fronta dávek) později. Odhad ≈ 16–22 dní.
+
+Pravidlo: text, který se píše editorem, je v dokumentu Yjs; co člověk vybírá nebo posouvá, je záznam (dávky tabule, změny
+objektů). Žádný třetí způsob slučování; třícestné sloučení textu poznámky a nahrazování celého bloku zmizí.
+
+1. **F0 Zdroj diagramu jako text uzlu** — hotovo na větvi `claude/diagram-source-text-9c72c6`, čeká na sloučení (§ 3).
+2. **F1 Druhy dokumentů** — rozhraní druhu (autorizace, úložiště stavu, naplnění, propsání, limit, rezervované uzly), výběr
+   podle prefixu id ve store, autentikátoru, barvách, plotu generací a strážci; stránkový kód pod `PageDocumentKind` beze změny
+   chování a schématu; limit velikosti podle dokumentu v `Atlas.Markdown.Sync`.
+3. **F2 Dokument bloku na tabuli** (po F0 a F1) — `board-item:{ItemId}:{Generation}`, tabulky `BoardItemCollaboration`
+   a `BoardItemCollaborationUpdate` s mapovanými entitami (QueryOver/LINQ, žádné nativní SQL), endpoint relace se serverovým
+   naplněním, propsání do `props.block` v rytmu kontrolních bodů, živý zápis zvenku v `BoardBatchWriter` (zámek dokumentu, pak
+   databáze), zámek řádku položky, smazání, obnova, kopie a vyčištění; web: sdílený composable relace vytažený
+   z `DocumentEditor`, `BoardBlock` s kurzory a zpět/znovu.
+4. **F3 Text poznámky a tvaru na tabuli** (po F2) — stejný druh dokumentu, konec `boardText.ts`.
+5. **F4 Kontakt ve stránce živě** (nezávislé) — objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu.
+
+Každá fáze s testem napřed, recenzemi subagentů a bezpečnostním auditem; F1 nesmí změnit jediný test spolupráce stránek.
+Otevřené otázky vlastníkovi (analýza § 6): data grafu na uzly, místní journal V2.
 
 ## Později
 
