@@ -16,6 +16,10 @@ public static partial class WritingValidation
         + "graf jako blok ```a-chart s hlavičkou (title, kind: bar|line|pie|doughnut), řádkem --- a tabulkou Markdownu (první řádek řady, první sloupec kategorie, "
         + "čísla s desetinnou čárkou). Jiné komponenty ani jiné bloky ```a-… nevytvářej.";
 
+    /// <summary>The plugins whose components a proposal may create (<see cref="ComponentRule"/>): read with only these, any other a- component
+    /// (a table of contents too, since 5.4 reads it on a page) is a warning and the proposal is refused.</summary>
+    private static readonly IReadOnlySet<string> WritingPlugins = new HashSet<string>(["contacts", "charts"], StringComparer.Ordinal);
+
     public static readonly string[] Actions = ["proofread", "shorten", "simplify", "formal", "informal", "translate-en", "translate-cs", "bullets", "steps", "table", "custom"];
 
     [GeneratedRegex(@"⟦c:[0-9a-f]{16}:[1-9][0-9]{0,5}⟧")]
@@ -45,7 +49,7 @@ public static partial class WritingValidation
             || Tokens().Replace(proposal, "").IndexOfAny(['⟦', '⟧']) >= 0)
             throw new ApiException(400, "Komponenty musí zůstat beze změny.", "components_changed");
         // The page's dialect: a contact or chart the editor reads is fine, any other or invalid a- component is a warning.
-        if (!Safe(proposal) || Atlas.Server.Platform.Content.MarkdownToRich.Parse(Tokens().Replace(proposal, ""), Atlas.Server.Platform.Content.MarkdownToRich.PagePlugins).Warnings.Count > 0) throw Failed();
+        if (!Safe(proposal) || Atlas.Server.Platform.Content.MarkdownToRich.Parse(Tokens().Replace(proposal, ""), WritingPlugins).Warnings.Count > 0) throw Failed();
         if (string.IsNullOrWhiteSpace(proposal) || proposal.Length > 16_000)
             throw Failed();
     }
