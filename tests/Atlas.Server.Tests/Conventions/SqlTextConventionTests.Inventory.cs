@@ -222,12 +222,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = new(2, 5),
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = new(1, 5),
         ["Atlas.Server.Features.ApiActivity.Commands.RecordApiActivityHandler.Handle"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Commands.MarkReleaseNotesSeenHandler.Handle"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Commands.SaveAiPreferencesHandler.Handle"] = new(2, 5),
-        ["Atlas.Server.Features.Auth.Developer.Queries.FindDeveloperAccountHandler.Handle"] = new(1, 5),
         ["Atlas.Server.Features.Auth.OpenIdConnect.OidcEndpoints.MapOpenIdConnect"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Queries.CurrentAiPreference.LoadAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Queries.GetCurrentUserHandler.Handle"] = new(1, 5),
         ["Atlas.Server.Features.Hub.Domain.HubHistory.BindingAsync"] = new(4, 5),
         ["Atlas.Server.Features.Hub.Domain.HubHistory.ConnectionAsync"] = new(1, 5),
         ["Atlas.Server.Features.Hub.Domain.HubHistory.IdentityAsync"] = new(1, 5),
@@ -671,7 +666,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 567;
+    private const int DebtCeiling = 561;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 109;
@@ -779,12 +774,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync"] = 3,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SummarySourcesAsync"] = 1,
-        ["Atlas.Server.Features.Auth.Commands.MarkReleaseNotesSeenHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Auth.Commands.SaveAiPreferencesHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Auth.Developer.Queries.FindDeveloperAccountHandler.Handle"] = 1,
         ["Atlas.Server.Features.Auth.OpenIdConnect.OidcEndpoints.MapOpenIdConnect"] = 1,
-        ["Atlas.Server.Features.Auth.Queries.CurrentAiPreference.LoadAsync"] = 1,
-        ["Atlas.Server.Features.Auth.Queries.GetCurrentUserHandler.Handle"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = 2,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = 1,
@@ -1202,7 +1192,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 896;
+    private const int SqlLiteralCeiling = 890;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

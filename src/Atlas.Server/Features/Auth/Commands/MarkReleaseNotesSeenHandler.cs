@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Atlas.Server.Features.Auth.Domain;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Auth.Commands;
@@ -22,12 +23,16 @@ public sealed partial class MarkReleaseNotesSeenHandler
         {
             throw new ApiException(400, "Neplatná verze.");
         }
-        await m_session.CreateSQLQuery("""
-            INSERT INTO "UserReleaseNotes"("UserId","SeenVersion") VALUES (:user,:version)
-            ON CONFLICT ("UserId") DO UPDATE SET "SeenVersion" = EXCLUDED."SeenVersion"
-            """)
-            .SetParameter("user", user.Id).SetParameter("version", command.Version)
-            .ExecuteUpdateAsync(ct);
+        // An upsert: the account's key held, so two requests of one account never both insert.
+        await new AtlasLocks(m_session).AcquireAdvisoryAsync($"release-notes:{user.Id:D}", ct);
+        if (await m_session.GetAsync<UserReleaseNotes>(user.Id, ct) is { } seen)
+        {
+            seen.SeenVersion = command.Version;
+        }
+        else
+        {
+            await m_session.SaveAsync(new UserReleaseNotes { UserId = user.Id, SeenVersion = command.Version }, ct);
+        }
     }
 
     [GeneratedRegex(@"^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\z")]
