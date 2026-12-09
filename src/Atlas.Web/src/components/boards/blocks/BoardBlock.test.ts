@@ -8,17 +8,15 @@ import BoardBlock from "./BoardBlock.vue";
 
 // The board loads the editor's `a-` dialect as it opens (BoardView); a block's editor writes its Markdown with it.
 beforeAll(() => loadMarkdownDialect());
-// Mermaid, which the inserted diagram renders with, loaded cold within the insertion case: half its time, most of 5 s under CPU load.
-beforeAll(() => import("mermaid"));
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.replaceChildren(); });
 // The insertion's own lazy chunks (the module's runtime and what its editor loads on insert) were most of the insertion case cold, past
 // its 5 s under CPU load: one insertion here loads them before the tests.
 beforeAll(async () => {
-  show({ insert: useEditorBlockModules().find(module => module.id === "diagrams.insert"), editing: true });
+  show({ insert: useEditorBlockModules().find(module => module.id === "math.insert"), editing: true });
   const editor = await vi.waitFor(() => document.querySelector<HTMLElement & { editor?: Editor }>(".board-block .ProseMirror[contenteditable=true]")?.editor
     ?? Promise.reject(new Error("no live editor yet")), { timeout: 10_000 });
-  await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("diagram"), { timeout: 10_000 });
+  await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("mathBlock"), { timeout: 10_000 });
   escape();
   wrapper!.unmount(); wrapper = undefined; document.body.replaceChildren();
 });
@@ -136,17 +134,19 @@ describe("BoardBlock editing", () => {
 
   it("inserts a module with the plugin's own insertion and commits what it made, or cancels when it made nothing", async () => {
     const modules = useEditorBlockModules();
-    show({ insert: modules.find(module => module.id === "diagrams.insert"), editing: true });
+    // A formula, not a diagram: it opens on insertion the same way (openOnInsert) without Mermaid, whose cold load alone took past 10 s
+    // under the parallel test load.
+    show({ insert: modules.find(module => module.id === "math.insert"), editing: true });
     const editor = await liveEditor();
-    await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("diagram"));
-    // A new diagram opens its editor dialog once its runtime is there (openOnInsert): Esc closes that dialog first, the next one ends
-    // the block's editing. Whichever is open when the key comes, the block ends with what it made.
+    await vi.waitFor(() => expect(editor.state.doc.firstChild?.type.name).toBe("mathBlock"));
+    // A new formula opens its field once its runtime is there (openOnInsert): Esc closes that field first, the next one ends the block's
+    // editing. Whichever is open when the key comes, the block ends with what it made.
     await vi.waitFor(() => {
-      const dialog = document.querySelector("dialog.md-diagram-editor textarea");
-      if (dialog) dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); else escape();
+      const field = document.querySelector(".md-math-panel:not([hidden]) textarea");
+      if (field) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); else escape();
       expect(wrapper!.emitted("commit")).toBeDefined();
     });
-    expect(wrapper!.emitted("commit")?.[0]?.[0]).toMatchObject({ type: "diagram", attrs: { data: { version: 1 } } });
+    expect(wrapper!.emitted("commit")?.[0]?.[0]).toMatchObject({ type: "mathBlock", attrs: { data: { version: 1 } } });
     wrapper!.unmount();
 
     const search = vi.fn(async () => []);

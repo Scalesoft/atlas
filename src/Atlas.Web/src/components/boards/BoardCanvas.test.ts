@@ -1238,6 +1238,8 @@ describe("BoardCanvas: neighbours and detail (objects spec §5.3, §6)", () => {
 
   // The letters typed while the page's live editor still loads go in at its caret once it takes the focus; an Esc before then drops them.
   it("keeps the letters typed while a page preview's editor loads for that editor, and drops them with an Esc before it came", async () => {
+    // The page still loads: a read that failed (no server here) would end the entering before the editor came, sooner under load.
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise<Response>(() => {}));
     canvas({ items: [{ id: "p", kind: "page", x: 0, y: 0, width: 320, height: 220, z: 1, targetResourceId: "page-1", props: { display: "preview" },
       target: { title: "Příručka", available: true, canEdit: true } }] });
     await select("p");

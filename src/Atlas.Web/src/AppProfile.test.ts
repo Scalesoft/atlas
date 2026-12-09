@@ -176,7 +176,8 @@ describe('profile is a workspace page', () => {
     expect((app.get('input[autocomplete="name"]').element as HTMLInputElement).value).toBe('Změněné jméno');
     // Zahodit drops the draft and continues back to the wiki root, which is Domů.
     await home().trigger('click'); await flushPromises();
-    await dialog()!.findAll('button').find(button => button.text() === 'Zahodit')!.trigger('click'); await flushPromises();
+    // Domů is a lazy view: its chunk, not one timer turn (the default second of waitFor runs out under load).
+    await dialog()!.findAll('button').find(button => button.text() === 'Zahodit')!.trigger('click'); await settleLazyViews();
     expect(location.hash).toBe('#/');
     await vi.waitFor(() => expect(app.find('[data-home-dashboard]').exists()).toBe(true));
     expect(app.find('.profile-page').exists()).toBe(false);
