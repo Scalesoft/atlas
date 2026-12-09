@@ -418,6 +418,9 @@ function buildVerdicts(manifest: MarkdownSchemaManifest): string {
       // A field left in the value beside the text: the text wins and the content repair drops the field, so the document opens.
       addBlock(`nodes.${type}.attrs.${name}.${constraint.textField}/markup-beside-text`, `${type} with text and markup in its old ${constraint.textField}`,
         { ...sample, attrs: { ...(sample.attrs as JsonObject), [name]: { ...((sample.attrs as JsonObject)[name] as JsonObject), [constraint.textField]: '<b>x</b>' } } })
+      // As stored before the field became the text: no text, the field in the value, which the validator still checks.
+      addBlock(`nodes.${type}.attrs.${name}.${constraint.textField}/markup-without-text`, `${type} without text and markup in its old ${constraint.textField}`,
+        { type, attrs: { ...(sample.attrs as JsonObject), [name]: { ...((sample.attrs as JsonObject)[name] as JsonObject), [constraint.textField]: '<b>x</b>' } } })
     }
     if (declared.attrs.length) addBlock(`nodes.${type}.attrs/unknown`, `${type} with an unknown attribute`, { ...sample, attrs: { ...(sample.attrs as JsonObject), 'x-unknown': 1 } })
     addBlock(`nodes.${type}/valid`, `${type} as the editor saves it`, sample)

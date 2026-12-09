@@ -166,6 +166,15 @@ describe('diagram module', () => {
     expect(editor.getText()).toContain('Za diagramem')
     expect(document.querySelector('.md-diagram-status')!.textContent).toBe('V diagramu už není co vrátit.')
   })
+  it('takes a colleague\'s change into a field that holds refused typing, so the next save keeps both', async () => {
+    const { textarea, input, editor } = await mountedEditor()
+    input(`${data.source}\n<img src=x>`)
+    // The colleague changes the first line; the refused typing is at the end.
+    editor.view.dispatch(editor.state.tr.insertText('TD', 11, 13).setMeta('addToHistory', false))
+    expect(textarea.value).toBe('flowchart TD\n A --> B\n<img src=x>')
+    input('flowchart TD\n A --> B\n B --> C')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n A --> B\n B --> C')
+  })
   it('replaces the source with a pasted copy of a whole diagram instead of appending it', async () => {
     const { host, textarea, editor } = await mountedEditor()
     const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent

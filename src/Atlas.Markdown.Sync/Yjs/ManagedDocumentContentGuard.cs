@@ -25,7 +25,9 @@ public sealed class ManagedDocumentContentGuard(
     IReservedNodeGuard? reservedNodes = null) : IDocumentContentGuard
 {
     private readonly ConditionalWeakTable<object, IndexEntry> _indexes = new();
-    /// <summary>The replica keeps the characters when a rule reads a node's text (a diagram's source), not only its shape.</summary>
+    /// <summary>The replica keeps the characters when a rule reads a node's text (a diagram's source), not only its shape. Of every text
+    /// of the document, not the diagrams' alone: the tree stores an item's characters before its parent is resolved. The cost is the live
+    /// document's text once more in memory (two bytes a character, beside about 300 bytes an item the replica holds anyway), per open document.</summary>
     private readonly bool _text = policy.Validator?.Schema.Nodes.Values.Any(node => node.HasTextField) == true;
 
     public async ValueTask<ContentAdmission> AdmitUpdateAsync(DocumentContentContext context, ReadOnlyMemory<byte> update, CancellationToken ct)

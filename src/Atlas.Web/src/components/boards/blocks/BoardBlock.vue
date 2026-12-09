@@ -201,17 +201,23 @@ watch(() => props.block, (now, before) => {
   if (live.value && !editable.value) { base = now; draft.value = value.value; return; }
   if (!editable.value || !editor || !now || !before || !base) return;
   const changed = changedAttrs(before, now);
-  if (!changed.length) return;
-  base = { ...base, attrs: { ...base.attrs, ...Object.fromEntries(changed.map(key => [key, now.attrs?.[key]])) } };
+  // The content too (a diagram's source is its text): taken while this person has not changed it, or their next edit put the old one back.
+  const content = JSON.stringify(before.content) !== JSON.stringify(now.content);
+  if (!changed.length && !content) return;
+  const untouched = JSON.stringify(base.content);
+  base = { ...base, attrs: { ...base.attrs, ...Object.fromEntries(changed.map(key => [key, now.attrs?.[key]])) }, ...(content ? { content: now.content } : {}) };
   let at = -1;
   editor.state.doc.descendants((node, position) => { if (at < 0 && node.type.name === now.type) at = position; return at < 0; });
   if (at < 0) return;
   // This person's own save coming back changes nothing in the editor.
   const node = editor.state.doc.nodeAt(at);
   const differing = changed.filter(key => JSON.stringify(node?.attrs[key] ?? null) !== JSON.stringify(now.attrs?.[key] ?? null));
-  if (!differing.length) return;
+  const held = JSON.stringify(node?.toJSON().content);
+  const replace = content && !!node && !node.isLeaf && held === untouched && held !== JSON.stringify(now.content);
+  if (!differing.length && !replace) return;
   const tr = editor.state.tr.setMeta("addToHistory", false);
   for (const key of differing) tr.setNodeAttribute(at, key, now.attrs?.[key] ?? null);
+  if (replace) tr.replaceWith(at + 1, at + node.nodeSize - 1, editor.schema.nodeFromJSON({ ...node.toJSON(), content: now.content }).content);
   editor.view.dispatch(tr);
 });
 // While edited, the block reaches the board after a pause in typing and when the page is hidden (a reload, a closed tab), and

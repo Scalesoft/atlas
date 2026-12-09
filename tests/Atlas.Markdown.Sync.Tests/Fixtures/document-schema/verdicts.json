@@ -1172,6 +1172,7 @@
 {"id":"nodes.diagram.content[0].text/length-20000","patch":[["document/content/0/content/0/text",{"$string":"flowchart LR\n  A --> B","pad":"x","length":20000}]],"editorAccepts":true},
 {"id":"nodes.diagram.content[0].text/length-20001","patch":[["document/content/0/content/0/text",{"$string":"flowchart LR\n  A --> B","pad":"x","length":20001}]],"editorAccepts":false,"editorError":"Diagram vyžaduje zdroj Mermaid (nejvýše "},
 {"id":"nodes.diagram.attrs.data.source/markup-beside-text","patch":[["document/content/0/attrs/data/source","<b>x</b>"]],"editorAccepts":true},
+{"id":"nodes.diagram.attrs.data.source/markup-without-text","patch":[["document/content/0/content",{"$absent":true}],["document/content/0/attrs/data/source","<b>x</b>"]],"editorAccepts":false,"editorError":"Diagram nesmí obsahovat HTML, konfigurač"},
 {"id":"nodes.diagram/valid","document":{"format":"atlas-rich","version":1,"plugins":[{"id":"diagrams","version":4}],"document":{"type":"doc","content":[{"type":"diagram","attrs":{"data":{"version":1,"caption":"Tok","layout":"elk","curve":"step"}},"content":[{"type":"text","text":"flowchart LR\n  A --> B"}]}]}},"editorAccepts":true},
 {"id":"nodes.diagram.content/empty","patch":[["document/content/0/content",[]]],"editorAccepts":true},
 {"id":"nodes.diagram.content/missing","patch":[["document/content/0/content",{"$absent":true}]],"editorAccepts":true},
