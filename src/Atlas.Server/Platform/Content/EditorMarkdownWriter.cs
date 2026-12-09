@@ -915,7 +915,8 @@ public sealed partial class EditorMarkdownWriter
             case "diagram":
             {
                 var caption = Data(node, "caption");
-                var source = Data(node, "source");
+                // The node's text (diagrams 4); one stored before without text keeps it in its data (editor features/modules/block.ts read).
+                var source = Children(node).Count > 0 ? string.Concat(Children(node).Select(TextOf)) : Data(node, "source");
                 // The caption and options go on the fence line (plugins/diagrams/index.ts diagramFenceInfo), a caption with a backtick on a
                 // tilde fence; a caption with a line break has no such form, so that diagram keeps its plain-text form.
                 if (DiagramInfo(caption, Data(node, "layout"), Data(node, "curve")) is { } info && !source.Contains('\r') && !source.Contains('\0'))

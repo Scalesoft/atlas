@@ -34,6 +34,8 @@ internal sealed partial class ValueConstraint
     public string? Validator { get; private init; }
     /// <summary>Sibling attributes the structured validator reads (its verdict depends on them).</summary>
     public string[] Context { get; private init; } = [];
+    /// <summary>The field of the value the node keeps as its own text (a diagram's source): the validator sees the value with it.</summary>
+    public string? TextField { get; private init; }
 
     internal sealed record ImageSources(bool AllowRelative, string[]? AllowedOrigins, bool AllowDataImages, bool AllowBlobImages);
 
@@ -67,6 +69,7 @@ internal sealed partial class ValueConstraint
                 : null,
             Validator = json.TryGetProperty("validator", out var validator) ? validator.GetString() : null,
             Context = Strings(json, "context"),
+            TextField = json.TryGetProperty("textField", out var textField) ? textField.GetString() : null,
         };
     }
 

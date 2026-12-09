@@ -998,7 +998,8 @@ export class SignalRYjsProvider {
   private migrateLiveContent(): void {
     if (!this.editor || !this.isYSyncViewMounted()) return
     const current = this.editor.getJSON()
-    const migrated = repairLegacyDocument(current)
+    // A diagram's source stays where it is: the server moves it into the text (LiveContentUpgrade) before an editor joins.
+    const migrated = repairLegacyDocument(current, { live: true })
     if (migrated !== current) this.editor.chain().setMeta('addToHistory', false).setContent(migrated, { emitUpdate: false }).run()
   }
 

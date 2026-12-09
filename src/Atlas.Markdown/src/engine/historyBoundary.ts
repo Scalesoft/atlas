@@ -28,6 +28,8 @@ export function endsWord(transaction: Transaction): boolean {
   if (!(step instanceof ReplaceStep) || step.slice.openStart || !step.slice.content.firstChild?.isText) return false
   if (transaction.getMeta('uiEvent') || transaction.getMeta('y-sync$')) return false
   const $end = transaction.doc.resolve(step.from + step.slice.size)
+  // Code has no words: a module's edit of its text (a diagram's gesture, one transaction per edit) stays one step.
+  if ($end.parent.type.spec.code) return false
   return wordEnd.test($end.parent.textBetween(Math.max(0, $end.parentOffset - 2), $end.parentOffset, undefined, '￼'))
 }
 

@@ -1328,10 +1328,15 @@
             "attrs": {
               "data": {
                 "version": 1,
-                "source": "flowchart LR\n  A --> B",
                 "caption": ""
               }
-            }
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "flowchart LR\n  A --> B"
+              }
+            ]
           },
           {
             "type": "paragraph",
@@ -1513,7 +1518,7 @@
       "plugins": [
         {
           "id": "diagrams",
-          "version": 3
+          "version": 4
         },
         {
           "id": "math",

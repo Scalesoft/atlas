@@ -174,7 +174,7 @@ const webDocument = () => ({
       mimeType: 'application/pdf', description: 'Původní PDF' } } },
     { type: 'contactCard', attrs: { data: { version: 1, contacts: [{ name: 'Petr Svoboda', title: 'Správce', organization: 'Modelsoft', phones: ['+420 123 456 789'],
       emails: ['petr@example.com'], website: 'https://example.com', kind: 'internal', internalUser: { id: 'user-1', name: 'Petr Svoboda' } }] } } },
-    { type: 'diagram', attrs: { data: { version: 1, source: 'flowchart LR\n  A --> B', caption: 'Tok', layout: 'elk', curve: 'step' } } },
+    { type: 'diagram', attrs: { data: { version: 1, caption: 'Tok', layout: 'elk', curve: 'step' } }, content: [text('flowchart LR\n  A --> B')] },
     { type: 'mathBlock', attrs: { data: { version: 1, expression: 'E = mc^2' } } },
     { type: 'tableOfContents', attrs: { data: { version: 1, title: 'Obsah', minLevel: 1, maxLevel: 4 } } },
     { type: 'openapi', attrs: { data: { version: 1, filename: 'api.yaml', mode: 'reference', uploadedBy: 'Jana Nováková',
@@ -412,6 +412,13 @@ function buildVerdicts(manifest: MarkdownSchemaManifest): string {
     const declared = nodes.get(type)!
     if (type === 'doc') continue
     for (const attribute of declared.attrs) probe(`nodes.${type}`, sample, ['attrs', attribute.name], 0, seen.get(attribute.name) ?? attribute.default)
+    // A field of the data the node keeps as its text (a diagram's source): the text is probed as that field.
+    for (const { name, constraint } of declared.attrs) if (constraint.kind === 'structured' && constraint.textField) {
+      probe(`nodes.${type}`, sample, ['content', 0, 'text'], 0, '')
+      // A field left in the value beside the text: the text wins and the content repair drops the field, so the document opens.
+      addBlock(`nodes.${type}.attrs.${name}.${constraint.textField}/markup-beside-text`, `${type} with text and markup in its old ${constraint.textField}`,
+        { ...sample, attrs: { ...(sample.attrs as JsonObject), [name]: { ...((sample.attrs as JsonObject)[name] as JsonObject), [constraint.textField]: '<b>x</b>' } } })
+    }
     if (declared.attrs.length) addBlock(`nodes.${type}.attrs/unknown`, `${type} with an unknown attribute`, { ...sample, attrs: { ...(sample.attrs as JsonObject), 'x-unknown': 1 } })
     addBlock(`nodes.${type}/valid`, `${type} as the editor saves it`, sample)
     addBlock(`nodes.${type}/unknown-field`, `${type} with an unknown node field`, { ...sample, data: 1 })

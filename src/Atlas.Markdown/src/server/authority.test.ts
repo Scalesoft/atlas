@@ -8,9 +8,10 @@ import { b64ToU8, u8ToB64 } from '../collab/provider/protocol'
 const processAuthorityRequest = (request: authority.AuthorityRequest) => authority.processAuthorityRequest(request, builtinAuthorityPlugins)
 const schema = { version: 7 as const, profile: 'rich' as const, plugins: [] }
 const run = (snapshot: string, plugins = schema.plugins as Array<{ id: string; version: number }>) => processAuthorityRequest({ schema: { ...schema, plugins }, fragment: 'default', snapshot })
-function snapshot(type: string, attrs: Record<string, unknown> = {}) {
+function snapshot(type: string, attrs: Record<string, unknown> = {}, text?: string) {
   const doc = new Y.Doc(), node = new Y.XmlElement(type)
   for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value as string)
+  if (text) node.insert(0, [new Y.XmlText(text)])
   doc.getXmlFragment('default').insert(0, [node]); const result = u8ToB64(Y.encodeStateAsUpdate(doc)); doc.destroy(); return result
 }
 describe('isolated authority reducer', () => {
@@ -21,7 +22,7 @@ describe('isolated authority reducer', () => {
     expect(run(result.snapshot, [{ id: 'math', version: 1 }])).toEqual(result)
   })
   it('preserves safe diagram source and schema version', () => {
-    const source = 'graph LR\n A-->B', result = run(snapshot('diagram', { data: { version: 1, source, caption: 'Diagram' } }), [{ id: 'diagrams', version: 3 }])
+    const source = 'graph LR\n A-->B', result = run(snapshot('diagram', { data: { version: 1, caption: 'Diagram' } }, source), [{ id: 'diagrams', version: 4 }])
     expect(result.plainText).toContain(source)
   })
   it.each(['unknown', 'mathBlock', 'script'])('rejects unsupported %s nodes without repairing the source', type => {
@@ -30,7 +31,9 @@ describe('isolated authority reducer', () => {
   })
   it('rejects unknown attributes before ProseMirror can discard them', () => expect(() => run(snapshot('paragraph', { hiddenPayload: 'x' }))).toThrow())
   it.each(['<script>alert(1)</script>', '%%{init: {}}%%\ngraph LR\n A-->B', '---\nconfig: x'])('rejects active diagram source %s', source => {
-    expect(() => run(snapshot('diagram', { data: { version: 1, source, caption: '' } }), [{ id: 'diagrams', version: 3 }])).toThrow()
+    // In the node's text, and in the attribute where versions before 4 kept it.
+    expect(() => run(snapshot('diagram', { data: { version: 1, caption: '' } }, source), [{ id: 'diagrams', version: 4 }])).toThrow()
+    expect(() => run(snapshot('diagram', { data: { version: 1, source, caption: '' } }), [{ id: 'diagrams', version: 4 }])).toThrow()
   })
   it('rejects an additional nonempty shared root', () => {
     const base = processAuthorityRequest({ schema, fragment: 'default', seedMarkdown: 'Good' })

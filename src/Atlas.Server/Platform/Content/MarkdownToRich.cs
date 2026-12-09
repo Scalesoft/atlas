@@ -348,7 +348,7 @@ public static partial class MarkdownToRich
         }
     }
 
-    /// <summary>A diagram's data: its source, and the caption and options of its fence line (absent options are left out).</summary>
+    /// <summary>A diagram's data: its source (validated here, then the node's text: <see cref="ComponentNode"/>), and the caption and options of its fence line (absent options are left out).</summary>
     private static JsonObject DiagramData(string source, (string Caption, string? Layout, string? Curve) options)
     {
         var data = new JsonObject { ["version"] = 1, ["source"] = source, ["caption"] = options.Caption };
@@ -403,7 +403,15 @@ public static partial class MarkdownToRich
     /// <summary>A plugin component the editor's validator accepts (its <c>normalize</c>), or null.</summary>
     private static JsonObject? Component(string type, JsonObject data)
     {
-        return Refusal(type, data) is null ? new JsonObject { ["type"] = type, ["attrs"] = new JsonObject { ["data"] = data } } : null;
+        return Refusal(type, data) is null ? ComponentNode(type, data) : null;
+    }
+
+    /// <summary>A plugin component's node: a diagram's source becomes its text (diagrams 4), as the repair moves a stored one's.</summary>
+    private static JsonObject ComponentNode(string type, JsonObject data)
+    {
+        var node = new JsonObject { ["type"] = type, ["attrs"] = new JsonObject { ["data"] = data } };
+        LegacyDocumentRepair.Repair(node);
+        return node;
     }
 
     /// <summary>Why the editor's validator refuses a plugin component, or null when it accepts it.</summary>
@@ -845,7 +853,7 @@ public static partial class MarkdownToRich
             {
                 if (Refusal(formula.Item1, formula.Item2) is not { } refusal)
                 {
-                    return new JsonObject { ["type"] = formula.Item1, ["attrs"] = new JsonObject { ["data"] = formula.Item2 } };
+                    return ComponentNode(formula.Item1, formula.Item2);
                 }
                 // A code block with this language may already be stored (an earlier refused write), so it is a warning, not an error.
                 var (at, from) = Position(code.Line, new string(code.FencedChar, code.OpeningFencedCharCount));

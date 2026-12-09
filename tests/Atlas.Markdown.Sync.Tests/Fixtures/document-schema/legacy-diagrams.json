@@ -1,0 +1,22 @@
+[
+  {
+    "name": "source-to-text",
+    "before": { "type": "doc", "content": [{ "type": "diagram", "attrs": { "data": { "version": 1, "source": "flowchart LR\n  A --> B", "caption": "Tok", "layout": "elk", "curve": "step" } } }] },
+    "after": { "type": "doc", "content": [{ "type": "diagram", "attrs": { "data": { "version": 1, "caption": "Tok", "layout": "elk", "curve": "step" } }, "content": [{ "type": "text", "text": "flowchart LR\n  A --> B" }] }] }
+  },
+  {
+    "name": "empty-source",
+    "before": { "type": "doc", "content": [{ "type": "diagram", "attrs": { "data": { "version": 1, "source": "", "caption": "" } } }] },
+    "after": { "type": "doc", "content": [{ "type": "diagram", "attrs": { "data": { "version": 1, "caption": "" } } }] }
+  },
+  {
+    "name": "text-wins",
+    "before": { "type": "doc", "content": [{ "type": "diagram", "attrs": { "data": { "version": 1, "source": "graph TD\n  Old", "caption": "" } }, "content": [{ "type": "text", "text": "graph TD\n  New" }] }] },
+    "after": { "type": "doc", "content": [{ "type": "diagram", "attrs": { "data": { "version": 1, "caption": "" } }, "content": [{ "type": "text", "text": "graph TD\n  New" }] }] }
+  },
+  {
+    "name": "nested",
+    "before": { "type": "doc", "content": [{ "type": "callout", "attrs": { "variant": "note" }, "content": [{ "type": "paragraph" }, { "type": "diagram", "attrs": { "data": { "version": 1, "source": "graph TD\n  A", "caption": "" } } }] }] },
+    "after": { "type": "doc", "content": [{ "type": "callout", "attrs": { "variant": "note" }, "content": [{ "type": "paragraph" }, { "type": "diagram", "attrs": { "data": { "version": 1, "caption": "" } }, "content": [{ "type": "text", "text": "graph TD\n  A" }] }] }] }
+  }
+]

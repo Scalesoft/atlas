@@ -538,7 +538,7 @@ public static partial class RichMarkdownMerge
         {
             KeepTable(stored, converted, lost);
         }
-        else if (RichDocument.TypeOf(stored) is not ("paragraph" or "heading" or "codeBlock"))
+        else if (RichDocument.TypeOf(stored) is not ("paragraph" or "heading" or "codeBlock" or "diagram"))
         {
             KeepChildren(stored, converted, lost);
         }

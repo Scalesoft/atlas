@@ -24,14 +24,16 @@ const startsWithParagraph = new Set(['listItem', 'taskItem', 'timedItem'])
  *   siblings, a nested one goes below its parent.
  * - Link attributes (Atlas 4.0): a target other than _blank, a rel other than noopener noreferrer and any class are dropped (the
  *   attribute takes its default), as the editor renders none of them.
+ * - A diagram's source (Atlas 5.4, diagrams 4) is the node's text, so two people typing into it merge per character: `attrs.data.source`
+ *   becomes the text of a diagram that has none, and leaves `data` (one with text keeps its text).
  * Returns `document` itself when nothing changes and never mutates it; anything malformed is left to validation.
  */
-export function repairLegacyDocument(document: JSONContent): JSONContent {
-  return repair(document, false, { level: undefined })
+export function repairLegacyDocument(document: JSONContent, { live = false }: { live?: boolean } = {}): JSONContent {
+  return repair(document, false, { level: undefined, live })
 }
 
 /** The level of the last top-level heading seen so far, in document order (a disclosure's heading goes one below it). */
-interface Walk { level: number | undefined }
+interface Walk { level: number | undefined; live: boolean }
 
 function repair(document: JSONContent, requirement: boolean, walk: Walk): JSONContent {
   if (!document || typeof document !== 'object' || Array.isArray(document)) return document
@@ -59,6 +61,13 @@ function repair(document: JSONContent, requirement: boolean, walk: Walk): JSONCo
   if (document.type === 'bulletList' && stamped((copy ?? document).content?.[0])) {
     const list = copy ?? document
     copy = { ...list, type: 'timedList', content: list.content!.map(item => item?.type === 'listItem' ? { ...item, type: 'timedItem' } : item) }
+  }
+  // Not in a live document (`live`): only the server inserts a source as text there, once (two editors would leave it twice).
+  const source = document.type === 'diagram' && !walk.live ? (copy ?? document).attrs?.data?.source : undefined
+  if (typeof source === 'string') {
+    const diagram = copy ?? document
+    const data = { ...diagram.attrs!.data }; delete data.source
+    copy = { ...diagram, attrs: { ...diagram.attrs, data }, ...!diagram.content?.length && source ? { content: [{ type: 'text', text: source }] } : {} }
   }
   const current = copy ?? document
   if (startsWithParagraph.has(document.type ?? '') && (current.content == null || Array.isArray(current.content)) && current.content?.[0]?.type !== 'paragraph') {

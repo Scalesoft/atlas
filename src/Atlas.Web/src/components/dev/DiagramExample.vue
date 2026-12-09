@@ -11,12 +11,13 @@ import SettingsSection from "../settings/SettingsSection.vue";
 // Local sample data only; nothing leaves the gallery. The editor is the real one with the real diagrams plugin.
 const theme = useEditorTheme();
 const plugins = [createDiagramsPlugin()];
-const diagram = (source: string, caption = "") => ({ type: "diagram", attrs: { data: { version: 1, source, caption } } });
+// The source is the diagram's text (diagrams 4).
+const diagram = (source: string, caption = "") => ({ type: "diagram", attrs: { data: { version: 1, caption } }, content: [{ type: "text", text: source }] });
 const text = (value: string) => ({ type: "paragraph", content: [{ type: "text", text: value }] });
 const page = ref<MarkdownRichValue>({
   format: "atlas-rich",
   version: 1,
-  plugins: [{ id: "diagrams", version: 2 }],
+  plugins: [{ id: "diagrams", version: 4 }],
   document: {
     type: "doc",
     content: [

@@ -27,7 +27,10 @@ export const budgets = {
   // before Backspace/Delete/Tab, proximity and stubbed popovers, read actions, context toolbar, strings), the core chunk +11 KiB (kit and commands:
   // turn-into, timed list), the toc/outline and heading anchors +10 KiB, block runtimes (charts, diagrams, contacts) +5 KiB. No single
   // eager import was found that should be dynamic: Monaco, Scalar, Mermaid, KaTeX, ECharts and YAML stay behind import().
-  richEager: measured(834372, 265075),
+  // Measured again 2026-12-09 (Atlas 5.4): develop had used the margin, and a diagram's source as document text (the block module's
+  // textField: its read and write split, the minimal text edits, the guard against writes from elsewhere, the open-time text check)
+  // adds about 3 KiB raw, which the node needs when the editor is created, not behind import().
+  richEager: measured(878314, 278989),
   // The package's global stylesheet (`./style.css`). Measured again 2026-12-04 (Atlas 5.4): develop had used the margin to the last
   // bytes, and the shared pressed state of `.md-btn` (OpenAPI's display mode and a diagram's choices, one rule instead of two copies)
   // went over. Before: 2026-11-03 (Atlas 3.6), when 3.6-G's editor styles had used the margin.

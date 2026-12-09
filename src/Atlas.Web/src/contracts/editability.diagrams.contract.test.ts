@@ -34,6 +34,7 @@ describe("diagram", () => {
       root()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
       return root()!.querySelector(".md-diagram-source-editor");
     },
-    remote: editor => { const pos = at(editor.state.doc, "diagram"); return editor.state.tr.setNodeAttribute(pos, "data", { ...diagram, caption: "Cizí popisek" }); },
+    // A collaborator's caption: since diagrams 4 the data holds no source (it is the node's text).
+    remote: editor => { const pos = at(editor.state.doc, "diagram"); return editor.state.tr.setNodeAttribute(pos, "data", { version: 1, caption: "Cizí popisek" }); },
   });
 });

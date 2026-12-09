@@ -170,8 +170,8 @@ public sealed class WikiImportFidelityTests
     {
         var result = Convert("```mermaid\nflowchart LR\n  A --> B\n```\n\n```mermaid\n%%{init: {'theme': 'dark'}}%%\nflowchart LR\n```\n\n```plantuml\n@startuml\n@enduml\n```");
         var root = Root(result);
-        Assert.Equal("flowchart LR\n  A --> B", Assert.Single(Nodes(root, "diagram"))["attrs"]!["data"]!["source"]!.GetValue<string>());
-        Assert.Contains(root["plugins"]!.AsArray(), x => x!["id"]!.GetValue<string>() == "diagrams" && x["version"]!.GetValue<int>() == 3);
+        Assert.Equal("flowchart LR\n  A --> B", Assert.Single(Nodes(root, "diagram"))["content"]![0]!["text"]!.GetValue<string>());
+        Assert.Contains(root["plugins"]!.AsArray(), x => x!["id"]!.GetValue<string>() == "diagrams" && x["version"]!.GetValue<int>() == 4);
         Assert.Equal(["mermaid", "plantuml"], Nodes(root, "codeBlock").Select(x => x["attrs"]!["language"]!.GetValue<string>()));
         Assert.Equal(6, Finding(result, "diagram-invalid").Line);
         Assert.Equal(WikiImportFinding.Degraded, Finding(result, "diagram-unsupported").Impact);

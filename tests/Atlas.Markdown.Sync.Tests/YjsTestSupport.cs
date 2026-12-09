@@ -47,7 +47,8 @@ internal static class YjsCorpus
 
     public static YjsDocumentIndex Index(params byte[][] trusted)
     {
-        var index = new YjsDocumentIndex(Reserved, tree: true);
+        // With the characters, as the guard keeps them for a node whose text a rule reads (a diagram's source).
+        var index = new YjsDocumentIndex(Reserved, tree: true, text: true);
         foreach (var payload in trusted) index.ApplyTrusted(payload, 4L * 1024 * 1024);
         return index;
     }

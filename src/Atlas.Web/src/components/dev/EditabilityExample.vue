@@ -54,7 +54,7 @@ const samples = [
   sample("Kotvy nadpisů", page({ id: "heading-anchors", version: 1 }, { type: "heading", attrs: { level: 2, headingId: "intro-1" }, content: [{ type: "text", text: "Úvod" }] }, paragraph("Text pod nadpisem."))),
   sample("Požadavky", page({ id: "atlas-requirements", version: 2 }, ...requirements)),
   sample("Přehled požadavků", page({ id: "atlas-requirements", version: 2 }, { type: "overview", attrs: { id: "5d1b8a3e-2c47-4e9f-8a60-7b3c9d2e1f40", kind: "requirements" } }, ...requirements)),
-  sample("Diagram", page({ id: "diagrams", version: 2 }, { type: "diagram", attrs: { data: { version: 1, source: "flowchart LR\n  A[Požadavek] --> B[Schválení] --> C[Nasazení]", caption: "Postup zakázky" } } })),
+  sample("Diagram", page({ id: "diagrams", version: 4 }, { type: "diagram", attrs: { data: { version: 1, caption: "Postup zakázky" } }, content: [{ type: "text", text: "flowchart LR\n  A[Požadavek] --> B[Schválení] --> C[Nasazení]" }] })),
   // A table's edges line up with the code block and the text on a phone too; its controls take no room of their own.
   sample("Tabulka", page(null, { type: "codeBlock", attrs: { language: "json" }, content: [{ type: "text", text: "{ \"stav\": \"aktivní\" }" }] },
     { type: "table", content: [["Pole", "Využití"], ["stav", "Zobrazuje se v přehledu zakázek a ve filtru stavů"], ["vlastník", "Komu přijde upozornění na změnu"]]

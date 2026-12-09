@@ -27,7 +27,9 @@ describe('slash items of the block plugins', () => {
         controller.attachView(host, { ariaLabel: 'Editor' })
         const command = controller.actions.slash[0]!.parameter!.command(text)
         if (!command || !controller.dispatch(command)) return undefined
-        return (editorForController(controller)!.getJSON().content ?? []).find(node => node.type !== 'paragraph')?.attrs?.data
+        const node = (editorForController(controller)!.getJSON().content ?? []).find(node => node.type !== 'paragraph')
+        // A diagram's source is its text.
+        return node && { ...node.attrs?.data, text: (node.content?.[0] as { text?: string } | undefined)?.text }
       } finally { controller.destroy() }
     }
     const chart = createChartsPlugin().create({ profile: 'rich', signal: new AbortController().signal } as never).actions!.slash![0]!.parameter!
@@ -37,8 +39,8 @@ describe('slash items of the block plugins', () => {
     expect(chart.command('hvězda')).toBeUndefined()
     const diagram = createDiagramsPlugin().create({ profile: 'rich', signal: new AbortController().signal } as never).actions!.slash![0]!.parameter!
     expect(diagram.title!('sekvence')).toBe('Sekvenční diagram')
-    expect(inserted(createDiagramsPlugin(), 'sekvence')).toMatchObject({ source: expect.stringMatching(/^sequenceDiagram/) })
-    expect(inserted(createDiagramsPlugin(), 'gantt')).toMatchObject({ source: expect.stringMatching(/^gantt/) })
+    expect(inserted(createDiagramsPlugin(), 'sekvence')).toMatchObject({ text: expect.stringMatching(/^sequenceDiagram/) })
+    expect(inserted(createDiagramsPlugin(), 'gantt')).toMatchObject({ text: expect.stringMatching(/^gantt/) })
     expect(diagram.command('xyz')).toBeUndefined()
   })
 })

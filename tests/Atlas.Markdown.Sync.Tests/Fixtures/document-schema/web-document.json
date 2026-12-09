@@ -616,12 +616,17 @@
         "attrs": {
           "data": {
             "version": 1,
-            "source": "flowchart LR\n  A --> B",
             "caption": "Tok",
             "layout": "elk",
             "curve": "step"
           }
-        }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "flowchart LR\n  A --> B"
+          }
+        ]
       },
       {
         "type": "mathBlock",
@@ -687,7 +692,7 @@
     },
     {
       "id": "diagrams",
-      "version": 3
+      "version": 4
     },
     {
       "id": "emoji",

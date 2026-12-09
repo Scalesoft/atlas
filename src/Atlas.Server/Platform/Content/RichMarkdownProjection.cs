@@ -205,7 +205,7 @@ public static partial class RichMarkdownProjection
                 return false;
             }
             var childPath = path + "/content/" + index.ToString(CultureInfo.InvariantCulture);
-            if (type == "codeBlock")
+            if (type is "codeBlock" or "diagram")
             {
                 if (RichDocument.TypeOf(child) != "text")
                 {
@@ -499,7 +499,7 @@ public static partial class RichMarkdownProjection
 
     private static void Readable(JsonObject node, ProjectionOptions options)
     {
-        if (RichDocument.TypeOf(node) == "codeBlock" || node["content"] is not JsonArray content)
+        if (RichDocument.TypeOf(node) is "codeBlock" or "diagram" || node["content"] is not JsonArray content)
         {
             return;
         }

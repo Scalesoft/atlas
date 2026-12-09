@@ -1281,10 +1281,15 @@
             "attrs": {
               "data": {
                 "version": 1,
-                "source": "graph TD\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done_1]",
                 "caption": ""
               }
-            }
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "graph TD\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done_1]"
+              }
+            ]
           },
           {
             "type": "mathBlock",
@@ -1410,7 +1415,7 @@
       "plugins": [
         {
           "id": "diagrams",
-          "version": 3
+          "version": 4
         },
         {
           "id": "heading-anchors",

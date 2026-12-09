@@ -166,6 +166,27 @@ public sealed class LegacyDocumentRepairTests
         Assert.Null(MarkdownDocumentValidator.Builtin.Validate(repaired));
     }
 
+    /// <summary>The editor's legacyDocument.test.ts runs the same cases: a diagram's source moves into its text at any depth, an empty one leaves.</summary>
+    public static TheoryData<string> LegacyDiagrams() =>
+        new(JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "document-schema", "legacy-diagrams.json")))!
+            .AsArray().Select(entry => entry!["name"]!.GetValue<string>()));
+
+    [Theory]
+    [MemberData(nameof(LegacyDiagrams))]
+    public void A_diagram_source_is_the_node_text_as_the_editor_repairs_it(string name)
+    {
+        var entry = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "document-schema", "legacy-diagrams.json")))!
+            .AsArray().Single(x => x!["name"]!.GetValue<string>() == name)!;
+        var changes = new List<LegacyDocumentChange>();
+        var stored = $$"""{"format":"atlas-rich","version":1,"plugins":[{"id":"diagrams","version":4}],"document":{{entry["before"]!.ToJsonString()}}}""";
+        var repaired = LegacyDocumentRepair.Repair(stored, changes);
+
+        Assert.True(JsonNode.DeepEquals(entry["after"], JsonNode.Parse(repaired)!["document"]), repaired);
+        Assert.Equal([LegacyDocumentRepair.DiagramText], changes.Select(change => change.Code));
+        Assert.Same(repaired, LegacyDocumentRepair.Repair(repaired));
+        Assert.Null(MarkdownDocumentValidator.Builtin.Validate(repaired));
+    }
+
     [Fact]
     public void A_bullet_list_starting_with_a_stamp_is_a_timed_list_on_any_page_its_attributes_kept()
     {

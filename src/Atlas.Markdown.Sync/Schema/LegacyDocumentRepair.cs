@@ -36,6 +36,8 @@ public sealed record LegacyDocumentChange(string Path, string Code, string? Remo
 /// disclosures stay siblings, a nested one goes below its parent.</item>
 /// <item>link attributes (Atlas 4.0): a <c>target</c> other than <c>_blank</c>, a <c>rel</c> other than <c>noopener noreferrer</c> and any
 /// <c>class</c> are dropped (the attribute takes its default), as the editor renders none of them.</item>
+/// <item>a diagram's source (Atlas 5.4, diagrams 4) is the node's text, so two people typing into it merge per character:
+/// <c>attrs.data.source</c> becomes the text of a diagram that has none, and leaves <c>data</c> (one with text keeps its text).</item>
 /// </list>
 /// Hosts run it where stored content is read or enters (RichDocument, an archive import); every write still validates the result.
 /// </summary>
@@ -49,6 +51,7 @@ public static partial class LegacyDocumentRepair
     public const string TimedList = "timed_list";
     public const string DisclosureHeading = "disclosure_heading";
     public const string LinkAttributes = "link_attributes";
+    public const string DiagramText = "diagram_text";
 
     /// <summary>Nodes whose content expression starts with a paragraph ("paragraph block*").</summary>
     // Raw UTF-8 and compact, as the editor and every host write stored rich JSON.
@@ -156,6 +159,16 @@ public static partial class LegacyDocumentRepair
                     changes.Add(new LegacyDocumentChange($"{path}.content[{i}]", SplitCard));
                 }
             }
+        }
+        if (Type(node) == "diagram" && node["attrs"]?["data"] is JsonObject data && data["source"] is JsonValue sourceValue
+            && sourceValue.TryGetValue<string>(out var source))
+        {
+            data.Remove("source");
+            if (node["content"] is not JsonArray { Count: > 0 } && source.Length > 0)
+            {
+                node["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = source });
+            }
+            changes.Add(new LegacyDocumentChange(path, DiagramText));
         }
         if (Type(node) == "requirementSummary")
         {

@@ -62,7 +62,7 @@ const starterTitle = (kind: Starter) => ({ flowchart: diagramsStrings.kindFlowch
 const starter = (text: string) => pickNamedChoice(text, (Object.keys(diagramStarters) as Starter[]).map(kind => [kind, starterTitle(kind), kind, ...diagramStarters[kind].names] as const))
 
 const module = defineMarkdownBlockModule<MarkdownDiagramData>({
-  id: 'diagrams', name: 'diagram', openOnInsert: true, stubHeight: estimateDiagramHeight, dataValidator: 'diagram', get label() { return diagramsStrings.title }, get description() { return diagramsStrings.slashDescription }, icon: 'workflow', keywords: ['diagram', 'mermaid', 'schema', 'flowchart', 'proces'],
+  id: 'diagrams', name: 'diagram', textField: 'source', openOnInsert: true, stubHeight: estimateDiagramHeight, dataValidator: 'diagram', get label() { return diagramsStrings.title }, get description() { return diagramsStrings.slashDescription }, icon: 'workflow', keywords: ['diagram', 'mermaid', 'schema', 'flowchart', 'proces'],
   defaults: { version: 1, source: diagramStarters.flowchart.source, caption: '' },
   parameter: { get label() { return diagramsStrings.title }, data: text => { const kind = starter(text); return kind && { version: 1, source: diagramStarters[kind].source, caption: '' } },
     title: text => starterTitle(starter(text)!) },
@@ -80,8 +80,11 @@ const module = defineMarkdownBlockModule<MarkdownDiagramData>({
 })
 export const createDiagramsPlugin = (): MarkdownPlugin => ({
   // 3 (5.4): the optional layout and curve; a tab of version 2 would drop them, so it reloads (CollaborationSchema). Nothing moves.
-  ...module.createPlugin(), schemaVersion: 3,
-  migrations: [{ from: 1, to: 2, migrate: document => ({ ...document }) }, { from: 2, to: 3, migrate: document => ({ ...document }) }],
+  // 4 (5.4): the source is the node's text, so two people typing into it merge per character; the content repair that runs after the
+  // migrations (repairLegacyDocument) moves it, the server likewise (LegacyDocumentRepair).
+  ...module.createPlugin(), schemaVersion: 4,
+  migrations: [{ from: 1, to: 2, migrate: document => ({ ...document }) }, { from: 2, to: 3, migrate: document => ({ ...document }) },
+    { from: 3, to: 4, migrate: document => ({ ...document }) }],
 })
 export const insertDiagram = module.insert
 export const createDiagramNode = module.node

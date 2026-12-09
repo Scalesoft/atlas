@@ -6,6 +6,8 @@ using Atlas.Markdown.Sync;
 using Microsoft.Extensions.DependencyInjection;
 using Atlas.Server.Features.Collaboration;
 using Atlas.Server.Features.Collaboration.Domain;
+using Atlas.Server.Platform.Content;
+using Atlas.Server.Platform.Validation;
 using Atlas.Server.Tests.Collaboration;
 using Atlas.Server.Tests.Platform;
 using Xunit;
@@ -82,13 +84,47 @@ public sealed class CollaborationStoreTests
 
         var reopened = await f.Store.OpenAsync(f.Page.Id, f.Writer);
         Assert.NotEqual(old.Generation, reopened.Generation);
-        await f.Host.Services.GetRequiredService<LiveRequirementsUpgrade>().ConvertAsync(reopened.DocumentId, default);
+        await f.Host.Services.GetRequiredService<LiveContentUpgrade>().ConvertAsync(reopened.DocumentId, f.Writer.Id, default);
 
         using var session = f.Database.OpenSession();
         using var tx = session.BeginTransaction();
         var page = await session.GetAsync<Page>(f.Page.Id, LockMode.Upgrade);
         var checkpoint = await f.Store.ValidateCheckpointAsync(session, page, reopened.Generation, 1, default);
         Assert.Equal(head.Projections.EditorJson.GetRawText(), checkpoint.EditorJson);
+    }
+
+    /// <summary>diagrams 3 → 4 in a live document with unsaved edits: the open moves it to a new generation as it is, and the server moves
+    /// the diagram's source from its data into its text before an editor joins (an editor never does: two would insert it twice), once.</summary>
+    [PostgreSqlFact]
+    public async Task A_live_diagram_of_the_previous_schema_has_its_source_moved_into_its_text_once_when_it_is_opened()
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        var authority = f.Host.Services.GetRequiredService<ILiveWriteAuthority>();
+        var previous = CollaborationSchema.KnownHostSchemas[^2];
+        var old = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        await f.Store.BindSchemaAsync(old.DocumentId, previous, default);
+        using var saved = JsonDocument.Parse("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Uloženo"}]}]}""");
+        using var typed = JsonDocument.Parse("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Uloženo"}]},{"type":"diagram","attrs":{"data":{"version":1,"source":"graph TD\n  A --> B","caption":"Tok"}}}]}""");
+        var seed = await authority.SeedAsync(previous, saved.RootElement, default);
+        var update = await authority.WriteAsync(previous, seed.YjsState, [], typed.RootElement, 1, default);
+        await f.Append(old.DocumentId, Guid.NewGuid(), update);
+        await f.Store.FlushAsync(old.DocumentId, await authority.CheckpointAsync(previous, seed.YjsState, [update], 1, default), default);
+
+        var reopened = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        Assert.NotEqual(old.Generation, reopened.Generation);
+        async Task<string> LiveDiagramAsync()
+        {
+            await using var hold = await f.Host.Services.GetRequiredService<LiveDocumentWriter>().HoldAsync(reopened.DocumentId, default);
+            var live = JsonNode.Parse(new YjsDocumentMaterializer(HostDocumentValidator.Instance.Schema, maxPayloadBytes: 16L * 1024 * 1024)
+                .Materialize(hold!.Snapshot, hold.Updates.Select(x => (ReadOnlyMemory<byte>)x).ToArray()))!;
+            return live["content"]![1]!.ToJsonString(RichDocument.JsonWrite);
+        }
+        Assert.Equal("""{"type":"diagram","attrs":{"data":{"version":1,"source":"graph TD\n  A --> B","caption":"Tok"}}}""", await LiveDiagramAsync());
+        var upgrade = f.Host.Services.GetRequiredService<LiveContentUpgrade>();
+        // The snapshot covers the unsaved edits, so no update after it names their author: the opener is the conversion's.
+        Assert.True(await upgrade.ConvertAsync(reopened.DocumentId, f.Writer.Id, default));
+        Assert.False(await upgrade.ConvertAsync(reopened.DocumentId, f.Writer.Id, default));
+        Assert.Equal("""{"type":"diagram","attrs":{"data":{"version":1,"caption":"Tok"}},"content":[{"type":"text","text":"graph TD\n  A --> B"}]}""", await LiveDiagramAsync());
     }
 
     [PostgreSqlFact]

@@ -345,7 +345,7 @@ describe("intent to editor command (both editor modes)", () => {
     expect(proposals[0]!.after.type).toBe("diagram");
     const node = editor.state.doc.child(0);
     expect(node.type.name).toBe("diagram");
-    expect(node.attrs.data.source).toBe('flowchart LR\n  s1["Žádost"]\n  s2["Schválení vedoucím"]\n  s3["Přístup"]\n  s1 --> s2\n  s2 --> s3');
+    expect(node.textContent).toBe('flowchart LR\n  s1["Žádost"]\n  s2["Schválení vedoucím"]\n  s3["Přístup"]\n  s1 --> s2\n  s2 --> s3');
   });
 
   it("inserts a table of contents at the start of a document with six H2 headings", async () => {

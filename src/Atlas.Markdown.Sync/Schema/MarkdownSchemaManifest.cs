@@ -193,6 +193,9 @@ internal sealed record SchemaNode(string Name, string? Owner, bool IsText, bool 
     /// <summary>The attributes in declaration order, ProseMirror's attrs order that toJSON() keeps.</summary>
     public IReadOnlyList<SchemaAttribute> Declared { get; init; } = [];
 
+    /// <summary>An attribute's constraint reads the node's text (<see cref="ValueConstraint.TextField"/>, a diagram's source).</summary>
+    public bool HasTextField { get; } = Attributes.Values.Any(attribute => attribute.Constraint.TextField is not null);
+
     /// <summary>Whether the child types satisfy the content expression; a leaf takes none.</summary>
     public bool Accepts(IReadOnlyList<string> children)
     {

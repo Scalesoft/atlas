@@ -5,6 +5,7 @@ import { MarkdownPluginRegistry } from '../core/plugins/registry'
 import type { MarkdownPlugin, MarkdownSchemaPlugin } from '../core/plugins/types'
 import type { MarkdownRichValue } from '../core/types'
 import { MarkdownDocumentCodec } from '../engine/documentCodec'
+import { repairLegacyDocument } from '../engine/legacyDocument'
 import { createTiptapEditor } from '../engine/editorFactory'
 import { createHeadingAnchorsPlugin } from '../plugins/heading-anchors'
 import { chartNode, createChartsPlugin, defaultChart } from '../plugins/charts'
@@ -369,7 +370,7 @@ describe('Markdown source session: protection', () => {
     expect(content.map(node => [node.type, node.attrs?.level ?? node.attrs?.variant ?? node.attrs?.data])).toEqual([
       ['heading', 4], ['callout', 'note'], ['callout', 'tip'], ['callout', 'important'], ['callout', 'warning'], ['callout', 'caution'],
       ['paragraph', undefined],
-      ['diagram', { version: 1, source: 'flowchart LR\n  A --> B', caption: '' }],
+      ['diagram', { version: 1, caption: '' }],
       ['mathBlock', { version: 1, expression: 'E = mc^2' }],
     ])
     expect(content[6]!.content!.filter(node => node.marks?.some(mark => mark.type === 'highlight')).map(node => node.text)).toEqual(['zvýrazněním'])
@@ -653,7 +654,8 @@ describe('Markdown source session: apply', () => {
 
   it('reuses the exact original JSON of untouched imported blocks', () => {
     const value = structuredClone(importedPages['./fixtures/imported-server-github-deployment-guide.json']!)
-    const original = value.document.content as unknown as JSONContent[]
+    // As opened: an imported diagram's source has moved into its text (repairLegacyDocument).
+    const original = repairLegacyDocument(value.document).content as unknown as JSONContent[]
     const session = open(value)
     const content = contentOf(session.apply(session.text.replace('## Prerequisites', '## Prerequisites and access')))
     expect(content).toHaveLength(original.length)
