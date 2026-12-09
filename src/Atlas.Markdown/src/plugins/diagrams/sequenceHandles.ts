@@ -2,10 +2,10 @@
 // how it is drawn, order, remove); a drag from the point under a participant to another one adds a message at the height it is
 // dropped, `+` beside a participant adds one after it. Each gesture writes one text edit of the source (sequence.ts), which keeps
 // Mermaid's rules (participants' order, activations, `create`/`destroy`) or writes nothing and says so on the hint line.
-import type { DiagramKind, Overlay, Selection } from './overlay'
+import type { Candidate, DiagramKind, GestureSpec, Overlay, Point, Selection } from './overlay'
 import { diagramsStrings } from './runtimeStrings'
 import {
-  addMessage, addParticipant, fixedMessage, messageStyle, moveMessage, readSequence, removeMessage, removeParticipant, renameMessage, renameParticipant,
+  addMessage, addParticipant, fixedMessage, messageStyle, moveMessage, readSequence, reconnectMessage, removeMessage, removeParticipant, renameMessage, renameParticipant,
   restyleMessage, reverseMessage, setParticipantKind, type MessageHead, type MessageLine, type ParticipantKind, type SequenceMessage,
 } from './sequence'
 import { shownText } from './textEdits'
@@ -44,12 +44,14 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
     ['cross', diagramsStrings.messageHeadCross], ['async', diagramsStrings.messageHeadAsync]] as const)
     .map(([head, label]) => [head, overlay.button(label, overlay.glyph(headGlyphs[head]), () => restyle({ head }))])
   const reverseButton = overlay.button(diagramsStrings.messageReverse, overlay.icon('arrow-right-left'), () => reverse())
+  const fromButton = overlay.button(diagramsStrings.gripFrom, overlay.glyph('<circle cx="3.5" cy="8" r="2.2"/><path d="M6 8h8"/>'), () => reconnectSelected('from'))
+  const toButton = overlay.button(diagramsStrings.gripTo, overlay.glyph('<path d="M2 8h8"/><path d="M10 4.5 14.5 8 10 11.5z" fill="currentColor"/>'), () => reconnectSelected('to'))
   const up = overlay.button(diagramsStrings.messageUp, overlay.icon('arrow-up'), () => move(-1))
   const down = overlay.button(diagramsStrings.messageDown, overlay.icon('arrow-down'), () => move(1))
   const removeMessageButton = overlay.button(diagramsStrings.messageRemove, overlay.icon('trash-2'), () => selectedAction('remove'))
   messageBar.append(overlay.button(diagramsStrings.messageRename, overlay.icon('pencil'), () => selectedAction('rename')), overlay.separator(),
     ...lines.map(([, button]) => button), overlay.separator(), ...heads.map(([, button]) => button), overlay.separator(),
-    reverseButton, up, down, overlay.separator(), removeMessageButton)
+    reverseButton, fromButton, toButton, up, down, overlay.separator(), removeMessageButton)
 
   const participantBar = overlay.bar(diagramsStrings.participantBar, 'participant')
   const kinds: [ParticipantKind, HTMLButtonElement][] = ([['participant', diagramsStrings.participantKindBox], ['actor', diagramsStrings.participantKindActor]] as const)
@@ -63,7 +65,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
   let active: Element | undefined, pendingRename: { handle: string; from?: string; to?: string } | undefined
   /** Each message's wide stroke: the line Mermaid drew and the texts above it, and what it stood for when it was drawn. */
   const parts = new WeakMap<Element, { line: Element; texts: Element[] }>()
-  const messageSeen = new WeakMap<Element, { index: number; from: string; to: string; text: string }>()
+  const messageSeen = new WeakMap<Element, { index: number; from: string; to: string; text: string; arrow: string }>()
   const isMessage = (element: Element) => element.classList.contains('md-edge-hit')
   const isParticipant = (element: Element) => element.classList.contains('md-participant-hit')
   /**
@@ -74,7 +76,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
   const messageNow = (hit: Element) => {
     const seen = messageSeen.get(hit), messages = sequence()?.messages
     if (!seen || !messages) return undefined
-    const same = (item: SequenceMessage | undefined) => !!item && item.from === seen.from && item.to === seen.to && item.text === seen.text
+    const same = (item: SequenceMessage | undefined) => !!item && item.from === seen.from && item.to === seen.to && item.text === seen.text && item.arrow === seen.arrow
     if (same(messages[seen.index])) return seen.index
     const matching = messages.flatMap((item, index) => same(item) ? [index] : [])
     return matching.length === 1 ? matching[0] : undefined
@@ -129,7 +131,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
         const now = messageNow(target)
         if (now === undefined) { changed(); return undefined }
         return renameMessage(host.source(), now, text)
-      }, messageHandle(index))
+      }, messageHandle(index), () => messageNow(target) !== undefined)
       return
     }
     const id = participantOf(target)
@@ -138,7 +140,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
       const renamed = renameParticipant(host.source(), id, text)
       if (renamed === undefined && text.trim()) overlay.note(diagramsStrings.participantInSource)
       return renamed
-    }, participantHandle(id))
+    }, participantHandle(id), () => !!sequence()?.participants.some(item => item.id === id))
   }
   const removeAt = (target: Element) => {
     const current = sequence()
@@ -162,13 +164,22 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
     overlay.pending.focus = neighbour ? participantHandle(neighbour.id) : undefined
     host.write(next)
   }
+  /** Where a message begins and ends (screen pixels): on the lifelines of its two participants, at its height (a message to itself: from its top to its bottom). */
+  const messageEnds = (hit: Element, sent: SequenceMessage): [Point, Point] => {
+    const box = (parts.get(hit)?.line ?? hit).getBoundingClientRect(), all = columns(), x = (id: string, fallback: number) => all.find(column => column.id === id)?.x ?? fallback
+    const itself = sent.from === sent.to, middle = box.top + box.height / 2
+    return [{ x: x(sent.from, box.left), y: itself ? box.top : middle }, { x: x(sent.to, box.right), y: itself ? box.bottom : middle }]
+  }
+  /** Some other participant could take that end of the message: it is not fixed and the order of the participants would stay. */
+  const canReconnect = (source: string, sent: SequenceMessage, index: number, end: 'from' | 'to') =>
+    !!sequence()?.participants.some(participant => participant.id !== sent[end] && !!reconnectMessage(source, index, end, participant.id))
   const selectedIndex = () => {
     const target = overlay.selected(), index = target && isMessage(target) ? messageNow(target) : undefined
     if (target && index === undefined) changed()
     return index
   }
   /** Writes a change of the selected part, or says why the source has to make it. */
-  const change = (next: string | undefined, refused: string) => { if (next === undefined) overlay.note(refused); else overlay.change(next) }
+  const change = (next: string | undefined, refused: string, handle?: string) => { if (next === undefined) overlay.note(refused); else overlay.change(next, handle) }
   const restyle = (style: { line?: MessageLine; head?: MessageHead }) => {
     const index = selectedIndex()
     if (index !== undefined) change(restyleMessage(host.source(), index, style), diagramsStrings.messageInSource)
@@ -198,14 +209,14 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
   }
 
   const hover = (event: Event) => {
-    if (!sequence() || overlay.editing() || dragging) return
+    if (!sequence() || overlay.editing() || overlay.gesture.active) return
     const target = event.target as Element
     const participant = target.closest?.('[data-et=participant]') ?? drawnParticipant(target.closest?.('.actor-bottom')?.getAttribute('name'))
     if (participant) setActive(participant)
     else if (!target.closest?.('.handles')) setActive(undefined)
   }
   root.addEventListener('pointerover', hover)
-  stage.addEventListener('pointerleave', () => { if (!dragging) setActive(undefined) })
+  stage.addEventListener('pointerleave', () => { if (!overlay.gesture.active) setActive(undefined) })
   addPort.addEventListener('click', event => { event.stopPropagation(); const id = active && participantOf(active); if (id) addAfter(id) })
   // A participant's focus is shown on its drawn box: its own target has no shape of its own.
   root.addEventListener('focusin', event => {
@@ -227,72 +238,83 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
     }
   })
 
-  // A new message: dragged from the point under a participant, it goes to the participant whose lifeline is nearest to the pointer
-  // (back to the same one: to itself) and lands at the height it is dropped, above the first message below that height.
-  let dragging: { from: string; fromX: number; pointer: number; client: { x: number; y: number }; moved: boolean; to?: string; target?: Element } | undefined
-  const endDrag = () => {
-    if (!dragging) return
-    if (messagePort.hasPointerCapture?.(dragging.pointer)) messagePort.releasePointerCapture(dragging.pointer)
-    dragging.target?.removeAttribute('data-drop-target')
-    dragging = undefined; overlay.wire.show(false); messagePort.removeAttribute('data-origin')
-    host.status?.(undefined)
-    doc.removeEventListener('keydown', cancel, true)
+  // Dragging or choosing a participant: every participant is a candidate (the one whose lifeline is nearest to the pointer, the same one
+  // as the line starts from: a message to itself), and the line runs level at the height of the pointer or of the message.
+  // Left to right, the order Tab goes in (Mermaid writes them in the opposite order).
+  const participants = (): Candidate[] => columns().sort((a, b) => a.x - b.x).map(({ id, element }) => ({ key: id, mark: element, focus: participantHit(id) }))
+  const nearest = (event: PointerEvent) => columns().reduce<ReturnType<typeof columns>[number] | undefined>((best, column) =>
+    !best || Math.abs(column.x - event.clientX) < Math.abs(best.x - event.clientX) ? column : best, undefined)
+  const level = (from: number, to: number, y: number, stub: boolean, reversed = false) => {
+    const start = overlay.local(new DOMRect(from, y, 0, 0)), end = overlay.local(new DOMRect(to, y, 0, 0)), { line } = overlay.wire
+    const [x1, x2] = [start.left, stub ? start.left + 44 : end.left]
+    line.setAttribute('x1', String(reversed ? x2 : x1)); line.setAttribute('y1', String(start.top)); line.setAttribute('x2', String(reversed ? x1 : x2)); line.setAttribute('y2', String(start.top))
+    for (const circle of overlay.wire.points) circle.toggleAttribute('data-shown', false)
   }
-  const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape' && dragging) { event.preventDefault(); event.stopPropagation(); endDrag() } }
+  // A new message: dragged from the point under a participant, it lands at the height it is dropped, above the first message below that
+  // height.
+  const addSpec = (from: string, fromX: number): GestureSpec => ({
+    candidates: participants,
+    under: event => nearest(event)?.id,
+    wire: (event, over) => { const to = columns().find(column => column.id === over); if (to) level(fromX, to.x, event.clientY, over === from) },
+    say: over => !over ? diagramsStrings.messageHint : over === from ? diagramsStrings.messageSelf(labelOf(from)) : diagramsStrings.messageTo(labelOf(from), labelOf(over)),
+    drop: (to, event) => {
+      const room = (root.host.parentElement ?? stage).getBoundingClientRect()
+      if (!event || !to || event.clientX < room.left || event.clientX > room.right || event.clientY < room.top || event.clientY > room.bottom) return
+      // Above the first drawn message below the pointer. Where the drawn messages cannot be told apart in the source (their numbers
+      // differ), only the end is a place the source has.
+      const middle = (element: Element) => { const box = element.getBoundingClientRect(); return box.top + box.height / 2 }
+      const drawnBelow = [...drawing()?.querySelectorAll('[data-et=message]') ?? []].some(element => middle(element) > event.clientY)
+      const below = hitsOf('.md-edge-hit').find(hit => middle(parts.get(hit)?.line ?? hit) > event.clientY)
+      if (drawnBelow && !below) { overlay.note(diagramsStrings.messagesInSource); return }
+      // Both participants and the message it goes above, as the source has them now.
+      const before = below && messageNow(below), current = sequence()
+      const present = (id: string) => !!current?.participants.some(item => item.id === id)
+      if ((below && before === undefined) || !present(from) || !present(to)) { changed(); return }
+      const added = addMessage(host.source(), from, to, before, diagramsStrings.newMessage)
+      if (!added) { overlay.note(diagramsStrings.messageInSource); return }
+      pendingRename = { handle: messageHandle(added.index), from, to }
+      host.write(added.source)
+    },
+  })
   messagePort.addEventListener('pointerdown', event => {
     const from = active && participantOf(active)
     if (!from || event.button !== 0) return
-    event.preventDefault(); event.stopPropagation()
-    const fromX = columns().find(column => column.id === from)?.x ?? event.clientX
-    dragging = { from, fromX, pointer: event.pointerId, client: { x: event.clientX, y: event.clientY }, moved: false }
-    messagePort.setPointerCapture?.(event.pointerId)
+    overlay.gesture.drag(event, addSpec(from, columns().find(column => column.id === from)?.x ?? event.clientX))
   })
-  messagePort.addEventListener('pointermove', event => {
-    const drag = dragging
-    if (!drag || (!drag.moved && Math.hypot(event.clientX - drag.client.x, event.clientY - drag.client.y) < 4)) return
-    if (!drag.moved) {
-      drag.moved = true; overlay.select(undefined); overlay.shown(addPort, false); messagePort.toggleAttribute('data-origin', true)
-      doc.addEventListener('keydown', cancel, true); overlay.wire.show(true)
+
+  // Moving an end of the selected message: drag the grip, or choose with the keyboard from its bar. The line runs level at the message's
+  // height from the end that stays; the source decides (reconnectMessage) whether the order of the participants and their lifetimes allow it.
+  const reconnectSpec = (hit: Element, end: 'from' | 'to', picked: boolean): GestureSpec => {
+    const handle = hit.getAttribute('data-handle') ?? undefined, index = messageNow(hit), sent = index === undefined ? undefined : sequence()?.messages[index]
+    const fixed = columns().find(column => column.id === (end === 'from' ? sent?.to : sent?.from))?.x ?? 0, y = messageBox(hit).top + messageBox(hit).height / 2
+    const word = end === 'from' ? diagramsStrings.reconnectFrom : diagramsStrings.reconnectTo
+    return {
+      candidates: participants,
+      under: event => nearest(event)?.id,
+      wire: (_, over) => { const to = columns().find(column => column.id === over); if (to) level(end === 'to' ? fixed : to.x, end === 'to' ? to.x : fixed, y, to.x === fixed, end === 'from') },
+      say: over => over ? word(labelOf(over), picked) : picked ? diagramsStrings.reconnectPick : diagramsStrings.reconnectDragging,
+      drop: over => {
+        const now = messageNow(hit)
+        if (over === undefined) return
+        if (now === undefined) { changed(); return }
+        change(reconnectMessage(host.source(), now, end, over), diagramsStrings.messageInSource, handle)
+      },
     }
-    const nearest = columns().reduce<ReturnType<typeof columns>[number] | undefined>((best, column) =>
-      !best || Math.abs(column.x - event.clientX) < Math.abs(best.x - event.clientX) ? column : best, undefined)
-    if (!nearest) return
-    if (drag.target !== nearest.element) { drag.target?.removeAttribute('data-drop-target'); drag.target = nearest.element; nearest.element.setAttribute('data-drop-target', '') }
-    drag.to = nearest.id
-    const start = overlay.local(new DOMRect(drag.fromX, event.clientY, 0, 0)), end = overlay.local(new DOMRect(nearest.x, event.clientY, 0, 0))
-    const { line } = overlay.wire
-    line.setAttribute('x1', String(start.left)); line.setAttribute('y1', String(start.top))
-    line.setAttribute('x2', String(nearest.id === drag.from ? start.left + 44 : end.left)); line.setAttribute('y2', String(start.top))
-    for (const circle of overlay.wire.points) circle.toggleAttribute('data-shown', false)
-    host.status?.(nearest.id === drag.from ? diagramsStrings.messageSelf(labelOf(drag.from)) : diagramsStrings.messageTo(labelOf(drag.from), labelOf(nearest.id)))
-  })
-  messagePort.addEventListener('pointerup', event => {
-    const drag = dragging
-    if (!drag) return
-    const room = (root.host.parentElement ?? stage).getBoundingClientRect()
-    const inside = event.clientX >= room.left && event.clientX <= room.right && event.clientY >= room.top && event.clientY <= room.bottom
-    endDrag()
-    if (!drag.moved || !drag.to || !inside) return
-    // Above the first drawn message below the pointer. Where the drawn messages cannot be told apart in the source (their numbers
-    // differ), only the end is a place the source has.
-    const middle = (element: Element) => { const box = element.getBoundingClientRect(); return box.top + box.height / 2 }
-    const drawnBelow = [...drawing()?.querySelectorAll('[data-et=message]') ?? []].some(element => middle(element) > event.clientY)
-    const below = hitsOf('.md-edge-hit').find(hit => middle(parts.get(hit)?.line ?? hit) > event.clientY)
-    if (drawnBelow && !below) { overlay.note(diagramsStrings.messagesInSource); return }
-    // Both participants and the message it goes above, as the source has them now.
-    const before = below && messageNow(below), current = sequence()
-    const present = (id: string) => !!current?.participants.some(item => item.id === id)
-    if ((below && before === undefined) || !present(drag.from) || !present(drag.to)) { changed(); return }
-    const added = addMessage(host.source(), drag.from, drag.to, before, diagramsStrings.newMessage)
-    if (!added) { overlay.note(diagramsStrings.messageInSource); return }
-    pendingRename = { handle: messageHandle(added.index), from: drag.from, to: drag.to }
-    host.write(added.source)
-  })
-  messagePort.addEventListener('pointercancel', endDrag)
+  }
+  /** The end of the selected message moves: by a drag from its grip (`press`), or by a choice with the keyboard (it starts on the participant the end is on). */
+  const reconnectSelected = (end: 'from' | 'to', press?: PointerEvent) => {
+    const target = overlay.selected(), index = selectedIndex(), sent = index === undefined ? undefined : sequence()?.messages[index]
+    if (!target || !sent) return
+    if (press) overlay.gesture.drag(press, reconnectSpec(target, end, false)); else overlay.gesture.pick(reconnectSpec(target, end, true), sent[end])
+  }
 
   return {
-    destroy: endDrag,
     active: () => !!sequence(),
+    same(before, after) {
+      const a = messageSeen.get(before), b = messageSeen.get(after)
+      // A participant is the one of the same name; a message the one with the same ends, text and line (its number in the order is no identity).
+      return isMessage(before) ? !!a && !!b && a.from === b.from && a.to === b.to && a.text === b.text && a.arrow === b.arrow : isParticipant(before) && isParticipant(after) && participantOf(before) === participantOf(after)
+    },
     /** A participant (its own target, its drawn box at the top or the bottom) or a message (its wide stroke, its line, its text). */
     targetOf(element) {
       if (!sequence()) return undefined
@@ -316,10 +338,15 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
           [reverseButton, !fixedMessage(sent) && !!reverseMessage(source, index), diagramsStrings.messageReverse],
           [up, !!moveMessage(source, index, -1), diagramsStrings.messageUp], [down, !!moveMessage(source, index, 1), diagramsStrings.messageDown],
           [removeMessageButton, !!removeMessage(source, index), diagramsStrings.messageRemove],
+          [fromButton, canReconnect(source, sent, index, 'from'), diagramsStrings.gripFrom], [toButton, canReconnect(source, sent, index, 'to'), diagramsStrings.gripTo],
         ]
         for (const [button, allowed, label] of offered) { button.disabled = !allowed; button.title = allowed || !fixedMessage(sent) ? label : diagramsStrings.messageInSource }
         const line = parts.get(target)?.line
-        return { bar: messageBar, rect: () => messageBox(target), beside: true, marks: line ? [line] : [], ...actions }
+        return {
+          bar: messageBar, rect: () => messageBox(target), beside: true, marks: line ? [line] : [], ...actions,
+          // A message that is fixed in the source has no grips.
+          ...!fixedMessage(sent) && { ends: () => messageEnds(target, sent), reconnect: reconnectSelected },
+        }
       }
       const id = participantOf(target), participant = current.participants.find(item => item.id === id), drawn = drawnParticipant(id)
       if (!participant) return undefined
@@ -364,7 +391,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
           hit.setAttribute('class', 'md-edge-hit'); hit.setAttribute('data-handle', messageHandle(index))
           hit.setAttribute('tabindex', '0'); hit.setAttribute('role', 'button'); hit.setAttribute('aria-keyshortcuts', 'Enter F2 Delete Escape Alt+ArrowUp Alt+ArrowDown')
           hit.setAttribute('aria-label', diagramsStrings.messageLabel(labelOf(sent.from), labelOf(sent.to), shownText(sent.text)))
-          parts.set(hit, part); messageSeen.set(hit, { index, from: sent.from, to: sent.to, text: sent.text }); group.append(hit)
+          parts.set(hit, part); messageSeen.set(hit, { index, from: sent.from, to: sent.to, text: sent.text, arrow: sent.arrow }); group.append(hit)
         })
       }
       drawn.append(group)
@@ -373,7 +400,8 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
       const added = (hit: Element) => { const seen = messageSeen.get(hit); return !!seen && seen.from === pending!.from && seen.to === pending!.to && shownText(seen.text) === diagramsStrings.newMessage }
       const atPlace = overlay.find(pending?.handle), matching = pending?.from === undefined ? [] : hitsOf('.md-edge-hit').filter(added)
       const renaming = pending?.from === undefined ? atPlace : atPlace && added(atPlace) ? atPlace : matching.length === 1 ? matching[0] : undefined
-      if (!renaming) return false
+      // Not when the keyboard has gone elsewhere (the source) or a name is being typed for another part.
+      if (!renaming || !overlay.keyboardFree() || overlay.editing()) return false
       renameAt(renaming)
       return true
     },

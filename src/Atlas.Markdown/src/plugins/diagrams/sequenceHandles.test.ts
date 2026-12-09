@@ -128,22 +128,34 @@ describe('a sequence diagram in the open editor', () => {
   })
 
   it('finds a message again in a source that changed before the drawing did, or writes nothing', () => {
-    const { stage, button, hits, written, said, change, field } = editor(source, ['K', 'S'], ['Požadavek', 'Odpověď'])
+    const { stage, button, hits, written, said, change, field, redraw } = editor(source, ['K', 'S'], ['Požadavek', 'Odpověď'])
     // A colleague adds a message above: the drawn second message is the third one now, found by its sender, receiver and text.
     change(source.replace('  K->>S: Požadavek', '  K->>S: Ping\n  K->>S: Požadavek'))
     press(stage.querySelectorAll('text.messageText')[1]!, 'pointerdown')
     button('message', 'Plná čára').click()
     expect(written.at(-1)!.split('\n').slice(2)).toEqual(['  K->>S: Ping', '  K->>S: Požadavek', '  S->>K: Odpověď'])
-    // Its text is renamed as the source has it when the name is written, after another change meanwhile.
-    dblclick(hits()[1]!)
+    // The drawing that comes of it has the three; a message's text is renamed as the source has it when the name is written, after another
+    // change meanwhile (the message the colleague's Ping came in above is the third one in the drawing and the second in the source).
+    redraw(['K', 'S'], ['Ping', 'Požadavek', 'Odpověď'])
+    dblclick(hits()[2]!)
     change(written.at(-1)!.replace('  K->>S: Ping\n', ''))
     field().value = 'Data'; key(field(), { key: 'Enter' })
     expect(written.at(-1)!.split('\n').slice(2)).toEqual(['  K->>S: Požadavek', '  S->>K: Data'])
     // The message's text changed in the source: no message is the one drawn, nothing is written and the hint line says why.
     change(written.at(-1)!.replace('Data', 'Jiná data'))
     const count = written.length
-    key(hits()[1]!, { key: 'Delete' })
+    key(hits()[2]!, { key: 'Delete' })
     expect([written.length, said.at(-1)]).toEqual([count, 'Tato část diagramu se mezitím změnila ve zdroji nebo u kolegy; nic se nezapsalo. Vyberte ji znovu.'])
+  })
+
+  it('tells a message from a twin of another line style, so a colleague\'s message above it does not take its place', () => {
+    const twins = 'sequenceDiagram\n  K->>S: ok\n  K-->>S: ok'
+    const { stage, hits, written, change } = editor(twins, ['K', 'S'], ['ok', 'ok'])
+    press(stage.querySelectorAll('text.messageText')[1]!, 'pointerdown')
+    // A solid twin comes in above the dotted one the reader selected: by place alone the middle one would be it.
+    change('sequenceDiagram\n  K->>S: ok\n  K->>S: ok\n  K-->>S: ok')
+    key(hits()[1]!, { key: 'Delete' })
+    expect(written.at(-1)).toBe('sequenceDiagram\n  K->>S: ok\n  K->>S: ok')
   })
 
   it('puts a message\'s bar beside the message, never over it (a second click of a double click would land on the bar)', () => {
@@ -256,5 +268,95 @@ describe('a sequence diagram in the open editor', () => {
     point = start('S')
     press(point, 'pointerdown', { clientX: 200, clientY: 40 }); press(point, 'pointermove', { clientX: 110, clientY: 500 }); press(point, 'pointerup', { clientX: 110, clientY: 500 })
     expect(written.at(-1)).toBe(`${source}\n  S->>K: Zpráva`)
+  })
+})
+
+describe('moving the end of a message to another participant', () => {
+  const three = 'sequenceDiagram\n  participant K\n  participant S\n  participant D\n  K->>S: Požadavek\n  S-->>K: Odpověď'
+  const grip = (kit: ReturnType<typeof editor>, end: 'from' | 'to') => {
+    const element = kit.shadow(`.grip[data-end=${end}]`) as HTMLButtonElement
+    element.setPointerCapture = vi.fn(); element.hasPointerCapture = () => false
+    return element
+  }
+  const selected = (initial = three, participants = ['K', 'S', 'D'], messages = ['Požadavek', 'Odpověď']) => {
+    const kit = editor(initial, participants, messages)
+    press(kit.stage.querySelectorAll('text.messageText')[0]!, 'pointerdown')
+    return kit
+  }
+
+  it('shows a grip on each end, dragged to another lifeline, which one write moves; level with the message, nearest lifeline', () => {
+    const kit = selected()
+    expect(['from', 'to'].map(end => kit.shadow(`.grip[data-end=${end}]`).hasAttribute('data-shown'))).toEqual([true, true])
+    const end = grip(kit, 'to')
+    press(end, 'pointerdown', { clientX: 200, clientY: 100 })
+    press(end, 'pointermove', { clientX: 290, clientY: 130 })
+    // Every participant is outlined, the one nearest to the pointer lights up and the hint line says what a release does.
+    expect([['K', 'S', 'D'].map(id => kit.box(id).hasAttribute('data-drop')), kit.box('D').hasAttribute('data-drop-target'), kit.said.at(-1)])
+      .toEqual([[true, true, true], true, 'Puštěním přesunete konec na „D“.'])
+    press(end, 'pointerup', { clientX: 290, clientY: 130 })
+    expect(kit.written).toEqual([three.replace('K->>S: Požadavek', 'K->>D: Požadavek')])
+    // The new drawing selects the same message again.
+    kit.redraw(['K', 'S', 'D'], ['Požadavek', 'Odpověď'])
+    expect(kit.bar('message').hasAttribute('data-shown')).toBe(true)
+  })
+
+  it('makes a message to the participant itself when an end is dropped on the lifeline of the other end', () => {
+    const kit = selected()
+    const start = grip(kit, 'from')
+    press(start, 'pointerdown', { clientX: 100, clientY: 100 }); press(start, 'pointermove', { clientX: 190, clientY: 100 }); press(start, 'pointerup', { clientX: 190, clientY: 100 })
+    expect(kit.written).toEqual([three.replace('K->>S: Požadavek', 'S->>S: Požadavek')])
+  })
+
+  it('keeps the participants in the order Mermaid draws them, declaring those a moved message would reorder', () => {
+    const kit = selected('sequenceDiagram\n  K->>S: a\n  S->>D: b', ['K', 'S', 'D'], ['a', 'b'])
+    const end = grip(kit, 'to')
+    press(end, 'pointerdown', { clientX: 200, clientY: 100 }); press(end, 'pointermove', { clientX: 300, clientY: 100 }); press(end, 'pointerup', { clientX: 300, clientY: 100 })
+    expect(kit.written).toEqual(['sequenceDiagram\n  participant K\n  participant S\n  K->>D: a\n  S->>D: b'])
+  })
+
+  it('leaves a message that switches an activation to the source: no grips, its choices off and saying why', () => {
+    const kit = selected('sequenceDiagram\n  participant K\n  participant S\n  participant D\n  K->>+S: Požadavek\n  S-->>-K: Odpověď')
+    expect(['from', 'to'].map(end => kit.shadow(`.grip[data-end=${end}]`).hasAttribute('data-shown'))).toEqual([false, false])
+    expect(['Přesunout začátek jinam', 'Přesunout konec jinam'].map(label => [kit.button('message', label).disabled, kit.button('message', label).title === inSource.message])).toEqual([[true, true], [true, true]])
+  })
+
+  it('refuses a participant that is made later or an end that would break a participant\'s lifetime, saying why', () => {
+    const lifecycle = 'sequenceDiagram\n  K->>S: a\n  create participant D\n  S->>D: b\n  D->>K: c'
+    const kit = selected(lifecycle, ['K', 'S', 'D'], ['a', 'b', 'c'])
+    const end = grip(kit, 'to')
+    press(end, 'pointerdown', { clientX: 200, clientY: 100 }); press(end, 'pointermove', { clientX: 300, clientY: 100 }); press(end, 'pointerup', { clientX: 300, clientY: 100 })
+    expect([kit.written, kit.said.at(-1)]).toEqual([[], inSource.message])
+  })
+
+  it('moves an end chosen with the keyboard from the bar: the participants take the focus, Tab goes on, Enter moves it', () => {
+    const kit = selected()
+    kit.button('message', 'Přesunout konec jinam').click()
+    // It starts on the participant the end is on now; the message stays selected while the keyboard is on the participants.
+    expect([kit.root.activeElement, kit.said.at(-1), kit.box('D').hasAttribute('data-drop')]).toEqual([kit.participant('S'), 'Enter přesune konec na „S“; Tab vybere další, Esc zruší.', true])
+    key(kit.participant('S'), { key: 'Tab' })
+    expect([kit.root.activeElement, kit.bar('message').hasAttribute('data-shown')]).toEqual([kit.participant('D'), true])
+    key(kit.participant('D'), { key: 'Enter' })
+    expect(kit.written).toEqual([three.replace('K->>S: Požadavek', 'K->>D: Požadavek')])
+    expect(kit.box('D').hasAttribute('data-drop')).toBe(false)
+  })
+
+  it('writes nothing for a message a colleague changed while its end is dragged, and says so', () => {
+    const kit = selected()
+    const end = grip(kit, 'to')
+    press(end, 'pointerdown', { clientX: 200, clientY: 100 }); press(end, 'pointermove', { clientX: 300, clientY: 100 })
+    kit.change(three.replace('Požadavek', 'Jiný požadavek'))
+    press(end, 'pointerup', { clientX: 300, clientY: 100 })
+    expect([kit.written, kit.said.at(-1)]).toEqual([[], 'Tato část diagramu se mezitím změnila ve zdroji nebo u kolegy; nic se nezapsalo. Vyberte ji znovu.'])
+  })
+
+  it('closes a name whose message is no longer the one drawn when the new drawing comes, writing nothing', () => {
+    const kit = editor(`${three}\n  K->>S: Třetí`, ['K', 'S', 'D'], ['Požadavek', 'Odpověď', 'Třetí'])
+    dblclick(kit.hits()[1]!)
+    expect(kit.field().hasAttribute('data-shown')).toBe(true)
+    kit.field().value = 'Zmeškaná'
+    // A colleague removed that message; in the drawing that comes the third one takes its number, so the number alone would still name a message.
+    kit.change(`${three.replace('\n  S-->>K: Odpověď', '')}\n  K->>S: Třetí`)
+    kit.redraw(['K', 'S', 'D'], ['Požadavek', 'Třetí'])
+    expect([kit.field().hasAttribute('data-shown'), kit.written]).toEqual([false, []])
   })
 })

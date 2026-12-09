@@ -98,16 +98,16 @@ describe('editing an edge of a flowchart', () => {
 
 describe('editing a text of another kind of diagram', () => {
   it('edits a text the source has once as a label and says why another one is left to the source', () => {
-    const { root, stage, said, written } = drawing('stateDiagram-v2\n  Navrh --> Schvaleni : odeslat\n  Schvaleni --> Hotovo : schválit',
-      '<svg><text class="state">Schvaleni</text><text class="transition">odeslat</text></svg>')
-    const [state, transition] = [...stage.querySelectorAll('text')]
-    transition!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+    const { root, stage, said, written } = drawing('erDiagram\n  ZAKAZNIK ||--o{ OBJEDNAVKA : zadava\n  OBJEDNAVKA ||--|{ POLOZKA : obsahuje',
+      '<svg><text class="entity">OBJEDNAVKA</text><text class="relationship">zadava</text></svg>')
+    const [entity, relationship] = [...stage.querySelectorAll('text')]
+    relationship!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
     const field = root.querySelector<HTMLInputElement>('.rename')!
-    expect(field.value).toBe('odeslat')
-    field.value = 'předat'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(written).toEqual(['stateDiagram-v2\n  Navrh --> Schvaleni : předat\n  Schvaleni --> Hotovo : schválit'])
-    // A state's name is what other lines refer to: no label of its own.
-    state!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+    expect(field.value).toBe('zadava')
+    field.value = 'objedná'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(written).toEqual(['erDiagram\n  ZAKAZNIK ||--o{ OBJEDNAVKA : objedná\n  OBJEDNAVKA ||--|{ POLOZKA : obsahuje'])
+    // An entity's name is what other lines refer to: no label of its own.
+    entity!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
     expect(said.at(-1)).toMatch(/víckrát/)
     expect(written).toHaveLength(1)
   })

@@ -62,6 +62,7 @@
 .md-diagram-editor-hint { position: absolute; left: 14px; right: 14px; bottom: 8px; margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dim, #586574); pointer-events: none; transition: color var(--md-motion-fast) var(--md-motion-ease); }
 /* A gesture under way (a connection dragged) says what it will do here, in the ink of the drawing's accent. */
 .md-diagram-editor-hint[data-live] { color: var(--accent-ink, #123f49); }
+.md-diagram-announce { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 760px) {
   .md-diagram-editor, .md-diagram-editor.is-maximized { width: 100vw; height: 100dvh; border-radius: 0; }
   /* Name and Hotovo on one line, the look under them; no maximize (the editor already fills the screen), no mouse hint. */
@@ -70,7 +71,8 @@
   .md-diagram-name { max-width: none; }
   .md-diagram-look { grid-column: 1 / -1; grid-row: 2; gap: 6px; }
   .md-diagram-editor .md-diagram-maximize { display: none; }
-  .md-diagram-editor-hint { display: none; }
+  /* The rest hint is too long for a phone; what a gesture says while it lasts (a drag, a choice, a refusal) is not. */
+  .md-diagram-editor-hint:not([data-live]) { display: none; }
   .md-diagram-editor-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, .9fr) minmax(0, 1.1fr); }
   .md-diagram-editor-side { border-right: 0; border-top: 1px solid var(--line, #d7dee6); order: 2; }
   .md-diagram-editor-side > .md-diagram-message { padding: 0 12px; }

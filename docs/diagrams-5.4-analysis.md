@@ -206,7 +206,7 @@ Co je potřeba ohlídat:
   rozborem zdroje (první definice `A`, řádek s hranou `A … B`). Jistě pro flowchart, state, class, ER; sekvence podle
   textu zprávy; ostatní typy bez kliku (nic se nerozbije, jen nereaguje).
 
-### 4.6 „Tahátka“ — nejlevnější věrohodná sada (jen flowchart/graph)
+### 4.6 „Tahátka“ — nejlevnější věrohodná sada (vývojový, stavový, tříd, sekvenční diagram)
 
 Každé gesto je **jeden textový edit zdroje** (jeden krok historie), ne druhý model:
 
@@ -222,13 +222,23 @@ Každé gesto je **jeden textový edit zdroje** (jeden krok historie), ne druhý
 | Sekvenční diagram: tažení z bodu pod účastníkem k jinému | nový řádek `A->>B: Zpráva` nad první zprávou pod místem puštění (jinak na konec) a rovnou úprava textu |
 | Sekvenční diagram: lišta zprávy | šipka přepsaná (`->>`, `-->>`, `-x`, `-)`…), odesílatel a příjemce prohozeni, řádek o jeden výš nebo níž (ne mezi úvodní deklarace), řádek smazán |
 | Sekvenční diagram: lišta účastníka, `+` vedle něj | alias nebo `participant` ↔ `actor` v jeho poslední deklaraci; chybějící deklarace (i těch před ním) na konec úvodních, aby pořadí zůstalo; nový `participant P3 as Nový` za ním; smazání s jeho zprávami, poznámkami a aktivacemi (poznámka nad víc účastníky jen ve zdroji) |
+| Vybraná hrana, vztah, zpráva: úchyty na koncích (tažení), nebo „Přesunout začátek/konec jinam“ v liště (Tab a šipky vybírají cíl, Enter, klik) | konec se v řádku nahradí jiným uzlem, odkaz a popisek zůstanou; uzel, který hrana opustila, zůstane na řádku nad ní se svým textem a tvarem, kdyby ho jinak zdroj už nejmenoval; `A & B --> C` a řetěz `A --> B --> C` jen ve zdroji. Zpráva: `keepingOrder` + `withinLifetimes`, zpráva s `+`/`-` ani s `create`/`destroy` se nepřepíná; stejný účastník na obou koncích je zpráva sama sobě |
+| Lišta hrany, vztahu: obrátit směr | uzly (i s tvarem a textem) si vymění místa, odkaz a popisek zůstanou; stavový přechod z/do `[*]` se neobrací; vztah nese četnosti ke své třídě |
+| Lišta uzlu: „Spojit s dalším…“ (z klávesnice) | jako tažení z bodu: nový řádek `A --> B`, u stavu a třídy rovnou otevřený popisek |
+| Stavový diagram (`stateDiagram-v2`): lišta stavu, `+`, body | text stavu `state "Text" as Id` (nebo jediný `Id : text`); nový stav `state "Nový" as N6` + `A --> N6`; smazání s přechody, poznámkami, `class` a `style` (stavy, které přechody spojovaly, zůstanou jako holý řádek); `:::třída` stojí u svého stavu při obrácení i přesunu; `[*]` se pozná podle druhu uzlu, ne podle jména; začátek jen začíná, konec jen končí; popisek přechodu `: text`; složený stav, fork/volba, `;` a starý `stateDiagram` jen ve zdroji |
+| Diagram tříd: lišta třídy, `+`, body | popisek `class Id["Text"]` (deklarace se přidá za první zmínku); nová třída `class N5["Nová"]` + `A --> N5`; smazání s relacemi, tělem, členy (ne členy jiné třídy téhož jména), anotací, poznámkou (třídy spojené relacemi zůstanou jako `class X`); poslední třída se nemaže; poznámka `note for` a `style` třídu, která v diagramu není, nevytváří; třída s generikem jen ve zdroji |
+| Diagram tříd: lišta vztahu | druh přepíše jen odkaz: kosočtverec (kompozice `*--`, agregace `o--`) stojí u první třídy, šipka a trojúhelník (`--|>`, `-->`, `..>`, `..|>`) zůstane na straně, kde byla, jinak u druhé; vztah označený na obou koncích nemá jeden druh |
 | Jiné typy: dvojklik na text | text, který je ve zdroji právě jednou jako popisek, se přepíše na místě; jméno, které se opakuje (účastník, třída), jen ve zdroji |
 | Přepínač směru LR/TD v hlavičce panelu | první řádek `flowchart LR` ↔ `flowchart TD` |
 | Alt+↑/↓ v kódu | přesun řádků (už v Monaco: `linesOperations`) |
 
-Mimo 5.4: přesun uzlu myší (nemá kam se zapsat), přejmenování opakovaného jména a tahátka pro další typy (stavový, tříd) než úprava textu. Zprávy sekvenčního diagramu se k řádkům přiřazují pořadím (`[data-et=message]` kreslí Mermaid v pořadí zdroje); nesedí-li počet nebo zdroj obsahuje, co čtení nezná, nenabídnou se.
+Mimo 5.4: přesun uzlu myší (nemá kam se zapsat), přejmenování opakovaného jména a tahátka pro další typy než vývojový, stavový, tříd a sekvenční (ostatní zůstávají u úpravy textu). Zprávy sekvenčního diagramu se k řádkům přiřazují pořadím (`[data-et=message]` kreslí Mermaid v pořadí zdroje); nesedí-li počet nebo zdroj obsahuje, co čtení nezná, nenabídnou se.
 
 Pravidla, která gesta sekvenčního diagramu drží (a `sequence.mermaid.test.ts` ověřuje proti Mermaidu na zdrojích s `box`, `create`/`destroy`, aktivacemi, bloky, komentáři a entitami): pořadí účastníků podle prvního výskytu zůstane, a když by ho úprava změnila, deklaruje se co nejméně účastníků v úvodu; zpráva s `+`/`-` nebo zpráva hned za `create`/`destroy` se neobrací, neposouvá ani nemaže; nikdo nedostane zprávu před svým `create` ani po `destroy`; `box` neztratí členy. Každé gesto hledá svou část ve zdroji, jak je v tu chvíli (uzel a účastník podle id, šipka a zpráva podle obsahu), takže přepsání textu vedle ani úprava kolegy nezpůsobí zápis na jiné místo.
+
+Všechny tři grafové typy (vývojový, stavový, tříd) sdílí jeden druh tahátek (`graphHandles.ts` s adaptérem na typ: `handles.ts`, `stateHandles.ts`, `classHandles.ts`) a jedno gesto tažení či výběru z klávesnice v `overlay.ts` (`gesture.drag`, `gesture.pick`), které používá i sekvenční diagram. Každý typ má lehký čtecí modul (`flowchart.ts`, `state.ts`, `classDiagram.ts`, `sequence.ts`), který zdroj nezpracovává, jen říká, kde co stojí; co nečte, označí `uncertain` a nic, co závisí na pořadí či počtu, se pak nenabídne. Čtení a každé gesto drží proti Mermaidovu vlastnímu modelu (`db.getData()` v jsdom bez rozložení) `state.mermaid.test.ts` a `classDiagram.mermaid.test.ts` na zdrojích se složenými stavy, poznámkami, `[*]`, fork/volbou, generiky, členy, anotacemi, jmennými prostory, četnostmi a popisky.
+
+Jak se nakreslená čára přiřadí řádku: stavový přechod nese `edge<n>`, kde Mermaid počítá každý přechod i každou poznámku v pořadí dokumentu (vnořené stavy na místě); vztah tříd nese `id_<od>_<do>_<n>` s pořadím vztahu; vývojový `L_<od>_<do>_<n>`. Čáry se nabídnou jen když kresba obsahuje právě ty, které zdroj čte (jinak by číslo mohlo jmenovat jinou čáru). Úchyt čáry je ale číslo čáry v pořadí zdroje (`edge:<n>`), které se při přesunu konce, obrácení ani změně popisku nemění, takže po zápisu se vybere táž čára; a protože číslo může po cizí změně jmenovat jinou, hledá se čára při každém gestu znovu podle konců, popisku a druhu odkazu (`edgeNow`), a otevřené pole názvu čáry, která ve zdroji zmizela nebo patří jinému typu, se zavře bez zápisu.
 Úchyty podle AGENTS.md: hover nesmí hýbat cílem, místo pro úchyty rezervované, fokus viditelný, celé gesto i
 z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
 

@@ -43,12 +43,48 @@ const namedCodes: Record<string, string> = { quot: '"', lt: '<', gt: '>', amp: '
  * A text as Mermaid shows it: its entity codes (`#59;`, `#quot;`) as the characters they stand for. A name field shows this, and
  * `diagramText` writes it back, so a text renamed twice is not encoded twice.
  */
-export const shownText = (text: string) => text.replace(/#(\d+);/g, (all, code: string) => Number(code) <= 0x10ffff ? String.fromCodePoint(Number(code)) : all)
-  .replace(/#([a-z]+);/gi, (all, name: string) => namedCodes[name.toLowerCase()] ?? all)
+export const shownText = (text: string) => text.replace(/#(?:(\d+)|([a-z]+));/gi, (all, code?: string, name?: string) =>
+  code !== undefined ? Number(code) <= 0x10ffff ? String.fromCodePoint(Number(code)) : all : namedCodes[name!.toLowerCase()] ?? all)
 
 /** Characters that would end or change a label in some diagram, as Mermaid's entity codes (which every kind decodes). */
 export const diagramText = (text: string) => text.replace(/\s+/g, ' ').trim()
   .replace(/[#;":<>]/g, character => ({ '#': '#35;', ';': '#59;', '"': '#quot;', ':': '#58;', '<': '#lt;', '>': '#gt;' })[character]!)
+
+/** A name as a pattern that matches only it. */
+export const escapeRegExp = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The source with the 0-based `line` changed by `edit`. */
+export const replaceLine = (source: string, line: number, edit: (text: string) => string) =>
+  source.split('\n').map((text, index) => index === line ? edit(text) : text).join('\n')
+
+/** Indentation of the last statement, so a new line looks like the ones around it. */
+export const indentOf = (source: string) => source.split('\n').reverse().find(line => line.trim())?.match(/^\s*/)![0] || '  '
+
+/** `prefix` and the first number from `start` on that the source does not use as a name yet (`N3`, `P4`). */
+export function freeName(source: string, prefix: string, start: number): string {
+  let number = start
+  while (new RegExp(`(^|[^\\p{L}\\p{N}_])${prefix}${number}($|[^\\p{L}\\p{N}_])`, 'u').test(source)) number++
+  return `${prefix}${number}`
+}
+
+/** The source with the `: text` at the end of a line (`label`, if it has one) written anew; an empty text removes it. */
+export function relabelLine(source: string, at: { line: number; label?: { colon: number; start: number; end: number } }, text: string): string | undefined {
+  const next = diagramText(text), { label } = at
+  if (!next) return label ? replaceLine(source, at.line, line => line.slice(0, label.colon).trimEnd()) : undefined
+  return replaceLine(source, at.line, line => label ? line.slice(0, label.start) + next + line.slice(label.end) : `${line.trimEnd()} : ${next}`)
+}
+
+/**
+ * The lines without those in `gone` (0-based). A name in `keep` that the rest no longer names stays, as `bare(name)` on a line where the
+ * first removed one was: removing a line does not remove what only it mentioned. `named` says whether a source names a name.
+ */
+export function dropLines(lines: readonly string[], gone: ReadonlySet<number>, keep: readonly string[], bare: (name: string) => string, named: (source: string, name: string) => boolean): string {
+  const kept = lines.filter((_, line) => !gone.has(line)), first = Math.min(...gone), indent = lines[first]!.match(/^\s*/)![0]
+  const missing = [...new Set(keep)].filter(name => !named(kept.join('\n'), name))
+  // Every line before the first removed one is kept: it is at the same place among them.
+  kept.splice(first, 0, ...missing.map(name => indent + bare(name)))
+  return kept.join('\n')
+}
 
 /** The source with its one label `was` written as `next`; undefined when that label is not there once (a colleague changed it). */
 export function replaceText(source: string, was: string, next: string): string | undefined {

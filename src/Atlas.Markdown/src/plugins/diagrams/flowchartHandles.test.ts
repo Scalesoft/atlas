@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+// What a flowchart's handles do beyond handles.test.ts: moving the end of an edge, turning it round, connecting from the keyboard.
+import { afterEach, describe, expect, it } from 'vitest'
+import { key, mount, place, press, changedMeanwhile } from './handlesTestKit'
+
+afterEach(() => { document.body.replaceChildren() })
+
+// Mermaid 12.3 gives a node only its id (`<render>-flowchart-<name>-<count>`), and a line its own (`L_<from>_<to>_<n>`).
+const drawing = (nodes: string[], edges: string[]) =>
+  `<svg><g class="edgePaths">${edges.map(id => `<path data-id="${id}" d="M0,0L10,10"/>`).join('')}</g>${nodes.map((id, index) => `<g class="node default" id="r-flowchart-${id}-${index}"><rect/></g>`).join('')}</svg>`
+const shared = 'Tohle u šipky udělejte ve zdroji: spojuje několik uzlů najednou („A & B --> C“) nebo sdílí uzel s další šipkou v řetězci.'
+const chart = 'flowchart LR\n  A --> B\n  B --> C'
+const editor = (source = chart, nodes = ['A', 'B', 'C'], edges = ['L_A_B_0', 'L_B_C_0']) => mount(source, drawing(nodes, edges))
+const drag = (kit: ReturnType<typeof editor>, end: 'from' | 'to', target: string) => {
+  const grip = kit.grip(end)
+  press(grip, 'pointerdown', end === 'from' ? { clientX: 50, clientY: 100 } : { clientX: 70, clientY: 140 })
+  kit.over(kit.node(target)); press(grip, 'pointermove', { clientX: 200, clientY: 300 }); press(grip, 'pointerup', { clientX: 200, clientY: 300 })
+}
+
+describe('the gestures every kind of diagram shares', () => {
+  const room = () => editor()
+  const drag = (kit: ReturnType<typeof editor>, to: string | undefined, at = { clientX: 200, clientY: 300 }) => {
+    place(kit.hit(0), 50, 100, 20, 40); press(kit.hit(0), 'pointerdown')
+    const grip = kit.grip('to')
+    press(grip, 'pointerdown', { clientX: 70, clientY: 140 }); kit.over(to ? kit.node(to) : undefined); press(grip, 'pointermove', at)
+    return grip
+  }
+
+  it('writes nothing when a drag is let go over no node, or ended with Esc from the line that has the keyboard, which stays selected', () => {
+    const kit = room(), grip = drag(kit, 'C')
+    kit.over(undefined); press(grip, 'pointerup', { clientX: 900, clientY: 900 })
+    expect(kit.written).toEqual([])
+    const again = kit.grip('to')
+    press(again, 'pointerdown', { clientX: 70, clientY: 140 }); kit.over(kit.node('C')); press(again, 'pointermove', { clientX: 200, clientY: 300 })
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true })
+    kit.hit(0).dispatchEvent(escape)
+    press(again, 'pointerup', { clientX: 200, clientY: 300 })
+    // The Esc was the drag's: it did not go on to let the selection go; the drag's marks, wire and origin are gone.
+    expect([escape.defaultPrevented, kit.written, kit.hit(0).hasAttribute('data-selected'), kit.node('C').hasAttribute('data-drop'), kit.node('C').hasAttribute('data-drop-target'),
+      kit.shadow('.wire').hasAttribute('data-shown'), again.hasAttribute('data-origin'), kit.said.at(-1)]).toEqual([true, [], true, false, false, false, false, undefined])
+  })
+
+  it('draws the line from the end that stays to the nearest side of the node it is over', () => {
+    const kit = room()
+    place(kit.node('C'), 300, 400, 50, 50)
+    drag(kit, 'C')
+    const line = kit.shadow('.wire line')
+    // The start of the edge (50, 100) is nearest to the top side of C, whose middle is (325, 400).
+    expect(['x1', 'y1', 'x2', 'y2'].map(name => line.getAttribute(name))).toEqual(['50', '100', '325', '400'])
+  })
+
+  it('goes on when a colleague\'s edit redraws the diagram while a line is dragged: the new nodes are the candidates, the line is still held', () => {
+    const kit = room(), grip = drag(kit, 'C')
+    kit.type(`${chart}\n  C --> A`)
+    kit.redraw(drawing(['A', 'B', 'C'], ['L_A_B_0', 'L_B_C_0', 'L_C_A_0']))
+    expect([kit.node('C').hasAttribute('data-drop'), kit.shadow('.wire').hasAttribute('data-shown'), grip.hasAttribute('data-shown'), grip.hasAttribute('data-origin')]).toEqual([true, true, true, true])
+    kit.over(kit.node('C')); press(grip, 'pointerup', { clientX: 200, clientY: 300 })
+    expect(kit.written).toEqual(['flowchart LR\n  A --> C\n  B --> C\n  C --> A'])
+  })
+
+  it('ends a keyboard choice with Esc from the node that has the keyboard, and wraps round at its ends', () => {
+    const kit = room()
+    press(kit.hit(0), 'pointerdown')
+    kit.button('edge', 'Přesunout začátek jinam').click()
+    // B and C may take the start (not A, which has it): Shift+Tab from the first goes to the last.
+    expect(kit.root.activeElement).toBe(kit.node('B'))
+    key(kit.node('B'), { key: 'Tab', shiftKey: true })
+    expect(kit.root.activeElement).toBe(kit.node('C'))
+    // The points of the node under the pointer stay away while a line is being chosen.
+    kit.pointerOver(kit.node('B'))
+    expect(['top', 'right', 'bottom', 'left'].map(side => kit.port(side).hasAttribute('data-shown'))).toEqual([false, false, false, false])
+    key(kit.node('C'), { key: 'Escape' })
+    expect([kit.hit(0).hasAttribute('data-selected'), kit.node('B').hasAttribute('data-drop'), kit.said.at(-1)]).toEqual([true, false, undefined])
+  })
+
+  it('moves an end on a click on a node while it is chosen, and gives it up on a click elsewhere', () => {
+    const kit = room()
+    press(kit.hit(0), 'pointerdown')
+    kit.button('edge', 'Přesunout začátek jinam').click()
+    kit.node('C').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true }))
+    // A has no edge left, so it stays on a line of its own.
+    expect(kit.written).toEqual(['flowchart LR\n  A\n  C --> B\n  B --> C'])
+    kit.redraw(drawing(['A', 'B', 'C'], ['L_C_B_0', 'L_B_C_0']))
+    kit.button('edge', 'Přesunout začátek jinam').click()
+    expect(kit.node('A').hasAttribute('data-drop')).toBe(true)
+    kit.stage.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    expect([kit.written.length, kit.node('A').hasAttribute('data-drop')]).toEqual([1, false])
+  })
+
+  it('adds a node from a press on a point that moved a few pixels (a click), and from a line let go in free space, but not over a node or outside the room', () => {
+    const kit = room()
+    kit.pointerOver(kit.node('A'))
+    const left = kit.port('left')
+    press(left, 'pointerdown', { clientX: 10, clientY: 10 }); press(left, 'pointermove', { clientX: 12, clientY: 10 }); press(left, 'pointerup', { clientX: 12, clientY: 10 })
+    expect(kit.written.at(-1)).toBe(`${chart}\n  N4[Nový] --> A`)
+    const right = kit.port('right'), free = (to: Element | undefined, x: number, y: number) => {
+      kit.pointerOver(kit.node('A')); press(right, 'pointerdown', { clientX: 10, clientY: 10 }); kit.over(to); press(right, 'pointermove', { clientX: x, clientY: y }); press(right, 'pointerup', { clientX: x, clientY: y })
+    }
+    // Over A itself (it is no end for its own line), and far outside the room (1200 × 900): nothing.
+    free(kit.node('A'), 100, 100); free(undefined, 2000, 100)
+    expect(kit.written).toHaveLength(1)
+    free(undefined, 100, 100)
+    expect(kit.written.at(-1)).toBe(`${kit.written[0]}\n  A --> N5[Nový]`)
+  })
+
+  it('keeps the points of a node where the diagram is, under a board\'s zoom', () => {
+    const kit = room()
+    // The stage is laid out 400 wide and drawn 800: a zoom of 2.
+    place(kit.stage, 0, 0, 800, 600); Object.defineProperty(kit.stage, 'offsetWidth', { value: 400 })
+    place(kit.node('A'), 100, 100, 100, 40)
+    kit.pointerOver(kit.node('A'))
+    expect([kit.port('right').style.left, kit.port('right').style.top]).toEqual(['100px', '60px'])
+  })
+
+  it('writes nothing for a drag begun in one kind of diagram and let go after the source became another that has nodes of the same names', () => {
+    const kit = room()
+    kit.pointerOver(kit.node('A'))
+    const right = kit.port('right')
+    press(right, 'pointerdown', { clientX: 10, clientY: 10 }); kit.over(kit.node('C')); press(right, 'pointermove', { clientX: 60, clientY: 60 })
+    kit.type('stateDiagram-v2\n  A --> B\n  B --> C')
+    press(right, 'pointerup', { clientX: 60, clientY: 60 })
+    expect([kit.written, kit.said.at(-1)]).toEqual([[], changedMeanwhile])
+  })
+})
+
+describe('moving the end of a flowchart edge', () => {
+  it('drags the end grip of the selected edge onto another node, which one write moves, the edge staying selected', () => {
+    const kit = editor()
+    place(kit.hit(0), 50, 100, 20, 40); press(kit.hit(0), 'pointerdown')
+    drag(kit, 'to', 'C')
+    expect(kit.written).toEqual(['flowchart LR\n  A --> C\n  B --> C'])
+    kit.redraw(drawing(['A', 'B', 'C'], ['L_A_C_0', 'L_B_C_0']))
+    expect([kit.hit(0).hasAttribute('data-selected'), kit.hit(0).getAttribute('aria-label')]).toEqual([true, 'Šipka A → C'])
+  })
+
+  it('keeps the node the end leaves, with its text, where the source names it nowhere else', () => {
+    const kit = editor('flowchart LR\n  A[Start] --> B\n  C', ['A', 'B', 'C'], ['L_A_B_0'])
+    place(kit.hit(0), 50, 100, 20, 40); press(kit.hit(0), 'pointerdown')
+    drag(kit, 'from', 'C')
+    expect(kit.written).toEqual(['flowchart LR\n  A[Start]\n  C --> B\n  C'])
+  })
+
+  it('leaves an edge joining more pairs to the source, saying why, and its grips and turn-round off', () => {
+    const kit = editor('flowchart LR\n  A & B --> C', ['A', 'B', 'C'], ['L_A_C_0', 'L_B_C_0'])
+    place(kit.hit(0), 50, 100, 20, 40); press(kit.hit(0), 'pointerdown')
+    expect(['Obrátit směr', 'Přesunout začátek jinam', 'Přesunout konec jinam', 'Smazat šipku'].map(label => kit.button('edge', label).disabled)).toEqual([true, true, true, true])
+    drag(kit, 'to', 'B')
+    expect([kit.written, kit.said.at(-1)]).toEqual([[], shared])
+  })
+
+  it('turns an edge round from its bar, and moves its start with the keyboard', () => {
+    const kit = editor()
+    press(kit.hit(0), 'pointerdown')
+    kit.button('edge', 'Obrátit směr').click()
+    expect(kit.written.at(-1)).toBe('flowchart LR\n  B --> A\n  B --> C')
+    kit.redraw(drawing(['A', 'B', 'C'], ['L_B_A_0', 'L_B_C_0']))
+    kit.button('edge', 'Přesunout začátek jinam').click()
+    // The nodes the start may move to: not the one it is on. Tab goes on from the first, Enter takes it.
+    expect([kit.node('A').hasAttribute('data-drop'), kit.node('B').hasAttribute('data-drop'), kit.node('C').hasAttribute('data-drop')]).toEqual([true, false, true])
+    expect(kit.root.activeElement).toBe(kit.node('A'))
+    key(kit.node('A'), { key: 'ArrowRight' })
+    key(kit.node('C'), { key: 'Enter' })
+    // B is still named by the second line: no line is added for it.
+    expect(kit.written.at(-1)).toBe('flowchart LR\n  C --> A\n  B --> C')
+  })
+
+  it('connects a node to another from its bar with the keyboard, and shows only the flowchart\'s own choices', () => {
+    const kit = editor()
+    press(kit.node('A'), 'pointerdown')
+    expect([kit.button('node', 'Obdélník').hidden, kit.button('edge', 'Tečkovaná čára').hidden]).toEqual([false, false])
+    kit.button('node', 'Spojit s dalším…').click()
+    key(kit.node('B'), { key: 'Tab' })
+    key(kit.node('C'), { key: 'Enter' })
+    expect(kit.written).toEqual([`${chart}\n  A --> C`])
+  })
+
+  it('writes nothing, and says so, for a node a colleague removed while a line was dragged to it (it would come back as a bare name)', () => {
+    const kit = editor()
+    kit.pointerOver(kit.node('A'))
+    const point = kit.port('right')
+    press(point, 'pointerdown', { clientX: 10, clientY: 10 }); kit.over(kit.node('C')); press(point, 'pointermove', { clientX: 60, clientY: 60 })
+    kit.type('flowchart LR\n  A --> B')
+    press(point, 'pointerup', { clientX: 60, clientY: 60 })
+    expect([kit.written, kit.said.at(-1)]).toEqual([[], changedMeanwhile])
+  })
+
+  it('says a part changed, not that it is left to the source, when the node asked for is gone', () => {
+    const kit = editor()
+    press(kit.node('C'), 'pointerdown')
+    kit.type('flowchart LR\n  A --> B')
+    kit.button('node', 'Přejmenovat').click()
+    kit.button('node', 'Smazat uzel i jeho šipky').click()
+    expect([kit.written, kit.said.filter(Boolean)]).toEqual([[], [changedMeanwhile, changedMeanwhile]])
+  })
+
+  it('writes nothing for an edge changed by a colleague while a key chooses where its end goes', () => {
+    const kit = editor()
+    press(kit.hit(0), 'pointerdown')
+    kit.button('edge', 'Přesunout konec jinam').click()
+    kit.type(chart.replace('A --> B', 'A -.-> B'))
+    key(kit.node('A'), { key: 'Enter' })
+    expect([kit.written, kit.said.at(-1)]).toEqual([[], changedMeanwhile])
+  })
+})

@@ -19,6 +19,22 @@ export interface DiagramHandleHost {
 }
 
 export type Box = { left: number; top: number; width: number; height: number }
+export type Point = { x: number; y: number }
+
+/** Something a dragged line or a picked choice may end on: `mark` takes the drop outline, `focus` (else `mark`) the keyboard. */
+export interface Candidate { key: string; mark: Element; focus?: Element; /** What a screen reader hears when the choice is on it and it has no name of its own. */ name?: string }
+/** A gesture that ends a line on a candidate: dragged (`gesture.drag`) or chosen with the keyboard (`gesture.pick`). */
+export interface GestureSpec {
+  candidates(): Candidate[]
+  /** The candidate under the pointer; by default the one whose mark the pointer is over. */
+  under?(event: PointerEvent, all: Candidate[]): string | undefined
+  /** Draws the wire (`overlay.wire`) for the pointer. */
+  wire?(event: PointerEvent, over: string | undefined): void
+  /** The hint line while the pointer is over `over` (or over none). */
+  say(over: string | undefined): string
+  /** Released on a candidate (or on none: free space), or chosen with the keyboard (no event). */
+  drop(over: string | undefined, event?: PointerEvent): void
+}
 
 /** What selecting a part of the drawing shows and what F2 and Delete do with it. */
 export interface Selection {
@@ -31,6 +47,10 @@ export interface Selection {
   readonly marks?: readonly Element[]
   rename(): void
   remove(): void
+  /** The two ends of the part (screen pixels): they get a grip each, which moves that end to another part. */
+  ends?(): [Point, Point]
+  /** A grip is pressed (`press`) or the bar asks for the end to be chosen with the keyboard (no event). */
+  reconnect?(end: 'from' | 'to', press?: PointerEvent): void
 }
 
 /** A kind of diagram the handles know. Its targets carry `data-handle` with an id that names them across redraws. */
@@ -40,10 +60,10 @@ export interface DiagramKind {
   /** The part a press, a click or the keyboard lands on. */
   targetOf(element: Element): Element | undefined
   selection(target: Element): Selection | undefined
+  /** A part of the drawing that left and one of the new drawing are the same part (not only the same place in the order of the parts). */
+  same?(before: Element, after: Element): boolean
   /** After a new drawing: prepares its parts (Tab, names); true when it opened the name field (the keyboard is there). */
   refresh(): boolean
-  /** The panel closes for good (a drag under way ends). */
-  destroy?(): void
 }
 
 export type Overlay = ReturnType<typeof createOverlay>
@@ -59,12 +79,21 @@ export function createOverlay(host: DiagramHandleHost) {
   wire.innerHTML = '<defs><marker id="md-wire-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1L9,5L0,9z"/></marker></defs>'
     + '<line marker-end="url(#md-wire-head)"/>' + '<circle r="4.5"/>'.repeat(4)
   layer.append(wire, field)
+  // The ends of a selected edge or message: pressed and dragged onto another node or participant, they move that end there.
+  const grips = (['from', 'to'] as const).map(end => {
+    const grip = doc.createElement('button'); grip.type = 'button'; grip.className = 'grip'; grip.tabIndex = -1; grip.dataset.end = end
+    const label = end === 'from' ? diagramsStrings.gripFrom : diagramsStrings.gripTo
+    grip.title = label; grip.setAttribute('aria-label', label)
+    grip.addEventListener('pointerdown', event => { if (event.button === 0) selected?.selection.reconnect?.(end, event) })
+    layer.append(grip)
+    return grip
+  })
   const bars: HTMLElement[] = []
   let selected: { element: Element; selection: Selection } | undefined
-  let editing: { commit(text: string): string | undefined; focusAfter?: string; was: string } | undefined
+  let editing: { commit(text: string): string | undefined; focusAfter?: string; was: string; alive?: () => boolean } | undefined
   let noted = false
   /** After a write: the part the new drawing selects again, and the one that takes the keyboard back ('' is the drawing itself). */
-  const pending: { select?: string; focus?: string } = {}
+  const pending: { select?: string; focus?: string; /** The part the keyboard was on when it is the focus's successor that is wanted. */ from?: Element } = {}
   /**
    * The source the drawing was made from. The source may be ahead of it (typing, a colleague, a text Mermaid cannot draw yet keeps
    * the last drawing): parts are read from this one, and a gesture finds its part again in the source as it is then.
@@ -108,36 +137,51 @@ export function createOverlay(host: DiagramHandleHost) {
     if (selected) for (const marked of [selected.element, ...selected.selection.marks ?? []]) marked.removeAttribute('data-selected')
     selected = undefined
     for (const bar of bars) shown(bar, false)
+    for (const grip of grips) shown(grip, false)
     if (!element || !selection) return
     selected = { element, selection }
     for (const marked of [element, ...selection.marks ?? []]) marked.setAttribute('data-selected', '')
     const { bar } = selection
     shown(bar, true)
+    selection.ends?.() && grips.forEach((grip, index) => {
+      shown(grip, true)
+      track(grip, () => { const at = selection.ends!()[index]!; return new DOMRect(at.x, at.y, 0, 0) }, box => place(grip, box.left, box.top))
+    })
     track(bar, () => selection.rect(), box => {
       const room = local((root.host.parentElement ?? stage).getBoundingClientRect())
-      // Beside its part, right or left, when it asks for it (a message: the ones above and below stay visible): across when there is
-      // room for that, else standing upright in the margin outside the drawing (a narrow diagram) or else right beside the part, its
-      // middle at the part's height.
-      const side = (from: Box) => from.left + from.width + 12 + bar.offsetWidth <= room.left + room.width - 8 ? 'right' as const
-        : from.left - 12 - bar.offsetWidth >= room.left + 8 ? 'left' as const : undefined
+      // A bar that is wide (a relation's has thirteen choices) or has a narrow room wraps into rows instead of being cut off.
+      bar.style.maxWidth = `${Math.max(0, Math.min(room.width - 16, 380))}px`
       const drawn = drawing(), outside = drawn ? { ...box, ...(({ left, width }) => ({ left, width }))(local(drawn.getBoundingClientRect())) } : box
-      let from = box
-      bar.toggleAttribute('data-upright', false)
-      let beside = selection.beside ? side(from) : undefined
-      if (selection.beside && !beside) {
-        bar.toggleAttribute('data-upright', true)
-        beside = side(from = outside) ?? side(from = box)
-        if (!beside) bar.toggleAttribute('data-upright', false)
+      // The room of the grips: a bar over one would take the press meant for it.
+      const ends = (selection.ends?.() ?? []).map(point => local(new DOMRect(point.x - 15, point.y - 15, 30, 30)))
+      type Spot = { x: number; y: number; side?: 'right' | 'left'; upright: boolean; below?: boolean }
+      const measure = (upright: boolean) => { bar.toggleAttribute('data-upright', upright); return { w: bar.offsetWidth, h: bar.offsetHeight } }
+      /** The bar box at (left, top) is within the preview and over no grip. */
+      const clear = (left: number, top: number, w: number, h: number) => left >= room.left + 8 && left + w <= room.left + room.width - 8
+        && top >= room.top + 8 && top + h <= room.top + room.height - 8 && !ends.some(end => left < end.left + end.width && left + w > end.left && top < end.top + end.height && top + h > end.top)
+      // Beside a part, right or left (across when there is room for that, else upright): its middle at the part's height.
+      const beside = (from: Box, upright: boolean, side: 'right' | 'left'): Spot | undefined => {
+        const { w, h } = measure(upright), left = side === 'right' ? from.left + from.width + 12 : from.left - 12 - w
+        const y = Math.min(Math.max(box.top + box.height / 2, room.top + h / 2 + 8), room.top + room.height - h / 2 - 8)
+        return clear(left, y - h / 2, w, h) ? { x: side === 'right' ? left : left + w, y, side, upright } : undefined
       }
-      if (beside) bar.dataset.beside = beside; else delete bar.dataset.beside
-      if (beside) {
-        const middle = Math.min(Math.max(box.top + box.height / 2, room.top + bar.offsetHeight / 2 + 8), room.top + room.height - bar.offsetHeight / 2 - 8)
-        bar.toggleAttribute('data-below', false); place(bar, beside === 'right' ? from.left + from.width + 12 : from.left - 12, middle); return
+      // Above it (under it when there is no room above), moved in from the sides of the preview.
+      const across = (below: boolean, forced = false): Spot | undefined => {
+        const { w, h } = measure(false), gap = bar.dataset.for === 'node' ? 20 : 10, half = w / 2 + 8
+        const x = Math.min(Math.max(box.left + box.width / 2, room.left + half), room.left + room.width - half), y = below ? box.top + box.height : box.top
+        return forced || clear(x - w / 2, below ? y + gap : y - gap - h, w, h) ? { x, y, upright: false, below } : undefined
       }
-      // Otherwise above it, within the preview: moved in from its sides, and under it when there is no room above.
-      const half = bar.offsetWidth / 2 + 8, below = box.top - bar.offsetHeight - 24 < room.top
-      bar.toggleAttribute('data-below', below)
-      place(bar, Math.min(Math.max(box.left + box.width / 2, room.left + half), room.left + room.width - half), below ? box.top + box.height : box.top)
+      // A part that asks for it (a message: the ones above and below stay visible) has its bar beside it, a line's goes above or below.
+      const tries = selection.beside
+        ? [() => beside(box, false, 'right'), () => beside(box, false, 'left'), () => beside(outside, true, 'right'), () => beside(outside, true, 'left'), () => beside(box, true, 'right'), () => beside(box, true, 'left'), () => across(false), () => across(true)]
+        : [() => across(false), () => across(true), () => beside(box, false, 'right'), () => beside(box, false, 'left'), () => beside(outside, true, 'right'), () => beside(outside, true, 'left'), () => beside(box, true, 'right'), () => beside(box, true, 'left')]
+      let spot: Spot | undefined
+      for (const attempt of tries) if ((spot = attempt())) break
+      spot ??= across(box.top - bar.offsetHeight - 24 < room.top, true)!
+      bar.toggleAttribute('data-upright', spot.upright); bar.setAttribute('aria-orientation', spot.upright ? 'vertical' : 'horizontal')
+      if (spot.side) bar.dataset.beside = spot.side; else delete bar.dataset.beside
+      bar.toggleAttribute('data-below', !!spot.below)
+      place(bar, spot.x, spot.y)
     })
   }
 
@@ -146,9 +190,9 @@ export function createOverlay(host: DiagramHandleHost) {
     if (root.activeElement === field) field.blur()
   }
   /** A field over a text: Enter or leaving it writes the new text (`commit` reads the source as it is then), Esc keeps the old one. */
-  const rename = (rectOf: () => DOMRect, text: string, commit: (text: string) => string | undefined, focusAfter?: string) => {
+  const rename = (rectOf: () => DOMRect, text: string, commit: (text: string) => string | undefined, focusAfter?: string, alive?: () => boolean) => {
     select(undefined)
-    field.value = text; editing = { commit, focusAfter, was: text }
+    field.value = text; editing = { commit, focusAfter, was: text, alive }
     shown(field, true)
     track(field, rectOf, box => {
       const width = Math.max(box.width, 120)
@@ -167,10 +211,115 @@ export function createOverlay(host: DiagramHandleHost) {
     else focusOn(find(current.focusAfter))
   }
   /** Writes a change of the selected part, which the new drawing selects again: the next choice is one click away. */
-  const change = (next: string | undefined) => {
-    if (next === undefined || next === host.source() || !selected) return
-    pending.select = selected.element.getAttribute('data-handle') ?? undefined
+  const change = (next: string | undefined, handle = selected?.element.getAttribute('data-handle') ?? undefined) => {
+    if (next === undefined || next === host.source() || handle === undefined) return
+    pending.select = handle
     host.write(next)
+  }
+
+  // A line dragged from a point or an end (`drag`), or an end chosen with the keyboard (`pick`), onto a candidate: while it lasts every
+  // candidate is outlined, the one under the pointer lights up, the hint line says what a release does, the rest of the drawing steps
+  // back, Esc ends it. Nothing is selected by pointer or focus meanwhile (the candidates take the focus in a pick).
+  let endGesture: (() => void) | undefined, renewGesture: (() => void) | undefined, picking = false
+  const arm = (spec: GestureSpec, origin?: HTMLElement) => {
+    const all = spec.candidates()
+    for (const item of all) item.mark.setAttribute('data-drop', '')
+    stage.setAttribute('data-connecting', '')
+    if (origin) {
+      for (const child of layer.children) shown(child, child === origin)
+      origin.toggleAttribute('data-origin', true)
+    }
+    return all
+  }
+  const disarm = (all: Candidate[], origin?: HTMLElement) => {
+    for (const item of all) { item.mark.removeAttribute('data-drop'); item.mark.removeAttribute('data-drop-target') }
+    stage.removeAttribute('data-connecting'); origin?.removeAttribute('data-origin')
+    wire.removeAttribute('data-shown'); host.status?.(undefined)
+    endGesture = renewGesture = undefined; picking = false
+  }
+  const hover = (spec: GestureSpec, all: Candidate[], key: string | undefined) => {
+    for (const item of all) item.mark.toggleAttribute('data-drop-target', key !== undefined && item.key === key)
+    host.status?.(spec.say(key))
+  }
+  const gesture = {
+    get active() { return !!endGesture },
+    drag(down: PointerEvent, spec: GestureSpec, click?: () => void) {
+      endGesture?.()
+      const origin = down.currentTarget as HTMLElement, was = selected?.element
+      down.preventDefault(); down.stopPropagation()
+      origin.setPointerCapture?.(down.pointerId)
+      let all: Candidate[] | undefined
+      const under = (event: PointerEvent) => {
+        if (spec.under) return spec.under(event, all!)
+        const top = root.elementFromPoint?.(event.clientX, event.clientY)
+        return all!.find(item => !!top && item.mark.contains(top))?.key
+      }
+      const move = (event: PointerEvent) => {
+        // A press that moves less than a few pixels stays a click.
+        if (!all) {
+          if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return
+          select(undefined); all = arm(spec, origin); shown(wire, true)
+        }
+        const over = under(event)
+        hover(spec, all, over); spec.wire?.(event, over)
+      }
+      const up = (event: PointerEvent) => {
+        const moved = all, over = moved && under(event)
+        end()
+        if (!moved) click?.(); else spec.drop(over, event)
+      }
+      const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); end() } }
+      const end = () => {
+        origin.removeEventListener('pointermove', move as EventListener); origin.removeEventListener('pointerup', up as EventListener); origin.removeEventListener('pointercancel', end)
+        doc.removeEventListener('keydown', escape, true)
+        if (origin.hasPointerCapture?.(down.pointerId)) origin.releasePointerCapture(down.pointerId)
+        disarm(all ?? [], origin)
+        // What was selected when the line was taken up (the edge whose end it is) stays so when nothing came of it.
+        if (all && was?.isConnected) select(was)
+      }
+      origin.addEventListener('pointermove', move as EventListener); origin.addEventListener('pointerup', up as EventListener); origin.addEventListener('pointercancel', end)
+      doc.addEventListener('keydown', escape, true)
+      endGesture = end
+      // A new drawing comes while the line is dragged (a colleague's edit): its nodes are the candidates now; the line goes on.
+      renewGesture = () => { if (all) { all = arm(spec, origin); shown(wire, true); hover(spec, all, undefined) } }
+    },
+    pick(spec: GestureSpec, first?: string) {
+      endGesture?.()
+      const all = arm(spec), added: HTMLElement[] = [], named: HTMLElement[] = []
+      let at = first === undefined ? -1 : all.findIndex(item => item.key === first)
+      const go = (to: number) => {
+        at = (to + all.length) % all.length
+        const item = all[at]!, target = (item.focus ?? item.mark) as HTMLElement
+        hover(spec, all, item.key)
+        if (!target.hasAttribute('tabindex')) { target.setAttribute('tabindex', '-1'); added.push(target) }
+        if (!target.hasAttribute('aria-label') && item.name) { target.setAttribute('aria-label', item.name); named.push(target) }
+        focusOn(target)
+      }
+      const choose = (index: number) => { const key = all[index]!.key; end(); focusOn(selected?.element); spec.drop(key) }
+      const keys = (event: KeyboardEvent) => {
+        if (event.isComposing) return
+        // Keys in another field (the source) are its own: the choice is given up.
+        if (!event.composedPath().includes(root.host)) { end(); return }
+        if (event.key === 'Escape') { end(); focusOn(selected?.element) }
+        else if (all.length && (event.key === 'Enter' || event.key === ' ')) choose(at)
+        else if (all.length && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Tab'].includes(event.key)) go(at + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey) ? -1 : 1))
+        else return
+        event.preventDefault(); event.stopPropagation()
+      }
+      const click = (event: MouseEvent) => {
+        const path = event.composedPath(), index = all.findIndex(item => path.includes(item.mark))
+        if (index >= 0) { event.preventDefault(); event.stopImmediatePropagation(); choose(index) } else end()
+      }
+      const end = () => {
+        doc.removeEventListener('keydown', keys, true); root.removeEventListener('click', click as EventListener, true)
+        for (const element of added) element.removeAttribute('tabindex')
+        for (const element of named) element.removeAttribute('aria-label')
+        disarm(all)
+      }
+      doc.addEventListener('keydown', keys, true); root.addEventListener('click', click as EventListener, true)
+      endGesture = end; picking = true
+      if (all.length) go(at < 0 ? 0 : at); else host.status?.(spec.say(undefined))
+    },
   }
 
   /** A bar for the selected part: a toolbar whose arrows move between its buttons, Esc or Tab going back to the part. */
@@ -178,7 +327,7 @@ export function createOverlay(host: DiagramHandleHost) {
     const element = doc.createElement('div'); element.className = 'bar'; element.dataset.for = part
     element.setAttribute('role', 'toolbar'); element.setAttribute('aria-label', label)
     element.addEventListener('keydown', event => {
-      const buttons = [...element.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], at = buttons.indexOf(event.target as HTMLButtonElement)
+      const buttons = [...element.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([hidden])')], at = buttons.indexOf(event.target as HTMLButtonElement)
       // Either way round: a bar may stand upright beside its part.
       const move = ({ ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: buttons.length - 1 } as Record<string, number>)[event.key]
       if (move !== undefined) buttons[(move + buttons.length) % buttons.length]?.focus()
@@ -217,6 +366,7 @@ export function createOverlay(host: DiagramHandleHost) {
   const inHandles = (element: Element) => !!element.closest?.('.handles')
   // A press on a part selects it; a press anywhere else in the drawing (not on a handle) lets it go.
   root.addEventListener('pointerdown', event => {
+    if (endGesture) return
     if (noted) { noted = false; host.status?.(undefined) }
     const target = event.target as Element, current = kind()
     if (current && !inHandles(target)) select(current.targetOf(target))
@@ -232,10 +382,12 @@ export function createOverlay(host: DiagramHandleHost) {
     return selection
   }
   root.addEventListener('click', event => {
+    if (endGesture) return
     const target = kind()?.targetOf(event.target as Element), selection = target && offered(target)
     if (target && selection) { select(target, selection); focusOn(target) }
   })
   root.addEventListener('focusin', event => {
+    if (endGesture) return
     const target = event.target as Element, chosen = inHandles(target) ? undefined : kind()?.targetOf(target)
     if (chosen) select(chosen)
   })
@@ -244,7 +396,10 @@ export function createOverlay(host: DiagramHandleHost) {
     const next = (event as FocusEvent).relatedTarget as Node | null
     if (next && !root.contains(next)) select(undefined)
   })
-  const outside = (event: Event) => { if (selected && !event.composedPath().includes(root.host)) select(undefined) }
+  const outside = (event: Event) => {
+    if (event.composedPath().includes(root.host)) return
+    endGesture?.(); select(undefined)
+  }
   doc.addEventListener('pointerdown', outside, true)
   root.addEventListener('dblclick', event => {
     const target = event.target as Element, chosen = host.active() && !inHandles(target) ? kind()?.targetOf(target) : undefined
@@ -261,7 +416,7 @@ export function createOverlay(host: DiagramHandleHost) {
     const handle = (action: () => void) => { event.preventDefault(); event.stopPropagation(); action() }
     if (selection && event.key === 'F2') handle(() => selection.rename())
     // Enter goes into the bar, as on a selected component of the editor.
-    else if (selection && event.key === 'Enter') handle(() => { select(chosen, selection); selection.bar.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus() })
+    else if (selection && event.key === 'Enter') handle(() => { select(chosen, selection); selection.bar.querySelector<HTMLButtonElement>('button:not(:disabled):not([hidden])')?.focus() })
     else if (selection && (event.key === 'Delete' || event.key === 'Backspace')) handle(() => selection.remove())
     // Esc lets the selection go before it would close the editor.
     else if (selected && event.key === 'Escape') handle(() => select(undefined))
@@ -271,32 +426,43 @@ export function createOverlay(host: DiagramHandleHost) {
     host, layer, kinds, pending,
     drawn: () => drawnFrom ?? host.source(),
     wire: { line: wire.querySelector('line')!, points: [...wire.querySelectorAll('circle')], show: (on: boolean) => shown(wire, on) },
-    drawing, local, place, track, shown, note, select, change, rename, bar, button, icon, glyph, separator, pressed, find,
+    gesture, drawing, local, place, track, shown, note, select, change, rename, bar, button, icon, glyph, separator, pressed, find,
     selected: () => selected?.element,
     editing: () => !!editing,
+    /** The keyboard is in the drawing or nowhere: not in the source or a field of the page. */
+    keyboardFree: () => !doc.activeElement || doc.activeElement === doc.body || doc.activeElement === root.host,
     /** After a new drawing or when the panel opens or closes. */
     refresh(source?: string) {
+      // A new drawing, the panel closing: a choice being made is over (its candidates are gone), and says so; a drag goes on.
+      const lost = picking && host.active()
+      if (picking) endGesture?.()
+      if (lost) note(diagramsStrings.partChanged)
       if (source !== undefined) drawnFrom = source
       if (!layer.isConnected) stage.append(layer)
       // A part with the keyboard in a drawing that is leaving (an undo, a collaborator, the theme): its successor takes the focus.
       const focused = (root.activeElement as Element | null)?.closest?.('[data-handle]')
-      if (focused?.closest('svg[data-leaving]')) pending.focus ??= focused.getAttribute('data-handle') ?? undefined
+      if (!lost && pending.focus === undefined && focused?.closest('svg[data-leaving]')) { pending.focus = focused.getAttribute('data-handle') ?? undefined; pending.from = focused }
       select(undefined)
       // A new drawing while a name is typed (a collaborator, the theme) keeps the field; closing the panel ends it.
       if (editing && !host.active()) closeRename()
       let renaming = false
+      // A name typed for a part that is gone is lost: the hint line says so.
+      const closeLost = () => { if (editing && field.value !== editing.was) note(diagramsStrings.partChanged); closeRename() }
       for (const item of kinds) renaming = item.refresh() || renaming
       // A name typed for a part the new drawing no longer has (its diagram became another kind, a colleague removed it) is dropped.
-      if (editing?.focusAfter && !find(editing.focusAfter)) closeRename()
+      // (`alive`: handles that count their parts, as a line's or a message's, can name another one in the new drawing.)
+      if (editing && ((editing.focusAfter && !find(editing.focusAfter)) || (editing.alive && !editing.alive()))) closeLost()
       // Only focus that the redraw dropped comes back; it is never taken from elsewhere (the source after an undo).
       const dropped = !doc.activeElement || doc.activeElement === doc.body || doc.activeElement === root.host
       if (pending.focus === '') { pending.focus = undefined; if (dropped) focusOn(find('')) }
       if (!kind() || renaming) { pending.select = pending.focus = undefined; return }
       const reselect = find(pending.select); pending.select = undefined
       if (reselect) select(reselect)
-      const focusing = find(pending.focus)
-      if (focusing) { pending.focus = undefined; if (dropped) focusOn(focusing) }
+      // The part that took the place of the one the keyboard was on is another part when a colleague's edit moved it in the order.
+      const focusing = find(pending.focus), from = pending.from
+      if (focusing) { pending.focus = pending.from = undefined; if (dropped && (!from || kind()?.same?.(from, focusing) !== false)) focusOn(focusing) }
+      renewGesture?.()
     },
-    destroy() { doc.removeEventListener('pointerdown', outside, true); layer.remove() },
+    destroy() { endGesture?.(); doc.removeEventListener('pointerdown', outside, true); layer.remove() },
   }
 }

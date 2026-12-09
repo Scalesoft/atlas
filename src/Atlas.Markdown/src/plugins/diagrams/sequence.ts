@@ -2,7 +2,7 @@
 // and its messages in source order (the drawing marks them `[data-et=message]` in the same order), so a gesture in the drawing
 // becomes one text edit of the source. Not a parser: what it cannot follow makes it uncertain, and then nothing that relies on the
 // participants' order or the messages' number is offered; Mermaid stays the judge (sequence.test.ts holds the reading against it).
-import { diagramText } from './textEdits'
+import { diagramText, escapeRegExp, freeName, replaceLine } from './textEdits'
 
 export type ParticipantKind = 'participant' | 'actor'
 export type MessageLine = 'solid' | 'dotted'
@@ -127,8 +127,6 @@ function parseSequence(source: string): Sequence | undefined {
   return { participants: [...participants.values()], messages, topEnd, uncertain }
 }
 
-const replaceLine = (source: string, line: number, edit: (text: string) => string) =>
-  source.split('\n').map((text, index) => index === line ? edit(text) : text).join('\n')
 const indentAt = (source: string, line: number) => source.split('\n')[line]?.match(/^\s*/)![0] || '  '
 
 export const messageStyle = (arrow: string): { line: MessageLine; head: MessageHead } => ({
@@ -166,6 +164,14 @@ export function renameMessage(source: string, index: number, said: string): stri
   const sent = readSequence(source)?.messages[index]
   if (!sent) return undefined
   return replaceLine(source, sent.line, text => `${text.slice(0, sent.textStart).replace(/:\s*$/, ': ')}${diagramText(said)}${text.slice(sent.textEnd)}`.replace(/:\s+$/, ':'))
+}
+
+/** The source with one end of a message on another participant (itself: a message to itself). Undefined for a fixed message. */
+function reconnectLine(source: string, index: number, end: 'from' | 'to', id: string): string | undefined {
+  const sequence = readSequence(source), sent = sequence?.messages[index]
+  if (!sequence || !sent || fixedMessage(sent) || !sequence.participants.some(participant => participant.id === id)) return undefined
+  const [start, finish] = end === 'from' ? [sent.fromStart, sent.fromEnd] : [sent.toStart, sent.toEnd]
+  return replaceLine(source, sent.line, text => text.slice(0, start) + id + text.slice(finish))
 }
 
 /** The source without a message (its line). Undefined for a fixed message. */
@@ -254,9 +260,7 @@ export function addParticipant(source: string, after: string, label: string): { 
   const sequence = declared === undefined ? undefined : readSequence(declared), previous = sequence?.participants.find(item => item.id === after)
   // After one made by `create` the new one would come between it and the message that makes it.
   if (!declared || !sequence || previous?.declaredAt === undefined || previous.created) return undefined
-  let number = sequence.participants.length + 1
-  while (new RegExp(`(^|[^\\p{L}\\p{N}_])P${number}($|[^\\p{L}\\p{N}_])`, 'u').test(declared)) number++
-  const added = `P${number}`, lines = declared.split('\n'), line = previous.declaredAt
+  const added = freeName(declared, 'P', sequence.participants.length + 1), lines = declared.split('\n'), line = previous.declaredAt
   lines.splice(line + 1, 0, `${lines[line]!.match(/^\s*/)![0]}participant ${added} as ${diagramText(label)}`)
   return { source: lines.join('\n'), id: added }
 }
@@ -269,7 +273,7 @@ export function addParticipant(source: string, after: string, label: string): { 
 function removeParticipantLines(source: string, name: string): string | undefined {
   const sequence = readSequence(source)
   if (!sequence?.participants.some(item => item.id === name)) return undefined
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const escaped = escapeRegExp(name)
   const own = new RegExp(String.raw`^\s*(?:(?:create\s+)?(?:participant|actor)\s+${escaped}(?:\s+as\b.*)?|(?:activate|deactivate|destroy)\s+${escaped}|links?\s+${escaped}\s*:.*|note\s+(?:left\s+of|right\s+of|over)\s+${escaped}\s*:.*)\s*$`, 'iu')
   const lines = source.split('\n'), gone = new Set(lines.flatMap((text, line) => own.test(text) ? [line] : []))
   const taken = sequence.messages.filter(item => item.from === name || item.to === name)
@@ -323,6 +327,8 @@ const itself = (source: string) => source
 
 /** The source with a message going the other way: its sender and receiver change places. Undefined for a fixed message. */
 export const reverseMessage = (source: string, index: number) => keepingOrder(source, next => reverseLine(next, index), itself)
+/** The source with one end of a message on another participant (the same one at both ends: a message to itself); see reconnectLine. */
+export const reconnectMessage = (source: string, index: number, end: 'from' | 'to', id: string) => keepingOrder(source, next => reconnectLine(next, index, end, id), itself)
 /** The source without a message (its line). Undefined for a fixed message. */
 export const removeMessage = (source: string, index: number) => keepingOrder(source, next => removeLine(next, index), itself)
 /** The source with a message one line up or down (`by` -1 or 1), and its new index; see moveLine. */

@@ -1,17 +1,20 @@
-// The handles of a diagram's drawing while its source is open: the common ground (overlay.ts), a flowchart's (handles.ts) and a
-// sequence diagram's (sequenceHandles.ts) own, and in any other kind of diagram a double click on a text that edits it when the
-// source has it once as a label (textEdits.ts).
-import { attachFlowchartHandles } from './handles'
+// The handles of a diagram's drawing while its source is open: the common ground (overlay.ts), that of the diagrams drawn as nodes and
+// lines (graphHandles.ts: a flowchart, a state diagram, a class diagram) and a sequence diagram's (sequenceHandles.ts) own, and in any
+// other kind of diagram a double click on a text that edits it when the source has it once as a label (textEdits.ts).
+import { classAdapter } from './classHandles'
+import { attachGraphHandles } from './graphHandles'
+import { flowchartAdapter } from './handles'
 import { createOverlay, type DiagramHandleHost } from './overlay'
 import { diagramsStrings } from './runtimeStrings'
 import { attachSequenceHandles } from './sequenceHandles'
+import { stateAdapter } from './stateHandles'
 import { editableText, replaceText } from './textEdits'
 
 export type { DiagramHandleHost } from './overlay'
 
 export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFrom?: string): void; takes(element: Element): boolean; destroy(): void } {
   const overlay = createOverlay(host)
-  const kinds = [attachFlowchartHandles(overlay), attachSequenceHandles(overlay)]
+  const kinds = [attachGraphHandles(overlay, [flowchartAdapter, stateAdapter, classAdapter]), attachSequenceHandles(overlay)]
   overlay.kinds.push(...kinds)
   // Another kind of diagram (a state's label, a task, a slice): the kinds with handles take a double click themselves (overlay.ts),
   // and a text of theirs that is no part of them (a flowchart's subgraph title) is edited in the source, whose syntax it follows.
@@ -30,6 +33,6 @@ export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFr
     refresh: (drawnFrom?: string) => overlay.refresh(drawnFrom),
     /** The handles select what a press there lands on: a click on it moves the source's caret to its line, the keyboard stays. */
     takes: (element: Element) => kinds.some(kind => kind.active() && !!kind.targetOf(element)),
-    destroy: () => { for (const kind of kinds) kind.destroy?.(); overlay.destroy() },
+    destroy: () => overlay.destroy(),
   }
 }

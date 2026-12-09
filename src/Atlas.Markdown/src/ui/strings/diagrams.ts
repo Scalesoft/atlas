@@ -95,7 +95,33 @@ export interface DiagramsStrings {
   nodeShapes: Record<'rect' | 'round' | 'stadium' | 'circle' | 'diamond' | 'hexagon' | 'database' | 'subroutine', string>
   nodeRemove: string
   nodeShared: string
-  nodeFixed: string
+  /** Moving a line's end: the grips and the bar's choices, the nodes a line is drawn to or chosen from (`name` is a node's text, `picked`: with the keyboard). */
+  gripFrom: string
+  gripTo: string
+  nodeConnect: string
+  edgeReverse: string
+  connectPick: (from: string) => string
+  connectKeys: (from: string, to: string) => string
+  reconnectFrom: (name: string, picked: boolean) => string
+  reconnectTo: (name: string, picked: boolean) => string
+  reconnectDragging: string
+  reconnectPick: string
+  /** A state diagram's handles: the hint line, the bars of a state and of a transition, what is left to the source. */
+  editHintState: string
+  stateBar: string
+  stateLabel: (label: string) => string
+  transitionBar: string
+  transitionName: (from: string, to: string, label: string) => string
+  stateInSource: string
+  /** A class diagram's handles: the hint line, the bars of a class and of a relation, the kinds of relation, what is left to the source. */
+  editHintClass: string
+  classBar: string
+  classLabel: (label: string) => string
+  newClass: string
+  relationBar: string
+  relationName: (from: string, to: string, label: string) => string
+  relationKinds: Record<'inheritance' | 'composition' | 'aggregation' | 'association' | 'dependency' | 'realization' | 'link' | 'dashed', string>
+  classInSource: string
   /** A double click on a text of another kind of diagram that is no label written once in the source (a name, a keyword, a number). */
   textInSource: string
   /** A gesture on a part the source no longer has as the drawing shows it (typed on, changed by a colleague): nothing is written. */

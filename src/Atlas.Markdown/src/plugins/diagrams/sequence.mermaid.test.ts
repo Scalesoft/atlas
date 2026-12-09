@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import mermaid from 'mermaid'
 import {
-  addMessage, addParticipant, moveMessage, readSequence, removeMessage, removeParticipant, renameMessage, renameParticipant, restyleMessage,
+  addMessage, addParticipant, moveMessage, readSequence, reconnectMessage, removeMessage, removeParticipant, renameMessage, renameParticipant, restyleMessage,
   reverseMessage, setParticipantKind,
 } from './sequence'
 import { shownText } from './textEdits'
@@ -58,6 +58,7 @@ function gestures(source: string) {
       [`remove message ${index}`, same(removeMessage(source, index))],
       [`text ${index}`, same(renameMessage(source, index, 'a: b; #c'))],
       [`add above ${index}`, same(addMessage(source, first, last, index, 'Nová')?.source)],
+      ...ids.flatMap(id => (['from', 'to'] as const).map(end => [`reconnect ${index} ${end} ${id}`, same(reconnectMessage(source, index, end, id))] as const)),
     ] as const),
     ['add at the end', same(addMessage(source, last, first, undefined, 'Nová')?.source)],
   ] as const
@@ -100,6 +101,32 @@ describe('every gesture\'s edit against Mermaid', () => {
     }
     // On a source it can follow the gestures are offered: most of them write something (on another, what they write must hold).
     if (!readSequence(source)!.uncertain) expect(applied).toBeGreaterThan(5)
+  })
+
+  it.each(Object.entries(corpus))('moves an end of a message exactly where it is dropped, and no other message (%s)', async (_, source) => {
+    const before = await parsed(source), ids = readSequence(source)!.participants.map(item => item.id)
+    let moved = 0
+    for (const [index, message] of before.messages.entries()) for (const id of ids) for (const end of ['from', 'to'] as const) {
+      const result = reconnectMessage(source, index, end, id)
+      if (result === undefined) continue
+      moved++
+      const after = await parsed(result)
+      const expected = before.messages.map((item, at) => at !== index ? item : end === 'from' ? [id, message[1], message[2]] : [message[0], id, message[2]])
+      expect(after.messages, `${end} of ${index} to ${id}:\n${result}`).toEqual(expected)
+    }
+    expect(moved).toBeGreaterThan(0)
+  })
+
+  it('refuses what an activation or a lifetime does not allow: a message switching one, one moved before a `create` or after a `destroy`', () => {
+    const { activation, lifecycle } = corpus as Record<string, string>
+    // `A->>+B` and `B-->>-A` switch an activation; the message right after `create C` makes C.
+    expect([reconnectMessage(activation!, 0, 'to', 'A'), reconnectMessage(activation!, 1, 'from', 'A')]).toEqual([undefined, undefined])
+    expect(reconnectMessage(lifecycle!, 1, 'to', 'A')).toBeUndefined()
+    // C is made by the second message, so the first cannot reach it; C is destroyed by the fourth, so the fifth cannot reach it either.
+    expect(reconnectMessage(lifecycle!, 0, 'to', 'C')).toBeUndefined()
+    expect(reconnectMessage(lifecycle!, 4, 'to', 'C')).toBeUndefined()
+    // Moved elsewhere, a message still stays out of what it may not touch, and one before the end of C's life may reach it.
+    expect(reconnectMessage(lifecycle!, 2, 'to', 'B')).toContain('C->>B: hotovo')
   })
 })
 

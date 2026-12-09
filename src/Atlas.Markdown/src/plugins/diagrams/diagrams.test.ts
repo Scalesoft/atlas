@@ -200,6 +200,39 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.attrs.data.source).toBe('sequenceDiagram\n  participant K as Klient\n  K->>S: Ping')
   })
 
+  // A state diagram and a class diagram are edited in the drawing as the others are: a gesture is one edit of the document's source,
+  // and the source typed over (or changed by a colleague) into another kind takes the handles with it, on a page and on a board.
+  it.each([{ board: false }, { board: true }])('writes state and class gestures as edits of the source and follows a change of kind (board: $board)', async ({ board }) => {
+    const { editor, input } = await mountedEditor({ board })
+    const hint = document.querySelector('.md-diagram-editor-hint')!
+    const shadow = () => document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!
+    const svg = (parts: string) => ({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${parts}</svg>` })
+    mermaid.render.mockResolvedValue(svg('<g class="edgePaths"><path data-et="edge" data-id="edge0" d="M0,0L10,10"/></g>'
+      + '<g class="node" id="md-diagram-9-state-A-0"><rect/><text>A</text></g><g class="node" id="md-diagram-9-state-B-1"><rect/><text>B</text></g>'))
+    input('stateDiagram-v2\n  A --> B : dál')
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('g.node')?.getAttribute('data-handle')).toBe('A'))
+    expect([hint.textContent, drawn(document)!.querySelectorAll('.md-edge-hit').length]).toEqual([expect.stringContaining('vybere stav nebo přechod'), 1])
+    drawn(document)!.querySelector('g.node')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
+    const field = shadow().querySelector<HTMLInputElement>('.rename')!
+    field.value = 'Začátek'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('stateDiagram-v2\n  state "Začátek" as A\n  A --> B : dál')
+    editor.commands.undo()
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('stateDiagram-v2\n  A --> B : dál')
+    // The same names in a class diagram: a name typed for the state is not written into it.
+    drawn(document)!.querySelector('g.node')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
+    expect(shadow().querySelector('.rename')!.hasAttribute('data-shown')).toBe(true)
+    mermaid.render.mockResolvedValue(svg('<g class="edgePaths"><path data-et="edge" data-id="id_A_B_1" d="M0,0L10,10"/></g>'
+      + '<g class="node default" id="md-diagram-9-classId-A-0"><rect/><text>A</text></g><g class="node default" id="md-diagram-9-classId-B-1"><rect/><text>B</text></g>'))
+    input('classDiagram\n  A <|-- B')
+    await vi.waitFor(() => expect(hint.textContent).toContain('vybere třídu nebo vztah'))
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('g.node')?.getAttribute('aria-label')).toBe('Třída A'))
+    expect(shadow().querySelector('.rename')!.hasAttribute('data-shown')).toBe(false)
+    // A gesture there: the relation becomes a composition, one edit of the document.
+    drawn(document)!.querySelector('.md-edge-hit')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }))
+    shadow().querySelector<HTMLButtonElement>('.bar[data-for=edge] [aria-label="Kompozice"]')!.click()
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('classDiagram\n  A *-- B')
+  })
+
   it('writes flowchart gestures in the open drawing as one edit of the source each', async () => {
     const { host, editor } = await mountedEditor()
     const node = '<g class="node" data-id="B" id="md-diagram-9-flowchart-B-1"><rect/><text>B</text></g>'

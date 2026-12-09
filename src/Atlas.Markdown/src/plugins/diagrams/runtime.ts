@@ -6,7 +6,9 @@ import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, with
 import { diagramDrawing } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
 import { attachDiagramHandles } from './diagramHandles'
+import { readClasses } from './classDiagram'
 import { readSequence } from './sequence'
+import { readState } from './state'
 import styles from './style.css?inline'
 import drawingStyles from './drawing.css?inline'
 
@@ -170,7 +172,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const sourcePane = doc.createElement('div'); sourcePane.className = 'md-diagram-editor-source'; sourcePane.append(sourceLabel, code)
     const previewPane = doc.createElement('div'); previewPane.className = 'md-diagram-editor-preview'
     const hint = doc.createElement('p'); hint.className = 'md-diagram-editor-hint'; hint.textContent = diagramsStrings.editHint
-    previewPane.append(hint)
+    // What a gesture says while it lasts (a drag, a choice, a refusal) is read out too: the hint line itself is not a live region (its rest
+    // text would be read at every change of mode).
+    const announce = doc.createElement('p'); announce.className = 'md-diagram-announce'; announce.setAttribute('aria-live', 'polite')
+    previewPane.append(hint, announce)
     // The source's column: the source, and under it the sentence about it (its problem and fix) while the dialog is open.
     const sourceSide = doc.createElement('div'); sourceSide.className = 'md-diagram-editor-side'; sourceSide.append(sourcePane)
     const editorBody = doc.createElement('div'); editorBody.className = 'md-diagram-editor-body'; editorBody.append(sourceSide, previewPane)
@@ -266,7 +271,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let opened = false
     let open: { dialog: HTMLDialogElement; release: () => void; still: HTMLElement } | undefined
     const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart
-      : readSequence(context.data.source) ? diagramsStrings.editHintSequence : diagramsStrings.editHint
+      : readSequence(context.data.source) ? diagramsStrings.editHintSequence : readState(context.data.source) ? diagramsStrings.editHintState
+      : readClasses(context.data.source) ? diagramsStrings.editHintClass : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
     const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : context.data.caption || diagramsStrings.title)
@@ -386,7 +392,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directionChoice.group.hidden = !chart; directionChoice.sync(direction)
-      // Only a flowchart has handles (rename, +, connect); the other kinds only jump to the line. Closed, the panel reads the same to
+      // Flowcharts, state diagrams, class diagrams and sequence diagrams have handles; the other kinds only jump to the line. Closed, the panel reads the same to
       // a reader and a writer (editability contract, rule 3): opening words it for the mode (syncMode).
       if (opened) hint.textContent = restHint()
       // Mermaid lays these kinds out with its shared renderer (ELK applies); lines are a flowchart's setting.
@@ -591,7 +597,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       source: () => context.data.source,
       write: setSource,
       // A drag says what it will do on the hint line under the drawing, never over the drawing's own labels.
-      status: text => { hint.textContent = text ?? restHint(); hint.toggleAttribute('data-live', !!text) },
+      status: text => { hint.textContent = text ?? restHint(); hint.toggleAttribute('data-live', !!text); announce.textContent = text ?? '' },
     })
     textarea.oninput = save; captionInput.oninput = save
     // A copied block brings its fence or text projection, and a whole diagram pasted into one replaces it (§ 4.3).
