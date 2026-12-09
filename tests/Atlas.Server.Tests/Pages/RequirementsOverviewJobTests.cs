@@ -354,6 +354,75 @@ public sealed class RequirementsOverviewJobTests
             await ContentAsync(host, LiveWorking), StringComparison.Ordinal);
     }
 
+    /// <summary>A 5.3 diagram page: the source in the diagram's data, the plugin declared as version 3.</summary>
+    private static string Shape53Diagram(string text) => $$$$"""
+        {"format":"atlas-rich","version":1,"plugins":[{"id":"diagrams","version":3}],"document":{"type":"doc","content":[{"type":"diagram","attrs":{"data":{"version":1,"source":"flowchart LR\n  A --> {{{{text}}}}","caption":"Tok"}}},{"type":"paragraph"}]}}
+        """;
+
+    /// <summary>Migration 2026120910 and the job pages.diagram-source over diagrams of 5.3 (diagrams 3, the source in the data): a page whose working,
+    /// published and older history revisions hold one, a page with unsaved live edits, a page already in the 5.4 shape, a page that only declares the
+    /// plugin (as every page does) and one in the old shape labelled 4 (a checkpoint of a live state the server could not move). The run moves
+    /// each source into the diagram's text and raises the declaration to 4 in the working and published revisions in place (author and time
+    /// kept, the Markdown the same fence), leaves history as stored, defers the live page and does not read the converted one; once the live
+    /// edits are saved the next run converts that page too, and a run after it reads nothing.</summary>
+    [PostgreSqlFact]
+    public async Task Migration_2026120910_moves_diagram_sources_into_their_text_in_place_and_leaves_history_and_live_pages()
+    {
+        await using var schema = await DisposableSchema.CreateAsync("atlas_diagram_text_");
+        await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026120910);
+        const string Labelled = "00000000-0000-0000-0000-0000000000a6", LabelledWorking = "00000000-0000-0000-0000-0000000000b8",
+            Declaring = "00000000-0000-0000-0000-0000000000a7", DeclaringWorking = "00000000-0000-0000-0000-0000000000b9";
+        var declaring = """{"format":"atlas-rich","version":1,"plugins":[{"id":"diagrams","version":3}],"document":{"type":"doc","content":[{"type":"paragraph"}]}}""";
+        var converted = """
+            {"format":"atlas-rich","version":1,"plugins":[{"id":"diagrams","version":4}],"document":{"type":"doc","content":[{"type":"diagram","attrs":{"data":{"version":1,"caption":"Tok"}},"content":[{"type":"text","text":"flowchart LR\n  A --> Hotovo"}]},{"type":"paragraph"}]}}
+            """;
+        await OutboxTests.ExecuteAsync(schema.ConnectionString, $"""
+            INSERT INTO "UserAccount"("Id","Username","DisplayName","IsWikiAdmin","IsActive","SecurityStamp") VALUES('{Writer}','writer','Writer',false,true,'stamp');
+            INSERT INTO "Space"("Id","Name","Icon","Color") VALUES('{Space}','First','book-open','blue');
+            INSERT INTO "Page"("Id","SpaceId","OwnerId","Version") VALUES ('{Deployment}','{Space}','{Writer}',3), ('{Live}','{Space}','{Writer}',1), ('{Plain}','{Space}','{Writer}',1), ('{Labelled}','{Space}','{Writer}',1), ('{Declaring}','{Space}','{Writer}',1);
+            INSERT INTO "PageRevision"("Id","PageId","Version","Title","ContentJson","Markdown","AuthorId","ActiveFrom","ActiveTo","Channel") VALUES
+              ('{DeclaringWorking}','{Declaring}',1,'Bez diagramu','{declaring}','','{Writer}','2026-10-03T10:00:00Z',NULL,'web'),
+              ('{LabelledWorking}','{Labelled}',1,'Tok','{Shape53Diagram("čtvrtá").Replace("\"version\":3}", "\"version\":4}", StringComparison.Ordinal)}','čtvrtá','{Writer}','2026-10-03T10:00:00Z',NULL,'web'),
+              ('{History}','{Deployment}',1,'Tok','{Shape53Diagram("první")}','první','{Writer}','2026-10-01T10:00:00Z','2026-10-02T10:00:00Z','web'),
+              ('{Published}','{Deployment}',2,'Tok','{Shape53Diagram("druhá")}','druhá','{Writer}','2026-10-02T10:00:00Z','2026-10-03T10:00:00Z','web'),
+              ('{Working}','{Deployment}',3,'Tok','{Shape53Diagram("třetí")}','třetí','{Writer}','2026-10-03T10:00:00Z',NULL,'web'),
+              ('{LiveWorking}','{Live}',1,'Rozepsaná','{Shape53Diagram("živá")}','živá','{Writer}','2026-10-03T10:00:00Z',NULL,'web'),
+              ('{PlainWorking}','{Plain}',1,'Převedená','{converted}','Hotovo','{Writer}','2026-10-03T10:00:00Z',NULL,'web');
+            UPDATE "Page" SET "PublishedRevisionId"='{Published}' WHERE "Id"='{Deployment}';
+            INSERT INTO "PageCollaboration"("PageId","Generation","BaseRevisionId","Sequence","LastSavedSequence","SnapshotSequence","UpdatedAt") VALUES
+              ('{Live}','00000000-0000-0000-0000-0000000000c2','{LiveWorking}',3,1,1,'2026-10-03T10:00:00Z');
+            """);
+        await using var host = await AtlasTestHost.CreateAsync(schema, modules: TestModules.AllEnabled);
+        Assert.Equal("1,Aktualizace na verzi 5.4 (zdroj diagramu jako text)", await OutboxTests.ScalarAsync(host.ConnectionString, $"""
+            SELECT count(*) || ',' || min("Reason") FROM "JobRun" WHERE "JobId"='{DiagramSourceJob.JobId}' AND "State"='queued'
+            """));
+        var runner = host.Services.GetRequiredService<IJobRunner>();
+
+        Assert.Equal("succeeded,3,3,1,0", await RunAsync(host, await runner.RunToEndAsync(DiagramSourceJob.JobId, "Test")));
+        foreach (var (revision, text) in new[] { (Published, "druhá"), (Working, "třetí"), (LabelledWorking, "čtvrtá") })
+        {
+            var content = await ContentAsync(host, revision);
+            Assert.Equal(converted.Replace("Hotovo", text, StringComparison.Ordinal), content);
+            Rules.ValidateDocument(content);
+            Assert.Equal($"```mermaid caption=\"Tok\"\nflowchart LR\n  A --> {text}\n```", (string)(await OutboxTests.ScalarAsync(host.ConnectionString,
+                $"""SELECT "Markdown" FROM "PageRevision" WHERE "Id"='{revision}'"""))!);
+        }
+        Assert.Equal(Shape53Diagram("první"), await ContentAsync(host, History));
+        Assert.Equal(Shape53Diagram("živá"), await ContentAsync(host, LiveWorking));
+        Assert.Equal(converted, await ContentAsync(host, PlainWorking));
+        Assert.Equal(declaring, await ContentAsync(host, DeclaringWorking));
+
+        // Once the live edits are saved, the next run converts that page too; a run after it reads nothing and changes nothing.
+        await OutboxTests.ExecuteAsync(host.ConnectionString, $"""
+            UPDATE "PageCollaboration" SET "LastSavedSequence"="Sequence" WHERE "PageId"='{Live}';
+            """);
+        Assert.Equal("succeeded,1,1,0,0", await RunAsync(host, await runner.RunToEndAsync(DiagramSourceJob.JobId, "Test")));
+        Assert.Equal(converted.Replace("Hotovo", "živá", StringComparison.Ordinal), await ContentAsync(host, LiveWorking));
+        var before = await AllContentAsync(host);
+        Assert.Equal("succeeded,0,0,0,0", await RunAsync(host, await runner.RunToEndAsync(DiagramSourceJob.JobId, "Test")));
+        Assert.Equal(before, await AllContentAsync(host));
+    }
+
     /// <summary>The two 3.6 jobs are independent: on a 3.3 page (summary node and requirement blocks) either order ends at the same
     /// document, with requirement headings, the overview node and the current plugin version, valid under today's rules.</summary>
     [PostgreSqlFact]

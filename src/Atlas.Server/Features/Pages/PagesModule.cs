@@ -32,6 +32,7 @@ public static class PagesModule
         services.AddScoped<IObjectView, PageObjectView>();
         services.AddScoped<Atlas.Server.Platform.Resources.IObjectRelationSource, PageTemplateRelations>();
         services.AddJob<RequirementsOverviewJob>();
+        services.AddJob<DiagramSourceJob>();
         services.AddJob<RequirementsHeadingsJob>();
         services.AddJob<RequirementSystemsJob>();
         return services;
