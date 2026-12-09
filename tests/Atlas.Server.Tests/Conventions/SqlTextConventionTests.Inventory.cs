@@ -1336,5 +1336,11 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>LINQ DML on Page, PageRevision, Board, TreeReference or Space, with why nothing derives from the row it writes. None today.</summary>
-    private static readonly Dictionary<string, string> DmlOnDerivedRows = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> DmlOnDerivedRows = new(StringComparer.Ordinal)
+    {
+        // F0 (diagram source as text): the job rewrites the stored shape of a revision it has just read and converted.
+        ["Atlas.Server.Features.Pages.Commands.ConvertDiagramSourcesHandler.Handle"] =
+            "updates ContentJson and Markdown of an existing PageRevision in place: ContentRowEffects derives rows only from an inserted "
+            + "revision and IntegrityRules have no rule on revisions, so nothing derives from it; the entity would load the content a second time",
+    };
 }
