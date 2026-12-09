@@ -153,6 +153,13 @@ describe('every gesture\'s edit against Mermaid', () => {
     expect(renameState('stateDiagram-v2\n  A : první\n  state "X" as A', 'A', 'Y')).toBeUndefined()
   })
 
+  it('removes the note of the state and reads no note of another state as lines of states: a bare name or a `class` line in it stays', async () => {
+    const source = 'stateDiagram-v2\n  A --> B\n  note left of B\n    A\n    class A,B jsou propojené\n  end note\n  note right of A\n    poznámka\n  end note\n  B --> C'
+    const removed = removeState(source, 'A')!
+    expect(removed).toBe('stateDiagram-v2\n  note left of B\n    A\n    class A,B jsou propojené\n  end note\n  B --> C')
+    expect(Object.keys((await parsed(removed)).states).sort()).toEqual(['B', 'C'])
+  })
+
   it('refuses what the scopes or a `[*]` would not hold', () => {
     const { composite, plain, notes } = corpus as Record<string, string>
     // A state inside a composite, a composite itself and a `[*]` are not removed, renamed or joined from outside.

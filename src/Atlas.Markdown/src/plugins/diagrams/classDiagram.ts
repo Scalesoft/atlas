@@ -208,6 +208,20 @@ export function addClass(source: string, from: string, label: string, before = f
   return { id, source: `${source.trimEnd()}\n${indent}class ${id}["${diagramText(label)}"]\n${indent}${before ? `${id} --> ${from}` : `${from} --> ${id}`}` }
 }
 
+/** The lines without a `namespace` that nothing is left in (Mermaid does not draw an empty one): it went with the last class it held. */
+function withoutEmptyNamespaces(lines: string[]): string[] {
+  const out: string[] = []
+  for (let line = 0; line < lines.length; line++) {
+    if (/^\s*namespace\s+\S+\s*\{\s*$/.test(lines[line]!)) {
+      let end = line + 1
+      while (end < lines.length && !lines[end]!.trim()) end++
+      if (end < lines.length && /^\s*\}\s*$/.test(lines[end]!)) { line = end; continue }
+    }
+    out.push(lines[line]!)
+  }
+  return out
+}
+
 /**
  * The source without a class: its relations, its declaration and body, its members, annotation, notes and `style` lines; the classes
  * those relations joined it to stay. Undefined when the source still names it afterwards (a line this reading does not follow) or no class would be left.
@@ -223,8 +237,10 @@ export function removeClass(source: string, id: string): string | undefined {
   // `Id : int` in the body of another class is that class's member, not a member of `Id`.
   const inOtherBody = (line: number) => [...diagram.nodes.values()].some(other => other.id !== id && !!other.body && line > other.body.first && line < other.body.last)
   lines.forEach((text, line) => { if (own.test(text) && !inOtherBody(line)) gone.add(line) })
-  const neighbours = diagram.relations.filter(item => item.from === id || item.to === id).flatMap(item => [item.from, item.to]).filter(other => other !== id)
-  const result = dropLines(lines, gone, neighbours, other => `class ${other}`, named)
+  const touching = diagram.relations.filter(item => item.from === id || item.to === id)
+  const neighbours = touching.flatMap(item => [item.from, item.to]).filter(other => other !== id)
+  // The classes that stay go where the first relation was: a relation is at the root of the diagram, the class's declaration may be in a namespace.
+  const result = withoutEmptyNamespaces(dropLines(lines, gone, neighbours, other => `class ${other}`, named, touching.length ? Math.min(...touching.map(item => item.line)) : undefined).split('\n')).join('\n')
   // Nor is a diagram with no class left one Mermaid draws.
   const left = readClasses(result)
   return left && left.nodes.size && !left.nodes.has(id) ? result : undefined

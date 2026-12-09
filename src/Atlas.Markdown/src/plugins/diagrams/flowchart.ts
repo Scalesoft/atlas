@@ -2,7 +2,7 @@
 // its line and a gesture on it becomes one text edit (docs/diagrams-5.4-analysis.md § 4.5, § 4.6). Not a parser: a
 // line it does not understand is skipped, and Mermaid stays the judge of what the source means.
 import { DIAGRAM_EDGE_LIMIT } from './index'
-import { escapeRegExp, freeName } from './textEdits'
+import { escapeRegExp, freeName, indentOf, replaceLine as replaceLineAt } from './textEdits'
 
 export interface FlowLabel { readonly line: number; readonly start: number; readonly end: number; readonly text: string }
 export interface FlowNode {
@@ -191,8 +191,8 @@ export function flowLabel(text: string): string {
   return /[[\](){}|<>&;:#]|^[\s/\\]|\s$/.test(clean) || clean === '' ? `"${clean}"` : clean
 }
 
-const replaceLine = (source: string, line: number, edit: (text: string) => string) =>
-  source.split('\n').map((text, index) => index === line - 1 ? edit(text) : text).join('\n')
+/** The source with the line `line`, numbered from 1 as this reading numbers them, changed by `edit`. */
+const replaceLine = (source: string, line: number, edit: (text: string) => string) => replaceLineAt(source, line - 1, edit)
 
 /** The source with a node's label renamed: its first labelled definition, or a label added to its first mention. */
 export function renameNode(source: string, id: string, label: string): string | undefined {
@@ -333,12 +333,6 @@ export function removeNode(source: string, id: string): string | undefined {
   }).join('\n')
   // A node still named somewhere this does not read (another statement form) is left to the source rather than half removed.
   return readFlowchart(result)?.nodes.has(id) ? undefined : result
-}
-
-/** Indentation of the last statement, so a new line looks like the ones around it. */
-function indentOf(source: string): string {
-  const last = source.split('\n').reverse().find(line => line.trim())
-  return last && !flowHeader.test(last) ? last.match(/^\s*/)![0] : '  '
 }
 
 /** The source with one more line: an edge from `from` to `to`. */

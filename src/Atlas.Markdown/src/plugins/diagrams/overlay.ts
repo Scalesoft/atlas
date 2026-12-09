@@ -49,6 +49,8 @@ export interface Selection {
   remove(): void
   /** The two ends of the part (screen pixels): they get a grip each, which moves that end to another part. */
   ends?(): [Point, Point]
+  /** Which ends something else could take (every one when absent): only those get a grip. */
+  movable?: { from: boolean; to: boolean }
   /** A grip is pressed (`press`) or the bar asks for the end to be chosen with the keyboard (no event). */
   reconnect?(end: 'from' | 'to', press?: PointerEvent): void
 }
@@ -62,6 +64,11 @@ export interface DiagramKind {
   selection(target: Element): Selection | undefined
   /** A part of the drawing that left and one of the new drawing are the same part (not only the same place in the order of the parts). */
   same?(before: Element, after: Element): boolean
+  /**
+   * A text of its diagram that is no part of it (a subgraph title, a note of a sequence diagram) is left to the source: nothing is edited there.
+   * A kind that does not say it has such a text edited in place when the source has it once as a label, as in a diagram without handles.
+   */
+  leavesTexts?(): boolean
   /** After a new drawing: prepares its parts (Tab, names); true when it opened the name field (the keyboard is there). */
   refresh(): boolean
 }
@@ -144,6 +151,8 @@ export function createOverlay(host: DiagramHandleHost) {
     const { bar } = selection
     shown(bar, true)
     selection.ends?.() && grips.forEach((grip, index) => {
+      // An end that nothing can take (a chain, a joined line, a composite) has no grip: a drag there would only be refused at its end.
+      if (selection.movable?.[grip.dataset.end as 'from' | 'to'] === false) return
       shown(grip, true)
       track(grip, () => { const at = selection.ends!()[index]!; return new DOMRect(at.x, at.y, 0, 0) }, box => place(grip, box.left, box.top))
     })
@@ -153,7 +162,7 @@ export function createOverlay(host: DiagramHandleHost) {
       bar.style.maxWidth = `${Math.max(0, Math.min(room.width - 16, 380))}px`
       const drawn = drawing(), outside = drawn ? { ...box, ...(({ left, width }) => ({ left, width }))(local(drawn.getBoundingClientRect())) } : box
       // The room of the grips: a bar over one would take the press meant for it.
-      const ends = (selection.ends?.() ?? []).map(point => local(new DOMRect(point.x - 15, point.y - 15, 30, 30)))
+      const ends = (selection.ends?.() ?? []).filter((_, index) => selection.movable?.[grips[index]!.dataset.end as 'from' | 'to'] !== false).map(point => local(new DOMRect(point.x - 15, point.y - 15, 30, 30)))
       type Spot = { x: number; y: number; side?: 'right' | 'left'; upright: boolean; below?: boolean }
       const measure = (upright: boolean) => { bar.toggleAttribute('data-upright', upright); return { w: bar.offsetWidth, h: bar.offsetHeight } }
       /** The bar box at (left, top) is within the preview and over no grip. */
@@ -213,7 +222,9 @@ export function createOverlay(host: DiagramHandleHost) {
   /** Writes a change of the selected part, which the new drawing selects again: the next choice is one click away. */
   const change = (next: string | undefined, handle = selected?.element.getAttribute('data-handle') ?? undefined) => {
     if (next === undefined || next === host.source() || handle === undefined) return
-    pending.select = handle
+    // The change is the part's own, so what the keyboard was on (the part, or a bar's button) comes back to it, not to a part of that place that
+    // `same` says is another (an edge whose end was just moved).
+    pending.select = handle; pending.focus ??= handle
     host.write(next)
   }
 
@@ -354,6 +365,11 @@ export function createOverlay(host: DiagramHandleHost) {
     svg.innerHTML = markup
     return svg
   }
+  /** The two choices that start moving an end of a line or a message with the keyboard (the grips' own labels): a ring on a line, a head on one. */
+  const endButtons = (pick: (end: 'from' | 'to') => void) => ({
+    from: button(diagramsStrings.gripFrom, glyph('<circle cx="3.5" cy="8" r="2.2"/><path d="M6 8h8"/>'), () => pick('from')),
+    to: button(diagramsStrings.gripTo, glyph('<path d="M2 8h8"/><path d="M10 4.5 14.5 8 10 11.5z" fill="currentColor"/>'), () => pick('to')),
+  })
   const separator = () => { const rule = doc.createElement('span'); rule.className = 'separator'; return rule }
   const pressed = <T>(choices: [T, HTMLButtonElement][], value: T | undefined) => { for (const [choice, element] of choices) element.setAttribute('aria-pressed', String(choice === value)) }
 
@@ -410,7 +426,8 @@ export function createOverlay(host: DiagramHandleHost) {
   })
   root.addEventListener('keydown', (keyEvent: Event) => {
     const event = keyEvent as KeyboardEvent, target = event.target as Element
-    if (event.isComposing || inHandles(target) || !kind()) return
+    // While a target is dragged to or chosen, the keys are the gesture's (Esc, Enter, Tab): Delete or F2 on the one the keyboard is on act on nothing.
+    if (event.isComposing || inHandles(target) || !kind() || endGesture) return
     const chosen = kind()!.targetOf(target), asked = ['F2', 'Enter', 'Delete', 'Backspace'].includes(event.key)
     const selection = chosen && (asked ? offered(chosen) : kind()!.selection(chosen))
     const handle = (action: () => void) => { event.preventDefault(); event.stopPropagation(); action() }
@@ -426,7 +443,7 @@ export function createOverlay(host: DiagramHandleHost) {
     host, layer, kinds, pending,
     drawn: () => drawnFrom ?? host.source(),
     wire: { line: wire.querySelector('line')!, points: [...wire.querySelectorAll('circle')], show: (on: boolean) => shown(wire, on) },
-    gesture, drawing, local, place, track, shown, note, select, change, rename, bar, button, icon, glyph, separator, pressed, find,
+    gesture, drawing, local, place, track, shown, note, select, change, rename, bar, button, icon, glyph, endButtons, separator, pressed, find,
     selected: () => selected?.element,
     editing: () => !!editing,
     /** The keyboard is in the drawing or nowhere: not in the source or a field of the page. */

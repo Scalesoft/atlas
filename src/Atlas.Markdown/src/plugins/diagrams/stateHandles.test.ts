@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A state diagram's handles on a drawing marked as Mermaid 12.3 marks it (ids as `<render>-state-<name>-<count>` and `edge<count>`).
 import { afterEach, describe, expect, it } from 'vitest'
-import { changedMeanwhile, dblclick, key, mount, place, press, stateDrawing } from './handlesTestKit'
+import { changedMeanwhile, click, dblclick, key, mount, place, press, stateDrawing } from './handlesTestKit'
+import { diagramsStrings } from './runtimeStrings'
 
 afterEach(() => { document.body.replaceChildren() })
 
@@ -289,6 +290,31 @@ describe('a state diagram changed meanwhile, by a colleague or beside the drawin
   })
 })
 
+describe('a text of a state diagram that is no part with handles', () => {
+  const noted = 'stateDiagram-v2\n  [*] --> Navrh\n  note right of Navrh : poznámka\n  Navrh --> Schvaleni'
+  const withNote = (text: string) => mount(noted, `${stateDrawing(states.slice(0, 3), ['edge0', 'edge2'], '<path data-id="Navrh-Navrh----note-1" d="M0,0L1,1"/>')}<g class="node" id="r-note-0"><text>${text}</text></g>`)
+
+  it('is edited in the source by a double click, as in a diagram of another kind: a note\'s text', () => {
+    const kit = withNote('poznámka')
+    dblclick(kit.stage.querySelector('#r-note-0 text')!)
+    expect(kit.field().hasAttribute('data-shown')).toBe(true)
+    kit.field().value = 'nová'; key(kit.field(), { key: 'Enter' })
+    expect(kit.written).toEqual([noted.replace('poznámka', 'nová')])
+  })
+
+  it('says so on the hint line when the source does not have it once', () => {
+    const kit = withNote('jiný text')
+    dblclick(kit.stage.querySelector('#r-note-0 text')!)
+    expect([kit.field().hasAttribute('data-shown'), kit.written, kit.said.at(-1)]).toEqual([false, [], diagramsStrings.textInSource])
+  })
+
+  it('leaves a state to its own double click, which names it: no second field for the same text', () => {
+    const kit = withNote('poznámka')
+    dblclick(kit.node('Navrh'))
+    expect(kit.field().value).toBe('Navrh')
+  })
+})
+
 describe('a choice with the keyboard, and a name asked for, that outlive their moment', () => {
   const picking = () => {
     const kit = editor()
@@ -307,6 +333,24 @@ describe('a choice with the keyboard, and a name asked for, that outlive their m
     expect([kit.said.at(-1), kit.bar('node').hasAttribute('data-shown')]).toEqual([changedMeanwhile, false])
     key(kit.node('Hotovo'), { key: 'Enter' })
     expect(kit.written).toEqual([])
+  })
+
+  it('leaves Delete, Backspace, F2 and + to the choice: none acts on the state the keyboard is on while a target is chosen', () => {
+    const kit = picking(), on = kit.root.activeElement!
+    expect(on.closest('g.node')).not.toBeNull()
+    for (const name of ['Delete', 'Backspace', 'F2', '+']) key(on, { key: name })
+    expect([kit.written, kit.field().hasAttribute('data-shown'), kit.stage.hasAttribute('data-connecting')]).toEqual([[], false, true])
+    // Once the choice is over the same key acts again.
+    key(on, { key: 'Escape' }); key(on, { key: 'Delete' })
+    expect(kit.written).toHaveLength(1)
+  })
+
+  it('puts the keyboard back on the transition whose end it moved, though it is another transition by its ends now', () => {
+    const kit = picking()
+    click(kit.node('Hotovo'))
+    expect(kit.written).toEqual([source.replace('Navrh --> Schvaleni : odeslat', 'Navrh --> Hotovo : odeslat')])
+    kit.redraw(stateDrawing(states, edges), true)
+    expect([kit.root.activeElement, kit.bar('edge').hasAttribute('data-shown')]).toEqual([kit.hit(1), true])
   })
 
   it('is given up when the keyboard or the pointer goes to the source, whose Enter and Tab stay its own', () => {
@@ -361,11 +405,13 @@ describe('what a state diagram leaves to its source', () => {
     press(kit.port('bottom'), 'pointerdown', { clientX: 10, clientY: 10 }); press(kit.port('bottom'), 'pointermove', { clientX: 60, clientY: 60 })
     expect(['Fast', 'Slow', 'Crash'].map(id => kit.node(id).hasAttribute('data-drop'))).toEqual([false, false, false])
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    // The transition inside the composite has no grip and no choice to move an end: a drag would only be refused at its end.
     press(kit.hit(2), 'pointerdown')
-    kit.button('edge', 'Přesunout konec jinam').click()
-    expect(['Crash', 'Fast'].map(id => kit.node(id).hasAttribute('data-drop'))).toEqual([true, false])
-    key(kit.node('Crash'), { key: 'Enter' })
-    expect([kit.written, kit.said.at(-1)]).toEqual([[], inSource])
+    const move = ['Přesunout začátek jinam', 'Přesunout konec jinam'].map(label => kit.button('edge', label))
+    expect([move.map(button => button.disabled), move.map(button => button.title), ['from', 'to'].map(end => kit.shadow(`.grip[data-end=${end}]`).hasAttribute('data-shown'))])
+      .toEqual([[true, true], [inSource, inSource], [false, false]])
+    move[1]!.click()
+    expect([kit.stage.hasAttribute('data-connecting'), kit.written]).toEqual([false, []])
   })
 
   it('removes no state of a composite and renames one by its text beside its first line', () => {

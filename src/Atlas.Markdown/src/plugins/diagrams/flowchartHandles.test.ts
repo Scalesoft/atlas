@@ -144,8 +144,21 @@ describe('moving the end of a flowchart edge', () => {
     const kit = editor('flowchart LR\n  A & B --> C', ['A', 'B', 'C'], ['L_A_C_0', 'L_B_C_0'])
     place(kit.hit(0), 50, 100, 20, 40); press(kit.hit(0), 'pointerdown')
     expect(['Obrátit směr', 'Přesunout začátek jinam', 'Přesunout konec jinam', 'Smazat šipku'].map(label => kit.button('edge', label).disabled)).toEqual([true, true, true, true])
+    expect(['from', 'to'].map(end => kit.shadow(`.grip[data-end=${end}]`).hasAttribute('data-shown'))).toEqual([false, false])
     drag(kit, 'to', 'B')
     expect([kit.written, kit.said.at(-1)]).toEqual([[], shared])
+  })
+
+  it('offers no grip and no choice to move the end of a line that it shares with the next one in a chain, which the source would refuse; its other end keeps its own', () => {
+    const kit = editor('flowchart LR\n  A --> B --> C', ['A', 'B', 'C'], ['L_A_B_0', 'L_B_C_0'])
+    place(kit.hit(0), 50, 100, 20, 40); press(kit.hit(0), 'pointerdown')
+    const [from, to] = ['Přesunout začátek jinam', 'Přesunout konec jinam'].map(label => kit.button('edge', label))
+    expect([from!.disabled, to!.disabled, kit.shadow('.grip[data-end=from]').hasAttribute('data-shown'), kit.shadow('.grip[data-end=to]').hasAttribute('data-shown')]).toEqual([false, true, true, false])
+    expect(to!.title).toBe(shared)
+    // The same edge written alone has both.
+    const alone = editor()
+    place(alone.hit(0), 50, 100, 20, 40); press(alone.hit(0), 'pointerdown')
+    expect([alone.button('edge', 'Přesunout konec jinam').disabled, alone.shadow('.grip[data-end=to]').hasAttribute('data-shown')]).toEqual([false, true])
   })
 
   it('turns an edge round from its bar, and moves its start with the keyboard', () => {

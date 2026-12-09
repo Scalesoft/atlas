@@ -75,14 +75,14 @@ export function relabelLine(source: string, at: { line: number; label?: { colon:
 }
 
 /**
- * The lines without those in `gone` (0-based). A name in `keep` that the rest no longer names stays, as `bare(name)` on a line where the
- * first removed one was: removing a line does not remove what only it mentioned. `named` says whether a source names a name.
+ * The lines without those in `gone` (0-based). A name in `keep` that the rest no longer names stays, as `bare(name)` where the line `at`
+ * was (the first removed one unless said): removing a line does not remove what only it mentioned. `at` is a line at the root of the
+ * diagram: a bare class put where a declaration inside a `namespace` was would be a member of it. `named` says whether a source names a name.
  */
-export function dropLines(lines: readonly string[], gone: ReadonlySet<number>, keep: readonly string[], bare: (name: string) => string, named: (source: string, name: string) => boolean): string {
-  const kept = lines.filter((_, line) => !gone.has(line)), first = Math.min(...gone), indent = lines[first]!.match(/^\s*/)![0]
+export function dropLines(lines: readonly string[], gone: ReadonlySet<number>, keep: readonly string[], bare: (name: string) => string, named: (source: string, name: string) => boolean, at = Math.min(...gone)): string {
+  const kept = lines.filter((_, line) => !gone.has(line)), indent = lines[at]!.match(/^\s*/)![0]
   const missing = [...new Set(keep)].filter(name => !named(kept.join('\n'), name))
-  // Every line before the first removed one is kept: it is at the same place among them.
-  kept.splice(first, 0, ...missing.map(name => indent + bare(name)))
+  kept.splice(at - [...gone].filter(line => line < at).length, 0, ...missing.map(name => indent + bare(name)))
   return kept.join('\n')
 }
 

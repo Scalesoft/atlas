@@ -16,11 +16,12 @@ export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFr
   const overlay = createOverlay(host)
   const kinds = [attachGraphHandles(overlay, [flowchartAdapter, stateAdapter, classAdapter]), attachSequenceHandles(overlay)]
   overlay.kinds.push(...kinds)
-  // Another kind of diagram (a state's label, a task, a slice): the kinds with handles take a double click themselves (overlay.ts),
-  // and a text of theirs that is no part of them (a flowchart's subgraph title) is edited in the source, whose syntax it follows.
+  // Another kind of diagram (a task, a slice): the kinds with handles take a double click on one of their parts themselves (overlay.ts); a text
+  // of theirs that is no part of them is edited in the source by a flowchart and a sequence diagram (`leavesTexts`), and in place, as here, by
+  // a state and a class diagram (a note, a cardinality).
   host.root.addEventListener('dblclick', event => {
     const target = event.target as Element
-    if (event.defaultPrevented || !host.active() || target.closest?.('.handles') || kinds.some(kind => kind.active())) return
+    if (event.defaultPrevented || !host.active() || target.closest?.('.handles') || kinds.some(kind => kind.active() && (kind.leavesTexts?.() || kind.targetOf(target)))) return
     const text = target.closest?.('text, foreignObject'), was = text?.textContent?.replace(/\s+/g, ' ').trim()
     if (!text || !was) return
     event.preventDefault(); event.stopPropagation()

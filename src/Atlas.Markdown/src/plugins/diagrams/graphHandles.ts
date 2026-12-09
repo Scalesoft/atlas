@@ -80,6 +80,8 @@ export interface GraphAdapter {
   reconnect(source: string, edge: GraphEdge, end: 'from' | 'to', id: string): string | undefined
   /** May a line begin (`from`) or end (`to`) on this node (any node of the model, when it does not say). */
   joins?(model: GraphModel, id: string, end: 'from' | 'to'): boolean
+  /** A text of the diagram that is no node or line is left to the source (a flowchart's subgraph title), not edited in place. */
+  leavesTexts?: boolean
   /** A line just drawn between two nodes opens its text at once. */
   labelsNewEdge?: boolean
 }
@@ -133,8 +135,7 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
   const connectButton = overlay.button(diagramsStrings.nodeConnect, overlay.icon('arrow-right'), () => { const id = selectedNode(); if (id) connectWithKeys(id) })
   const removeNodeButton = overlay.button(diagramsStrings.nodeRemove, overlay.icon('trash-2'), () => selectedAction('remove'))
   const reverseButton = overlay.button(diagramsStrings.edgeReverse, overlay.icon('arrow-right-left'), () => reverse())
-  const fromButton = overlay.button(diagramsStrings.gripFrom, overlay.glyph('<circle cx="3.5" cy="8" r="2.2"/><path d="M6 8h8"/>'), () => reconnectSelected('from'))
-  const toButton = overlay.button(diagramsStrings.gripTo, overlay.glyph('<path d="M2 8h8"/><path d="M10 4.5 14.5 8 10 11.5z" fill="currentColor"/>'), () => reconnectSelected('to'))
+  const { from: fromButton, to: toButton } = overlay.endButtons(end => reconnectSelected(end))
   const removeEdgeButton = overlay.button(diagramsStrings.edgeRemove, overlay.icon('trash-2'), () => selectedAction('remove'))
   const nodeBar = overlay.bar(diagramsStrings.nodeBar, 'node'), edgeBar = overlay.bar(diagramsStrings.edgeBar, 'edge')
   const nodeRule = overlay.separator(), edgeRule = overlay.separator()
@@ -305,6 +306,11 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
     return found
   }
   const accepts = (end: 'from' | 'to') => { const chart = model(); return (id: string) => !!chart?.nodes.has(id) && (current()?.adapter.joins?.(chart, id, end) ?? true) }
+  /** Some node could take that end of the line, and the source would be written so (not a chain, a joined line, a composite's). */
+  const canMove = (adapter: GraphAdapter, edge: GraphEdge, end: 'from' | 'to') => {
+    const chart = model(), take = accepts(end)
+    return !!chart && [...chart.nodes.keys()].some(id => id !== edge[end] && take(id) && adapter.reconnect(host.source(), edge, end, id) !== undefined)
+  }
   const local = (point: Point) => { const { left, top } = overlay.local(new DOMRect(point.x, point.y, 0, 0)); return { x: left, y: top } }
   /** The wire from `fixed` to the node under the pointer (the point of its side nearest to `fixed`) or the pointer; either end first. */
   const drawWire = (event: PointerEvent, over: string | undefined, fixed: Point, moving: 'start' | 'end') => {
@@ -383,7 +389,7 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
   // `+` on a node adds the one after it.
   root.addEventListener('keydown', (keyEvent: Event) => {
     const event = keyEvent as KeyboardEvent, node = (event.target as Element).closest?.('g.node')
-    if (event.key !== '+' || event.isComposing || !node || !model()) return
+    if (event.key !== '+' || event.isComposing || !node || !model() || overlay.gesture.active) return
     event.preventDefault(); event.stopPropagation()
     const id = idOf(node); if (id) add(id, false)
   })
@@ -400,6 +406,7 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
 
   return {
     active: () => !!model(),
+    leavesTexts: () => !!current()?.adapter.leavesTexts,
     same(before, after) {
       const a = edgeSeen.get(before), b = edgeSeen.get(after)
       // A node is the one of the same name; a line the one with the same ends, text and kind: its number in the order is no identity.
@@ -419,11 +426,13 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
       if (isEdge(target)) {
         const edge = edgeNow(target)
         if (!edge) return undefined
-        for (const button of [reverseButton, fromButton, toButton, removeEdgeButton]) { button.disabled = !!edge.shared; button.title = edge.shared ? adapter.words.edgeRefused : button.getAttribute('aria-label')! }
+        for (const button of [reverseButton, removeEdgeButton]) { button.disabled = !!edge.shared; button.title = edge.shared ? adapter.words.edgeRefused : button.getAttribute('aria-label')! }
+        const movable = { from: canMove(adapter, edge, 'from'), to: canMove(adapter, edge, 'to') }
+        for (const [button, ok] of [[fromButton, movable.from], [toButton, movable.to]] as const) { button.disabled = !ok; button.title = ok ? button.getAttribute('aria-label')! : adapter.words.edgeRefused }
         adapter.syncEdge?.(edge, chart)
         return {
           bar: edgeBar, rect: () => edgeBox(target), marks: [lineOf.get(target)].filter(Boolean) as Element[],
-          ends: () => edgeEnds(target), reconnect: reconnectSelected,
+          ends: () => edgeEnds(target), movable, reconnect: reconnectSelected,
           rename: () => renameAt(target), remove: () => removeAt(target),
         }
       }

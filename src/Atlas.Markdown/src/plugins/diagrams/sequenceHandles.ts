@@ -44,8 +44,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
     ['cross', diagramsStrings.messageHeadCross], ['async', diagramsStrings.messageHeadAsync]] as const)
     .map(([head, label]) => [head, overlay.button(label, overlay.glyph(headGlyphs[head]), () => restyle({ head }))])
   const reverseButton = overlay.button(diagramsStrings.messageReverse, overlay.icon('arrow-right-left'), () => reverse())
-  const fromButton = overlay.button(diagramsStrings.gripFrom, overlay.glyph('<circle cx="3.5" cy="8" r="2.2"/><path d="M6 8h8"/>'), () => reconnectSelected('from'))
-  const toButton = overlay.button(diagramsStrings.gripTo, overlay.glyph('<path d="M2 8h8"/><path d="M10 4.5 14.5 8 10 11.5z" fill="currentColor"/>'), () => reconnectSelected('to'))
+  const { from: fromButton, to: toButton } = overlay.endButtons(end => reconnectSelected(end))
   const up = overlay.button(diagramsStrings.messageUp, overlay.icon('arrow-up'), () => move(-1))
   const down = overlay.button(diagramsStrings.messageDown, overlay.icon('arrow-down'), () => move(1))
   const removeMessageButton = overlay.button(diagramsStrings.messageRemove, overlay.icon('trash-2'), () => selectedAction('remove'))
@@ -230,7 +229,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
   // `+` on a participant adds one after it; Alt+↑/↓ on a message moves it.
   root.addEventListener('keydown', (keyEvent: Event) => {
     const event = keyEvent as KeyboardEvent, target = event.target as Element
-    if (event.isComposing || !sequence() || target.closest?.('.handles')) return
+    if (event.isComposing || !sequence() || target.closest?.('.handles') || overlay.gesture.active) return
     const handle = (action: () => void) => { event.preventDefault(); event.stopPropagation(); action() }
     if (event.key === '+' && isParticipant(target)) handle(() => { const id = participantOf(target); if (id) addAfter(id) })
     else if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && isMessage(target)) {
@@ -310,6 +309,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
 
   return {
     active: () => !!sequence(),
+    leavesTexts: () => true,
     same(before, after) {
       const a = messageSeen.get(before), b = messageSeen.get(after)
       // A participant is the one of the same name; a message the one with the same ends, text and line (its number in the order is no identity).
@@ -345,7 +345,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
         return {
           bar: messageBar, rect: () => messageBox(target), beside: true, marks: line ? [line] : [], ...actions,
           // A message that is fixed in the source has no grips.
-          ...!fixedMessage(sent) && { ends: () => messageEnds(target, sent), reconnect: reconnectSelected },
+          ...!fixedMessage(sent) && { ends: () => messageEnds(target, sent), movable: { from: canReconnect(source, sent, index, 'from'), to: canReconnect(source, sent, index, 'to') }, reconnect: reconnectSelected },
         }
       }
       const id = participantOf(target), participant = current.participants.find(item => item.id === id), drawn = drawnParticipant(id)

@@ -10,7 +10,7 @@ import {
 } from './classDiagram'
 import { shownText } from './textEdits'
 
-type Data = { nodes: { id: string; shape: string; label: unknown }[]; edges: { id: string; start: string; end: string; label?: string; arrowTypeStart: string; arrowTypeEnd: string; pattern: string }[] }
+type Data = { nodes: { id: string; shape: string; label: unknown; parentId?: string }[]; edges: { id: string; start: string; end: string; label?: string; arrowTypeStart: string; arrowTypeEnd: string; pattern: string }[] }
 const shown = (text: unknown) => shownText(String(text ?? '')).replace(/ﬂ°°(\d+)¶ß/g, (_, code: string) => String.fromCodePoint(Number(code))).replace(/ﬂ°(\w+)¶ß/g, (_, name: string) => shownText(`#${name};`))
 /** What Mermaid makes of a source: its classes with their text and its relations (notes aside) in its order. */
 async function parsed(source: string) {
@@ -18,6 +18,8 @@ async function parsed(source: string) {
   const data = db.getData()
   return {
     classes: Object.fromEntries(data.nodes.filter(node => node.shape === 'classBox').map(node => [node.id, shown(node.label)])),
+    // The namespace a class is in: an edit of a class must not move another class into or out of one.
+    parents: Object.fromEntries(data.nodes.filter(node => node.shape === 'classBox').map(node => [node.id, node.parentId])),
     relations: data.edges.filter(edge => edge.id.startsWith('id_')).map(edge => ({
       id: edge.id, from: edge.start, to: edge.end, label: shown(edge.label), start: edge.arrowTypeStart, end: edge.arrowTypeEnd, dashed: edge.pattern === 'dashed',
     })),
@@ -37,6 +39,8 @@ const corpus: Record<string, string> = {
   texts: 'classDiagram\n  class A["Popisek"]\n  class B\n  class B["Pozdní"]\n  A "1" --> "n" B : má\n  B ..> C:bez mezer\n  C <|-- A : a #58; b #59; c',
   bodies: 'classDiagram\n  class Animal {\n    +String name\n    +eat() void\n  }\n  class Duck~T~\n  class Swim\n  <<interface>> Swim\n  Animal <|-- Duck : extends\n  Swim <|.. Duck\n  Animal : +int age',
   namespaced: 'classDiagram\n  namespace Zoo {\n    class Lion\n    class Tiger\n  }\n  Lion --> Tiger\n  note for Lion "pozor"\n  Tiger --> Cub',
+  // A namespace with one class (removing it leaves none), and a class put beside the ones another removal keeps.
+  lonely: 'classDiagram\n  namespace Zoo {\n    class A\n  }\n  A --> B\n  B --> C',
   // Written without spaces, with a note and a style of a class that is not drawn, and a member of one class named like another class.
   tight: 'classDiagram\n  A-->B\n  C--D\n  note for Ghost "nikdo"\n  class Customer {\n    Id : int\n  }\n  class Id\n  Customer --> Id',
   styled: 'classDiagram\n  direction LR\n  %% komentář\n  class A:::css\n  class B["x"]:::css\n  A --> B\n  cssClass "A" css\n  style B fill:#f00\n  B --> B : sám sobě\n  A --> B : znovu',
@@ -138,10 +142,21 @@ describe('every gesture\'s edit against Mermaid', () => {
       let after: Model
       try { after = await parsed(result) } catch (failure) { throw new Error(`${gesture} wrote a source Mermaid refuses:\n${result}\n${String(failure)}`) }
       try { check(after) } catch (failure) { throw new Error(`${gesture}:\n${result}\n${String(failure)}`) }
+      for (const [name, parent] of Object.entries(before.parents)) if (name in after.parents) expect(after.parents[name], `${gesture}: ${name} stays in its namespace\n${result}`).toBe(parent)
     }
     expect(applied).toBeGreaterThan(10)
     // A matrix of gestures, each result checked by a Mermaid parse: 3 s alone for every kind of relation, so the default 5 s is not room for a loaded runner.
   }, 30_000)
+
+  it('removes a class from a namespace: the namespace of its last class goes with it and a class it joined stays at the root', async () => {
+    expect(removeClass(corpus.lonely!, 'A')).toBe('classDiagram\n  B --> C')
+    const shared = 'classDiagram\n  namespace Zoo {\n    class A\n    class D\n  }\n  A --> B'
+    const removed = removeClass(shared, 'A')!
+    expect(removed).toBe('classDiagram\n  namespace Zoo {\n    class D\n  }\n  class B')
+    expect((await parsed(removed)).parents).toEqual({ D: 'Zoo', B: undefined })
+    // The class that stays goes where the first relation was, not at the end of the source.
+    expect(removeClass(`${shared}\n  D --> E`, 'A')).toBe('classDiagram\n  namespace Zoo {\n    class D\n  }\n  class B\n  D --> E')
+  })
 
   it('writes a diamond at the first class and keeps an arrow where it stood', () => {
     expect(['composition', 'aggregation', 'inheritance', 'association', 'dependency', 'realization', 'link', 'dashed'].map(kind => linkOf(kind as RelationKind)))

@@ -340,6 +340,24 @@ describe('moving the end of a message to another participant', () => {
     expect(kit.box('D').hasAttribute('data-drop')).toBe(false)
   })
 
+  it('leaves Delete, F2 and + to the choice: none acts on the participant the keyboard is on while an end is chosen', () => {
+    const kit = selected()
+    kit.button('message', 'Přesunout konec jinam').click()
+    expect(kit.root.activeElement).toBe(kit.participant('S'))
+    for (const name of ['Delete', 'Backspace', 'F2', '+']) key(kit.participant('S'), { key: name })
+    expect([kit.written, kit.field().hasAttribute('data-shown'), kit.box('D').hasAttribute('data-drop')]).toEqual([[], false, true])
+  })
+
+  it('puts the keyboard back on the message whose end it moved with the keyboard', () => {
+    const kit = selected()
+    kit.button('message', 'Přesunout konec jinam').click()
+    key(kit.participant('S'), { key: 'Tab' }); key(kit.participant('D'), { key: 'Enter' })
+    expect(kit.written).toHaveLength(1)
+    // The new drawing replaces the old one, whose message the keyboard was on: the message is the same one by its place, though not by its ends.
+    kit.redraw(['K', 'S', 'D'], ['Požadavek', 'Odpověď'])
+    expect([kit.root.activeElement, kit.bar('message').hasAttribute('data-shown')]).toEqual([kit.hits()[0], true])
+  })
+
   it('writes nothing for a message a colleague changed while its end is dragged, and says so', () => {
     const kit = selected()
     const end = grip(kit, 'to')

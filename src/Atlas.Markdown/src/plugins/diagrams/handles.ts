@@ -69,6 +69,7 @@ export const flowchartAdapter: GraphAdapterFactory = (overlay, selected) => {
       nodeBar: diagramsStrings.nodeBar, edgeBar: diagramsStrings.edgeBar, nodeLabel: diagramsStrings.nodeLabel, edgeName: diagramsStrings.edgeName,
       nodeRefused: diagramsStrings.nodeShared, edgeRefused: diagramsStrings.edgeShared,
     },
+    leavesTexts: true,
     // The choices go in the bars in the order they are made in: shapes, then head and line.
     nodeTools: shapes.map(([, button]) => button),
     edgeTools,

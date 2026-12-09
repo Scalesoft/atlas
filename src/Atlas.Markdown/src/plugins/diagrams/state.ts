@@ -207,11 +207,12 @@ export function removeState(source: string, name: string): string | undefined {
   for (const item of [node.alias, ...node.descriptions]) if (item) gone.add(item.line)
   const escaped = escapeRegExp(name)
   const own = new RegExp(String.raw`^\s*(?:state\s+${escaped}\s+(?:<<|\[\[)\w+(?:>>|\]\])|${escaped}(?::::[\w-]+)?|style\s+${escaped}\s.*|state\s+"[^"]*"\s+as\s+${escaped})\s*$`, 'u')
-  let note = false
+  // The text of a note is the note's, whichever state it is beside: only the note of this state goes, and no note is read as lines of states.
+  let note: string | undefined
   const lines = source.split('\n').map((text, line) => {
-    if (note) { gone.add(line); note = !/^\s*end\s+note\s*$/i.test(text); return text }
+    if (note !== undefined) { if (note === name) gone.add(line); if (/^\s*end\s+note\s*$/i.test(text)) note = undefined; return text }
     const noted = noteOf.exec(text)
-    if (noted?.[1] === name) { gone.add(line); note = !noted[2]; return text }
+    if (noted) { if (noted[1] === name) gone.add(line); if (!noted[2]) note = noted[1]; return text }
     if (own.test(text)) gone.add(line)
     // `class A,B cls` loses the name; a list that was only it goes.
     const classes = /^(\s*class\s+)(\S+)(\s+\S.*)$/.exec(text)
