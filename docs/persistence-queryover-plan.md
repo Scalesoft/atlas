@@ -101,9 +101,9 @@ Každá výjimka musí patřit do jedné ze tří tříd a v testu nést důvod,
 | `ContentRowEffects` | F + P | `Platform/Persistence/ContentRowEffects.cs` | běží uvnitř flush posluchačů, kde dotazové API session nejde použít; `pg_notify`, uzavírání historie, jeden round trip na flush. Revize na konci (dávka 13): prosté kopie (obálka, historie) přes dětskou session, `pg_notify` zůstane |
 | Signál stromu (`pg_notify`) | F | jeden nový helper `TreeSignal` místo `RETURNING pg_notify(...)` v `TitleOrder`, `BoardContent`, `TreeReferenceContent`, `ObjectPurge` | NOTIFY nemá entitu; je transakční, takže samostatný příkaz ve stejné transakci je rovnocenný |
 | Retence „nejnovějších N na oddíl“ | F | `OperationalRetention` (`row_number() OVER (PARTITION BY …)`) | `Skip(N).Take(1)` funguje jen bez oddílu |
-| Materializované CTE vazeb objektů | F | `ObjectRelations` (`WITH … AS MATERIALIZED`, `UNION`, `unnest`) | ověří se v dávce 8; pokud jde rozdělit na futures bez ztráty, převede se |
+| Hrany obsahu prostoru jedním round tripem | P (k ověření) | `RelationAnchor.ReadAllAsync` (`WITH … AS MATERIALIZED`, `UNION`, `unnest`, čtení přímo z driveru) | `ContentsBudgetTests` drží rozpočet obsahu prostoru (5 000 objektů), ale materializaci NHibernate s ním neporovnává. V dávce 7 se zkusí převod; nativní zůstane jen s testem, který obě cesty porovná. Do té doby dluh, stejně jako `RelationAnchor.ReadAsync`, `RelationNodes` a `UsageReasons` |
 
-Dohromady **zhruba 60 volání ve 35–40 metodách**.
+Ráčna z dávky 0 (2026-12-09) vede jako trvalé výjimky **63 metod se 106 voláními**: vedle `CreateSQLQuery` i příkazy driveru při startu, `LISTEN`, zámky na vlastním spojení, spouštěč migrací a metody, které jen předávají výjimečný dotaz pomocné metodě (`SearchSql.Hits`, `ContentRowEffects.Command`). Metoda, která vedle výjimky dělá i převoditelný dotaz (např. fronta indexu: zámek `SKIP LOCKED` a `UPDATE … RETURNING` v jednom CTE), a výjimky čekající na měření zůstávají v dluhu (476 metod, 609 volání), dokud je jejich dávka nerozdělí nebo neobhájí.
 
 **Co se převádí, i když to dnes vypadá jako výjimka:**
 
@@ -129,33 +129,42 @@ zdvojí horkou cestu, platí totéž co u upsertu.
 
 ### 4.1 Hlídací test jako ráčna (dávka 0)
 
-`SqlTextConventionTests` se rozšíří tak, aby nativního SQL mohlo jen ubývat:
+`SqlTextConventionTests` hlídá, aby textu SQL mohlo jen ubývat (hotovo v dávce 0, 2026-12-09):
 
-- Vidí i HQL (`CreateQuery`, `GetNamedQuery`, `CreateFilter` deklarované na `ISession`/`IStatelessSession`, ne
-  `IQueryProvider.CreateQuery` LINQu), fragmenty (`Expression.Sql`, `Restrictions.Sql`, `Projections.SqlProjection`,
-  `Projections.SqlGroupProjection`, `Subselect`, `Formula`, mapovací `Where(string)`, `OrderBy(string)`, `SqlInsert`,
-  `SqlUpdate`, `SqlDelete`, `Loader`), `new SQLFunctionTemplate`, `SqlString`/`SqlStringBuilder` a vlastní `ICriterion`
-  či `IProjection` mimo dialekt, a jakékoli volání do jmenného prostoru `Npgsql` mimo vyjmenované typy. `Subselect`
-  a `Formula` se volají v konstruktoru mapy, IL je vidí.
+- Čte IL serveru a vidí `CreateSQLQuery`, `ReadRowsAsync`, HQL (`CreateQuery`, `GetNamedQuery`, `CreateFilter` na
+  `ISession`/`IStatelessSession`, ne `IQueryProvider.CreateQuery` LINQu), fragmenty v kritériích (`Expression.Sql`,
+  `SqlProjection`, `SqlGroupProjection`, konstruktory `SQLCriterion`/`SQLProjection`), SQL v mapování (`Subselect`,
+  `Formula(s)`, `Where`, `OrderBy`, podmínka filtru, `Loader`, `SqlInsert`/`SqlUpdate`/`SqlDelete`, `FilterDefinition`),
+  šablony funkcí (`SQLFunctionTemplate`, `VarArgsSQLFunction`), `SqlString`/`SqlStringBuilder`, příkazy driveru
+  (`CreateCommand`, `CommandText`, `NpgsqlCommand`/`NpgsqlBatch`, COPY), cokoli z Weasel (přichází s Wolverine)
+  a procesor FluentMigrator mimo migrace. `Subselect` a `Formula` se volají v konstruktoru mapy, IL je vidí.
+- Metoda serveru, která spouští SQL, je propust pro každý svůj textový parametr, o kterém seznam `NotSqlParameters` neříká,
+  že nese hodnotu (hledaný text, název, hash): její volání se počítá i u volajícího (např. `LockRowAsync`, `SearchSql.Hits`,
+  `AiProposalStore.Query(tail)`, `GuidList.In(column)`). Nová pomocná metoda se tak zařadí hned, jak vznikne.
+- Vlastní `ICriterion`, `IProjection`, dialekt, driver, interceptor, `ISQLFunction`, generátor HQL a `[LinqExtensionMethod]` jen
+  podle seznamu s důvodem (dnes jen `AtlasNpgsqlDriver`).
 - Počítá volání v metodě, ne jen metody: metoda na seznamu nesmí potichu přibrat další příkaz.
-- Obaly (`ReadRowsAsync`, `ContentRowEffects.Command`, helpery s textem SQL) by počty obešly. Proto druhá ráčna nad
-  textovými literály v IL (`ServerIl.Literals`, jako `RowLockTextConventionTests`): počet literálů, které vypadají jako
-  SQL (`SELECT … FROM`, `INSERT INTO`, `UPDATE … SET`, `DELETE FROM`, `WITH … AS (`), na metodu. Konstanty `AccessSql`
-  překladač vkládá do volajících, takže se započítají správně.
+- Druhá ráčna počítá literály, které vypadají jako SQL (příkazy, `SET`, savepointy, kurzory, DDL, fragment `{alias}`, HQL
+  malými písmeny), na metodu, přesně oběma směry; chytí SQL předané jinak než výše. Konstanty `AccessSql` překladač vkládá
+  do volajících, takže se započítají správně. Kód generovaný překladačem (regulární výrazy) a migrace se nepočítají.
 - Dva seznamy místo kategorií:
-  - `Justified` – trvalé výjimky z § 3, každá s `Why` (`NoQueryApi`, `Measured`, `NoSession`), počtem volání, důvodem
-    a zamítnutou alternativou; `Measured` musí ukazovat na typ měřícího testu (`typeof(...)`, takže smazání testu je chyba
-    překladu); `NoSession` je zakázané v obslužných třídách Wolverine.
-  - `Debt` – vše ostatní k převodu, s počtem volání a **číslem dávky** z § 6, takže nic nezůstane bez vlastníka. Konstanta
-    stropu se nastaví na dnešní součet a každá dávka ji ve stejném commitu sníží; zvýšit ji smí jen výslovné rozhodnutí
-    vlastníka zapsané v commitu.
-- Nový zápis nativního SQL tak může vzniknout jen v `Justified`, s důvodem a měřením.
-- LINQ DML (`Update`/`Delete`/`InsertInto`) nad `Page`, `PageRevision`, `Board`, `TreeReference`, `Space` jen podle seznamu
-  s důvodem (obchází `ContentRowEffects` stejně jako SQL); dnešní regex nad textem SQL (`BareRowWriters`) zůstává, dokud
-  SQL nezmizí.
+  - `Justified` – trvalé výjimky z § 3, každá s `Why` (`NoQueryApi`, `Measured`, `NoSession`, `NoSql`), počtem volání,
+    důvodem a zamítnutou alternativou; `Measured` musí ukazovat na typ měřícího testu (`typeof(...)`, takže smazání testu je
+    chyba překladu); `NoSession` je zakázané v obslužných třídách Wolverine (`*Handler`, `*Consumer`).
+  - `Debt` – vše ostatní k převodu, s počtem volání a **číslem dávky** z § 6, která ho nejpozději převede, takže nic
+    nezůstane bez vlastníka.
+- Čtyři stropy, které smějí jen klesat: součet dluhu, součet volání trvalých výjimek (výjimka nesmí přibrat převoditelný
+  příkaz), součet literálů SQL a počet volání HQL (nula po dávce 2). Snížení patří do commitu, který převádí; zvýšit strop
+  smí jen výslovné rozhodnutí vlastníka zapsané v commitu.
+- Nový zápis textu SQL tak může vzniknout jen v `Justified`, s důvodem a u výkonu s měřením.
+- LINQ DML (`Update`/`Delete`/`InsertInto`/`Into`) nad `Page`, `PageRevision`, `Board`, `TreeReference`, `Space` jen podle
+  seznamu s důvodem (obchází `ContentRowEffects` stejně jako SQL); dnešní regex nad textem SQL (`BareRowWriters`) zůstává,
+  dokud SQL nezmizí.
+- Známé omezení: přetížené metody jednoho jména sdílí jedno místo (klíč čtečky IL `ServerIl`, kterou používají i další
+  strážní testy); strop HQL a literálů to vyvažuje.
 - `RowLockTextConventionTests`, `PageLockingLoadConventionTests` a `SchemaWithoutLogicTests` zůstávají a musí s ním souhlasit.
-- Kapitola „Konvence kódu“ v `docs/architecture.md` se přepíše na pravidlo vlastníka a odkaz na tento plán; do `AGENTS.md`
-  přibude krátká sekce „Persistence“ se stejným pravidlem.
+- Kapitola „Konvence kódu“ v `docs/architecture.md` je přepsaná na pravidlo vlastníka a odkaz na tento plán; `AGENTS.md`
+  má sekci „Persistence“ se stejným pravidlem.
 
 ### 4.2 NHibernate (dávka 2)
 
@@ -301,7 +310,7 @@ Odhad je z čtení kódu, ne z měření; první dávky ho zpřesní a po dávce
    k vlastníkovi.
 3. **Nejmenší kontrola, která změnu prokáže:** `pwsh tests/changed.ps1` (dotčené složky serverových testů, Smoke pro
    sdílený kód); plné sady běží v CI, lokálně ne.
-4. **Ráčna:** strop `Debt` snížený ve stejném commitu; nové `Justified` jen s důvodem a u výkonu s měřícím testem.
+4. **Ráčna:** stropy snížené ve stejném commitu; nové `Justified` jen s důvodem, u výkonu s měřícím testem a se souhlasem vlastníka (zvýšení stropu).
 5. **Měření** u dávek, které se dotýkají výpisů, hledání, AI, odvozených indexů a práv: měřící testy z § 8 před a po,
    čísla v popisu commitu.
 6. **Review:** nezávislý subagent porovná dávku s tímto plánem, pravidlem a kódem (u dávek 3, 11 a 12 zvlášť práva

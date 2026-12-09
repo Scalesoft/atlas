@@ -56,7 +56,7 @@ public sealed class JobQueryHandler(ISession session, IContentAccess access, Spa
         };
     }
 
-    // Native SQL, category 5 of docs/architecture.md: FILTER counts and a median over the visible runs, one grouped statement each.
+    // Native SQL, debt of SqlTextConventionTests (docs/persistence-queryover-plan.md): FILTER counts and a median over the visible runs, one grouped statement each.
     // Every column of these statements has an alias: NHibernate reads a row by column name, and two unnamed count(*) would read as one.
     /// <summary>The runs the viewer may see, as SQL: <see cref="JobLookup.Visible"/>'s condition.</summary>
     private static string VisibleSql(JobViewer viewer) => viewer.WikiAdmin ? "" : """AND "SpaceId" IN (:spaces)""";
