@@ -42,7 +42,7 @@ public sealed partial class MarkdownSyncHub
                 registry.ClearWarm(doc);
                 return new AuthorityJoinResult(2, state.Epoch, state.Schema, state.Fragment, state.Snapshot.YjsState.ToArray(),
                     state.Sequence, state.Sequence, state.Sequence, access.CanWrite,
-                    new AuthorityLimits(authorityOptions.MaxUpdateBytes, options.MaxDocumentBytes));
+                    new AuthorityLimits(authorityOptions.MaxUpdateBytes, options.MaxDocumentBytesOf(documentId)));
             }
             finally
             {
@@ -83,7 +83,7 @@ public sealed partial class MarkdownSyncHub
                 if (state.Sequence >= 9_007_199_254_740_990) throw new HubException("[DOCUMENT_FULL] Sequence budget exhausted.");
                 candidate = await authorityCoordinator.Reducer.ReduceAsync(state.Schema, state.Fragment,
                     state.Snapshot.YjsState, [update], null, state.Sequence + 1, Context.ConnectionAborted).ConfigureAwait(false);
-                if (candidate.YjsState.Length > options.MaxDocumentBytes) throw new HubException("[DOCUMENT_FULL] Authoritative state exceeds its byte budget.");
+                if (candidate.YjsState.Length > options.MaxDocumentBytesOf(documentId)) throw new HubException("[DOCUMENT_FULL] Authoritative state exceeds its byte budget.");
                 // External reducer work may outlive a host ACL change. Reauthorize before durable admission.
                 await accessCoordinator.RequirePeerUnderGateAsync(doc, Context.ConnectionId, true, Context.ConnectionAborted).ConfigureAwait(false);
             }

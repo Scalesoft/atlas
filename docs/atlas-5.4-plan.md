@@ -214,9 +214,12 @@ Pravidlo: text, který se píše editorem, je v dokumentu Yjs; co člověk vybí
 objektů). Žádný třetí způsob slučování; třícestné sloučení textu poznámky a nahrazování celého bloku zmizí.
 
 1. **F0 Zdroj diagramu jako text uzlu** — hotovo, sloučeno do 5.4 2026-12-09 (§ 3).
-2. **F1 Druhy dokumentů** — rozhraní druhu (autorizace, úložiště stavu, naplnění, propsání, limit, rezervované uzly), výběr
-   podle prefixu id ve store, autentikátoru, barvách, plotu generací a strážci; stránkový kód pod `PageDocumentKind` beze změny
-   chování a schématu; limit velikosti podle dokumentu v `Atlas.Markdown.Sync`.
+2. **F1 Druhy dokumentů** — hotovo 2026-12-10: druh je první část id dokumentu; úložiště, strážce odkazů na hesla a autorizace
+   se registrují pod jeho jménem (klíčované služby) a hub je vybírá podle id (`CollaborationDocumentKind`), dokument neznámého
+   druhu odmítne jako dřív neznámé id; stránkový kód pod `PageDocumentKind` beze změny chování a schématu (testy spolupráce
+   stránek beze změny); limit velikosti podle dokumentu v `Atlas.Markdown.Sync` (`DocumentByteLimit`, strop `MaxDocumentBytes`).
+   Pro F2 zbývá: plot generací a barvy podle druhu a limit i u stavu, který dodá hostitel (naplnění `SeedAsync`, převzetí),
+   jinak by blok naplněný nad svým limitem odmítl každou úpravu.
 3. **F2 Dokument bloku na tabuli** (po F0 a F1) — `board-item:{ItemId}:{Generation}`, tabulky `BoardItemCollaboration`
    a `BoardItemCollaborationUpdate` s mapovanými entitami (QueryOver/LINQ, žádné nativní SQL), endpoint relace se serverovým
    naplněním, propsání do `props.block` v rytmu kontrolních bodů, živý zápis zvenku v `BoardBatchWriter` (zámek dokumentu, pak

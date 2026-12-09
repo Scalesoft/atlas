@@ -123,7 +123,7 @@ public sealed class LiveDocumentWriter(MarkdownSyncOptions options, DocumentRegi
 
     internal async Task<long> AppendAsync(LiveDocument doc, CollabUser author, byte[] update, UpdateOrigin origin, CancellationToken ct)
     {
-        if (doc.ApproxStateBytes() + update.Length > options.MaxDocumentBytes) throw new InvalidDataException("[DOCUMENT_FULL] Document size limit exceeded.");
+        if (doc.ApproxStateBytes() + update.Length > options.MaxDocumentBytesOf(doc.DocumentId)) throw new InvalidDataException("[DOCUMENT_FULL] Document size limit exceeded.");
         var context = new DocumentContentContext(doc.DocumentId, author.Id,
             doc.Peers.Values.Select(peer => peer.User.Id).Distinct(StringComparer.Ordinal).ToArray(), doc.Schema, doc.Snapshot, doc.Log, doc.ContentSession);
         var admission = await guard.AdmitUpdateAsync(context, update, ct).ConfigureAwait(false);

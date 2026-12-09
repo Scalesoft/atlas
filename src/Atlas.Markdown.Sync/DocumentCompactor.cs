@@ -90,7 +90,7 @@ public sealed class DocumentCompactor(MarkdownSyncOptions options, DocumentRegis
     {
         var materializer = _materializer.Value!;
         var merged = YjsUpdateMerger.Merge([work.Baseline, .. work.Updates.Select(update => (ReadOnlyMemory<byte>)update)], options.MaxDocumentBytes);
-        if (merged.Length > options.MaxDocumentBytes) return null;
+        if (merged.Length > options.MaxDocumentBytesOf(work.Doc.DocumentId)) return null;
         var json = materializer.Materialize(merged);
         // Never adopt a state that shows anything but what the admitted history shows.
         if (json != materializer.Materialize(work.Baseline, work.Updates.Select(update => (ReadOnlyMemory<byte>)update)))

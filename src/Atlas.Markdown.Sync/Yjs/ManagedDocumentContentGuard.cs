@@ -76,7 +76,7 @@ public sealed class ManagedDocumentContentGuard(
     {
         try
         {
-            if (update.Length > options.MaxDocumentBytes)
+            if (update.Length > options.MaxDocumentBytesOf(context.DocumentId))
                 return ContentAdmission.Rejected(ContentRejectionReason.LimitExceeded, "update exceeds the document size limit");
             var parsed = YjsUpdateDecoder.Decode(update.Span, options.MaxDocumentBytes);
             var parents = YjsParentResolver.Resolve(parsed, index);
@@ -115,7 +115,7 @@ public sealed class ManagedDocumentContentGuard(
     {
         try
         {
-            if (state.Length > options.MaxDocumentBytes)
+            if (state.Length > options.MaxDocumentBytesOf(context.DocumentId))
                 return (ContentAdmission.Rejected(ContentRejectionReason.LimitExceeded, "snapshot exceeds the document size limit"), null);
             var parsed = YjsUpdateDecoder.Decode(state.Span, options.MaxDocumentBytes);
             var standalone = new YjsDocumentIndex(policy.ReservedNodes, tree: policy.Validator is not null, text: _text);

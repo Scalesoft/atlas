@@ -940,6 +940,30 @@ public class MarkdownSyncHubTests
     }
 
     [Fact]
+    public async Task A_document_the_host_keeps_smaller_refuses_what_another_document_admits()
+    {
+        // A host keeps one kind of document smaller than the rest (Atlas: a board block's document); the global limit stays the
+        // ceiling of every document's limit and the limit of the others.
+        static void Limits(MarkdownSyncOptions o)
+        {
+            o.MaxDocumentBytes = 1024;
+            o.DocumentByteLimit = id => id.StartsWith("small:", StringComparison.Ordinal) ? 16 : 1L << 40;
+        }
+        await using var host = await HubTestHost.StartAsync(configure: Limits);
+        await using var a = host.Connection("alice");
+        await a.StartAsync();
+        await SeedAsync(a, "small:1");
+        await SeedAsync(a, "doc1");
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(async () => await a.InvokeAsync<long>("SendUpdate", "small:1", NewUpdateId(), new byte[64]));
+        Assert.Contains("size limit exceeded", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(await a.InvokeAsync<long>("SendUpdate", "doc1", NewUpdateId(), new byte[64]) > 0);
+        var options = new MarkdownSyncOptions();
+        Limits(options);
+        Assert.Equal([16, 1024], new[] { options.MaxDocumentBytesOf("small:1"), options.MaxDocumentBytesOf("doc1") });
+    }
+
+    [Fact]
     public async Task One_update_beyond_the_update_limit_is_rejected_with_a_size_limit_error()
     {
         await using var host = await HubTestHost.StartAsync(services: s => s.AddSingleton(new DocumentAuthorityOptions { MaxUpdateBytes = 8 }));

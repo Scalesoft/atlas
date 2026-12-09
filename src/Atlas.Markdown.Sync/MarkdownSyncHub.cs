@@ -353,7 +353,7 @@ public sealed partial class MarkdownSyncHub(
                 // One update is bounded as in protocol 2; the message keeps "size limit exceeded", which the editor reports as a full document.
                 if (update.Length > authorityOptions.MaxUpdateBytes)
                     throw new HubException($"[UPDATE_TOO_LARGE] Update size limit exceeded: one change may hold at most {authorityOptions.MaxUpdateBytes} bytes.");
-                if (doc.ApproxStateBytes() + update.Length > options.MaxDocumentBytes)
+                if (doc.ApproxStateBytes() + update.Length > options.MaxDocumentBytesOf(documentId))
                     throw new HubException("Document size limit exceeded.");
 
                 if (!doc.ServerClients.IsEmpty && WritesAsServerClient(doc, update))
@@ -529,7 +529,7 @@ public sealed partial class MarkdownSyncHub(
             var buffer = new byte[81920];
             for (int read; (read = await gzip.ReadAsync(buffer, Context.ConnectionAborted).ConfigureAwait(false)) > 0;)
             {
-                if (inflated.Length + read > options.MaxDocumentBytes) throw new HubException("Snapshot exceeds the document size limit.");
+                if (inflated.Length + read > options.MaxDocumentBytesOf(documentId)) throw new HubException("Snapshot exceeds the document size limit.");
                 inflated.Write(buffer, 0, read);
             }
             state = inflated.ToArray();
@@ -545,7 +545,7 @@ public sealed partial class MarkdownSyncHub(
         ProjectionSetDto projections)
     {
         var doc = AdmitSnapshot(documentId);
-        if (state is not null && state.Length > options.MaxDocumentBytes)
+        if (state is not null && state.Length > options.MaxDocumentBytesOf(documentId))
             throw new HubException("Snapshot exceeds the document size limit.");
         DocSnapshot snapshot;
         try { snapshot = SnapshotValidation.Prepare(new DocSnapshot(state!, basedOnSeq, projections)); }

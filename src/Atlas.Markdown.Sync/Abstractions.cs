@@ -261,8 +261,16 @@ public sealed class MarkdownSyncOptions
     /// <summary>A host that stores live documents itself (Atlas 3.6) stores one at the latest this long after its first unsaved update. Default 30 s.</summary>
     public TimeSpan ServerCheckpointInterval { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Reject updates that would grow a document's encoded state past this. Default 4 MiB.</summary>
+    /// <summary>Reject updates that would grow a document's encoded state past this. Default 4 MiB. It is also the ceiling of
+    /// <see cref="DocumentByteLimit"/> and the bound of everything the server decodes.</summary>
     public long MaxDocumentBytes { get; set; } = 4L * 1024 * 1024;
+
+    /// <summary>A smaller limit for some documents, by document id (a kind the host keeps small); at most <see cref="MaxDocumentBytes"/>.
+    /// Default: none, every document has <see cref="MaxDocumentBytes"/>.</summary>
+    public Func<string, long> DocumentByteLimit { get; set; } = _ => long.MaxValue;
+
+    /// <summary>The encoded state of this document may grow to this: <see cref="DocumentByteLimit"/>, at most <see cref="MaxDocumentBytes"/>.</summary>
+    public long MaxDocumentBytesOf(string documentId) => Math.Min(MaxDocumentBytes, DocumentByteLimit(documentId));
 
     /// <summary>The scope a document's collaborator colours share with the host's other live surfaces (<see cref="CollaboratorColors"/>),
     /// e.g. a page's view session. Default: the document id.</summary>

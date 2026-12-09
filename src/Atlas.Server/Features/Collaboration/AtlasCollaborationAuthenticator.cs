@@ -39,13 +39,15 @@ public sealed class AtlasCollaborationAuthenticator : ICollabAuthenticator
 
     public async Task<DocAccess> AuthorizeAsync(CollabUser user, string documentId, CancellationToken ct)
     {
-        if (!TryDocumentId(documentId, out var pageId, out var generation) || !Guid.TryParse(user.Id, out var userId)
-            || !m_sessions.TryGetSessionId(user, out var sessionId))
+        if (!Guid.TryParse(user.Id, out var userId) || !m_sessions.TryGetSessionId(user, out var sessionId))
         {
             return DocAccess.Denied;
         }
-        var authorization = await InvokeAsync<CollaboratorAuthorization>(new AuthorizeCollaborator(pageId, generation, userId, sessionId), ct);
-        if (!authorization.CanRead || !m_sessions.Matches(user, authorization.SecurityStamp))
+        // The document's own kind decides (CollaborationDocumentKind); a document of no registered kind is denied.
+        await using var scope = m_scopes.CreateAsyncScope();
+        var authorizer = scope.ServiceProvider.GetKeyedService<ICollaborationDocumentAuthorizer>(CollaborationDocumentKind.Of(documentId));
+        if (authorizer is null || await authorizer.AuthorizeAsync(documentId, userId, sessionId, ct) is not { } authorization
+            || !authorization.CanRead || !m_sessions.Matches(user, authorization.SecurityStamp))
         {
             return DocAccess.Denied;
         }

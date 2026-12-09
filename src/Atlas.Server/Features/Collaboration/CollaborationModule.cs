@@ -16,8 +16,9 @@ public static class CollaborationModule
         services.AddSingleton<RevisionSecretReferences>();
         services.AddSecretReferences();
         services.AddSingleton<CollaborationSessions>();
-        services.AddSingleton<PostgresCollaborationStore>();
-        services.AddSingleton<IDocumentStore>(provider => provider.GetRequiredService<PostgresCollaborationStore>());
+        // Live documents by kind (CollaborationDocumentKind): the page's is the one kind until F2 adds a board block's.
+        services.AddPageDocumentKind();
+        services.AddSingleton<IDocumentStore, CollaborationDocumentStore>();
         services.AddScoped<ICollabAuthenticator, AtlasCollaborationAuthenticator>();
         services.AddScoped<Pages.Live.IPageChangeObserver, CollaborationGenerationFence>();
         services.AddSignalR(options => options.MaximumReceiveMessageSize = 8 * 1024 * 1024)
@@ -39,9 +40,7 @@ public static class CollaborationModule
             options.AccessRefreshInterval = TimeSpan.FromSeconds(60);
             // A page left for a coffee is still in memory when its editor comes back: no reload and full rejoin of the state.
             options.WarmKeep = TimeSpan.FromMinutes(10);
-            // A page's live document (page:{N}:{generation}) shares collaborator colours with its view session (ViewSessions, page:{D}).
-            options.ColorScope = documentId => documentId.Split(':') is ["page", var page, _] && Guid.TryParseExact(page, "N", out var pageId)
-                ? "page:" + pageId.ToString("D") : documentId;
+            options.ColorScope = PageDocumentKind.ColorScope;
         });
         // WP3 Yjs boundary: every update, snapshot and seed is validated against the host manifest (HostDocumentValidator) before it is
         // stored or broadcast; violations are refused with [INVALID_CONTENT]. The default MaxDocumentBytes (4 MiB) matches
@@ -50,7 +49,7 @@ public static class CollaborationModule
         // 3.6 retired the requirement block and Atlas 3.3's requirement summary (the content repair makes them headings and an overview);
         // a 3.5 tab still bound to a 3.5 generation (reconnected after the upgrade, or seeding a page the server could not) could insert them.
         services.AddAtlasMarkdownContentGuard(YjsContentPolicy.FromValidator(HostDocumentValidator.Instance, retired: ["requirement", "requirementSummary"]));
-        services.AddSingleton<IReservedNodeGuard, SecretReferenceNodeGuard>();
+        services.AddSingleton<IReservedNodeGuard, CollaborationReservedNodes>();
         // 3.6-H: agents' writes into pages in live editing are collaborators' updates; 3.6: the server seeds every page's live state
         // (LiveSeeds), so the page editor never does. Both by the managed document authority (no Node.js on the server).
         services.AddScoped<LivePageWrites>();
