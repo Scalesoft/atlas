@@ -162,7 +162,7 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
         }
         if (term.Length > 0)
         {
-            pages = pages.And(AccessQuery.Contains("coalesce({alias}.\"PublishedTitle\", {alias}.\"DraftTitle\")", term));
+            pages = pages.And(AccessQuery.Contains(Projections.SqlFunction("coalesce", NHibernateUtil.String, Projections.Property("PublishedTitle"), Projections.Property("DraftTitle")), term));
         }
         var found = await pages.OrderBy(() => entry.DraftTitle).Asc.ThenBy(() => entry.Id).Asc.Take(AccessQuery.Limit).ListAsync(ct);
         var spaces = await AccessGrantRows.SpacesAsync(m_session, found.Select(p => p.SpaceId), ct);

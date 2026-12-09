@@ -229,13 +229,10 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Persistence.GuidList.In"] = new(1, 2),
         // 5: events, history, account
         // 6: SQL fragments outside access
-        ["Atlas.Server.Features.Access.Domain.AccessQuery.Contains"] = new(1, 6),
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.SpaceAdminsAsync"] = new(1, 6),
-        ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.PermanentAdmins"] = new(1, 6),
         ["Atlas.Server.Features.Administration.Persistence.AdministrationGroupViewMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.Administration.Persistence.GroupMemberViewMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.Administration.Persistence.ProfileAccountViewMap..ctor"] = new(1, 6),
-        ["Atlas.Server.Features.Administration.Queries.AdministrationReads.Search"] = new(1, 6),
         ["Atlas.Server.Features.Boards.BoardContent.NodesAsync"] = new(2, 6),
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationAccess.LockHeadAsync"] = new(1, 6),
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync"] = new(2, 6),
@@ -243,14 +240,11 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Mcp.Queries.ListMcpSpacesHandler.Handle"] = new(1, 6),
         ["Atlas.Server.Features.Objects.Queries.ListObjectTrashHandler.Handle"] = new(2, 6),
         ["Atlas.Server.Features.Objects.Queries.ListObjectsHandler.Handle"] = new(5, 6),
-        ["Atlas.Server.Features.PageDecorations.PageDecorationReader.ReadManyAsync"] = new(1, 6),
-        ["Atlas.Server.Features.PageOrganization.Commands.MovePageToSpaceHandler.Handle"] = new(1, 6),
         ["Atlas.Server.Features.PageOrganization.Persistence.PageTreeEntryMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.PersonalApi.Queries.ListApiSpacesHandler.VisibleSpacesAsync"] = new(1, 6),
         ["Atlas.Server.Features.PersonalLibrary.Persistence.LibraryPageEntryMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.Spaces.Persistence.SpacePageEntryMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.Vaults.Audit.Queries.GetVaultAuditHandler.Handle"] = new(1, 6),
-        ["Atlas.Server.Platform.Identity.GrantQueryLimits.CurrentlyValid"] = new(1, 6),
         ["Atlas.Server.Platform.Identity.PageListing.Listed"] = new(1, 6),
         ["Atlas.Server.Platform.Jobs.JobRunner.EndAsync"] = new(1, 6),
         // 7: content
@@ -363,7 +357,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.UseAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Objects.PageObjectType.ProjectAsync"] = new(1, 7),
         ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = new(3, 7),
-        ["Atlas.Server.Features.PersonalItems.PersonalItemAccessKind.SearchAsync"] = new(1, 7),
         ["Atlas.Server.Features.PersonalItems.Queries.PersonalItemsQueryHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Handle"] = new(8, 7),
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.ManagedReleaseVaultsAsync"] = new(1, 7),
@@ -594,7 +587,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.CloseLocalMembershipsAsync"] = new(1, 11),
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.ImpactAsync"] = new(1, 11),
         ["Atlas.Server.Features.Administration.SpaceAccessKind.ForResourceAsync"] = new(1, 11),
-        ["Atlas.Server.Features.Administration.SpaceAccessKind.SearchAsync"] = new(1, 11),
         ["Atlas.Server.Features.Hub.Commands.HubConfigurationHandler.ValidateCommitAsync"] = new(1, 11),
         ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.ApplyPageBoundaryAsync"] = new(2, 11),
         ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.CloseGrantAsync"] = new(1, 11),
@@ -610,7 +602,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CurrentVersionAsync"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.Handle"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.Commands.SetPageGrantHandler.WriteAsync"] = new(2, 11),
-        ["Atlas.Server.Features.PageAccess.PageAccessKind.SearchAsync"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.PageItemAccess.CopyFromParentAsync"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.PageItemAccess.ResetAsync"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.Queries.GetPageAccessHistoryHandler.Handle"] = new(2, 11),
@@ -635,7 +626,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Vaults.Requests.AccessRequestReads.ReadAsync"] = new(1, 11),
         ["Atlas.Server.Features.Vaults.Requests.Queries.ListAccessRequestsHandler.Handle"] = new(2, 11),
         ["Atlas.Server.Features.Vaults.Requests.VaultManagers.ResolveAsync"] = new(1, 11),
-        ["Atlas.Server.Features.Vaults.SecretAccessKind.SearchAsync"] = new(1, 11),
         ["Atlas.Server.Features.Vaults.VaultAccess.ReadSecretAsync"] = new(1, 11),
         ["Atlas.Server.Platform.Identity.DownloadCredentials.ReadAsync"] = new(1, 11),
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.HubGroupsAsync"] = new(1, 11),
@@ -661,7 +651,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 541;
+    private const int DebtCeiling = 531;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 112;
@@ -677,14 +667,11 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.WikiAdminsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.CloseLocalMembershipsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.ImpactAsync"] = 1,
-        ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.PermanentAdmins"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationGroupViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationUserViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.GroupMemberViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.ProfileAccountViewMap..ctor"] = 1,
-        ["Atlas.Server.Features.Administration.Queries.AdministrationReads.Search"] = 1,
         ["Atlas.Server.Features.Administration.SpaceAccessKind.ForResourceAsync"] = 1,
-        ["Atlas.Server.Features.Administration.SpaceAccessKind.SearchAsync"] = 1,
         ["Atlas.Server.Features.Ai.Access.AiAccessAdministrationHandler.GroupViewAsync"] = 1,
         ["Atlas.Server.Features.Ai.Access.AiPolicyResolver.ResolveAsync"] = 4,
         ["Atlas.Server.Features.Ai.Settings.Queries.GetAiOverviewHandler.UsageAsync"] = 1,
@@ -900,7 +887,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CurrentVersionAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageAccess.Commands.SetPageGrantHandler.WriteAsync"] = 2,
-        ["Atlas.Server.Features.PageAccess.PageAccessKind.SearchAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.PageItemAccess.CopyFromParentAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.PageItemAccess.ResetAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.GetPageAccessHistoryHandler.Handle"] = 2,
@@ -913,7 +899,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.PersonAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.ShareLinksAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.PagePeopleHandler.Handle"] = 1,
-        ["Atlas.Server.Features.PageDecorations.PageDecorationReader.ReadManyAsync"] = 1,
         ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageHistory.Queries.GetPageHistoryHandler.Handle"] = 2,
         ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = 4,
@@ -925,7 +910,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedAsync"] = 4,
         ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedPeopleAsync"] = 1,
         ["Atlas.Server.Features.PageLinks.PageLinkStore.ResolveAsync"] = 1,
-        ["Atlas.Server.Features.PageOrganization.Commands.MovePageToSpaceHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageOrganization.Domain.PagePurge.RunAsync"] = 2,
         ["Atlas.Server.Features.PageOrganization.Domain.TitleOrder.SetAsync"] = 1,
         ["Atlas.Server.Features.PageOrganization.Persistence.PageTreeEntryMap..ctor"] = 1,
@@ -980,7 +964,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Pages.Objects.PageTemplateRelations..ctor"] = 1,
         ["Atlas.Server.Features.PersonalApi.Queries.ListApiSpacesHandler.VisibleSpacesAsync"] = 1,
         ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = 3,
-        ["Atlas.Server.Features.PersonalItems.PersonalItemAccessKind.SearchAsync"] = 1,
         ["Atlas.Server.Features.PersonalItems.Queries.PersonalItemsQueryHandler.Handle"] = 3,
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Handle"] = 8,
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.ManagedReleaseVaultsAsync"] = 1,
@@ -1106,7 +1089,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Vaults.Release.SecretReleaseHandler.ConfirmedPageAsync"] = 2,
         ["Atlas.Server.Features.Vaults.Requests.AccessRequestReads.ListAsync"] = 1,
         ["Atlas.Server.Features.Vaults.Requests.VaultManagers.ResolveAsync"] = 1,
-        ["Atlas.Server.Features.Vaults.SecretAccessKind.SearchAsync"] = 1,
         ["Atlas.Server.Features.Vaults.VaultAccess.ReadSecretAsync"] = 1,
         ["Atlas.Server.Platform.Events.Commands.RetryDeadOutboxMessagesHandler.Handle"] = 1,
         ["Atlas.Server.Platform.Events.Queries.GetOutboxHealthHandler.Handle"] = 1,
@@ -1117,7 +1099,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.DownloadCredentials.ReadAsync"] = 1,
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.HubGroupsAsync"] = 1,
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.ReadAsync"] = 1,
-        ["Atlas.Server.Platform.Identity.GrantQueryLimits.CurrentlyValid"] = 1,
         ["Atlas.Server.Platform.Identity.GrantSubjects.RequireExistsAsync"] = 1,
         ["Atlas.Server.Platform.Identity.PageListing.Listed"] = 1,
         ["Atlas.Server.Platform.Identity.Persistence.GroupMembershipMap..ctor"] = 1,
@@ -1177,7 +1158,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 869;
+    private const int SqlLiteralCeiling = 860;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1208,10 +1189,8 @@ public sealed partial class SqlTextConventionTests
     /// </summary>
     private static readonly HashSet<string> NotSqlParameters = new(StringComparer.Ordinal)
     {
-        "Atlas.Server.Features.Access.Domain.AccessQuery.Contains(term)",
         "Atlas.Server.Features.Access.Domain.AutomaticAccessRows.SpaceAdminsAsync(detail)",
         "Atlas.Server.Features.Access.Domain.AutomaticAccessRows.WikiAdminsAsync(detail)",
-        "Atlas.Server.Features.Administration.Queries.AdministrationReads.Search(text)",
         "Atlas.Server.Features.Ai.Settings.SavedProfiles.SavedProfileStore.RequireNameAsync(kind)",
         "Atlas.Server.Features.Ai.Settings.SavedProfiles.SavedProfileStore.RequireNameAsync(value)",
         "Atlas.Server.Features.AiIndex.IndexStore.NearestPagesAsync(vector)",

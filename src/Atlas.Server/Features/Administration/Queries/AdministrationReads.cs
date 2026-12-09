@@ -23,11 +23,14 @@ internal static class AdministrationReads
         foreach (var word in words)
         {
             var pattern = "%" + word.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-            all.Add(Expression.Sql("""(lower(public.unaccent({alias}."DisplayName")) LIKE ? OR lower(public.unaccent({alias}."Username")) LIKE ?)""",
-                [pattern, pattern], [NHibernateUtil.String, NHibernateUtil.String]));
+            all.Add(Restrictions.Or(Restrictions.Like(Folded("DisplayName"), pattern), Restrictions.Like(Folded("Username"), pattern)));
         }
         return all;
     }
+
+    /// <summary>lower(unaccent(property)): a name as the search folds it (the escaped pattern keeps PostgreSQL's backslash escape).</summary>
+    private static IProjection Folded(string property) => Projections.SqlFunction("lower", NHibernateUtil.String,
+        Projections.SqlFunction("unaccent", NHibernateUtil.String, Projections.Property(property)));
 
     public static async Task<UserSummary> UserAsync(ISession session, Guid id, CancellationToken ct)
     {

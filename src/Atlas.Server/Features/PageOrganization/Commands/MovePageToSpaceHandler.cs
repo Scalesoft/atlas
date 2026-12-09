@@ -108,7 +108,8 @@ public sealed class MovePageToSpaceHandler
         Rules.ExpectVersion(page.Version, request.ExpectedVersion);
         // The Page locks exclude every append/checkpoint writer.
         if (await m_session.QueryOver<PageCollaboration>().Where(new UuidIn("PageId", ids))
-                .And(Expression.Sql("{alias}.\"LastSavedSequence\" IS DISTINCT FROM {alias}.\"Sequence\"")).RowCountAsync(ct) > 0)
+                .And(Restrictions.Or(Restrictions.IsNull(nameof(PageCollaboration.LastSavedSequence)),
+                    Restrictions.NotEqProperty(nameof(PageCollaboration.LastSavedSequence), nameof(PageCollaboration.Sequence)))).RowCountAsync(ct) > 0)
         {
             throw new ApiException(409, "Nejprve uložte společné úpravy všech přesouvaných stránek.", "collaboration_unsaved");
         }
