@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using NHibernate;
+using NHibernate.Linq;
 using NHibernate.Engine;
 using ISession = NHibernate.ISession;
 
@@ -45,25 +46,16 @@ public static class AccountHistory
         {
             recording.Remove(account.Id);
         }
-        var previous = await session.CreateSQLQuery("""
-            UPDATE "UserAccountRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-            WHERE "UserId" = :id AND "ActiveTo" IS NULL
-            RETURNING "ActiveTo", "Username", "DisplayName", "IsActive", "IsWikiAdmin"
-            """).SetParameter("id", account.Id).UniqueResultAsync<object[]>(ct);
+        // The account was just flushed: its row is held, and the revision copies it as it is written.
         var revisionId = Guid.NewGuid();
-        await session.CreateSQLQuery("""
-            INSERT INTO "UserAccountRevision"("Id","UserId","Username","DisplayName","IsActive","IsWikiAdmin","ChangedBy","ActiveFrom","ActiveTo","Email")
-            SELECT :revision, u."Id", u."Username", u."DisplayName", u."IsActive", u."IsWikiAdmin", :actor, COALESCE(:boundary, clock_timestamp()), NULL, u."Email"
-            FROM "UserAccount" u WHERE u."Id" = :id
-            """)
-            .SetParameter("revision", revisionId)
-            .SetParameter("id", account.Id)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("boundary", previous?[0], NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
+        var previous = await TemporalHistory.AppendAsync(session, r => r.UserId == account.Id, (UserAccount u) => u.Id == account.Id, new UserAccountRevision
+        {
+            Id = revisionId, UserId = account.Id, Username = account.Username, DisplayName = account.DisplayName, Email = account.Email,
+            IsActive = account.IsActive, IsWikiAdmin = account.IsWikiAdmin, ChangedBy = actorId,
+        }, ct);
         // Password rehashes and stamp rotations are not account metadata edits.
-        if (previous is null || !Equals(previous[1], account.Username) || !Equals(previous[2], account.DisplayName)
-            || !Equals(previous[3], account.IsActive) || !Equals(previous[4], account.IsWikiAdmin))
+        if (previous is null || previous.Username != account.Username || previous.DisplayName != account.DisplayName
+            || previous.IsActive != account.IsActive || previous.IsWikiAdmin != account.IsWikiAdmin)
         {
             await AccessAuditLog.RecordAsync(session, actorId, previous is null ? "account.created" : "account.updated", AccessAuditLog.AccountRevision,
                 revisionId, ct);
@@ -83,8 +75,8 @@ public static class AccountHistory
             throw new ArgumentException("Invalid credential audit action", nameof(action));
         }
         await session.FlushAsync(ct);
-        var revision = await session.CreateSQLQuery("""SELECT "Id" FROM "UserAccountRevision" WHERE "UserId" = :id AND "ActiveTo" IS NULL""")
-            .SetParameter("id", userId).UniqueResultAsync<Guid?>(ct) ?? throw new InvalidOperationException("The account has no current revision.");
+        var revision = await session.Query<UserAccountRevision>().Where(r => r.UserId == userId && r.ActiveTo == null).Select(r => (Guid?)r.Id)
+            .SingleOrDefaultAsync(ct) ?? throw new InvalidOperationException("The account has no current revision.");
         await AccessAuditLog.RecordAsync(session, actorId, action, AccessAuditLog.AccountRevision, revision, ct);
     }
 }

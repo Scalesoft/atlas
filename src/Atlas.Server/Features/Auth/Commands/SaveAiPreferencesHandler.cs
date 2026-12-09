@@ -1,4 +1,6 @@
 using System.Text.Json;
+using NHibernate.Linq;
+using Atlas.Server.Features.Auth.Domain;
 using Atlas.Server.Features.Auth.Contracts;
 using Atlas.Server.Features.Auth.Queries;
 using NHibernate;
@@ -61,17 +63,14 @@ public sealed class SaveAiPreferencesHandler
         if (current is not null)
         {
             // Close before inserting so the current index and the exclusion constraint stay valid.
-            await m_session.CreateSQLQuery("""UPDATE "UserAiPreference" SET "ActiveTo"=:to WHERE "UserId"=:user AND "ActiveTo" IS NULL""")
-                .SetParameter("to", boundary, NHibernateUtil.UtcDateTime).SetParameter("user", actor.Id).ExecuteUpdateAsync(ct);
+            await m_session.Query<UserAiPreference>().Where(p => p.UserId == actor.Id && p.ActiveTo == null)
+                .UpdateBuilder().Set(p => p.ActiveTo, boundary).UpdateAsync(ct);
         }
-        await m_session.CreateSQLQuery("""
-            INSERT INTO "UserAiPreference"("Id","UserId","EditorSuggestions","DisabledSuggestionTypes","ActiveFrom","SearchAnswer","AssistantScope")
-            VALUES (:id,:user,:mode,CAST(:types AS jsonb),:from,:answer,:scope)
-            """)
-            .SetParameter("id", Guid.NewGuid()).SetParameter("user", actor.Id).SetParameter("mode", request.EditorSuggestions)
-            .SetParameter("types", JsonSerializer.Serialize(types)).SetParameter("from", boundary, NHibernateUtil.UtcDateTime)
-            .SetParameter("answer", searchAnswer).SetParameter("scope", assistantScope)
-            .ExecuteUpdateAsync(ct);
+        await m_session.SaveAsync(new UserAiPreference
+        {
+            Id = Guid.NewGuid(), UserId = actor.Id, EditorSuggestions = request.EditorSuggestions, DisabledSuggestionTypesJson = JsonSerializer.Serialize(types),
+            ActiveFrom = boundary, SearchAnswer = searchAnswer, AssistantScope = assistantScope,
+        }, ct);
         return CurrentAiPreference.ToView(new CurrentAiPreference.Row(request.EditorSuggestions, types, boundary, searchAnswer, assistantScope));
     }
 }

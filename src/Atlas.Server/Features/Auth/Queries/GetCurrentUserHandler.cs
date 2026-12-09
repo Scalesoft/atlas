@@ -34,8 +34,7 @@ public sealed class GetCurrentUserHandler
                 Mcp = await m_mcp.IsEnabledAsync(ct)
             })
         {
-            ReleaseNotesSeen = await m_session.CreateSQLQuery("""SELECT "SeenVersion" FROM "UserReleaseNotes" WHERE "UserId" = :user""")
-                .SetParameter("user", user.Id).UniqueResultAsync<string?>(ct),
+            ReleaseNotesSeen = (await m_session.GetAsync<UserReleaseNotes>(user.Id, ct))?.SeenVersion,
             ContactId = await Contacts.AccountContacts.OwnContactIdAsync(m_session, user.Id, ct)
         };
     }

@@ -1,5 +1,6 @@
 using Atlas.Server.Features.AccessAudit.Contracts;
 using Atlas.Server.Features.AccessAudit.Queries;
+using Atlas.Server.Tests.Platform;
 using Xunit;
 
 namespace Atlas.Server.Tests.AccessAudit;
@@ -65,7 +66,16 @@ public sealed class ActivitySummaryTests
         Activity("mcp", "atlas_publish", "scope_missing", 400);
         await f.Execute(sql.ToString(), null);
 
-        var all = await f.As<ActivitySummary>(f.Admin, new GetActivitySummary(null));
+        ActivitySummary all;
+        using (var recording = SqlRecording.Start())
+        {
+            all = await f.As<ActivitySummary>(f.Admin, new GetActivitySummary(null));
+            // The nine reads of the summary go to the database as one round trip (futures).
+            Assert.Single(recording.Statements, sql => new[] { "\"ApiActivity\"", "\"PageRevision\"", "\"PageAccessEvent\"" }
+                .Any(table => sql.Contains(table, StringComparison.Ordinal)));
+            Assert.Contains(recording.Statements, sql => new[] { "\"ApiActivity\"", "\"PageRevision\"", "\"PageAccessEvent\"" }
+                .All(table => sql.Contains(table, StringComparison.Ordinal)));
+        }
         Assert.Equal((5, 2), (all.Revisions, all.AiAssistedRevisions));
         Assert.Equal(new[] { ("web", 3), ("legacy", 1), ("mcp", 1) }, all.RevisionChannels.Select(x => (x.Key, x.Count)));
         Assert.Equal(new[] { f.Admin.Id, f.Member.Id }, all.TopEditors.Select(x => x.UserId));

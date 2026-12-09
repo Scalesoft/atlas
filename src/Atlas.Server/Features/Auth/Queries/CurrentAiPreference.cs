@@ -1,4 +1,6 @@
 using System.Text.Json;
+using NHibernate.Linq;
+using Atlas.Server.Features.Auth.Domain;
 using Atlas.Server.Features.Auth.Contracts;
 using NHibernate;
 using ISession = NHibernate.ISession;
@@ -22,17 +24,15 @@ public static class CurrentAiPreference
 
     public static async Task<Row?> LoadAsync(ISession session, Guid userId, CancellationToken ct)
     {
-        var rows = await session.CreateSQLQuery("""
-            SELECT "EditorSuggestions", CAST("DisabledSuggestionTypes" AS text), "ActiveFrom", "SearchAnswer", "AssistantScope"
-            FROM "UserAiPreference" WHERE "UserId"=:user AND "ActiveTo" IS NULL
-            """).SetParameter("user", userId).ListAsync<object[]>(ct);
-        if (rows.Count == 0)
+        var row = await session.Query<UserAiPreference>().Where(p => p.UserId == userId && p.ActiveTo == null)
+            .Select(p => new { p.EditorSuggestions, p.DisabledSuggestionTypesJson, p.ActiveFrom, p.SearchAnswer, p.AssistantScope })
+            .SingleOrDefaultAsync(ct);
+        if (row is null)
         {
             return null;
         }
-        var row = rows[0];
-        var types = JsonSerializer.Deserialize<string[]>((string)row[1]) ?? [];
-        return new Row((string)row[0], types, DateTime.SpecifyKind((DateTime)row[2], DateTimeKind.Utc), (string)row[3], (string)row[4]);
+        var types = JsonSerializer.Deserialize<string[]>(row.DisabledSuggestionTypesJson) ?? [];
+        return new Row(row.EditorSuggestions, types, DateTime.SpecifyKind(row.ActiveFrom, DateTimeKind.Utc), row.SearchAnswer, row.AssistantScope);
     }
 
     public static AiPreferencesView ToView(Row? row)

@@ -34,4 +34,52 @@ public sealed class ReleaseNotesSeenTests
         host.Actor.Current = other;
         Assert.Null((await host.InvokeAsync<UserDto>(new GetCurrentUser())).ReleaseNotesSeen);
     }
+
+    /// <summary>The first seen release of an account from two devices at once: the second request waits for the first one's
+    /// commit (the account's key is locked before the read), then changes the row the first one inserted; without the lock both would
+    /// insert, and the second commit would fail on the primary key.</summary>
+    [PostgreSqlFact]
+    public async Task A_second_first_write_of_one_account_waits_for_the_first_and_changes_its_row()
+    {
+        await using var host = await AtlasTestHost.CreateAsync("atlas_release_notes_");
+        var user = await host.SeedUserAsync("parallel");
+        using var first = host.OpenSession();
+        using var firstTransaction = first.BeginTransaction();
+        await new MarkReleaseNotesSeenHandler(first, new Actor(user)).Handle(new MarkReleaseNotesSeen("3.5.1"), CancellationToken.None);
+        await first.FlushAsync();
+        using var second = host.OpenSession();
+        using var secondTransaction = second.BeginTransaction();
+        var waiting = Task.Run(async () =>
+        {
+            await new MarkReleaseNotesSeenHandler(second, new Actor(user)).Handle(new MarkReleaseNotesSeen("3.5.2"), CancellationToken.None);
+            await secondTransaction.CommitAsync();
+        });
+        // Wait until the second request waits on the account's key: without the lock it would never wait there and this would time out.
+        using (var probe = host.OpenSession())
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (await probe.CreateSQLQuery("""
+                    SELECT count(*) FROM pg_locks l WHERE l.locktype = 'advisory' AND NOT l.granted
+                    AND ((CAST(l.classid AS bigint) << 32) | CAST(l.objid AS bigint)) = hashtextextended(:key, 812)
+                    """).SetParameter("key", $"release-notes:{user.Id:D}").UniqueResultAsync<long>() == 0)
+            {
+                Assert.True(DateTime.UtcNow < deadline, "the second request never waited on the account's key");
+                Assert.False(waiting.IsCompleted);
+                await Task.Delay(20);
+            }
+        }
+        await firstTransaction.CommitAsync();
+        await waiting;
+
+        using var read = host.OpenSession();
+        Assert.Equal(["3.5.2"], await read.CreateSQLQuery("""SELECT "SeenVersion" FROM "UserReleaseNotes" WHERE "UserId" = :user""")
+            .SetParameter("user", user.Id).ListAsync<string>());
+    }
+
+    private sealed class Actor(UserAccount account) : ICurrentActor
+    {
+        public Task<UserAccount> RequireAsync(CancellationToken ct) => Task.FromResult(account);
+
+        public ClaimedActor Claimed() => new(account.Id, account.SecurityStamp);
+    }
 }

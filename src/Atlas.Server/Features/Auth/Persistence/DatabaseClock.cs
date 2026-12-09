@@ -15,11 +15,8 @@ public static class DatabaseClock
         // A query needs a from clause, and the singleton Workspace row is the one that always
         // exists after setup. No row means no installation: fail loudly rather than hand the caller
         // default(DateTime), which would make every expiry comparison pass.
-        var now = await session.Query<Workspace>().Where(w => w.Id == 1).Select(w => (DateTime?)TransactionTimestamp()).SingleOrDefaultAsync(ct)
+        var now = await session.Query<Workspace>().Where(w => w.Id == 1).Select(w => (DateTime?)DatabaseTime.Transaction()).SingleOrDefaultAsync(ct)
             ?? throw new ApiException(503, "Wiki ještě nebyla nastavena.");
         return DateTime.SpecifyKind(now, DateTimeKind.Utc);
     }
-
-    [LinqExtensionMethod("current_timestamp")]
-    private static DateTime TransactionTimestamp() => throw new NotSupportedException("The database clock is read in a query only.");
 }

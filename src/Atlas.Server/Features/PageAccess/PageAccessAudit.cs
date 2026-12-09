@@ -1,4 +1,4 @@
-using NHibernate;
+using Atlas.Server.Features.PageAccess.Domain;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.PageAccess;
@@ -9,12 +9,9 @@ public static class PageAccessAudit
     // Failure must propagate: do not return content when its audit cannot be persisted.
     // An actor's opening carries its channel (and, for api and mcp, the token); a share-link opening carries none.
     public static Task RecordOpeningAsync(ISession session, Guid pageId, Guid revisionId, Guid? actorId,
-        Guid? shareLinkId, RequestChannel? channel, CancellationToken ct) => session.CreateSQLQuery("""
-            INSERT INTO "PageAccessEvent"("PageId","RevisionId","ActorId","ShareLinkId","Action","Channel","ApiTokenId")
-            VALUES (:page,:revision,:actor,:link,:action,:channel,:token)
-            """).SetParameter("page", pageId).SetParameter("revision", revisionId)
-        .SetParameter("actor", actorId, NHibernateUtil.Guid).SetParameter("link", shareLinkId, NHibernateUtil.Guid)
-        .SetParameter("action", shareLinkId is null ? "page.opened" : "share.opened")
-        .SetParameter("channel", channel?.Code, NHibernateUtil.String).SetParameter("token", channel?.ApiTokenId, NHibernateUtil.Guid)
-        .ExecuteUpdateAsync(ct);
+        Guid? shareLinkId, RequestChannel? channel, CancellationToken ct) => session.SaveAsync(new PageOpening
+        {
+            PageId = pageId, RevisionId = revisionId, ActorId = actorId, ShareLinkId = shareLinkId, Action = shareLinkId is null ? "page.opened" : "share.opened",
+            Channel = channel?.Code, ApiTokenId = channel?.ApiTokenId,
+        }, ct);
 }

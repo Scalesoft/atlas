@@ -15,32 +15,9 @@ public static class PageAccessModeHistory
     public static async Task RecordAsync(ISession session, Page page, Guid? actorId, CancellationToken ct)
     {
         await session.FlushAsync(ct);
-        // One round trip decides and closes: an unchanged mode keeps its revision, a new page has none to close.
-        var current = await session.CreateSQLQuery("""
-            WITH current_revision AS (
-                SELECT r."Id", r."OwnAccess" = p."OwnAccess" AS same FROM "PageAccessModeRevision" r JOIN "Page" p ON p."Id" = r."PageId"
-                WHERE r."PageId" = :page AND r."ActiveTo" IS NULL),
-            closed AS (
-                UPDATE "PageAccessModeRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-                WHERE "Id" IN (SELECT "Id" FROM current_revision WHERE NOT same) AND "ActiveTo" IS NULL
-                RETURNING "ActiveTo")
-            SELECT COALESCE((SELECT bool_or(same) FROM current_revision), false) AS "Same", (SELECT max("ActiveTo") FROM closed) AS "Boundary"
-            """).AddScalar("Same", NHibernateUtil.Boolean).AddScalar("Boundary", NHibernateUtil.UtcDateTime)
-            .SetParameter("page", page.Id).UniqueResultAsync<object[]>(ct);
-        if ((bool)current[0])
-        {
-            return;
-        }
-        var boundary = (DateTime?)current[1];
-        await session.CreateSQLQuery("""
-            INSERT INTO "PageAccessModeRevision"("Id","PageId","OwnAccess","ChangedBy","ActiveFrom","ActiveTo")
-            VALUES (:id, :page, :own, :actor, COALESCE(:boundary, clock_timestamp()), NULL)
-            """)
-            .SetParameter("id", Guid.NewGuid())
-            .SetParameter("page", page.Id)
-            .SetParameter("own", page.OwnAccess)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("boundary", boundary, NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
+        // An unchanged mode keeps its revision; a new page has none to close.
+        await TemporalHistory.AppendAsync(session, r => r.PageId == page.Id, (Page p) => p.Id == page.Id,
+            new PageAccessModeRevision { Id = Guid.NewGuid(), PageId = page.Id, OwnAccess = page.OwnAccess, ChangedBy = actorId }, ct,
+            unchanged: open => open.OwnAccess == page.OwnAccess);
     }
 }

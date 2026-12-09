@@ -1,4 +1,5 @@
 ﻿using System.Security.Claims;
+using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Platform.Identity;
@@ -13,8 +14,6 @@ public static class BrowserSessionRevocations
 
     public static Task<bool> IsRevokedAsync(ISession session, Guid sessionId, CancellationToken ct)
     {
-        return session.CreateSQLQuery("""
-            SELECT EXISTS (SELECT 1 FROM "RevokedBrowserSession" WHERE "Id" = :id)
-            """).SetParameter("id", sessionId).UniqueResultAsync<bool>(ct);
+        return session.Query<RevokedBrowserSession>().AnyAsync(x => x.Id == sessionId, ct);
     }
 }

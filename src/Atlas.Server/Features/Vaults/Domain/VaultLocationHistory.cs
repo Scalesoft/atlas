@@ -19,23 +19,12 @@ public static class VaultLocationHistory
             return;
         }
         await session.FlushAsync(ct);
-        var boundary = await session.CreateSQLQuery("""
-            UPDATE "VaultLocationRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-            WHERE "LocationId" = :id AND "ActiveTo" IS NULL
-            RETURNING "ActiveTo"
-            """).SetParameter("id", location.Id).UniqueResultAsync<DateTime?>(ct);
-        await session.CreateSQLQuery("""
-            INSERT INTO "VaultLocationRevision"("Id","LocationId","Name","Kind","Root","Username","Domain","HasPassword","PasswordChanged",
-                "ArchivedAt","ChangedBy","ActiveFrom","ActiveTo")
-            SELECT :revision, l."Id", l."Name", l."Kind", l."Root", l."Username", l."Domain", l."ProtectedPassword" IS NOT NULL, :replaced,
-                l."ArchivedAt", :actor, COALESCE(:boundary, clock_timestamp()), NULL
-            FROM "VaultLocation" l WHERE l."Id" = :id
-            """)
-            .SetParameter("revision", Guid.NewGuid())
-            .SetParameter("id", location.Id)
-            .SetParameter("replaced", changed?.Contains(nameof(VaultLocation.ProtectedPassword)) == true)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("boundary", boundary, NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
+        // The location was just flushed: the revision copies it as it is written, never its password.
+        await TemporalHistory.AppendAsync(session, r => r.LocationId == location.Id, (VaultLocation l) => l.Id == location.Id, new VaultLocationRevision
+        {
+            Id = Guid.NewGuid(), LocationId = location.Id, Name = location.Name, Kind = location.Kind, Root = location.Root, Username = location.Username,
+            Domain = location.Domain, HasPassword = location.ProtectedPassword is not null,
+            PasswordChanged = changed?.Contains(nameof(VaultLocation.ProtectedPassword)) == true, ArchivedAt = location.ArchivedAt, ChangedBy = actorId,
+        }, ct);
     }
 }

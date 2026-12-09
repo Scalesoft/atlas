@@ -129,6 +129,15 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Search.SearchSql.SimilarAsync"] = new(Why.NoQueryApi, 1,
             "UNION ALL of published and working documents ranked together by trigram and full-text",
             "two queries ranked separately"),
+        ["Atlas.Server.Features.ApiActivity.Commands.RecordApiActivityHandler.Handle"] = new(Why.NoQueryApi, 1,
+            "hot-path append: ApiActivity and its audit event in one atomic statement (a CTE inserting from RETURNING, the space looked up in it) on every API and MCP write; contentious case 5, approved by the parent session",
+            "an identity insert, the audit insert and a page lookup: two to three round trips and the atomic statement lost"),
+        ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = new(Why.NoQueryApi, 1,
+            "hot-path append, the bulk overload: one INSERT … SELECT FROM unnest(:ids) WITH ORDINALITY keeps the order of any number of events (RevokeAll: hundreds); the single overload is an entity; contentious case 6, approved by the parent session",
+            "N identity inserts, NHibernate never batches them; reconsider after a sequence with a pooled optimizer (plan § 4.2 item 4)"),
+        ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(Why.NoQueryApi, 1,
+            "hot-path append: one multi-row INSERT per batch of log entries, outside the request session; contentious case 4, approved by the parent session",
+            "N identity inserts per batch, also through IStatelessSession; reconsider after a sequence with a pooled optimizer (plan § 4.2 item 4)"),
         ["Atlas.Server.Platform.Persistence.AtlasDialect..ctor"] = new(Why.NoQueryApi, 1,
             "any_uuid, (column = ANY(?)) over one uuid[] parameter: an operator registered in the dialect with its test (UuidArrayTests); contentious case 1, owner-delegated, approved by the parent session",
             "IN with one parameter per id breaks at PostgreSQL's 65,535 parameters and changes the statement's shape with the count"),
@@ -219,32 +228,6 @@ public sealed partial class SqlTextConventionTests
         // 2: foundations (dialect, locks, clock)
         ["Atlas.Server.Platform.Persistence.GuidList.In"] = new(1, 2),
         // 5: events, history, account
-        ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = new(2, 5),
-        ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Administration.Domain.GroupHistory.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Features.ApiActivity.Commands.RecordApiActivityHandler.Handle"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Commands.MarkReleaseNotesSeenHandler.Handle"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Commands.SaveAiPreferencesHandler.Handle"] = new(2, 5),
-        ["Atlas.Server.Features.Auth.Developer.Queries.FindDeveloperAccountHandler.Handle"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.OpenIdConnect.OidcEndpoints.MapOpenIdConnect"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Queries.CurrentAiPreference.LoadAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Auth.Queries.GetCurrentUserHandler.Handle"] = new(1, 5),
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.BindingAsync"] = new(4, 5),
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.ConnectionAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.IdentityAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.RecordAsync"] = new(1, 5),
-        ["Atlas.Server.Features.ModuleSettings.Queries.OidcSettingsReader.ToViewAsync"] = new(1, 5),
-        ["Atlas.Server.Features.PageAccess.PageAccessAudit.RecordOpeningAsync"] = new(1, 5),
-        ["Atlas.Server.Features.Security.Commands.EndReauthWindowHandler.Handle"] = new(2, 5),
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.AddressAsync"] = new(2, 5),
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.ConfigurationAsync"] = new(2, 5),
-        ["Atlas.Server.Features.Vaults.Domain.VaultLocationHistory.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync"] = new(1, 5),
-        ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = new(1, 5),
-        ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(1, 5),
         // 6: SQL fragments outside access
         ["Atlas.Server.Features.Access.Domain.AccessQuery.Contains"] = new(1, 6),
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.SpaceAdminsAsync"] = new(1, 6),
@@ -678,10 +661,10 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 580;
+    private const int DebtCeiling = 541;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 109;
+    private const int JustifiedCeiling = 112;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
     private const int HqlCeiling = 4;
@@ -694,10 +677,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.WikiAdminsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.CloseLocalMembershipsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.ImpactAsync"] = 1,
-        ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = 8,
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.PermanentAdmins"] = 1,
-        ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = 1,
-        ["Atlas.Server.Features.Administration.Domain.GroupHistory.RecordAsync"] = 2,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationGroupViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationUserViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.GroupMemberViewMap..ctor"] = 1,
@@ -787,12 +767,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync"] = 3,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SummarySourcesAsync"] = 1,
-        ["Atlas.Server.Features.Auth.Commands.MarkReleaseNotesSeenHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Auth.Commands.SaveAiPreferencesHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Auth.Developer.Queries.FindDeveloperAccountHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Auth.OpenIdConnect.OidcEndpoints.MapOpenIdConnect"] = 1,
-        ["Atlas.Server.Features.Auth.Queries.CurrentAiPreference.LoadAsync"] = 1,
-        ["Atlas.Server.Features.Auth.Queries.GetCurrentUserHandler.Handle"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = 2,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = 1,
@@ -883,9 +857,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync"] = 1,
         ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = 1,
         ["Atlas.Server.Features.Hub.Commands.HubConfigurationHandler.ValidateCommitAsync"] = 1,
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.BindingAsync"] = 4,
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.ConnectionAsync"] = 1,
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.IdentityAsync"] = 1,
         ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.ApplyPageBoundaryAsync"] = 2,
         ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.CloseGrantAsync"] = 2,
         ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.ReplaceMembershipAsync"] = 2,
@@ -916,7 +887,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Mcp.Queries.GetMcpPageStatesHandler.Handle"] = 1,
         ["Atlas.Server.Features.Mcp.Queries.ListMcpSpacesHandler.Handle"] = 1,
         ["Atlas.Server.Features.ModuleSettings.OidcRuntimeLoader.LoadAsync"] = 6,
-        ["Atlas.Server.Features.ModuleSettings.Queries.OidcSettingsReader.ToViewAsync"] = 1,
         ["Atlas.Server.Features.Notifications.Commands.MarkNotificationsReadHandler.Handle"] = 1,
         ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = 2,
         ["Atlas.Server.Features.Notifications.NotificationReads..cctor"] = 9,
@@ -930,7 +900,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CurrentVersionAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageAccess.Commands.SetPageGrantHandler.WriteAsync"] = 2,
-        ["Atlas.Server.Features.PageAccess.PageAccessAudit.RecordOpeningAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.PageAccessKind.SearchAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.PageItemAccess.CopyFromParentAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.PageItemAccess.ResetAsync"] = 1,
@@ -1079,9 +1048,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ReadSecretAsync"] = 1,
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ResolveAsync"] = 1,
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = 2,
-        ["Atlas.Server.Features.Security.Commands.EndReauthWindowHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.AddressAsync"] = 2,
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.ConfigurationAsync"] = 2,
         ["Atlas.Server.Features.Skills.SkillStore.ActiveGenerationAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.CategoriesAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.CategorizeAsync"] = 1,
@@ -1131,7 +1097,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.TreeReferences.TreeReferenceRelations..ctor"] = 1,
         ["Atlas.Server.Features.Vaults.Audit.Queries.GetVaultAuditHandler.Handle"] = 4,
         ["Atlas.Server.Features.Vaults.Commands.VaultGrantHandler.ApplyAsync"] = 2,
-        ["Atlas.Server.Features.Vaults.Domain.VaultLocationHistory.RecordAsync"] = 2,
         ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory..cctor"] = 1,
         ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory.GroupsAsync"] = 2,
         ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory.LastChangeAsync"] = 1,
@@ -1149,15 +1114,11 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = 1,
         ["Atlas.Server.Platform.Identity.AccessSql.ObjectGrantRoleText"] = 3,
         ["Atlas.Server.Platform.Identity.AccessSql.SpaceInAi"] = 1,
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordAsync"] = 2,
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync"] = 1,
-        ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = 1,
         ["Atlas.Server.Platform.Identity.DownloadCredentials.ReadAsync"] = 1,
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.HubGroupsAsync"] = 1,
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.ReadAsync"] = 1,
         ["Atlas.Server.Platform.Identity.GrantQueryLimits.CurrentlyValid"] = 1,
         ["Atlas.Server.Platform.Identity.GrantSubjects.RequireExistsAsync"] = 1,
-        ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = 2,
         ["Atlas.Server.Platform.Identity.PageListing.Listed"] = 1,
         ["Atlas.Server.Platform.Identity.Persistence.GroupMembershipMap..ctor"] = 1,
         ["Atlas.Server.Platform.Identity.Persistence.PageAccessEntryMap..ctor"] = 1,
@@ -1216,7 +1177,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 909;
+    private const int SqlLiteralCeiling = 869;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1234,9 +1195,11 @@ public sealed partial class SqlTextConventionTests
     {
         ["Atlas.Server.Platform.Persistence.AtlasNpgsqlDriver"] = "forgets the prepared statements of a failed command (npgsql#6391); writes no SQL of its own",
         ["Atlas.Server.Platform.Persistence.AtlasDialect"] = "PostgreSQL83Dialect with the operators queried through LINQ and QueryOver, each with its test (any_uuid)",
+        ["Atlas.Server.Platform.Persistence.DatabaseTime.Statement"] = "statement_timestamp, registered in AtlasDialect: the statement's clock that grant boundaries compare",
+        ["Atlas.Server.Platform.Persistence.DatabaseTime.Transaction"] = "current_timestamp, NHibernate's own dialect function (now()): the transaction's clock that CHECK constraints compare",
+        ["Atlas.Server.Platform.Persistence.DatabaseTime.Wall"] = "clock_timestamp, registered in AtlasDialect: the wall clock a history interval closes at (TemporalHistory)",
         ["Atlas.Server.Platform.Persistence.UuidIn"] = "QueryOver's any_uuid: renders the dialect's function, no SQL of its own",
         ["Atlas.Server.Platform.Persistence.Uuids.In"] = "LINQ's any_uuid: the column is one of the ids, one uuid[] parameter",
-        ["Atlas.Server.Features.Auth.Persistence.DatabaseClock.TransactionTimestamp"] = "current_timestamp, NHibernate's own dialect function (now()): the transaction's clock that CHECK constraints compare",
     };
 
     /// <summary>
@@ -1276,7 +1239,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Contacts.AccountContacts.HeldAsync(email)",
         "Atlas.Server.Features.Contacts.PageObjectMentions.MentionedAsync(contentJson)",
         "Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync(contentJson)",
-        "Atlas.Server.Features.Hub.Domain.HubHistory.RecordAsync(action)",
         "Atlas.Server.Features.Hub.Migration.HubMigrationHandler.CloseGrantAsync(target)",
         "Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.CandidatesAsync(kind)",
         "Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.CandidatesAsync(term)",
@@ -1317,7 +1279,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync(action)",
         // one of the target columns AccessAuditLog names (SpaceGrant, ResourceGrant…), not text from the caller
         "Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync(target)",
-        "Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync(action)",
         "Atlas.Server.Platform.Identity.ShareRevocation.RecordAsync(action)",
         "Atlas.Server.Platform.Jobs.JobRequests.QueueAsync(jobId)",
         "Atlas.Server.Platform.Jobs.JobRequests.QueueAsync(key)",

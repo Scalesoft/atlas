@@ -78,7 +78,9 @@ public sealed class SetSpaceGrantHandler
 
     private async Task RequirePermanentAdminAsync(Guid spaceId, SpaceGrant? current, int? role, DateTime? startAt, DateTime? expiresAt, CancellationToken ct)
     {
-        var now = await m_session.CreateSQLQuery("SELECT statement_timestamp()").UniqueResultAsync<DateTime>(ct);
+        // The statement's clock, as the grant boundaries the exclusion constraints compare; read from the space RequireSpaceAdminAsync holds.
+        var now = await DatabaseTime.Future(m_session, (Space s) => s.Id == spaceId, _ => (DateTime?)DatabaseTime.Statement()).GetValueAsync(ct)
+            ?? throw new InvalidOperationException("The space is held by the request.");
         var wasPermanentAdmin = current is { Role: 3, ExpiresAt: null } && (current.StartAt is null || current.StartAt <= now);
         var staysPermanentAdmin = role == 3 && expiresAt is null && (startAt is null || startAt <= now);
         if (wasPermanentAdmin && !staysPermanentAdmin && await PermanentAdmins(m_session).And(x => x.SpaceId == spaceId).RowCountAsync(ct) <= 1)

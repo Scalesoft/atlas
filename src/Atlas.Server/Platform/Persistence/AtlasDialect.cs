@@ -16,5 +16,8 @@ public sealed class AtlasDialect : PostgreSQL83Dialect
     public AtlasDialect()
     {
         RegisterFunction(AnyUuid, new SQLFunctionTemplate(NHibernateUtil.Boolean, "(?1 = ANY(?2))"));
+        // The wall clock and the statement's clock (DatabaseTime); current_timestamp is NHibernate's own (now()).
+        RegisterFunction("clock_timestamp", new NoArgSQLFunction("clock_timestamp", NHibernateUtil.UtcDateTime, true));
+        RegisterFunction("statement_timestamp", new NoArgSQLFunction("statement_timestamp", NHibernateUtil.UtcDateTime, true));
     }
 }
