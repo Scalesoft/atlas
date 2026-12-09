@@ -230,9 +230,9 @@ describe('diagram module', () => {
     drawn(document)!.querySelector('g.node')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
     const field = shadow().querySelector<HTMLInputElement>('.rename')!
     field.value = 'Začátek'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('stateDiagram-v2\n  state "Začátek" as A\n  A --> B : dál')
+    expect(editor.state.doc.firstChild!.textContent).toBe('stateDiagram-v2\n  state "Začátek" as A\n  A --> B : dál')
     editor.commands.undo()
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('stateDiagram-v2\n  A --> B : dál')
+    expect(editor.state.doc.firstChild!.textContent).toBe('stateDiagram-v2\n  A --> B : dál')
     // The same names in a class diagram: a name typed for the state is not written into it.
     drawn(document)!.querySelector('g.node')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
     expect(shadow().querySelector('.rename')!.hasAttribute('data-shown')).toBe(true)
@@ -245,7 +245,7 @@ describe('diagram module', () => {
     // A gesture there: the relation becomes a composition, one edit of the document.
     drawn(document)!.querySelector('.md-edge-hit')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }))
     shadow().querySelector<HTMLButtonElement>('.bar[data-for=edge] [aria-label="Kompozice"]')!.click()
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('classDiagram\n  A *-- B')
+    expect(editor.state.doc.firstChild!.textContent).toBe('classDiagram\n  A *-- B')
   })
 
   it('writes flowchart gestures in the open drawing as one edit of the source each', async () => {

@@ -363,7 +363,7 @@ public sealed class RequirementsOverviewJobTests
     /// published and older history revisions hold one, a page with unsaved live edits, a page already in the 5.4 shape, a page that only declares the
     /// plugin (as every page does) and one in the old shape labelled 4 (a checkpoint of a live state the server could not move). The run moves
     /// each source into the diagram's text and raises the declaration to 4 in the working and published revisions in place (author and time
-    /// kept, the Markdown the same fence), leaves history as stored, defers the live page and does not read the converted one; once the live
+    /// kept, the Markdown the same fence, the search documents read again), leaves history as stored, defers the live page and does not read the converted one; once the live
     /// edits are saved the next run converts that page too, and a run after it reads nothing.</summary>
     [PostgreSqlFact]
     public async Task Migration_2026120910_moves_diagram_sources_into_their_text_in_place_and_leaves_history_and_live_pages()
@@ -397,8 +397,16 @@ public sealed class RequirementsOverviewJobTests
             SELECT count(*) || ',' || min("Reason") FROM "JobRun" WHERE "JobId"='{DiagramSourceJob.JobId}' AND "State"='queued'
             """));
         var runner = host.Services.GetRequiredService<IJobRunner>();
+        // The search reads a revision's Markdown, which the job rewrites in place: it refreshes the documents of the pages it converted
+        // (none existed before), read from the rewritten fence (`flowchart` is in no Markdown stored before the run).
+        var searched = $"""
+            SELECT coalesce((SELECT "NormalizedBody" LIKE '%flowchart lr%treti%' FROM "WorkingSearchDocument" WHERE "PageId"='{Deployment}')::text, 'none') || ',' ||
+              coalesce((SELECT "NormalizedBody" LIKE '%flowchart lr%druha%' FROM "SearchDocument" WHERE "PageId"='{Deployment}')::text, 'none')
+            """;
+        Assert.Equal("none,none", await OutboxTests.ScalarAsync(host.ConnectionString, searched));
 
         Assert.Equal("succeeded,3,3,1,0", await RunAsync(host, await runner.RunToEndAsync(DiagramSourceJob.JobId, "Test")));
+        Assert.Equal("true,true", await OutboxTests.ScalarAsync(host.ConnectionString, searched));
         foreach (var (revision, text) in new[] { (Published, "druhá"), (Working, "třetí"), (LabelledWorking, "čtvrtá") })
         {
             var content = await ContentAsync(host, revision);

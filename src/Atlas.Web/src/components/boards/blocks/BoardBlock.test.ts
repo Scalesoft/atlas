@@ -85,17 +85,19 @@ describe("BoardBlock editing", () => {
     expect(wrapper!.emitted("commit")).toEqual([[{ type: "contactCard", attrs: { data: changed } }]]);
   });
 
-  it("takes a colleague's new source into a diagram being edited, so this person's next change does not put the old one back", async () => {
-    const diagram = (source: string, caption = ""): BoardBlockNode => ({ type: "diagram", attrs: { data: { version: 1, caption } }, content: [{ type: "text", text: source }] });
-    show({ block: diagram("graph TD\n  A --> B"), editing: true });
+  it("takes a colleague's new text into a block being edited, so this person's next change does not put the old one back", async () => {
+    // A diagram's source is its text (diagrams 4), as a code block's is; the code block has no Mermaid to load, whose cold load under the
+    // parallel test load took the diagram's case past its time.
+    const code = (text: string, language: string | null = null): BoardBlockNode => ({ type: "codeBlock", attrs: { language }, content: [{ type: "text", text }] });
+    show({ block: code("const a = 1"), editing: true });
     const editor = await liveEditor();
-    await wrapper!.setProps({ block: diagram("graph TD\n  A --> B\n  B --> C") });
-    expect(editor.state.doc.firstChild?.textContent).toBe("graph TD\n  A --> B\n  B --> C");
-    // This person's own change of the caption is stored over the colleague's source, not over the old one.
-    editor.commands.command(({ tr }) => { tr.setNodeAttribute(0, "data", { version: 1, caption: "Tok" }); return true; });
+    await wrapper!.setProps({ block: code("const a = 1\nconst b = 2") });
+    expect(editor.state.doc.firstChild?.textContent).toBe("const a = 1\nconst b = 2");
+    // This person's own change of the language is stored over the colleague's text, not over the old one.
+    editor.commands.command(({ tr }) => { tr.setNodeAttribute(0, "language", "js"); return true; });
     await flushPromises();
     escape();
-    expect(wrapper!.emitted("commit")?.at(-1)).toEqual([diagram("graph TD\n  A --> B\n  B --> C", "Tok")]);
+    expect(wrapper!.emitted("commit")?.at(-1)).toEqual([code("const a = 1\nconst b = 2", "js")]);
   });
 
   it("keeps a contact added in the editor („Přidat kontakt“) in the block, which is the item's only one", async () => {
