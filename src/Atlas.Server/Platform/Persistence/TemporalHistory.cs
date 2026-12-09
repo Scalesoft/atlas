@@ -34,7 +34,7 @@ public static class TemporalHistory
         where TRevision : class, IRevision
     {
         var open = session.Query<TRevision>().Where(ofOwner).Where(r => r.ActiveTo == null).ToFuture();
-        var clock = DatabaseWallClock.Future(session, owner);
+        var clock = DatabaseTime.Future(session, owner, _ => (DateTime?)DatabaseTime.Wall());
         var previous = (await open.GetEnumerableAsync(ct)).SingleOrDefault();
         var now = await clock.GetValueAsync(ct) ?? throw new InvalidOperationException("The owner of the history does not exist.");
         if (previous is not null && unchanged?.Invoke(previous) == true)
@@ -55,13 +55,3 @@ public static class TemporalHistory
     private static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
 }
 
-/// <summary>clock_timestamp(): the database's wall clock, which moves within a transaction (current_timestamp does not).</summary>
-public static class DatabaseWallClock
-{
-    /// <summary>The clock as a future, read with the next query of the session from one existing <paramref name="row"/>.</summary>
-    public static NHibernate.IFutureValue<DateTime?> Future<TRow>(ISession session, Expression<Func<TRow, bool>> row)
-        => session.Query<TRow>().Where(row).Select(x => (DateTime?)ClockTimestamp()).ToFutureValue();
-
-    [LinqExtensionMethod("clock_timestamp")]
-    private static DateTime ClockTimestamp() => throw new NotSupportedException("The database clock is read in a query only.");
-}

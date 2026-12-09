@@ -25,44 +25,35 @@ public static class HubHistory
         {
             throw new InvalidOperationException("A Hub connection cannot change issuer");
         }
-        await RecordAsync(session, revision.ChangedById, "hub.connection.changed", """
-            INSERT INTO "HubChange"("ConnectionId","ConnectionRevisionId","Reason") VALUES (:connection, :revision, :reason) RETURNING "Id"
-            """, query => query.SetParameter("connection", revision.ConnectionId).SetParameter("revision", revision.Id)
-                .SetParameter("reason", issuers.Count > 0 ? "connection.updated" : "connection.created"), ct);
+        await RecordAsync(session, revision.ChangedById, "hub.connection.changed", new HubChange
+        {
+            ConnectionId = revision.ConnectionId, ConnectionRevisionId = revision.Id, Reason = issuers.Count > 0 ? "connection.updated" : "connection.created",
+        }, ct);
     }
 
     /// <summary>A new or changed binding: its revision and binding.attached or binding.updated. Nothing when it did not change.</summary>
     public static async Task BindingAsync(ISession session, HubGroupBinding binding, Guid? actorId, CancellationToken ct)
     {
-        // Compared with the current revision, not the session: a flush in between loses nothing.
+        // Compared with the current revision, not the session: the binding was just flushed, the revision copies it as written.
         await session.FlushAsync(ct);
-        if (await session.CreateSQLQuery("""
-                SELECT EXISTS (SELECT 1 FROM "HubGroupBindingRevision" r JOIN "HubGroupBinding" b ON b."GroupId" = r."GroupId"
-                    WHERE r."GroupId" = :group AND r."ActiveTo" IS NULL
-                      AND (r."ConnectionId", r."ExternalGroupId", r."Enabled", r."GrantsWikiAdmin") = (b."ConnectionId", b."ExternalGroupId", b."Enabled", b."GrantsWikiAdmin"))
-                """).SetParameter("group", binding.GroupId).UniqueResultAsync<bool>(ct))
+        var revisionId = Guid.NewGuid();
+        var previous = await TemporalHistory.AppendAsync(session, r => r.GroupId == binding.GroupId, (HubGroupBinding b) => b.GroupId == binding.GroupId,
+            new HubGroupBindingRevision
+            {
+                Id = revisionId, GroupId = binding.GroupId, ConnectionId = binding.ConnectionId, ExternalGroupId = binding.ExternalGroupId,
+                Enabled = binding.Enabled, GrantsWikiAdmin = binding.GrantsWikiAdmin, ChangedBy = actorId,
+            }, ct,
+            unchanged: open => open.ConnectionId == binding.ConnectionId && open.ExternalGroupId == binding.ExternalGroupId
+                && open.Enabled == binding.Enabled && open.GrantsWikiAdmin == binding.GrantsWikiAdmin);
+        if (previous is not null && previous.ActiveTo is null)
         {
             return;
         }
-        var boundary = await session.CreateSQLQuery("""
-            UPDATE "HubGroupBindingRevision" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-            WHERE "GroupId" = :group AND "ActiveTo" IS NULL
-            RETURNING "ActiveTo"
-            """).SetParameter("group", binding.GroupId).UniqueResultAsync<DateTime?>(ct);
-        var revisionId = Guid.NewGuid();
-        await session.CreateSQLQuery("""
-            INSERT INTO "HubGroupBindingRevision"("Id","GroupId","ConnectionId","ExternalGroupId","Enabled","GrantsWikiAdmin","ChangedBy","ActiveFrom","ActiveTo")
-            SELECT :revision, b."GroupId", b."ConnectionId", b."ExternalGroupId", b."Enabled", b."GrantsWikiAdmin", :actor,
-                COALESCE(:boundary, clock_timestamp()), NULL
-            FROM "HubGroupBinding" b WHERE b."GroupId" = :group
-            """)
-            .SetParameter("revision", revisionId).SetParameter("group", binding.GroupId)
-            .SetParameter("actor", actorId, NHibernateUtil.Guid).SetParameter("boundary", boundary, NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
-        await RecordAsync(session, actorId, "hub.binding.changed", """
-            INSERT INTO "HubChange"("ConnectionId","GroupId","BindingRevisionId","Reason") VALUES (:connection, :group, :revision, :reason) RETURNING "Id"
-            """, query => query.SetParameter("connection", binding.ConnectionId).SetParameter("group", binding.GroupId)
-                .SetParameter("revision", revisionId).SetParameter("reason", boundary is null ? "binding.attached" : "binding.updated"), ct);
+        await RecordAsync(session, actorId, "hub.binding.changed", new HubChange
+        {
+            ConnectionId = binding.ConnectionId, GroupId = binding.GroupId, BindingRevisionId = revisionId,
+            Reason = previous is null ? "binding.attached" : "binding.updated",
+        }, ct);
     }
 
     /// <summary>An observed identity whose upstream account state changed from <paramref name="previous"/> (null: a new state, audited
@@ -75,18 +66,16 @@ public static class HubHistory
             return;
         }
         await session.FlushAsync(ct);
-        await RecordAsync(session, actorId, "hub.identity.changed", """
-            INSERT INTO "HubChange"("ConnectionId","UserId","ExternalIdentityId","ExternalUserId","PreviousState","CurrentState","Reason")
-            VALUES (:connection, :user, :identity, :subject, :previous, :current, 'identity.observed') RETURNING "Id"
-            """, query => query.SetParameter("connection", state.ConnectionId).SetParameter("user", state.UserId)
-                .SetParameter("identity", state.ExternalIdentityId).SetParameter("subject", state.ExternalUserId)
-                .SetParameter("previous", (short?)previous, NHibernateUtil.Int16).SetParameter("current", (short)state.UpstreamAccountState), ct);
+        await RecordAsync(session, actorId, "hub.identity.changed", new HubChange
+        {
+            ConnectionId = state.ConnectionId, UserId = state.UserId, ExternalIdentityId = state.ExternalIdentityId, ExternalUserId = state.ExternalUserId,
+            PreviousState = (short?)previous, CurrentState = (short)state.UpstreamAccountState, Reason = "identity.observed",
+        }, ct);
     }
 
-    private static async Task RecordAsync(ISession session, Guid? actorId, string action, string insert, Func<ISQLQuery, IQuery> parameters,
-        CancellationToken ct)
+    private static async Task RecordAsync(ISession session, Guid? actorId, string action, HubChange change, CancellationToken ct)
     {
-        var change = await parameters(session.CreateSQLQuery(insert)).UniqueResultAsync<long>(ct);
-        await AccessAuditLog.RecordAsync(session, actorId, action, AccessAuditLog.HubChange, change, ct);
+        await session.SaveAsync(change, ct);
+        await AccessAuditLog.RecordAsync(session, actorId, action, AccessAuditLog.HubChange, change.Id, ct);
     }
 }

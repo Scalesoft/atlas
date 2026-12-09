@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using Atlas.Server.Features.Security.Domain;
 using Atlas.Server.Features.Security.Reauth;
+using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Security.Commands;
@@ -37,15 +39,15 @@ public sealed class EndReauthWindowHandler
         }
         if (Guid.TryParse(sessionId, out var browserSessionId))
         {
-            await m_session.CreateSQLQuery("""
-                INSERT INTO "RevokedBrowserSession" ("Id", "UserId") VALUES (:id, :user)
-                ON CONFLICT ("Id") DO NOTHING
-                """).SetParameter("id", browserSessionId).SetParameter("user", userId).ExecuteUpdateAsync(ct);
+            // Once: the account row held above serializes sign-outs of the account's sessions.
+            if (await m_session.GetAsync<RevokedBrowserSession>(browserSessionId, ct) is null)
+            {
+                await m_session.SaveAsync(new RevokedBrowserSession { Id = browserSessionId, UserId = userId }, ct);
+            }
             m_accessChanges.Changed();
         }
-        await m_session.CreateSQLQuery("""
-            UPDATE "ReauthChallenge" SET "WindowClosedAt" = now()
-            WHERE "UserId" = :user AND "SessionId" = :session AND "VerifiedAt" IS NOT NULL AND "WindowClosedAt" IS NULL
-            """).SetParameter("user", userId).SetParameter("session", sessionId).ExecuteUpdateAsync(ct);
+        await m_session.Query<ReauthChallenge>()
+            .Where(x => x.UserId == userId && x.SessionId == sessionId && x.VerifiedAt != null && x.WindowClosedAt == null)
+            .UpdateBuilder().Set(x => x.WindowClosedAt, x => DatabaseTime.Transaction()).UpdateAsync(ct);
     }
 }

@@ -44,6 +44,17 @@ public sealed class IntegrityRules : IPreUpdateEventListener, IPreDeleteEventLis
     internal static readonly IReadOnlyDictionary<string, Rule> Tables = new Dictionary<string, Rule>(StringComparer.Ordinal)
     {
         ["PageAccessEvent"] = Audit,
+        ["AccessAuditEvent"] = Audit,
+        ["ApiActivity"] = Audit,
+        ["HubChange"] = Audit,
+        ["RevokedBrowserSession"] = Audit,
+        ["UserAccountRevision"] = History,
+        ["UserGroupRevision"] = History,
+        ["PageAccessModeRevision"] = History,
+        ["SecurityConfigurationRevision"] = History,
+        ["TrustedAddressRevision"] = History,
+        ["VaultLocationRevision"] = History,
+        ["HubGroupBindingRevision"] = History,
         ["GroupMember"] = History,
         ["SpaceGrant"] = History,
         ["ResourceGrant"] = History,

@@ -37,11 +37,7 @@ public static class AccessAuditLog
     public static async Task RecordAsync(ISession session, Guid? actorId, string action, string target, object targetId, CancellationToken ct)
     {
         await session.FlushAsync(ct);
-        await session.CreateSQLQuery(Insert(target) + " VALUES (:actor, :action, :target)")
-            .SetParameter("actor", actorId, NHibernateUtil.Guid)
-            .SetParameter("action", action)
-            .SetParameter("target", targetId)
-            .ExecuteUpdateAsync(ct);
+        await session.SaveAsync(AccessAuditEvent.On(actorId, action, target, targetId), ct);
     }
 
     /// <summary>One event per row, in the order given: for a set write that returned the ids of the rows it changed.</summary>

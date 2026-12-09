@@ -9,6 +9,7 @@ using Atlas.Server.Features.Auth.Developer;
 using Atlas.Server.Features.Auth.OpenIdConnect.Commands;
 using Atlas.Server.Features.Auth.OpenIdConnect.Queries;
 using Atlas.Server.Features.Auth.Queries;
+using NHibernate.Linq;
 using Wolverine;
 
 namespace Atlas.Server.Features.Auth.OpenIdConnect;
@@ -131,8 +132,7 @@ public static class OidcEndpoints
                     }
                     context.Response.Headers.CacheControl = "no-store";
                     context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
-                    var hubManaged = await session.CreateSQLQuery("SELECT EXISTS (SELECT 1 FROM \"HubConnectionRevision\" WHERE \"Issuer\"=:issuer AND \"ActiveTo\" IS NULL)")
-                        .SetParameter("issuer", provider.Issuer).UniqueResultAsync<bool>(ct);
+                    var hubManaged = await session.Query<Hub.Domain.HubConnectionRevision>().AnyAsync(x => x.Issuer == provider.Issuer && x.ActiveTo == null, ct);
                     var message = hubManaged
                         ? "Oprávnění tohoto poskytovatele spravuje Hub. Mapování claimů nemění roli správce wiki."
                         : OidcAdminMapping.Matches(result.Principal, provider.AdminMappings)

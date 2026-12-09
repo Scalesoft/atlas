@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.DataProtection;
 using Atlas.Server.Features.ModuleSettings.Contracts;
 using Atlas.Server.Features.ModuleSettings.Domain;
+using Atlas.Server.Features.Auth.OpenIdConnect.Domain;
+using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 using Atlas.Server.Features.Auth.OpenIdConnect;
 
@@ -41,10 +43,9 @@ internal static class OidcSettingsReader
     public static async Task<OidcSettingsView> ToViewAsync(ISession session, StoredOidcSettings settings, OidcRuntimeConfiguration runtime, CancellationToken ct)
     {
         // What removing a provider costs (UX-N-12): the accounts that sign in through its issuer.
-        var linked = (await session.CreateSQLQuery("""
-                SELECT "Issuer", CAST(COUNT(DISTINCT "UserId") AS integer) FROM "ExternalIdentity" WHERE "ActiveTo" IS NULL GROUP BY "Issuer"
-                """).ListAsync<object[]>(ct))
-            .GroupBy(row => ((string)row[0]).TrimEnd('/'), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Sum(row => (int)row[1]));
+        // The distinct accounts of each issuer as written, summed over the issuers that differ only by a trailing slash.
+        var linked = (await session.Query<ExternalIdentity>().Where(e => e.ActiveTo == null).Select(e => new { e.Issuer, e.UserId }).Distinct().ToListAsync(ct))
+            .GroupBy(row => row.Issuer.TrimEnd('/'), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count());
         return new OidcSettingsView(settings.Version, settings.PublicOrigin,
             settings.Providers.Select(p => new OidcProviderView(p.Id, p.DisplayName, p.Issuer, p.ClientId,
                 !string.IsNullOrEmpty(p.ClientSecret), p.Scopes, p.AllowSignup,

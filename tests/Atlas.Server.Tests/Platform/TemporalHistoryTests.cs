@@ -36,6 +36,9 @@ public sealed class TemporalHistoryTests
         Assert.Equal(revisions[0].ActiveTo, revisions[1].ActiveFrom);
         Assert.Equal(revisions[1].ActiveTo, revisions[2].ActiveFrom);
         Assert.All(revisions.Take(2), r => Assert.True(r.ActiveTo > r.ActiveFrom));
+        // The wall clock moved between the appends (round trips apart): far more than the one-microsecond floor the transaction's own clock
+        // would leave.
+        Assert.True(revisions[2].ActiveFrom - revisions[0].ActiveFrom > TimeSpan.FromTicks(10 * TimeSpan.TicksPerMicrosecond));
         Assert.Null(revisions[2].ActiveTo);
     }
 }

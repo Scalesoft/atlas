@@ -176,7 +176,7 @@ zdvojí horkou cestu, platí totéž co u upsertu.
 | 1 | `AtlasPostgreSqlDialect : PostgreSQL83Dialect`. Funkce: `unaccent`, `octet_length`, `greatest`/`least`, `statement_timestamp`/`clock_timestamp`/`current_timestamp`, `date_trunc`, `gen_random_uuid`, `jsonb_extract_path_text`, `regexp_replace`, `similarity`, `md5`, `strpos`, `concat_ws`, `random`, `normalize`, `to_tsquery`/`websearch_to_tsquery`, `ts_rank`. Operátory: `<=>`, `@@`, jsonb `->>`/`@>`/`-`, test klíče funkčním tvarem (operátor `?` by kolidoval se značkou parametru NHibernate), `= ANY(?)` pro pole (nahradí text v `GuidList.In`), `IS DISTINCT FROM`, `+ interval`. Agregace s pořadím: `percentile_cont`/`mode() WITHIN GROUP`. Každá registrace jeden řádek a jeden test, který ji vykreslí a spustí proti databázi. | 2 |
 | 2 | Generátory LINQ pro tytéž funkce, aby šly volat i z `Query<T>()` | 1,5 |
 | 3 | Uživatelské typy: pgvector (parametr bez typu, `NpgsqlDbType.Unknown`, nebo `real[]` s přiřazovacím přetypováním; textový parametr databáze do sloupce `vector` nepřijme a entita přetypování přidat neumí, takže nejdřív spike), `uuid[]`/`text[]`, `interval` → `TimeSpan`, `date` → `DateOnly`, neprůhledný `tsvector` jen pro predikáty | 2–3 |
-| 4 | Dávkování: `adonet.batch_size` a měření. Tabulky s identitou (`KnowledgeChunk`, `AiUsage`, `SearchQueryLog`, `AppLog`, události) dávkovat inserty nemohou. Výchozí volba: identitu nechat a změřit; hromadný zápis logů (`AppLogWriter`, mimo session požadavku) přes `IStatelessSession`. Přechod na sekvenci s `pooled` optimalizérem je změna schématu: jen pokud měření ukáže potřebu, jako samostatná dávka s migrací a jejím testem | 1 |
+| 4 | Dávkování: `adonet.batch_size` a měření. Tabulky s identitou (`KnowledgeChunk`, `AiUsage`, `SearchQueryLog`, `AppLog`, události) dávkovat inserty nemohou. Výchozí volba: identitu nechat a změřit; hromadný zápis logů (`AppLogWriter`, mimo session požadavku) přes `IStatelessSession`. Přechod na sekvenci s `pooled` optimalizérem je změna schématu: jen pokud měření ukáže potřebu, jako samostatná dávka s migrací a jejím testem (rozhodnuto pro 5.5; po něm se znovu posoudí výjimky `AppLogWriter` a hromadný `AccessAuditLog.RecordAsync`, sporné případy 4 a 6 v § 11) | 1 |
 | 5 | Futures: spike a jeden platformní test (dva dotazy v jednom round tripu, s auto-prepare a po selhaném příkazu) | 0,5–1 |
 | 6 | Databázový čas: helper se **dvěma** hodinami, transakční čas (`current_timestamp`, dnes HQL v `DatabaseClock`, záměrně) a čas příkazu (`statement_timestamp`, dnes samostatné `SELECT` v `SetSpaceGrantHandler`, `HubReads`); v dotazech registrovaná funkce. Kde dnes rozhoduje databázový čas (hranice grantů proti vylučovacím omezením, fronta indexu), zůstane databázový čas; aplikační hodiny jen tam, kde SQL používá „teď“ bez porovnání s uloženými hranicemi. Tím zmizí poslední HQL a HQL se plošně zakáže | 0,5 |
 | 7 | Zámky: všechny advisory zámky do `AtlasLocks`, sdílené zámky řádků zůstávají jako SQL v `AtlasLocks` (§ 3); helper vzoru upsertu | 1 |
@@ -368,6 +368,22 @@ rozhodla ona a zvýšení stropu výjimek je součástí rozhodnutí.
    nativním příkazem (třída F podle § 3, nastavení transakce); strop výjimek +1. Zamítnuto: LINQ `Any` a `set_config` zvlášť, tedy
    druhý round trip u každého čtení obsahu.
 
-Strop výjimek po dávce 2: 106 → 109 (případy 1–3). `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
+4. **`AppLogWriter`** (dávka 5): jeden vícehodnotový `INSERT` na dávku záznamů logu zůstává nativní (horká cesta); entity
+   s identitou by znamenaly N příkazů na dávku, NHibernate inserty s identitou nedávkuje ani přes `IStatelessSession`. Strop +1.
+5. **`RecordApiActivityHandler`** (dávka 5): `ApiActivity` a jeho auditní událost v jednom atomickém příkazu (CTE s `RETURNING`
+   a dohledáním prostoru) při každém zápisu přes API a MCP zůstává nativní; převod by dal dva až tři round tripy a ztratil atomicitu.
+   Strop +1; zůstane výjimkou i po sekvenci.
+6. **Hromadný `AccessAuditLog.RecordAsync`** (dávka 5): jeden `INSERT … SELECT FROM unnest(:ids) WITH ORDINALITY` pro libovolný
+   počet událostí v daném pořadí (`RevokeAll`: stovky) zůstává nativní; jednotlivá událost je entita `AccessAuditEvent` (jeden příkaz
+   jako dřív, `HotPathStatementTests`). Strop +1.
+
+Převedená místa horké cesty mají před převodem i po něm jeden příkaz na volání (měří `HotPathStatementTests` přes `SqlRecording`):
+- kontrola odvolané relace;
+- otevření stránky;
+- jednotlivá auditní událost.
+
+Čísla případů 4–6 plynou z toho, že NHibernate provádí inserty s identitou po jednom.
+
+Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
 a smaže se se svým `string_to_array` v dávce Collaboration a Boards.
