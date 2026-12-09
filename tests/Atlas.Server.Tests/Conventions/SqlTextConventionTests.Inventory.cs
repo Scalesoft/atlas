@@ -240,8 +240,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Security.Domain.SecurityHistory.ConfigurationAsync"] = new(2, 5),
         ["Atlas.Server.Features.Vaults.Domain.VaultLocationHistory.RecordAsync"] = new(2, 5),
         ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordAsync"] = new(2, 5),
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync"] = new(1, 5),
         ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = new(1, 5),
         ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = new(2, 5),
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(1, 5),
@@ -678,7 +676,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 580;
+    private const int DebtCeiling = 577;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 109;
@@ -1149,8 +1147,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = 1,
         ["Atlas.Server.Platform.Identity.AccessSql.ObjectGrantRoleText"] = 3,
         ["Atlas.Server.Platform.Identity.AccessSql.SpaceInAi"] = 1,
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordAsync"] = 2,
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync"] = 1,
         ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = 1,
         ["Atlas.Server.Platform.Identity.DownloadCredentials.ReadAsync"] = 1,
         ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.HubGroupsAsync"] = 1,
@@ -1216,7 +1212,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 909;
+    private const int SqlLiteralCeiling = 906;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1234,6 +1230,7 @@ public sealed partial class SqlTextConventionTests
     {
         ["Atlas.Server.Platform.Persistence.AtlasNpgsqlDriver"] = "forgets the prepared statements of a failed command (npgsql#6391); writes no SQL of its own",
         ["Atlas.Server.Platform.Persistence.AtlasDialect"] = "PostgreSQL83Dialect with the operators queried through LINQ and QueryOver, each with its test (any_uuid)",
+        ["Atlas.Server.Platform.Persistence.DatabaseWallClock.ClockTimestamp"] = "clock_timestamp, registered in AtlasDialect: the wall clock a history interval closes at (TemporalHistory)",
         ["Atlas.Server.Platform.Persistence.UuidIn"] = "QueryOver's any_uuid: renders the dialect's function, no SQL of its own",
         ["Atlas.Server.Platform.Persistence.Uuids.In"] = "LINQ's any_uuid: the column is one of the ids, one uuid[] parameter",
         ["Atlas.Server.Features.Auth.Persistence.DatabaseClock.TransactionTimestamp"] = "current_timestamp, NHibernate's own dialect function (now()): the transaction's clock that CHECK constraints compare",
@@ -1317,7 +1314,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync(action)",
         // one of the target columns AccessAuditLog names (SpaceGrant, ResourceGrant…), not text from the caller
         "Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync(target)",
-        "Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync(action)",
         "Atlas.Server.Platform.Identity.ShareRevocation.RecordAsync(action)",
         "Atlas.Server.Platform.Jobs.JobRequests.QueueAsync(jobId)",
         "Atlas.Server.Platform.Jobs.JobRequests.QueueAsync(key)",

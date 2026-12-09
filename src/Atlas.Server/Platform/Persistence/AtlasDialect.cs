@@ -16,5 +16,7 @@ public sealed class AtlasDialect : PostgreSQL83Dialect
     public AtlasDialect()
     {
         RegisterFunction(AnyUuid, new SQLFunctionTemplate(NHibernateUtil.Boolean, "(?1 = ANY(?2))"));
+        // The wall clock (DatabaseWallClock, TemporalHistory): moves within a transaction, unlike current_timestamp.
+        RegisterFunction("clock_timestamp", new NoArgSQLFunction("clock_timestamp", NHibernateUtil.UtcDateTime, true));
     }
 }
