@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { attachFlowchartHandles } from './handles'
+import { attachDiagramHandles } from './diagramHandles'
 
 afterEach(() => { document.body.replaceChildren() })
 
@@ -13,7 +13,7 @@ function drawing(source: string, markup?: string) {
     + '<g class="node" data-id="A"><rect/></g><g class="node" data-id="B"><rect/></g><g class="node" data-id="Z"><rect/></g></svg>'
   const said: (string | undefined)[] = []
   const written: string[] = []
-  const handles = attachFlowchartHandles({ root, stage, doc: document, active: () => true, source: () => source, write: next => written.push(next), status: text => said.push(text) })
+  const handles = attachDiagramHandles({ root, stage, doc: document, active: () => true, source: () => source, write: next => written.push(next), status: text => said.push(text) })
   handles.refresh()
   const node = (id: string) => stage.querySelector<SVGGElement>(`g.node[data-id="${id}"]`)!
   const port = (side: string) => {
@@ -97,17 +97,24 @@ describe('editing an edge of a flowchart', () => {
 })
 
 describe('editing a text of another kind of diagram', () => {
-  it('edits a text the source has once and says why one it has more often is left to the source', () => {
-    const { root, stage, said, written } = drawing('sequenceDiagram\n  Klient->>Server: Požadavek\n  Server-->>Klient: Odpověď',
-      '<svg><text class="actor">Klient</text><text class="messageText">Požadavek</text></svg>')
-    const [actor, message] = [...stage.querySelectorAll('text')]
-    message!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+  it('edits a text the source has once as a label and says why another one is left to the source', () => {
+    const { root, stage, said, written } = drawing('stateDiagram-v2\n  Navrh --> Schvaleni : odeslat\n  Schvaleni --> Hotovo : schválit',
+      '<svg><text class="state">Schvaleni</text><text class="transition">odeslat</text></svg>')
+    const [state, transition] = [...stage.querySelectorAll('text')]
+    transition!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
     const field = root.querySelector<HTMLInputElement>('.rename')!
-    expect(field.value).toBe('Požadavek')
-    field.value = 'Dotaz'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(written).toEqual(['sequenceDiagram\n  Klient->>Server: Dotaz\n  Server-->>Klient: Odpověď'])
-    actor!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+    expect(field.value).toBe('odeslat')
+    field.value = 'předat'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(written).toEqual(['stateDiagram-v2\n  Navrh --> Schvaleni : předat\n  Schvaleni --> Hotovo : schválit'])
+    // A state's name is what other lines refer to: no label of its own.
+    state!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
     expect(said.at(-1)).toMatch(/víckrát/)
     expect(written).toHaveLength(1)
+  })
+
+  it('leaves a flowchart\'s other texts (a subgraph title) to the source, whose syntax they follow', () => {
+    const { root, stage, said, written } = drawing('flowchart LR\n  subgraph one [Fáze]\n    A --> B\n  end', '<svg><g class="cluster"><text>Fáze</text></g></svg>')
+    stage.querySelector('text')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
+    expect([root.querySelector('.rename[data-shown]'), written, said.filter(Boolean)]).toEqual([null, [], []])
   })
 })

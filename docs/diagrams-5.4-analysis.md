@@ -219,11 +219,16 @@ Každé gesto je **jeden textový edit zdroje** (jeden krok historie), ne druhý
 | Lišta vybrané hrany: smazat, Delete | řádek se rozdělí, kde odkaz byl (`A --> B --> C` bez B → C je `A --> B` a `C`); hranu `A & B --> C` jen ve zdroji; čísla v `linkStyle` se posunou |
 | Lišta vybraného uzlu: tvar | závorky definice (`A[text]` → `A{text}`, `A([text])`…), popisek zůstane, jak byl zapsán; uzel `A@{ … }` jen ve zdroji |
 | Lišta vybraného uzlu: smazat, Delete | všechny jeho hrany (jako výše), pak řádky, které jmenují jen jeho (definice, `style`, `click`; ze seznamu `class` vypadne); uzel ve skupině `&` jen ve zdroji |
-| Jiné typy než vývojový diagram: dvojklik na text | text, který je ve zdroji právě jednou, se přepíše na místě; jméno, které se opakuje (účastník, třída), jen ve zdroji |
+| Sekvenční diagram: tažení z bodu pod účastníkem k jinému | nový řádek `A->>B: Zpráva` nad první zprávou pod místem puštění (jinak na konec) a rovnou úprava textu |
+| Sekvenční diagram: lišta zprávy | šipka přepsaná (`->>`, `-->>`, `-x`, `-)`…), odesílatel a příjemce prohozeni, řádek o jeden výš nebo níž (ne mezi úvodní deklarace), řádek smazán |
+| Sekvenční diagram: lišta účastníka, `+` vedle něj | alias nebo `participant` ↔ `actor` v jeho poslední deklaraci; chybějící deklarace (i těch před ním) na konec úvodních, aby pořadí zůstalo; nový `participant P3 as Nový` za ním; smazání s jeho zprávami, poznámkami a aktivacemi (poznámka nad víc účastníky jen ve zdroji) |
+| Jiné typy: dvojklik na text | text, který je ve zdroji právě jednou jako popisek, se přepíše na místě; jméno, které se opakuje (účastník, třída), jen ve zdroji |
 | Přepínač směru LR/TD v hlavičce panelu | první řádek `flowchart LR` ↔ `flowchart TD` |
 | Alt+↑/↓ v kódu | přesun řádků (už v Monaco: `linesOperations`) |
 
-Mimo 5.4: přesun uzlu myší (nemá kam se zapsat), přejmenování opakovaného jména a tahátka pro jiné typy než úprava textu.
+Mimo 5.4: přesun uzlu myší (nemá kam se zapsat), přejmenování opakovaného jména a tahátka pro další typy (stavový, tříd) než úprava textu. Zprávy sekvenčního diagramu se k řádkům přiřazují pořadím (`[data-et=message]` kreslí Mermaid v pořadí zdroje); nesedí-li počet nebo zdroj obsahuje, co čtení nezná, nenabídnou se.
+
+Pravidla, která gesta sekvenčního diagramu drží (a `sequence.mermaid.test.ts` ověřuje proti Mermaidu na zdrojích s `box`, `create`/`destroy`, aktivacemi, bloky, komentáři a entitami): pořadí účastníků podle prvního výskytu zůstane, a když by ho úprava změnila, deklaruje se co nejméně účastníků v úvodu; zpráva s `+`/`-` nebo zpráva hned za `create`/`destroy` se neobrací, neposouvá ani nemaže; nikdo nedostane zprávu před svým `create` ani po `destroy`; `box` neztratí členy. Každé gesto hledá svou část ve zdroji, jak je v tu chvíli (uzel a účastník podle id, šipka a zpráva podle obsahu), takže přepsání textu vedle ani úprava kolegy nezpůsobí zápis na jiné místo.
 Úchyty podle AGENTS.md: hover nesmí hýbat cílem, místo pro úchyty rezervované, fokus viditelný, celé gesto i
 z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
 

@@ -98,6 +98,39 @@ export interface DiagramsStrings {
   nodeFixed: string
   /** A double click on a text of another kind of diagram that is no label written once in the source (a name, a keyword, a number). */
   textInSource: string
+  /** A gesture on a part the source no longer has as the drawing shows it (typed on, changed by a colleague): nothing is written. */
+  partChanged: string
+  /** A sequence diagram's handles: the hint line, a participant's bar and points, a message's bar, a message dragged to a participant. */
+  editHintSequence: string
+  participantBar: string
+  participantLabel: (label: string) => string
+  participantKindBox: string
+  participantKindActor: string
+  participantAdd: string
+  participantRemove: string
+  /**
+   * Why the source has to make a change of a participant or a message: one named with others (`Note over A,B`), an activation, a
+   * participant made or ended in the course of the diagram, an order the preview cannot keep; and why a message dropped among
+   * messages the preview cannot tell apart in the source is not added.
+   */
+  participantInSource: string
+  messageInSource: string
+  messagesInSource: string
+  newParticipant: string
+  messageBar: string
+  messageLabel: (from: string, to: string, text: string) => string
+  messageRename: string
+  messageLineDotted: string
+  messageHeadCross: string
+  messageHeadAsync: string
+  messageReverse: string
+  messageUp: string
+  messageDown: string
+  messageRemove: string
+  newMessage: string
+  messageHint: string
+  messageTo: (from: string, to: string) => string
+  messageSelf: (from: string) => string
   /** The flowchart direction choice. */
   directionLabel: string
   directionLR: string

@@ -38,6 +38,14 @@ export function editableText(source: string, text: string): Span | undefined {
   return matching.length === 1 ? matching[0] : undefined
 }
 
+const namedCodes: Record<string, string> = { quot: '"', lt: '<', gt: '>', amp: '&', apos: "'", nbsp: ' ' }
+/**
+ * A text as Mermaid shows it: its entity codes (`#59;`, `#quot;`) as the characters they stand for. A name field shows this, and
+ * `diagramText` writes it back, so a text renamed twice is not encoded twice.
+ */
+export const shownText = (text: string) => text.replace(/#(\d+);/g, (all, code: string) => Number(code) <= 0x10ffff ? String.fromCodePoint(Number(code)) : all)
+  .replace(/#([a-z]+);/gi, (all, name: string) => namedCodes[name.toLowerCase()] ?? all)
+
 /** Characters that would end or change a label in some diagram, as Mermaid's entity codes (which every kind decodes). */
 export const diagramText = (text: string) => text.replace(/\s+/g, ' ').trim()
   .replace(/[#;":<>]/g, character => ({ '#': '#35;', ';': '#59;', '"': '#quot;', ':': '#58;', '<': '#lt;', '>': '#gt;' })[character]!)

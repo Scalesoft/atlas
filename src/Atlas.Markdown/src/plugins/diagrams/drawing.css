@@ -34,6 +34,8 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 /* The points on a node's sides (handles.ts): a ring on the outline that fills with the accent and shows its + under the pointer; the
    button around it is the larger target. While a line is dragged only its starting point stays, filled. */
 .port { width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: crosshair; }
+/* Above a bar: a selected part's bar may lie over the point of the part under the pointer (a message's bar under a participant). */
+.port { z-index: 1; }
 .port::before, .port::after { content: ""; grid-area: 1 / 1; }
 .port::before { box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent, #176b77); background: var(--paper, #ffffff);
   box-shadow: 0 1px 4px rgb(0 0 0 / .18); transition: background-color var(--md-motion-fast) var(--md-motion-ease); }
@@ -43,6 +45,19 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
   .port:hover::before { background: var(--accent, #176b77); }
   .port:hover::after { opacity: 1; }
 }
+/* A sequence diagram's participant answers like a node: its box (or figure) takes the accent under the pointer, when selected (a
+   step stronger) and as the participant a dragged message goes to; the selected message's line takes the accent too. */
+:host([data-interactive]) [data-et=participant] { cursor: pointer; }
+:host([data-interactive]) [data-et=participant] :is(rect, circle, line) { transition: stroke var(--md-motion-fast) var(--md-motion-ease); }
+:host([data-interactive]) [data-et=participant]:is([data-active], [data-drop-target]) :is(rect, circle, line) { stroke: var(--accent, #58a9b9) !important; }
+:host([data-interactive]) [data-et=participant][data-selected] :is(rect, circle, line) { stroke: var(--accent, #58a9b9) !important; stroke-width: 2px !important; }
+/* A participant's own target (sequenceHandles.ts) lies over its box in Tab order and takes no pointer; its focus is that box's ring. */
+.md-participant-hit { fill: none; stroke: none; pointer-events: none; }
+.md-participant-hit:focus { outline: none; }
+.md-participant-hit:focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
+:host([data-interactive]) [data-et=participant][data-focus-visible] { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
+:host([data-interactive]) [data-et=message] { transition: stroke var(--md-motion-fast) var(--md-motion-ease); }
+:host([data-interactive]) [data-et=message][data-selected] { stroke: var(--accent, #58a9b9) !important; }
 /* While a line is dragged its starting point is filled, without its +. */
 .port[data-origin]::after { opacity: 0; }
 .port:focus-visible { outline: none; }
@@ -57,6 +72,11 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .bar > button:disabled { opacity: .45; cursor: default; }
 .bar[data-for=node] { translate: -50% calc(-100% - 20px); }
 .bar[data-below] { translate: -50% 10px; }
+.bar[data-beside=right] { translate: 0 -50%; }
+.bar[data-beside=left] { translate: -100% -50%; }
+/* Upright in the margin beside a part of a narrow diagram (a message), where across it would cover its neighbours. */
+.bar[data-upright] { flex-direction: column; }
+.bar[data-upright] > .separator { width: 18px; height: 1px; margin: 3px 0; }
 .bar[data-for=node][data-below] { translate: -50% 20px; }
 .bar > .separator { width: 1px; height: 18px; margin: 0 3px; background: var(--line, #d7dee6); }
 :is(.bar > button, .rename):focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }

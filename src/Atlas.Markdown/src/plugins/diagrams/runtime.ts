@@ -5,7 +5,8 @@ import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type Markdo
 import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, withoutFetches, type DiagramProblem } from './problems'
 import { diagramDrawing } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
-import { attachFlowchartHandles } from './handles'
+import { attachDiagramHandles } from './diagramHandles'
+import { readSequence } from './sequence'
 import styles from './style.css?inline'
 import drawingStyles from './drawing.css?inline'
 
@@ -231,7 +232,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     // Set by each drawing, which reads the theme anyway: reading it here too resolved every diagram's style twice on mount.
     let themeSignature = ''
     let monaco: SourceEditor | undefined, mounting = false, problem: DiagramProblem | undefined
-    let handles: { refresh(): void; destroy(): void } | undefined
+    let handles: { refresh(drawnFrom?: string): void; takes(element: Element): boolean; destroy(): void } | undefined
     const editable = () => !stopped && !signal.aborted && !!context.editor?.isEditable && !!context.update
     // Monaco is weak on touch: a coarse pointer keeps the textarea (§ 4.1).
     const wantsMonaco = () => !!view?.matchMedia && !view.matchMedia('(pointer: coarse)').matches
@@ -263,7 +264,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     fixButton.onclick = () => { fix?.(); if (opened) (monaco ?? textarea).focus() }
     let opened = false
     let open: { dialog: HTMLDialogElement; release: () => void; still: HTMLElement } | undefined
-    const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart : diagramsStrings.editHint
+    const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart
+      : readSequence(context.data.source) ? diagramsStrings.editHintSequence : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
     const syncMode = () => {
@@ -395,7 +397,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const kept = context.editor?.isEditable ? takeMarkdownDraft<MarkdownDiagramData>(context.editor, 'diagram', context.data) : undefined
     textarea.value = kept?.source ?? context.data.source; captionInput.value = kept?.caption ?? context.data.caption; syncContent()
     /** The new drawing fades in over the old one; in the open editor the height between them eases too (nothing flashes). */
-    const show = (next: SVGSVGElement) => {
+    /** `source` is the one the drawing was made from: the handles read its parts from it, not from a source typed on since. */
+    const show = (next: SVGSVGElement, source: string) => {
       next.setAttribute('part', 'drawing')
       const motion = markdownMotion(visual), duration = motion.duration('base')
       // Not on the page: there an eased height reflowed the whole document every frame (a colleague's edit, a theme change), and
@@ -413,7 +416,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (Math.abs(to - from) >= 1) animateMarkdownMotion(drawing.stage, [{ height: `${from}px` }, { height: `${to}px` }], { duration, fill: 'none' }, motion)
       }
       hasVisual = true
-      handles?.refresh()
+      handles?.refresh(source)
       // The page behind the dialog follows the edit: its still copy is the new drawing, so closing changes no height (no jump).
       if (open && open.still.parentNode === figure) { const still = stillCopy(); figure.replaceChild(still, open.still); open.still = still }
     }
@@ -468,7 +471,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               const drawn = diagramDrawing(svg, doc)
               if (!drawn) throw new Error(diagramsStrings.invalidSource)
               drawingCost = performance.now() - started
-              show(drawn); mark(undefined)
+              show(drawn, data.source); mark(undefined)
               if (elkTooLarge) say(diagramsStrings.elkTooLarge(edges, ELK_EDGE_LIMIT)); else if (keepNote) keepNote = false; else say('')
               return true
             } finally { renderLifetime.signal.removeEventListener('abort', removeScratch); scratch.remove() }
@@ -575,11 +578,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     drawing.root.addEventListener('click', event => {
       if (!opened || !(event.target instanceof Element) || event.defaultPrevented) return
       const line = drawingLine(context.data.source, clickedNames(event.target))
-      // A flowchart's node or edge (its wide stroke or its label) is selected by the handles and keeps the keyboard.
-      const selects = event.target.closest('.md-edge-hit, g.node[role=button]') ?? (drawing.root.querySelector('.md-edge-hit') && event.target.closest('g.edgeLabel'))
-      if (line) reveal(line, !selects)
+      // A part the handles select (a node, an edge, a participant, a message) keeps the keyboard.
+      if (line) reveal(line, !handles?.takes(event.target))
     })
-    handles = attachFlowchartHandles({
+    handles = attachDiagramHandles({
       root: drawing.root, stage: drawing.stage, doc,
       // A gesture rewrites the document's source: not while the field holds text the document refused, which it would replace.
       active: () => opened && editable() && !diverged(),

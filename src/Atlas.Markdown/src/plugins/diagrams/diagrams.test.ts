@@ -179,6 +179,27 @@ describe('diagram module', () => {
     expect(document.querySelector('.md-diagram-message')!.hasAttribute('data-shown')).toBe(true)
     expect(document.querySelector('.md-diagram-status')!.textContent).toContain('nahradil zdroj')
   })
+  // The source typed over beside the drawing becomes another kind: the drawing's handles follow it, on a page and on a board.
+  it.each([{ board: false }, { board: true }])('switches the handles to the kind the source is typed into (board: $board)', async ({ board }) => {
+    const { editor, input } = await mountedEditor({ board })
+    const hint = document.querySelector('.md-diagram-editor-hint')!
+    mermaid.render.mockResolvedValue({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node" data-id="A" id="md-diagram-9-flowchart-A-0"><rect/><text>A</text></g></svg>' })
+    input('flowchart LR\n  A --> B')
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=A]')?.getAttribute('tabindex')).toBe('0'))
+    expect(hint.textContent).toContain('vybere uzel nebo šipku')
+    mermaid.render.mockResolvedValue({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><g><line data-et="life-line" data-id="K"/><g data-et="participant" data-id="K"><rect/><text>K</text></g></g>'
+      + '<g><line data-et="life-line" data-id="S"/><g data-et="participant" data-id="S"><rect/><text>S</text></g></g><text class="messageText">Ping</text><line data-et="message" data-id="i0"/></svg>' })
+    input('sequenceDiagram\n  K->>S: Ping')
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('.md-participant-hit[data-id=K]')?.getAttribute('tabindex')).toBe('0'))
+    expect([drawn(document)!.querySelector('[data-id=A]'), drawn(document)!.querySelectorAll('.md-edge-hit').length]).toEqual([null, 1])
+    expect(hint.textContent).toContain('vybere účastníka nebo zprávu')
+    // A gesture there writes the document as typing into the source does.
+    drawn(document)!.querySelector('.md-participant-hit[data-id=K]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
+    const field = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!.querySelector<HTMLInputElement>('.rename')!
+    field.value = 'Klient'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('sequenceDiagram\n  participant K as Klient\n  K->>S: Ping')
+  })
+
   it('writes flowchart gestures in the open drawing as one edit of the source each', async () => {
     const { host, editor } = await mountedEditor()
     const node = '<g class="node" data-id="B" id="md-diagram-9-flowchart-B-1"><rect/><text>B</text></g>'
