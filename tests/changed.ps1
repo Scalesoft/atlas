@@ -250,5 +250,16 @@ $states = @{
     'editor corpus'           = Get-InputState $root $tree ($editorInputs + 'tests/fixtures')
     'tooling'                 = Get-InputState $root $tree @('tooling', '.github', 'Dockerfile', 'tests/upgrade', 'version.json', 'src/Atlas.Web/release-notes')
 }
-$passed = Invoke-TestParts -Parts $parts -Arguments $arguments -States $states -Logs (Join-Path $root 'artifacts/changed') -Title 'Changed' -BuildEditor:($frontend -or $fixtures)
+# The vitest parts run at once, each its own process at half the cores (the editor's config sets none: all of them). Six of them
+# kept over 150 jsdom workers on 64 threads beside the server tests, and tests that take under a second alone timed out at 5 s
+# (19 web files in one run on an otherwise idle machine, 2026-12-09). Together they get the half one vitest run measured best at
+# (vite.config.ts); VITEST_MAX_WORKERS is vitest's own override and the jobs inherit it.
+$vitestParts = @($parts.Keys | Where-Object { $_ -match 'vitest|corpus' -and -not ($states[$_] -and (Test-CachedPass $root "Changed-$_" $states[$_])) })
+$workers = $env:VITEST_MAX_WORKERS
+if ($vitestParts.Count -gt 1) { $env:VITEST_MAX_WORKERS = [Math]::Max(4, [Math]::Floor([Environment]::ProcessorCount / 2 / $vitestParts.Count)) }
+try {
+    $passed = Invoke-TestParts -Parts $parts -Arguments $arguments -States $states -Logs (Join-Path $root 'artifacts/changed') -Title 'Changed' -BuildEditor:($frontend -or $fixtures)
+} finally {
+    $env:VITEST_MAX_WORKERS = $workers
+}
 exit $(if ($passed) { 0 } else { 1 })
