@@ -36,7 +36,7 @@ public sealed class GitBackupSync(AtlasDatabase database, AttachmentFiles attach
     {
         using var session = database.OpenSession();
         using var tx = session.BeginTransaction();
-        await session.CreateQuery("delete from GitBackupPage").ExecuteUpdateAsync(ct);
+        await session.Query<GitBackupPage>().DeleteAsync(ct);
         await tx.CommitAsync(ct);
     }
 
@@ -368,10 +368,11 @@ public sealed class GitBackupSync(AtlasDatabase database, AttachmentFiles attach
         session.DefaultReadOnly = true;
         using var tx = session.BeginTransaction(IsolationLevel.RepeatableRead);
         var pages = await session.Query<Page>().ToListAsync(ct);
-        var current = (await session.CreateQuery("select r.PageId, r.Id, r.Title from PageRevision r where r.ActiveTo is null")
-                .ListAsync<object[]>(ct)).ToDictionary(x => (Guid)x[0], x => (Id: (Guid)x[1], Title: (string)x[2]));
-        var published = (await session.CreateQuery("select p.Id, r.Version from Page p, PageRevision r where r.Id = p.PublishedRevisionId")
-                .ListAsync<object[]>(ct)).ToDictionary(x => (Guid)x[0], x => (int)x[1]);
+        var current = (await session.Query<PageRevision>().Where(r => r.ActiveTo == null).Select(r => new { r.PageId, r.Id, r.Title })
+                .ToListAsync(ct)).ToDictionary(x => x.PageId, x => (x.Id, x.Title));
+        var published = (await (from p in session.Query<Page>()
+                                join r in session.Query<PageRevision>() on p.PublishedRevisionId equals (Guid?)r.Id
+                                select new { p.Id, r.Version }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Version);
         var publications = (await session.Query<PagePublication>().Where(x => x.ActiveTo == null).ToListAsync(ct))
             .GroupBy(x => x.PageId).ToDictionary(x => x.Key, x => x.First());
         var organization = (await session.Query<PageOrganizationRevision>().Where(x => x.ActiveTo == null).ToListAsync(ct))
@@ -406,12 +407,12 @@ public sealed class GitBackupSync(AtlasDatabase database, AttachmentFiles attach
         using var tx = session.BeginTransaction();
         foreach (var chunk in behind.Chunk(500))
         {
-            var rows = await session.CreateQuery("select r.Id, r.PageId, r.Version, r.AuthorId, r.ActiveFrom, r.GroupId from PageRevision r where r.PageId in (:pages)")
-                .SetParameterList("pages", chunk).ListAsync<object[]>(ct);
+            var rows = await session.Query<PageRevision>().Where(r => chunk.Contains(r.PageId))
+                .Select(r => new { r.Id, r.PageId, r.Version, r.AuthorId, r.ActiveFrom, GroupId = (Guid?)r.GroupId }).ToListAsync(ct);
             // The snapshot may be older than a revision saved since: never ahead of the page as the snapshot sees it.
             // A revision from before 3.6 has no group: it is a version of its own (PageRevision.GroupId).
-            result.AddRange(rows.Select(x => new PendingRevision((Guid)x[0], (Guid)x[1], (int)x[2], (Guid)x[3], Utc((DateTime)x[4])!.Value,
-                    x[5] is Guid group && group != Guid.Empty ? group : (Guid)x[0]))
+            result.AddRange(rows.Select(x => new PendingRevision(x.Id, x.PageId, x.Version, x.AuthorId, Utc(x.ActiveFrom)!.Value,
+                    x.GroupId is { } group && group != Guid.Empty ? group : x.Id))
                 .Where(x => x.Version > (state.GetValueOrDefault(x.PageId)?.Version ?? 0) && x.Version <= snapshot.Pages[x.PageId].Version));
         }
         await tx.CommitAsync(ct);
@@ -429,9 +430,9 @@ public sealed class GitBackupSync(AtlasDatabase database, AttachmentFiles attach
         session.DefaultReadOnly = true;
         using var tx = session.BeginTransaction();
         var revision = await session.GetAsync<PageRevision>(id, ct) ?? throw new GitException("Revize stránky nebyla nalezena.");
-        var assets = await session.CreateQuery(
-                "from Attachment a where a.Id in (select b.AttachmentId from PageRevisionAttachment b where b.RevisionId = :revision)")
-            .SetParameter("revision", id).ListAsync<Attachment>(ct);
+        var assets = await session.Query<Attachment>()
+            .Where(a => session.Query<PageRevisionAttachment>().Where(b => b.RevisionId == id).Select(b => b.AttachmentId).Contains(a.Id))
+            .ToListAsync(ct);
         await tx.CommitAsync(ct);
         return (revision, assets);
     }

@@ -1,7 +1,9 @@
 using System.Text.Json;
+using Atlas.Server.Features.YouTrack.Domain;
 using Atlas.Server.Features.YouTrack.Queries;
 using Atlas.YouTrack;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.YouTrack.Commands;
 
@@ -31,8 +33,8 @@ public sealed class StoreYouTrackProjectKeysHandler(ISession session)
         if (after != before)
         {
             // A bulk update of this one column: a save closing the row meanwhile keeps its ActiveTo, and this write then does nothing.
-            await session.CreateQuery("update YouTrackConfiguration set ProjectKeysJson = :keys where Id = :id and ActiveTo is null")
-                .SetParameter("keys", after).SetParameter("id", row.Id).ExecuteUpdateAsync(ct);
+            await session.Query<YouTrackConfiguration>().Where(x => x.Id == row.Id && x.ActiveTo == null)
+                .UpdateBuilder().Set(x => x.ProjectKeysJson, after).UpdateAsync(ct);
         }
     }
 }

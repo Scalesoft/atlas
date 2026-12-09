@@ -52,6 +52,12 @@ One contract for every surface. Motion tokens are in `src/Atlas.Web/src/motion.c
 
 Follow [docs/background-jobs.md](docs/background-jobs.md#migrace-dat-mezi-verzemi). A FluentMigrator migration changes the schema and makes only the quick data changes the new code needs at once. A slower or content-wide data conversion is a background job that the migration requests with a queued `JobRun` row. It runs in short checkpointed batches while the application runs, so the code reads both data shapes until it ends. It stays in the product as an idempotent rebuild from the current state that an administrator can run again from Úlohy; only a one-off conversion from an old shape is removed, in the next release. Each such job has a server test over existing rows, including a second run that changes nothing.
 
+# Persistence
+
+- Data is read and written through mapped NHibernate entities: queries with QueryOver or LINQ `session.Query<T>()` (futures for independent reads), writes through the entities, set-based changes with LINQ DML only where `ContentRowEffects` derives nothing from the row. PostgreSQL functions and operators are registered in the dialect, each a real function or operator with its test, never a template that hides a subquery.
+- SQL text in code is an exception: `CreateSQLQuery`, HQL, `ReadRowsAsync`, Npgsql commands, and SQL fragments in criteria and mappings (`Expression.Sql`, `SqlProjection`, `Subselect`, `Formula`). It is allowed only for a database feature QueryOver and LINQ cannot reach, measured performance, or code without a session; "simpler as SQL" is no reason. No procedures, functions, triggers or access logic in the database.
+- `SqlTextConventionTests` lists every such place as a justified exception (reason, ruled-out alternative, measuring test for performance) or as debt with its batch of [docs/persistence-queryover-plan.md](docs/persistence-queryover-plan.md); four ceilings (debt, justified calls, SQL literals, HQL) only fall, and only the owner raises one, so a new exception needs the owner too. Never extend existing SQL text: convert what you touch, or leave it as it is.
+
 # Editor (Atlas.Markdown)
 
 - The editor is part of Atlas: the package `src/Atlas.Markdown` (`@atlas/markdown`, in the `src/Atlas.Web` pnpm workspace) and the library `src/Atlas.Markdown.Sync` with `tests/Atlas.Markdown.Sync.Tests`, history included ([docs/markdown](docs/markdown/README.md)). There are no separate editor releases or packages; change the editor in the same commit as its use.

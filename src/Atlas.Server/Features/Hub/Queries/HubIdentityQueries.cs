@@ -3,6 +3,7 @@ using Atlas.Server.Features.Hub.Domain;
 using Atlas.Server.Features.Hub.Persistence;
 using Atlas.Server.Features.Hub.Contracts;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.Hub.Queries;
 
@@ -37,14 +38,13 @@ public sealed class HubIdentityQueriesHandler(ISession session)
         var connection = await HubReads.CurrentAsync(session, ct);
         if (connection is null || connection.Mode == HubConnectionMode.Disabled) return [];
         var now = await HubReads.NowAsync(session, ct);
-        return (await session.CreateQuery("""
-            select e.Id from ExternalIdentity e where e.ActiveTo is null and e.Issuer = :issuer
-            and e.UserId in (select u.Id from UserAccount u where u.IsActive = true)
-            and not exists (from HubIdentityState s where s.ExternalIdentityId = e.Id and s.ConnectionId = :connection
-                and s.LastAttemptAt >= :revision and s.NextAttemptAt > :now)
-            order by e.Id
-            """).SetParameter("issuer", connection.Issuer).SetParameter("connection", connection.ConnectionId)
-            .SetParameter("revision", connection.ActiveFrom).SetParameter("now", now).SetMaxResults(HubSynchronizer.DueBatch).ListAsync<Guid>(ct)).ToArray();
+        var active = session.Query<UserAccount>().Where(u => u.IsActive).Select(u => u.Id);
+        var waiting = session.Query<HubIdentityState>().Where(s => s.ConnectionId == connection.ConnectionId
+            && s.LastAttemptAt >= connection.ActiveFrom && s.NextAttemptAt > now);
+        return (await session.Query<ExternalIdentity>()
+            .Where(e => e.ActiveTo == null && e.Issuer == connection.Issuer && active.Contains(e.UserId)
+                && !waiting.Any(s => s.ExternalIdentityId == e.Id))
+            .OrderBy(e => e.Id).Select(e => e.Id).Take(HubSynchronizer.DueBatch).ToListAsync(ct)).ToArray();
     }
 
     public async Task<DateTime?> Handle(NextHubIdentityDue query, CancellationToken ct)
@@ -52,12 +52,11 @@ public sealed class HubIdentityQueriesHandler(ISession session)
         if ((await Handle(new ListDueHubIdentities(), ct)).Count > 0) return await HubReads.NowAsync(session, ct);
         var connection = await HubReads.CurrentAsync(session, ct);
         if (connection is null || connection.Mode == HubConnectionMode.Disabled) return null;
-        return await session.CreateQuery("""
-            select min(s.NextAttemptAt) from HubIdentityState s, ExternalIdentity e
-            where e.Id = s.ExternalIdentityId and e.ActiveTo is null and e.Issuer = :issuer
-            and e.UserId in (select u.Id from UserAccount u where u.IsActive = true)
-            and s.ConnectionId = :connection and s.LastAttemptAt >= :revision
-            """).SetParameter("issuer", connection.Issuer).SetParameter("connection", connection.ConnectionId)
-            .SetParameter("revision", connection.ActiveFrom).UniqueResultAsync<DateTime?>(ct);
+        var active = session.Query<UserAccount>().Where(u => u.IsActive).Select(u => u.Id);
+        return await (from s in session.Query<HubIdentityState>()
+                      join e in session.Query<ExternalIdentity>() on s.ExternalIdentityId equals e.Id
+                      where e.ActiveTo == null && e.Issuer == connection.Issuer && active.Contains(e.UserId)
+                          && s.ConnectionId == connection.ConnectionId && s.LastAttemptAt >= connection.ActiveFrom
+                      select s.NextAttemptAt).MinAsync(ct);
     }
 }

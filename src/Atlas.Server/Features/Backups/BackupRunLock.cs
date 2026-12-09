@@ -5,7 +5,7 @@ namespace Atlas.Server.Features.Backups;
 /// <summary>
 /// One Git synchronisation at a time: the job runs one at a time by itself, but „Synchronizovat teď“ runs in its request and must not
 /// meet it in the local clone. A session-level advisory lock on its own connection, because a run spans several journal
-/// transactions (docs/architecture.md, raw SQL category 2). It is scoped to the schema, so independent wiki databases and tests
+/// transactions (a justified exception of docs/persistence-queryover-plan.md § 3). It is scoped to the schema, so independent wiki databases and tests
 /// never block each other, and released when the connection is lost.
 /// </summary>
 internal sealed class BackupRunLock : IAsyncDisposable

@@ -6,6 +6,7 @@ using Atlas.Server.Features.Auth.Recovery.Domain;
 using Atlas.Server.Features.Contacts.LinkRun;
 using Atlas.Server.Platform.Jobs;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.Auth.Recovery.Commands;
 
@@ -66,10 +67,8 @@ public sealed class RedeemRecoveryTokenHandler
             await m_session.SaveAsync(credential, ct);
         }
         credential.PasswordHash = m_hasher.HashPassword(user, command.NewPassword);
-        await m_session.CreateQuery("update BuiltinAccountToken set ConsumedAt = :now where UserId = :user and ConsumedAt is null")
-            .SetParameter("now", now)
-            .SetParameter("user", user.Id)
-            .ExecuteUpdateAsync(ct);
+        await m_session.Query<BuiltinAccountToken>().Where(t => t.UserId == user.Id && t.ConsumedAt == null)
+            .UpdateBuilder().Set(t => t.ConsumedAt, now).UpdateAsync(ct);
         token.ConsumedAt = now;
         await m_audit.RecordAsync(null, user.Id, "credential.recovered", ct);
         return user;

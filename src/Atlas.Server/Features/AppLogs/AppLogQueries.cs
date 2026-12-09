@@ -38,7 +38,7 @@ public sealed class AppLogQueryHandler(ISession session, AdministrationAccess ad
 {
     public const int DefaultTake = 100, MaxTake = 1000;
 
-    // Native SQL, category 5 of docs/architecture.md: keyset-paged filter over the AppLog table (no entity), plus FILTER counts in SummaryAsync.
+    // Native SQL, debt of SqlTextConventionTests (docs/persistence-queryover-plan.md): keyset-paged filter over the AppLog table (no entity), plus FILTER counts in SummaryAsync.
     public async Task<AppLogPage> Handle(ListAppLog query, CancellationToken ct)
     {
         await administration.RequireWikiAdminAsync(ct);

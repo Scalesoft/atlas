@@ -2,6 +2,8 @@ using Atlas.Server.Features.Auth.OpenIdConnect;
 using Atlas.Server.Features.Hub.Contracts;
 using Atlas.Server.Features.Hub.Domain;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
+using Atlas.Server.Features.Auth.Domain;
 
 namespace Atlas.Server.Features.Hub.Persistence;
 
@@ -63,10 +65,10 @@ public static class HubSettingsReader
 
     public static async Task RequireRecoveryAsync(ISession session, AtlasOidcOptions oidc, CancellationToken ct)
     {
-        var count = await session.CreateQuery("""
-            select count(u.Id) from UserAccount u, BuiltinCredential c where c.UserId=u.Id and u.IsActive=true and u.IsWikiAdmin=true
-            and u.OidcAdminIssuer is null and c.PasswordHash is not null and length(c.PasswordHash)>0
-            """).UniqueResultAsync<long>(ct);
+        var count = await (from u in session.Query<UserAccount>()
+                           join c in session.Query<BuiltinCredential>() on u.Id equals c.UserId
+                           where u.IsActive && u.IsWikiAdmin && u.OidcAdminIssuer == null && c.PasswordHash != null && c.PasswordHash.Length > 0
+                           select u.Id).CountAsync(ct);
         if (!oidc.BuiltinEnabled || count == 0) throw new ApiException(409, "Před zapnutím Hub oprávnění zachovejte aktivního místního správce s heslem a povolené místní přihlášení.");
     }
 

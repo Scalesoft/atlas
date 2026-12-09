@@ -1,50 +1,189 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Pages.Domain;
+using Atlas.Server.Features.Spaces.Domain;
+using Atlas.Server.Features.TreeReferences;
+using Atlas.Server.Platform;
 using Atlas.Server.Tests.Platform;
 using Xunit;
 
 namespace Atlas.Server.Tests.Conventions;
 
 /// <summary>
-/// docs/architecture.md (Konvence kódu): native SQL is the exception, and each place that writes it belongs to a category. This test
-/// reads the IL of the server assembly for every call of CreateSQLQuery, ReadRowsAsync, the Npgsql command types and CreateCommand of a
-/// connection (session.Connection.CreateCommand() too) and allows one
-/// only in the methods listed below, each with its category. The list is exact both ways: a new method fails, and so does a listed
-/// one that no longer writes native SQL. A new entry names the category it belongs to; a method that fits none is written with
-/// QueryOver or LINQ instead.
-/// What it cannot see: SQL in the embedded files of the migrations, and a call made through a delegate or another wrapper.
+/// docs/architecture.md (Konvence kódu) and docs/persistence-queryover-plan.md: data is read and written through mapped entities with
+/// QueryOver or LINQ; SQL text is a justified exception or debt that only shrinks. This test reads the IL of the server assembly for
+/// everything that runs SQL text: native queries (CreateSQLQuery, ReadRowsAsync), HQL, SQL fragments in criteria and mappings
+/// (Expression.Sql, SqlProjection, SQLCriterion, Subselect, Formula, mapping Where/OrderBy/Loader/SqlInsert…, filters), function
+/// templates and SqlString, the driver's commands, Weasel and the migration processor. A server method that runs a statement it takes as
+/// an argument (sql, where, statement) counts at its callers too. Each call site is either Justified (its reason, the alternative that was
+/// ruled out and, for performance, the test that measures it) or Debt (the batch of the plan that converts it), with its exact number of
+/// calls, both ways; the totals have ceilings that only fall.
+/// What it cannot see: SQL in the embedded files of the migrations (out of scope); overloads of one method share one site. The second
+/// ratchet counts the SQL-looking literals of every method, for SQL handed on in another way.
 /// </summary>
 [Trait("Category", "Guard")]
-public sealed class SqlTextConventionTests
+public sealed partial class SqlTextConventionTests
 {
-    /// <summary>The categories of docs/architecture.md, plus the one the document lacks: a read that bypasses NHibernate and its flush.</summary>
-    private enum Kind
+    /// <summary>Why a call site may keep SQL text for good (docs/persistence-queryover-plan.md § 3).</summary>
+    private enum Why
     {
-        /// <summary>2: advisory and row locks, transaction variables.</summary>
-        Lock,
-        /// <summary>3: code without an NHibernate session.</summary>
-        OutsideOrm,
-        /// <summary>4: an atomic or set-based write in one statement.</summary>
-        AtomicWrite,
-        /// <summary>5: an authorized or performance-critical read projection.</summary>
-        ReadProjection,
-        /// <summary>SessionExtensions.ReadRowsAsync: nothing is flushed first, so only a read that needs no pending change of the session.</summary>
-        ReadRows,
+        /// <summary>F: a statement, clause or call form neither QueryOver nor LINQ emits, even with a function registered in the dialect.</summary>
+        NoQueryApi,
+        /// <summary>P: measured performance; the record names the test that measures it.</summary>
+        Measured,
+        /// <summary>N: no NHibernate session exists there (startup before the session factory, a dedicated connection).</summary>
+        NoSession,
+        /// <summary>Calls a command API but runs no SQL of its own (the driver's command, the transaction handed to Wolverine).</summary>
+        NoSql,
+    }
+
+    private sealed record Native(Why Why, int Calls, string Reason, string RuledOut, Type? Evidence = null);
+
+    private sealed record Owed(int Calls, int Batch);
+
+    private static readonly Lazy<(Dictionary<string, int> Calls, HashSet<string> TextParameters)> Scanned = new(Scan);
+
+    private static readonly Lazy<Dictionary<string, int>> Found = new(() => Scanned.Value.Calls);
+
+    [Fact]
+    public void SQL_text_is_run_only_where_it_is_justified_or_owed()
+    {
+        var problems = new List<string>();
+        foreach (var (site, calls) in Found.Value.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            var listed = Justified.TryGetValue(site, out var native) ? native.Calls : Debt.TryGetValue(site, out var owed) ? owed.Calls : (int?)null;
+            if (listed is null)
+            {
+                problems.Add($"{site}: runs SQL text in {calls} call(s). Use QueryOver or LINQ over mapped entities; a justified exception goes "
+                    + "into Justified with its reason, the ruled-out alternative and, for performance, its measuring test.");
+            }
+            else if (listed != calls)
+            {
+                problems.Add($"{site}: listed with {listed} call(s) running SQL text, but has {calls}.");
+            }
+        }
+        problems.AddRange(Justified.Keys.Concat(Debt.Keys).Where(site => !Found.Value.ContainsKey(site))
+            .Select(site => $"{site}: listed, but runs no SQL text any more; remove it and lower its ceiling."));
+        problems.AddRange(Justified.Keys.Intersect(Debt.Keys, StringComparer.Ordinal).Select(site => $"{site}: both justified and owed."));
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+        // The scan sees the places where SQL text belongs, so finding none elsewhere is not a scan that sees nothing.
+        Assert.Contains(Found.Value.Keys, site => site.StartsWith("Atlas.Server.Platform.Persistence.AtlasLocks.", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Native_SQL_is_written_only_where_the_list_says()
+    public void Every_parameter_listed_as_carrying_no_SQL_is_a_text_parameter_of_a_method_that_runs_SQL()
     {
-        var found = ServerIl.Calls.Where(call => IsNativeSql(call.Callee))
-            .Select(call => call.Site).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var stale = NotSqlParameters.Where(name => !Scanned.Value.TextParameters.Contains(name)).ToArray();
+        Assert.True(stale.Length == 0, "Listed as carrying no SQL, but no longer a text parameter of a method that runs SQL text: " + string.Join(", ", stale));
+    }
 
-        var problems = found.Where(site => !Allowed.ContainsKey(site))
-            .Select(site => $"{site}: writes native SQL. Use QueryOver or LINQ, or list the method here with its category (docs/architecture.md).")
-            .Concat(Allowed.Keys.Except(found, StringComparer.Ordinal).Select(site => $"{site}: listed, but writes no native SQL any more."))
+    [Fact]
+    public void Every_justified_exception_carries_its_reason()
+    {
+        var problems = Justified.Where(pair => string.IsNullOrWhiteSpace(pair.Value.Reason) || string.IsNullOrWhiteSpace(pair.Value.RuledOut))
+            .Select(pair => $"{pair.Key}: a justified exception names its reason and the alternative that was ruled out.")
+            .Concat(Justified.Where(pair => pair.Value.Why == Why.Measured && pair.Value.Evidence is null)
+                .Select(pair => $"{pair.Key}: a performance exception names the test that measures it."))
+            .Concat(Justified.Where(pair => pair.Value.Why == Why.NoSession && pair.Key[..pair.Key.LastIndexOf('.')] is var type
+                    && (type.EndsWith("Handler", StringComparison.Ordinal) || type.EndsWith("Consumer", StringComparison.Ordinal)))
+                .Select(pair => $"{pair.Key}: a message handler always has a session."))
             .ToArray();
         Assert.True(problems.Length == 0, string.Join("\n", problems));
-        // The scan sees the places where native SQL belongs, so finding none elsewhere is not a scan that sees nothing.
-        Assert.Contains("Atlas.Server.Platform.Persistence.AtlasLocks", found.Select(site => site[..site.LastIndexOf('.')]));
+    }
+
+    /// <summary>
+    /// The totals only fall: a conversion lowers its ceiling in the same commit, and raising one is the owner's explicit decision. A
+    /// justified site cannot gain a statement, nor can a new method of SQL literals or HQL slip in with a bare count.
+    /// </summary>
+    [Fact]
+    public void The_ratchets_stay_at_their_ceilings_and_every_debt_has_its_batch()
+    {
+        AssertCeiling("The debt", Debt.Values.Sum(owed => owed.Calls), DebtCeiling);
+        AssertCeiling("The justified calls", Justified.Values.Sum(native => native.Calls), JustifiedCeiling);
+        AssertCeiling("The SQL literals", SqlLiterals.Values.Sum(), SqlLiteralCeiling);
+        AssertCeiling("HQL", ServerIl.Calls.Count(call => IsHql(call.Callee)), HqlCeiling);
+        var orphans = Debt.Where(pair => pair.Value.Batch is < 1 or > 13).Select(pair => pair.Key).ToArray();
+        Assert.True(orphans.Length == 0, "Debt without a batch of docs/persistence-queryover-plan.md § 6: " + string.Join(", ", orphans));
+    }
+
+    /// <summary>
+    /// SQL that reaches the database other than by the calls above is caught by its literals, per method, exact both ways. Constants are
+    /// compiled into the methods that use them. Out of scope: the migrations and code the compiler generates (regular expressions).
+    /// </summary>
+    [Fact]
+    public void SQL_text_literals_only_shrink()
+    {
+        var found = ServerIl.Literals
+            .Where(literal => literal.Type.Namespace is { } ns && ns.StartsWith("Atlas.Server", StringComparison.Ordinal)
+                && !ns.StartsWith("Atlas.Server.Persistence.Migrations", StringComparison.Ordinal) && SqlText().IsMatch(literal.Text))
+            .GroupBy(literal => literal.Site, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+        var problems = new List<string>();
+        foreach (var (site, literals) in found.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (!SqlLiterals.TryGetValue(site, out var listed))
+            {
+                problems.Add($"{site}: {literals} literal(s) of SQL text. Use QueryOver or LINQ; SQL text belongs only to a justified exception.");
+            }
+            else if (listed != literals)
+            {
+                problems.Add($"{site}: listed with {listed} literal(s) of SQL text, but has {literals}.");
+            }
+        }
+        problems.AddRange(SqlLiterals.Keys.Where(site => !found.ContainsKey(site)).Select(site => $"{site}: listed, but holds no SQL text any more."));
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    /// <summary>
+    /// LINQ DML (Update, Delete, InsertInto) writes without the entity, so it bypasses ContentRowEffects and IntegrityRules exactly as
+    /// SQL does. On the tables whose rows bring derived rows along it is allowed only where the list says why nothing derives from it.
+    /// </summary>
+    [Fact]
+    public void Rows_of_pages_boards_tree_nodes_and_spaces_are_written_by_LINQ_DML_only_where_the_list_says()
+    {
+        var found = ServerIl.Calls.Where(call => WritesDerivedRows(call.Callee)).Select(call => call.Site).ToHashSet(StringComparer.Ordinal);
+        // The scan sees DML on these tables: an update of Page, an insert into Space (the target of Into), not an insert read from Page.
+        var dml = typeof(NHibernate.Linq.DmlExtensionMethods).GetMethods();
+        Assert.True(WritesDerivedRows(dml.First(method => method.Name == nameof(NHibernate.Linq.DmlExtensionMethods.UpdateAsync)).MakeGenericMethod(typeof(Page))));
+        Assert.True(WritesDerivedRows(typeof(NHibernate.Linq.InsertBuilder<Board>).GetMethod(nameof(NHibernate.Linq.InsertBuilder<Board>.Into))!.MakeGenericMethod(typeof(Space))));
+        Assert.False(WritesDerivedRows(dml.First(method => method.Name == nameof(NHibernate.Linq.DmlExtensionMethods.InsertBuilder)).MakeGenericMethod(typeof(Page))));
+
+        var problems = found.Where(site => !DmlOnDerivedRows.ContainsKey(site))
+            .Select(site => $"{site}: writes Page, PageRevision, Board, TreeReference or Space by LINQ DML. Write the entity (ContentRowEffects) or list it here with its reason.")
+            .Concat(DmlOnDerivedRows.Keys.Where(site => !found.Contains(site)).Select(site => $"{site}: listed, but writes none of them by LINQ DML any more."))
+            .ToArray();
+        Assert.True(problems.Length == 0, string.Join("\n", problems));
+    }
+
+    /// <summary>LINQ DML on a derived-row table: the only type argument of Update and Delete is the written table, the last of InsertInto and Into.</summary>
+    private static bool WritesDerivedRows(MethodBase callee)
+    {
+        Type[] derived = [typeof(Page), typeof(PageRevision), typeof(Board), typeof(TreeReference), typeof(Space)];
+        return callee.IsGenericMethod && derived.Contains(callee.GetGenericArguments()[^1])
+            && (callee.DeclaringType == typeof(NHibernate.Linq.DmlExtensionMethods) && callee.Name != nameof(NHibernate.Linq.DmlExtensionMethods.InsertBuilder)
+                || callee.DeclaringType is { IsGenericType: true } builder && builder.GetGenericTypeDefinition() == typeof(NHibernate.Linq.InsertBuilder<>));
+    }
+
+    /// <summary>
+    /// An own criterion or projection writes SQL text the way Expression.Sql does; an own dialect, driver or interceptor can rewrite every
+    /// statement (a lock string, a prepared statement); an own SQL function or HQL generator, or a [LinqExtensionMethod], calls a database
+    /// function by name past the dialect. Only the types and methods listed here, each with its reason.
+    /// </summary>
+    [Fact]
+    public void The_server_extends_NHibernate_only_where_the_list_says()
+    {
+        Type[] bases = [typeof(NHibernate.Criterion.ICriterion), typeof(NHibernate.Criterion.IProjection), typeof(NHibernate.Dialect.Dialect),
+            typeof(NHibernate.Driver.IDriver), typeof(NHibernate.IInterceptor), typeof(NHibernate.Dialect.Function.ISQLFunction),
+            typeof(NHibernate.Linq.Functions.IHqlGeneratorForMethod), typeof(NHibernate.Linq.Functions.IHqlGeneratorForProperty)];
+        var types = typeof(PlatformServiceCollectionExtensions).Assembly.GetTypes();
+        var own = types.Where(type => bases.Any(extended => extended.IsAssignableFrom(type))).Select(type => type.FullName!)
+            .Concat(types.SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                .Where(method => method.IsDefined(typeof(NHibernate.Linq.LinqExtensionMethodAttribute), false))
+                .Select(method => method.DeclaringType!.FullName + "." + method.Name))
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(OwnNHibernateExtensions.Keys.Order(StringComparer.Ordinal), own);
     }
 
     /// <summary>
@@ -89,459 +228,110 @@ public sealed class SqlTextConventionTests
         Assert.True(problems.Length == 0, string.Join("\n", problems));
     }
 
+    /// <summary>Forms of SQL text the server does not use today are recognised too, so the first one fails the ratchet; LINQ's CreateQuery is not SQL text.</summary>
+    [Fact]
+    public void The_scan_recognises_forms_of_SQL_text_the_server_does_not_use_yet()
+    {
+        MethodBase[] sql =
+        [
+            typeof(NHibernate.ISession).GetMethod(nameof(NHibernate.ISession.CreateQuery), [typeof(string)])!,
+            typeof(NHibernate.Criterion.Expression).GetMethod(nameof(NHibernate.Criterion.Expression.Sql), [typeof(string)])!,
+            typeof(NHibernate.Criterion.SQLCriterion).GetConstructors()[0],
+            typeof(NHibernate.Mapping.ByCode.IPropertyMapper).GetMethod(nameof(NHibernate.Mapping.ByCode.IPropertyMapper.Formula))!,
+            typeof(NHibernate.Mapping.ByCode.IClassAttributesMapper).GetMethod(nameof(NHibernate.Mapping.ByCode.IClassAttributesMapper.Where))!,
+            typeof(NHibernate.Mapping.ByCode.IFilterMapper).GetMethod(nameof(NHibernate.Mapping.ByCode.IFilterMapper.Condition))!,
+            typeof(NHibernate.Engine.FilterDefinition).GetConstructors()[0],
+            typeof(NHibernate.Dialect.Function.SQLFunctionTemplate).GetConstructors()[0],
+            typeof(NHibernate.Dialect.Function.VarArgsSQLFunction).GetConstructors()[0],
+            typeof(NHibernate.SqlCommand.SqlString).GetMethod(nameof(NHibernate.SqlCommand.SqlString.Parse))!,
+            typeof(System.Data.Common.DbCommand).GetProperty(nameof(System.Data.Common.DbCommand.CommandText))!.SetMethod!,
+            typeof(Npgsql.NpgsqlConnection).GetMethod(nameof(Npgsql.NpgsqlConnection.BeginBinaryImport), [typeof(string)])!,
+        ];
+        Assert.All(sql, method => Assert.True(RunsSqlText(method), method.DeclaringType + "." + method.Name));
+        Assert.All(typeof(IQueryProvider).GetMethods().Where(method => method.Name == nameof(IQueryProvider.CreateQuery)),
+            method => Assert.False(RunsSqlText(method)));
+    }
+
     private static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
         => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path))))!;
 
-    // CreateCommand of System.Data covers session.Connection.CreateCommand(), the driver command NHibernate hands out (a DbConnection).
-    private static bool IsNativeSql(MethodBase callee) => callee.Name is "CreateSQLQuery" or "ReadRowsAsync"
-        || callee.Name == "CreateCommand" && callee.DeclaringType is { Namespace: "Npgsql" or "System.Data" or "System.Data.Common" }
-        || callee.DeclaringType is { Namespace: "Npgsql" } && callee.IsConstructor && callee.DeclaringType.Name is "NpgsqlCommand" or "NpgsqlBatch";
+    private static void AssertCeiling(string what, int total, int ceiling) => Assert.True(total == ceiling, total > ceiling
+        ? $"{what}: {total}, over the ceiling of {ceiling}. Convert instead of adding; only the owner raises a ceiling."
+        : $"{what} fell to {total}: lower the ceiling of {ceiling} to it in the same commit.");
 
     /// <summary>
-    /// The methods that write native SQL as of 2026-10-30. The category is chosen by what the method's own native statements do, not by
-    /// its name: a statement that inserts, updates or deletes is AtomicWrite, FOR UPDATE/SHARE and advisory locks are Lock, a query
-    /// setting (set_config, SET LOCAL) is Lock, ANALYZE and code without a session is OutsideOrm, and ReadProjection and ReadRows are for SELECT only.
-    /// A method whose native SQL is a SELECT (BoardPagePurge.PurgeAsync, HubMigrationHandler.SaveObservationAsync) stays a read even
-    /// though the rest of it writes through the ORM.
+    /// The calls of SQL text per site, and the text parameters of the server methods that run it. Such a method may take SQL from its
+    /// caller under any name (sql, where, tail, insert…), so each of its string parameters makes it a sink unless NotSqlParameters says the
+    /// parameter carries no SQL: a call of a sink counts at its caller as well, until no new sink appears.
     /// </summary>
-    private static readonly Dictionary<string, Kind> Allowed = new(StringComparer.Ordinal)
+    private static (Dictionary<string, int> Calls, HashSet<string> TextParameters) Scan()
     {
-        ["Atlas.Server.Features.Access.Commands.RevokeAllAccessHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.WikiAdminsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Access.Domain.RevokeAllRows.CloseLocalMembershipsAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Access.Domain.RevokeAllRows.ImpactAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Administration.SpaceAccessKind.ForResourceAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Administration.Domain.GroupHistory.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Ai.Access.AiAccessAdministrationHandler.GroupViewAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Ai.Access.AiPolicyResolver.ResolveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Ai.Settings.Queries.GetAiOverviewHandler.UsageAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Ai.Settings.SavedProfiles.SavedProfileStore.RequireNameAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Ai.Usage.Commands.RecordAiUsageHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexTasks.EnqueuePageAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexTasks.EnqueueSpaceAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Contacts.PageObjectMentionRebuildJob.RunAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.PageObjectMentions.MentionedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.PageObjectMentions.RefreshAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Contacts.PageObjectMentions.RefreshStaleAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageLinks.PageLinkRebuildJob.RunAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.ActivateAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.CancelAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.ClaimAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.CompletenessAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.DeleteTaskAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.EnqueueInconsistentAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.GenerationQuery"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.IndexedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.InsertOwnNeighborsAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.LockNeighborsAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.AiIndex.IndexStore.LockPageAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.AiIndex.IndexStore.LockTaskAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.AiIndex.IndexStore.MissingAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.NearestPagesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.NeighborRefreshesDueAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.NextDueAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.PagesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.PurgeBatchAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.QueueAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.RefreshGenerationNeighborsAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.RefreshNeighborsAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.ReleaseAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.ReleaseLeaseAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.RemoveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.ReusableAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.SampleTitlesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.StartAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiIndex.IndexStore.StatsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiIndex.IndexStore.WriteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.LinkCandidatesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.LinkCandidatesSemanticAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.MayCreateBelowPageAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.PlacementAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.PrepareAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.RankByContextAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.SpaceInAiAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.TemplateAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.ApiActivity.Commands.RecordApiActivityHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.AppLogs.AppLogQueryHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.AppLogs.AppLogQueryHandler.SummaryAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Feedback.AiFeedbackStore.GetAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Feedback.AiFeedbackStore.OwnedAnswerAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Feedback.AiFeedbackStore.SaveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.AiProposalStore.InsertAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.AiProposalStore.MoveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.AiProposalStore.Query"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.AiProposalStore.SupersedeAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.CancelStaleAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.CompleteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.ConversationQuery"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.DailyCountAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.DeleteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.DependenciesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.HasPreparingAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.HistoryAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.InsertConversationAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.InsertDependenciesAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.InsertMessageAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.InsertTurnAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.ListOwnedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.LockAllOwnedAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.LockExpiredAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.MessageAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.MessagesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.NextOrdinalAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.RepinProfileAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Persistence.ConversationStore.SetListedAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.ChunkTextsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.CurrentSpacesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.DescribeAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.PublishedRevisionsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SummarySourcesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Auth.Commands.MarkReleaseNotesSeenHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Auth.Commands.SaveAiPreferencesHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Auth.Developer.Queries.FindDeveloperAccountHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Auth.OpenIdConnect.OidcEndpoints.MapOpenIdConnect"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Auth.Queries.CurrentAiPreference.LoadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Auth.Queries.GetCurrentUserHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.BackupRunLock.DisposeAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Features.Backups.BackupRunLock.TryAcquireAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Features.Backups.Commands.AuthorizeBackupDestinationHandler.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Git.GitBackupService.SnapshotAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.ExportAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Installation.AttachmentBlobsPart.ExportAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.ContentTokenAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WatermarkAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.InstallationRestore.ClearAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Installation.InstallationRestore.IsEmptyAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.InstallationRestore.RestoreTablesAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Installation.InstallationRestore.ValidateAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.TableBackup.ChangeStampAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.TableBackup.ExportRowsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.TableBackup.InsertAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Installation.TableBackup.RebuildAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Installation.TableBackup.RestoreRowsAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Backups.Installation.TableSchema.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Backups.Installation.VaultFilesPart.ExportAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.BoardContent.ListAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.BoardContent.ResolveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.BoardContent.SearchAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.BoardContent.UnderAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Boards.BoardObjectType.ProjectAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.Commands.BoardBatchWriter.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Boards.Commands.BoardBatchWriter.RequireBudgetAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.Domain.BoardAccess.ReadSharedAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Boards.Domain.BoardPagePurge.PurgeAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.Domain.BoardPurge.DeleteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Boards.Domain.BoardSearch.RefreshAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Boards.Queries.ListBoardsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Collaboration.Commands.LiveWriteCommandsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAllAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.ClearAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.OfAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Comments.CommentSearch.SearchAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Comments.Persistence.CommentWrites.DeriveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Comments.Queries.CommentReads.CountAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Comments.Queries.CommentReads.PageAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Comments.Queries.GetCommentCountsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.AccountContacts.FormerCandidateAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.AccountContacts.HeldAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.AccountContacts.OwnContactIdAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.AccountContacts.SweepAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.Commands.AccountContactSuggestionsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.Commands.ResolveAccountContactHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Contacts.Commands.ContactDuplicatesHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.Commands.MergeContactsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.ContactLinkMigration.LinkBatchAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Contacts.ContactLinkMigration.RevisionsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.LinkRun.ContactLinkRuns.SaveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Contacts.Persistence.ContactDirectory.CandidatesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Contacts.Persistence.ContactDuplicates.RefuseAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.ContentExport.Queries.BuildContentExportHandler.ReadableLinksAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.ContentExport.Queries.RevalidateContentExportHandler.RequireFinalAuthorityAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Entities.Commands.AnnounceCatalogRebuildHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Entities.Queries.ListEntitiesHandler.Handle"] = Kind.ReadRows,
-        ["Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.BindingAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Hub.Domain.HubHistory.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Hub.Commands.HubConfigurationHandler.ValidateCommitAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.ApplyPageBoundaryAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.CloseGrantAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.ReplaceMembershipAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.SaveObservationAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Migration.HubMigrationSnapshot.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Persistence.HubReads.NowAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.BindingVersionAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.HealthAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Hub.Queries.HubSettingsQueriesHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.Sql"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.Commands.RecordAiInteractionHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.KnowledgeMaintenance.DismissDuplicatePagesHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.DuplicatePageStore.DismissAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.KnowledgeMaintenance.DuplicatePageStore.ListAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.GetAiQualityReportHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.GetAiUsageReportHandler.DaysAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.GetAiUsageReportHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.GetAiUsageReportHandler.ProvidersAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.KnowledgeMaintenance.Queries.ContentValidationStore.ValidateAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Linking.Lexicon.Queries.SpaceLexiconHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Mcp.Domain.McpPagePaths.DescribeAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Mcp.McpVisibility.ExcludedSpacesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Mcp.McpVisibility.PagesInScopeAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Mcp.McpVisibility.RequireSpaceAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Mcp.Queries.GetMcpPageStatesHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.ModuleSettings.OidcRuntimeLoader.LoadAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Features.ModuleSettings.Queries.OidcSettingsReader.ToViewAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Notifications.Commands.MarkNotificationsReadHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Notifications.NotificationReads.PageAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Notifications.NotificationReads.UnreadAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Notifications.NotificationRequestedHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Notifications.Queries.GetNotificationPreferencesHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Objects.Commands.ObjectTrashHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CopySpaceDefaultsAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CurrentVersionAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.Commands.SetPageGrantHandler.WriteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.PageAccessAudit.RecordOpeningAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.PageItemAccess.CopyFromParentAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.PageItemAccess.ResetAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageAccess.Queries.GetPageAccessHistoryHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.CandidatesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.Query"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.ShareLinksAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageAccess.Queries.PagePeopleHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageHistory.Queries.GetPageHistoryHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkStore.CheckAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkStore.FindByTitleAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkStore.LinksHereAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedPeopleAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageLinks.PageLinkStore.ResolveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageOrganization.Domain.PagePurge.RunAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageOrganization.Domain.TitleOrder.SetAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.NextDueAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.RunDueAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.RunOneAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Features.PageTags.PageTagStore.BrowseAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageTags.PageTagStore.CreateAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageTags.PageTagStore.CandidatesInSpaceAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageTags.PageTagStore.PreviousBoundariesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.MayStewardAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.WithoutStewardAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationStewards.DeactivatedAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.PageVerifications.PageVerificationReader.ReadAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.PageVerifications.PageVerificationReader.StatesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.PageVerificationReader.StatesInSpaceAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.PageVerificationReader.ReadersAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.Queries.PageVerificationQueryHandler.Handle"] = Kind.ReadRows,
-        ["Atlas.Server.Features.PageVerifications.SendVerificationNoticesHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageTags.PageTagStore.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageTags.PageTagStore.ReadManyAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageTags.PageTagStore.ResolveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PageTags.PageTagStore.SuggestAsync"] = Kind.ReadProjection,
-        // Znalosti 5.3: categories, people by knowledge and the topic index.
-        ["Atlas.Server.Features.Skills.SkillStore.ActiveGenerationAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.CategoriesAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.CategorizeAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.ContactsByNameAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.DeleteCategoryAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.NamedTopicsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.NearestAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.NeighborsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.RecordedAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.SaveCategoryAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.TopicRefsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.UsedAsContextAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.TopicIndexJob.ChangedAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.TopicIndexJob.HasNeighboursAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.TopicIndexJob.RefreshAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.TopicIndexJob.RunAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.TopicIndexJob.WriteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.EvidenceAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.GraphPairsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.RelationsAmongAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.OwnContactAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.IsWikiAdminAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.LinkAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.MergeAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.MoveContactAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.RemoveTopicAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.SaveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Skills.SkillStore.TaggedBeyondAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.SearchAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.SummariesAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.TopicAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.VisibleAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Skills.SkillStore.WouldCycleAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.PageTemplates.SetPageTemplateHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.ActiveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.ProgressAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.SkipAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.UnsavedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.ProjectorIndexJob.NextPagesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorIndex.EnsureFreshAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorIndex.RefreshAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.EditingAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.ProgressAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.CatalogSystemsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.ProgressAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.ActiveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.NextAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.StoreAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.UnsavedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Commands.SavePageHandler.RedirectMergedContactsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.CatalogsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.ConvertPagesAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.KeyMapAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.RepairOnOpenAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.RewriteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.UseAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Pages.Live.PageChangeListener.ExecuteAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Features.Pages.Objects.PageObjectType.ProjectAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.PersonalItems.Queries.PersonalItemsQueryHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.ManagedReleaseVaultsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Readership"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PageVerifications.Queries.SpaceReadership.SpaceReadsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Visible"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.PersonalLibrary.Commands.RecordPageVisitHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Projector.Commands.SetCatalogPageHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorCatalogReader.ContentsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorCatalogReader.PublicationsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorOpenings.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.LastChangesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.PageAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.SpaceAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.StateChangesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Projector.ProjectorPurge.PurgeAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Relations.Domain.UsageReasons.PartsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Relations.Domain.UsageReasons.ReadAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Relations.Persistence.RelationNodes.ReadAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.Search.SearchDocuments.ExecuteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Search.SearchDocumentsRebuildJob.RunBatchAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.BoundedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.DidYouMeanAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.ExcludedFromAiAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.GenerationActiveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.Hits"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.PageTextsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.PrepareAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Search.SearchSql.PrepareSimilarAsync"] = Kind.Lock,
-        ["Atlas.Server.Features.Search.SearchSql.SimilarAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.SimilarSemanticAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Search.SearchSql.SpacesAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.InsertAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.ListAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.ReadSecretAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.ResolveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Security.Commands.EndReauthWindowHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.AddressAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Security.Domain.SecurityHistory.ConfigurationAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Spaces.Queries.ListSpaceTrashHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.MentionedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.TrashedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.UnusedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.TrashCleanup.TrashCleanupRunner.StillDueAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.NodesAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.PurgeAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.UnderAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Vaults.Domain.VaultLocationHistory.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Vaults.Commands.VaultGrantHandler.ApplyAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory.LastChangeAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Vaults.Queries.VaultAccessDirectory.Query"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Vaults.Release.SecretReleaseHandler.AuditAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Features.Vaults.Release.SecretReleaseHandler.ConfirmedPageAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Vaults.Requests.AccessRequestReads.ListAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Vaults.Requests.VaultManagers.ResolveAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Vaults.VaultAccess.ReadSecretAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Events.Commands.RetryDeadOutboxMessagesHandler.Handle"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.CommentsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RefreshBoardAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RefreshPageAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RemoveAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.SweepAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.WriteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Linking.LinkingScope.RequireAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Linking.PlaceNames.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Features.Linking.Queries.ListUnlinkedHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Events.Queries.GetOutboxHealthHandler.Handle"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.AccessAuditLog.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.AccountHistory.RecordCredentialAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.BrowserSessionRevocations.IsRevokedAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.DownloadCredentials.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.HubGroupsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.EffectiveWikiAdmin.ReadAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.GrantSubjects.RequireExistsAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.PageAccessModeHistory.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.ShareRevocation.CloseAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.ShareRevocation.IssuerKeepsShareAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Identity.ShareRevocation.RecordAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.ShareRevocation.SpaceAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Identity.SpaceRoles.InAiAsync"] = Kind.ReadProjection,
-        // Job requests merge on the partial unique indexes and change a run only from the state they expect, each in one statement.
-        ["Atlas.Server.Platform.Jobs.JobRequests.CancelAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Jobs.JobRequests.LockJobAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Jobs.JobRequests.RetryAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Jobs.JobRequests.UpsertQueuedAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Objects.ObjectGrants.AccessAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Objects.ObjectPurge.AuditAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Objects.ObjectPurge.ForgetAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.AcquireAdvisoryAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.AcquireContentSharedAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockAccountSharedAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockGroupsForKeyShareAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockPagesForUpdateAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockRowAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockSpaceSharedAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.ReadSecurityConfigurationSharedAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.ReadSharedAsync"] = Kind.Lock,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.SetActorAsync"] = Kind.Lock,
-        // Runs no SQL of its own: NHibernate's command type, which forgets its prepared statements when it fails (PreparedStatements).
-        ["Atlas.Server.Platform.Persistence.AtlasNpgsqlDriver+ForgettingCommand..ctor"] = Kind.OutsideOrm,
-        // The rows written with a page, revision, board, tree node or space, inside NHibernate's flush (its listeners cannot query
-        // through the session there), and a page's space lock before its insert: the triggers' work until 2026110930.
-        ["Atlas.Server.Platform.Persistence.CollationVersion.ExecuteAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Platform.Persistence.CollationVersion.RefreshAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Platform.Persistence.ContentRowEffects.Command"] = Kind.AtomicWrite,
-        ["Atlas.Server.Platform.Persistence.DatabaseStatistics.RefreshAccessAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Platform.Persistence.DatabaseStatistics.RefreshImportedContentAsync"] = Kind.OutsideOrm,
-        // Runs no SQL: the command hands Wolverine the DbTransaction NHibernate keeps, for its envelope writes over ADO.NET.
-        ["Atlas.Server.Platform.Persistence.NHibernateEnvelopeTransaction.EnlistAsync"] = Kind.OutsideOrm,
-        // The runtime role and its rights, on a connection of the schema owner's own (no NHibernate session there).
-        ["Atlas.Server.Platform.Persistence.RuntimeDatabaseRole.EnsureAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Platform.Persistence.RuntimeDatabaseRole.ScalarAsync"] = Kind.OutsideOrm,
-        ["Atlas.Server.Platform.Persistence.SessionExtensions.ReadRowsAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAllAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAsync"] = Kind.ReadRows,
-        ["Atlas.Server.Platform.Retention.OperationalRetention.CountAsync"] = Kind.ReadProjection,
-        ["Atlas.Server.Platform.Retention.OperationalRetention.DeleteAsync"] = Kind.AtomicWrite,
-    };
+        var server = typeof(PlatformServiceCollectionExtensions).Assembly;
+        var sinks = new HashSet<string>(StringComparer.Ordinal);
+        var parameters = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            var calls = ServerIl.Calls.Where(call => RunsSqlText(call.Callee) || sinks.Contains(Key(call.Callee))).ToArray();
+            var sites = calls.Select(call => call.Site).ToHashSet(StringComparer.Ordinal);
+            var added = 0;
+            foreach (var callee in ServerIl.Calls.Select(call => call.Callee).Where(callee => callee.DeclaringType?.Assembly == server && sites.Contains(Key(callee))))
+            {
+                foreach (var parameter in callee.GetParameters().Where(parameter => parameter.ParameterType == typeof(string)))
+                {
+                    var name = Key(callee) + "(" + parameter.Name + ")";
+                    if (parameters.Add(name) && !NotSqlParameters.Contains(name) && sinks.Add(Key(callee)))
+                    {
+                        added++;
+                    }
+                }
+            }
+            if (added == 0)
+            {
+                return (calls.GroupBy(call => call.Site, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal), parameters);
+            }
+        }
+    }
+
+    /// <summary>A method as ServerIl names a site: the open type of a generic class.</summary>
+    private static string Key(MethodBase method)
+        => (method.DeclaringType is { IsGenericType: true } generic ? generic.GetGenericTypeDefinition() : method.DeclaringType)?.FullName + "." + method.Name;
+
+    /// <summary>HQL on ISession and IStatelessSession (not IQueryProvider.CreateQuery of LINQ).</summary>
+    private static bool IsHql(MethodBase callee) => callee.DeclaringType?.Namespace == "NHibernate" && callee.Name is "CreateQuery" or "GetNamedQuery" or "CreateFilter";
+
+    /// <summary>A call that runs SQL text, or hands it to NHibernate, the driver, Weasel or the migration processor.</summary>
+    private static bool RunsSqlText(MethodBase callee)
+    {
+        var type = callee.DeclaringType;
+        var ns = type?.Namespace ?? "";
+        var takesText = callee.GetParameters() is [{ ParameterType: var first }, ..] && (first == typeof(string) || first == typeof(string[]));
+        return callee.Name is "CreateSQLQuery" or "ReadRowsAsync" || IsHql(callee)
+            // SQL fragments in criteria: Expression.Sql, Projections.SqlProjection and SqlGroupProjection, SQLCriterion, SQLProjection
+            || ns == "NHibernate.Criterion" && (callee.Name is "Sql" or "SqlProjection" or "SqlGroupProjection"
+                || callee.IsConstructor && type!.Name.StartsWith("SQL", StringComparison.Ordinal))
+            // SQL in mappings: Subselect, Formula(s), a Where or OrderBy clause, a filter condition, custom loader and write statements
+            || ns.StartsWith("NHibernate.Mapping.ByCode", StringComparison.Ordinal) && takesText && callee.Name is "Subselect" or "Formula" or "Formulas"
+                or "Where" or "OrderBy" or "Condition" or "Loader" or "SqlInsert" or "SqlUpdate" or "SqlDelete" or "SqlDeleteAll"
+            || ns == "NHibernate.Engine" && callee.IsConstructor && type!.Name == "FilterDefinition"
+            // function templates and SQL strings outside the dialect
+            || ns == "NHibernate.Dialect.Function" && callee.IsConstructor && (type!.Name.Contains("Template", StringComparison.Ordinal) || type.Name == "VarArgsSQLFunction")
+            || ns == "NHibernate.SqlCommand" && type!.Name is "SqlString" or "SqlStringBuilder"
+                && (callee.IsConstructor || callee.GetParameters().Any(parameter => parameter.ParameterType == typeof(string)))
+            // the driver's commands, COPY included; CreateCommand of System.Data covers session.Connection.CreateCommand()
+            || ns is "Npgsql" or "System.Data" or "System.Data.Common" && callee.Name is "CreateCommand" or "CreateBatch" or "set_CommandText"
+                or "BeginBinaryImport" or "BeginTextImport" or "BeginBinaryExport" or "BeginTextExport" or "BeginRawBinaryCopy"
+            || ns == "Npgsql" && callee.IsConstructor && type!.Name is "NpgsqlCommand" or "NpgsqlBatch" or "NpgsqlBatchCommand"
+            // Weasel (brought by Wolverine) runs SQL text by its CreateCommand, RunSql and CommandBuilder
+            || type?.Assembly.GetName().Name?.StartsWith("Weasel", StringComparison.Ordinal) == true
+            // the migration processor run outside a migration
+            || ns.StartsWith("FluentMigrator", StringComparison.Ordinal) && type!.Name.EndsWith("Processor", StringComparison.Ordinal)
+                && callee.Name is "Execute" or "Read" or "Exists";
+    }
+
+    /// <summary>
+    /// A literal that reads as SQL: a statement, a transaction or session command, a fragment for criteria ({alias}), or HQL (lower case,
+    /// over a PascalCase entity). Upper-case keywords, as the server writes SQL.
+    /// </summary>
+    [GeneratedRegex("""\bSELECT\b|\bINSERT\s+INTO\b|\bUPDATE\s+\S+\s+SET\b|\bDELETE\s+FROM\b|\bWITH\s+(RECURSIVE\s+)?"?\w+"?\s+AS\b|\bSET\s+\w+|\bRESET\s+\w|\bSAVEPOINT\b|\bROLLBACK\s+TO\b|\bDECLARE\s+\w+|\bFETCH\s+\w|\bCLOSE\s+\w|\b(ALTER|CREATE|DROP)\s+(TABLE|INDEX|VIEW|ROLE|DATABASE|SCHEMA|EXTENSION|SEQUENCE|COLLATION)\b|\b(GRANT|REVOKE|TRUNCATE|NOTIFY|LISTEN|ANALYZE|CALL|COPY)\s+\S|\bLOCK\s+TABLE\b|\{alias\}|\bselect\s+[\w.(),* ]+\s+from\s+[A-Z]\w*|\bupdate\s+[A-Z]\w*\s+set\b|\bdelete\s+(from\s+)?[A-Z]\w*(\s|$)""")]
+    private static partial Regex SqlText();
 }

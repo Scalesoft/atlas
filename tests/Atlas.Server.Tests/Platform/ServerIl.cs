@@ -97,8 +97,8 @@ internal static partial class ServerIl
         }
     }
 
-    // <Handle>d__5 (a state machine), <Handle>b__0 (a lambda), <Handle>g__Local|5_0 (a local function).
-    [GeneratedRegex(@"<(\w+)>")]
+    // <Handle>d__5 (a state machine), <Handle>b__0 (a lambda), <Handle>g__Local|5_0 (a local function), <.ctor>b__0_1 (a constructor's lambda).
+    [GeneratedRegex(@"<([^<>]+)>")]
     private static partial Regex Source();
 
     /// <summary>One call: the type and the source method of the calling body, and the method or constructor it calls.</summary>

@@ -78,7 +78,7 @@ public sealed class AppLogWriter(AppLogQueue queue, AtlasDatabase database, ILog
         }
     }
 
-    // Native SQL, category 4 of docs/architecture.md: one multi-row INSERT per batch of an append-only operational log, outside any request session.
+    // Native SQL, debt of SqlTextConventionTests (docs/persistence-queryover-plan.md): one multi-row INSERT per batch of an append-only operational log, outside any request session.
     private async Task WriteAsync(List<AppLogEntry> batch, CancellationToken ct)
     {
         try

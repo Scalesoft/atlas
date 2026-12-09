@@ -33,47 +33,21 @@ Celý server je v tomto tvaru; vzor je `Features/SpaceSettings` a `Platform/`.
 - Jeden typ na soubor, namespace odpovídá složce. Feature má podsložky `Contracts` (wire DTO), `Domain` (entity, hodnotové objekty), `Persistence` (`ClassMapping<T>`), `Queries`, `Commands` a soubor `*Endpoints.cs`.
 - Aplikační operace jsou Wolverine handlery: instanční třída `XxxHandler` s konstruktorem, metoda `Handle(command, ct)`. Endpoint je tenká Minimal API lambda, která složí zprávu a zavolá `IMessageBus.InvokeAsync`.
 - Handler dostává z DI scoped `ISession`, `ICurrentActor`, `IContentAccess`, `IAtlasLocks`. Transakci vlastní `NHibernateTransactionMiddleware`; handler ji nikdy nezačíná ani necommituje. Stránku otevírá `PageGate` (`Platform/Identity`); které handlery tudy procházejí a které si stránku otevírají samy, říká odrážka o bráně stránky u pořadí zámků níže.
-- Dotazy píšeme QueryOverem nebo `GetAsync` s `LockMode`. Surové SQL (`CreateSQLQuery`, `NpgsqlCommand`) je výjimka,
-  kterou musí nést jedna z těchto kategorií; důvod patří do komentáře u dotazu (cesty jsou relativní k `src/Atlas.Server`):
-  1. **Databázové funkce a nastavení dotazu.** Logika žije v SQL, aby ji všichni volající sdíleli:
-     `Features/Search/SearchSql.cs` (`atlas_search_*`, `set_config` plánovače), `Features/Auth/CredentialAudit.cs`
-     (`atlas_record_credential_audit`), `Features/Security/Reauth/ReauthProofs.cs` (`atlas_record_reauth_audit`).
-  2. **Zámky a proměnné transakce.** Advisory a řádkové zámky i `scaleatlas.actor_id` jen v
-     `Platform/Persistence/AtlasLocks.cs`. Výjimky jsou tři. První je session-level advisory lock běhu zálohy (ZIP i Git) na
-     vlastním spojení v `Features/Backups/BackupRunLock.cs`, protože přesahuje několik transakcí žurnálu. Druhý je
-     session-level advisory lock exportu jedné stránky do PDF na vlastním nepoolovaném spojení v
-     `Features/PagePdfExports/PagePdfExportRunner.cs`, aby vykreslení a zápis do úložiště nedržely transakci stránky. Třetí jsou
-     řádkové zámky zapsané jako text SQL, které smějí být jen v metodách vyjmenovaných v
-     `tests/Atlas.Server.Tests/Platform/RowLockTextConventionTests.cs`: vlastní řádky úložiště konverzací asistenta a AI indexu
-     (včetně dávek `SKIP LOCKED`, které `IAtlasLocks` nenabízí) a řádek `Page` `FOR SHARE`, který zamyká index worker, protože
-     běží bez účtu požadavku mimo bránu stránky. Seznam je přesný oběma směry; test nevidí SQL z migrací ani klauzuli složenou
-     z kusů.
-  3. **Kód bez NHibernate session nebo mimo ORM.** `Features/ModuleSettings/OidcRuntimeLoader.cs` běží před
-     `WebApplication.Build()`; `Platform/Persistence/DatabaseStatistics.cs` spouští `ANALYZE`, které ORM nevyjádří.
-  4. **Atomické a množinové zápisy.** Jeden příkaz tam, kde by čtení a zápis přes entity otevřely souběh nebo načítaly
-     zbytečně řádků: `INSERT … ON CONFLICT DO NOTHING` katalogu štítků (`Features/PageTags/PageTagStore.cs`),
-     podmíněný `INSERT … WHERE NOT EXISTS` zobrazení (`Features/PersonalLibrary/Commands/RecordPageVisitHandler.cs`),
-     hromadné ukončení odkazů (`Features/ExternalSharing/Commands/SaveSharingPolicy.cs`) a přístupů účtu při „Odebrat vše“
-     (`Features/Access/Commands/RevokeAllAccessHandler.cs`).
-  5. **Autorizované a výkonově kritické čtecí projekce.** Přístup se vyhodnocuje v SQL před stránkováním nebo v jediném
-     snímku a dotaz potřebuje CTE, `LATERAL`, `json_agg` či `jsonb_path_query_array`:
-     `Features/PageAccess/Queries/PageAccessHandler.cs`, vyhledání a procházení štítků v `PageTagStore`,
-     `Features/PersonalLibrary/AnalyticsHandler.cs`, `Features/ContentExport/Queries/RevalidateContentExportHandler.cs`
-     (grant i token jedním příkazem) a `Features/ExternalSharing/ShareLinkReader.cs` (stav odkazu z pěti tabulek).
-     Jednodušší read-only projekce patří do `Subselect` mapování.
-  6. **Migrace a testovací seed**, v seedu jen tam, kde pro tabulku neexistuje entita.
-
-  Mimo tyto kategorie se `CreateSQLQuery` ani `NpgsqlCommand` nepoužívá; nový výskyt bez kategorie je chyba review.
-  Známé odchylky k převodu na QueryOver (stav 2026-09-26):
-  - `PageTagStore`: `ReadAsync`, dohledání `Id` po upsertu v `ResolveAsync` a `PreviousBoundariesAsync` – prosté
-    dotazy nad mapovanými `Tag`/`PageTag`.
-  - `Features/Backups/Archive/WikiBackupArchive.cs`: seznam revizí pro token obsahu, název z `Workspace` a součet
-    `octet_length` obsahu (`Projections.SqlFunction`).
-  - `Features/Administration/Commands/SetSpaceGrantHandler.cs`: samostatné `SELECT statement_timestamp()`; databázový
-    čas patří do sdíleného helperu v `Platform/Persistence` nebo přímo do porovnávajícího dotazu.
-  - `Features/PageAccess/PageAccessAudit.cs` a `Features/PageAccess/Queries/GetPageAccessHistory.cs`: tabulka
-    `PageAccessEvent` nemá entitu; zápis nahradí insert-only entita, historii pak QueryOver s entity joiny.
-- Zámky bere kód výhradně přes `IAtlasLocks` (advisory, `FOR SHARE`/`FOR UPDATE`/`FOR KEY SHARE`, `set_config`). Řádkové zámky vrací `bool`; hlášku 404 formuluje volající. Řádek `Page` `FOR UPDATE` se načítá výhradně přes `ISession.GetForUpdateAsync`: vrátí řádek tak, jak je pod zámkem, i když ho session už drží. Prosté `GetAsync(id, LockMode.Upgrade)` takovou instanci vrací v podobě před zámkem, takže souběžná změna projde kontrolou verze. Jiné volání NHibernate se zámkem nad `Page` odmítá `PageLockingLoadConventionTests` (Smoke); `PublishPageHandler` a `CommitImportHandler` jsou v něm připnuté jako výjimky s důvodem.
+- Data čteme a zapisujeme přes mapované entity: dotazy QueryOverem nebo LINQ `session.Query<T>()` (nezávislá čtení jedním
+  round tripem přes futures), zápisy přes entity a dirty checking, množinové změny přes LINQ DML (`Update`/`Delete`/`InsertInto`)
+  jen tam, kde z řádku nic neodvozuje `ContentRowEffects`. Funkce a operátory PostgreSQL (pgvector, fulltext, jsonb, `unaccent`)
+  se registrují v dialektu, každá jako skutečná funkce či operátor s testem; šablona, která skrývá poddotaz, `EXISTS` nebo `JOIN`,
+  je zakázaná. Text SQL v kódu (`CreateSQLQuery`, HQL, `ReadRowsAsync`, příkazy Npgsql) i v kritériích a mapování
+  (`Expression.Sql`, `SqlProjection`, `Subselect`, `Formula`) je výjimka, kterou obhájí jen funkce databáze nedosažitelná
+  QueryOverem ani LINQ (zámky `FOR SHARE`/`SKIP LOCKED`, advisory zámky, `SET`, `LISTEN`, CTE a `LATERAL` velkých dotazů
+  hledání, záloha libovolných tabulek), změřený výkon nebo kód bez session. „Jednodušší jako SQL“ důvod není. Dnešní stav
+  a převod po dávkách popisuje [persistence-queryover-plan.md](persistence-queryover-plan.md).
+  `tests/Atlas.Server.Tests/Conventions/SqlTextConventionTests.cs` čte IL serveru a každé místo s textem SQL vede buď jako
+  trvalou výjimku (`Justified`: důvod, zamítnutá alternativa, u výkonu typ měřícího testu), nebo jako dluh (`Debt`: počet
+  volání a dávka plánu, která ho převede), přesně oběma směry. Čtyři stropy (dluh, volání výjimek, literály SQL, HQL) smějí jen
+  klesat a zvýšit je smí jen vlastník, takže i nová obhájená výjimka potřebuje jeho souhlas. Mimo rozsah jsou skripty migrací a seed testů tam, kde pro
+  tabulku entita není.
+- Zámky bere kód přes `IAtlasLocks` (advisory, `FOR SHARE`/`FOR UPDATE`/`FOR KEY SHARE`, `set_config`). Výjimky s důvodem vedou `RowLockTextConventionTests` (řádkové zámky jako text SQL, např. dávky `SKIP LOCKED`) a `Justified` v `SqlTextConventionTests` (session-level zámky zálohy a exportu PDF na vlastním spojení). Řádkové zámky vrací `bool`; hlášku 404 formuluje volající. Řádek `Page` `FOR UPDATE` se načítá výhradně přes `ISession.GetForUpdateAsync`: vrátí řádek tak, jak je pod zámkem, i když ho session už drží. Prosté `GetAsync(id, LockMode.Upgrade)` takovou instanci vrací v podobě před zámkem, takže souběžná změna projde kontrolou verze. Jiné volání NHibernate se zámkem nad `Page` odmítá `PageLockingLoadConventionTests` (Smoke); `PublishPageHandler` a `CommitImportHandler` jsou v něm připnuté jako výjimky s důvodem.
 - Zápisy jdou přes entity a dirty checking; historii řádku píše v téže transakci C# (`ContentRowEffects`) a aktéra bere z `TransactionActor`, který nastaví `IAtlasLocks.SetActorAsync`.
 - Styl: klasický konstruktor, `private readonly` fieldy s prefixem `m_`, jeden příkaz na řádek, složené závorky na vlastním
   řádku, file-scoped namespace. Pojmenování fieldů a konstant a file-scoped namespace vynucuje build
@@ -153,9 +127,6 @@ Celý server je v tomto tvaru; vzor je `Features/SpaceSettings` a `Platform/`.
   - přílohy (`AttachmentPageGuard`), PDF export stránky, sdílení (`ExternalSharingAccess`) a spolupráce (`CollaborationAccess`);
   - vícestránkové cesty asistenta (`PageSourceAdapter` zamyká prostory najednou) a operace nad prostorem, které žádnou stránku
     neotevírají (nastavení prostoru, jeho AI nastavení a obálka); ty berou zámky prostoru a účtu přes `IContentAccess.LockActorAsync`.
-
-K první kategorii surového SQL: `CredentialAudit` volá SQL funkci `atlas_record_credential_audit`
-z migrace 022, protože tvar auditní události žije v SQL, aby ji všichni zapisovatelé psali stejně.
 
 Z pravidla scoped `ISession` má výjimku `NHibernateOidcTokenStore` (surové SQL nepoužívá): drží vlastní
 session a transakci na operaci, protože kontrakt `IOpenIddictTokenStore<T>` je generický queryable

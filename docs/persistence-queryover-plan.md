@@ -1,0 +1,343 @@
+# Persistence přes QueryOver a LINQ (plán)
+
+Stav: **návrh ke schválení, 2026-12-09**. Samostatná linie práce mimo vydání 5.4, větev `claude/persistence-queryover-5ba7d7`
+z `develop`. Vychází z auditu z 2026-12-09 (čtyři zprávy po oblastech, čteno z kódu, nic nebylo spuštěno ani změřeno)
+a z nezávislé revize tohoto plánu proti kódu.
+
+**Doporučení v jedné větě:** nejdřív zamknout dnešní stav hlídacím testem, který umí jen ubývat, pak postavit základy
+NHibernate (dialekt, typy, dávkování, futures, zámky) a pravidla přístupu v C#, a teprve potom přepisovat po malých samostatně
+vydatelných dávkách od nejbezpečnějších čtení k zápisům práv; nativní SQL zůstane jen u zhruba 60 z 499 volání, každé
+s důvodem a zamítnutou alternativou zapsanými v testu.
+
+**Pravidlo vlastníka (2026-12-09):** persistence jsou mapované NHibernate entity dotazované přes QueryOver nebo LINQ
+`session.Query<T>()` (včetně futures tam, kde pomohou). Ne `CreateSQLQuery`, ne HQL (`CreateQuery`), ne surové ADO.NET,
+žádné triky s escapováním uvnitř SQL literálů. Nativní SQL je vzácná výjimka obhajitelná jen výkonem (změřeným) nebo funkcí
+databáze, na kterou se jinak dosáhnout nedá. „Jednodušší jako SQL“ není důvod. V databázi žádné procedury, funkce ani
+triggery (už hlídá `SchemaWithoutLogicTests`).
+
+**Rozhodnutí vlastníka k otevřeným otázkám (2026-12-09):**
+
+1. **Šablony v dialektu** smějí registrovat jen skutečné funkce a operátory databáze (pgvector `<=>`, fulltext `@@` /
+   `ts_rank`, jsonb `->>` / `@>`, `unaccent`, `similarity`, `percentile_cont` …), na jednom místě a s testem. Šablona,
+   která skrývá poddotaz, `EXISTS`, `JOIN` nebo řetěz výrazů, je nativní SQL v přestrojení a zakázaná je.
+2. **SQL fragmenty v kritériích a mapování** (`Expression.Sql`, `Projections.SqlProjection`, `Subselect`, `Formula`) jsou
+   nativní SQL: platí pro ně stejný hlídací test a stejná pravidla jako pro `CreateSQLQuery`.
+3. **Pohledy s logikou práv** (`EffectivePageAccess`, `EffectiveWikiAdmin`, `EffectiveGroupMember`, `EffectiveSpaceGrant`,
+   `EffectiveResourceGrant`, `EffectiveHubIdentity`) se **zruší** a jejich logika se přesune do C# jako znovupoužitelné
+   poddotazy QueryOver, s měřením výkonu.
+4. **`ReadRowsAsync`** zůstává jen u volajícího, kterého obhájí test s měřením; ostatní volání se převedou na projekce
+   QueryOver/LINQ.
+5. **Adresář přístupů** stránky (a obdobně trezoru) dál řadí „podle nejvyšší role, pak jména“. Přepis persistence nemá
+   měnit, co uživatel vidí.
+
+---
+
+## 1. Výchozí stav
+
+| Co | Kolik | Poznámka |
+|---|---|---|
+| `CreateSQLQuery` | 499 volání v 165 souborech (115 jen nativní SQL, 50 smíšených) | `src/Atlas.Server` |
+| HQL `CreateQuery` | 23 volání v 17 souborech, všechna triviální | |
+| Surové čtení `ReadRowsAsync` | 36 položek seznamu v hlídacím testu: definice v `SessionExtensions`, dvě metody `RelationAnchor` a 33 volajících (Skills 22, PageVerifications, Notifications, PersonalLibrary …) | |
+| Surové ADO.NET | 33 použití ve 13 souborech, hlavně infrastruktura (driver, zámky, `LISTEN`, záloha) | |
+| SQL fragmenty | `Expression.Sql` 23, `SqlProjection` 2, `Subselect` 10 map (3 nad pohledy práv: `GroupMembershipMap`, `PageAccessEntryMap`, `AdministrationUserViewMap` přes `EffectiveWikiAdmin`), `Formula` 0 | |
+| QueryOver / LINQ už dnes | asi 410 / 47 volání; futures 0 | |
+| Tabulky | 166; mapovaných 94 tabulek + 2 pohledy + 10 `Subselect` projekcí; **bez entity 72** (63 Atlas, 9 Wolverine) | |
+| Pohledy | 9: šest `Effective*` s logikou práv, `SpaceGrantView`, `ResourceGrantView` (bez konzumenta v kódu), `AccessAuditView` (jen zobrazovací joiny) | |
+| Odkazy na pohledy práv v C# | `EffectiveWikiAdmin` 82 v 57 souborech, `EffectivePageAccess` 66 v 36, `EffectiveGroupMember` 25 v 18, `EffectiveSpaceGrant` 21 v 14, `EffectiveResourceGrant` 9 v 7 (`EffectiveHubIdentity` jen uvnitř jiných pohledů); fragmenty `AccessSql` v 34 souborech | rozprostřeno skoro po všech oblastech |
+
+Počty jsou z grepu volání; jeden `CreateSQLQuery` často spouští několik příkazů (`PageAccessDirectory` 5,
+`GetActivitySummaryHandler` 8, `PagePurge` 25), takže práci podhodnocují. Textový grep najde `ON CONFLICT` 43× ve 28 souborech
+a `RETURNING` 57× (audit počítal 30 a 39 volání, protože jedno volání nese víc výskytů).
+
+NHibernate 5.7.1, Npgsql 11, mapping by code (`ClassMapping<T>`, sloupce v uvozovkách, `AtlasMappings`). Dialekt je holý
+`PostgreSQL83Dialect` bez jediné registrované funkce, jediný vlastní typ je `JsonbText`, `adonet.batch_size` není
+nastavené (driver dávkování umí a `ContentRowEffects` dávku před svými příkazy vyprázdní), futures se nepoužívají.
+Zápisy entit procházejí posluchači `ContentRowEffects` a `IntegrityRules` (`Platform/Persistence/AtlasDatabase.cs`);
+nativní SQL i LINQ DML je obchází.
+
+Hlídání dnes: `tests/Atlas.Server.Tests/Conventions/SqlTextConventionTests.cs` čte IL serveru a povoluje nativní SQL jen
+ve 430 vyjmenovaných metodách s kategorií (Lock 23, OutsideOrm 13, AtomicWrite 139, ReadProjection 219, ReadRows 36),
+přesně oběma směry. Nevidí HQL, fragmenty v kritériích a mapování, počet volání v metodě ani SQL předané přes obal.
+`docs/architecture.md` („Konvence kódu“) nativní SQL dnes povoluje v šesti kategoriích; toto pravidlo plán nahrazuje.
+
+## 2. Cílový stav
+
+- Čtení: QueryOver nebo LINQ nad mapovanými entitami; projekce místo `object[]`; víc nezávislých čtení jedním round tripem
+  přes futures (`Future`/`FutureValue`, `ToFuture`).
+- Zápisy: entity a dirty checking (projdou posluchači). Množinové změny přes LINQ DML (`Update`/`Delete`/`InsertInto`)
+  jen tam, kde z řádku nic neodvozuje `ContentRowEffects`; na tabulky `Page`, `PageRevision`, `Board`, `TreeReference`
+  a `Space` jen podle seznamu v testu (§ 4.1).
+- Funkce a operátory databáze přes dialekt (rozhodnutí 1).
+- Pravidla přístupu v C# (rozhodnutí 3, § 4.3), ne v pohledech ani v textových fragmentech `AccessSql`.
+- Mimo rozsah: SQL skripty migrací FluentMigrator (DDL je SQL ze své podstaty) a seed testů tam, kde pro tabulku entita
+  není.
+
+## 3. Co zůstane nativní a proč
+
+Každá výjimka musí patřit do jedné ze tří tříd a v testu nést důvod, zamítnutou alternativu a u výkonu odkaz na měřící test:
+
+- **F – nedosažitelné:** příkaz, klauzule nebo tvar volání, který QueryOver ani LINQ nevydají ani s funkcí registrovanou
+  v dialektu (NHibernate 5.7.1 nemá CTE, `UNION`, `LATERAL`, okenní funkce, `ON CONFLICT`, `RETURNING` u UPDATE/DELETE,
+  `FOR SHARE`, `FOR KEY SHARE`, `SKIP LOCKED`, dotaz bez `FROM`, `SET`, `LISTEN`, DDL).
+- **P – výkon:** změřený, test měření drží (rozhodnutí 4).
+- **N – bez session:** v tom místě NHibernate session neexistuje (start před session factory, vyhrazené spojení).
+  Tuto třídu pravidlo výslovně nejmenuje; **schválením plánu ji přijímáš**.
+
+| Druh výjimky | Třída | Kde (přibližně) | Zamítnutá alternativa |
+|---|---|---|---|
+| Advisory zámky transakce (`pg_advisory_xact_lock`, `try_`) | F | jen `AtlasLocks`; dnes navíc v 6 souborech (`PageLinkProjection`, `PageObjectMentions`, `ProjectorIndex`, `RequirementPageConversion`, `ContentReferenceStore`, `IndexStore`), přesunou se | funkce promítnutá přes jednořádkovou tabulku: falešné čtení, zámek za každý vrácený řádek |
+| Sdílené zámky řádků a fronty: `FOR SHARE`, `FOR KEY SHARE`, `SKIP LOCKED` | F | `AtlasLocks`, `JobRequests` (`FOR SHARE`), `BoardAccess`, `ProjectorIndex`, `EntityCatalog` (`FOR KEY SHARE`), fronta indexu (`IndexStore.ClaimAsync`), `ContentVerificationJob`, `ConversationStore` (`FOR UPDATE SKIP LOCKED`, dvě místa) | `LockMode` zná jen výlučné zámky; `FOR UPDATE` by čtenáře seřadil za sebe a fronta by místo přeskočení čekala. Přemapovat `LockMode.Read` v dialektu nejde: `Read` používá i obyčejný `Refresh` |
+| Session-level advisory zámky na vlastním spojení | F | `BackupRunLock`, `PagePdfExportRunner` | zámek transakce by držel transakci přes několik transakcí žurnálu nebo přes dvouminutové vykreslení PDF |
+| Nastavení transakce a session (`SET LOCAL`, `set_config`, `current_setting`, savepointy, `statement_timeout`, `SET TRANSACTION READ ONLY`) | F | jedna platformní služba vedle `AtlasLocks`; dnes 18 míst v hledání a AI, `AtlasLocks` (`synchronous_commit` s kontrolou odvolané session, jeden round trip na každé čtení obsahu), `GitBackupService`, `InstallationExport` | nemají entitu ani `FROM`; vypnutí JIT má v repozitáři zapsané měření (asi 867 ms JIT v 1 s dotazu, `SearchSql`) |
+| Bez session | N (+F) | `CollationVersion`, `RuntimeDatabaseRole` (start na spojení vlastníka, katalog, GRANT/REVOKE), `OidcRuntimeLoader` (před `WebApplication.Build()`), `PageChangeListener` (`LISTEN`), `DatabaseStatistics` (`ANALYZE`) | migrace FluentMigrator: závisí na nastavené roli a kolaci serveru při každém startu; líné načtení OIDC by byl redesign přihlášení |
+| Bez SQL vůbec | – | `AtlasNpgsqlDriver` (driver vytváří příkaz), `NHibernateEnvelopeTransaction` (prázdný příkaz kvůli `DbTransaction`) | jen se vyjmou z hlídání |
+| Záloha a obnova libovolných tabulek | F (+P) | `TableSchema`, `TableBackup`, `InstallationExport`, `InstallationRestore` (část), `BackupParts` (`xmin`) | export přes entity ztratí nemapované sloupce (vektor, tsvector) a nestreamuje; záloha musí pokrýt, co má databáze, ne co je namapované |
+| Velké dotazy hledání | F | `SearchQueries` (`Hits`: 45 CTE, 9 `LATERAL`, 6 `UNION ALL`, `ts_headline`), `Similar`, `DidYouMean`, `AnswerSourceQueries.Sources`, `SemanticSuggestionQueries.LinkCandidates` | dva dotazy spojené v C# ztratí jeden snímek a vyladěný plán pod limitem plánovače 2 s (`PlannerSettings`) |
+| Zápis fulltextového vektoru | F | `SearchDocuments.ExecuteAsync`, `BoardSearch`, vyhledávací půlka `CommentWrites` | tsvector umí sestavit jen databáze; `InsertInto` by potřeboval celou derivaci skrytou v šabloně |
+| Vektorové sousedství top-N na zdroj | F (+P) | `IndexStore.InsertOwnNeighborsAsync`, `TopicIndexJob` (sousedé témat) | dotaz na stránku a 30 insertů s 1024rozměrnými vektory přes klienta; změří se v dávce 9 |
+| jsonb funkce vracející množinu v `LATERAL` | F | `RequirementIndex` (2 dotazy) | načtení `ChangeSummary` všech revizí stránky na každý požadavek |
+| Rekurzivní CTE nad velkými stromy | P | `McpPagePaths`, `ListEntitiesHandler` | smyčka po úrovních: až `MaxDepth` round tripů; zůstanou jen s měřícím testem, jinak se převedou |
+| `ContentRowEffects` | F + P | `Platform/Persistence/ContentRowEffects.cs` | běží uvnitř flush posluchačů, kde dotazové API session nejde použít; `pg_notify`, uzavírání historie, jeden round trip na flush. Revize na konci (dávka 13): prosté kopie (obálka, historie) přes dětskou session, `pg_notify` zůstane |
+| Signál stromu (`pg_notify`) | F | jeden nový helper `TreeSignal` místo `RETURNING pg_notify(...)` v `TitleOrder`, `BoardContent`, `TreeReferenceContent`, `ObjectPurge` | NOTIFY nemá entitu; je transakční, takže samostatný příkaz ve stejné transakci je rovnocenný |
+| Retence „nejnovějších N na oddíl“ | F | `OperationalRetention` (`row_number() OVER (PARTITION BY …)`) | `Skip(N).Take(1)` funguje jen bez oddílu |
+| Hrany obsahu prostoru jedním round tripem | P (k ověření) | `RelationAnchor.ReadAllAsync` (`WITH … AS MATERIALIZED`, `UNION`, `unnest`, čtení přímo z driveru) | `ContentsBudgetTests` drží rozpočet obsahu prostoru (5 000 objektů), ale materializaci NHibernate s ním neporovnává. V dávce 7 se zkusí převod; nativní zůstane jen s testem, který obě cesty porovná. Do té doby dluh, stejně jako `RelationAnchor.ReadAsync`, `RelationNodes` a `UsageReasons` |
+
+Ráčna z dávky 0 (2026-12-09) vede jako trvalé výjimky **63 metod se 106 voláními**: vedle `CreateSQLQuery` i příkazy driveru při startu, `LISTEN`, zámky na vlastním spojení, spouštěč migrací a metody, které jen předávají výjimečný dotaz pomocné metodě (`SearchSql.Hits`, `ContentRowEffects.Command`). Metoda, která vedle výjimky dělá i převoditelný dotaz (např. fronta indexu: zámek `SKIP LOCKED` a `UPDATE … RETURNING` v jednom CTE), a výjimky čekající na měření zůstávají v dluhu (476 metod, 609 volání), dokud je jejich dávka nerozdělí nebo neobhájí.
+
+**Co se převádí, i když to dnes vypadá jako výjimka:**
+
+- Okenní funkce mimo retenci: `count(*) OVER ()` (`PageLinkStore`) → počítací future; běžící součet
+  (`GetBoardOperationsHandler`) → seřazené čtení a zastavení v C#; `bool_or` okno (`AccountContactCommands`) a pořadí
+  v `SkillStore` → složení v paměti.
+- Rekurzivní CTE nad malými katalogy: dědičnost kategorií a test cyklu v `SkillStore`, řetěz předků v
+  `SemanticSuggestionQueries` → průchod v paměti nad malým katalogem (`Tag`, `TagRelation`, `TopicCategory`) nebo smyčka
+  rodičů s omezenou hloubkou.
+- `UNION` → dva dotazy (futures) a sloučení v C#, kde nezáleží na jednom snímku.
+
+Kandidáti, které rozhodne měření, ne předpoklad: agregační upsert notifikací (`NotificationRequestedHandler`), `ON CONFLICT`
+u požadavků úloh (`JobRequests`), hromadné zápisy odvozených indexů. Bez měření se převádějí.
+
+**Upserty nejsou kategorie výjimek.** `ON CONFLICT` se nahrazuje vzorem: advisory zámek na klíč přes `AtlasLocks`, `Get`,
+`Save`; čítače LINQ `Update` s `x.N + 1`. Zachytit porušení unikátnosti nejde: PostgreSQL přeruší celou transakci
+a NHibernate savepointy nemá. Nativní `ON CONFLICT` zůstane jen s měřením.
+
+**`RETURNING`** se nahrazuje: `Save` vrací id; u UPDATE/DELETE zámek, přečtení id, DML podle id. Kde to otevře souběh nebo
+zdvojí horkou cestu, platí totéž co u upsertu.
+
+## 4. Základy
+
+### 4.1 Hlídací test jako ráčna (dávka 0)
+
+`SqlTextConventionTests` hlídá, aby textu SQL mohlo jen ubývat (hotovo v dávce 0, 2026-12-09):
+
+- Čte IL serveru a vidí `CreateSQLQuery`, `ReadRowsAsync`, HQL (`CreateQuery`, `GetNamedQuery`, `CreateFilter` na
+  `ISession`/`IStatelessSession`, ne `IQueryProvider.CreateQuery` LINQu), fragmenty v kritériích (`Expression.Sql`,
+  `SqlProjection`, `SqlGroupProjection`, konstruktory `SQLCriterion`/`SQLProjection`), SQL v mapování (`Subselect`,
+  `Formula(s)`, `Where`, `OrderBy`, podmínka filtru, `Loader`, `SqlInsert`/`SqlUpdate`/`SqlDelete`, `FilterDefinition`),
+  šablony funkcí (`SQLFunctionTemplate`, `VarArgsSQLFunction`), `SqlString`/`SqlStringBuilder`, příkazy driveru
+  (`CreateCommand`, `CommandText`, `NpgsqlCommand`/`NpgsqlBatch`, COPY), cokoli z Weasel (přichází s Wolverine)
+  a procesor FluentMigrator mimo migrace. `Subselect` a `Formula` se volají v konstruktoru mapy, IL je vidí.
+- Metoda serveru, která spouští SQL, je propust pro každý svůj textový parametr, o kterém seznam `NotSqlParameters` neříká,
+  že nese hodnotu (hledaný text, název, hash): její volání se počítá i u volajícího (např. `LockRowAsync`, `SearchSql.Hits`,
+  `AiProposalStore.Query(tail)`, `GuidList.In(column)`). Nová pomocná metoda se tak zařadí hned, jak vznikne.
+- Vlastní `ICriterion`, `IProjection`, dialekt, driver, interceptor, `ISQLFunction`, generátor HQL a `[LinqExtensionMethod]` jen
+  podle seznamu s důvodem (dnes jen `AtlasNpgsqlDriver`).
+- Počítá volání v metodě, ne jen metody: metoda na seznamu nesmí potichu přibrat další příkaz.
+- Druhá ráčna počítá literály, které vypadají jako SQL (příkazy, `SET`, savepointy, kurzory, DDL, fragment `{alias}`, HQL
+  malými písmeny), na metodu, přesně oběma směry; chytí SQL předané jinak než výše. Konstanty `AccessSql` překladač vkládá
+  do volajících, takže se započítají správně. Kód generovaný překladačem (regulární výrazy) a migrace se nepočítají.
+- Dva seznamy místo kategorií:
+  - `Justified` – trvalé výjimky z § 3, každá s `Why` (`NoQueryApi`, `Measured`, `NoSession`, `NoSql`), počtem volání,
+    důvodem a zamítnutou alternativou; `Measured` musí ukazovat na typ měřícího testu (`typeof(...)`, takže smazání testu je
+    chyba překladu); `NoSession` je zakázané v obslužných třídách Wolverine (`*Handler`, `*Consumer`).
+  - `Debt` – vše ostatní k převodu, s počtem volání a **číslem dávky** z § 6, která ho nejpozději převede, takže nic
+    nezůstane bez vlastníka.
+- Čtyři stropy, které smějí jen klesat: součet dluhu, součet volání trvalých výjimek (výjimka nesmí přibrat převoditelný
+  příkaz), součet literálů SQL a počet volání HQL (nula po dávce 2). Snížení patří do commitu, který převádí; zvýšit strop
+  smí jen výslovné rozhodnutí vlastníka zapsané v commitu.
+- Nový zápis textu SQL tak může vzniknout jen v `Justified`, s důvodem a u výkonu s měřením.
+- LINQ DML (`Update`/`Delete`/`InsertInto`/`Into`) nad `Page`, `PageRevision`, `Board`, `TreeReference`, `Space` jen podle
+  seznamu s důvodem (obchází `ContentRowEffects` stejně jako SQL); dnešní regex nad textem SQL (`BareRowWriters`) zůstává,
+  dokud SQL nezmizí.
+- Známé omezení: přetížené metody jednoho jména sdílí jedno místo (klíč čtečky IL `ServerIl`, kterou používají i další
+  strážní testy); strop HQL a literálů to vyvažuje.
+- `RowLockTextConventionTests`, `PageLockingLoadConventionTests` a `SchemaWithoutLogicTests` zůstávají a musí s ním souhlasit.
+- Kapitola „Konvence kódu“ v `docs/architecture.md` je přepsaná na pravidlo vlastníka a odkaz na tento plán; `AGENTS.md`
+  má sekci „Persistence“ se stejným pravidlem.
+
+### 4.2 NHibernate (dávka 2)
+
+| # | Co | Dní |
+|---|---|---|
+| 1 | `AtlasPostgreSqlDialect : PostgreSQL83Dialect`. Funkce: `unaccent`, `octet_length`, `greatest`/`least`, `statement_timestamp`/`clock_timestamp`/`current_timestamp`, `date_trunc`, `gen_random_uuid`, `jsonb_extract_path_text`, `regexp_replace`, `similarity`, `md5`, `strpos`, `concat_ws`, `random`, `normalize`, `to_tsquery`/`websearch_to_tsquery`, `ts_rank`. Operátory: `<=>`, `@@`, jsonb `->>`/`@>`/`-`, test klíče funkčním tvarem (operátor `?` by kolidoval se značkou parametru NHibernate), `= ANY(?)` pro pole (nahradí text v `GuidList.In`), `IS DISTINCT FROM`, `+ interval`. Agregace s pořadím: `percentile_cont`/`mode() WITHIN GROUP`. Každá registrace jeden řádek a jeden test, který ji vykreslí a spustí proti databázi. | 2 |
+| 2 | Generátory LINQ pro tytéž funkce, aby šly volat i z `Query<T>()` | 1,5 |
+| 3 | Uživatelské typy: pgvector (parametr bez typu, `NpgsqlDbType.Unknown`, nebo `real[]` s přiřazovacím přetypováním; textový parametr databáze do sloupce `vector` nepřijme a entita přetypování přidat neumí, takže nejdřív spike), `uuid[]`/`text[]`, `interval` → `TimeSpan`, `date` → `DateOnly`, neprůhledný `tsvector` jen pro predikáty | 2–3 |
+| 4 | Dávkování: `adonet.batch_size` a měření. Tabulky s identitou (`KnowledgeChunk`, `AiUsage`, `SearchQueryLog`, `AppLog`, události) dávkovat inserty nemohou. Výchozí volba: identitu nechat a změřit; hromadný zápis logů (`AppLogWriter`, mimo session požadavku) přes `IStatelessSession`. Přechod na sekvenci s `pooled` optimalizérem je změna schématu: jen pokud měření ukáže potřebu, jako samostatná dávka s migrací a jejím testem | 1 |
+| 5 | Futures: spike a jeden platformní test (dva dotazy v jednom round tripu, s auto-prepare a po selhaném příkazu) | 0,5–1 |
+| 6 | Databázový čas: helper se **dvěma** hodinami, transakční čas (`current_timestamp`, dnes HQL v `DatabaseClock`, záměrně) a čas příkazu (`statement_timestamp`, dnes samostatné `SELECT` v `SetSpaceGrantHandler`, `HubReads`); v dotazech registrovaná funkce. Kde dnes rozhoduje databázový čas (hranice grantů proti vylučovacím omezením, fronta indexu), zůstane databázový čas; aplikační hodiny jen tam, kde SQL používá „teď“ bez porovnání s uloženými hranicemi. Tím zmizí poslední HQL a HQL se plošně zakáže | 0,5 |
+| 7 | Zámky: všechny advisory zámky do `AtlasLocks`, sdílené zámky řádků zůstávají jako SQL v `AtlasLocks` (§ 3); helper vzoru upsertu | 1 |
+| 8 | `TreeSignal` (jediné `pg_notify`) a služba nastavení transakce (§ 3) | 0,5 |
+| 9 | Jeden test všech map: `SchemaValidator` NHibernate proti migrované databázi (tabulky, sloupce, typy); levnější než načíst a uložit každou mapu, což by potřebovalo seed cizích klíčů | 0,5 |
+
+Dohromady **10–12 dní**.
+
+### 4.3 Pravidla přístupu v C# (dávka 3, pohledy se ruší v dávce 12)
+
+Pohledy a fragmenty `AccessSql` čte skoro každá oblast (§ 1), takže C# pravidla musí existovat **před** přepisy oblastí;
+jinak by se každé takové volání přepisovalo dvakrát nebo zůstalo dluhem. Dávka 3 postaví vedle `ResourceAccessPolicy`:
+
+- `ActorAccessScope` načtený jednou na požadavek (aktivní účet, wiki admin lokálně i z Hubu, ověřené skupiny).
+- Kritéria QueryOver (`DetachedCriteria`) nad základními tabulkami, ne nad pohledy: „stránky čitelné aktérem s rolí ≥ n“,
+  „wiki admin“, „efektivní členství ve skupině“ (včetně Hubu), „platný grant prostoru / zdroje“, „prostor v AI“, „role
+  k objektu“, „smí tvořit pod stránkou“. Disjunkce `EXISTS` nad `SpaceGrant`, `ResourceGrant` a členstvím platnými
+  k databázovému „teď“, s pravidly vlastního přístupu a šablon. Pořád jeden množinový dotaz na výpis.
+- **Nový test rovnocennosti:** pro náhodné i hraniční stavy (časová platnost, Hub, šablony, vlastní přístup, neaktivní účty)
+  dávají kritéria tytéž řádky jako dnešní pohledy. Dokud pohledy existují, je to brána každé dávky, která pravidla použije.
+  (Stávající `AccessSqlParityTests` porovnává jen text `AccessSql` se zrušenými databázovými funkcemi na starém schématu;
+  tuto roli nemá.)
+
+Oblastní dávky 4–11 pak berou pravidla odsud. Dávka 12 převede zbylé přímé odkazy, zruší `Subselect` mapy nad pohledy
+(`GroupMembershipMap`, `PageAccessEntryMap`, `AdministrationUserViewMap`) a pohledy samotné.
+
+## 5. Mapování 72 nemapovaných tabulek
+
+Mapují se **v dávce, která tabulku potřebuje**, ne dopředu: dávka pak nese entitu, mapu i přepis a dá se vydat sama.
+Typy sloupců a klíče se berou z migrací, ne z odhadu podle SQL; každou novou mapu ověří `SchemaValidator` (§ 4.2, bod 9).
+
+| Skupina | Tabulky | Dávka |
+|---|---|---|
+| Události a historie (append-only, `Mutable(false)`) | AccessAuditEvent, ApiActivity, PageAccessEvent (obecná entita místo `PageSourceEditEvent`), SecretReleaseEvent, HubChange, ProjectorCatalogEvent, ObjectPurgeEvent, BackupDestinationChange, SecurityConfigurationRevision, TrustedAddressRevision, UserAccountRevision, UserGroupRevision, VaultLocationRevision, HubGroupBindingRevision, PageAccessModeRevision, AppLog | 5 |
+| Nastavení a drobnosti účtu | UserReleaseNotes, UserAiPreference, RevokedBrowserSession, PersonalApiTokenScope, PersonalApiTokenChannel, CollaborationSecretReference | 5, 7 |
+| Obsah a odvozené indexy | PageLink, PageObjectMention, PageMentionNotice, ContentReference, ContentReferenceSource, EntityOccurrence, ContactLinkRun, PageView, Notification, NotificationPreference, ProjectorIndexedRevision, ProjectorRequirementIndex, RequirementConversionBackup, RequirementConversionUse | 7 |
+| AI index a asistent | IndexGeneration, IndexTask, KnowledgePage, KnowledgeChunk, PageNeighbor, AiConversation, AiMessage, AiSourceDependency, AiToolProposal, AiFeedback, AiUsage, AiDeletedDailyUsage, AiInteractionDaily, AiDuplicateDismissal | 9 |
+| Hledání, dovednosti, štítky, komentáře | SearchDocument, WorkingSearchDocument (jen mazání), BoardSearchDocument, CommentSearchDocument (tsvector jen v predikátu), SearchQueryLog, SearchQueryLogKey, SearchGapResolution, SkillRating, TagAlias, TagRelation, TopicCategory, TopicEmbedding, TopicNeighbor, CommentMention | 10 |
+| Wolverine | 9 tabulek; čte se jen `wolverine_dead_letters` a `wolverine_incoming_envelopes`. Nejdřív API Wolverine; nestačí-li, dvě read-only entity | 8 |
+
+Změny existujících map: `ResourceGrant` z `Mutable(false)` na uzavíratelný (`DynamicUpdate`, jen `ActiveTo`, jako
+`SpaceGrantMap`) a `Tag` měnitelný s `MergedIntoId` a `CategoryId`. Runtime role smí v tabulkách grantů a historie měnit
+jen `ActiveTo`; nové mapy historie musí projít `RuntimeDatabaseRoleTests` (dynamic update na intervalových tabulkách).
+
+## 6. Pořadí: dávky od nejmenšího rizika
+
+Každá dávka je samostatně vydatelná: nemění chování ani schéma (schéma mění jen dávka 12 a případná dávka klíčů z § 4.2,
+bod 4), má vlastní testy, vlastní review a sníží strop dluhu. Velká dávka se dělí na víc commitů po funkcích; každý projde
+sám.
+
+| # | Dávka | Obsah | Riziko | Dní |
+|---|---|---|---|---|
+| 0 | Pravidlo a ráčna | § 4.1: hlídací test (volání i literály), `architecture.md`, `AGENTS.md` | žádné | 2 |
+| 1 | HQL | 22 volání → LINQ DML a QueryOver (`DatabaseClock` až v dávce 2, pak HQL plošně zakázané) | nízké | 1,5 |
+| 2 | Základy | § 4.2 | nízké (nic se nepřepisuje) | 10–12 |
+| 3 | Pravidla přístupu v C# | § 4.3: `ActorAccessScope`, kritéria nad základními tabulkami, test rovnocennosti s pohledy | střední (bezpečnost; zatím nic nepřepíná) | 8–10 |
+| 4 | Čtení nad mapovanými entitami | asi 105 volání třídy A bez zámků a bez zápisu, s pravidly z dávky 3 (např. `AiPolicyResolver` jako futures: čtyři round tripy na každý AI požadavek → jeden) | nízké | 7–9 |
+| 5 | Události, historie, účet | mapy append-only a historie (§ 5), jejich zápisy a čtení: `AccessAuditLog`, `AccountHistory`, `GroupHistory`, `SecurityHistory`, `HubHistory`, `VaultLocationHistory`, `PageAccessModeHistory`, `GetPageAccessHistory`, `AppLogWriter`, `RecordApiActivityHandler`; Auth (`MarkReleaseNotesSeen`, `SaveAiPreferences`, `CurrentAiPreference`, `GetCurrentUser`, `FindDeveloperAccount`, `OidcEndpoints`), `EndReauthWindowHandler`, `BrowserSessionRevocations`, `SetSpaceGrantHandler` | nízké až střední (pořadí a čas událostí) | 10–12 |
+| 6 | Fragmenty mimo práva | `Expression.Sql` a `SqlProjection` přes dialekt; `Subselect` projekce stromu, knihovny, prostoru a velikosti kolaborace a správy (`AdministrationGroupView`, `GroupMemberView`, `ProfileAccountView` s `LEFT JOIN LATERAL` → druhý dotaz) na QueryOver projekce; `Subselect` nejsou v auto-flush, nové projekce ano | střední | 4–5 |
+| 7 | Obsah | Pages (včetně převodů požadavků), PageLinks, PageHistory, PageOrganization, PagePdfExports, PageTemplates, PageVerifications, Collaboration, Boards, Contacts, Projector, Entities, Linking, TreeReferences, ContentExport, Objects, Spaces, TrashCleanup, Mcp, Notifications, PersonalItems, PersonalLibrary, ExternalSharing, Platform/Linking, Platform/Objects; odvozené indexy s měřením | střední až vysoké (odvozené indexy, purge, signál stromu) | 18–24 |
+| 8 | Infrastruktura | úlohy (`JobRequests`, `JobQueries`, `JobRunner`), retence, outbox, logy, převoditelné části záloh, `ObjectRelations` | střední | 6–9 |
+| 9 | AI index a asistent | `IndexStore`, `IndexTasks`, `ConversationStore`, `AiProposalStore`, `AiFeedbackStore`, `AnswerSourceSql` (mimo velký dotaz), Ai, AiSuggestions (mimo `LinkCandidates`), KnowledgeMaintenance | vysoké (fronta indexu, pořadí zámků) | 14–16 |
+| 10 | Hledání, dovednosti, štítky, komentáře, mezery hledání | včetně 22 `ReadRowsAsync` ve Skills; velké dotazy hledání zůstávají (§ 3) | střední | 12–14 |
+| 11 | Přístupy: zápisy a adresáře | Access, PageAccess, Vaults, Hub, Administration (`SpaceAccessKind`), Platform/Identity (`ShareRevocation`, `DownloadLease`, `GrantSubjects`, `SpaceRoles`, `EffectiveWikiAdmin`): uzavírání a kopírování grantů, odvolání sdílení, Hub migrace, adresáře přístupů stránky a trezoru | vysoké (bezpečnost) | 16–20 |
+| 12 | Zrušení pohledů | převést zbylé přímé odkazy na pohledy a `AccessSql`; zrušit `Subselect` mapy nad pohledy; `AccessAuditView` nahradí entity s left joiny; nová migrace s `DROP VIEW` (devět pohledů včetně `ResourceGrantView` a `SpaceGrantView`) a jejím testem. Testy, které čtou pohledy přímo, se přepíší na kritéria: `ItemAccessEquivalenceTests`, `ItemAccessListTests`, `ItemAccessSchemaTests`, `VaultAccessSchemaTests`, `HubEffectiveAuthorityTests`, `HubMembershipPersistenceTests`, `HubMigrationTests`, `PageGateLockTraceTests`, `PageReaderReadBackTests`, `PlacementSuggestionTests`, `ContentsBudgetTests`, `UsageBudgetTests`, `EntitiesBudgetTests` (tvrzení o chování se nemění) | vysoké (bezpečnost, výkon výpisů) | 10–13 |
+| 13 | Závěr | revize `ContentRowEffects`, `Debt` = 0, `ReadRowsAsync` jen s měřením, dokumentace | střední | 3–4 |
+
+Dávky 7–10 na sobě nezávisí a jejich pořadí může řídit to, kde se zrovna nepracuje jinde (dnes 5.4 mění diagramy
+a tabule ve větvi `claude/atlas-5-4-306e26`; Boards a dotčené Pages přijdou na řadu až po jejím sloučení). Odstranění
+pohledů je změna schématu, kterou nová verze potřebuje hned a která nekonvertuje data, takže podle
+[docs/background-jobs.md](background-jobs.md#migrace-dat-mezi-verzemi) patří do migrace, ne do úlohy na pozadí.
+
+**Rozsah 5.4 a 5.5** (rozhodnuto 9. 12. 2026). Do 5.4 jdou v tomto pořadí:
+1. dávka 1;
+2. z dávky 2 jen dialektové funkce, databázové hodiny, futures a zámky (klíčové typy a `SchemaValidator` až v 5.5);
+3. dávky 5, 6 a 8;
+4. dávka 4 bez čtení přes pohledy přístupu;
+5. dávka 7 bez Collaboration a Boards;
+6. z dávky 10 štítky, komentáře a dovednosti;
+7. `AiProposalStore` a `AiFeedbackStore` z dávky 9;
+8. jako poslední Collaboration a Boards, až po F2 větve 5.4.
+
+Soubory, kterých se týká F2 (koš, úklidové a retenční úlohy, kopie stránky), se v dávkách 7 a 8 převádějí jako poslední. Položka se do 5.4 převede, jen když se vejde zhruba do půl dne i s testem; jinak zůstane dluhem pro 5.5 s jednořádkovým důvodem.
+
+Do 5.5 se odkládá:
+- **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.
+- **Jádro dávky 9** (fronta `IndexStore`/`IndexTasks`, zámky `ConversationStore`): hrozí změna pořadí zámků.
+- **Dávka 13** (závěr, `Debt` = 0): bez dávek 3, 11 a 12 se nedá uzavřít.
+
+**Adresáře přístupů** (rozhodnutí 5): řazení `"Role" DESC NULLS LAST` se zachová řadicím klíčem `coalesce(max role, -1)`
+sestupně (QueryOver ani LINQ `NULLS LAST` neznají a sestupné řazení v PostgreSQL dává `NULL` první); `max(...) FILTER`
+se stane `max(CASE …)`.
+
+**Převody požadavků** (`ConvertRequirementsHeadings`, `ConvertRequirementsOverview`, `FillRequirementSystems`,
+`RequirementPageConversion`) nejsou jednorázové: `RequirementPageConversion` opravuje stránku při otevření a volá ho asi
+15 souborů a `InstallationModules` řadí převod nadpisů po každé obnově zálohy, protože obnovená záloha z doby před 3.6 ho
+potřebuje. Přepisují se v dávce 7; smazat je by bylo rozhodnutí o produktu, ne součást tohoto plánu.
+
+## 7. Odhad
+
+| Část | Dní |
+|---|---|
+| Ráčna, pravidlo, HQL (dávky 0–1) | 3,5 |
+| Základy (dávka 2) | 10–12 |
+| Pravidla přístupu v C# a zrušení pohledů (dávky 3 a 12) | 18–23 |
+| Mapování 72 tabulek (rozpuštěno v dávkách 5–10) | 12–15 |
+| Přepisy: přístupy 26–30, obsah 26–34, AI a hledání 32–35, infrastruktura 6–9 (bez mapování a bez pohledů) | 90–108 |
+| Závěr (dávka 13) | 3–4 |
+
+**Celkem 130–155 člověkodní** po odečtení překryvu mapování s přepisy, tedy zhruba šest až sedm měsíců jednoho vývojáře.
+Odhad je z čtení kódu, ne z měření; první dávky ho zpřesní a po dávce 4 ho aktualizuji.
+
+## 8. Rizika a jak je hlídat
+
+- **Výkon.** Množinové příkazy se mění na práci po řádcích (odvozené indexy, purge, fronta AI indexu), přístupové výpisy
+  na jinak tvarované dotazy, identita vypíná dávkování insertů. Testy, které dnes čas skutečně měří: `ContentsBudgetTests`,
+  `Entities/EntitiesBudgetTests`, `Scale/ScaleListTests`, `Projector/ProjectorPerformanceTests`,
+  `Contacts/ContactLinkBudgetTests`. Pouštějí se před a po na stejném stroji; zhoršení se vyšetří a buď opraví, nebo místo
+  zůstane nativní s měřícím testem (`Justified`, `Measured`). Hledání a výpisy práv měřící test nemají: **dávka 3 přidá
+  měření výpisu čitelných stránek** (velký prostor, skupina se všemi uživateli) a než se kterýkoli řádek hledání v § 3
+  opře o výkon, vznikne měření latence hledání; totéž pro sousedy vektorů, rekurzivní CTE a obhájená `ReadRowsAsync`.
+- **Bezpečnost.** Odvolání veřejných odkazů při ztrátě práv (`ShareRevocation`), uzavírání a kopírování grantů, rozhodnutí
+  o přístupu. Opatření: C# pravidla s testem rovnocennosti proti pohledům (dávka 3) dřív, než je použije první oblast;
+  zápisy práv (dávka 11) až po ostatních; každá dávka s nezávislým review zaměřeným na práva.
+- **Snímek.** Kontrola práv v jednom příkazu rozdělená do několika příkazů vidí pod READ COMMITTED různé snímky (ani futures
+  v jednom round tripu snímek nesdílejí). Kde jeden snímek záleží (`RevalidateContentExportHandler`, `PageLinkStore`),
+  zůstane jeden dotaz s poddotazy QueryOver; drží `ContentExportFinalAuthorizationTests`, `DelayedAuthorizationTests`.
+- **Souběh.** Upserty → zámek, čtení, zápis (§ 3); pořadí zámků stránka → úloha v AI indexu; plot generací kolaborace;
+  fronty se `SKIP LOCKED` zůstávají. Porušení unikátnosti přeruší transakci, takže bez zámku se read-then-write nepoužije.
+- **Hodiny.** Transakční a příkazový čas zůstávají rozlišené (§ 4.2, bod 6); hranice grantů a vylučovací omezení
+  `EX_ResourceGrant_*NoOverlap` dál počítá databáze.
+- **Obcházení posluchačů a cache.** LINQ DML obchází `ContentRowEffects`, `IntegrityRules` i první úroveň cache: ráčna
+  (§ 4.1) a `Flush`/`Evict` tam, kde handler drží načtenou entitu.
+- **Drobné změny chování.** Pořadí `Guid` v C# není pořadí PostgreSQL (`DuplicatePageStore` řadí dvojici `LEAST/GREATEST`
+  na uuid; porovnání zůstane v databázi přes registrované funkce); `strpos` → `LIKE` musí escapovat `%` a `_`;
+  `NULLS LAST` (§ 6); JSON snímek Hub migrace musí mít stejný formát; nové projekce na rozdíl od `Subselect` auto-flush
+  mají. Nalezené nesrovnalosti (např. `VaultManagers` počítá jen lokální wiki adminy, `AccessSql.ActorCte` i hubové) přepis
+  nemění; hlásím je zvlášť.
+- **Souběžná práce.** Jiné větve mění tytéž soubory: dávky malé, často rebase na `develop`, oblasti 5.4 až po jejím
+  sloučení.
+- **Délka.** Linie trvá měsíce; ráčna zajistí, že přerušení nikdy nezvětší dluh.
+
+## 9. Jak se ověří každá dávka
+
+1. **Charakterizace předem.** Metoda, kterou žádný test nevolá (audit jmenuje `ContentVerificationJob`,
+   `CollaborationSecretReferences`, `BoardContent`, `BoardPurge`, `CrossPageRequirements`, `McpPagePaths`,
+   `PageMentionNoticesHandler`, `PlaceNames`, `ObjectGrants` a převody požadavků), dostane test chování **před** přepisem,
+   na původním SQL.
+2. **Stávající testy beze změny.** Mění se jen seznamy hlídacích testů, testy, které tvrdí něco o textu SQL, a v dávce 12
+   testy, které čtou rušené pohledy (§ 6); tvrzení o chování zůstávají. Kde by se změnit musela, je to změna chování a jde
+   k vlastníkovi.
+3. **Nejmenší kontrola, která změnu prokáže:** `pwsh tests/changed.ps1` (dotčené složky serverových testů, Smoke pro
+   sdílený kód); plné sady běží v CI, lokálně ne.
+4. **Ráčna:** stropy snížené ve stejném commitu; nové `Justified` jen s důvodem, u výkonu s měřícím testem a se souhlasem vlastníka (zvýšení stropu).
+5. **Měření** u dávek, které se dotýkají výpisů, hledání, AI, odvozených indexů a práv: měřící testy z § 8 před a po,
+   čísla v popisu commitu.
+6. **Review:** nezávislý subagent porovná dávku s tímto plánem, pravidlem a kódem (u dávek 3, 11 a 12 zvlášť práva
+   a souběh); nálezy se opraví před commitem.
+7. **Commit** na této větvi bez atribuce; do `develop` a na push až se souhlasem vlastníka, bez pull requestu.
+
+## 10. Ověří se během práce (nejsou to rozhodnutí vlastníka)
+
+- Futures s `AtlasNpgsqlDriver` a auto-prepare (dávka 2).
+- Zápis pgvectoru přes uživatelský typ (parametr bez typu nebo `real[]`, dávka 2).
+- Chování LINQ DML s `Mutable(false)`, s `IUserType` parametry a `InsertInto` do složeného klíče (dávka 2, jeden test).
+- Zda API Wolverine vrátí počty pro zdraví outboxu (dávka 8).
+- Zda obnova zálohy vylučuje souběžné zapisovatele (`BackupParts`, dávka 8).

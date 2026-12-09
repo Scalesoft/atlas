@@ -18,7 +18,7 @@ public static class GrantSubjects
             }
             return;
         }
-        // Raw SQL outside the categories of docs/architecture.md (Konvence kódu), carried over unchanged from the page and vault grant
+        // Native SQL, debt of SqlTextConventionTests (docs/persistence-queryover-plan.md), carried over unchanged from the page and vault grant
         // handlers: only the existence of the row matters, and the UserGroup entity lives in Features/Administration, so this counts the
         // row instead of loading it. Convert it to QueryOver<UserGroup> if the entity moves where Platform can use it.
         var exists = await session.CreateSQLQuery("""SELECT count(*) FROM "UserGroup" WHERE "Id" = :id""")

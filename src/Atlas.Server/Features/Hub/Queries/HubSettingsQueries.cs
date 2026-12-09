@@ -4,6 +4,8 @@ using Atlas.Server.Features.Hub.Contracts;
 using Atlas.Server.Features.Hub.Domain;
 using Atlas.Server.Features.Hub.Persistence;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
+using Atlas.Server.Features.Auth.OpenIdConnect.Domain;
 
 namespace Atlas.Server.Features.Hub.Queries;
 
@@ -57,9 +59,8 @@ public sealed class HubSettingsQueriesHandler(ISession session, AdministrationAc
         var row = await HubReads.CurrentAsync(session, ct);
         if (row is null || row.Mode == HubConnectionMode.Disabled) throw new ApiException(409, "Ověřování je dostupné v režimu Preview nebo Enforced.");
         var userId = query.SelfOnly ? actor.Id : query.UserId;
-        var hql = "select e.Id from ExternalIdentity e where e.ActiveTo is null and e.Issuer=:issuer" + (userId is null ? "" : " and e.UserId=:user") + " order by e.Id";
-        var command = session.CreateQuery(hql).SetParameter("issuer", row.Issuer).SetMaxResults(1000);
-        if (userId is not null) command.SetParameter("user", userId.Value);
-        return (await command.ListAsync<Guid>(ct)).ToArray();
+        var identities = session.Query<ExternalIdentity>().Where(e => e.ActiveTo == null && e.Issuer == row.Issuer);
+        if (userId is { } user) identities = identities.Where(e => e.UserId == user);
+        return (await identities.OrderBy(e => e.Id).Select(e => e.Id).Take(1000).ToListAsync(ct)).ToArray();
     }
 }
