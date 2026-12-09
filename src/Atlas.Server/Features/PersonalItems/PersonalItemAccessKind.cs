@@ -96,7 +96,7 @@ public sealed class PersonalItemAccessKind(ISession session, IContentAccess cont
             .AndRestrictionOn(x => x.TypeId).IsIn(types);
         if (term.Length > 0)
         {
-            items = items.And(AccessQuery.Contains(Projections.SqlFunction("coalesce", NHibernateUtil.String, Projections.Property("Title"), Projections.Constant("", NHibernateUtil.String)), term));
+            items = items.And(AccessQuery.Contains(Projections.SqlFunction("coalesce", NHibernateUtil.String, Projections.Property<ContentResource>(r => r.Title), Projections.Constant("", NHibernateUtil.String)), term));
         }
         var found = await items.OrderBy(x => x.UpdatedAt).Desc.ThenBy(x => x.Id).Asc.Take(AccessQuery.Limit).ListAsync(ct);
         return found.Select(item => new AccessResource(Kind.Id, item.Id.ToString(), item.Title ?? "", PersonalItemTargets.Label(item.TypeId))).ToArray();

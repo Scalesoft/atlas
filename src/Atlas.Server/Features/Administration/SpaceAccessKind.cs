@@ -199,7 +199,7 @@ public sealed class SpaceAccessKind : IAccessKind, IAccessGrantWriter
         }
         if (term.Length > 0)
         {
-            spaces = spaces.And(AccessQuery.Contains(Projections.Property("Name"), term));
+            spaces = spaces.And(AccessQuery.Contains(Projections.Property<Space>(s => s.Name), term));
         }
         var found = await spaces.OrderBy(s => s.Name).Asc.ThenBy(s => s.Id).Asc.Take(AccessQuery.Limit).ListAsync(ct);
         return found.Select(s => new AccessResource(Kind.Id, s.Id.ToString(), s.Name, null, s.Id, s.Name)).ToArray();

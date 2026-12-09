@@ -394,6 +394,27 @@ public sealed class AccessHttpTests
         Assert.Empty((await AtlasHttpSite.Json(await admin.GetAsync($"/api/admin/access-audit?spaceId={Guid.NewGuid()}"), HttpStatusCode.OK))["items"]!.AsArray());
     }
 
+    /// <summary>The security centre's search of a kind matches a part of the name, case-insensitively and without LIKE wildcards: a
+    /// space by its name, a page by its published title.</summary>
+    [PostgreSqlFact]
+    public async Task Resource_search_matches_a_part_of_the_name_case_insensitively_and_literally()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_access_search_");
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        var space = await SpaceAsync(admin, "Hledání " + marker);
+        await SpaceAsync(admin, "Jiný prostor");
+        var page = await PageAsync(admin, space, "Provozní příručka " + marker + " 100%");
+
+        async Task<string[]> Found(string kind, string q) => (await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Get,
+            $"/api/access/resources?kind={kind}&q={Uri.EscapeDataString(q)}"), HttpStatusCode.OK)).AsArray().Select(x => x!["id"]!.GetValue<string>()).ToArray();
+        Assert.Equal([space.ToString()], await Found("space", marker.ToUpperInvariant()));
+        Assert.Equal([page.ToString()], await Found("page", "PŘÍRUČKA " + marker));
+        Assert.Equal([page.ToString()], await Found("page", marker + " 100%"));
+        Assert.Empty(await Found("page", marker + "%"));
+    }
+
     private static async Task Send(HttpClient client, HttpMethod method, string path, object? payload, HttpStatusCode expected, string? reauth = null)
     {
         var response = await AtlasHttpSite.SendAsync(client, method, path, payload, reauth);

@@ -261,6 +261,21 @@ pohledů je změna schématu, kterou nová verze potřebuje hned a která nekonv
 
 Soubory, kterých se týká F2 (koš, úklidové a retenční úlohy, kopie stránky), se v dávkách 7 a 8 převádějí jako poslední. Položka se do 5.4 převede, jen když se vejde zhruba do půl dne i s testem; jinak zůstane dluhem pro 5.5 s jednořádkovým důvodem.
 
+Odloženo z dávek 5.4 do 5.5, každé s důvodem:
+- **Dávka 6:**
+  - **Projekce stromu `PageTreeEntry`, `SpacePageEntry` a `LibraryPageEntry`:** ústřední čtecí modely stromu a knihovny s měřenými rozpočty (`ScaleListTests`, `ContentsBudgetTests`). Převod znamená přepsat každý dotaz nad nimi se dvěma spoji revizí a znovu měřit, což se nevejde do půl dne.
+  - **Fragmenty nad pohledy přístupu** (`EffectiveWikiAdmin`, `AccessSql.SpaceInAi`, `AccessAuditView`):
+    - `PageListing.Listed`;
+    - `JobRunner.EndAsync`;
+    - `AutomaticAccessRows.SpaceAdminsAsync`;
+    - `ListMcpSpacesHandler`;
+    - `ListApiSpacesHandler`;
+    - `GetVaultAuditHandler`;
+    - `ListObjectsHandler`;
+    - `ListObjectTrashHandler`.
+
+    Převedou se s kritérii přístupu v C#, tedy s dávkou 3 (5.5). V dluhu mají dávku 3.
+
 Do 5.5 se odkládá:
 - **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.
 - **Jádro dávky 9** (fronta `IndexStore`/`IndexTasks`, zámky `ConversationStore`): hrozí změna pořadí zámků.
