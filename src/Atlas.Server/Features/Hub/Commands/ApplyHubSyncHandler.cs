@@ -6,6 +6,7 @@ using Atlas.Server.Features.Hub.Persistence;
 using NHibernate.Criterion;
 using System.Diagnostics.CodeAnalysis;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.Hub.Commands;
 
@@ -97,8 +98,9 @@ public sealed class ApplyHubSyncHandler(ISession session, IAtlasLocks locks, Acc
         HubIdentityState state, DateTime now, CancellationToken ct)
     {
         var bindings = await session.QueryOver<HubGroupBinding>().Where(x => x.ConnectionId == attempt.ConnectionId).ListAsync(ct);
-        var memberships = await session.CreateQuery("from GroupMember m where m.UserId = :user and m.ActiveTo is null and m.GroupId in (select b.GroupId from HubGroupBinding b where b.ConnectionId = :connection)")
-            .SetParameter("user", attempt.UserId).SetParameter("connection", attempt.ConnectionId).ListAsync<GroupMember>(ct);
+        var bound = session.Query<HubGroupBinding>().Where(b => b.ConnectionId == attempt.ConnectionId).Select(b => b.GroupId);
+        var memberships = await session.Query<GroupMember>()
+            .Where(m => m.UserId == attempt.UserId && m.ActiveTo == null && bound.Contains(m.GroupId)).ToListAsync(ct);
         var observed = observation.Groups.ToDictionary(x => x.Id, StringComparer.Ordinal);
         var expected = observation.State == HubDirectoryAccountState.Active
             ? bindings.Where(x => observed.ContainsKey(x.ExternalGroupId)).Select(x => x.GroupId).ToHashSet()

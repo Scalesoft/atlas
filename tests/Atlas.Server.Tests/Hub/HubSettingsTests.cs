@@ -1,4 +1,5 @@
 using Atlas.Server.Features.Administration;
+using Atlas.Server.Features.Auth.Domain;
 using Atlas.Server.Features.Auth.OpenIdConnect;
 using Atlas.Server.Features.Hub.Commands;
 using Atlas.Server.Features.Hub.Contracts;
@@ -96,6 +97,11 @@ public sealed class HubSettingsTests
         Assert.Equal("hub.connection", guard.LastKind);
         guard.Allow = true;
         Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => host.InvokeAsync<HubSettingsView>(new CommitHubSettings(prepared)))).Status);
+        // An empty hash is no password; a non-empty one makes the active local admin a recovery path.
+        await host.SeedAsync(session => session.SaveAsync(new BuiltinCredential { UserId = host.Actor.Current!.Id, PasswordHash = "" }));
+        Assert.Equal(409, (await Assert.ThrowsAsync<ApiException>(() => host.InvokeAsync<HubSettingsView>(new CommitHubSettings(prepared)))).Status);
+        await host.SeedAsync(async session => (await session.GetAsync<BuiltinCredential>(host.Actor.Current!.Id))!.PasswordHash = "synthetic-hash");
+        Assert.Equal("Enforced", (await host.InvokeAsync<HubSettingsView>(new CommitHubSettings(prepared))).Mode);
     }
 
     [PostgreSqlFact]

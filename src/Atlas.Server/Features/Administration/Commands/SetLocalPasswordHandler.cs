@@ -5,6 +5,8 @@ using ISession = NHibernate.ISession;
 using Atlas.Server.Features.Auth;
 using Atlas.Server.Features.Auth.Builtin;
 using Atlas.Server.Features.Auth.Domain;
+using NHibernate.Linq;
+using Atlas.Server.Features.Auth.Recovery.Domain;
 
 namespace Atlas.Server.Features.Administration.Commands;
 
@@ -74,9 +76,7 @@ public sealed class SetLocalPasswordHandler
             await m_session.SaveAsync(credential, ct);
         }
         credential.PasswordHash = m_hasher.HashPassword(actor, request.NewPassword);
-        await m_session.CreateQuery("delete BuiltinAccountToken where UserId = :user")
-            .SetParameter("user", actor.Id)
-            .ExecuteUpdateAsync(ct);
+        await m_session.Query<BuiltinAccountToken>().Where(t => t.UserId == actor.Id).DeleteAsync(ct);
         try
         {
             // Flushes the account first: a taken sign-in name fails here.

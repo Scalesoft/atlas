@@ -5,6 +5,7 @@ using Atlas.Server.Features.Administration.Domain;
 using ISession = NHibernate.ISession;
 using Atlas.Server.Features.Auth.Recovery.Domain;
 using Atlas.Server.Features.Auth.Domain;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.Administration.Commands;
 
@@ -38,9 +39,7 @@ internal static class AccountTokens
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var expires = DateTime.UtcNow + (purpose == BuiltinAccountToken.InvitationPurpose ? InvitationLifetime : ResetLifetime);
         // Bulk delete runs immediately, so the partial unique index never sees two pending tokens.
-        await session.CreateQuery("delete BuiltinAccountToken where UserId = :user")
-            .SetParameter("user", userId)
-            .ExecuteUpdateAsync(ct);
+        await session.Query<BuiltinAccountToken>().Where(t => t.UserId == userId).DeleteAsync(ct);
         var credential = await session.GetAsync<BuiltinCredential>(userId, ct);
         if (credential is not null)
         {

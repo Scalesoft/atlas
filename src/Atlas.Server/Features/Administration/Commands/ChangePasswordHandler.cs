@@ -5,6 +5,7 @@ using Atlas.Server.Features.Auth;
 using Atlas.Server.Features.Auth.Builtin;
 using Atlas.Server.Features.Auth.Recovery.Domain;
 using Atlas.Server.Features.Auth.Domain;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.Administration.Commands;
 
@@ -70,9 +71,7 @@ public sealed class ChangePasswordHandler
         }
         var stamp = Guid.NewGuid().ToString("N");
         credential.PasswordHash = m_hasher.HashPassword(actor, request.NewPassword);
-        await m_session.CreateQuery("delete BuiltinAccountToken where UserId = :user")
-            .SetParameter("user", actor.Id)
-            .ExecuteUpdateAsync(ct);
+        await m_session.Query<BuiltinAccountToken>().Where(t => t.UserId == actor.Id).DeleteAsync(ct);
         actor.SecurityStamp = stamp;
         m_accessChanges.Changed();
         await AccountHistory.RecordAsync(m_session, actor, actor.Id, ct);

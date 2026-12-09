@@ -203,24 +203,10 @@ public sealed partial class SqlTextConventionTests
     /// </summary>
     private static readonly Dictionary<string, Owed> Debt = new(StringComparer.Ordinal)
     {
-        // 1: HQL
-        ["Atlas.Server.Features.Administration.Commands.AccountTokens.IssueAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Administration.Commands.ChangePasswordHandler.Handle"] = new(1, 1),
-        ["Atlas.Server.Features.Administration.Commands.SetLocalPasswordHandler.Handle"] = new(1, 1),
-        ["Atlas.Server.Features.Auth.Recovery.Commands.EnsureRecoveryTokenHandler.Handle"] = new(1, 1),
-        ["Atlas.Server.Features.Auth.Recovery.Commands.RedeemRecoveryTokenHandler.Handle"] = new(1, 1),
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.LoadPendingAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.LoadRevisionAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.LoadSnapshotAsync"] = new(2, 1),
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.ResetStateAsync"] = new(1, 1),
+        // 1: HQL (Collaboration only after F2 of the 5.4 branch moves it)
         ["Atlas.Server.Features.Collaboration.Commands.AppendUpdateHandler.Handle"] = new(1, 1),
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAsync"] = new(1, 1),
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationLog.PruneAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Hub.Commands.ApplyHubSyncHandler.PlanAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.RequireRecoveryAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Hub.Queries.HubIdentityQueriesHandler.Handle"] = new(2, 1),
-        ["Atlas.Server.Features.PersonalApi.Queries.ApiTokenCollections.LoadAsync"] = new(2, 1),
-        ["Atlas.Server.Features.YouTrack.Commands.StoreYouTrackProjectKeysHandler.Handle"] = new(1, 1),
         // 2: foundations (dialect, locks, clock)
         ["Atlas.Server.Features.AiIndex.IndexStore.LockNeighborsAsync"] = new(1, 2),
         ["Atlas.Server.Features.Auth.Persistence.DatabaseClock.NowAsync"] = new(1, 2),
@@ -637,7 +623,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.BindingVersionAsync"] = new(1, 11),
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.HealthAsync"] = new(1, 11),
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.ReadAsync"] = new(2, 11),
-        ["Atlas.Server.Features.Hub.Queries.HubSettingsQueriesHandler.Handle"] = new(2, 11),
+        ["Atlas.Server.Features.Hub.Queries.HubSettingsQueriesHandler.Handle"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CopySpaceDefaultsAsync"] = new(2, 11),
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.CurrentVersionAsync"] = new(1, 11),
         ["Atlas.Server.Features.PageAccess.Commands.SetPageAccessModeHandler.Handle"] = new(1, 11),
@@ -693,13 +679,13 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 609;
+    private const int DebtCeiling = 591;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 106;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
-    private const int HqlCeiling = 23;
+    private const int HqlCeiling = 5;
 
     /// <summary>SQL-looking literals per method (statements, criteria fragments), exact both ways: only shrinks.</summary>
     private static readonly Dictionary<string, int> SqlLiterals = new(StringComparer.Ordinal)
@@ -710,9 +696,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.CloseLocalMembershipsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.ImpactAsync"] = 1,
         ["Atlas.Server.Features.AccessAudit.Queries.GetActivitySummaryHandler.Handle"] = 8,
-        ["Atlas.Server.Features.Administration.Commands.AccountTokens.IssueAsync"] = 1,
-        ["Atlas.Server.Features.Administration.Commands.ChangePasswordHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Administration.Commands.SetLocalPasswordHandler.Handle"] = 1,
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.PermanentAdmins"] = 1,
         ["Atlas.Server.Features.Administration.Commands.SetSpaceGrantHandler.RequirePermanentAdminAsync"] = 1,
         ["Atlas.Server.Features.Administration.Domain.GroupHistory.RecordAsync"] = 2,
@@ -813,8 +796,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Auth.Persistence.DatabaseClock.NowAsync"] = 1,
         ["Atlas.Server.Features.Auth.Queries.CurrentAiPreference.LoadAsync"] = 1,
         ["Atlas.Server.Features.Auth.Queries.GetCurrentUserHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Auth.Recovery.Commands.EnsureRecoveryTokenHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Auth.Recovery.Commands.RedeemRecoveryTokenHandler.Handle"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = 2,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = 1,
@@ -822,10 +803,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Backups.BackupRunLock.TryAcquireAsync"] = 1,
         ["Atlas.Server.Features.Backups.Commands.AuthorizeBackupDestinationHandler.RecordAsync"] = 1,
         ["Atlas.Server.Features.Backups.Git.GitBackupService.SnapshotAsync"] = 1,
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.LoadPendingAsync"] = 1,
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.LoadRevisionAsync"] = 1,
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.LoadSnapshotAsync"] = 2,
-        ["Atlas.Server.Features.Backups.Git.GitBackupSync.ResetStateAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.ExportAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AttachmentBlobsPart.ExportAsync"] = 2,
@@ -908,7 +885,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Entities.Queries.ListEntitiesHandler..cctor"] = 3,
         ["Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync"] = 1,
         ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = 1,
-        ["Atlas.Server.Features.Hub.Commands.ApplyHubSyncHandler.PlanAsync"] = 1,
         ["Atlas.Server.Features.Hub.Commands.HubConfigurationHandler.ValidateCommitAsync"] = 1,
         ["Atlas.Server.Features.Hub.Domain.HubHistory.BindingAsync"] = 4,
         ["Atlas.Server.Features.Hub.Domain.HubHistory.ConnectionAsync"] = 1,
@@ -922,9 +898,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.BindingVersionAsync"] = 1,
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.HealthAsync"] = 1,
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.ReadAsync"] = 2,
-        ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.RequireRecoveryAsync"] = 1,
-        ["Atlas.Server.Features.Hub.Queries.HubIdentityQueriesHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Hub.Queries.HubSettingsQueriesHandler.Handle"] = 2,
+        ["Atlas.Server.Features.Hub.Queries.HubSettingsQueriesHandler.Handle"] = 1,
         ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.StatsAsync"] = 1,
         ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.SummaryAsync"] = 2,
         ["Atlas.Server.Features.KnowledgeMaintenance.Commands.RecordAiInteractionHandler.Handle"] = 1,
@@ -1172,7 +1146,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Vaults.Requests.VaultManagers.ResolveAsync"] = 1,
         ["Atlas.Server.Features.Vaults.SecretAccessKind.SearchAsync"] = 1,
         ["Atlas.Server.Features.Vaults.VaultAccess.ReadSecretAsync"] = 1,
-        ["Atlas.Server.Features.YouTrack.Commands.StoreYouTrackProjectKeysHandler.Handle"] = 1,
         ["Atlas.Server.Platform.Events.Commands.RetryDeadOutboxMessagesHandler.Handle"] = 1,
         ["Atlas.Server.Platform.Events.Queries.GetOutboxHealthHandler.Handle"] = 1,
         ["Atlas.Server.Platform.Identity.AccessAuditLog.Insert"] = 1,
@@ -1249,7 +1222,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 969;
+    private const int SqlLiteralCeiling = 953;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     private static readonly Dictionary<string, string> OwnNHibernateExtensions = new(StringComparer.Ordinal)
@@ -1266,7 +1239,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Access.Domain.AccessQuery.Contains(term)",
         "Atlas.Server.Features.Access.Domain.AutomaticAccessRows.SpaceAdminsAsync(detail)",
         "Atlas.Server.Features.Access.Domain.AutomaticAccessRows.WikiAdminsAsync(detail)",
-        "Atlas.Server.Features.Administration.Commands.AccountTokens.IssueAsync(purpose)",
         "Atlas.Server.Features.Administration.Queries.AdministrationReads.Search(text)",
         "Atlas.Server.Features.Ai.Settings.SavedProfiles.SavedProfileStore.RequireNameAsync(kind)",
         "Atlas.Server.Features.Ai.Settings.SavedProfiles.SavedProfileStore.RequireNameAsync(value)",

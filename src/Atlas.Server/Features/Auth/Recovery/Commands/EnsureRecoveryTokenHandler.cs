@@ -2,6 +2,7 @@ using NHibernate.Criterion;
 using Atlas.Server.Features.Auth.Persistence;
 using Atlas.Server.Features.Auth.Recovery.Domain;
 using ISession = NHibernate.ISession;
+using NHibernate.Linq;
 
 namespace Atlas.Server.Features.Auth.Recovery.Commands;
 
@@ -63,9 +64,8 @@ public sealed class EnsureRecoveryTokenHandler
         var token = ServerAccessTokens.GenerateToken();
         var next = new RecoveryTokenFile(token, user.Id, user.Username, now.AddDays(7));
         // Consume before inserting: only one unconsumed row may exist (UX_ServerRecoveryToken_Current).
-        await m_session.CreateQuery("update ServerRecoveryToken set ConsumedAt = :now where ConsumedAt is null")
-            .SetParameter("now", now)
-            .ExecuteUpdateAsync(ct);
+        await m_session.Query<ServerRecoveryToken>().Where(t => t.ConsumedAt == null)
+            .UpdateBuilder().Set(t => t.ConsumedAt, now).UpdateAsync(ct);
         await m_session.SaveAsync(new ServerRecoveryToken
         {
             Id = Guid.NewGuid(),

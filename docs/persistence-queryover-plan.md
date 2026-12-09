@@ -246,6 +246,23 @@ a tabule ve větvi `claude/atlas-5-4-306e26`; Boards a dotčené Pages přijdou 
 pohledů je změna schématu, kterou nová verze potřebuje hned a která nekonvertuje data, takže podle
 [docs/background-jobs.md](background-jobs.md#migrace-dat-mezi-verzemi) patří do migrace, ne do úlohy na pozadí.
 
+**Rozsah 5.4 a 5.5** (rozhodnuto 9. 12. 2026). Do 5.4 jdou v tomto pořadí:
+1. dávka 1;
+2. z dávky 2 jen dialektové funkce, databázové hodiny, futures a zámky (klíčové typy a `SchemaValidator` až v 5.5);
+3. dávky 5, 6 a 8;
+4. dávka 4 bez čtení přes pohledy přístupu;
+5. dávka 7 bez Collaboration a Boards;
+6. z dávky 10 štítky, komentáře a dovednosti;
+7. `AiProposalStore` a `AiFeedbackStore` z dávky 9;
+8. jako poslední Collaboration a Boards, až po F2 větve 5.4.
+
+Soubory, kterých se týká F2 (koš, úklidové a retenční úlohy, kopie stránky), se v dávkách 7 a 8 převádějí jako poslední. Položka se do 5.4 převede, jen když se vejde zhruba do půl dne i s testem; jinak zůstane dluhem pro 5.5 s jednořádkovým důvodem.
+
+Do 5.5 se odkládá:
+- **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.
+- **Jádro dávky 9** (fronta `IndexStore`/`IndexTasks`, zámky `ConversationStore`): hrozí změna pořadí zámků.
+- **Dávka 13** (závěr, `Debt` = 0): bez dávek 3, 11 a 12 se nedá uzavřít.
+
 **Adresáře přístupů** (rozhodnutí 5): řazení `"Role" DESC NULLS LAST` se zachová řadicím klíčem `coalesce(max role, -1)`
 sestupně (QueryOver ani LINQ `NULLS LAST` neznají a sestupné řazení v PostgreSQL dává `NULL` první); `max(...) FILTER`
 se stane `max(CASE …)`.
