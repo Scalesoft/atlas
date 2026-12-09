@@ -109,7 +109,8 @@ public sealed class PageMarkdownHttpTests
             HttpStatusCode.OK));
         Assert.Equal(["heading", "paragraph", "mathBlock", "diagram", "paragraph"], blocks.Select(x => x!["type"]!.GetValue<string>()));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(formula), blocks[2]));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(diagram), blocks[3]));
+        // The diagram as stored before 5.4 (its source in the data) is read repaired: its source is its text (diagrams 4).
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"type":"diagram","attrs":{"data":{"version":1,"caption":""}},"content":[{"type":"text","text":"graph TD\n  A --> B"}]}"""), blocks[3]));
         Assert.Equal("""{"type":"mathInline","attrs":{"data":{"version":1,"expression":"x^2"}}}""", blocks[1]!["content"]![1]!.ToJsonString());
     }
 

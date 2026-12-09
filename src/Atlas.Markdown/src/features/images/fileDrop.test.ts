@@ -154,7 +154,7 @@ describe('whole-editor file drop routing', () => {
     expect(nodes(editor).map(node => node.type)).toEqual(['paragraph', 'image', 'heading', 'paragraph', 'paragraph', 'diagram', 'attachment', 'paragraph', 'paragraph'])
     expect(nodes(editor)[0]!.content![0]!.text).toBe('prefix before')
     expect(nodes(editor)[3]!.content![0]!.text).toBe('**literal**')
-    expect(nodes(editor)[5]!.attrs!.data.source).toContain('A-->B')
+    expect(nodes(editor)[5]!.content![0]!.text).toContain('A-->B')
     expect(editor.state.selection.$from.parent.textContent).toBe('after')
     editor.commands.undo()
     expect(nodes(editor).map(node => node.type)).toEqual(['paragraph', 'paragraph', 'paragraph'])
@@ -271,7 +271,7 @@ describe('whole-editor file drop routing', () => {
     const withDiagrams = setup()
     drop(withDiagrams.editor, [new File([fences], 'fences.md')])
     await vi.waitFor(() => expect(nodes(withDiagrams.editor).some(node => node.type === 'diagram')).toBe(true))
-    expect(nodes(withDiagrams.editor).find(node => node.type === 'diagram')!.attrs!.data).toEqual({ version: 1, source: 'flowchart LR\n  A --> B', caption: '' })
+    expect(nodes(withDiagrams.editor).find(node => node.type === 'diagram')).toEqual({ type: 'diagram', attrs: { data: { version: 1, caption: '' } }, content: [{ type: 'text', text: 'flowchart LR\n  A --> B' }] })
     // No math plugin here: the strict file parser falls back to the wrapped code block.
     expect(nodes(withDiagrams.editor).find(node => node.type === 'codeBlock')!.attrs!.language).toBe('math')
     const without = setup(undefined, undefined, false)

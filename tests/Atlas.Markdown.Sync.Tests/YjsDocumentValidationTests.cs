@@ -22,6 +22,15 @@ public sealed class YjsDocumentValidationTests
 
     private static byte[] Number(At at, double value) => Item(8, at, body => { VarUint(body, 1); body.Add(123); body.AddRange(BitConverter.GetBytes(value).Reverse()); });
 
+    /// <summary>A diagram as diagrams 4 writes it: its data without the source, the source as its text.</summary>
+    private static byte[] Diagram(string source) => Update(Element(At.After(1, 0), "diagram"), Item(8, At.Under(2, 0, "data"), body =>
+        {
+            VarUint(body, 1);
+            body.Add(118); VarUint(body, 2);
+            String(body, "version"); body.Add(125); body.Add(1);
+            String(body, "caption"); body.Add(119); String(body, "");
+        }), Text(At.Under(2, 0)), Str(At.Under(2, 2), source));
+
     public static TheoryData<string, byte[], ContentRejectionReason> Invalid => new()
     {
         { "unknown alignment", Update(AnyString(At.Under(1, 0, "textAlign"), "justify")), ContentRejectionReason.InvalidAttributeValue },
@@ -38,6 +47,10 @@ public sealed class YjsDocumentValidationTests
                 String(body, "source"); body.Add(119); String(body, "<script>alert(1)</script>");
                 String(body, "caption"); body.Add(119); String(body, "");
             })), ContentRejectionReason.InvalidAttributeValue },
+        // Since diagrams 4 the source is the diagram's text: the guard reads its characters.
+        { "an unsafe diagram text", Diagram("<script>alert(1)</script>"), ContentRejectionReason.InvalidDocument },
+        { "a diagram text with an init directive", Diagram("%%{init: {}}%%\ngraph TD"), ContentRejectionReason.InvalidDocument },
+        { "a diagram text over 20000 characters", Diagram(new string('x', 20_001)), ContentRejectionReason.InvalidDocument },
         { "a script link", Update(Format(Between((1, 2), (1, 3)), "link", "{\"href\":\"java\\nscript:alert(1)\"}")), ContentRejectionReason.InvalidDocument },
         { "a list item at the top level", Update(Element(At.After(1, 0), "listItem"), Element(At.Under(2, 0), "paragraph")), ContentRejectionReason.InvalidDocument },
         { "an inline node at the top level", Update(Element(At.After(1, 0), "hardBreak")), ContentRejectionReason.InvalidDocument },
@@ -72,6 +85,7 @@ public sealed class YjsDocumentValidationTests
     {
         { "a callout with a paragraph", Update(Element(At.After(1, 0), "callout"), AnyString(At.Under(2, 0, "variant"), "tip"), Element(At.Under(2, 0), "paragraph")) },
         { "a heading of level 6", Update(Element(At.After(1, 0), "heading"), Number(At.Under(2, 0, "level"), 6)) },
+        { "a diagram whose source is its text", Diagram("flowchart LR\n  A --> B") },
         { "a link", Update(Format(Between((1, 2), (1, 3)), "link", "{\"href\":\"https://example.com\",\"target\":\"_blank\"}"), Format(Between((1, 4), (1, 5)), "link", "null")) },
         { "an attribute set to undefined (the default)", Update(Item(8, At.Under(1, 0, "textAlign"), body => { VarUint(body, 1); body.Add(127); })) },
         { "a full table", Update(

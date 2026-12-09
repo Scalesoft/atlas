@@ -24,6 +24,8 @@ const emptyItem = doc({ type: 'orderedList', attrs: { start: 1 }, content: [{ ty
 // The server's LegacyDocumentRepairTests read the same cases.
 const legacyDisclosures = Object.values(import.meta.glob<{ name: string; before: JSONContent; after: JSONContent }[]>(
   '../../../../tests/Atlas.Markdown.Sync.Tests/Fixtures/document-schema/legacy-disclosures.json', { eager: true, import: 'default' }))[0]!
+const legacyDiagrams = Object.values(import.meta.glob<{ name: string; before: JSONContent; after: JSONContent }[]>(
+  '../../../../tests/Atlas.Markdown.Sync.Tests/Fixtures/document-schema/legacy-diagrams.json', { eager: true, import: 'default' }))[0]!
 
 const controllers: MarkdownEditorController[] = []
 afterEach(() => { controllers.splice(0).forEach(controller => controller.destroy()); document.body.replaceChildren(); vi.unstubAllGlobals() })
@@ -137,6 +139,14 @@ describe('Atlas 2.x documents the schema refused', () => {
     const pasted: Record<string, unknown>[] = []
     editor.state.doc.descendants(node => { node.marks.forEach(mark => { if (mark.attrs.href === 'https://example.com/x') pasted.push(mark.attrs) }) })
     expect(pasted).toEqual([expect.objectContaining({ target: '_blank', rel: 'noopener noreferrer', class: null })])
+  })
+
+  it('moves a diagram\'s source into its text at any depth, as the server does (the same cases)', () => {
+    for (const entry of legacyDiagrams) {
+      const after = repairLegacyDocument(entry.before)
+      expect(after, entry.name).toEqual(entry.after)
+      expect(repairLegacyDocument(after)).toBe(after)
+    }
   })
 
   it('returns a valid document unchanged and never mutates its input', () => {

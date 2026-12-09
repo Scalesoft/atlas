@@ -205,7 +205,7 @@ describe('Foreign-wiki syntax on existing nodes', () => {
     pasteText(withPlugins.editor, fences)
     expect(blocks(withPlugins.editor)).toEqual([
       { type: 'mathBlock', attrs: { data: { version: 1, expression: '\\frac{a}{b}' } } },
-      { type: 'diagram', attrs: { data: { version: 1, source: 'flowchart LR\n  A --> B', caption: '' } } },
+      { type: 'diagram', attrs: { data: { version: 1, caption: '' } }, content: [{ type: 'text', text: 'flowchart LR\n  A --> B' }] },
       { type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: '%%{init: {"theme": "dark"}}%%\nflowchart LR' }] },
     ])
     const without = mount()
@@ -274,12 +274,12 @@ describe('Editor Markdown dialect', () => {
     const fenced = ['```mermaid caption="Tok \\"A\\" \\\\ B" layout=elk curve=step', 'flowchart LR', '  A --> B', '```'].join('\n')
     const loaded = mount('rich', { plugins: plugins() })
     loaded.editor.commands.setContent(fenced)
-    expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', attrs: { data: { source: 'flowchart LR\n  A --> B', caption: 'Tok "A" \\ B', layout: 'elk', curve: 'step' } } }])
+    expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', attrs: { data: { caption: 'Tok "A" \\ B', layout: 'elk', curve: 'step' } }, content: [{ text: 'flowchart LR\n  A --> B' }] }])
     expect(loaded.controller.getProjection()).toMatchObject({ markdown: fenced, markdownLossy: false })
     // The text a copied block carries, and how a captioned diagram was written before 5.4 (its punctuation escaped).
     loaded.editor.commands.setContent('Úvod\n\nPostup\nDiagram (Mermaid):\nflowchart LR\n  A\\[x\\] --> B\n\nZávěr')
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph', 'diagram', 'paragraph'])
-    expect(blocks(loaded.editor)[1]).toMatchObject({ attrs: { data: { source: 'flowchart LR\n  A[x] --> B', caption: 'Postup' } } })
+    expect(blocks(loaded.editor)[1]).toMatchObject({ attrs: { data: { caption: 'Postup' } }, content: [{ text: 'flowchart LR\n  A[x] --> B' }] })
     // Only at the top level (as the server); the source stops where a paragraph would; a refused one stays parsed Markdown.
     loaded.editor.commands.setContent('> Tok\n> Diagram (Mermaid):\n> graph TD')
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['blockquote'])
@@ -293,7 +293,7 @@ describe('Editor Markdown dialect', () => {
     expect(diagramFenceOptions('a'.repeat(1_000_000))).toEqual({ caption: '' })
     // A list that may not interrupt a paragraph (first item not 1) stays in the source, as on the server.
     loaded.editor.commands.setContent('Diagram (Mermaid):\ngraph TD\n2. A')
-    expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', attrs: { data: { source: 'graph TD\n2. A' } } }])
+    expect(blocks(loaded.editor)).toMatchObject([{ type: 'diagram', content: [{ text: 'graph TD\n2. A' }] }])
     loaded.editor.commands.setContent('Tok\nDiagram (Mermaid):\ngraph TD\n  A[x<br>y] **b** \\[c\\]')
     expect(blocks(loaded.editor).map(node => node.type)).toEqual(['paragraph'])
     expect(loaded.editor.getText()).toContain('[c]')
@@ -301,11 +301,11 @@ describe('Editor Markdown dialect', () => {
     // A caption with a backtick on a tilde fence, blank lines of the source kept.
     const tilde = '~~~mermaid caption="a `b`"\ngraph TD\n\n  X --> Y\n~~~'
     loaded.editor.commands.setContent(tilde)
-    expect(blocks(loaded.editor)[0]).toMatchObject({ type: 'diagram', attrs: { data: { source: 'graph TD\n\n  X --> Y', caption: 'a `b`' } } })
+    expect(blocks(loaded.editor)[0]).toMatchObject({ type: 'diagram', attrs: { data: { caption: 'a `b`' } }, content: [{ text: 'graph TD\n\n  X --> Y' }] })
     expect(loaded.controller.getProjection().markdown).toBe(tilde)
     // An unknown option or value is left out, not an error.
     loaded.editor.commands.setContent('```mermaid layout=grid size=2\nflowchart LR\n  A --> B\n```')
-    expect(blocks(loaded.editor)[0]!.attrs!.data).toEqual({ version: 1, source: 'flowchart LR\n  A --> B', caption: '' })
+    expect(blocks(loaded.editor)[0]).toEqual({ type: 'diagram', attrs: { data: { version: 1, caption: '' } }, content: [{ type: 'text', text: 'flowchart LR\n  A --> B' }] })
     // A caption over 500 characters keeps its first 500, a character across the cut not half of it (as the server).
     const caption = (text: string) => {
       loaded.editor.commands.setContent(`\`\`\`mermaid caption="${text}"\nflowchart LR\n\`\`\``)
@@ -321,7 +321,7 @@ describe('Editor Markdown dialect', () => {
     const loaded = mount('rich', { plugins: plugins() })
     loaded.editor.commands.setContent('Tok\nDiagram (Mermaid):\nflowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F\n\nZávěr')
     expect(blocks(loaded.editor)).toMatchObject([
-      { type: 'diagram', attrs: { data: { source: 'flowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F', caption: 'Tok' } } },
+      { type: 'diagram', attrs: { data: { caption: 'Tok' } }, content: [{ text: 'flowchart LR\n  A --> B\n\n  B --> C\n\n\n    C --> D\n  D --> E\n\n      E --> F' }] },
       { type: 'paragraph' },
     ])
     expect(blocks(loaded.editor)).toHaveLength(2)
@@ -369,7 +369,7 @@ describe('Editor Markdown dialect', () => {
     expect(marked(loaded.editor, 'highlight').map(node => node.text)).toEqual(['zvýrazněním'])
     expect(marked(loaded.editor, 'code').map(node => node.text)).toEqual(['==kód=='])
     expect(marked(loaded.editor, 'link').map(node => node.marks![0]!.attrs!.href)).toEqual(['https://example.com/?a==b==c', 'http://www.example.com/?x==y==z'])
-    expect(content[7]!.attrs!.data).toEqual({ version: 1, source: 'flowchart LR\n  A --> B', caption: '' })
+    expect(content[7]).toEqual({ type: 'diagram', attrs: { data: { version: 1, caption: '' } }, content: [{ type: 'text', text: 'flowchart LR\n  A --> B' }] })
     expect(content[8]!.attrs!.data).toEqual({ version: 1, expression: 'E = mc^2' })
     // All five alerts come back unchanged; only the usual link forms differ.
     const projection = loaded.controller.getProjection()

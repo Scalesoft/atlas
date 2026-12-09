@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyTextEdits, textEdits } from './textEdits'
+import { applyTextEdits, mapTextPosition, mergeTexts, textEdits } from './textEdits'
 
 describe('textEdits', () => {
   it('is one small edit for a keystroke, none for no change', () => {
@@ -45,5 +45,17 @@ describe('textEdits', () => {
     const edits = textEdits(before, after)
     expect(edits).toHaveLength(1)
     expect(applyTextEdits(before, edits)).toBe(after)
+  })
+  it('merges two versions of one text that change different places, and none that change the same place', () => {
+    const base = 'flowchart LR\n  A --> B\n  B --> C'
+    expect(mergeTexts(base, 'flowchart LR\n  A --> B\n  B --> C\n<b', 'flowchart TD\n  A --> B\n  B --> C')).toBe('flowchart TD\n  A --> B\n  B --> C\n<b')
+    expect(mergeTexts(base, base, 'flowchart TD\n  A --> B\n  B --> C')).toBe('flowchart TD\n  A --> B\n  B --> C')
+    expect(mergeTexts(base, 'flowchart LR\n  A --> X\n  B --> C', 'flowchart LR\n  A --> Y\n  B --> C')).toBeUndefined()
+    expect(mergeTexts(base, base + '!', base + '?')).toBeUndefined()
+  })
+  it('maps a caret through edits: before one it stays, after one it shifts, inside a replaced stretch it goes to its end', () => {
+    const edits = textEdits('ab cd ef', 'ab XYZ ef')
+    expect([0, 2, 4, 5, 8].map(position => mapTextPosition(position, edits))).toEqual([0, 2, 6, 6, 9])
+    expect(mapTextPosition(3, textEdits('abc', 'ab--c'))).toBe(5)
   })
 })

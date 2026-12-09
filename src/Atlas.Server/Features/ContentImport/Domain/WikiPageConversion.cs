@@ -433,7 +433,9 @@ internal sealed partial class WikiPageConversion
                 if (WikiMarkdownConverter.IsValidDiagram(source))
                 {
                     m_plugins.Add("diagrams");
-                    result.Add(EditorNodes.Module("diagram", new JsonObject { ["version"] = 1, ["source"] = source, ["caption"] = "" }));
+                    // The source is the diagram's text (diagrams 4).
+                    result.Add(RichNodes.Node("diagram", source.Length > 0 ? [new JsonObject { ["type"] = "text", ["text"] = source }] : null,
+                        new JsonObject { ["data"] = new JsonObject { ["version"] = 1, ["caption"] = "" } }));
                     return;
                 }
                 Report("diagram-invalid", WikiImportFinding.Degraded, code);

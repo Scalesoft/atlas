@@ -56,7 +56,7 @@ public static class CollaborationModule
         services.AddScoped<LivePageWrites>();
         services.AddSingleton<LiveSeeds>().AddJob<LiveSeedsJob>();
         services.AddSingleton<ILiveWriteAuthority, ManagedLiveWriteAuthority>();
-        services.AddSingleton<LiveRequirementsUpgrade>();
+        services.AddSingleton<LiveContentUpgrade>();
         return services;
     }
 }

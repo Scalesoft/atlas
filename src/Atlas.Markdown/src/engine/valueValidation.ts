@@ -5,6 +5,7 @@ import { isRichFormat } from '../core/types'
 import type { MarkdownSchemaPlugin } from '../core/plugins/types'
 import { validateBuiltinDocument } from './builtinDocumentValidation'
 import { clonePlainData } from '../core/plainData'
+import { markdownValueConstraintOf } from '../schema/constraints'
 
 /** Validate an already parsed input before installing it in a live or static view.
  * This is deliberately separate from transaction filtering: table plugins may
@@ -15,7 +16,24 @@ export function validateParsedDocument(document: Node): Node {
   clonePlainData(document.toJSON())
   document.check()
   validateBuiltinDocument(document)
+  validateTextFields(document)
   return document
+}
+
+/**
+ * A node that keeps a field of its data as its own text (a diagram's source, `textField`, always a code node): the data's validator checks
+ * the value with that text in it, as a server does (MarkdownDocumentValidator.WithText). On opening; an edit writes the text through its
+ * module, which checks it.
+ */
+function validateTextFields(document: Node): void {
+  document.descendants(node => {
+    if (!node.type.spec.code) return true
+    if (node.childCount) for (const [name, spec] of Object.entries(node.type.spec.attrs ?? {})) {
+      const constraint = markdownValueConstraintOf(spec.validate)
+      if (constraint?.kind === 'structured' && constraint.textField) (spec.validate as (value: unknown) => void)({ ...node.attrs[name], [constraint.textField]: node.textContent })
+    }
+    return false
+  })
 }
 
 export function validateValue<P extends MarkdownProfile>(profile: P, value: unknown, schema: Schema, plugins: readonly MarkdownSchemaPlugin[], schemaOwners: ReadonlyMap<string, MarkdownSchemaPlugin>): asserts value is MarkdownValue<P> {

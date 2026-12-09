@@ -1,7 +1,10 @@
 import { Node, type Editor, type JSONContent, type AnyExtension } from '@tiptap/core'
 import type { MarkdownIconName } from '../../ui/iconMarkup'
-import type { Node as PMNode, DOMOutputSpec } from '@tiptap/pm/model'
-import { NodeSelection } from '@tiptap/pm/state'
+import { Fragment, type Node as PMNode, type DOMOutputSpec, type Schema } from '@tiptap/pm/model'
+import { NodeSelection, Plugin, type Transaction } from '@tiptap/pm/state'
+import { ReplaceAroundStep } from '@tiptap/pm/transform'
+import { applyTextEdits, textEdits, type TextEdit } from '../../core/textEdits'
+import { isRemoteTransaction } from '../../core/recognition/gate'
 import { defineMarkdownCommand, isCommandDefinition } from '../../core/plugins/commands'
 import type { MarkdownPlugin, MarkdownReadonlyJSONContent } from '../../core/plugins/types'
 import { createUndoFromControls } from './undoFromControls'
@@ -188,6 +191,12 @@ export interface MarkdownBlockModuleOptions<T> {
     write(data: T, document?: PMNode): string | undefined
     read(element: HTMLElement): unknown
   }
+  /**
+   * The field of `data` the node keeps as its own text (`content: 'text*'`) instead of in its `data` attribute, so that two people
+   * typing into it merge per character (Yjs text); every reader still gets it in `data`. A write changes the text by the few minimal
+   * edits of `textEdits`. A node stored before, without text and with the field in its attribute, reads that; the content repair moves it into the text.
+   */
+  textField?: keyof T & string
 }
 
 function assertJsonData(value: unknown, ancestors = new Set<object>()): void {
@@ -216,6 +225,36 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
     return structuredClone(normalized)
   }
   const defaults = normalize(options.defaults)
+  const field = options.textField
+  /** The node's data, its text as `field`; a node without text keeps the field its attribute still holds (stored before). */
+  const read = (node: PMNode): unknown => !field ? node.attrs.data
+    : node.childCount ? { ...node.attrs.data, [field]: node.textContent } : { [field]: '', ...node.attrs.data }
+  /** Normalized data as the node stores it: the attribute without `field`, and the text. */
+  const stored = (value: unknown): { data: unknown; text: string } => {
+    const data = normalize(value)
+    if (!field) return { data, text: '' }
+    const { [field]: text, ...rest } = data as Record<string, unknown>
+    return { data: rest, text: typeof text === 'string' ? text : '' }
+  }
+  /** What is shown and written out of a node: a text the module refuses (two valid concurrent edits can merge into one) is never drawn. */
+  const viewData = (node: PMNode): T => {
+    try { return normalize(read(node)) } catch (error) { if (!field) throw error; return normalize({ ...read(node) as object, [field]: '' }) }
+  }
+  /**
+   * The edits from `before` to `after`, applied last first: as one edit when a state between them is a text the module refuses (a server
+   * refuses such an update and ends the session), such as a source briefly over its limit or a `%%{` formed across two edits.
+   */
+  const safeEdits = (before: string, after: string, data: T): TextEdit[] => {
+    const edits = textEdits(before, after)
+    const valid = (text: string) => { try { normalize({ ...data, [field!]: text }); return true } catch { return false } }
+    if (edits.length < 2 || edits.slice(1).every((_, at) => valid(applyTextEdits(before, edits.slice(at + 1))))) return edits
+    const first = edits[0]!, last = edits.at(-1)!
+    return [{ from: first.from, to: last.to, text: after.slice(first.from, after.length - (before.length - last.to)) }]
+  }
+  const nodeOf = (value: unknown): JSONContent => {
+    const { data, text } = stored(value)
+    return { type: options.name, attrs: { data }, ...text ? { content: [{ type: 'text', text }] } : {} }
+  }
   const markdownSource = (value: unknown, document?: PMNode | null): string | undefined => {
     // Before the dialect loads, a dialect form throws instead of writing the lossy text.
     if (options.dialect) markdownDialect()
@@ -231,7 +270,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
     id: `${options.id}.insert`,
     apply: data => ({ commands, editor, dispatch }) => {
       try {
-        const inserted = commands.insertContent({ type: options.name, attrs: { data: normalize(data) } })
+        const inserted = commands.insertContent(nodeOf(data))
         // Only a real insertion asks to open: a dry run (the slash menu asks every module whether it may insert) would replace the
         // request of the block just inserted, which then stayed closed (as a board's new diagram did).
         if (inserted && options.openOnInsert && dispatch) { openOnInsertRequests.set(editor, options.name); setTimeout(() => { if (openOnInsertRequests.get(editor) === options.name) openOnInsertRequests.delete(editor) }, 3000) }
@@ -501,43 +540,83 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
     create() {
       const node = Node.create({
         name: options.name, group: options.inline ? 'inline' : 'block', inline: !!options.inline, atom: true, draggable: !options.inline,
+        // Isolating: its text is a textblock no Backspace joins and no paste opens (the module writes it).
+        ...field ? { content: 'text*', marks: '', code: true, isolating: true } : {},
+        addProseMirrorPlugins: () => field ? [new Plugin({
+          // The text is only what the module accepts: a change from elsewhere (a replace, the assist, an inserted node) that leaves a
+          // node of this kind with a text the module refuses is refused (the attribute's validator cannot see the text). A
+          // collaborator's change is the server's to judge.
+          filterTransaction: transaction => isRemoteTransaction(transaction) || transaction.steps.every((step, index) => {
+            const after = transaction.docs[index + 1] ?? transaction.doc
+            let accepted = true
+            step.getMap().forEach((_from, _to, from, to) => after.nodesBetween(from, to, node => {
+              if (accepted && node.type.name === options.name) { try { normalize(read(node)) } catch { accepted = false } }
+              return accepted
+            }))
+            return accepted
+          }),
+          // The node is a textblock now, so setBlockType over a range (Heading, Paragraph, Code block, „Změnit na…“) re-types it with
+          // the text around it: it is put back as it was in the same step, and the rest of the range keeps its new type.
+          appendTransaction(transactions, _before, state) {
+            let restore: Transaction | undefined
+            transactions.forEach((transaction, at) => { if (!isRemoteTransaction(transaction)) transaction.steps.forEach((step, index) => {
+              const node = step instanceof ReplaceAroundStep && step.gapFrom === step.from + 1 ? transaction.docs[index]!.nodeAt(step.from) : null
+              if (node?.type.name !== options.name || (step as ReplaceAroundStep).slice.content.firstChild?.type.name === options.name) return
+              let position = transaction.mapping.slice(index + 1).map((step as ReplaceAroundStep).from)
+              for (const later of transactions.slice(at + 1)) position = later.mapping.map(position)
+              const now = (restore ?? state.tr).doc.nodeAt(position)
+              // The whole node as it was: re-typing code as prose also turns its line breaks into break nodes.
+              if (now && now.type !== node.type && now.isTextblock) restore = (restore ?? state.tr).replaceWith(position, position + now.nodeSize, node)
+            }) })
+            return restore
+          },
+        })] : [],
         addKeyboardShortcuts(): Record<string, () => boolean> {
           return options.inline ? {} : {
             Backspace: () => selectNeighbouringBlock(this.editor, options.name, false),
             Delete: () => selectNeighbouringBlock(this.editor, options.name, true),
           }
         },
-        addAttributes: () => ({ data: { default: defaults, rendered: false,
-          validate: defineMarkdownAttributeValidator({ kind: 'structured', validator: options.dataValidator ?? `${options.id}:${options.name}` }, value => { normalize(value) }) } }),
-        parseHTML: () => [{ tag: `[data-md-module="${options.name}"]`, getAttrs: element => {
-          try { return { data: normalize(JSON.parse(element.getAttribute('data-value') ?? 'null')) } } catch { return false }
-        } }, ...[...options.parseHTML ?? [], ...options.dialect ? [{ tag: options.dialect.tag, data: options.dialect.read }] : []].map(source => ({ tag: source.tag, getAttrs: (element: HTMLElement) => {
-          try { return { data: normalize(source.data(element)) } } catch (error) { loadedMarkdownDialect()?.reportMarkdownDialectFailure(element, error); return false }
-        } }))],
+        addAttributes: () => ({ data: { default: stored(defaults).data, rendered: false,
+          validate: defineMarkdownAttributeValidator({ kind: 'structured', validator: options.dataValidator ?? `${options.id}:${options.name}`, ...field ? { textField: field } : {} },
+            value => { normalize(field ? { [field]: '', ...value as object } : value) }) } }),
+        parseHTML: () => {
+          const rule = (tag: string, source: (element: HTMLElement) => unknown, failed?: (element: HTMLElement, error: unknown) => void) => ({ tag,
+            getAttrs: (element: HTMLElement) => { try { return { data: stored(source(element)).data } } catch (error) { failed?.(element, error); return false } },
+            // The text is the node's content: without this ProseMirror would read the rendered figure as the text.
+            ...field ? { getContent: (element: globalThis.Node, schema: Schema) => { const { text } = stored(source(element as HTMLElement)); return text ? Fragment.from(schema.text(text)) : Fragment.empty } } : {},
+          })
+          return [rule(`[data-md-module="${options.name}"]`, element => JSON.parse(element.getAttribute('data-value') ?? 'null')),
+            ...[...options.parseHTML ?? [], ...options.dialect ? [{ tag: options.dialect.tag, data: options.dialect.read }] : []]
+              .map(source => rule(source.tag, source.data, (element, error) => loadedMarkdownDialect()?.reportMarkdownDialectFailure(element, error)))]
+        },
         renderHTML: ({ node }) => {
-          const data = normalize(node.attrs.data)
+          // `data-value` holds the whole data, the text included: a copy pastes as it was, and the static renderer reads it.
+          const data = viewData(node)
           return [options.inline ? 'span' : 'section', {
             'data-md-module': options.name, 'data-value': JSON.stringify(data), class: 'md-module',
           }, options.html?.(data) ?? [options.inline ? 'span' : 'p', {}, options.text(data)]]
         },
-        renderText: ({ node }) => options.text(normalize(node.attrs.data)),
+        renderText: ({ node }) => options.text(viewData(node)),
         addStorage: () => ({ markdown: { serialize(state: MarkdownTextState & { closeBlock(node: PMNode): void }, node: PMNode) {
-          const source = markdownSource(node.attrs.data, serializedMarkdownDocument())
+          const source = markdownSource(read(node), serializedMarkdownDocument())
           if (source !== undefined) state.text(source, false)
-          else withDialectEscapes(state).text(options.text(normalize(node.attrs.data)))
+          else withDialectEscapes(state).text(options.text(viewData(node)))
           if (!options.inline) state.closeBlock(node)
         } }, /** The module's label, e.g. for the page source's protected block labels. */ label: options.label }),
         addNodeView: () => ({ node: initial, editor, getPos, view }) => {
           const dom = view.dom.ownerDocument.createElement(options.inline ? 'span' : 'section')
           dom.className = 'md-module'; dom.dataset.mdModule = options.name; dom.contentEditable = 'false'
           let node = initial
+          // While an update dispatches its edits, the view keeps the newest node and reads it once at the end.
+          let batching = false, skipped = false
           let lastDocument = editor.state.doc
           let mounted: ReturnType<typeof mount> | undefined
           const lifetime = new AbortController()
           const render = () => {
             mounted?.destroy()
             lastDocument = editor.state.doc
-            mounted = mount({ container: dom, rootContainer: view.dom, data: normalize(node.attrs.data), document: moduleDocumentSnapshot(editor.state.doc, editor.state),
+            mounted = mount({ container: dom, rootContainer: view.dom, data: viewData(node), document: moduleDocumentSnapshot(editor.state.doc, editor.state),
               signal: lifetime.signal, editor, getPos,
               closeHistory() {
                 if (!lifetime.signal.aborted && !editor.isDestroyed) editor.view.dispatch(closeMarkdownHistory(editor.state.tr).setMeta('addToHistory', false))
@@ -547,12 +626,37 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
                 if (position === undefined || editor.isDestroyed || !editor.isEditable) return
                 const current = editor.state.doc.nodeAt(position)
                 if (current?.type.name !== options.name) return
+                const typing = updateOptions?.history === 'typing'
+                const next = stored(data)
+                // A node from before still in a live document keeps the field in its data, as before: only the server moves it into the
+                // text, once (two editors doing it at once would leave it twice, Yjs keeps both insertions).
+                const legacy = !!field && !current.childCount && typeof current.attrs.data?.[field] === 'string'
+                // An operation opens its own step first: a boundary carried by the change itself would end the collaborative step (Yjs
+                // stops capturing on the transaction event) before the edits after it, each then a step of its own.
+                if (!typing) editor.view.dispatch(closeMarkdownHistory(editor.state.tr).setMeta('addToHistory', false))
                 const { selection } = editor.state
-                const transaction = editor.state.tr.setNodeMarkup(position, undefined, { ...current.attrs, data: normalize(data) })
-                // The atom is replaced, which drops its selection into the text: the edited element stays selected (P7).
-                if (selection instanceof NodeSelection && selection.from === position) transaction.setSelection(NodeSelection.create(transaction.doc, position))
-                if (updateOptions?.history === 'typing') editor.view.dispatch(transaction)
-                else dispatchMarkdownHistoryOperation(editor, transaction)
+                const transaction = editor.state.tr, attributes = legacy ? normalize(data) : next.data
+                // Data that did not change is not written: y-tiptap writes an attribute whenever it is another object, which would put the old
+                // caption back over a colleague's new one when only the text changed.
+                if (JSON.stringify(attributes) !== JSON.stringify(current.attrs.data)) {
+                  transaction.setNodeMarkup(position, undefined, { ...current.attrs, data: attributes })
+                  // The atom is replaced, which drops its selection into the text: the edited element stays selected (P7).
+                  if (selection instanceof NodeSelection && selection.from === position) transaction.setSelection(NodeSelection.create(transaction.doc, position))
+                }
+                // y-tiptap writes a transaction's change of a text as one replacement from its first to its last changed character: one
+                // transaction per edit keeps what a colleague typed between two edits. Last first, so the earlier ones' positions hold.
+                const edit = (tr: Transaction, { from, to, text }: TextEdit) => text ? tr.replaceWith(position + 1 + from, position + 1 + to, editor.schema.text(text)) : tr.delete(position + 1 + from, position + 1 + to)
+                const [last, ...earlier] = field && !legacy ? safeEdits(current.textContent, next.text, data).reverse() : []
+                if (last) edit(transaction, last)
+                // The view and its runtime read the result once, not the states between the edits.
+                batching = true
+                try {
+                  editor.view.dispatch(transaction)
+                  // One step of the history with the first (the history joins a transaction marked as appended to another).
+                  for (const change of earlier) if (!editor.isDestroyed) editor.view.dispatch(edit(editor.state.tr, change).setMeta('appendedTransaction', transaction))
+                } finally { batching = false }
+                if (skipped && !editor.isDestroyed) { skipped = false; if (!mounted?.updateData(viewData(node), moduleDocumentSnapshot(editor.state.doc, editor.state))) render() }
+                if (!typing && !editor.isDestroyed) editor.view.dispatch(closeMarkdownHistory(editor.state.tr).setMeta('addToHistory', false))
               },
             })
           }
@@ -575,7 +679,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
               if (next.type !== node.type) return false
               if (!next.eq(node)) {
                 node = next; lastDocument = editor.state.doc
-                if (!mounted?.updateData(normalize(node.attrs.data), moduleDocumentSnapshot(editor.state.doc, editor.state))) render()
+                if (batching) { skipped = true; return true }
+                if (!mounted?.updateData(viewData(node), moduleDocumentSnapshot(editor.state.doc, editor.state))) render()
               }
               return true
             },
@@ -591,7 +696,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
       return { extensions: [node, ...(options.extensions ?? [])], commands: [insert], actions: { slash: [action], toolbar: [action] },
         markdownLossy(document) {
           let found = false
-          document.descendants(node => { if (!found && node.type.name === options.name && markdownLossy(node.attrs.data, document)) found = true })
+          document.descendants(node => { if (!found && node.type.name === options.name && markdownLossy(read(node), document)) found = true })
           return found
         },
         onRender({ container, document, signal }) {
@@ -603,5 +708,5 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
       }
     },
   })
-  return { createPlugin, insert, node: (data: T): JSONContent => ({ type: options.name, attrs: { data: normalize(data) } }) }
+  return { createPlugin, insert, node: (data: T): JSONContent => nodeOf(data) }
 }

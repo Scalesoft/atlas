@@ -65,3 +65,24 @@ export function applyTextEdits(before: string, edits: readonly TextEdit[]): stri
   for (const edit of edits) { result += before.slice(at, edit.from) + edit.text; at = edit.to }
   return result + before.slice(at)
 }
+
+/**
+ * `mine` and `theirs`, two versions of `base`, as one text with both changes, or undefined when they change the same place (overlap
+ * or touch). For a field that holds text its document refused while a colleague changes the document.
+ */
+export function mergeTexts(base: string, mine: string, theirs: string): string | undefined {
+  const own = textEdits(base, mine), other = textEdits(base, theirs)
+  if (own.some(a => other.some(b => a.from <= b.to && b.from <= a.to))) return undefined
+  return applyTextEdits(base, [...own, ...other].sort((a, b) => a.from - b.from))
+}
+
+/** Where a position of the text before stands after the edits: one inside a replaced stretch goes to its end. */
+export function mapTextPosition(position: number, edits: readonly TextEdit[]): number {
+  let shift = 0
+  for (const edit of edits) {
+    if (position < edit.from) break
+    if (position <= edit.to && edit.to > edit.from) return edit.from + shift + edit.text.length
+    shift += edit.text.length - (edit.to - edit.from)
+  }
+  return position + shift
+}

@@ -44,6 +44,13 @@ it('reads a word end from typed whitespace or punctuation after a letter, not fr
   expect(ends(' ')).toBe(false)
 })
 
+it('ends words in a code block too (only a block module\'s own text, an atom, has none)', () => {
+  const editor = local()
+  editor.commands.setCodeBlock()
+  type(editor, 'ab')
+  expect(endsWord(editor.state.tr.insertText(' '))).toBe(true)
+})
+
 for (const [name, create] of [['local history', local], ['Yjs history', collaborative]] as const) {
   it(`undoes typing one word at a time in ${name}, within the 500 ms the steps would otherwise share`, () => {
     const editor = create()

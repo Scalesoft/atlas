@@ -4,6 +4,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { MAX_MARKDOWN_TEXT_LENGTH } from '../../core/documentConstraints'
 import { closeMarkdownHistory } from '../../engine/historyBoundary'
 import { importMarkdownFile } from '../../engine/markdownInput'
+import { repairLegacyDocument } from '../../engine/legacyDocument'
 import { markdownStrings } from '../../ui/strings'
 import { imagesStrings } from '../../ui/strings/images'
 import { isUploadedImage } from './uploadService'
@@ -70,9 +71,12 @@ function resolver(editor: Editor, file: File): { kind: FileDropPreviewKind; load
   if (extension === 'txt' || (!extension && file.type === 'text/plain')) return { kind: 'text', load: async (file, { signal }) => (await readText(file, signal, editor.view.dom.ownerDocument)).split(/\r\n?|\n/).map(text => ({
     type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}),
   })) }
-  if ((extension === 'mmd' || extension === 'mermaid') && editor.schema.nodes.diagram) return { kind: 'diagram', load: async (file, { signal }) => ({
-    type: 'diagram', attrs: { data: { version: 1, source: await readText(file, signal, editor.view.dom.ownerDocument), caption: file.name.replace(/\.[^.]+$/, '') } },
-  }) }
+  if ((extension === 'mmd' || extension === 'mermaid') && editor.schema.nodes.diagram) return { kind: 'diagram', load: async (file, { signal }) => {
+    const diagram = { type: 'diagram', attrs: { data: { version: 1, source: await readText(file, signal, editor.view.dom.ownerDocument), caption: file.name.replace(/\.[^.]+$/, '') } } }
+    // The attribute's validator checks the source in this older shape; the repair then makes it the node's text.
+    editor.schema.nodeFromJSON(diagram)
+    return repairLegacyDocument(diagram)
+  } }
   return { kind: 'attachment', load: [...handlers.get(editor) ?? []].find(handler => handler.accept(file))?.resolve }
 }
 

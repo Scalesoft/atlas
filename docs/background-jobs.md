@@ -86,7 +86,9 @@ nebo prochází obsah (přepis dokumentů, přepočet, přestavba katalogu či i
 - **Kód zvládá oba tvary dat**, dokud úloha neskončí, protože aplikace mezitím běží. Co kód potřebuje hned, patří do DB migrace.
 - **Obsah stránek** převádí stejná oprava, jakou čte kód (`LegacyDocumentRepair`): pracovní a publikovanou verzi na místě (autor a čas
   zůstanou), historii nechá a stránku s neuloženými živými úpravami odloží a vyžádá další běh. Vzor: `pages.requirements-overview`
-  (migrace `2026110480` a `2026110550`, i po obnově starší zálohy přes `InstallationModules.DataMigrations`). `pages.requirements-headings`
+  (migrace `2026110480` a `2026110550`, i po obnově starší zálohy přes `InstallationModules.DataMigrations`). `pages.diagram-source`
+  (migrace `2026120910`, 5.4) stejným způsobem přesune zdroj diagramu z údajů bloku do jeho textu; vlastní čtení a zápisy vede přes mapované
+  entity (QueryOver, LINQ). Po obnově starší zálohy se sama nevyžádá (starý tvar se čte opravený), správce ji pustí z Úloh. `pages.requirements-headings`
   převede vše hned po prvním startu: neuložené živé úpravy, do kterých posledních 10 minut nikdo nepsal, nejdřív uloží jako revizi
   jejich autora (`CheckpointLivePage`, kontrolní bod serveru) a stránku převede i s nimi; odloží jen stránku, na které se právě píše.
   `pages.requirement-systems` (migrace `2026111150`) doplní požadavkům bez služby (`system`) službu položky katalogu, ze které vznikly

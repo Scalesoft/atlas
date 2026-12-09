@@ -804,7 +804,13 @@ public sealed class MarkdownDialectTests
 
     private static JsonObject Diagram(string source, string caption = "")
     {
-        return new JsonObject { ["type"] = "diagram", ["attrs"] = new JsonObject { ["data"] = new JsonObject { ["version"] = 1, ["source"] = source, ["caption"] = caption } } };
+        // The source is the diagram's text (diagrams 4).
+        var diagram = new JsonObject { ["type"] = "diagram", ["attrs"] = new JsonObject { ["data"] = new JsonObject { ["version"] = 1, ["caption"] = caption } } };
+        if (source.Length > 0)
+        {
+            diagram["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = source });
+        }
+        return diagram;
     }
 
     private static JsonObject Text(string text)

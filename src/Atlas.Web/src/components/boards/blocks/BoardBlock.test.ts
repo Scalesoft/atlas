@@ -85,6 +85,19 @@ describe("BoardBlock editing", () => {
     expect(wrapper!.emitted("commit")).toEqual([[{ type: "contactCard", attrs: { data: changed } }]]);
   });
 
+  it("takes a colleague's new source into a diagram being edited, so this person's next change does not put the old one back", async () => {
+    const diagram = (source: string, caption = ""): BoardBlockNode => ({ type: "diagram", attrs: { data: { version: 1, caption } }, content: [{ type: "text", text: source }] });
+    show({ block: diagram("graph TD\n  A --> B"), editing: true });
+    const editor = await liveEditor();
+    await wrapper!.setProps({ block: diagram("graph TD\n  A --> B\n  B --> C") });
+    expect(editor.state.doc.firstChild?.textContent).toBe("graph TD\n  A --> B\n  B --> C");
+    // This person's own change of the caption is stored over the colleague's source, not over the old one.
+    editor.commands.command(({ tr }) => { tr.setNodeAttribute(0, "data", { version: 1, caption: "Tok" }); return true; });
+    await flushPromises();
+    escape();
+    expect(wrapper!.emitted("commit")?.at(-1)).toEqual([diagram("graph TD\n  A --> B\n  B --> C", "Tok")]);
+  });
+
   it("keeps a contact added in the editor („Přidat kontakt“) in the block, which is the item's only one", async () => {
     show({ block: contact, editing: true });
     const editor = await liveEditor();

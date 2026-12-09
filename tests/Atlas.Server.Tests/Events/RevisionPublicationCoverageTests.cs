@@ -22,6 +22,8 @@ public sealed partial class RevisionPublicationCoverageTests
         ["Features/Boards/Commands/DeleteBoardHandler.cs"] = "a board's trash state: boards announce nothing yet, no consumer reads them",
         ["Features/Contacts/ContactLinkMigration.cs"] = "links the contacts of revisions in place, a batch of a run; the run requests the "
             + "catalog's rebuild job when it ends (ContactLinkRunCommands)",
+        ["Features/Pages/Commands/ConvertDiagramSources.cs"] = "moves a diagram's source into its text in place, a batch of a job: the page reads "
+            + "the same, nothing derived reads a diagram's source (content references skip it), and the batch refreshes the search documents",
         ["Platform/Persistence/ContentRowEffects.cs"] = "the envelope of a page or board row it writes beside the row; the writer of the "
             + "row announces it (ContentRevisions)",
         ["Features/PageOrganization/Domain/PagePurge.cs"] = "blanks the revisions of a purged page; the purge removes what was derived "

@@ -40,15 +40,16 @@ describe('diagram module', () => {
     }
     expect(normalizeDiagram(data)).toEqual(data)
     expect(normalizeDiagram({ ...data, source: '' }).source).toBe('')
-    expect(createDiagramsPlugin().schemaVersion).toBe(3)
+    expect(createDiagramsPlugin().schemaVersion).toBe(4)
     expect(() => normalizeDiagram({ ...data, version: 2 })).toThrow()
   })
-  it('migrates version one source without changing content and writes the caption on the fence line', () => {
-    const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createDiagramsPlugin()], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 1 }], document: { type: 'doc', content: [createDiagramNode(data)] } } } })
+  it('migrates version one source into the node’s text and writes the caption on the fence line', () => {
+    // As every version before 4 stored it: the source in the attribute.
+    const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createDiagramsPlugin()], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 1 }], document: { type: 'doc', content: [{ type: 'diagram', attrs: { data: { version: 1, source: data.source, caption: data.caption } } }] } } } })
     try {
       controller.attachView(document.createElement('div'), { ariaLabel: 'Editor' })
-      expect(controller.getProjection().rich.document).toMatchObject({ content: [{ attrs: { data } }] })
-      expect(controller.getValue().plugins).toEqual([{ id: 'diagrams', version: 3 }])
+      expect(controller.getProjection().rich.document).toEqual({ type: 'doc', content: [{ type: 'diagram', attrs: { data: { version: 1, caption: 'Postup' } }, content: [{ type: 'text', text: data.source }] }] })
+      expect(controller.getValue().plugins).toEqual([{ id: 'diagrams', version: 4 }])
       expect(controller.getProjection().markdownLossy).toBe(false)
       expect(controller.getProjection().markdown).toContain('```mermaid caption="Postup"')
       expect(controller.dispatch(insertDiagram({ ...data, source: '<script>bad</script>' }))).toBe(false)
@@ -112,9 +113,9 @@ describe('diagram module', () => {
     input(`${data.source}\n B --> C`)
     input(`${data.source}\n B --> CD`)
     expect(document.querySelector('textarea')).toBe(textarea); expect(document.activeElement).toBe(textarea)
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe(`${data.source}\n B --> CD`)
+    expect(editor.state.doc.firstChild!.textContent).toBe(`${data.source}\n B --> CD`)
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe(data.source); expect(textarea.value).toBe(data.source)
+    expect(editor.state.doc.firstChild!.textContent).toBe(data.source); expect(textarea.value).toBe(data.source)
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))
     expect(textarea.value).toBe(`${data.source}\n B --> CD`)
   })
@@ -126,11 +127,11 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(document.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('poslední platný náhled'))
     await vi.waitFor(() => expect(document.querySelectorAll('[role=status]')).toHaveLength(1))
     expect(drawn(document)).toBe(originalImage)
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n BROKEN[')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart LR\n BROKEN[')
     expect(textarea.value).toBe('flowchart LR\n BROKEN[')
     input('%%{init: {securityLevel:"loose"}}%%')
     expect(textarea.value).toContain('securityLevel')
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n BROKEN[')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart LR\n BROKEN[')
     expect(document.querySelector('.md-diagram-status[role=status]')!.textContent).toContain('Řádek 1: Konfigurační direktivy')
   })
   it('says at which line the parser stopped and fixes it with one click', async () => {
@@ -142,24 +143,24 @@ describe('diagram module', () => {
     const fix = document.querySelector<HTMLButtonElement>('.md-diagram-fix')!
     expect(fix.hidden).toBe(false)
     fix.click()
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n  A["Text (x)"] --> B')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart LR\n  A["Text (x)"] --> B')
     // Fixed, the sentence folds and its button no longer acts: pressed later it would undo what was typed since.
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.md-diagram-message')!.inert).toBe(true))
     input('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
     fix.click()
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
   })
   it('keeps its undo to the diagram: refused typing goes first, a page edit behind the dialog stays', async () => {
     const { textarea, input, editor } = await mountedEditor()
     const undo = () => textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))
     // Text the document refuses is not saved; Ctrl+Z takes it back to what the drawing shows, and a gesture cannot overwrite it meanwhile.
     input(`${data.source}\n<img src=x>`)
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe(data.source)
+    expect(editor.state.doc.firstChild!.textContent).toBe(data.source)
     undo()
     expect(textarea.value).toBe(data.source)
     // A colleague's change while the field holds refused typing: the typing stays (it was never saved), and the editor says so.
     input(`${data.source}\n<img src=x>`)
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, { data: { ...data, source: 'flowchart LR\n  X --> Y' } }).setMeta('addToHistory', false))
+    editor.view.dispatch(editor.state.tr.insertText('flowchart LR\n  X --> Y', 1, editor.state.doc.firstChild!.nodeSize - 1).setMeta('addToHistory', false))
     expect(textarea.value).toBe(`${data.source}\n<img src=x>`)
     expect(document.querySelector('.md-diagram-status')!.textContent).toContain('mezitím změnil')
     undo()
@@ -170,6 +171,15 @@ describe('diagram module', () => {
     expect(editor.getText()).toContain('Za diagramem')
     expect(document.querySelector('.md-diagram-status')!.textContent).toBe('V diagramu už není co vrátit.')
   })
+  it('takes a colleague\'s change into a field that holds refused typing, so the next save keeps both', async () => {
+    const { textarea, input, editor } = await mountedEditor()
+    input(`${data.source}\n<img src=x>`)
+    // The colleague changes the first line; the refused typing is at the end.
+    editor.view.dispatch(editor.state.tr.insertText('TD', 11, 13).setMeta('addToHistory', false))
+    expect(textarea.value).toBe('flowchart TD\n A --> B\n<img src=x>')
+    input('flowchart TD\n A --> B\n B --> C')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n A --> B\n B --> C')
+  })
   it('replaces the source with a pasted copy of a whole diagram instead of appending it', async () => {
     const { host, textarea, editor } = await mountedEditor()
     const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent
@@ -177,7 +187,7 @@ describe('diagram module', () => {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length)
     textarea.dispatchEvent(paste)
     expect(paste.defaultPrevented).toBe(true)
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n  X --> Y')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n  X --> Y')
     // The note outlives the drawing of the pasted source.
     const before = drawn(document)
     await vi.waitFor(() => expect(drawn(document)).not.toBe(before))
@@ -202,7 +212,7 @@ describe('diagram module', () => {
     drawn(document)!.querySelector('.md-participant-hit[data-id=K]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, composed: true }))
     const field = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!.querySelector<HTMLInputElement>('.rename')!
     field.value = 'Klient'; field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('sequenceDiagram\n  participant K as Klient\n  K->>S: Ping')
+    expect(editor.state.doc.firstChild!.textContent).toBe('sequenceDiagram\n  participant K as Klient\n  K->>S: Ping')
   })
 
   // A state diagram and a class diagram are edited in the drawing as the others are: a gesture is one edit of the document's source,
@@ -243,7 +253,7 @@ describe('diagram module', () => {
     const node = '<g class="node" data-id="B" id="md-diagram-9-flowchart-B-1"><rect/><text>B</text></g>'
     mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${node}</svg>` })
     document.querySelector<HTMLButtonElement>('[aria-label="Směr: Shora dolů"]')!.click()
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n A --> B')
     await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
     const shadow = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!
     const b = drawn(document)!.querySelector('[data-id=B]')!
@@ -253,12 +263,12 @@ describe('diagram module', () => {
     expect(rename.hasAttribute('data-shown')).toBe(true)
     rename.value = 'Konec (vždy)'
     rename.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B["Konec (vždy)"]')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n A --> B["Konec (vždy)"]')
     editor.commands.undo()
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n A --> B')
     await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
     drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, composed: true }))
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('flowchart TD\n A --> B\n B --> N3[Nový]')
+    expect(editor.state.doc.firstChild!.textContent).toBe('flowchart TD\n A --> B\n B --> N3[Nový]')
     // A key on a focused node is the drawing's, never the editor's: the selected block is not deleted or typed over.
     editor.commands.setNodeSelection(0)
     for (const type of ['cut', 'paste']) drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new Event(type, { bubbles: true, composed: true, cancelable: true }))
@@ -324,7 +334,7 @@ describe('diagram module', () => {
       // Closed, a colleague's edit redraws without measuring the page.
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
       const shown = drawn(document)
-      editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, { data: { ...data, source: 'flowchart LR\n  X --> Y' } }))
+      editor.view.dispatch(editor.state.tr.insertText('flowchart LR\n  X --> Y', 1, editor.state.doc.firstChild!.nodeSize - 1))
       await vi.waitFor(() => expect(drawn(document)).not.toBe(shown))
       expect(stageReads()).toBe(inDialog)
     } finally { measured.mockRestore() }
@@ -333,7 +343,7 @@ describe('diagram module', () => {
     const { host, input, editor } = await mountedEditor()
     const press = (group: string, text: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${group}"] button[aria-label^="${group}: ${text}"]`)!.click()
     press('Rozvržení', 'Přehledné'); press('Čáry', 'Pravoúhlé')
-    expect(editor.state.doc.firstChild!.attrs.data).toEqual({ ...data, layout: 'elk', curve: 'step' })
+    expect(editor.state.doc.firstChild!.attrs.data).toEqual({ version: 1, caption: data.caption, layout: 'elk', curve: 'step' })
     input(`${data.source}\n B --> C`)
     expect(editor.state.doc.firstChild!.attrs.data).toMatchObject({ layout: 'elk', curve: 'step' })
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ layout: 'elk', flowchart: expect.objectContaining({ curve: 'step' }) })))
@@ -361,7 +371,7 @@ describe('diagram module', () => {
     dialog.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     expect(document.querySelector('dialog.md-diagram-editor')).toBe(dialog)
     input(`${data.source}\n B --> C`)
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe(`${data.source}\n B --> C`)
+    expect(editor.state.doc.firstChild!.textContent).toBe(`${data.source}\n B --> C`)
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(document.querySelector('dialog.md-diagram-editor')).toBeNull())
     expect(host.querySelector('.md-diagram-still')).toBeNull()
@@ -412,12 +422,12 @@ describe('diagram module', () => {
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()
     input('')
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('')
+    expect(editor.state.doc.firstChild!.textContent).toBe('')
     await vi.waitFor(() => expect(drawn(document)).toBeNull())
     controller.setEditable(false)
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true))
     textarea.value = 'flowchart LR\n Evil --> Saved'; textarea.dispatchEvent(new Event('input'))
-    expect(editor.state.doc.firstChild!.attrs.data.source).toBe('')
+    expect(editor.state.doc.firstChild!.textContent).toBe('')
   })
   it('leaves composing Escape and undo to the input method', async () => {
     const { host, textarea, editor } = await mountedEditor()

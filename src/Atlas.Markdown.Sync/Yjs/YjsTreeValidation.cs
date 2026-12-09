@@ -55,7 +55,7 @@ internal static class YjsTreeValidation
             try
             {
                 using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { MaxDepth = DeepJsonDepth, SkipValidation = true }))
-                    Element(writer, root, validator.Schema.TopNode, Mode.Deep, MarkdownDocumentValidator.MaxDepth);
+                    Element(writer, root, validator.Schema, Mode.Deep, MarkdownDocumentValidator.MaxDepth);
                 using var document = JsonDocument.Parse(buffer.WrittenMemory, new JsonDocumentOptions { MaxDepth = DeepJsonDepth });
                 if (validator.ValidateNode(document.RootElement, 1, required, top: true, merged: true) is { } violation) return $"{validator.Schema.TopNode}: {violation}";
             }
@@ -100,7 +100,7 @@ internal static class YjsTreeValidation
         try
         {
             using (var writer = new Utf8JsonWriter(buffer))
-                Element(writer, type, validator.Schema.TopNode, names is null ? Mode.Full : Mode.WithoutContent);
+                Element(writer, type, validator.Schema, names is null ? Mode.Full : Mode.WithoutContent);
             using var document = JsonDocument.Parse(buffer.WrittenMemory, MarkdownDocumentValidator.JsonOptions);
             return validator.ValidateNode(document.RootElement, depth, required, top: type.IsRoot, names, merged: true) is { } violation
                 ? $"{(type.IsRoot ? validator.Schema.TopNode : type.Name)}: {violation}"
@@ -129,7 +129,7 @@ internal static class YjsTreeValidation
 
     /// <summary>An element with its children reduced to their type (a table's rows keep their cells' attributes for the geometry).</summary>
     /// <param name="levels">For <see cref="Mode.Deep"/>: the levels of children still written.</param>
-    private static void Element(Utf8JsonWriter writer, YTreeType type, string topNode, Mode mode, int levels = 0)
+    private static void Element(Utf8JsonWriter writer, YTreeType type, MarkdownSchemaManifest schema, Mode mode, int levels = 0)
     {
         if (mode == Mode.Shallow)
         {
@@ -137,7 +137,7 @@ internal static class YjsTreeValidation
             return;
         }
         writer.WriteStartObject();
-        writer.WriteString("type", type.IsRoot ? topNode : type.Name);
+        writer.WriteString("type", type.IsRoot ? schema.TopNode : type.Name);
         if (mode is Mode.TableRow or Mode.TableCell) writer.WriteBoolean(MarkdownDocumentValidator.ShallowMarker, true);
         if (mode is Mode.Deep or Mode.Full or Mode.WithoutContent or Mode.TableCell)
         {
@@ -161,10 +161,10 @@ internal static class YjsTreeValidation
             {
                 if (child.Kind == YTypeRef.XmlText)
                 {
-                    if (mode is Mode.Full or Mode.Deep) Text(writer, child);
+                    if (mode is Mode.Full or Mode.Deep) Text(writer, child, !type.IsRoot && schema.Nodes.TryGetValue(type.Name!, out var node) && node.HasTextField);
                 }
                 else if (child.Kind == YTypeRef.XmlElement)
-                    Element(writer, child, topNode, mode switch
+                    Element(writer, child, schema, mode switch
                     {
                         Mode.Deep => Mode.Deep,
                         Mode.TableRow => Mode.TableCell,
@@ -177,7 +177,8 @@ internal static class YjsTreeValidation
     }
 
     /// <summary>Y.Text.toDelta: one text node per string run with the formats in force (a null format ends one).</summary>
-    private static void Text(Utf8JsonWriter writer, YTreeType text)
+    /// <param name="characters">A rule reads the text (a diagram's source): the real characters, which the replica then keeps.</param>
+    private static void Text(Utf8JsonWriter writer, YTreeType text, bool characters)
     {
         var formats = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (var item = text.Start; item is not null; item = item.Right)
@@ -193,8 +194,9 @@ internal static class YjsTreeValidation
             if (item.Content != YContentKind.String) continue;
             writer.WriteStartObject();
             writer.WriteString("type", "text");
-            // The characters do not matter to any rule; a text node only has to be non-empty.
-            writer.WriteString("text", "x");
+            // Elsewhere the characters matter to no rule; a text node only has to be non-empty.
+            writer.WriteString("text", !characters ? "x"
+                : item.Text ?? throw new ContentRejectedException(ContentRejectionReason.InvalidDocument, "the replica keeps no text to check"));
             if (formats.Count > 0)
             {
                 writer.WriteStartArray("marks");

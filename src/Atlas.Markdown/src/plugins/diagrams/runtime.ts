@@ -1,4 +1,5 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
+import { mapTextPosition, mergeTexts, textEdits } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
@@ -690,8 +691,16 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         // A collaborator's change or the document's undo: the field follows without moving the cursor. Typing the document refused (it
         // was never saved) stays, and the editor says the diagram changed meanwhile; Ctrl+Z puts the current version in the field.
         if (sourceChanged && textarea.value !== next.data.source) {
-          if (textarea.value !== context.data.source) say(diagramsStrings.changedMeanwhile)
-          else { textarea.value = next.data.source; monaco?.syncValue(next.data.source) }
+          // Typing the document refused: the colleague's change goes into the field beside it, or the next save would write the field
+          // over it. Only a change of the same place leaves the field as it is, and the editor says so.
+          const field = textarea.value === context.data.source ? next.data.source : mergeTexts(context.data.source, textarea.value, next.data.source)
+          if (field === undefined) say(diagramsStrings.changedMeanwhile)
+          else {
+            // The plain field (touch, before Monaco loads) keeps its caret where the text around it went.
+            const moved = textEdits(textarea.value, field), [start, end] = [textarea.selectionStart, textarea.selectionEnd]
+            textarea.value = field; monaco?.syncValue(field)
+            if (textarea.ownerDocument.activeElement === textarea) textarea.setSelectionRange(mapTextPosition(start, moved), mapTextPosition(end, moved))
+          }
         }
         if (context.data.caption !== next.data.caption && captionInput.value !== next.data.caption) captionInput.value = next.data.caption
         context = next; syncContent()

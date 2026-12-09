@@ -156,8 +156,15 @@ Odchylky od analýzy a plánu:
   rozhodnutím.
 - **Trasování tabule po snímcích:** ustálený průchod má rozpočet 8 ms; hustá tabule se dotrasuje v dalších snímcích (stejné čáry
   jako jeden průchod). Na řídké tabuli se nic nemění.
-- **Souběžné psaní dvou lidí v jednom diagramu** dál vyhrává poslední zápis celého zdroje (jako před 5.4); slučování po znacích
-  (Y.Text) zůstává v „Později“.
+- **Souběžné psaní dvou lidí v jednom diagramu se slučuje po znacích (vlastník 2026-12-09).** Zdroj diagramu je text uzlu
+  (`content: 'text*'`, v Yjs `Y.XmlText`), ne pole atributu `data`; plugin `diagrams` má verzi 4. Popisek a vzhled zůstávají v `data`
+  (mezi sebou poslední zápis), se zdrojem se neperou. Úprava zdroje se zapisuje jako několik nejmenších změn textu, každá vlastní
+  transakcí, takže gesto přes dva řádky nesmaže, co kolega mezitím napsal mezi ně. Bezpečnostní pravidlo zdroje (bez HTML, `%%{`,
+  front matter, nejvýš 20 000 znaků) kontroluje validátor dat s textem uzlu (`textField` v manifestu): editor při otevření, server
+  při uložení i u každé živé změny. Starý tvar čte kód dál; převádí ho oprava při čtení (`repairLegacyDocument`,
+  `LegacyDocumentRepair`), úloha `pages.diagram-source` (pracovní a publikované verze) a server při otevření živého dokumentu
+  s neuloženými úpravami (`LiveContentUpgrade`); editor do živého dokumentu starý zdroj jako text nevkládá, aby se nezdvojil.
+  Tabule Yjs nemá: diagram na ní má stejný tvar, ale mezi dvěma lidmi dál vyhrává poslední zápis položky.
 - **API ve stránce (vlastník 2026-12-07):** tabulky v popisech Scalaru mačkaly sloupce (pevné rozvržení tabulky a `word-break`
   ze stylů Scalaru); rám dostává `customCss` jen pro tabulky v jeho Markdownu (`scalarView.ts`), vlastní rozvržení Scalaru zůstává.
 
@@ -206,7 +213,7 @@ trvalá fronta dávek) později. Odhad ≈ 16–22 dní.
 Pravidlo: text, který se píše editorem, je v dokumentu Yjs; co člověk vybírá nebo posouvá, je záznam (dávky tabule, změny
 objektů). Žádný třetí způsob slučování; třícestné sloučení textu poznámky a nahrazování celého bloku zmizí.
 
-1. **F0 Zdroj diagramu jako text uzlu** — hotovo na větvi `claude/diagram-source-text-9c72c6`, čeká na sloučení (§ 3).
+1. **F0 Zdroj diagramu jako text uzlu** — hotovo, sloučeno do 5.4 2026-12-09 (§ 3).
 2. **F1 Druhy dokumentů** — rozhraní druhu (autorizace, úložiště stavu, naplnění, propsání, limit, rezervované uzly), výběr
    podle prefixu id ve store, autentikátoru, barvách, plotu generací a strážci; stránkový kód pod `PageDocumentKind` beze změny
    chování a schématu; limit velikosti podle dokumentu v `Atlas.Markdown.Sync`.
@@ -223,6 +230,5 @@ Otevřené otázky vlastníkovi (analýza § 6): data grafu na uzly, místní jo
 
 ## Později
 
-- Souběžné psaní do jednoho zdroje po znacích (`Y.Text`).
 - Kontrola syntaxe Mermaid při zápisu přes MCP.
 - Tahátka pro další typy diagramů.

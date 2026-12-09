@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
@@ -111,9 +112,10 @@ public sealed class MarkdownDocumentValidator
         if (schema.ValidatorNames.FirstOrDefault(name => !all.ContainsKey(name)) is { } missing)
             throw new ArgumentException($"The schema names the structured validator '{missing}'; pass its implementation.", nameof(validators));
         _validators = all.ToFrozenDictionary(StringComparer.Ordinal);
-        // Defaults that pass a constraint reading no sibling attribute need no check per node.
+        // Defaults that pass a constraint reading no sibling attribute (nor the node's text) need no check per node.
         _validDefaults = schema.Nodes.Values.SelectMany(node => node.Attributes.Values).Concat(schema.Marks.Values.SelectMany(mark => mark.Attributes.Values))
-            .Where(attribute => attribute.Constraint.Context.Length == 0 && attribute.Default is { } fallback && CheckAttribute(attribute, fallback, default) is null)
+            .Where(attribute => attribute.Constraint.Context.Length == 0 && attribute.Constraint.TextField is null && attribute.Default is { } fallback
+                && CheckAttribute(attribute, fallback, default) is null)
             .ToFrozenSet<SchemaAttribute>(ReferenceEqualityComparer.Instance);
     }
 
@@ -211,7 +213,31 @@ public sealed class MarkdownDocumentValidator
     /// </summary>
     internal const string ShallowMarker = "$shallow";
 
-    internal string? CheckAttribute(SchemaAttribute attribute, JsonElement value, JsonElement attrs) => attribute.Constraint.Check(value, attrs, _validators);
+    /// <param name="text">For a constraint with a text field: the node's text, null when it has none.</param>
+    /// <remarks>A field left in the value beside the text is not judged here: the text wins and the read repair drops the field, as the
+    /// editor does when it opens the document (corpus case markup-beside-text); a live write of the attribute is checked alone, with its
+    /// own field (YjsContentPolicy.CheckValue).</remarks>
+    internal string? CheckAttribute(SchemaAttribute attribute, JsonElement value, JsonElement attrs, string? text = null) =>
+        attribute.Constraint.Check(attribute.Constraint.TextField is { } field ? WithText(value, field, text) : value, attrs, _validators);
+
+    /// <summary>
+    /// <paramref name="value"/> with the node's text as <paramref name="field"/> (editor features/modules/block.ts <c>read</c>): without
+    /// text, a value that still holds the field (stored before the node kept it as text) keeps its own, and any other gets "".
+    /// </summary>
+    private static JsonElement WithText(JsonElement value, string field, string? text)
+    {
+        if (value.ValueKind != JsonValueKind.Object || (text is null && value.TryGetProperty(field, out _))) return value;
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var property in value.EnumerateObject())
+                if (property.Name != field) property.WriteTo(writer);
+            writer.WriteString(field, text ?? "");
+            writer.WriteEndObject();
+        }
+        return JsonSerializer.Deserialize<JsonElement>(buffer.WrittenSpan);
+    }
 
     private sealed class ViolationException(JsonPath path, string code, string message) : Exception(message)
     {
@@ -312,7 +338,7 @@ public sealed class MarkdownDocumentValidator
             if (fields.Keys.FirstOrDefault(name => !allowed.Contains(name)) is { } extra)
                 throw new ViolationException($"{path}.{extra}", MarkdownDocumentViolationCodes.UnknownField, $"is not a field of node {typeName}; allowed are {string.Join(", ", allowed)}");
             fields.TryGetValue("attrs", out var attrs);
-            Attributes(attrs, type.Attributes, path.Field("attrs"), typeName);
+            Attributes(attrs, type.Attributes, path.Field("attrs"), typeName, type.HasTextField ? Text(fields) : null);
             if (type.IsText && (!fields.TryGetValue("text", out var text) || !TryString(text, out var value) || value.Length == 0))
                 throw new ViolationException($"{path}.text", MarkdownDocumentViolationCodes.InvalidText, "must be non-empty text");
             var marks = fields.TryGetValue("marks", out var markList) ? Marks(markList, path.Field("marks")) : [];
@@ -381,7 +407,7 @@ public sealed class MarkdownDocumentValidator
                     throw new ViolationException($"{markPath}.{extra}", MarkdownDocumentViolationCodes.UnknownField, "is not a mark field; allowed are type and attrs");
                 if (type.Owner is not null) RequireOwner(type.Owner, markPath, $"mark {typeName}");
                 fields.TryGetValue("attrs", out var attrs);
-                Attributes(attrs, type.Attributes, markPath.Field("attrs"), typeName);
+                Attributes(attrs, type.Attributes, markPath.Field("attrs"), typeName, null);
                 // ProseMirror sorts a node's marks by rank on load (Mark.setFrom), but Node.check refuses a set holding a mark
                 // twice or two marks that exclude each other (Mark.addToSet/sameSet).
                 foreach (var earlier in merged ? [] : result)
@@ -395,7 +421,16 @@ public sealed class MarkdownDocumentValidator
             return result.Select(x => x.Name).ToArray();
         }
 
-        private void Attributes(JsonElement attrs, IReadOnlyDictionary<string, SchemaAttribute> declared, JsonPath path, string typeName)
+        /// <summary>The text of a node's text children, null when it has none (content validation checks their shape).</summary>
+        private static string? Text(Dictionary<string, JsonElement> fields)
+        {
+            if (!fields.TryGetValue("content", out var content) || content.ValueKind != JsonValueKind.Array) return null;
+            var text = string.Concat(content.EnumerateArray().Select(child => child.ValueKind == JsonValueKind.Object && child.TryGetProperty("text", out var run)
+                && run.ValueKind == JsonValueKind.String ? run.GetString() : ""));
+            return text.Length == 0 ? null : text;
+        }
+
+        private void Attributes(JsonElement attrs, IReadOnlyDictionary<string, SchemaAttribute> declared, JsonPath path, string typeName, string? text)
         {
             HashSet<string>? present = null;
             if (attrs.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
@@ -410,7 +445,7 @@ public sealed class MarkdownDocumentValidator
                     if (attribute.Owner is not null) RequireOwner(attribute.Owner, path.Field(name), $"attribute {name}");
                     // A merge can pair a colwidth with another peer's colspan: such a rule then checks the value alone.
                     var context = merged && attribute.Constraint.Context.Length > 0 ? default : attrs;
-                    if (validator.CheckAttribute(attribute, value, context) is { } reason)
+                    if (validator.CheckAttribute(attribute, value, context, text) is { } reason)
                         throw new ViolationException($"{path}.{name}", MarkdownDocumentViolationCodes.InvalidAttribute, reason);
                     (present ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
                 }
@@ -419,7 +454,7 @@ public sealed class MarkdownDocumentValidator
             foreach (var attribute in declared.Values)
             {
                 if (present?.Contains(attribute.Name) == true || validator._validDefaults.Contains(attribute)) continue;
-                if (attribute.Default is not { } fallback || validator.CheckAttribute(attribute, fallback, attrs) is not null)
+                if (attribute.Default is not { } fallback || validator.CheckAttribute(attribute, fallback, attrs, text) is not null)
                     throw new ViolationException(path.Field(attribute.Name), MarkdownDocumentViolationCodes.MissingAttribute, "is required");
             }
         }

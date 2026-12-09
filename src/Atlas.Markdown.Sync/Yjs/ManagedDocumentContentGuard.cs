@@ -25,6 +25,10 @@ public sealed class ManagedDocumentContentGuard(
     IReservedNodeGuard? reservedNodes = null) : IDocumentContentGuard
 {
     private readonly ConditionalWeakTable<object, IndexEntry> _indexes = new();
+    /// <summary>The replica keeps the characters when a rule reads a node's text (a diagram's source), not only its shape. Of every text
+    /// of the document, not the diagrams' alone: the tree stores an item's characters before its parent is resolved. The cost is the live
+    /// document's text once more in memory (two bytes a character, beside about 300 bytes an item the replica holds anyway), per open document.</summary>
+    private readonly bool _text = policy.Validator?.Schema.Nodes.Values.Any(node => node.HasTextField) == true;
 
     public async ValueTask<ContentAdmission> AdmitUpdateAsync(DocumentContentContext context, ReadOnlyMemory<byte> update, CancellationToken ct)
     {
@@ -114,7 +118,7 @@ public sealed class ManagedDocumentContentGuard(
             if (state.Length > options.MaxDocumentBytes)
                 return (ContentAdmission.Rejected(ContentRejectionReason.LimitExceeded, "snapshot exceeds the document size limit"), null);
             var parsed = YjsUpdateDecoder.Decode(state.Span, options.MaxDocumentBytes);
-            var standalone = new YjsDocumentIndex(policy.ReservedNodes, tree: policy.Validator is not null);
+            var standalone = new YjsDocumentIndex(policy.ReservedNodes, tree: policy.Validator is not null, text: _text);
             if (admitted is not null)
                 foreach (var range in parsed.Clients)
                     if (range.Count > 0 && range.End > admitted.GetClock(range.Client))
@@ -149,7 +153,7 @@ public sealed class ManagedDocumentContentGuard(
             {
                 entry = new IndexEntry(YjsDocumentIndex.Build(context.Baseline,
                     context.Log.Select(record => (ReadOnlyMemory<byte>)record.Update), options.MaxDocumentBytes, policy.ReservedNodes,
-                    tree: policy.Validator is not null), null);
+                    tree: policy.Validator is not null, text: _text), null);
             }
             catch (ContentRejectedException rejection)
             {

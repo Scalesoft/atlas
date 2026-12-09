@@ -31,10 +31,11 @@
     },
     {
       "id": "diagrams",
-      "version": 3,
+      "version": 4,
       "migratesFrom": [
         1,
-        2
+        2,
+        3
       ]
     },
     {
@@ -914,19 +915,19 @@
       "groups": [
         "block"
       ],
-      "content": "",
+      "content": "text*",
       "marks": [],
       "attrs": [
         {
           "name": "data",
           "default": {
             "version": 1,
-            "source": "flowchart LR\n  A[Začátek] --> B[Konec]",
             "caption": ""
           },
           "constraint": {
             "kind": "structured",
-            "validator": "diagram"
+            "validator": "diagram",
+            "textField": "source"
           },
           "enforcement": "editor",
           "validated": true

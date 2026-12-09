@@ -1,5 +1,5 @@
 import { createDocument, elementFromString, Extension, type Editor, type JSONContent } from '@tiptap/core'
-import { DOMParser, Fragment, type Node, type ParseOptions, type ResolvedPos, type Schema, type Slice } from '@tiptap/pm/model'
+import { DOMParser, Fragment, Slice, type Node, type ParseOptions, type ResolvedPos, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type {
   JsonValue, MarkdownEmbedResolver, MarkdownImportDecision, MarkdownImportHandler, MarkdownImportInfo, MarkdownWikiLinkResolver,
@@ -467,7 +467,8 @@ export function importMarkdownFile(editor: Editor, text: string, fileName: strin
 
 function markdownSlice(editor: Editor, text: string, context: ResolvedPos, lineBreaks = false): Slice {
   const element = parseMarkdownImport(editor, text, { source: 'paste', inline: true, lineBreaks })
-  return DOMParser.fromSchema(editor.schema).parseSlice(element, { preserveWhitespace: true, context })
+  // Open, but never into an isolating node at its edge (a diagram's text): pasted text next to it would join it.
+  return Slice.maxOpen(DOMParser.fromSchema(editor.schema).parseSlice(element, { preserveWhitespace: true, context }).content, false)
 }
 
 // ---------------------------------------------------------------------------
