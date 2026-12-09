@@ -44,3 +44,8 @@ dotnet_naming_style.pascal_case.capitalization = pascal_case
 # setting, so making it an error would block the build on formatting alone. The naming and namespace
 # rules below stay warning; IDE0055 is for a separate dotnet format pass.
 dotnet_diagnostic.IDE0055.severity = suggestion
+
+# GuidList (obsolete, ATLAS0001) stays in these five files until the Collaboration/Boards persistence batch after F2 of 5.4 deletes it
+# (docs/persistence-queryover-plan.md § 11, case 1); SqlTextConventionTests pins its calls, which may only go down.
+[src/Atlas.Server/Features/{Collaboration/Domain/CollaborationCheckpoints.cs,Collaboration/Domain/CollaborationSecretReferences.cs,Boards/Domain/BoardPurge.cs,Boards/BoardContent.cs,Boards/Queries/GetBoardOperationsHandler.cs}]
+dotnet_diagnostic.ATLAS0001.severity = none

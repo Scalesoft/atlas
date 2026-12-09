@@ -7,8 +7,8 @@ namespace Atlas.Server.Features.PageOrganization.Domain;
 /// <summary>Tree walks that used to be recursive CTEs. Breadth-first level queries reproduce the same fixpoint, including the pruning the CTEs did in their JOIN conditions.</summary>
 public static class PageSubtree
 {
-    /// <summary>The pages whose parent is one of <paramref name="parentIds"/>, however many (<see cref="GuidList"/>).</summary>
-    public static ICriterion ChildrenOf(IEnumerable<Guid> parentIds) => GuidList.In("ParentId", parentIds);
+    /// <summary>The pages whose parent is one of <paramref name="parentIds"/>, however many (<see cref="Uuids"/>).</summary>
+    public static ICriterion ChildrenOf(IEnumerable<Guid> parentIds) => new UuidIn("ParentId", parentIds);
 
     public static async Task<IReadOnlyList<Guid>> DescendantsAsync(ISession session, Page page, bool trash, CancellationToken ct)
     {
@@ -74,7 +74,7 @@ public static class PageSubtree
         }
         var unheld = ids.Where(id => session.Held<Page>(id) is null).ToArray();
         var read = unheld.Length == 0 ? [] : await session.QueryOver<Page>()
-            .Where(GuidList.In("Id", unheld))
+            .Where(new UuidIn("Id", unheld))
             .ListAsync(ct);
         var byId = read.ToDictionary(page => page.Id);
         var pages = new List<Page>(ids.Count);

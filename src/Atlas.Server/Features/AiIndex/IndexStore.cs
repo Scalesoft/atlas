@@ -492,11 +492,9 @@ public sealed class IndexStore(ISession session)
 
     // ---- related pages (V4) --------------------------------------------------------------------------------------------
 
-    /// <summary>One writer of a generation's lists at a time (the worker's store, the maintenance batches; several instances too). The text
-    /// key follows IAtlasLocks.AcquireAdvisoryAsync(string).</summary>
-    private Task LockNeighborsAsync(Guid generationId, CancellationToken ct) => session.CreateSQLQuery("""
-            SELECT pg_advisory_xact_lock(hashtextextended('page-neighbors:' || CAST(:g AS text), 812))
-            """).SetParameter("g", generationId).ExecuteUpdateAsync(ct);
+    /// <summary>One writer of a generation's lists at a time (the worker's store, the maintenance batches; several instances too). The key is
+    /// the one PostgreSQL wrote as 'page-neighbors:' || uuid::text, which is Guid's "D" format.</summary>
+    private Task LockNeighborsAsync(Guid generationId, CancellationToken ct) => new AtlasLocks(session).AcquireAdvisoryAsync($"page-neighbors:{generationId:D}", ct);
 
     /// <summary>The pages' own 30 nearest pages of the generation by centroid (no templates, not themselves), ranked by distance. HNSW with an
     /// iterative scan (the generation and template filters), re-sorted outside the scan.</summary>

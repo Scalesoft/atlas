@@ -79,7 +79,9 @@ Každá výjimka musí patřit do jedné ze tří tříd a v testu nést důvod,
 
 - **F – nedosažitelné:** příkaz, klauzule nebo tvar volání, který QueryOver ani LINQ nevydají ani s funkcí registrovanou
   v dialektu (NHibernate 5.7.1 nemá CTE, `UNION`, `LATERAL`, okenní funkce, `ON CONFLICT`, `RETURNING` u UPDATE/DELETE,
-  `FOR SHARE`, `FOR KEY SHARE`, `SKIP LOCKED`, dotaz bez `FROM`, `SET`, `LISTEN`, DDL).
+  `FOR SHARE`, `FOR KEY SHARE`, `SKIP LOCKED`, dotaz bez `FROM`, `SET`, `LISTEN`, DDL). Patří sem i `FOR UPDATE`
+  bez načtení entity: kritéria s projekcí zámek potichu vynechají a LINQ `WithLock` projekci odmítne (ověřeno v dávce 2,
+  `AtlasLocksTests`).
 - **P – výkon:** změřený, test měření drží (rozhodnutí 4).
 - **N – bez session:** v tom místě NHibernate session neexistuje (start před session factory, vyhrazené spojení).
   Tuto třídu pravidlo výslovně nejmenuje; **schválením plánu ji přijímáš**.
@@ -88,6 +90,7 @@ Každá výjimka musí patřit do jedné ze tří tříd a v testu nést důvod,
 |---|---|---|---|
 | Advisory zámky transakce (`pg_advisory_xact_lock`, `try_`) | F | jen `AtlasLocks`; dnes navíc v 6 souborech (`PageLinkProjection`, `PageObjectMentions`, `ProjectorIndex`, `RequirementPageConversion`, `ContentReferenceStore`, `IndexStore`), přesunou se | funkce promítnutá přes jednořádkovou tabulku: falešné čtení, zámek za každý vrácený řádek |
 | Sdílené zámky řádků a fronty: `FOR SHARE`, `FOR KEY SHARE`, `SKIP LOCKED` | F | `AtlasLocks`, `JobRequests` (`FOR SHARE`), `BoardAccess`, `ProjectorIndex`, `EntityCatalog` (`FOR KEY SHARE`), fronta indexu (`IndexStore.ClaimAsync`), `ContentVerificationJob`, `ConversationStore` (`FOR UPDATE SKIP LOCKED`, dvě místa) | `LockMode` zná jen výlučné zámky; `FOR UPDATE` by čtenáře seřadil za sebe a fronta by místo přeskočení čekala. Přemapovat `LockMode.Read` v dialektu nejde: `Read` používá i obyčejný `Refresh` |
+| Výlučný zámek řádku bez načtení: `FOR UPDATE` podle id | F | `AtlasLocks.LockRowsForUpdateAsync<TEntity>`: jeden pomocník pro prostor, stránku, stránky a účet; tabulka a sloupec id z mapování, id jako jeden `uuid[]` seřazené v příkazu | NHibernate zamyká jen načtením entity: kritéria s projekcí zámek potichu vynechají, LINQ `WithLock` projekci odmítne; zamykací načtení čte celý řádek a u stránky obchází `GetForUpdateAsync` |
 | Session-level advisory zámky na vlastním spojení | F | `BackupRunLock`, `PagePdfExportRunner` | zámek transakce by držel transakci přes několik transakcí žurnálu nebo přes dvouminutové vykreslení PDF |
 | Nastavení transakce a session (`SET LOCAL`, `set_config`, `current_setting`, savepointy, `statement_timeout`, `SET TRANSACTION READ ONLY`) | F | jedna platformní služba vedle `AtlasLocks`; dnes 18 míst v hledání a AI, `AtlasLocks` (`synchronous_commit` s kontrolou odvolané session, jeden round trip na každé čtení obsahu), `GitBackupService`, `InstallationExport` | nemají entitu ani `FROM`; vypnutí JIT má v repozitáři zapsané měření (asi 867 ms JIT v 1 s dotazu, `SearchSql`) |
 | Bez session | N (+F) | `CollationVersion`, `RuntimeDatabaseRole` (start na spojení vlastníka, katalog, GRANT/REVOKE), `OidcRuntimeLoader` (před `WebApplication.Build()`), `PageChangeListener` (`LISTEN`), `DatabaseStatistics` (`ANALYZE`) | migrace FluentMigrator: závisí na nastavené roli a kolaci serveru při každém startu; líné načtení OIDC by byl redesign přihlášení |
@@ -336,8 +339,35 @@ Odhad je z čtení kódu, ne z měření; první dávky ho zpřesní a po dávce
 
 ## 10. Ověří se během práce (nejsou to rozhodnutí vlastníka)
 
-- Futures s `AtlasNpgsqlDriver` a auto-prepare (dávka 2).
+- Futures s `AtlasNpgsqlDriver` a auto-prepare (dávka 2): ověřeno, `FuturesTests` (LINQ a QueryOver jedním round tripem, i připravené a po selhaném příkazu).
 - Zápis pgvectoru přes uživatelský typ (parametr bez typu nebo `real[]`, dávka 2).
 - Chování LINQ DML s `Mutable(false)`, s `IUserType` parametry a `InsertInto` do složeného klíče (dávka 2, jeden test).
 - Zda API Wolverine vrátí počty pro zdraví outboxu (dávka 8).
 - Zda obnova zálohy vylučuje souběžné zapisovatele (`BackupParts`, dávka 8).
+
+## 11. Rozhodnuté sporné případy
+
+Vlastník svěřil rozhodování sporných případů rodičovské session plánu 5.4; každý případ s místem, možnostmi a doporučením
+rozhodla ona a zvýšení stropu výjimek je součástí rozhodnutí.
+
+1. **Seznam id jako jeden parametr `uuid[]`** (dávka 2):
+   - **Řešení:**
+     - operátor `any_uuid` (`(sloupec = ANY(?))`) v `AtlasDialect`;
+     - typ `UuidArray` (`NpgsqlDbType` `Array | Uuid`, registrovaný pro `Guid[]`);
+     - v LINQ `Uuids.In`, v QueryOver `UuidIn`, v textu SQL `= ANY(:ids)` s hodnotou `Guid[]`.
+   - **Co nahrazuje:** `GuidList` (text parametru a `string_to_array`) na všech místech mimo pět souborů Collaboration a Boards (viz níže).
+   - **Strop výjimek:** 106 → 107 (konstruktor dialektu).
+   - **Zamítnuto:** dávkování po 30 000 id (round tripy, měnící se tvar příkazu) a odklad do 5.5 (blokoval by dávky 7 a 8).
+   - **Ověřuje `UuidArrayTests`:** prázdný seznam, jedno id, 70 000 id jedním příkazem, jeden parametr ve všech třech cestách, vazba jako `uuid[]` a index scan.
+2. **`FOR UPDATE` podle id bez načtení** (dávka 2): zůstává nativní, NHibernate 5.7 zamyká jen načtením entity (kritéria s
+   projekcí zámek potichu vynechají, LINQ `WithLock` projekci odmítne; `AtlasLocksTests` to drží: druhý zapisovatel s `NOWAIT`
+   dostane `55P03` a nic se předem neflushne). Čtyři volání sloučená do `LockRowsForUpdateAsync<TEntity>` (tabulka a sloupec id
+   z mapování NHibernate, ne literály; id jako jeden `uuid[]`, `ORDER BY` id kvůli pořadí zámků); strop výjimek +1 místo +4.
+   Zamítnuto: zamykací načtení celé entity (čte celý řádek, u stránky obchází `GetForUpdateAsync`).
+3. **`SetActorAsync`** (dávka 2): `set_config('synchronous_commit')` čtení spolu s kontrolou odvolané session zůstává jedním
+   nativním příkazem (třída F podle § 3, nastavení transakce); strop výjimek +1. Zamítnuto: LINQ `Any` a `set_config` zvlášť, tedy
+   druhý round trip u každého čtení obsahu.
+
+Strop výjimek po dávce 2: 106 → 109 (případy 1–3). `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
+jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
+a smaže se se svým `string_to_array` v dávce Collaboration a Boards.

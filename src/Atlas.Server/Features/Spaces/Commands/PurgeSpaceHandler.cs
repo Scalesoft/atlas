@@ -88,7 +88,7 @@ public sealed class PurgeSpaceHandler
             """).SetParameter("space", spaceId).ListAsync<Guid>(ct);
         await AccessAuditLog.ClosedAsync(m_session, AccessAuditLog.ResourceGrant, [.. vaultGrants], actor.Id, ct);
         await m_session.CreateSQLQuery($"""
-            DELETE FROM "ContentResource" WHERE "Id" = {GuidList.Any(":objects")};
+            DELETE FROM "ContentResource" WHERE "Id" = ANY(:objects);
             UPDATE "Vault" SET "ArchivedAt" = COALESCE("ArchivedAt", now()), "ProtectedKdbxPassword" = NULL, "State" = 'locked' WHERE "SpaceId" = :space;
             UPDATE "VaultSecret" SET "RemovedAt" = COALESCE("RemovedAt", now()) WHERE "VaultId" IN (SELECT "Id" FROM "Vault" WHERE "SpaceId" = :space);
             DELETE FROM "SpacePin" WHERE "SpaceId" = :space;
@@ -98,7 +98,7 @@ public sealed class PurgeSpaceHandler
             DELETE FROM "StorageProfileSpace" WHERE "SpaceId" = :space;
             DELETE FROM "SearchGapResolution" WHERE "SpaceId" = :space;
             DELETE FROM "SearchQueryLog" WHERE "SpaceId" = :space;
-            """).SetParameter("space", spaceId).SetParameter("objects", GuidList.Param(objects)).ExecuteUpdateAsync(ct);
+            """).SetParameter("space", spaceId).SetParameter("objects", objects.ToArray()).ExecuteUpdateAsync(ct);
         space.Description = "";
         space.PurgedAt = DateTime.UtcNow;
         await m_session.FlushAsync(ct);

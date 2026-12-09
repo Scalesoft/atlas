@@ -27,7 +27,7 @@ public static class ProjectorIndex
     // thousand pages; keep a pending flag per page if that ever shows.
     public static async Task EnsureFreshAsync(ISession session, IReadOnlyCollection<Guid>? pages, CancellationToken ct, Guid? space = null)
     {
-        var scope = pages is not null ? $"p.\"Id\" = {GuidList.Any(":pages")}" : space is not null ? "p.\"SpaceId\" = :space" : "TRUE";
+        var scope = pages is not null ? $"p.\"Id\" = ANY(:pages)" : space is not null ? "p.\"SpaceId\" = :space" : "TRUE";
         var query = session.CreateSQLQuery($"""
             WITH current AS MATERIALIZED (
               SELECT p."Id" AS "PageId", r."Id" AS "RevisionId", r."ActiveTo" IS NULL AS "IsWorking", r."Id" IS NOT DISTINCT FROM p."PublishedRevisionId" AS "IsPublished"
@@ -51,7 +51,7 @@ public static class ProjectorIndex
             {
                 return;
             }
-            query.SetParameter("pages", GuidList.Param(pages));
+            query.SetParameter("pages", pages.ToArray());
         }
         var stale = (await query.ListAsync<Guid>(ct)).Distinct().ToList();
         if (stale.Count > 0)

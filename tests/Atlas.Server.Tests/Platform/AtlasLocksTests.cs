@@ -89,6 +89,51 @@ public sealed class AtlasLocksTests
     }
 
     [PostgreSqlFact]
+    public async Task Row_locks_for_update_hold_off_another_writer_and_flush_nothing()
+    {
+        await using var schema = await DisposableSchema.CreateMigratedAsync("atlas_locks_");
+        using var database = new AtlasDatabase(schema.Configuration, NullLogger<AtlasDatabase>.Instance);
+        await database.InitializeAsync(CancellationToken.None);
+        var user = new UserAccount { Id = Guid.NewGuid(), Username = "locks", DisplayName = "Locks" };
+        var spaceId = Guid.NewGuid();
+        var pages = new[] { Guid.NewGuid(), Guid.NewGuid() }.Order().ToArray();
+        using (var seed = database.OpenSession())
+        using (var seedTransaction = seed.BeginTransaction())
+        {
+            await seed.SaveAsync(user);
+            await seed.SaveAsync(new Space { Id = spaceId, Name = "S" });
+            foreach (var page in pages)
+            {
+                await seed.SaveAsync(new Page { Id = page, SpaceId = spaceId, OwnerId = user.Id, Version = 1 });
+            }
+            await seedTransaction.CommitAsync();
+        }
+        using var session = database.OpenSession();
+        IAtlasLocks locks = new AtlasLocks(session);
+        using var transaction = session.BeginTransaction();
+        // A pending change to the locked table stays pending: the lock is taken before anything the caller writes.
+        (await session.GetAsync<UserAccount>(user.Id))!.DisplayName = "Changed";
+        using (var recording = SqlRecording.Start())
+        {
+            Assert.True(await locks.LockAccountForUpdateAsync(user.Id, CancellationToken.None));
+            Assert.True(await locks.LockSpaceForUpdateAsync(spaceId, CancellationToken.None));
+            Assert.True(await locks.LockPageForUpdateAsync(pages[0], CancellationToken.None));
+            Assert.Equal(pages, await locks.LockPagesForUpdateAsync([pages[1], Guid.NewGuid(), pages[0]], CancellationToken.None));
+            Assert.Equal(4, recording.Statements.Count);
+            Assert.DoesNotContain(recording.Statements, sql => sql.TrimStart().StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase));
+        }
+        foreach (var (table, id) in new[] { ("UserAccount", user.Id), ("Space", spaceId), ("Page", pages[0]), ("Page", pages[1]) })
+        {
+            using var other = database.OpenSession();
+            using var otherTransaction = other.BeginTransaction();
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => other.CreateSQLQuery($"SELECT 1 FROM \"{table}\" WHERE \"Id\"=:id FOR UPDATE NOWAIT")
+                .SetParameter("id", id).ListAsync());
+            Assert.Equal("55P03", (error.InnerException as Npgsql.PostgresException)?.SqlState);
+        }
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
     public async Task Advisory_locks_are_registered_for_the_content_key_and_for_long_and_text_keys()
     {
         await using var schema = await DisposableSchema.CreateMigratedAsync("atlas_locks_");
@@ -116,6 +161,13 @@ public sealed class AtlasLocksTests
         var legacyKey = await session.CreateSQLQuery("SELECT hashtextextended(:key, 812)").SetParameter("key", textKey).UniqueResultAsync<long>();
         await locks.AcquireAdvisoryAsync(legacyKey, CancellationToken.None);
         Assert.Equal(3L, await AdvisoryLockCountAsync(session));
+        // IndexStore's key for a generation's neighbour lists, once written in SQL as 'page-neighbors:' || uuid::text.
+        var generation = Guid.NewGuid();
+        await locks.AcquireAdvisoryAsync($"page-neighbors:{generation:D}", CancellationToken.None);
+        var neighborsKey = await session.CreateSQLQuery("SELECT hashtextextended('page-neighbors:' || CAST(:g AS text), 812)")
+            .SetParameter("g", generation).UniqueResultAsync<long>();
+        await locks.AcquireAdvisoryAsync(neighborsKey, CancellationToken.None);
+        Assert.Equal(4L, await AdvisoryLockCountAsync(session));
         await transaction.CommitAsync();
     }
 

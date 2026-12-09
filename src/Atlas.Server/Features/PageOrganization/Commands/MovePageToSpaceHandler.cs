@@ -107,7 +107,7 @@ public sealed class MovePageToSpaceHandler
         var page = pages.Single(x => x.Id == pageId);
         Rules.ExpectVersion(page.Version, request.ExpectedVersion);
         // The Page locks exclude every append/checkpoint writer.
-        if (await m_session.QueryOver<PageCollaboration>().Where(GuidList.In("PageId", ids))
+        if (await m_session.QueryOver<PageCollaboration>().Where(new UuidIn("PageId", ids))
                 .And(Expression.Sql("{alias}.\"LastSavedSequence\" IS DISTINCT FROM {alias}.\"Sequence\"")).RowCountAsync(ct) > 0)
         {
             throw new ApiException(409, "Nejprve uložte společné úpravy všech přesouvaných stránek.", "collaboration_unsaved");

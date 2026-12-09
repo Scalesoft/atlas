@@ -23,7 +23,7 @@ public static class PageVerificationArrival
         {
             return;
         }
-        var existing = (await session.QueryOver<PageVerification>().Where(GuidList.In("PageId", candidates.Select(x => x.Id)))
+        var existing = (await session.QueryOver<PageVerification>().Where(new UuidIn("PageId", candidates.Select(x => x.Id)))
             .Select(x => x.PageId).ListAsync<Guid>(ct)).ToHashSet();
         foreach (var page in candidates.Where(x => !existing.Contains(x.Id)))
         {

@@ -16,10 +16,10 @@ public sealed class ProjectorPurge(ISession session) : IContentPurgeParticipant
             return 0;
         }
         await session.CreateSQLQuery($"""
-            DELETE FROM "ProjectorCatalogPage" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "ProjectorIndexedRevision" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "ProjectorRequirementIndex" WHERE "PageId" = {GuidList.Any(":pages")};
-            """).SetParameter("pages", GuidList.Param(pageIds)).ExecuteUpdateAsync(ct);
+            DELETE FROM "ProjectorCatalogPage" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "ProjectorIndexedRevision" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "ProjectorRequirementIndex" WHERE "PageId" = ANY(:pages);
+            """).SetParameter("pages", pageIds.ToArray()).ExecuteUpdateAsync(ct);
         return 0;
     }
 }

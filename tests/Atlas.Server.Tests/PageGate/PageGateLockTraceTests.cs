@@ -156,7 +156,7 @@ public sealed class PageGateLockTraceTests
         ExpectGate("RestructureAsync", """
             SELECT pg_advisory_xact_lock_shared(:p0)
             SELECT this_."SpaceId" as y0_ FROM "Page" this_ WHERE this_."Id" = :p0
-            SELECT "Id" FROM "Space" WHERE "Id"=:p0 FOR UPDATE
+            SELECT "Id" FROM "Space" WHERE "Id" = ANY(:p0) ORDER BY "Id" FOR UPDATE
             SELECT "PublicationMode" FROM "Space" WHERE "Id"=:p0 FOR SHARE
             SELECT ... FROM "UserAccount" row WHERE row."Id"=:p0 FOR SHARE
             SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM "RevokedBrowserSession" WHERE "Id" = :p0)

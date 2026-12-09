@@ -25,21 +25,21 @@ public static class ObjectPurge
         // One literal (no interpolation), so IntegrityRulesConventionTests sees that it only closes open grants.
         var closed = await session.CreateSQLQuery("""
             UPDATE "ResourceGrant" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond')
-              WHERE ("ObjectId" = ANY(CAST(string_to_array(:ids, ',') AS uuid[])) OR "PageId" = ANY(CAST(string_to_array(:ids, ',') AS uuid[])))
+              WHERE ("ObjectId" = ANY(:ids) OR "PageId" = ANY(:ids))
                 AND "ActiveTo" IS NULL
             RETURNING "Id"
-            """).SetParameter("ids", GuidList.Param(ids)).ListAsync<Guid>(ct);
+            """).SetParameter("ids", ids.ToArray()).ListAsync<Guid>(ct);
         await AccessAuditLog.ClosedAsync(session, AccessAuditLog.ResourceGrant, [.. closed], actorId, ct);
         await session.CreateSQLQuery($"""
-            DELETE FROM "PageFavorite" WHERE "PageId" = {GuidList.Any(":ids")};
-            DELETE FROM "PageVisit" WHERE "PageId" = {GuidList.Any(":ids")};
-            DELETE FROM "Comment" WHERE "ObjectId" = {GuidList.Any(":ids")};
-            DELETE FROM "EntityOccurrence" WHERE "ResourceId" = {GuidList.Any(":ids")};
-            DELETE FROM "ObjectChange" WHERE "ObjectId" = {GuidList.Any(":ids")};
-            WITH node AS (DELETE FROM "TreeReference" WHERE "TargetId" = {GuidList.Any(":ids")} RETURNING "SpaceId")
+            DELETE FROM "PageFavorite" WHERE "PageId" = ANY(:ids);
+            DELETE FROM "PageVisit" WHERE "PageId" = ANY(:ids);
+            DELETE FROM "Comment" WHERE "ObjectId" = ANY(:ids);
+            DELETE FROM "EntityOccurrence" WHERE "ResourceId" = ANY(:ids);
+            DELETE FROM "ObjectChange" WHERE "ObjectId" = ANY(:ids);
+            WITH node AS (DELETE FROM "TreeReference" WHERE "TargetId" = ANY(:ids) RETURNING "SpaceId")
               UPDATE "SpaceOrganization" SET "Version" = "Version" + 1 WHERE "SpaceId" IN (SELECT "SpaceId" FROM node)
                 RETURNING {Features.Pages.Live.PageChangeListener.TreeChanged("\"SpaceId\"")};
-            """).SetParameter("ids", GuidList.Param(ids)).ExecuteUpdateAsync(ct);
+            """).SetParameter("ids", ids.ToArray()).ExecuteUpdateAsync(ct);
     }
 
     /// <summary>Every module's rows of the purged pages (IContentPurgeParticipant, enabled or not); the objects they count go into the

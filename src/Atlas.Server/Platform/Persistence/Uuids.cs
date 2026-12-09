@@ -1,0 +1,83 @@
+using System.Data;
+using System.Data.Common;
+using NHibernate;
+using NHibernate.Criterion;
+using NHibernate.Engine;
+using NHibernate.Linq;
+using NHibernate.SqlCommand;
+using NHibernate.SqlTypes;
+using NHibernate.Type;
+using NHibernate.UserTypes;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Atlas.Server.Platform.Persistence;
+
+/// <summary>
+/// A list of ids as one uuid[] parameter, not one parameter per id: PostgreSQL takes at most 65,535 parameters per statement, and the
+/// statement keeps one shape whatever the number of ids. In LINQ <see cref="In"/>, in QueryOver <see cref="UuidIn"/>, in SQL text
+/// <c>"Id" = ANY(:ids)</c> with a Guid[] value.
+/// </summary>
+public static class Uuids
+{
+    /// <summary>The column is one of the ids (the dialect's <see cref="AtlasDialect.AnyUuid"/>).</summary>
+    [LinqExtensionMethod(AtlasDialect.AnyUuid)]
+    public static bool In(Guid column, Guid[] ids) => ids.Contains(column);
+}
+
+/// <summary>QueryOver's <see cref="Uuids.In"/>: the property is one of the ids, rendered by the dialect's operator.</summary>
+public sealed class UuidIn(string property, IEnumerable<Guid> ids) : AbstractCriterion
+{
+    private readonly IProjection m_any = Projections.SqlFunction(AtlasDialect.AnyUuid, NHibernateUtil.Boolean,
+        Projections.Property(property), Projections.Constant(ids.ToArray(), UuidArray.Type));
+
+    public override SqlString ToSqlString(ICriteria criteria, ICriteriaQuery criteriaQuery)
+        => SqlStringHelper.RemoveAsAliasesFromSql(m_any.ToSqlString(criteria, 0, criteriaQuery));
+
+    public override TypedValue[] GetTypedValues(ICriteria criteria, ICriteriaQuery criteriaQuery) => m_any.GetTypedValues(criteria, criteriaQuery);
+
+    public override IProjection[] GetProjections() => [m_any];
+
+    public override string ToString() => m_any.ToString()!;
+}
+
+/// <summary>Guid[] bound as uuid[] (NpgsqlDbType Array | Uuid), registered for Guid[] so LINQ and untyped parameters infer it.</summary>
+public sealed class UuidArray : IUserType
+{
+    public static readonly IType Type = new CustomType(typeof(UuidArray), null);
+
+    static UuidArray() => TypeFactory.RegisterType(typeof(Guid[]), Type, []);
+
+    /// <summary>Registers the type before the session factory is built (runs the static constructor once).</summary>
+    public static void Register()
+    {
+    }
+
+    public SqlType[] SqlTypes => [new SqlType(DbType.Object)];
+
+    public System.Type ReturnedType => typeof(Guid[]);
+
+    public bool IsMutable => false;
+
+    public void NullSafeSet(DbCommand cmd, object? value, int index, ISessionImplementor session)
+    {
+        var parameter = (NpgsqlParameter)cmd.Parameters[index];
+        parameter.NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid;
+        parameter.Value = value is null ? DBNull.Value : ((IEnumerable<Guid>)value).ToArray();
+    }
+
+    public object? NullSafeGet(DbDataReader rs, string[] names, ISessionImplementor session, object owner)
+        => rs.IsDBNull(rs.GetOrdinal(names[0])) ? null : (Guid[])rs[names[0]];
+
+    public new bool Equals(object? x, object? y) => x is Guid[] a && y is Guid[] b ? a.SequenceEqual(b) : x is null && y is null;
+
+    public int GetHashCode(object x) => ((Guid[])x).Aggregate(0, (hash, id) => HashCode.Combine(hash, id));
+
+    public object DeepCopy(object value) => value is Guid[] ids ? ids.ToArray() : value;
+
+    public object Replace(object original, object target, object owner) => original;
+
+    public object Assemble(object cached, object owner) => cached;
+
+    public object Disassemble(object value) => value;
+}
