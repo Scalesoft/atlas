@@ -3,7 +3,7 @@ import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../.
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
 import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, withoutFetches, type DiagramProblem } from './problems'
-import { diagramDrawing } from './drawing'
+import { diagramDrawing, themeCss } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
 import { attachDiagramHandles } from './diagramHandles'
 import { readClasses } from './classDiagram'
@@ -78,6 +78,8 @@ function diagramTheme(container: HTMLElement) {
     background, primaryColor: primary, primaryBorderColor: border, primaryTextColor: text,
     secondaryColor: secondary, secondaryBorderColor: border, secondaryTextColor: text,
     tertiaryColor: background, tertiaryBorderColor: border, tertiaryTextColor: text,
+    // The rows of an entity in the colour of its header (Mermaid lightens them to white and zebra stripes).
+    rowOdd: primary, rowEven: primary,
     textColor: text, lineColor: muted, edgeLabelBackground: background,
     clusterBkg: secondary, clusterBorder: border, nodeBorder: border,
     actorBkg: primary, actorBorder: border, actorTextColor: text, actorLineColor: border,
@@ -457,7 +459,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               const elkTooLarge = edges > ELK_EDGE_LIMIT
               // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
               mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: DIAGRAM_EDGE_LIMIT,
-                layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: '.node rect, .actor { rx: 8; ry: 8; }', suppressErrorRendering: true, htmlLabels: false,
+                layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: themeCss(themeVariables.edgeLabelBackground), suppressErrorRendering: true, htmlLabels: false,
                 flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
                 secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],

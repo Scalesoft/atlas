@@ -242,6 +242,8 @@ Jak se nakreslená čára přiřadí řádku: stavový přechod nese `edge<n>`, 
 Úchyty podle AGENTS.md: hover nesmí hýbat cílem, místo pro úchyty rezervované, fokus viditelný, celé gesto i
 z klávesnice (Tab na uzel, Enter = přejmenovat, `+`).
 
+Jednotný vzhled typů (`drawing.ts`: `boxRadius`, `themeCss`, `roundBoxes`): Mermaid kreslí uzel vývojového diagramu, stav a entitu bez atributů jako `rect` (zaoblí ho `themeCSS`), třídu a entitu s atributy jako cesty rough.js, čtvercové a ve třídě obtažené dvakrát (pravidlo `.node path` obtáhne i výplň), proto vypadaly tmavší a těžší. Obdélníkové cesty (`M x y L x y L x y L x y`, osově zarovnané; jakákoli křivka, šestiúhelník či kruh stavu zůstane) se po vykreslení nahradí `rect.basic.label-container`, takže hover, výběr a cíl tažení (`.label-container:not(g)`) platí stejně a roh je jeden (8). Řádky entity (čtvercové) se ořežou `clipPath` na zaoblený rámeček. Stavový diagram si roh 5 nastavuje sám přísnějším selektorem, proto `themeCSS` (Mermaid ho přidává až za styly diagramu) používá `.node rect.basic.label-container`. Pozadí popisku vztahu je všude `edgeLabelBackground` s poloviční průhledností jako u vývojového diagramu (třída a stav ho barvily `mainBkg`/`labelBackgroundColor`), `rowOdd`/`rowEven` jsou barva hlavičky (Mermaid je zesvětlí do bílé), název třídy má `font-weight: 600 !important` (Mermaid ho píše inline `bolder`) a kroužky ER (`fill: white`) mají barvu papíru. Ověřeno v prohlížeči, ve světlém i tmavém motivu: vypočtené styly rámečku (výplň, čára 1 px, `rx` 8) jsou ve vývojovém, stavovém, tříd i ER shodné (`drawing.test.ts`, `diagrams.test.ts`).
+
 ### 4.7 Diagram jako uzel tabule
 
 Diagram na tabuli je prvek `block`, ke kterému vedou spojnice a který je ve skupinách a rámech. Z toho plyne:

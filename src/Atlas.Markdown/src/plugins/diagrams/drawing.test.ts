@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { diagramDrawing, safeCss } from './drawing'
+import { boxRadius, diagramDrawing, safeCss, themeCss } from './drawing'
 import { drawingLine } from './runtime'
 
 describe('inline diagram drawing', () => {
@@ -47,6 +47,56 @@ describe('inline diagram drawing', () => {
   it('reads the HTML Mermaid serializes: a non-breaking space and an undeclared xlink prefix', () => {
     const drawing = diagramDrawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><a xlink:href="#n"><text>Jan&nbsp;Novák</text></a></svg>', document)
     expect(drawing?.textContent).toBe('Jan Novák')
+  })
+
+  describe('the boxes of every kind look alike', () => {
+    // What Mermaid 12.3 writes for a class box and an entity: rough.js at roughness 0, a fill path of four corners and a stroke path that goes over them twice.
+    const rough = (corners: string, fill = '#e3f4f7') => `<path d="${corners}" stroke="none" stroke-width="0" fill="${fill}"/><path d="M-40 -20 C-10 -20, 10 -20, 40 -20 M40 -20 C40 0, 40 0, 40 20" stroke="#3f7e8b" stroke-width="1.3" fill="none"/>`
+    const box = 'M-40 -20 L40 -20 L40 20 L-40 20'
+    const draw = (nodes: string) => diagramDrawing(`<svg xmlns="http://www.w3.org/2000/svg" id="md-diagram-7" viewBox="0 0 100 100"><g class="nodes">${nodes}</g></svg>`, document)!
+
+    it('turns the rough box of a class into the rect a flowchart node is, with the corner every kind has, and leaves its dividers alone', () => {
+      const drawing = draw(`<g class="node default" id="c"><g class="basic label-container outer-path">${rough(box)}</g><g class="divider"><path d="M-40 0 L40 0"/></g></g>`)
+      const rect = drawing.querySelector('g.node > rect.basic.label-container')!
+      expect(['x', 'y', 'width', 'height', 'rx', 'ry'].map(name => rect.getAttribute(name))).toEqual(['-40', '-20', '80', '40', String(boxRadius), String(boxRadius)])
+      expect([drawing.querySelector('.outer-path'), drawing.querySelectorAll('g.divider').length, drawing.querySelector('clipPath')]).toEqual([null, 1, null])
+    })
+
+    it('rounds an entity too and clips its rows, not its dividers, to the rounded box, so that no square corner shows', () => {
+      const drawing = draw(`<g class="node default" id="e"><g class="outer-path">${rough(box)}</g><g class="row-rect-odd">${rough('M-40 0 L40 0 L40 20 L-40 20')}</g><g class="row-rect-even">${rough('M-40 -10 L40 -10 L40 0 L-40 0')}</g><g class="divider">${rough('M0 -20 L1 -20 L1 20 L0 20')}</g></g>`)
+      const clip = drawing.querySelector('clipPath')!, rect = drawing.querySelector('g.node > rect.basic.label-container')!
+      expect([rect.getAttribute('width'), clip.querySelector('rect')?.getAttribute('rx'), clip.querySelector('rect')?.getAttribute('width')]).toEqual(['80', String(boxRadius), '80'])
+      expect([...drawing.querySelectorAll('.row-rect-odd, .row-rect-even')].map(row => row.getAttribute('clip-path'))).toEqual([`url(#${clip.id})`, `url(#${clip.id})`])
+      expect(drawing.querySelector('.divider')?.hasAttribute('clip-path')).toBe(false)
+      expect(drawing.querySelector(`#${clip.id}`)).toBe(clip)
+    })
+
+    it('leaves what is not a plain rectangle as Mermaid drew it: a hand-drawn box, a hexagon, a slanted box and the circle of a state', () => {
+      for (const outline of [
+        'M-40 -20 C-10 -20, 10 -20, 40 -20 C40 0, 40 0, 40 20 C0 20, 0 20, -40 20',
+        // A curve whose eight numbers are the corners of a rectangle, still a curve.
+        'M-40 -20 C40 -20, 40 20, -40 20',
+        'M-40 0 L-20 -20 L20 -20 L40 0 L20 20 L-20 20',
+        'M-40 -20 L40 -10 L40 20 L-40 10',
+        'M-10 0 A10 10 0 1 0 10 0 A10 10 0 1 0 -10 0',
+      ]) {
+        const drawing = draw(`<g class="node"><g class="outer-path">${rough(outline)}</g></g>`)
+        expect([drawing.querySelectorAll('g.node > g.outer-path').length, drawing.querySelector('g.node > rect')]).toEqual([1, null])
+      }
+    })
+
+    it('touches only the boxes of a node', () => {
+      const drawing = draw(`<g class="cluster"><g class="outer-path">${rough(box)}</g></g>`)
+      expect([drawing.querySelectorAll('g.outer-path').length, drawing.querySelector('rect')]).toEqual([1, null])
+    })
+
+    it('says the look once more after Mermaid\'s own stylesheets, with the colours of the theme', () => {
+      const css = themeCss('#102030')
+      expect(css).toContain(`.node rect.basic.label-container { rx: ${boxRadius}; ry: ${boxRadius}; }`)
+      expect(css).toContain('.edgeLabel rect.background { fill: #102030; opacity: .5; }')
+      expect(css).toContain('[id*="_er-"] circle { fill: #102030; }')
+      expect(css).toContain('.node .label-group .label { font-weight: 600 !important; }')
+    })
   })
 
   it('finds the line of what was clicked in any kind of diagram', () => {

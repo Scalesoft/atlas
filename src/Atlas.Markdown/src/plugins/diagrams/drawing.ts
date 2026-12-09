@@ -41,6 +41,62 @@ function clean(element: Element): void {
   }
 }
 
+/** The corner of every kind's boxes: `themeCss` rounds a `rect` to it, and `roundBoxes` makes a `rect` of the boxes Mermaid draws as paths. */
+export const boxRadius = 8
+
+/**
+ * What Mermaid's own stylesheets leave different between the kinds, said once after them (Mermaid appends the theme CSS last; a
+ * selector here is as specific as theirs or one class more): the same corner on a flowchart node, a state, a class and an entity
+ * (a state diagram rounds to 5 on its own), one background for the label of a relation, a transition or an edge (class and state
+ * tinted it, flowchart and ER did not), the name of a class a step lighter than bold, the lines inside an entity as thin as the
+ * others (rough.js draws them 1.3 px) and the circles of an ER relationship in the paper colour (Mermaid fills them white, a bright
+ * dot in the dark theme).
+ */
+export const themeCss = (paper: string) => `
+.node rect, .actor, .node rect.basic.label-container { rx: ${boxRadius}; ry: ${boxRadius}; }
+.edgeLabel rect.background { fill: ${paper}; opacity: .5; }
+[id*="_er-"] circle { fill: ${paper}; }
+.node .outer-path path, .node .row-rect-odd path, .node .row-rect-even path, .node .divider path { stroke-width: 1px; }
+.node .label-group .label { font-weight: 600 !important; }`
+
+const rectangle = /^M-?[\d.e+-]+[ ,]-?[\d.e+-]+(?:L-?[\d.e+-]+[ ,]-?[\d.e+-]+){3}Z?$/i
+/** The box of a path that is exactly an axis-aligned rectangle (`M x y L x y L x y L x y`, what rough.js draws at roughness 0). */
+function rectangleOf(path: Element) {
+  const d = (path.getAttribute('d') ?? '').replace(/\s*([A-Za-z])\s*/g, '$1').trim()
+  if (!rectangle.test(d)) return undefined
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = d.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi)!.map(Number)
+  if (y0 !== y1 || x1 !== x2 || y2 !== y3 || x3 !== x0) return undefined
+  return { x: Math.min(x0!, x1!), y: Math.min(y0!, y2!), width: Math.abs(x1! - x0!), height: Math.abs(y2! - y0!) }
+}
+
+/**
+ * Mermaid draws a class box and an entity with attributes as rough.js paths: square, and (in a class diagram) stroked twice by the
+ * theme's `.node path`, so they looked heavier than the `rect` of a flowchart node, a state or an entity without attributes. Each
+ * such rectangle becomes that `rect` (rounded by `themeCss`). The rows of an entity keep their square corners and are clipped to the
+ * rounded box. Anything that is not a plain rectangle (hand-drawn look, a hexagon, a state's circle) is left as it is.
+ */
+function roundBoxes(root: Element) {
+  const doc = root.ownerDocument, id = root.getAttribute('id') || 'md-diagram'
+  let count = 0
+  for (const outline of root.querySelectorAll('g.node > g.outer-path')) {
+    const path = outline.querySelector('path'), box = path && rectangleOf(path)
+    if (!box) continue
+    const rect = doc.createElementNS(SVG, 'rect')
+    rect.setAttribute('class', 'basic label-container')
+    for (const [name, value] of Object.entries({ ...box, rx: boxRadius, ry: boxRadius })) rect.setAttribute(name, String(value))
+    const node = outline.parentElement!
+    const rows = [...node.children].filter(child => /\brow-rect-(?:odd|even)\b/.test(child.getAttribute('class') ?? ''))
+    if (rows.length) {
+      const clip = doc.createElementNS(SVG, 'clipPath')
+      clip.setAttribute('id', `${id}-box-${count++}`)
+      clip.append(rect.cloneNode())
+      node.prepend(clip)
+      for (const row of rows) row.setAttribute('clip-path', `url(#${clip.getAttribute('id')})`)
+    }
+    outline.replaceWith(rect)
+  }
+}
+
 /**
  * Mermaid sizes its SVG to the container (`width="100%"`, `useMaxWidth`). Such a drawing has no natural size, so a
  * two-node flow was stretched to the whole column with huge text. The viewBox size becomes its natural size; the
@@ -75,5 +131,6 @@ export function diagramDrawing(svg: string, doc: Document): SVGSVGElement | unde
     else if (attribute.name === 'style' || /url\s*\(/i.test(attribute.value)) root.setAttribute(attribute.name, safeCss(attribute.value))
   }
   clean(root)
+  roundBoxes(root)
   return doc.importNode(root, true) as unknown as SVGSVGElement
 }

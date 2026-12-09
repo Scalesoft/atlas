@@ -70,6 +70,11 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(drawn(container)).not.toBeNull())
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: 'strict', htmlLabels: false, maxTextSize: 20_000 }))
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ theme: 'base', themeVariables: expect.objectContaining({ primaryColor: '#e3f4f7', primaryTextColor: '#102f36', fontSize: '14px' }) }))
+    // One look for every kind: the rows of an entity in the colour of its header, the label of a relation on the paper (not tinted), both from the theme.
+    expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({
+      themeVariables: expect.objectContaining({ rowOdd: '#e3f4f7', rowEven: '#e3f4f7', edgeLabelBackground: '#ffffff' }),
+      themeCSS: expect.stringContaining('.edgeLabel rect.background { fill: #ffffff;'),
+    }))
     // A stored diagram keeps the drawing it always had: Mermaid 12 alone would lay it out with ELK, in its "neo" look, with other lines.
     expect(mermaid.initialize).toHaveBeenCalledWith(expect.objectContaining({ layout: 'dagre', look: 'classic', flowchart: expect.objectContaining({ curve: 'basis' }) }))
     // Rendering parses the source itself: a parse is asked only to explain a failure.
