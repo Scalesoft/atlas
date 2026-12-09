@@ -308,7 +308,9 @@ používají historii dokumentu. Zavření editoru zdroje změny nezahazuje.
 Neplatná syntaxe zachová poslední platný obrázek, prázdný zdroj je platný stav.
 Barvy a fonty sledují téma editoru. HTML a konfigurační direktivy zůstávají zakázané.
 
-Pluginy `contacts` a `diagrams` mají schemaVersion 2 a migraci 1→2.
+Plugin `contacts` má schemaVersion 2 a migraci 1→2. Plugin `diagrams` má schemaVersion 4: zdroj Mermaid je text uzlu
+(`content: 'text*'`, volba modulu `textField: 'source'`), aby se souběžné psaní slučovalo po znacích; `data` drží popisek a vzhled.
+Každý čtenář modulu dostává zdroj dál v `data.source`, starší tvar (zdroj v atributu) převádí oprava obsahu při otevření.
 Vlastní datové objekty zůstávají version 1. U lokálních rich hodnot použijte
 běžnou migrační cestu; u spolupráce dodržte migraci dokumentu a klientské
 shody popsané v [collaboration-schema.md](collaboration-schema.md).

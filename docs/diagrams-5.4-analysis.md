@@ -23,7 +23,7 @@ klik v náhledu → řádek a malá sada „tahátek“ jen pro vývojový diagr
 
 | Oblast | Jak to je | Kde |
 |---|---|---|
-| Data | Uzel `diagram`, atribut `data = { version: 1, source, caption }`; zdroj ≤ 20 000 znaků, popisek ≤ 500. Zakázané `%%{…}`, front matter `---` a cokoli jako HTML (`</?[a-z!]`). | `src/Atlas.Markdown/src/plugins/diagrams/index.ts` (`normalizeDiagram`), server `src/Atlas.Markdown.Sync/Schema/StructuredValidators.cs` (`Diagram`, `DiagramUnsafe`) |
+| Data (do 5.3; od 5.4 je zdroj text uzlu, viz plán 5.4) | Uzel `diagram`, atribut `data = { version: 1, source, caption }`; zdroj ≤ 20 000 znaků, popisek ≤ 500. Zakázané `%%{…}`, front matter `---` a cokoli jako HTML (`</?[a-z!]`). | `src/Atlas.Markdown/src/plugins/diagrams/index.ts` (`normalizeDiagram`), server `src/Atlas.Markdown.Sync/Schema/StructuredValidators.cs` (`Diagram`, `DiagramUnsafe`) |
 | Markdown | ```` ```mermaid ```` blok. **Diagram s popiskem nemá Markdown tvar**: zapíše se jako text „popisek\nDiagram (Mermaid):\nzdroj“ a zpátky se z něj diagram nestane. | `index.ts` (`markdown`, `text`), `src/Atlas.Server/Platform/Content/EditorMarkdownWriter.cs:897`, `MarkdownToRich.cs:707` (čtení), `:732` (argumenty za ```` ```mermaid ```` se zahazují s varováním) |
 | Vykreslení | Líně načtený `mermaid` 12.3 (`createMarkdownModuleLoader`), `securityLevel: 'strict'`, `layout: 'dagre'`, `look: 'classic'`, barvy z tokenů tématu (`diagramTheme`). Výsledné SVG jde do `<img src="data:image/svg+xml…">` (`naturalSizeSvg`). Rendery jsou serializované (`rendering`), debounce 200 ms. | `plugins/diagrams/runtime.ts` |
 | Úpravy | Výběrová lišta → panel pod diagramem: holá `<textarea>` + popisek, každá klávesa zapíše uzel (`history: 'typing'`), Esc zavře, Ctrl+Z/Y jde do historie dokumentu. Při chybě zůstává poslední platný náhled a pod ním surový text výjimky Mermaid. Rozhodnutí č. 7 „Živý textový zdroj“ (bez Použít/Zrušit). | `runtime.ts` (`save`, `keyboard`, `paint`), `docs/markdown/decision-editor-component-ui.md:20`, `:62` |
@@ -275,7 +275,7 @@ Celkem **≈ 15–18 dní**. Bez migrace dat, beze změny serveru (validátor i 
 
 - Popisek diagramu v Markdownu (dnes se diagram s popiskem v Markdownu/MCP rozpadne na text) — např. volba za
   ```` ```mermaid ````; změna dialektu editoru i serveru (`MarkdownToRich.cs:732`), bez migrace.
-- Souběžné psaní do jednoho zdroje po znacích (zdroj jako `Y.Text` místo atributu) — dnes vyhrává poslední zápis.
+- ~~Souběžné psaní do jednoho zdroje po znacích~~: hotovo v 5.4 (rozhodnutí vlastníka 2026-12-09, zdroj je text uzlu; `docs/atlas-5.4-plan.md`).
 - Kontrola syntaxe Mermaid při zápisu přes MCP (server nemá JS parser; jen bezpečnostní kontrola).
 - Tahátka pro další typy (sekvence: pořadí zpráv; stavy).
 

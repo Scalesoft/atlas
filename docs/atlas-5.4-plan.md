@@ -154,8 +154,15 @@ Odchylky od analýzy a plánu:
   rozhodnutím.
 - **Trasování tabule po snímcích:** ustálený průchod má rozpočet 8 ms; hustá tabule se dotrasuje v dalších snímcích (stejné čáry
   jako jeden průchod). Na řídké tabuli se nic nemění.
-- **Souběžné psaní dvou lidí v jednom diagramu** dál vyhrává poslední zápis celého zdroje (jako před 5.4); slučování po znacích
-  (Y.Text) zůstává v „Později“.
+- **Souběžné psaní dvou lidí v jednom diagramu se slučuje po znacích (vlastník 2026-12-09).** Zdroj diagramu je text uzlu
+  (`content: 'text*'`, v Yjs `Y.XmlText`), ne pole atributu `data`; plugin `diagrams` má verzi 4. Popisek a vzhled zůstávají v `data`
+  (mezi sebou poslední zápis), se zdrojem se neperou. Úprava zdroje se zapisuje jako několik nejmenších změn textu, každá vlastní
+  transakcí, takže gesto přes dva řádky nesmaže, co kolega mezitím napsal mezi ně. Bezpečnostní pravidlo zdroje (bez HTML, `%%{`,
+  front matter, nejvýš 20 000 znaků) kontroluje validátor dat s textem uzlu (`textField` v manifestu): editor při otevření, server
+  při uložení i u každé živé změny. Starý tvar čte kód dál; převádí ho oprava při čtení (`repairLegacyDocument`,
+  `LegacyDocumentRepair`), úloha `pages.diagram-source` (pracovní a publikované verze) a server při otevření živého dokumentu
+  s neuloženými úpravami (`LiveContentUpgrade`); editor do živého dokumentu starý zdroj jako text nevkládá, aby se nezdvojil.
+  Tabule Yjs nemá: diagram na ní má stejný tvar, ale mezi dvěma lidmi dál vyhrává poslední zápis položky.
 - **API ve stránce (vlastník 2026-12-07):** tabulky v popisech Scalaru mačkaly sloupce (pevné rozvržení tabulky a `word-break`
   ze stylů Scalaru); rám dostává `customCss` jen pro tabulky v jeho Markdownu (`scalarView.ts`), vlastní rozvržení Scalaru zůstává.
 
@@ -197,6 +204,5 @@ Stav (2026-12-08), vše s testem napřed a recenzí subagentem po balíku:
 
 ## Později
 
-- Souběžné psaní do jednoho zdroje po znacích (`Y.Text`).
 - Kontrola syntaxe Mermaid při zápisu přes MCP.
 - Tahátka pro další typy diagramů.
