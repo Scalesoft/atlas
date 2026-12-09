@@ -23,41 +23,41 @@ public static class PagePurge
     {
         await session.FlushAsync(ct);
         var ids = pages.Select(page => page.Id).ToArray();
-        var pageIds = GuidList.Param(ids);
+        var pageIds = ids.ToArray();
         // Written behind the session (PERF3-2): the loaded pages leave it, so no later flush or read sees them without PurgedAt.
         foreach (var page in pages)
         {
             session.Evict(page);
         }
-        var files = await session.CreateSQLQuery($"""SELECT "Id" FROM "Attachment" WHERE "PageId" = {GuidList.Any(":pages")}""")
+        var files = await session.CreateSQLQuery($"""SELECT "Id" FROM "Attachment" WHERE "PageId" = ANY(:pages)""")
             .AddScalar("Id", NHibernate.NHibernateUtil.Guid).SetParameter("pages", pageIds).ListAsync<Guid>(ct);
         // The revisions first, then what was derived from them (the search documents among it).
         await session.CreateSQLQuery($"""
-            UPDATE "Page" SET "PurgedAt" = now() WHERE "Id" = {GuidList.Any(":pages")};
-            UPDATE "PageRevision" SET "Title" = '', "ContentJson" = :empty, "Markdown" = '' WHERE "PageId" = {GuidList.Any(":pages")};
-            UPDATE "PagePublication" SET "ChangeSummary" = NULL WHERE "PageId" = {GuidList.Any(":pages")} AND "ChangeSummary" IS NOT NULL;
-            DELETE FROM "WorkingSearchDocument" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "SearchDocument" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageRevisionAttachment" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "Attachment" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageLink" WHERE "SourcePageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageObjectMention" WHERE "SourcePageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageMentionNotice" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "IndexTask" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "KnowledgePage" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "AiDuplicateDismissal" WHERE "PageId" = {GuidList.Any(":pages")} OR "OtherPageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PagePdfExport" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageTag" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageDecoration" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageVerification" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageView" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "CollaborationUpdate" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "CollaborationSecretReference" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageCollaboration" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "PageContribution" WHERE "PageId" = {GuidList.Any(":pages")};
-            DELETE FROM "ContentReference" WHERE "SourceId" = {GuidList.Any(":pages")};
-            DELETE FROM "ContentReferenceSource" WHERE "SourceId" = {GuidList.Any(":pages")};
-            DELETE FROM "RequirementConversionBackup" WHERE "PageId" = {GuidList.Any(":pages")};
+            UPDATE "Page" SET "PurgedAt" = now() WHERE "Id" = ANY(:pages);
+            UPDATE "PageRevision" SET "Title" = '', "ContentJson" = :empty, "Markdown" = '' WHERE "PageId" = ANY(:pages);
+            UPDATE "PagePublication" SET "ChangeSummary" = NULL WHERE "PageId" = ANY(:pages) AND "ChangeSummary" IS NOT NULL;
+            DELETE FROM "WorkingSearchDocument" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "SearchDocument" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageRevisionAttachment" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "Attachment" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageLink" WHERE "SourcePageId" = ANY(:pages);
+            DELETE FROM "PageObjectMention" WHERE "SourcePageId" = ANY(:pages);
+            DELETE FROM "PageMentionNotice" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "IndexTask" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "KnowledgePage" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "AiDuplicateDismissal" WHERE "PageId" = ANY(:pages) OR "OtherPageId" = ANY(:pages);
+            DELETE FROM "PagePdfExport" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageTag" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageDecoration" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageVerification" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageView" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "CollaborationUpdate" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "CollaborationSecretReference" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageCollaboration" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "PageContribution" WHERE "PageId" = ANY(:pages);
+            DELETE FROM "ContentReference" WHERE "SourceId" = ANY(:pages);
+            DELETE FROM "ContentReferenceSource" WHERE "SourceId" = ANY(:pages);
+            DELETE FROM "RequirementConversionBackup" WHERE "PageId" = ANY(:pages);
             """).SetParameter("empty", EmptyDocument).SetParameter("pages", pageIds).ExecuteUpdateAsync(ct);
         await ObjectPurge.ForgetAsync(session, ids, actorId, ct);
         return files.ToArray();

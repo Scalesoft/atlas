@@ -36,8 +36,8 @@ public static class SearchDocuments
     /// result set, so a read that starts with it still reads its own rows first.</summary>
     public const string NoJit = "SET LOCAL jit = off;\n";
 
-    private static readonly string RefreshWorkingSql = WorkingSql("= " + GuidList.Any(":pages"));
-    private static readonly string RefreshPublishedSql = PublishedSql("= " + GuidList.Any(":pages"));
+    private static readonly string RefreshWorkingSql = WorkingSql("= ANY(:pages)");
+    private static readonly string RefreshPublishedSql = PublishedSql("= ANY(:pages)");
 
     private static async Task ExecuteAsync(ISession session, string sql, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
     {
@@ -47,7 +47,7 @@ public static class SearchDocuments
         }
         // The statement reads the rows the session holds. JIT is off for the rest of the transaction (SearchSqlText).
         await session.FlushAsync(ct);
-        await session.CreateSQLQuery(NoJit + sql).SetParameter("pages", GuidList.Param(pageIds), NHibernateUtil.String).ExecuteUpdateAsync(ct);
+        await session.CreateSQLQuery(NoJit + sql).SetParameter("pages", pageIds.ToArray()).ExecuteUpdateAsync(ct);
     }
 
     /// <summary>

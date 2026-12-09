@@ -167,6 +167,21 @@ public sealed partial class SqlTextConventionTests
     }
 
     /// <summary>
+    /// GuidList (one text parameter read by string_to_array) is obsolete: one uuid[] parameter replaced it (Uuids). It stays only in the
+    /// Collaboration and Boards files that F2 of 5.4 rewrites, until their batch deletes it; the calls are exact and may only go down.
+    /// </summary>
+    [Fact]
+    public void GuidList_is_called_only_where_the_list_says()
+    {
+        const string guidList = "Atlas.Server.Platform.Persistence.GuidList";
+        var found = ServerIl.Calls.Where(call => call.Callee.DeclaringType?.FullName == guidList && !call.Site.StartsWith(guidList + ".", StringComparison.Ordinal))
+            .GroupBy(call => call.Site).ToDictionary(group => group.Key, group => group.Count());
+        var problems = found.Where(x => GuidListCalls.GetValueOrDefault(x.Key) != x.Value).Select(x => $"{x.Key}: calls GuidList {x.Value} time(s), listed {GuidListCalls.GetValueOrDefault(x.Key)}.")
+            .Concat(GuidListCalls.Keys.Where(key => !found.ContainsKey(key)).Select(key => $"{key}: listed, but calls GuidList no more; remove it."));
+        Assert.True(!problems.Any(), string.Join("\n", problems));
+    }
+
+    /// <summary>
     /// An own criterion or projection writes SQL text the way Expression.Sql does; an own dialect, driver or interceptor can rewrite every
     /// statement (a lock string, a prepared statement); an own SQL function or HQL generator, or a [LinqExtensionMethod], calls a database
     /// function by name past the dialect. Only the types and methods listed here, each with its reason.

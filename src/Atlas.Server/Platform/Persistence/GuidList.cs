@@ -3,8 +3,10 @@ using NHibernate.Criterion;
 
 namespace Atlas.Server.Platform.Persistence;
 
-/// <summary>A list of ids as one text parameter, not one per id: PostgreSQL takes at most 65,535 parameters per statement, and the
-/// statement keeps one shape whatever the number of ids.</summary>
+/// <summary>A list of ids as one text parameter. Replaced by one uuid[] parameter (<see cref="Uuids"/>: <c>= ANY(:ids)</c> with a Guid[]);
+/// kept only for the five Collaboration and Boards files that the 5.4 branch's F2 is rewriting (.editorconfig suppresses ATLAS0001 there,
+/// SqlTextConventionTests pins the calls), and deleted with string_to_array in their batch.</summary>
+[Obsolete("Use Uuids: = ANY(:ids) with a Guid[]. GuidList stays only until the Collaboration/Boards batch after F2.", DiagnosticId = "ATLAS0001")]
 public static class GuidList
 {
     /// <summary>The value of the parameter.</summary>

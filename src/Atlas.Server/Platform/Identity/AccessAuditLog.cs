@@ -54,10 +54,10 @@ public static class AccessAuditLog
         }
         await session.FlushAsync(ct);
         await session.CreateSQLQuery(Insert(target)
-                + " SELECT :actor, :action, t.id FROM unnest(CAST(string_to_array(:ids, ',') AS uuid[])) WITH ORDINALITY AS t(id, n) ORDER BY t.n")
+                + " SELECT :actor, :action, t.id FROM unnest(:ids) WITH ORDINALITY AS t(id, n) ORDER BY t.n")
             .SetParameter("actor", actorId, NHibernateUtil.Guid)
             .SetParameter("action", action)
-            .SetParameter("ids", GuidList.Param(targetIds))
+            .SetParameter("ids", targetIds.ToArray())
             .ExecuteUpdateAsync(ct);
     }
 

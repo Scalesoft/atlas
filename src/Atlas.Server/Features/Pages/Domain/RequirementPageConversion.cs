@@ -176,11 +176,11 @@ public sealed class RequirementPageConversion(ISession session, IAtlasLocks lock
         // Read under the locks: what a save or another conversion committed meanwhile is what is converted.
         var revisions = (await session.CreateSQLQuery($"""
                 SELECT r."Id", r."PageId", r."ContentJson", r."ActiveTo" IS NULL AS "Working", p."SpaceId" FROM "PageRevision" r JOIN "Page" p ON p."Id" = r."PageId"
-                WHERE r."PageId" = {GuidList.Any(":ids")} AND {Current}
+                WHERE r."PageId" = ANY(:ids) AND {Current}
                   AND NOT EXISTS (SELECT 1 FROM "RequirementConversionBackup" b WHERE b."PageId" = r."PageId" AND b."RolledBack")
                 ORDER BY r."PageId", r."Id"
                 """).AddScalar("Id", NHibernateUtil.Guid).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("ContentJson", NHibernateUtil.String)
-            .AddScalar("Working", NHibernateUtil.Boolean).AddScalar("SpaceId", NHibernateUtil.Guid).SetParameter("ids", GuidList.Param(pages)).ListAsync<object[]>(ct))
+            .AddScalar("Working", NHibernateUtil.Boolean).AddScalar("SpaceId", NHibernateUtil.Guid).SetParameter("ids", pages.ToArray()).ListAsync<object[]>(ct))
             .Select(row => (Id: (Guid)row[0], PageId: (Guid)row[1], Json: (string)row[2], Working: (bool)row[3], Space: (Guid)row[4])).ToList();
         if (!revisions.Any(x => Holds(x.Json)))
         {
@@ -359,17 +359,17 @@ public sealed class RequirementPageConversion(ISession session, IAtlasLocks lock
             return RequirementKeyMap.Build(rows, read);
         }
         await Projector.Persistence.ProjectorIndex.EnsureFreshAsync(session, referenced, ct);
-        var ids = GuidList.Param(referenced);
+        var ids = referenced.ToArray();
         rows.AddRange((await session.CreateSQLQuery($"""
                 SELECT i."PageId", i."IsWorking", i."BlockId", i."Key", i."Title" FROM "ProjectorRequirementIndex" i JOIN "PageRevision" r ON r."Id" = i."RevisionId"
-                WHERE i."PageId" = {GuidList.Any(":ids")} AND NOT ({Converted})
+                WHERE i."PageId" = ANY(:ids) AND NOT ({Converted})
                 ORDER BY i."PageId", i."Position"
                 """).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("IsWorking", NHibernateUtil.Boolean).AddScalar("BlockId", NHibernateUtil.String)
             .AddScalar("Key", NHibernateUtil.String).AddScalar("Title", NHibernateUtil.String).SetParameter("ids", ids).ListAsync<object[]>(ct))
             .Select(row => new RequirementKeyRow((Guid)row[0], (bool)row[1], (string)row[2], (string)row[3], (string)row[4])));
         foreach (var row in await session.CreateSQLQuery($"""
                 SELECT r."PageId", r."ActiveTo" IS NULL AS "Working", r."ContentJson" FROM "PageRevision" r JOIN "Page" p ON p."Id" = r."PageId"
-                WHERE {Current} AND r."PageId" = {GuidList.Any(":ids")} AND {Converted}
+                WHERE {Current} AND r."PageId" = ANY(:ids) AND {Converted}
                 """).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("Working", NHibernateUtil.Boolean).AddScalar("ContentJson", NHibernateUtil.String)
             .SetParameter("ids", ids).ListAsync<object[]>(ct))
         {

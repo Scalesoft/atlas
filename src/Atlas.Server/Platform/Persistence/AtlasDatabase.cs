@@ -72,7 +72,8 @@ public sealed class AtlasDatabase : IDisposable
             cfg.DataBaseIntegration(db =>
             {
                 db.ConnectionString = WithAutoPrepare(connectionString);
-                db.Dialect<NHibernate.Dialect.PostgreSQL83Dialect>();
+                UuidArray.Register();
+                db.Dialect<AtlasDialect>();
                 db.Driver<AtlasNpgsqlDriver>();
                 db.LogSqlInConsole = false;
                 db.LogFormattedSql = false;

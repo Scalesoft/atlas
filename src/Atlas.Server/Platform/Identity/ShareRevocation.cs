@@ -40,43 +40,43 @@ public static class ShareRevocation
 
     /// <summary>The links of these pages: a page moved to another space or trashed.</summary>
     public static Task PagesAsync(ISession session, IReadOnlyCollection<Guid> pageIds, Guid? actorId, CancellationToken ct)
-        => pageIds.Count == 0 ? Task.CompletedTask : CloseAsync(session, $"""l."PageId" = {GuidList.Any(":ids")}""", GuidList.Param(pageIds), actorId, ct);
+        => pageIds.Count == 0 ? Task.CompletedTask : CloseAsync(session, """l."PageId" = ANY(:ids)""", pageIds.ToArray(), actorId, ct);
 
     /// <summary>One link whose issuer's authority ran out without a change that closes links (a grant's or a Hub verification's
     /// expiry): ExternalSharingAccess closes it at its first refused open.</summary>
     public static Task LinkAsync(ISession session, Guid linkId, Guid? actorId, CancellationToken ct)
-        => CloseAsync(session, """l."Id" = CAST(:ids AS uuid)""", linkId.ToString(), actorId, ct);
+        => CloseAsync(session, """l."Id" = ANY(:ids)""", [linkId], actorId, ct);
 
     /// <summary>Every link of this issuer: its security stamp, activation or WikiAdmin changed.</summary>
     public static Task IssuerAsync(ISession session, Guid userId, Guid? actorId, CancellationToken ct)
-        => CloseAsync(session, """l."CreatedById" = CAST(:ids AS uuid)""", userId.ToString(), actorId, ct);
+        => CloseAsync(session, """l."CreatedById" = ANY(:ids)""", [userId], actorId, ct);
 
     /// <summary>After closing space grants: the links in their spaces of their subjects (the user, or a current member of the group) whose
     /// issuer has no Share left. Only Admin grants (role 3) carry Share.</summary>
     public static Task SpaceGrantsClosedAsync(ISession session, IReadOnlyCollection<Guid> grantIds, Guid? actorId, CancellationToken ct)
         => grantIds.Count == 0 ? Task.CompletedTask : CloseAsync(session, $"""
-            EXISTS (SELECT 1 FROM "SpaceGrant" g WHERE g."Id" = {GuidList.Any(":ids")} AND g."Role" = 3 AND g."SpaceId" = l."SpaceId"
+            EXISTS (SELECT 1 FROM "SpaceGrant" g WHERE g."Id" = ANY(:ids) AND g."Role" = 3 AND g."SpaceId" = l."SpaceId"
                 AND (g."UserId" = l."CreatedById" OR EXISTS (SELECT 1 FROM "GroupMember" m
                     WHERE m."GroupId" = g."GroupId" AND m."UserId" = l."CreatedById" AND m."ActiveTo" IS NULL)))
             AND NOT {IssuerKeepsShare}
-            """, GuidList.Param(grantIds), actorId, ct);
+            """, grantIds.ToArray(), actorId, ct);
 
     /// <summary>After closing page grants: the links of their pages issued by their subjects whose issuer has no Share left. Only
     /// DocumentManager grants (role 3) carry Share.</summary>
     public static Task ResourceGrantsClosedAsync(ISession session, IReadOnlyCollection<Guid> grantIds, Guid? actorId, CancellationToken ct)
         => grantIds.Count == 0 ? Task.CompletedTask : CloseAsync(session, $"""
-            EXISTS (SELECT 1 FROM "ResourceGrant" g WHERE g."Id" = {GuidList.Any(":ids")} AND g."Role" = 3 AND g."PageId" = l."PageId"
+            EXISTS (SELECT 1 FROM "ResourceGrant" g WHERE g."Id" = ANY(:ids) AND g."Role" = 3 AND g."PageId" = l."PageId"
                 AND (g."UserId" = l."CreatedById" OR EXISTS (SELECT 1 FROM "GroupMember" m
                     WHERE m."GroupId" = g."GroupId" AND m."UserId" = l."CreatedById" AND m."ActiveTo" IS NULL)))
             AND NOT {IssuerKeepsShare}
-            """, GuidList.Param(grantIds), actorId, ct);
+            """, grantIds.ToArray(), actorId, ct);
 
     /// <summary>After closing memberships: the links of their members whose issuer has no Share left.</summary>
     public static Task MembershipsClosedAsync(ISession session, IReadOnlyCollection<Guid> memberIds, Guid? actorId, CancellationToken ct)
         => memberIds.Count == 0 ? Task.CompletedTask : CloseAsync(session, $"""
-            l."CreatedById" IN (SELECT m."UserId" FROM "GroupMember" m WHERE m."Id" = {GuidList.Any(":ids")})
+            l."CreatedById" IN (SELECT m."UserId" FROM "GroupMember" m WHERE m."Id" = ANY(:ids))
             AND NOT {IssuerKeepsShare}
-            """, GuidList.Param(memberIds), actorId, ct);
+            """, memberIds.ToArray(), actorId, ct);
 
     /// <summary>Every open link in a space whose external sharing an administrator turned off, closed at the policy's boundary.</summary>
     public static async Task SpaceAsync(ISession session, Guid spaceId, DateTime boundary, Guid? actorId, CancellationToken ct)
@@ -107,7 +107,7 @@ public static class ShareRevocation
 
     // Flushes first: the rights change of the caller may still be pending in the session, and the authority read must see it. A link
     // past its expiry is left as it is, as the triggers left it.
-    private static async Task CloseAsync(ISession session, string where, string ids, Guid? actorId, CancellationToken ct)
+    private static async Task CloseAsync(ISession session, string where, Guid[] ids, Guid? actorId, CancellationToken ct)
     {
         await session.FlushAsync(ct);
         await session.CreateSQLQuery(Revoke("""greatest(clock_timestamp(), l."ActiveFrom" + interval '1 microsecond')""",

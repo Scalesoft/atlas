@@ -215,8 +215,8 @@ public sealed class ContactLinkMigration(ISession session, IAtlasLocks locks, Co
         // live content back over a link made here. Such a page keeps it; its editor links contacts itself (the plugin's link option).
         var live = batch.Count == 0 ? [] : (await session.CreateSQLQuery($"""
                 SELECT r."Id" FROM "PageRevision" r JOIN "PageCollaboration" c ON c."PageId" = r."PageId"
-                WHERE r."ActiveTo" IS NULL AND c."State" IS NOT NULL AND r."PageId" = {GuidList.Any(":pages")}
-                """).AddScalar("Id", NHibernateUtil.Guid).SetParameter("pages", GuidList.Param(batch)).ListAsync<Guid>(ct)).ToHashSet();
+                WHERE r."ActiveTo" IS NULL AND c."State" IS NOT NULL AND r."PageId" = ANY(:pages)
+                """).AddScalar("Id", NHibernateUtil.Guid).SetParameter("pages", batch.ToArray()).ListAsync<Guid>(ct)).ToHashSet();
         var written = 0;
         var changedPages = new SortedSet<Guid>();
         foreach (var (id, page, root, lists, _, _) in revisions.Where(revision => !live.Contains(revision.Id)))
@@ -276,7 +276,7 @@ public sealed class ContactLinkMigration(ISession session, IAtlasLocks locks, Co
     {
         var next = only is null
             ? NextPages
-            : $"""SELECT unnest(CAST(string_to_array(:only, ',') AS uuid[])) AS "PageId" """;
+            : $"""SELECT unnest(:only) AS "PageId" """;
         var query = session.CreateSQLQuery($"""
                 WITH next AS ({next}),
                 everyone AS (
@@ -292,7 +292,7 @@ public sealed class ContactLinkMigration(ISession session, IAtlasLocks locks, Co
                 """)
             .AddScalar("Id", NHibernateUtil.Guid).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("ContentJson", NHibernateUtil.String)
             .AddScalar("Public", NHibernateUtil.Boolean).AddScalar("Space", NHibernateUtil.Guid);
-        var rows = await (only is null ? query.SetParameter("after", after).SetParameter("pages", pages) : query.SetParameter("only", GuidList.Param(only)))
+        var rows = await (only is null ? query.SetParameter("after", after).SetParameter("pages", pages) : query.SetParameter("only", only.ToArray()))
             .ListAsync<object[]>(ct);
         return rows.Select(row =>
         {

@@ -1,0 +1,20 @@
+using NHibernate;
+using NHibernate.Dialect;
+using NHibernate.Dialect.Function;
+
+namespace Atlas.Server.Platform.Persistence;
+
+/// <summary>
+/// The PostgreSQL dialect with the operators Atlas queries through LINQ and QueryOver, each a real operator with its test
+/// (docs/persistence-queryover-plan.md § 4.2).
+/// </summary>
+public sealed class AtlasDialect : PostgreSQL83Dialect
+{
+    /// <summary><c>column = ANY(ids)</c> over one uuid[] parameter (<see cref="Uuids"/>; UuidArrayTests).</summary>
+    public const string AnyUuid = "any_uuid";
+
+    public AtlasDialect()
+    {
+        RegisterFunction(AnyUuid, new SQLFunctionTemplate(NHibernateUtil.Boolean, "(?1 = ANY(?2))"));
+    }
+}

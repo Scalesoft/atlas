@@ -68,9 +68,9 @@ public sealed class ConvertRequirementsOverviewHandler(ISession session, IAtlasL
         // Read under the locks: what a save committed meanwhile is what is converted.
         var revisions = await session.CreateSQLQuery($"""
                 SELECT r."Id", r."PageId", r."ContentJson" FROM "PageRevision" r JOIN "Page" p ON p."Id" = r."PageId"
-                WHERE r."PageId" = {GuidList.Any(":ids")} AND {Holds} ORDER BY r."PageId", r."Id"
+                WHERE r."PageId" = ANY(:ids) AND {Holds} ORDER BY r."PageId", r."Id"
                 """).AddScalar("Id", NHibernateUtil.Guid).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("ContentJson", NHibernateUtil.String)
-            .SetParameter("ids", GuidList.Param(pages)).ListAsync<object[]>(ct);
+            .SetParameter("ids", pages.ToArray()).ListAsync<object[]>(ct);
         var due = new List<(Guid Id, Guid PageId, string Json, string Markdown)>();
         var refused = 0;
         foreach (var row in revisions)
@@ -126,10 +126,10 @@ public sealed class ConvertRequirementsOverviewHandler(ISession session, IAtlasL
                 SELECT c."PageId", (:recentCounts AND c."UpdatedAt" > :recent) AS "Recent", CASE WHEN c."SnapshotSequence" = c."Sequence" THEN c."ProjectionJson" END AS "Projection",
                     r."ContentJson" AS "Working"
                 FROM "PageCollaboration" c LEFT JOIN "PageRevision" r ON r."PageId" = c."PageId" AND r."ActiveTo" IS NULL
-                WHERE c."PageId" = {GuidList.Any(":ids")} AND (c."Sequence" > coalesce(c."LastSavedSequence", 0) OR (:recentCounts AND c."UpdatedAt" > :recent))
+                WHERE c."PageId" = ANY(:ids) AND (c."Sequence" > coalesce(c."LastSavedSequence", 0) OR (:recentCounts AND c."UpdatedAt" > :recent))
                 """).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("Recent", NHibernateUtil.Boolean)
             .AddScalar("Projection", NHibernateUtil.String).AddScalar("Working", NHibernateUtil.String)
-            .SetParameter("ids", GuidList.Param(pages)).SetParameter("recentCounts", recentCounts)
+            .SetParameter("ids", pages.ToArray()).SetParameter("recentCounts", recentCounts)
             .SetParameter("recent", DateTime.UtcNow - PassDelay, NHibernateUtil.UtcDateTime).ListAsync<object[]>(ct))
             .Where(row => (bool)row[1] || !Unchanged(row[2] as string, row[3] as string)).Select(row => (Guid)row[0]).ToHashSet();
 

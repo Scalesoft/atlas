@@ -78,9 +78,9 @@ public sealed class FillRequirementSystemsHandler(ISession session, IAtlasLocks 
         // Read under the lock: what a save committed meanwhile is what is filled.
         var revisions = await session.CreateSQLQuery($"""
                 SELECT r."Id", r."PageId", r."ContentJson" FROM "PageRevision" r JOIN "Page" p ON p."Id" = r."PageId"
-                WHERE r."PageId" = {GuidList.Any(":ids")} AND {Holds} ORDER BY r."PageId", r."Id"
+                WHERE r."PageId" = ANY(:ids) AND {Holds} ORDER BY r."PageId", r."Id"
                 """).AddScalar("Id", NHibernateUtil.Guid).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("ContentJson", NHibernateUtil.String)
-            .SetParameter("ids", GuidList.Param(pages)).ListAsync<object[]>(ct);
+            .SetParameter("ids", pages.ToArray()).ListAsync<object[]>(ct);
         var due = new List<(Guid Id, string Json, string Markdown, int Filled)>();
         var refused = 0;
         foreach (var row in revisions)
@@ -171,8 +171,8 @@ public sealed class FillRequirementSystemsHandler(ISession session, IAtlasLocks 
     /// editors will have gone by a follow-up. Unsaved edits of nobody in particular do not change by waiting.</summary>
     private async Task<bool> ActiveAsync(IReadOnlyList<Guid> pages, CancellationToken ct)
         => await session.CreateSQLQuery($"""
-                SELECT EXISTS (SELECT 1 FROM "PageCollaboration" c WHERE c."PageId" = {GuidList.Any(":ids")} AND c."UpdatedAt" > :recent) AS "Active"
-                """).AddScalar("Active", NHibernateUtil.Boolean).SetParameter("ids", GuidList.Param(pages))
+                SELECT EXISTS (SELECT 1 FROM "PageCollaboration" c WHERE c."PageId" = ANY(:ids) AND c."UpdatedAt" > :recent) AS "Active"
+                """).AddScalar("Active", NHibernateUtil.Boolean).SetParameter("ids", pages.ToArray())
             .SetParameter("recent", DateTime.UtcNow - ConvertRequirementsOverviewHandler.PassDelay, NHibernateUtil.UtcDateTime).UniqueResultAsync<bool>(ct);
 
     /// <summary>The service of every requirement heading that names one in the published revision of a catalog page not in the trash,
