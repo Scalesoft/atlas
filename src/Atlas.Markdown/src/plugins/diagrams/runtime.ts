@@ -140,8 +140,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const fixButton = doc.createElement('button'); fixButton.type = 'button'; fixButton.className = 'md-btn md-diagram-fix'; fixButton.hidden = true
     const messageBody = doc.createElement('div'); messageBody.append(status, fixButton); message.append(messageBody)
     // Editing is a wide dialog over the page, as the OpenAPI source is: the source on the left and the drawing on the right at full
-    // height, the drawing's look as icon choices in the header, the caption and the problems in the footer. Writing stays live
-    // (decision 7): no Apply, Esc or „Hotovo“ closes. The same elements move into the dialog and back; the page keeps a still copy.
+    // height. One bar on top, as the page source has: the diagram's name to rename in place, the drawing's look as icon choices,
+    // „Hotovo“ at the right; the source's problem under the source. Writing stays live (decision 7): no Apply, Esc or „Hotovo“
+    // closes. The same elements move into the dialog and back; the page keeps a still copy.
     const panel = doc.createElement('div'); panel.className = 'md-diagram-source-editor'; panel.hidden = true
     panel.dataset.mdNoSelect = ''
     const iconButton = (label: string, icon: MarkdownIconName) => {
@@ -150,12 +151,15 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       return button
     }
     const panelHead = doc.createElement('header'); panelHead.className = 'md-diagram-editor-head'
-    const title = doc.createElement('h2'); title.textContent = diagramsStrings.sourceEditorTitle
+    // The name is the caption under the drawing: a writer renames it in place, a reader reads it as the dialog's title.
+    const title = doc.createElement('h2')
+    const captionInput = doc.createElement('input'); captionInput.className = 'md-diagram-name'; captionInput.maxLength = 500
+    captionInput.placeholder = diagramsStrings.captionPlaceholder; captionInput.setAttribute('aria-label', diagramsStrings.captionLabel)
     const look = doc.createElement('div'); look.className = 'md-diagram-look'
     const maximize = iconButton(diagramsStrings.fullscreenEnter, 'maximize-2'); maximize.classList.add('md-diagram-maximize')
-    const dismiss = iconButton(markdownStrings.close, 'x')
-    const headTools = doc.createElement('div'); headTools.className = 'md-diagram-editor-tools'; headTools.append(maximize, dismiss)
-    panelHead.append(title, look, headTools)
+    const close = doc.createElement('button'); close.type = 'button'
+    const headTools = doc.createElement('div'); headTools.className = 'md-diagram-editor-tools'; headTools.append(maximize, close)
+    panelHead.append(title, captionInput, look, headTools)
     // The textarea holds the source at all times: the field on touch and while Monaco loads, its mirror once Monaco is there.
     const sourceLabel = doc.createElement('label'); sourceLabel.className = 'md-diagram-source-field'
     const textarea = doc.createElement('textarea'); textarea.maxLength = DIAGRAM_SOURCE_LIMIT; textarea.spellcheck = false
@@ -167,13 +171,10 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const previewPane = doc.createElement('div'); previewPane.className = 'md-diagram-editor-preview'
     const hint = doc.createElement('p'); hint.className = 'md-diagram-editor-hint'; hint.textContent = diagramsStrings.editHint
     previewPane.append(hint)
-    const editorBody = doc.createElement('div'); editorBody.className = 'md-diagram-editor-body'; editorBody.append(sourcePane, previewPane)
-    const captionLabel = doc.createElement('label'); captionLabel.className = 'md-diagram-caption-field'
-    const captionName = doc.createElement('span'); captionName.textContent = diagramsStrings.captionLabel
-    const captionInput = doc.createElement('input'); captionInput.maxLength = 500; captionInput.placeholder = diagramsStrings.captionPlaceholder; captionLabel.append(captionName, captionInput)
-    const close = doc.createElement('button'); close.type = 'button'; close.className = 'md-btn-primary'; close.textContent = diagramsStrings.hideSource
-    const editorFoot = doc.createElement('footer'); editorFoot.className = 'md-diagram-editor-foot'; editorFoot.append(captionLabel, close)
-    panel.append(panelHead, editorBody, editorFoot)
+    // The source's column: the source, and under it the sentence about it (its problem and fix) while the dialog is open.
+    const sourceSide = doc.createElement('div'); sourceSide.className = 'md-diagram-editor-side'; sourceSide.append(sourcePane)
+    const editorBody = doc.createElement('div'); editorBody.className = 'md-diagram-editor-body'; editorBody.append(sourceSide, previewPane)
+    panel.append(panelHead, editorBody)
     // The drawing's look: one choice each, icons with their names as tooltips, shown for the kinds that read it.
     const choice = (label: string, options: readonly (readonly [string | undefined, string, MarkdownIconName])[], apply: (value: string | undefined) => void) => {
       const group = doc.createElement('div'); group.className = 'md-diagram-pills'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', label)
@@ -268,14 +269,15 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       : readSequence(context.data.source) ? diagramsStrings.editHintSequence : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
+    const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : context.data.caption || diagramsStrings.title)
     const syncMode = () => {
       writing = editable()
       panel.toggleAttribute('data-readonly', !writing)
-      title.textContent = writing ? diagramsStrings.sourceEditorTitle : diagramsStrings.title
-      open?.dialog.setAttribute('aria-label', title.textContent)
+      title.hidden = writing; captionInput.hidden = !writing; nameDialog()
+      // The confirmation sits where the page source has its Použít: „Hotovo“ for a writer, „Zavřít“ for a reader.
       close.textContent = writing ? diagramsStrings.hideSource : markdownStrings.close
+      close.className = writing ? 'md-btn-primary' : 'md-btn'
       textarea.readOnly = !writing; captionInput.readOnly = !writing
-      captionLabel.hidden = !writing && !context.data.caption
       look.hidden = !writing
       hint.textContent = restHint()
       // A reader reads the source in the plain field: Monaco (megabytes) loads only for writing.
@@ -311,7 +313,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-editor'
         copyMarkdownOverlayTheme(context.rootContainer ?? container, dialog)
         const still = stillCopy(); figure.replaceChild(still, visual)
-        previewPane.prepend(visual); editorFoot.insertBefore(message, close)
+        previewPane.prepend(visual); sourceSide.append(message)
         panel.hidden = false; dialog.append(panel); doc.body.append(dialog)
         drawing.host.toggleAttribute('data-zoomed', true)
         const unregister = registerMarkdownOverlay(context.editor!, dialog, { modal: true })
@@ -376,10 +378,11 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (closing) afterClose = end; else end()
       }
     }
-    close.onclick = dismiss.onclick = () => { showEditor(false); returnFocus() }
+    close.onclick = () => { showEditor(false); returnFocus() }
     const syncContent = () => {
       caption.textContent = context.data.caption; caption.hidden = !context.data.caption
-
+      // A long name truncates in the bar and shows whole as its tooltip.
+      title.textContent = context.data.caption || diagramsStrings.title; title.title = captionInput.title = context.data.caption; nameDialog()
       drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directionChoice.group.hidden = !chart; directionChoice.sync(direction)
@@ -613,7 +616,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (event.shiftKey || event.key.toLowerCase() === 'y') redo(); else undo()
       }
     }
-    textarea.onkeydown = keyboard; captionInput.onkeydown = keyboard
+    textarea.onkeydown = keyboard
+    // Enter in the name goes on into the source, as a page title's goes on into its text.
+    captionInput.onkeydown = event => {
+      if (event.key === 'Enter' && !event.isComposing && !composition.active()) { event.preventDefault(); (monaco ?? textarea).focus(); return }
+      keyboard(event)
+    }
     // Ctrl+Z on a node of the preview undoes the gesture made there (the rename field keeps its own text undo).
     drawing.root.addEventListener('keydown', keyEvent => {
       const event = keyEvent as KeyboardEvent

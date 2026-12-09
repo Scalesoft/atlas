@@ -348,15 +348,28 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(drawn(document)).not.toBeNull())
     host.querySelector<HTMLElement>('.md-diagram-foot .md-read-action')!.click()
     const dialog = document.querySelector<HTMLDialogElement>('dialog.md-diagram-editor')!
-    expect(dialog.getAttribute('aria-label')).toBe('Diagram')
+    // A reader reads the name as the dialog's title; one bar on top, its last button closes.
+    expect(dialog.getAttribute('aria-label')).toBe('Postup')
+    expect(dialog.querySelector('.md-diagram-editor-head h2')!.textContent).toBe('Postup')
+    expect(dialog.querySelector<HTMLElement>('.md-diagram-name')!.hidden).toBe(true)
     expect(dialog.querySelector('textarea')!.readOnly).toBe(true)
     expect(dialog.querySelector<HTMLElement>('.md-diagram-look')!.hidden).toBe(true)
-    expect(dialog.querySelector('.md-diagram-editor-foot .md-btn-primary')!.textContent).toBe('Zavřít')
+    expect(dialog.querySelector('.md-diagram-editor-tools > :last-child')!.textContent).toBe('Zavřít')
+    expect(dialog.querySelector('footer')).toBeNull()
     expect(dialog.querySelector('.md-diagram-editor-hint')!.textContent).toBe('Klik v náhledu skočí na řádek ve zdroji. Esc zavře.')
     controller.setEditable(true)
     await vi.waitFor(() => expect(dialog.getAttribute('aria-label')).toBe('Upravit diagram'))
     expect(dialog.querySelector('textarea')!.readOnly).toBe(false)
-    expect(dialog.querySelector('.md-diagram-editor-foot .md-btn-primary')!.textContent).toBe('Hotovo')
+    // A writer renames it in place; Hotovo sits where the page source has Použít.
+    expect(dialog.querySelector<HTMLElement>('.md-diagram-editor-head h2')!.hidden).toBe(true)
+    const name = dialog.querySelector<HTMLInputElement>('.md-diagram-name')!
+    expect([name.hidden, name.value, name.getAttribute('aria-label')]).toEqual([false, 'Postup', 'Název diagramu'])
+    expect(dialog.querySelector('.md-diagram-editor-tools > .md-btn-primary')!.textContent).toBe('Hotovo')
+    name.value = 'Schválení'; name.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(controller.getProjection().markdown).toContain('```mermaid caption="Schválení"')
+    expect(host.querySelector('figcaption')!.textContent).toBe('Schválení')
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(document.activeElement).toBe(dialog.querySelector('textarea'))
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()
