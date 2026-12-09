@@ -230,9 +230,6 @@ public sealed partial class SqlTextConventionTests
         // 5: events, history, account
         // 6: SQL fragments outside access
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.SpaceAdminsAsync"] = new(1, 6),
-        ["Atlas.Server.Features.Administration.Persistence.AdministrationGroupViewMap..ctor"] = new(1, 6),
-        ["Atlas.Server.Features.Administration.Persistence.GroupMemberViewMap..ctor"] = new(1, 6),
-        ["Atlas.Server.Features.Administration.Persistence.ProfileAccountViewMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.Boards.BoardContent.NodesAsync"] = new(2, 6),
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationAccess.LockHeadAsync"] = new(1, 6),
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync"] = new(2, 6),
@@ -651,7 +648,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 531;
+    private const int DebtCeiling = 528;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 112;
@@ -667,10 +664,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.WikiAdminsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.CloseLocalMembershipsAsync"] = 1,
         ["Atlas.Server.Features.Access.Domain.RevokeAllRows.ImpactAsync"] = 1,
-        ["Atlas.Server.Features.Administration.Persistence.AdministrationGroupViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.Persistence.AdministrationUserViewMap..ctor"] = 1,
-        ["Atlas.Server.Features.Administration.Persistence.GroupMemberViewMap..ctor"] = 1,
-        ["Atlas.Server.Features.Administration.Persistence.ProfileAccountViewMap..ctor"] = 1,
         ["Atlas.Server.Features.Administration.SpaceAccessKind.ForResourceAsync"] = 1,
         ["Atlas.Server.Features.Ai.Access.AiAccessAdministrationHandler.GroupViewAsync"] = 1,
         ["Atlas.Server.Features.Ai.Access.AiPolicyResolver.ResolveAsync"] = 4,
@@ -1158,7 +1152,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 860;
+    private const int SqlLiteralCeiling = 857;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

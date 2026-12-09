@@ -1,6 +1,6 @@
 namespace Atlas.Server.Features.Administration.Domain;
 
-/// <summary>Self-service account facts: current metadata, credential sources and the last sign-in. Read-only CQRS projection.</summary>
+/// <summary>Self-service account facts: current metadata, credential sources and the last sign-in. A projection ProfileAccountReader reads, not mapped.</summary>
 public class ProfileAccountView
 {
     public virtual Guid Id { get; set; }
