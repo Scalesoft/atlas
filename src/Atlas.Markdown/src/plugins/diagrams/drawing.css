@@ -28,8 +28,18 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 /* Handles over the drawing: absolutely placed, so showing them moves nothing. */
 .handles { position: absolute; inset: 0; pointer-events: none; }
 /* A hidden handle leaves the accessibility tree too (visibility), once its fade has ended; a shown one is there at once. */
-.handles > * { pointer-events: auto; position: absolute; opacity: 0; visibility: hidden; transition: opacity var(--md-motion-fast) var(--md-motion-ease), visibility 0s linear var(--md-motion-fast); }
-.handles > [data-shown] { opacity: 1; visibility: visible; transition-delay: 0s; }
+.handles > * { pointer-events: auto; position: absolute; opacity: 0; visibility: hidden;
+  transition: opacity var(--md-motion-fast) var(--md-motion-ease), transform var(--md-motion-fast) var(--md-motion-ease), visibility 0s linear var(--md-motion-fast); }
+.handles > [data-shown] { opacity: 1; visibility: visible; transform: none; transition: opacity var(--md-motion-fast) var(--md-motion-ease), transform var(--md-motion-base) var(--md-motion-ease), visibility 0s; }
+/* A handle enters as the editor's own surfaces do (rise and pop are its tokens, zero under reduced motion): a bar and a name field rise a
+   little, from the side they stand on, and settle; points and grips pop from a little smaller. They leave by fading. */
+.bar, .rename { transform: translateY(var(--md-motion-rise, 4px)) scale(calc(.925 + var(--md-motion-pop-from, 0) * .075)); }
+.bar[data-below] { transform: translateY(calc(var(--md-motion-rise, 4px) * -1)) scale(calc(.925 + var(--md-motion-pop-from, 0) * .075)); }
+.bar[data-beside=right] { transform: translateX(calc(var(--md-motion-rise, 4px) * -1)) scale(calc(.925 + var(--md-motion-pop-from, 0) * .075)); }
+.bar[data-beside=left] { transform: translateX(var(--md-motion-rise, 4px)) scale(calc(.925 + var(--md-motion-pop-from, 0) * .075)); }
+.port, .grip { transform: scale(calc(.6 + var(--md-motion-pop-from, 0) * .4)); }
+.handles > [data-shown].bar, .handles > [data-shown].rename, .handles > [data-shown].port, .handles > [data-shown].grip { transform: none; }
+@media (prefers-reduced-motion: reduce) { .handles > :is(.bar, .rename, .port, .grip):is(*, [data-below], [data-beside]) { transform: none; } }
 .handles > :not([data-shown]) { pointer-events: none; }
 /* The points on a node's sides (handles.ts): a ring on the outline that fills with the accent and shows its + under the pointer; the
    button around it is the larger target. While a line is dragged only its starting point stays, filled. */
@@ -66,8 +76,12 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .bar { display: flex; flex-wrap: wrap; width: max-content; align-items: center; gap: 2px; padding: 3px; translate: -50% calc(-100% - 10px); white-space: nowrap;
   border: 1px solid var(--line, #d7dee6); border-radius: 8px; background: var(--paper, #ffffff); box-shadow: 0 6px 20px rgb(0 0 0 / .14); }
 .bar > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text, #17212b); cursor: pointer;
-  transition: background-color var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease); }
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease), scale var(--md-motion-fast) var(--md-motion-ease); }
 @media (hover: hover) and (pointer: fine) { .bar > button:not(:disabled):hover { background: var(--bg-2, #eef3f5); } }
+/* A press answers with the press scale (a disabled choice does not react), on the choices of a bar and on the points and grips. */
+.bar > button:not(:disabled):active { scale: var(--atlas-press, .92); }
+.port::before, .grip::before { transition: background-color var(--md-motion-fast) var(--md-motion-ease), scale var(--md-motion-fast) var(--md-motion-ease); }
+.port:active::before, .grip:active::before { scale: var(--atlas-press, .92); }
 .bar > button[aria-pressed=true] { background: var(--accent-soft, #e3f4f7); color: var(--accent-ink, #123f49); }
 .bar > button:disabled { opacity: .45; cursor: default; }
 .bar[data-for=node] { translate: -50% calc(-100% - 20px); }
