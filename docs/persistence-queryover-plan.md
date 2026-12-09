@@ -399,6 +399,6 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
 
 Čísla případů 4–6 plynou z toho, že NHibernate provádí inserty s identitou po jednom.
 
-Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
+Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
 a smaže se se svým `string_to_array` v dávce Collaboration a Boards.
