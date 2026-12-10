@@ -418,7 +418,7 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    Žádná z nich nemá tvar běžné funkce. Nahrazují ručně psané SQL v souhrnu úloh, v AI přehledu (p50, p95) a v mezerách hledání.
    - **Strop výjimek:** 112 → 115 (hlídací test šablony dialektu počítá přesně).
    - **Zamítnuto:** výpočet v paměti (řádků přibývá s četností úloh) a odklad.
-   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
+   - **Stav:** schválila rodičovská session, vlastník potvrdil 10. 12. 2026.
 8. **Fronta úloh a export zálohy** (dávka 8). Nativní zůstávají jako obhájené výjimky tato místa:
    - sloučení požadavku do čekajícího běhu (`JobRequests.QueueAsync` a `UpsertQueuedAsync`, `INSERT … ON CONFLICT DO UPDATE … RETURNING` pod `UX_JobRun_Queued`, na kterém závisí souběh);
    - `SET LOCAL TimeZone` a horizont `xmin` exportu (`InstallationExport.WriteAsync`, třída F podle § 3);
@@ -426,7 +426,7 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
 
    `FOR SHARE` řádku úlohy nedostal vlastní nativní volání. Jde přes jediný příkaz zámků řádků `AtlasLocks.LockRowsAsync<TEntity, TId>(ids, RowLock)`, jehož síla je výčet, ne text, a id je pole `uuid[]` nebo `text[]` (`AtlasLocksTests.A_shared_row_lock_holds_a_writer_off_and_lets_another_share_in`).
    - **Strop výjimek:** 115 → 120.
-   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
+   - **Stav:** schválila rodičovská session, vlastník potvrdil 10. 12. 2026.
 
    Zrušení úlohy jsou dva LINQ DML příkazy. Spuštění běhu (`JobRunner.BeginAsync`) i zrušení berou zámek úlohy dřív, než běh čtou nebo mění, zrušení pro oba příkazy v jedné transakci. Běh se proto mezi nimi spustit nemůže (`JobRuntimeTests.A_cancel_waits_for_a_starting_runner_and_then_requests_the_stop_of_the_running_run`, který je bez zámku červený).
 9. **Co v dávce 7 zůstává nativní** (rozhodla rodičovská session). Dluh pak znamená jen to, co se ještě převede (hlavně dávka 3 v 5.5); co je rozhodnuté jako nativní, je obhájená výjimka:
@@ -441,7 +441,7 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    Čtení uvnitř těchto míst (revize indexu, stránka projekce odkazů, trezory, objekty a obálky purge prostoru, přílohy purge stránek) se předtím převedla na QueryOver. Zámek projekce odkazů jde přes `AtlasLocks`.
    - g) graf obsahu (`ContentReferenceStore`), odvozený index stejného tvaru jako f): otisky stavu zdrojů (`PageStamp`, `BoardStamp`) jsou definované jednou v SQL, se kterým porovnává úklid, a zápis je upsert zdroje, smazání a hromadné vložení. Jeho prostá čtení (karty tabule, komentáře, prostory) a zámek úklidu jdou přes QueryOver a `AtlasLocks`.
    - **Strop výjimek:** 120 → 146 (26 volání), s g) 151.
-   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká (spolu s případy 7 a 8).
+   - **Stav:** schválila rodičovská session, vlastník potvrdil 10. 12. 2026.
 10. **Co v dávce 10 zůstává nativní** (rozhodla rodičovská session):
    - a) fulltext komentářů;
    - b) pgvector: nejbližší témata, zápis vektoru tématu, přepočet sousedů a podobné stránky podle významu. Evidence generace indexu (aktivní generace, změněné texty, kontrola sousedů, úklid, čtení sousedů a dávky témat) **není** obhájená: patří do jádra dávky 9 (5.5) a v dluhu má dávku 9;
@@ -456,9 +456,9 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
 
    Přístupová místa Skills, PageTags a hledání (`AccessiblePages`, `ActorCte`, `SpaceInAi`) mají v dluhu dávku 3; `Fold`, `->>` a `regexp_replace` dávku 14.
    - **Strop výjimek:** 151 → 169 (18 volání).
-   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
+   - **Stav:** schválila rodičovská session, vlastník potvrdil 10. 12. 2026.
 
-Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
+Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026, zvýšení 112 → 169 pro případy 7–10 tentýž den. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
 a smaže se se svým `string_to_array` v dávce Collaboration a Boards.
 
