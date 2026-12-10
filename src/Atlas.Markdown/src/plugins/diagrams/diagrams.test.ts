@@ -239,6 +239,70 @@ describe('diagram module', () => {
     expect(hint.textContent).toBe(announce.textContent)
   })
 
+  // Mermaid asks every line it draws for its length, which laid the whole page out once per line (a third of a second on a large
+  // flowchart) for a value the classic look does not use: while it draws, a path is measured on a detached copy of its `d`.
+  it('measures the lines Mermaid draws on a detached copy of each, and leaves paths as they were afterwards, a failed drawing too', async () => {
+    // As in a browser, the methods are inherited (SVGGeometryElement's): a path's own prototype gets them only while Mermaid draws.
+    type Measured = { getTotalLength?: () => number; getPointAtLength?: (at: number) => { x: number; y: number } }
+    const inherited = Element.prototype as unknown as Measured, own = () => Object.getOwnPropertyNames(SVGElement.prototype).filter(name => name.endsWith('Length'))
+    const connected: boolean[] = [], lengths: number[] = []
+    inherited.getTotalLength = function (this: SVGElement) { connected.push(this.isConnected); return this.getAttribute('d') === 'M0 0L30 40' ? 50 : 0 }
+    inherited.getPointAtLength = function (this: SVGElement, at: number) { connected.push(this.isConnected); return { x: at, y: 0 } }
+    const path = () => { const line = document.createElementNS('http://www.w3.org/2000/svg', 'path'); line.setAttribute('d', 'M0 0L30 40'); document.body.append(line); return line as unknown as Required<Measured> & SVGElement }
+    try {
+      const { input } = await mountedEditor()
+      mermaid.render.mockImplementation(async () => { const line = path(); lengths.push(line.getTotalLength(), line.getPointAtLength(7).x); line.remove(); return { svg } })
+      input('flowchart LR\n  A --> B')
+      await vi.waitFor(() => expect(lengths).toHaveLength(2))
+      expect([lengths, connected, own()]).toEqual([[50, 7], [false, false], []])
+      path().getTotalLength()
+      expect(connected.at(-1)).toBe(true)
+      mermaid.render.mockImplementation(async () => { lengths.push(path().getTotalLength()); throw new Error('Lexical error') })
+      input('flowchart LR\n  A --> C')
+      await vi.waitFor(() => expect(lengths).toHaveLength(3))
+      await vi.waitFor(() => expect(own()).toEqual([]))
+      path().getTotalLength()
+      expect(connected.slice(-2)).toEqual([false, true])
+    } finally { delete inherited.getTotalLength; delete inherited.getPointAtLength }
+  })
+
+  // A drawing takes the main thread for as long as Mermaid lays it out (seconds on a large diagram): one due while a line is dragged
+  // waits for the release, so the drag never stops halfway.
+  /** An open editor with a flowchart drawn and a line being dragged from its node A. */
+  const dragging = async () => {
+    const { input } = await mountedEditor()
+    mermaid.render.mockResolvedValue({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node" data-id="A" id="md-diagram-9-flowchart-A-0"><rect/><text>A</text></g></svg>' })
+    input('flowchart LR\n  A --> B')
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=A]')?.getAttribute('tabindex')).toBe('0'))
+    drawn(document)!.querySelector('[data-id=A]')!.dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }))
+    const port = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!.querySelector<HTMLElement>('.port[data-side=right]')!
+    port.setPointerCapture = vi.fn(); port.hasPointerCapture = () => false
+    const pointer = (type: string, x: number) => port.dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, clientX: x, clientY: 50, bubbles: true, composed: true }))
+    pointer('pointerdown', 0); pointer('pointermove', 50)
+    return { input, pointer, drawings: mermaid.render.mock.calls.length }
+  }
+  const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+  it('draws only the newest of the changes that came while a line was dragged, once the line is let go', async () => {
+    const { input, pointer, drawings } = await dragging()
+    input('flowchart LR\n  A --> B\n  B --> C')
+    await pause(300)
+    input('flowchart LR\n  A --> B\n  B --> D')
+    await pause(500)
+    expect(mermaid.render.mock.calls.length).toBe(drawings)
+    pointer('pointerup', -5000)
+    await vi.waitFor(() => expect(mermaid.render.mock.calls.length).toBe(drawings + 1))
+    await pause(300)
+    expect([mermaid.render.mock.calls.length, mermaid.render.mock.calls.at(-1)![1]]).toEqual([drawings + 1, 'flowchart LR\n  A --> B\n  B --> D'])
+  })
+  it('holds no drawing back for a drag whose drawing was emptied under it', async () => {
+    const { input, drawings } = await dragging()
+    // A colleague empties the source: the drawing goes, and the point the line was dragged from with it.
+    input('')
+    await vi.waitFor(() => expect(drawn(document)).toBeNull())
+    input('flowchart LR\n  A --> E')
+    await vi.waitFor(() => expect(mermaid.render.mock.calls.length).toBe(drawings + 1))
+  })
+
   // A state diagram and a class diagram are edited in the drawing as the others are: a gesture is one edit of the document's source,
   // and the source typed over (or changed by a colleague) into another kind takes the handles with it, on a page and on a board.
   it.each([{ board: false }, { board: true }])('writes state and class gestures as edits of the source and follows a change of kind (board: $board)', async ({ board }) => {

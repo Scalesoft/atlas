@@ -12,7 +12,7 @@ import { editableText, replaceText } from './textEdits'
 
 export type { DiagramHandleHost } from './overlay'
 
-export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFrom?: string): void; takes(element: Element): boolean; destroy(): void } {
+export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFrom?: string): void; takes(element: Element): boolean; idle(): Promise<void>; destroy(): void } {
   const overlay = createOverlay(host)
   const kinds = [attachGraphHandles(overlay, [flowchartAdapter, stateAdapter, classAdapter]), attachSequenceHandles(overlay)]
   overlay.kinds.push(...kinds)
@@ -34,6 +34,8 @@ export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFr
     refresh: (drawnFrom?: string) => overlay.refresh(drawnFrom),
     /** The handles select what a press there lands on: a click on it moves the source's caret to its line, the keyboard stays. */
     takes: (element: Element) => kinds.some(kind => kind.active() && !!kind.targetOf(element)),
+    /** Settles once no line is being dragged in the drawing. */
+    idle: () => overlay.gesture.released(),
     destroy: () => overlay.destroy(),
   }
 }

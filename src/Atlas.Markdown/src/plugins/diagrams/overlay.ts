@@ -238,16 +238,31 @@ export function createOverlay(host: DiagramHandleHost) {
    * lit as the target now: a move changes only what it changes, however many candidates there are.
    */
   let lookup: { at: Map<Element, number>; marks: Map<string, Element[]>; lit: readonly Element[] } | undefined
-  const arm = (spec: GestureSpec, origin?: HTMLElement) => {
+  /**
+   * While a line is dragged the stage is quiet (drawing.css): a candidate's outline eases in and out only where it can be seen (in view as
+   * the drag began, the target under the pointer, the part that was selected); the others, out of sight, change at once instead of each
+   * starting a transition of its own (hundreds on a large drawing). And what waits for the dragged line to be let go.
+   */
+  const eased = new Set<Element>(), waiting: (() => void)[] = []
+  let dragOrigin: Element | undefined
+  const ease = (mark: Element) => { if (!eased.has(mark)) { mark.setAttribute('data-drop-eased', ''); eased.add(mark) } }
+  const arm = (spec: GestureSpec, origin?: HTMLElement, was?: Element) => {
+    const all = spec.candidates(), at = new Map<Element, number>(), marks = new Map<string, Element[]>()
+    // What is in view, read before anything changes (one layout for all of them).
+    const view = doc.defaultView, room = (root.host.parentElement ?? stage).getBoundingClientRect()
+    const left = Math.max(room.left, 0), top = Math.max(room.top, 0), right = Math.min(room.right, view?.innerWidth ?? Infinity), bottom = Math.min(room.bottom, view?.innerHeight ?? Infinity)
+    const inView = all.map(({ mark }) => { const box = mark.getBoundingClientRect(); return box.right >= left && box.left <= right && box.bottom >= top && box.top <= bottom })
+    stage.setAttribute('data-quiet', '')
     // A new drawing over the same parts (a refresh without one) arms again: the target lit before is lit no more.
     for (const mark of lookup?.lit ?? []) mark.removeAttribute('data-drop-target')
-    const all = spec.candidates(), at = new Map<Element, number>(), marks = new Map<string, Element[]>()
     all.forEach((item, position) => {
       item.mark.setAttribute('data-drop', '')
+      if (inView[position]) ease(item.mark)
       if (!at.has(item.mark)) at.set(item.mark, position)
       const same = marks.get(item.key)
       if (same) same.push(item.mark); else marks.set(item.key, [item.mark])
     })
+    if (was) ease(was)
     lookup = { at, marks, lit: [] }
     stage.setAttribute('data-connecting', '')
     if (origin) {
@@ -259,23 +274,34 @@ export function createOverlay(host: DiagramHandleHost) {
   const disarm = (all: Candidate[], origin?: HTMLElement) => {
     for (const item of all) { item.mark.removeAttribute('data-drop'); item.mark.removeAttribute('data-drop-target') }
     stage.removeAttribute('data-connecting'); origin?.removeAttribute('data-origin')
+    // The outlines leave as they came, while the stage is still quiet (its style taken now); then it is no longer.
+    void doc.defaultView?.getComputedStyle(stage).opacity
+    stage.removeAttribute('data-quiet'); for (const mark of eased) mark.removeAttribute('data-drop-eased'); eased.clear()
     wire.removeAttribute('data-shown'); host.status?.(undefined)
-    endGesture = renewGesture = undefined; picking = false; lookup = undefined
+    endGesture = renewGesture = dragOrigin = undefined; picking = false; lookup = undefined
+    for (const release of waiting.splice(0)) release()
   }
   const hover = (spec: GestureSpec, key: string | undefined) => {
     const now = lookup!, next = key === undefined ? [] : now.marks.get(key) ?? []
     for (const mark of now.lit) if (!next.includes(mark)) mark.removeAttribute('data-drop-target')
-    for (const mark of next) mark.toggleAttribute('data-drop-target', true)
+    for (const mark of next) { mark.toggleAttribute('data-drop-target', true); ease(mark) }
     now.lit = next
     host.status?.(spec.say(key))
   }
   const gesture = {
     get active() { return !!endGesture },
+    /** Settles once no line is being dragged (at once when none is; a choice made with the keyboard does not hold it). */
+    released: () => {
+      // A drag whose origin has left the page (the stage emptied under it) gets no release any more: it ends here.
+      if (dragOrigin && !dragOrigin.isConnected) endGesture?.()
+      return endGesture && !picking ? new Promise<void>(release => waiting.push(release)) : Promise.resolve()
+    },
     drag(down: PointerEvent, spec: GestureSpec, click?: () => void) {
       endGesture?.()
       const origin = down.currentTarget as HTMLElement, was = selected?.element
       down.preventDefault(); down.stopPropagation()
       origin.setPointerCapture?.(down.pointerId)
+      dragOrigin = origin
       let all: Candidate[] | undefined
       const under = (event: PointerEvent) => {
         if (spec.under) return spec.under(event, all!)
@@ -291,7 +317,7 @@ export function createOverlay(host: DiagramHandleHost) {
         // A press that moves less than a few pixels stays a click.
         if (!all) {
           if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return
-          select(undefined); all = arm(spec, origin); shown(wire, true)
+          select(undefined); all = arm(spec, origin, was); shown(wire, true)
         }
         const over = under(event)
         // The wire reads the drawing before anything is changed: read after a change, every read laid the page out again.
@@ -305,14 +331,15 @@ export function createOverlay(host: DiagramHandleHost) {
       const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); end() } }
       const end = () => {
         origin.removeEventListener('pointermove', move as EventListener); origin.removeEventListener('pointerup', up as EventListener); origin.removeEventListener('pointercancel', end)
-        doc.removeEventListener('keydown', escape, true)
+        origin.removeEventListener('lostpointercapture', end); doc.removeEventListener('keydown', escape, true)
         if (origin.hasPointerCapture?.(down.pointerId)) origin.releasePointerCapture(down.pointerId)
         disarm(all ?? [], origin)
         // What was selected when the line was taken up (the edge whose end it is) stays so when nothing came of it.
         if (all && was?.isConnected) select(was)
       }
       origin.addEventListener('pointermove', move as EventListener); origin.addEventListener('pointerup', up as EventListener); origin.addEventListener('pointercancel', end)
-      doc.addEventListener('keydown', escape, true)
+      // The pointer let go of the origin some other way (the origin left the page): the drag is over, as on a cancel.
+      origin.addEventListener('lostpointercapture', end); doc.addEventListener('keydown', escape, true)
       endGesture = end
       // A new drawing comes while the line is dragged (a colleague's edit): its nodes are the candidates now; the line goes on.
       renewGesture = () => { if (all) { all = arm(spec, origin); shown(wire, true); hover(spec, undefined) } }

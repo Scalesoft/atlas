@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // What a flowchart's handles do beyond handles.test.ts: moving the end of an edge, turning it round, connecting from the keyboard.
 import { afterEach, describe, expect, it } from 'vitest'
-import { key, mount, place, press, changedMeanwhile } from './handlesTestKit'
+import { click, key, mount, place, press, changedMeanwhile } from './handlesTestKit'
 
 afterEach(() => { document.body.replaceChildren() })
 
@@ -47,6 +47,28 @@ describe('the gestures every kind of diagram shares', () => {
     const line = kit.shadow('.wire line')
     // The start of the edge (50, 100) is nearest to the top side of C, whose middle is (325, 400).
     expect(['x1', 'y1', 'x2', 'y2'].map(name => line.getAttribute(name))).toEqual(['50', '100', '325', '400'])
+  })
+
+  // Hundreds of outlines each with a transition of its own held a large drawing up for tens of milliseconds as a drag began and ended
+  // (drawing.css): while the stage is quiet only the outlines one can see ease; those out of view change at once.
+  it('eases the outlines in view while a line is dragged, one out of view once the pointer is over it, and ends the quiet with the drag', () => {
+    const kit = room()
+    place(kit.node('A'), 5000, 5000, 40, 20)
+    const grip = drag(kit, 'C')
+    expect([kit.stage.hasAttribute('data-quiet'), ...['A', 'C'].map(id => kit.node(id).hasAttribute('data-drop-eased'))]).toEqual([true, false, true])
+    kit.over(kit.node('A')); press(grip, 'pointermove', { clientX: 210, clientY: 300 })
+    expect(kit.node('A').hasAttribute('data-drop-eased')).toBe(true)
+    kit.over(undefined); press(grip, 'pointerup', { clientX: 900, clientY: 900 })
+    expect([kit.stage.hasAttribute('data-quiet'), kit.stage.hasAttribute('data-connecting'), ...['A', 'C'].map(id => kit.node(id).hasAttribute('data-drop-eased'))]).toEqual([false, false, false, false])
+  })
+
+  it('lets the outline of the node selected before a line is drawn from it ease off', () => {
+    const kit = room()
+    click(kit.node('A')); kit.pointerOver(kit.node('A'))
+    place(kit.node('A'), 5000, 5000, 40, 20)
+    const port = kit.port('right')
+    press(port, 'pointerdown', { clientX: 0, clientY: 0 }); kit.over(kit.node('C')); press(port, 'pointermove', { clientX: 50, clientY: 50 })
+    expect([kit.node('A').hasAttribute('data-selected'), kit.node('A').hasAttribute('data-drop-eased')]).toEqual([false, true])
   })
 
   it('lights only the node under the pointer when the handles are prepared again over the same drawing while a line is dragged', () => {

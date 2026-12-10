@@ -2,7 +2,7 @@
 // and its messages in source order (the drawing marks them `[data-et=message]` in the same order), so a gesture in the drawing
 // becomes one text edit of the source. Not a parser: what it cannot follow makes it uncertain, and then nothing that relies on the
 // participants' order or the messages' number is offered; Mermaid stays the judge (sequence.test.ts holds the reading against it).
-import { diagramText, escapeRegExp, freeName, replaceLine } from './textEdits'
+import { diagramText, escapeRegExp, freeName, remembered, replaceLine } from './textEdits'
 
 export type ParticipantKind = 'participant' | 'actor'
 export type MessageLine = 'solid' | 'dotted'
@@ -61,12 +61,11 @@ const openingStatement = /^\s*(?:autonumber|title|accTitle|accDescr)\b/
 // Statements that neither name a participant nor send a message (blocks, activations, numbering).
 const known = /^\s*(?:loop|alt|else|opt|par|and|critical|option|break|rect|end|autonumber|title|accTitle|accDescr|activate|deactivate)\b/i
 
-let lastReading: { source: string; sequence: Sequence | undefined } | undefined
+const readings = remembered(parseSequence)
 
 /** The sequence diagram a source holds, or undefined for another kind of diagram. */
 export function readSequence(source: string): Sequence | undefined {
-  if (lastReading?.source !== source) lastReading = { source, sequence: parseSequence(source) }
-  return lastReading.sequence
+  return readings(source)
 }
 
 function parseSequence(source: string): Sequence | undefined {

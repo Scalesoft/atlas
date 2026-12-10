@@ -1,5 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import { diagramText, editableText, replaceText } from './textEdits'
+import { describe, expect, it, vi } from 'vitest'
+import { diagramText, editableText, remembered, replaceText } from './textEdits'
+
+describe('a reader of a source', () => {
+  it('keeps the source and an edit of it being tried, so trying the edit does not read the source again', () => {
+    const parse = vi.fn((source: string) => source.length), read = remembered(parse)
+    // The source, an edit tried (an offered choice), the source again, another edit, the source again: read once each.
+    expect(['source', 'edit one', 'source', 'edit two', 'source'].map(read)).toEqual([6, 8, 6, 8, 6])
+    expect(parse.mock.calls.map(([source]) => source)).toEqual(['source', 'edit one', 'edit two'])
+    // Two others since it: read again.
+    read('a'); read('b'); read('source')
+    expect(parse).toHaveBeenCalledTimes(6)
+  })
+})
 
 const sequence = 'sequenceDiagram\n  autonumber\n  A->>B: Step 1\n  loop Every minute\n    B-->>A: OK\n  end\n  A->>B: OK'
 

@@ -50,6 +50,21 @@ export const shownText = (text: string) => text.replace(/#(?:(\d+)|([a-z]+));/gi
 export const diagramText = (text: string) => text.replace(/\s+/g, ' ').trim()
   .replace(/[#;":<>]/g, character => ({ '#': '#35;', ';': '#59;', '"': '#quot;', ':': '#58;', '<': '#lt;', '>': '#gt;' })[character]!)
 
+/**
+ * A reader of a source that keeps its last two readings: the source as it is and an edit of it being tried (a choice is offered when the
+ * source it would write reads well), so trying one does not read the source again. The same source is read many times a keystroke, on
+ * every pointer move over the drawing and for every choice a selected part offers.
+ */
+export function remembered<T>(read: (source: string) => T): (source: string) => T {
+  const readings: { source: string; value: T }[] = []
+  return source => {
+    const at = readings.findIndex(item => item.source === source)
+    const reading = at >= 0 ? readings.splice(at, 1)[0]! : { source, value: read(source) }
+    readings.unshift(reading); readings.length = Math.min(readings.length, 2)
+    return reading.value
+  }
+}
+
 /** A name as a pattern that matches only it. */
 export const escapeRegExp = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

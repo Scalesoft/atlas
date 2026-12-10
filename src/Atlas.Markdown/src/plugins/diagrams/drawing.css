@@ -113,9 +113,20 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .wire circle { fill: var(--paper, #ffffff); stroke: var(--accent, #58a9b9); stroke-width: 2px; opacity: 0; transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
 .wire circle[data-shown]:not([data-chosen]) { opacity: 1; }
 /* Connecting (handles.ts): every node a drag may end on gets a dashed accent outline, the one under the pointer a full one and a tint,
-   and the rest of the drawing (lines and their labels) steps back, so the targets stand out and no label hides them. */
-:host([data-interactive]) .stage > svg :is(.edgePaths, .edgeLabels, .edgeLabel) { transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
-.stage[data-connecting] > svg :is(.edgePaths, .edgeLabels, .edgeLabel) { opacity: .3; }
+   and the rest of the drawing (lines and their labels) steps back, so the targets stand out and no label hides them. The lines and the
+   labels step back as their groups (a label outside them on its own): one transition each, not one per line, hundreds on a large
+   drawing; the labels' group to .09, what each label at .3 in its group at .3 came to. */
+:host([data-interactive]) .stage > svg :is(.edgePaths, .edgeLabels, .edgeLabel:not(.edgeLabels .edgeLabel)) { transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
+.stage[data-connecting] > svg :is(.edgePaths, .edgeLabel:not(.edgeLabels .edgeLabel)) { opacity: .3; }
+.stage[data-connecting] > svg .edgeLabels { opacity: .09; }
+/* A class diagram's cardinalities (`.edgeTerminals`) share its labels' group but are no labels: there the group steps back to .3 and each
+   label in it on its own, as before. */
+:host([data-interactive]) .stage > svg .edgeLabels:has(> .edgeTerminals) > .edgeLabel { transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
+.stage[data-connecting] > svg :is(.edgeLabels:has(> .edgeTerminals), .edgeLabels:has(> .edgeTerminals) > .edgeLabel) { opacity: .3; }
+/* While a line is dragged the stage is quiet (overlay.ts): a node's outline eases only where it can be seen (in view as the drag began,
+   the target under the pointer, the part that was selected); the others, out of sight, change at once instead of each starting a
+   transition of its own. */
+.stage[data-quiet] .node:not([data-drop-eased]) :is(rect, circle, ellipse, polygon, path) { transition: none; }
 :host([data-interactive]) .node[data-drop] :is(.label-container:not(g), g.label-container > path) { stroke: var(--accent, #58a9b9) !important; stroke-dasharray: 5 3; }
 :host([data-interactive]) .node[data-drop] :is(circle.state-start, g.outer-path > path) { stroke: var(--accent, #58a9b9) !important; stroke-width: 2px !important; }
 :host([data-interactive]) .node[data-drop-target] :is(circle.state-start, g.outer-path > path) { fill: color-mix(in srgb, var(--accent, #58a9b9) 45%, var(--paper, #ffffff)) !important; }

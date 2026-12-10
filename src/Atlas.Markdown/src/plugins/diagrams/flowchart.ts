@@ -2,7 +2,7 @@
 // its line and a gesture on it becomes one text edit (docs/diagrams-5.4-analysis.md § 4.5, § 4.6). Not a parser: a
 // line it does not understand is skipped, and Mermaid stays the judge of what the source means.
 import { DIAGRAM_EDGE_LIMIT } from './index'
-import { escapeRegExp, freeName, indentOf, replaceLine as replaceLineAt } from './textEdits'
+import { escapeRegExp, freeName, indentOf, remembered, replaceLine as replaceLineAt } from './textEdits'
 
 export interface FlowLabel { readonly line: number; readonly start: number; readonly end: number; readonly text: string }
 export interface FlowNode {
@@ -103,12 +103,11 @@ function readGroup(text: string, at: number, line: number): { nodes: FlowNode[];
 const unquote = (label: string) => label.length > 1 && label.startsWith('"') && label.endsWith('"') ? label.slice(1, -1) : label
 
 // The same source is read many times a keystroke (the runtime's update, completion) and on every pointer move over the drawing.
-let lastReading: { source: string; chart: Flowchart | undefined } | undefined
+const readings = remembered(parseFlowchart)
 
 /** The flowchart a source holds, or undefined for another kind of diagram. */
 export function readFlowchart(source: string): Flowchart | undefined {
-  if (lastReading?.source !== source) lastReading = { source, chart: parseFlowchart(source) }
-  return lastReading.chart
+  return readings(source)
 }
 
 function parseFlowchart(source: string): Flowchart | undefined {

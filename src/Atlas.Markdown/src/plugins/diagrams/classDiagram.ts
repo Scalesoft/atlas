@@ -1,7 +1,7 @@
 // A light reading of a Mermaid class diagram, as flowchart.ts reads a flowchart: its classes and relations with the place of each in the
 // text, so a gesture in the drawing becomes one text edit of the source. Not a parser: a line it does not follow makes the reading
 // uncertain, and Mermaid stays the judge (classDiagram.mermaid.test.ts holds the reading against its own model).
-import { diagramText, dropLines, escapeRegExp, freeName, indentOf, relabelLine, replaceLine } from './textEdits'
+import { diagramText, dropLines, escapeRegExp, freeName, indentOf, relabelLine, remembered, replaceLine } from './textEdits'
 
 export type RelationKind = 'inheritance' | 'composition' | 'aggregation' | 'association' | 'dependency' | 'realization' | 'link' | 'dashed'
 /** A text inside a line: 0-based line, columns of the text itself. */
@@ -59,12 +59,11 @@ const kindOf = (left: string | undefined, line: string, right: string | undefine
   return dotted ? undefined : mark === '*' ? 'composition' : 'aggregation'
 }
 
-let lastReading: { source: string; diagram: ClassDiagram | undefined } | undefined
+const readings = remembered(parseClasses)
 
 /** The class diagram a source holds, or undefined for another kind of diagram. */
 export function readClasses(source: string): ClassDiagram | undefined {
-  if (lastReading?.source !== source) lastReading = { source, diagram: parseClasses(source) }
-  return lastReading.diagram
+  return readings(source)
 }
 
 function parseClasses(source: string): ClassDiagram | undefined {

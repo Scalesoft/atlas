@@ -20,6 +20,8 @@ const ELK_EDGE_LIMIT = 200
 const edgeCount = (source: string) => readFlowchart(source)?.edges.length ?? source.split('\n').filter(line => /--|\.\./.test(line)).length
 let nextDiagram = 0
 let rendering: Promise<unknown> = Promise.resolve()
+/** The handles of every diagram on the page: a drawing waits until no line is dragged in any of them. */
+const handlesOnPage = new Set<ReturnType<typeof attachDiagramHandles>>()
 const editors = new WeakMap<HTMLElement, (anchor?: HTMLElement) => void>()
 
 /** One 1-px canvas per document turns a computed colour the browser keeps as oklch() or color-mix() into sRGB; false without one. */
@@ -88,6 +90,27 @@ function diagramTheme(container: HTMLElement) {
     labelTextColor: text, loopTextColor: text, noteBkgColor: secondary, noteTextColor: text, noteBorderColor: border,
     activationBkgColor: primary, activationBorderColor: border,
   }
+}
+
+/**
+ * Mermaid asks every line it draws for its length (`getTotalLength`), which lays the whole page out once per line (a third of a second on
+ * a flowchart of 400 nodes) for a value only its `neo` look uses. While it draws, a path is measured on a detached copy of its `d`: the
+ * browser's own computation and the same numbers (compared on 768 drawn lines), without the layout.
+ */
+async function withDetachedPaths<T>(doc: Document, draw: () => Promise<T>): Promise<T> {
+  const probe = doc.createElementNS('http://www.w3.org/2000/svg', 'path'), proto = Object.getPrototypeOf(probe) as Record<string, unknown>
+  const names = ['getTotalLength', 'getPointAtLength'], own = names.map(name => Object.getOwnPropertyDescriptor(proto, name)), measure = names.map(name => proto[name])
+  if (measure.some(method => typeof method !== 'function')) return draw()
+  names.forEach((name, index) => Object.defineProperty(proto, name, {
+    configurable: true, writable: true,
+    value(this: SVGElement, ...args: unknown[]) {
+      // Only a path whose shape is its attribute (not CSS `d: path(…)`).
+      const d = this.localName === 'path' && !this.style?.getPropertyValue('d') ? this.getAttribute('d') : null
+      if (d !== null) probe.setAttribute('d', d)
+      return (measure[index] as (...args: unknown[]) => unknown).apply(d === null ? this : probe, args)
+    },
+  }))
+  try { return await draw() } finally { names.forEach((name, index) => own[index] ? Object.defineProperty(proto, name, own[index]!) : delete proto[name]) }
 }
 
 /** A drawing of its own: an element whose shadow root holds the SVG and its stylesheet, away from the page's styles. */
@@ -241,7 +264,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     // Set by each drawing, which reads the theme anyway: reading it here too resolved every diagram's style twice on mount.
     let themeSignature = ''
     let monaco: SourceEditor | undefined, mounting = false, problem: DiagramProblem | undefined
-    let handles: { refresh(drawnFrom?: string): void; takes(element: Element): boolean; destroy(): void } | undefined
+    let handles: ReturnType<typeof attachDiagramHandles> | undefined
     const editable = () => !stopped && !signal.aborted && !!context.editor?.isEditable && !!context.update
     // Monaco is weak on touch: a coarse pointer keeps the textarea (§ 4.1).
     const wantsMonaco = () => !!view?.matchMedia && !view.matchMedia('(pointer: coarse)').matches
@@ -447,6 +470,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
           const mermaid = await loadMermaid()
           if (stopped || signal.aborted || current !== generation) return false
           const render = async () => {
+            // Mermaid holds the main thread while it lays a drawing out (seconds for a large one): a drawing due while a line is dragged
+            // (in any diagram of the page) waits for the release, and one the source has moved on from meanwhile is not made at all.
+            await Promise.all([...handlesOnPage].map(item => item.idle()))
             if (stopped || signal.aborted || current !== generation) return false
             const started = performance.now()
             const scratch = doc.createElement('div'); scratch.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none'; doc.body.append(scratch)
@@ -469,7 +495,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               let id: string
               do { id = `md-diagram-${++nextDiagram}` } while (doc.getElementById(id))
               let svg: string
-              try { ({ svg } = await mermaid.render(id, drawable, scratch)) } catch (failure) {
+              try { ({ svg } = await withDetachedPaths(doc, () => mermaid.render(id, drawable, scratch))) } catch (failure) {
                 if (stopped || signal.aborted || current !== generation) return false
                 // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays. Asked only
                 // once drawing failed: render parses the source itself, and a parse first made every drawing parse twice.
@@ -609,6 +635,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (announce.textContent !== (text ?? '')) announce.textContent = text ?? ''
       },
     })
+    handlesOnPage.add(handles)
     textarea.oninput = save; captionInput.oninput = save
     // A copied block brings its fence or text projection, and a whole diagram pasted into one replaces it (§ 4.3).
     textarea.addEventListener('paste', event => {
@@ -678,6 +705,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         retainMarkdownDraft(context.editor, 'diagram', diagramsStrings.title, context.data, { ...context.data, source: textarea.value, caption: captionInput.value })
       }
       composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
+      if (handles) handlesOnPage.delete(handles)
       handles?.destroy(); monaco?.destroy(); monaco = undefined
     }
     signal.addEventListener('abort', stop, { once: true })

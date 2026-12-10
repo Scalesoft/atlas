@@ -1,7 +1,7 @@
 // A light reading of a Mermaid state diagram, as flowchart.ts reads a flowchart: its states and transitions with the place of each in
 // the text, so a gesture in the drawing becomes one text edit of the source. Not a parser: a line it does not follow makes the reading
 // uncertain, and Mermaid stays the judge (state.mermaid.test.ts holds the reading against its own model).
-import { diagramText, dropLines, escapeRegExp, freeName, indentOf, relabelLine, replaceLine } from './textEdits'
+import { diagramText, dropLines, escapeRegExp, freeName, indentOf, relabelLine, remembered, replaceLine } from './textEdits'
 
 export type StateKind = 'state' | 'start' | 'end' | 'choice' | 'fork' | 'join' | 'composite'
 /** A text inside a line: 0-based line, columns of the text itself. */
@@ -54,12 +54,11 @@ const noteOf = new RegExp(String.raw`^\s*note\s+(?:left|right)\s+of\s+([^\s:{}"\
 // Statements that name no state and count nothing.
 const known = /^\s*(?:direction\s|classDef\s|class\s|style\s|accTitle\s*:|accDescr\s*:|scale\s|hide\s|click\s|--\s*$|\}\s*$)/
 
-let lastReading: { source: string; diagram: StateDiagram | undefined } | undefined
+const readings = remembered(parseState)
 
 /** The state diagram a source holds, or undefined for another kind of diagram. */
 export function readState(source: string): StateDiagram | undefined {
-  if (lastReading?.source !== source) lastReading = { source, diagram: parseState(source) }
-  return lastReading.diagram
+  return readings(source)
 }
 
 function parseState(source: string): StateDiagram | undefined {
