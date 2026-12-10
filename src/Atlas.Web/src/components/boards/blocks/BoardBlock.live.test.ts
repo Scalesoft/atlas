@@ -51,6 +51,15 @@ describe("BoardBlock in its live document", () => {
     expect(wrapper!.emitted("record")).toEqual([[code("const a = 1"), code("const a = 2")]]);
     expect(wrapper!.emitted("commit")).toBeUndefined();
     expect(wrapper!.emitted("save")).toBeUndefined();
+
+    // At rest it shows what the editing ended with until the board's own block changes (the server's propagation).
+    await wrapper!.setProps({ editing: false });
+    const shown = () => JSON.stringify(wrapper!.getComponent({ name: "MarkdownEditor" }).props("modelValue"));
+    expect(shown()).toContain("const a = 2");
+    await wrapper!.setProps({ block: code("const a = 1") }); // the same block again (a redraw of the board)
+    expect(shown()).toContain("const a = 2");
+    await wrapper!.setProps({ block: code("const a = 2 // merged") });
+    expect(shown()).toContain("const a = 2 // merged");
   });
 
   it("ends without a change when it closes before the shared editor holds the document (nothing could be typed in it)", async () => {

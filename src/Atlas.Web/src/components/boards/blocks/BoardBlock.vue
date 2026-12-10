@@ -108,7 +108,8 @@ const renderable = computed(() => !!props.block && known.value && !failed.value)
 // What a live editing ended with, shown until the board's own block arrives (the server's propagation, a moment later).
 const closed = shallowRef<BoardBlockNode | null>(null);
 let closedTimer: ReturnType<typeof setTimeout> | undefined;
-watch(() => props.block, () => { closed.value = null; });
+// The board's block changed (not a redraw of the same one): it is the block again.
+watch(() => props.block, (now, before) => { if (!sameJson(now, before)) closed.value = null; });
 const displayed = computed(() => closed.value ?? props.block);
 const value = computed(() => (displayed.value ? blockDocument(asBlockNode(displayed.value)) : emptyDocument()));
 const fallbackText = computed(() => textOf(props.block).trim().slice(0, 280));
@@ -427,8 +428,9 @@ function finish() {
     const node = asStoredNode(edited);
     if (!opened || sameJson(node, opened)) { emit("cancel"); return; }
     closed.value = node;
+    draft.value = value.value;
     clearTimeout(closedTimer);
-    closedTimer = setTimeout(() => { closed.value = null; }, 10_000);
+    closedTimer = setTimeout(() => { closed.value = null; if (!editable.value) draft.value = value.value; }, 10_000);
     emit("record", opened, node);
     return;
   }
