@@ -296,8 +296,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Contacts.Persistence.ContactDuplicates.RefuseAsync"] = new(1, 7),
         ["Atlas.Server.Features.ContentExport.Queries.BuildContentExportHandler.ReadableLinksAsync"] = new(1, 7),
         ["Atlas.Server.Features.ContentExport.Queries.RevalidateContentExportHandler.RequireFinalAuthorityAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Entities.Commands.AnnounceCatalogRebuildHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = new(2, 7),
+        ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = new(1, 7),
         ["Atlas.Server.Features.Entities.Queries.ListEntitiesHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = new(1, 7),
         ["Atlas.Server.Features.Linking.Lexicon.Queries.SpaceLexiconHandler.Handle"] = new(2, 7),
@@ -381,8 +380,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.SpaceAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.ProjectorPurge.PurgeAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.Relations.Domain.UsageReasons.PartsAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Relations.Domain.UsageReasons.ReadAsync"] = new(3, 7),
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes.ReadAsync"] = new(1, 7),
         ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = new(7, 7),
         ["Atlas.Server.Features.Spaces.Queries.ListSpaceTrashHandler.Handle"] = new(1, 7),
@@ -634,7 +631,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 494;
+    private const int DebtCeiling = 488;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -809,8 +806,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Contacts.Persistence.ContactDuplicates.RefuseAsync"] = 1,
         ["Atlas.Server.Features.ContentExport.Queries.BuildContentExportHandler.ReadableLinksAsync"] = 1,
         ["Atlas.Server.Features.ContentExport.Queries.RevalidateContentExportHandler.RequireFinalAuthorityAsync"] = 1,
-        ["Atlas.Server.Features.Entities.Commands.AnnounceCatalogRebuildHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = 2,
+        ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = 1,
         ["Atlas.Server.Features.Entities.Queries.ListEntitiesHandler..cctor"] = 3,
         ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = 1,
         ["Atlas.Server.Features.Hub.Commands.HubConfigurationHandler.ValidateCommitAsync"] = 1,
@@ -953,7 +949,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Projector.ProjectorPurge.PurgeAsync"] = 1,
         ["Atlas.Server.Features.Projector.ProjectorRelations..ctor"] = 1,
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Relations.Domain.UsageReasons.ReadAsync"] = 3,
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes..cctor"] = 4,
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes.ReadAsync"] = 1,
         ["Atlas.Server.Features.Search.Domain.SearchSqlText.Body"] = 2,
@@ -1117,7 +1112,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 828;
+    private const int SqlLiteralCeiling = 823;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1188,7 +1183,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Pages.Domain.RequirementPageConversion.RewriteAsync(markdown)",
         "Atlas.Server.Features.Projector.Persistence.RequirementIndex.SpaceAsync(filter)",
         "Atlas.Server.Features.Projector.Persistence.RequirementIndex.StateChangesAsync(blockId)",
-        "Atlas.Server.Features.Relations.Domain.UsageReasons.PartsAsync(kind)",
         "Atlas.Server.Features.Search.SearchSql.SimilarAsync(normalized)",
         "Atlas.Server.Features.Search.SearchSql.SimilarAsync(stamp)",
         "Atlas.Server.Features.Search.SearchSql.SimilarAsync(words)",

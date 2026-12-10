@@ -38,21 +38,24 @@ public sealed class EntityCatalog(ISession session)
 {
     public async Task RefreshAsync(Guid resourceId, CancellationToken ct)
     {
-        var sources = await session.CreateSQLQuery("""
-                SELECT 'working' AS kind, w."ContentJson" AS body, false AS object FROM "PageRevision" w WHERE w."PageId" = :id AND w."ActiveTo" IS NULL
-                UNION ALL
-                SELECT 'published', r."ContentJson", false FROM "Page" p JOIN "PageRevision" r ON r."Id" = p."PublishedRevisionId" WHERE p."Id" = :id
-                UNION ALL
-                SELECT 'published', CAST(c."Data" AS text), true FROM "ContentResource" c WHERE c."Id" = :id AND c."TypeId" = :contact AND c."Data" IS NOT NULL
-                """)
-            .AddScalar("kind", NHibernateUtil.String).AddScalar("body", NHibernateUtil.String).AddScalar("object", NHibernateUtil.Boolean)
-            .SetParameter("id", resourceId).SetParameter("contact", ContactObjectType.Id)
-            .ListAsync<object[]>(ct);
+        // One round trip: the page's working and published revision, or the directory contact's data.
+        var working = session.QueryOver<Pages.Domain.PageRevision>().Where(w => w.PageId == resourceId && w.ActiveTo == null)
+            .Select(w => w.ContentJson).Future<string>();
+        Pages.Domain.Page page = null!;
+        Pages.Domain.PageRevision revision = null!;
+        var published = session.QueryOver(() => page)
+            .JoinEntityAlias(() => revision, () => revision.Id == page.PublishedRevisionId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => page.Id == resourceId).Select(_ => revision.ContentJson).Future<string>();
+        var data = session.QueryOver<Platform.Resources.ContentResource>()
+            .Where(c => c.Id == resourceId && c.TypeId == ContactObjectType.Id && c.Data != null).Select(c => c.Data).Future<string>();
+        var sources = (await working.GetEnumerableAsync(ct)).Select(body => (Kind: "working", Body: body, Object: false))
+            .Concat((await published.GetEnumerableAsync(ct)).Select(body => (Kind: "published", Body: body, Object: false)))
+            .Concat((await data.GetEnumerableAsync(ct)).Select(body => (Kind: "published", Body: body, Object: true)));
         var rows = new JsonArray();
         foreach (var source in sources)
         {
-            var (kind, body) = ((string)source[0], (string)source[1]);
-            IEnumerable<(JsonObject Contact, string? Anchor)> contacts = (bool)source[2]
+            var (kind, body) = (source.Kind, source.Body);
+            IEnumerable<(JsonObject Contact, string? Anchor)> contacts = source.Object
                 ? [(DirectoryContact(resourceId, body), null)]
                 : ContactSnapshots.Read(body);
             foreach (var (contact, anchor) in contacts)
