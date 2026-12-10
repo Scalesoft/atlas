@@ -263,6 +263,8 @@ describe('a state diagram changed meanwhile, by a colleague or beside the drawin
     kit.type(source.replace('\n  [*] --> Navrh', '\n  Hotovo --> Navrh : nový\n  [*] --> Navrh'))
     kit.redraw(stateDrawing(states, ['edge0', 'edge1', 'edge2', 'edge3', 'edge4']), true)
     expect([kit.root.activeElement === kit.hit(2), kit.hit(2).hasAttribute('data-selected'), kit.bar('edge').hasAttribute('data-shown')]).toEqual([false, false, false])
+    // The keyboard stays in the drawing, on nothing in it (an undo that renamed the part goes the same way): Ctrl+Z goes on there.
+    expect(kit.root.activeElement).toBe(kit.stage.querySelector(':scope > svg'))
     // One that has kept its place is found by the keyboard again.
     const other = editor()
     press(other.hit(2), 'pointerdown'); other.hit(2).focus()

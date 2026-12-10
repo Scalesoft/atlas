@@ -425,6 +425,18 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect([shadow.querySelector('.rename')!.hasAttribute('data-shown'), shadow.activeElement]).toEqual([true, shadow.querySelector('.rename')]))
   })
 
+  // A click on an empty spot of the dialog takes the keyboard to the dialog itself: Ctrl+Z and Ctrl+Shift+Z did nothing there.
+  it('undoes and redoes the diagram with the keyboard on the dialog itself', async () => {
+    const { input, editor } = await mountedEditor()
+    input(`${data.source}\n B --> C`)
+    const dialog = document.querySelector('dialog.md-diagram-editor')!
+    const press = (init: KeyboardEventInit) => dialog.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+    press({ key: 'z', ctrlKey: true })
+    expect(editor.state.doc.firstChild!.textContent).toBe(data.source)
+    press({ key: 'Z', ctrlKey: true, shiftKey: true })
+    expect(editor.state.doc.firstChild!.textContent).toBe(`${data.source}\n B --> C`)
+  })
+
   it('leaves the keyboard in the source when an undo redraws after a node was added from a focused node', async () => {
     const { textarea, editor } = await mountedEditor()
     const nodes = (...ids: string[]) => ids.map((id, i) => `<g class="node" data-id="${id}" id="md-diagram-9-flowchart-${id}-${i}"><rect/><text>${id}</text></g>`).join('')

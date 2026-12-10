@@ -406,6 +406,15 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       if (show) {
         const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-editor'
         copyMarkdownOverlayTheme(context.rootContainer ?? container, dialog)
+        // Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) with the keyboard on the dialog itself (a click on an empty spot of it takes it there) undo the
+        // diagram, as in the source and on a part of the drawing; a field keeps its own keys.
+        dialog.addEventListener('keydown', event => {
+          const target = event.composedPath()[0] as Element | undefined
+          if (event.defaultPrevented || composition.active() || isMarkdownComposition(event, context.editor) || target?.closest?.('input, textarea, [contenteditable="true"]')) return
+          if (!(event.ctrlKey || event.metaKey) || !['z', 'y'].includes(event.key.toLowerCase())) return
+          event.preventDefault(); event.stopPropagation()
+          if (event.shiftKey || event.key.toLowerCase() === 'y') redo(); else undo()
+        })
         const still = stillCopy(); figure.replaceChild(still, visual)
         previewPane.prepend(visual); sourceSide.append(message)
         panel.hidden = false; dialog.append(panel); doc.body.append(dialog)

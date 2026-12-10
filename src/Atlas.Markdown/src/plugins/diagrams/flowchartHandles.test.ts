@@ -84,6 +84,20 @@ describe('the gestures every kind of diagram shares', () => {
     expect([kit.node('A').hasAttribute('data-selected'), kit.node('A').hasAttribute('data-drop-eased')]).toEqual([false, true])
   })
 
+  // An undo that removes the part the keyboard was on (a node just added) left the keyboard nowhere: the next Ctrl+Z or Ctrl+Shift+Z did
+  // nothing until a click in the drawing. It stays in the drawing, on nothing in it.
+  it('keeps the keyboard in the drawing when the part it was on is gone from the new drawing', () => {
+    const kit = room()
+    kit.node('C').focus()
+    kit.type('flowchart LR\n  A --> B')
+    kit.redraw(drawing(['A', 'B'], ['L_A_B_0']), true)
+    expect(kit.root.activeElement).toBe(kit.stage.querySelector(':scope > svg'))
+    // The next undo redraws again: the drawing that has the keyboard hands it to the new one.
+    kit.type('flowchart LR\n  A')
+    kit.redraw(drawing(['A'], []), true)
+    expect(kit.root.activeElement).toBe(kit.stage.querySelector(':scope > svg'))
+  })
+
   it('lights only the node under the pointer when the handles are prepared again over the same drawing while a line is dragged', () => {
     const kit = room(), grip = drag(kit, 'C')
     kit.handles.refresh(kit.source())

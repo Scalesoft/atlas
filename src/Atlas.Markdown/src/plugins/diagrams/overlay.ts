@@ -517,8 +517,10 @@ export function createOverlay(host: DiagramHandleHost) {
       if (source !== undefined) drawnFrom = source
       if (!layer.isConnected) stage.append(layer)
       // A part with the keyboard in a drawing that is leaving (an undo, a collaborator, the theme): its successor takes the focus.
-      const focused = (root.activeElement as Element | null)?.closest?.('[data-handle]')
+      const active = root.activeElement as Element | null, focused = active?.closest?.('[data-handle]')
       if (!lost && pending.focus === undefined && focused?.closest('svg[data-leaving]')) { pending.focus = focused.getAttribute('data-handle') ?? undefined; pending.from = focused }
+      // The drawing that leaves had the keyboard itself (the part it was on went before): the new drawing takes it.
+      else if (!lost && pending.focus === undefined && active?.matches?.('svg[data-leaving]')) pending.focus = ''
       select(undefined)
       // A new drawing while a name is typed (a collaborator, the theme) keeps the field; closing the panel ends it.
       if (editing && !host.active()) closeRename()
@@ -531,7 +533,8 @@ export function createOverlay(host: DiagramHandleHost) {
       if (editing && ((editing.focusAfter && !find(editing.focusAfter)) || (editing.alive && !editing.alive()))) closeLost()
       // Only focus that the redraw dropped comes back; it is never taken from elsewhere (the source after an undo).
       const dropped = !doc.activeElement || doc.activeElement === doc.body || doc.activeElement === root.host
-      if (pending.focus === '') { pending.focus = undefined; if (dropped) focusOn(find('')) }
+      // (Not from a name field the new drawing just opened: that has the keyboard.)
+      if (pending.focus === '') { pending.focus = undefined; if (dropped && !renaming) focusOn(find('')) }
       // A name field took the keyboard: nothing of the drawing that left is wanted any more (the part it was on would later stand in for
       // the part just named, and a message is no participant: the keyboard went nowhere).
       if (!kind() || renaming) { pending.select = pending.focus = pending.from = undefined; return }
@@ -539,7 +542,10 @@ export function createOverlay(host: DiagramHandleHost) {
       if (reselect) select(reselect)
       // The part that took the place of the one the keyboard was on is another part when a colleague's edit moved it in the order.
       const focusing = find(pending.focus), from = pending.from
-      if (focusing) { pending.focus = pending.from = undefined; if (dropped && (!from || kind()?.same?.(from, focusing) !== false)) focusOn(focusing) }
+      // The part the keyboard was on in the drawing that left is gone (an undo removed it) or another part took its place (an undo renamed
+      // it, a colleague's edit): the keyboard stays in the drawing, on nothing in it, so the next Ctrl+Z or Ctrl+Shift+Z still reaches it.
+      if (focusing) { pending.focus = pending.from = undefined; if (dropped) focusOn(!from || kind()?.same?.(from, focusing) !== false ? focusing : find('')) }
+      else if (from) { pending.focus = pending.from = undefined; if (dropped) focusOn(find('')) }
       renewGesture?.()
     },
     destroy() { endGesture?.(); doc.removeEventListener('pointerdown', outside, true); layer.remove() },
