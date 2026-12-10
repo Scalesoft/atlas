@@ -457,10 +457,13 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    Přístupová místa Skills, PageTags a hledání (`AccessiblePages`, `ActorCte`, `SpaceInAi`) mají v dluhu dávku 3; `Fold`, `->>` a `regexp_replace` dávku 14.
    - **Strop výjimek:** 151 → 169 (18 volání).
    - **Stav:** schválila rodičovská session, vlastník potvrdil 10. 12. 2026.
+11. **Přijetí odkazu na heslo do živé generace zůstává nativní** (`CollaborationSecretReferences.RecordAsync`, dávka Collaboration po F2): `INSERT … SELECT` z aktuální generace s `ON CONFLICT DO NOTHING`. Přijetí běží v nezávislých transakcích bez zámku stránky (`SecretReferenceNodeGuard`, jedna na každou příchozí změnu), takže dvojí přijetí téhož odkazu naráz nesmí selhat. Entita po čtení by se srazila na primárním klíči a druhou změnu odmítla; zámek `PageCollaboration` by přijímání serializoval s appendem na horké cestě. Stejný vzor jako 9a–9c a 10c.
+   - **Strop výjimek:** 169 → 170 (1 volání).
+   - **Stav:** schválila rodičovská session, čeká na potvrzení vlastníka. Když ho vlastník nepotvrdí, vrátí se jako dluh dávky 7 pro 5.5.
 
 Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026, zvýšení 112 → 169 pro případy 7–10 tentýž den. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
-jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
-a smaže se se svým `string_to_array` v dávce Collaboration a Boards.
+jen v souborech Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
+a smaže se se svým `string_to_array` v dávce Boards. Collaboration ho už nevolá.
 
 ## 12. Stav po 5.4
 

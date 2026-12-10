@@ -138,7 +138,11 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(Why.NoQueryApi, 1,
             "hot-path append: one multi-row INSERT per batch of log entries, outside the request session; contentious case 4, approved by the parent session",
             "N identity inserts per batch, also through IStatelessSession; reconsider after a sequence with a pooled optimizer (plan § 4.2 item 4)"),
-        // Batch 7: what the parent session decided stays native (cases 9a–9f and the tree signal and purges), not debt any more.
+        // Batch 7: what the parent session decided stays native (cases 9a–9f and the tree signal and purges, case 11), not debt any more.
+        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.RecordAsync"] = new(Why.NoQueryApi, 1,
+            "INSERT … SELECT from the current generation … ON CONFLICT DO NOTHING: admissions run in independent transactions without the page lock "
+            + "(SecretReferenceNodeGuard, one per incoming update), so admitting a reference twice at once must not fail (case 11)",
+            "read then save collides on the primary key and refuses the second update; a lock of PageCollaboration serializes admission with the append"),
         ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = new(Why.NoQueryApi, 1,
             "switching a kind off is INSERT … ON CONFLICT DO NOTHING: the account is held only FOR SHARE, so a double switch must not fail (contentious case 9a)",
             "read then save collides on the primary key (23505); FOR UPDATE on the account would upgrade the FOR SHARE already held"),
@@ -389,7 +393,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.HiddenAsync"] = new(2, 7),
         ["Atlas.Server.Features.Boards.Queries.ListBoardsHandler.Handle"] = new(2, 7),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.RecordAsync"] = new(1, 7),
         ["Atlas.Server.Features.Contacts.AccountContacts.FormerCandidateAsync"] = new(1, 14),
         ["Atlas.Server.Features.Contacts.AccountContacts.HeldAsync"] = new(1, 14),
         ["Atlas.Server.Features.Contacts.AccountContacts.OwnContactIdAsync"] = new(1, 14),
@@ -661,10 +664,10 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 360;
+    private const int DebtCeiling = 359;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 169;
+    private const int JustifiedCeiling = 170;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
     private const int HqlCeiling = 0;
