@@ -103,7 +103,7 @@ public sealed partial class SqlTextConventionTests
         AssertCeiling("The justified calls", Justified.Values.Sum(native => native.Calls), JustifiedCeiling);
         AssertCeiling("The SQL literals", SqlLiterals.Values.Sum(), SqlLiteralCeiling);
         AssertCeiling("HQL", ServerIl.Calls.Count(call => IsHql(call.Callee)), HqlCeiling);
-        var orphans = Debt.Where(pair => pair.Value.Batch is < 1 or > 13).Select(pair => pair.Key).ToArray();
+        var orphans = Debt.Where(pair => pair.Value.Batch is < 1 or > 14).Select(pair => pair.Key).ToArray();
         Assert.True(orphans.Length == 0, "Debt without a batch of docs/persistence-queryover-plan.md § 6: " + string.Join(", ", orphans));
     }
 

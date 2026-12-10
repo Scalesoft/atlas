@@ -8,6 +8,7 @@ using Atlas.Server.Platform.Live;
 using Atlas.Server.Platform.Content;
 using Atlas.Server.Platform.Storage;
 using NHibernate;
+using NHibernate.Criterion;
 using Npgsql;
 using ISession = NHibernate.ISession;
 namespace Atlas.Server.Features.PagePdfExports;
@@ -20,28 +21,64 @@ public sealed class PagePdfExportRunner(AtlasDatabase database, IServiceScopeFac
     /// <summary>The exports one pass runs at most.</summary>
     public const int Batch = 8;
 
-    /// <summary>The enabled exports of live pages whose revision, configuration or storage profile has not been exported yet.</summary>
-    private const string Pending = """
-        FROM "PagePdfExport" e JOIN "Page" p ON p."Id"=e."PageId"
-        JOIN "StorageProfile" sp ON sp."Id"=e."StorageProfileId"
-        JOIN "PageRevision" r ON r."PageId"=p."Id" AND
-            ((e."PublishedOnly" AND r."Id"=p."PublishedRevisionId") OR (NOT e."PublishedOnly" AND r."ActiveTo" IS NULL))
-        LEFT JOIN "PagePublication" pub ON pub."PageId"=p."Id" AND pub."ActiveTo" IS NULL
-        WHERE e."Enabled" AND NOT p."IsTrashed"
-          AND (e."LastRevisionId" IS DISTINCT FROM r."Id" OR e."LastConfigurationVersion"<>e."Version" OR e."LastProfileVersion"<>sp."Version")
-        """;
+    /// <summary>One pending export: its page, backoff, run-now revision and when its revision settled (the revision's, and for a published-only
+    /// export the later of it and the current publication's start).</summary>
+    private sealed record PendingExport(Guid PageId, DateTime NextAttemptAt, bool RunNow, DateTime Settled);
+
+    /// <summary>The enabled exports of live pages whose revision, configuration or storage profile has not been exported yet; with
+    /// <paramref name="due"/>, only those due then (backoff over, revision settled 30 s or run now), the first <see cref="Batch"/> by backoff.</summary>
+    private static async Task<IReadOnlyList<PendingExport>> PendingAsync(ISession session, DateTime? due, CancellationToken ct)
+    {
+        PagePdfExport export = null!;
+        Pages.Domain.Page page = null!;
+        StorageProfile profile = null!;
+        Pages.Domain.PageRevision revision = null!;
+        Pages.Domain.PagePublication? publication = null;
+        var query = session.QueryOver(() => export)
+            .JoinEntityAlias(() => page, () => page.Id == export.PageId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .JoinEntityAlias(() => profile, () => profile.Id == export.StorageProfileId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .JoinEntityAlias(() => revision, () => revision.PageId == page.Id
+                && ((export.PublishedOnly && revision.Id == page.PublishedRevisionId) || (!export.PublishedOnly && revision.ActiveTo == null)),
+                NHibernate.SqlCommand.JoinType.InnerJoin)
+            .JoinEntityAlias(() => publication, () => publication!.PageId == page.Id && publication.ActiveTo == null, NHibernate.SqlCommand.JoinType.LeftOuterJoin)
+            .Where(() => export.Enabled && !page.IsTrashed)
+            .And(Restrictions.Or(Restrictions.Or(
+                Restrictions.Where(() => export.LastRevisionId == null),
+                Restrictions.NotEqProperty(Projections.Property(() => export.LastRevisionId), Projections.Property(() => revision.Id))),
+                Restrictions.Or(
+                    Restrictions.NotEqProperty(Projections.Property(() => export.LastConfigurationVersion), Projections.Property(() => export.Version)),
+                    Restrictions.NotEqProperty(Projections.Property(() => export.LastProfileVersion), Projections.Property(() => profile.Version)))));
+        if (due is { } now)
+        {
+            // Settled 30 s before now: the revision's start and, published-only, the current publication's (GREATEST skips a missing one).
+            var before = now.AddSeconds(-30);
+            query = query.And(() => export.NextAttemptAt <= now)
+                .And(Restrictions.Or(
+                    Restrictions.EqProperty(Projections.Property(() => export.RunNowRevisionId), Projections.Property(() => revision.Id)),
+                    Restrictions.And(Restrictions.Where(() => revision.ActiveFrom <= before),
+                        Restrictions.Or(Restrictions.Where(() => !export.PublishedOnly),
+                            Restrictions.Or(Restrictions.IsNull(Projections.Property(() => publication!.ActiveFrom)), Restrictions.Where(() => publication!.ActiveFrom <= before))))))
+                .OrderBy(() => export.NextAttemptAt).Asc.ThenBy(() => export.PageId).Asc;
+            query = (IQueryOver<PagePdfExport, PagePdfExport>)query.Take(Batch);
+        }
+        var rows = await query.Select(Projections.Property(() => export.PageId), Projections.Property(() => export.NextAttemptAt),
+                Projections.Property(() => export.RunNowRevisionId), Projections.Property(() => revision.Id), Projections.Property(() => revision.ActiveFrom),
+                Projections.Property(() => export.PublishedOnly), Projections.Property(() => publication!.ActiveFrom))
+            .ListAsync<object[]>(ct);
+        return rows.Select(row =>
+        {
+            var started = (DateTime)row[4];
+            var settled = (bool)row[5] && row[6] is DateTime published && published > started ? published : started;
+            return new PendingExport((Guid)row[0], (DateTime)row[1], row[2] as Guid? == (Guid)row[3], settled);
+        }).ToList();
+    }
 
     /// <summary>Runs up to <see cref="Batch"/> due exports; returns how many were due.</summary>
     public async Task<int> RunDueAsync(DateTime now, CancellationToken ct)
     {
         using var session = database.OpenSession();
         // Bounded work per pass, selecting only pending revisions/configurations so current pages cannot starve others.
-        var ids = await session.CreateSQLQuery($"""
-            SELECT e."PageId" {Pending}
-              AND e."NextAttemptAt"<=:now
-              AND (e."RunNowRevisionId"=r."Id" OR GREATEST(r."ActiveFrom", CASE WHEN e."PublishedOnly" THEN pub."ActiveFrom" ELSE r."ActiveFrom" END)<=:before)
-            ORDER BY e."NextAttemptAt",e."PageId" LIMIT {Batch}
-            """).SetParameter("now", now).SetParameter("before", now.AddSeconds(-30)).ListAsync<Guid>(ct);
+        var ids = (await PendingAsync(session, now, ct)).Select(x => x.PageId).ToList();
         foreach (var id in ids)
         {
             ct.ThrowIfCancellationRequested();
@@ -55,12 +92,11 @@ public sealed class PagePdfExportRunner(AtlasDatabase database, IServiceScopeFac
     public async Task<DateTime?> NextDueAsync(CancellationToken ct)
     {
         using var session = database.OpenSession();
-        return await session.CreateSQLQuery($"""
-            SELECT min(GREATEST(e."NextAttemptAt", CASE WHEN e."RunNowRevisionId"=r."Id" THEN e."NextAttemptAt"
-                ELSE GREATEST(r."ActiveFrom", CASE WHEN e."PublishedOnly" THEN pub."ActiveFrom" ELSE r."ActiveFrom" END) + interval '30 seconds' END)) AS due
-            {Pending}
-            """).AddScalar("due", NHibernateUtil.UtcDateTime).UniqueResultAsync<DateTime?>(ct);
+        var pending = await PendingAsync(session, null, ct);
+        return pending.Count == 0 ? null
+            : pending.Min(x => x.RunNow || x.Settled.AddSeconds(30) <= x.NextAttemptAt ? x.NextAttemptAt : x.Settled.AddSeconds(30));
     }
+
     private async Task RunOneAsync(Guid pageId, DateTime now, CancellationToken stoppingToken)
     {
         // The render slot before the snapshot is built: while another export prints or an interactive one waits for it, the rule

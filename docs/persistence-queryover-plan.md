@@ -243,6 +243,7 @@ sám.
 | 11 | Přístupy: zápisy a adresáře | Access, PageAccess, Vaults, Hub, Administration (`SpaceAccessKind`), Platform/Identity (`ShareRevocation`, `DownloadLease`, `GrantSubjects`, `SpaceRoles`, `EffectiveWikiAdmin`): uzavírání a kopírování grantů, odvolání sdílení, Hub migrace, adresáře přístupů stránky a trezoru | vysoké (bezpečnost) | 16–20 |
 | 12 | Zrušení pohledů | převést zbylé přímé odkazy na pohledy a `AccessSql`; zrušit `Subselect` mapy nad pohledy; `AccessAuditView` nahradí entity s left joiny; nová migrace s `DROP VIEW` (devět pohledů včetně `ResourceGrantView` a `SpaceGrantView`) a jejím testem. Testy, které čtou pohledy přímo, se přepíší na kritéria: `ItemAccessEquivalenceTests`, `ItemAccessListTests`, `ItemAccessSchemaTests`, `VaultAccessSchemaTests`, `HubEffectiveAuthorityTests`, `HubMembershipPersistenceTests`, `HubMigrationTests`, `PageGateLockTraceTests`, `PageReaderReadBackTests`, `PlacementSuggestionTests`, `ContentsBudgetTests`, `UsageBudgetTests`, `EntitiesBudgetTests` (tvrzení o chování se nemění) | vysoké (bezpečnost, výkon výpisů) | 10–13 |
 | 13 | Závěr | revize `ContentRowEffects`, `Debt` = 0, `ReadRowsAsync` jen s měřením, dokumentace | střední | 3–4 |
+| 14 | Funkce jsonb v dialektu (5.5) | operátory a funkce `jsonb`, které čtou Contacts, kandidáti úklidu koše a přesměrování sloučených kontaktů (`->>`, `jsonb_array_elements`, `ILIKE` nad `Data`), jako skutečné funkce v `AtlasDialect`, každá se svým testem; pak převod těchto míst | střední | 3–4 |
 
 Dávky 7–10 na sobě nezávisí a jejich pořadí může řídit to, kde se zrovna nepracuje jinde (dnes 5.4 mění diagramy
 a tabule ve větvi `claude/atlas-5-4-306e26`; Boards a dotčené Pages přijdou na řadu až po jejím sloučení). Odstranění
@@ -279,6 +280,11 @@ Odloženo z dávek 5.4 do 5.5, každé s důvodem:
   - **Stav a opakování outboxu** (`GetOutboxHealthHandler`, `RetryDeadOutboxMessagesHandler`): tabulky patří Wolverine, takže je NHibernate mapovat nemá. API Wolverine (`IMessageStoreAdmin.FetchCountsAsync`, `IDeadLetters`) ale nedává počty podle fronty ani podle příznaku `replayable`. Ověřit rovnocennost se nevejde do půl dne.
   - **`OperationalRetention`:** obecný mechanismus nad více než 20 tabulkami, které konfigurace jmenuje řetězci (včetně `wolverine_dead_letters` a řady nemapovaných tabulek). Převod na LINQ DML znamená namapovat každou z nich a zavést typovanou konfiguraci. Číslování řádků po oddílech zůstane třídy F.
   - **`InstallationRestore.IsEmptyAsync`:** potřebuje operátory `jsonb` (`->>`, `-` s polem klíčů), které dialekt zatím neregistruje (§ 4.2, bod 1).
+- **Dávka 7** (bez Collaboration a Boards, které přijdou po F2): co v ní zůstalo jako dluh, má jeden z těchto důvodů:
+  - **Pravidla přístupu:** dotazy nad `EffectivePageAccess`, `EffectiveSpaceGrant`, `EffectiveGroupMember`, `AccessSql` a `nodes.Parameters` se převedou s dávkou 3. Patří sem například oznámení, Mcp, správci ověřování, `PageLinkStore`, statistiky knihovny, `RelationNodes` a `CrossPageRequirements`.
+  - **Funkce jsonb v dialektu:** nová dávka 14 (5.5). Contacts, kandidáti úklidu koše a přesměrování sloučených kontaktů čtou `->>`, `jsonb_array_elements` a `ILIKE` nad `Data`. Každá funkce se zaregistruje v dialektu se svým testem a místa se pak převedou; v dluhu mají dávku 14.
+  - **Převody požadavků** (fragmenty `Holds`, `OldShape`, `NextPages`): nejsou jednorázové, každá obnova zálohy je řadí znovu. Jsou běžným dluhem pro 5.5.
+  - Exporty do PDF se převedly v 5.4: aritmetika intervalů je porovnání s parametrem `now − 30 s` spočteným v C# a nejbližší termín se počítá v C# z čekajících exportů.
 
 Do 5.5 se odkládá:
 - **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.
