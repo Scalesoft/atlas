@@ -108,15 +108,17 @@ public sealed class PageLinkProjection(ISession session)
     public async Task RefreshAsync(Guid pageId, CancellationToken ct)
     {
         // Delivery is ordered per page, but a synchronous refresh (a conversion) may meet one: the second waits and finds the first's work done.
-        await session.CreateSQLQuery("SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtext(:key))) l").SetParameter("key", "atlas.page_links:" + pageId).UniqueResultAsync<long>(ct);
-        var page = await session.CreateSQLQuery("""
-                SELECT p."PurgedAt" IS NOT NULL AS purged, r."Id" AS id, r."ContentJson" AS json
-                FROM "Page" p LEFT JOIN "PageRevision" r ON r."Id" = p."PublishedRevisionId" WHERE p."Id" = :page
-                """)
-            .AddScalar("purged", NHibernateUtil.Boolean).AddScalar("id", NHibernateUtil.Guid).AddScalar("json", NHibernateUtil.String)
-            .SetParameter("page", pageId).UniqueResultAsync<object[]?>(ct);
+        await new AtlasLocks(session).AcquireAdvisoryAsync("atlas.page_links:" + pageId, ct);
+        Pages.Domain.Page source = null!;
+        Pages.Domain.PageRevision? published = null;
+        var page = await session.QueryOver(() => source)
+            .JoinEntityAlias(() => published, () => published!.Id == source.PublishedRevisionId, NHibernate.SqlCommand.JoinType.LeftOuterJoin)
+            .Where(() => source.Id == pageId)
+            .Select(NHibernate.Criterion.Projections.Property(() => source.PurgedAt), NHibernate.Criterion.Projections.Property(() => published!.Id),
+                NHibernate.Criterion.Projections.Property(() => published!.ContentJson))
+            .SingleOrDefaultAsync<object[]?>(ct);
         // A purge removed the rows under this lock and blanked the revisions: a late delivery changes nothing.
-        if (page is not null && (bool)page[0])
+        if (page is not null && page[0] is not null)
         {
             return;
         }

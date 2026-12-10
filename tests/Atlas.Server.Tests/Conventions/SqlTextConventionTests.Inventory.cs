@@ -312,14 +312,14 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Notifications.NotificationRequestedHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Objects.Commands.ObjectTrashHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = new(4, 7),
+        ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = new(2, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.CheckAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.FindByTitleAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.LinksHereAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedPeopleAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.ResolveAsync"] = new(1, 7),
-        ["Atlas.Server.Features.PageOrganization.Domain.PagePurge.RunAsync"] = new(2, 7),
+        ["Atlas.Server.Features.PageOrganization.Domain.PagePurge.RunAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageOrganization.Domain.TitleOrder.SetAsync"] = new(1, 7),
         ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.NextDueAsync"] = new(1, 7),
         ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.RunDueAsync"] = new(1, 7),
@@ -369,7 +369,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Projector.ProjectorPurge.PurgeAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes.ReadAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = new(7, 7),
+        ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = new(4, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.MentionedAsync"] = new(1, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.TrashedAsync"] = new(1, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.UnusedAsync"] = new(1, 7),
@@ -617,7 +617,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 468;
+    private const int DebtCeiling = 462;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -847,7 +847,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.PersonAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.ShareLinksAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.PagePeopleHandler.Handle"] = 1,
-        ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = 4,
+        ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = 2,
         ["Atlas.Server.Features.PageLinks.PageLinkRelations..ctor"] = 1,
         ["Atlas.Server.Features.PageLinks.PageLinkStore.CheckAsync"] = 1,
         ["Atlas.Server.Features.PageLinks.PageLinkStore.FindByTitleAsync"] = 2,
@@ -855,7 +855,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedAsync"] = 4,
         ["Atlas.Server.Features.PageLinks.PageLinkStore.RelatedPeopleAsync"] = 1,
         ["Atlas.Server.Features.PageLinks.PageLinkStore.ResolveAsync"] = 1,
-        ["Atlas.Server.Features.PageOrganization.Domain.PagePurge.RunAsync"] = 2,
+        ["Atlas.Server.Features.PageOrganization.Domain.PagePurge.RunAsync"] = 1,
         ["Atlas.Server.Features.PageOrganization.Domain.TitleOrder.SetAsync"] = 1,
         ["Atlas.Server.Features.PageOrganization.Persistence.PageTreeEntryMap..ctor"] = 1,
         ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.NextDueAsync"] = 1,
@@ -995,7 +995,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Skills.TopicIndexJob.RefreshAsync"] = 2,
         ["Atlas.Server.Features.Skills.TopicIndexJob.RunAsync"] = 1,
         ["Atlas.Server.Features.Skills.TopicIndexJob.WriteAsync"] = 1,
-        ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = 7,
+        ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = 4,
         ["Atlas.Server.Features.Spaces.Persistence.SpacePageEntryMap..ctor"] = 1,
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.MentionedAsync"] = 1,
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.TrashedAsync"] = 1,
@@ -1084,7 +1084,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 802;
+    private const int SqlLiteralCeiling = 796;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

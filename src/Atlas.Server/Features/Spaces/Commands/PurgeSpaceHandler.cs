@@ -5,6 +5,7 @@ using Atlas.Server.Features.Vaults.Runtime;
 using Atlas.Server.Platform.Objects;
 using Atlas.Server.Platform.Resources;
 using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Spaces.Commands;
@@ -60,21 +61,19 @@ public sealed class PurgeSpaceHandler
         var ids = await m_session.QueryOver<Page>().Where(x => x.SpaceId == spaceId && x.PurgedAt == null)
             .OrderBy(x => x.Id).Asc.Select(x => x.Id).ListAsync<Guid>(ct);
         var pages = await PageSubtree.LockSelectionAsync(m_session, m_access, m_locks, ids.ToList(), AccessOperation.ManageAccess, ct);
-        var vaults = await m_session.CreateSQLQuery("""SELECT "Id", "Name" FROM "Vault" WHERE "SpaceId" = :space ORDER BY lower("Name"), "Id" """)
-            .SetParameter("space", spaceId).ListAsync<object[]>(ct);
+        var vaults = await m_session.QueryOver<Vaults.Domain.Vault>().Where(v => v.SpaceId == spaceId)
+            .OrderBy(Projections.SqlFunction("lower", NHibernateUtil.String, Projections.Property<Vaults.Domain.Vault>(v => v.Name))).Asc.ThenBy(v => v.Id).Asc
+            .Select(v => v.Id, v => v.Name).ListAsync<object[]>(ct);
         var detail = new JsonObject { ["pages"] = ids.Count };
         await ObjectPurge.ParticipantsAsync(m_participants, spaceId, ids.ToList(), null, actor.Id, detail, ct);
         var files = pages.Count == 0 ? [] : (await PagePurge.RunAsync(m_session, pages, actor.Id, ct)).ToList();
         // The other objects of the space (a contact of the space): as an object's purge, without an audit row each.
         // Only the types whose envelope is the object: a type of a disabled module keeps its rows, as everywhere (§5.5).
-        var objects = await m_session.CreateSQLQuery("""
-                SELECT "Id" FROM "ContentResource" WHERE "SpaceId" = :space AND "TypeId" = ANY(CAST(string_to_array(:types, ',') AS text[]))
-                """)
-            .AddScalar("Id", NHibernateUtil.Guid).SetParameter("space", spaceId).SetParameter("types", string.Join(',', m_types.StoredTypeIds()))
-            .ListAsync<Guid>(ct);
+        var objects = await m_session.QueryOver<ContentResource>().Where(r => r.SpaceId == spaceId)
+            .WhereRestrictionOn(r => r.TypeId).IsIn(m_types.StoredTypeIds().ToArray()).Select(r => r.Id).ListAsync<Guid>(ct);
         await ObjectPurge.ForgetAsync(m_session, objects.ToList(), actor.Id, ct);
-        files.AddRange(await m_session.CreateSQLQuery("""SELECT "FileId" FROM "SpaceCover" WHERE "SpaceId" = :space AND "FileId" IS NOT NULL""")
-            .AddScalar("FileId", NHibernateUtil.Guid).SetParameter("space", spaceId).ListAsync<Guid>(ct));
+        files.AddRange(await m_session.QueryOver<SpaceCovers.Domain.SpaceCover>().Where(c => c.SpaceId == spaceId && c.FileId != null)
+            .Select(c => c.FileId).ListAsync<Guid>(ct));
         // The space's grants and its vaults' grants end with it, audited as every closure.
         var spaceGrants = await m_session.CreateSQLQuery("""
             UPDATE "SpaceGrant" SET "ActiveTo" = greatest(clock_timestamp(), "ActiveFrom" + interval '1 microsecond') WHERE "SpaceId" = :space AND "ActiveTo" IS NULL
