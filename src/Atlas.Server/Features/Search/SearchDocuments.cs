@@ -165,11 +165,12 @@ public sealed class SearchDocumentsRebuildJob : IJobDefinition
     /// <summary>The next batch after the checkpoint: its pages' documents and the new checkpoint, committed together.</summary>
     public static async Task<RebuildProgress> RunBatchAsync(ISession session, RebuildProgress progress, CancellationToken ct)
     {
-        var pages = await session.CreateSQLQuery("""
-                SELECT "Id" AS id FROM "Page" WHERE (CAST(:after AS uuid) IS NULL OR "Id" > CAST(:after AS uuid)) ORDER BY "Id" LIMIT :batch
-                """)
-            .AddScalar("id", NHibernateUtil.Guid).SetParameter("after", progress.After?.ToString(), NHibernateUtil.String).SetParameter("batch", Batch)
-            .ListAsync<Guid>(ct);
+        var next = session.QueryOver<Pages.Domain.Page>();
+        if (progress.After is { } after)
+        {
+            next = next.Where(p => p.Id > after);
+        }
+        var pages = await next.OrderBy(p => p.Id).Asc.Select(p => p.Id).Take(Batch).ListAsync<Guid>(ct);
         await SearchDocuments.RefreshAsync(session, pages.ToArray(), ct);
         return pages.Count == 0 ? progress : new RebuildProgress(pages[^1], progress.Pages + pages.Count);
     }
