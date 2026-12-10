@@ -66,3 +66,28 @@ public sealed class TagRelationMap : ClassMapping<TagRelation>
         Property(x => x.CreatedById);
     }
 }
+
+/// <summary>Another spelling of a topic (its merged names among them): unique by its normalized form across the catalog.</summary>
+public class TagAlias
+{
+    public virtual Guid Id { get; set; }
+    public virtual Guid TagId { get; set; }
+    public virtual string Name { get; set; } = "";
+    public virtual string NormalizedName { get; set; } = "";
+    public virtual DateTime CreatedAt { get; set; }
+    public virtual Guid CreatedById { get; set; }
+}
+
+public sealed class TagAliasMap : ClassMapping<TagAlias>
+{
+    public TagAliasMap()
+    {
+        Table("`TagAlias`");
+        Id(x => x.Id, m => { m.Column("`Id`"); m.Generator(Generators.Assigned); });
+        Property(x => x.TagId);
+        Property(x => x.Name);
+        Property(x => x.NormalizedName);
+        Property(x => x.CreatedAt, m => m.Type(NHibernateUtil.UtcDateTime));
+        Property(x => x.CreatedById);
+    }
+}

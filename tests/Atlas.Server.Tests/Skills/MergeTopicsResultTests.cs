@@ -18,6 +18,31 @@ namespace Atlas.Server.Tests.Skills;
 /// </summary>
 public sealed class MergeTopicsResultTests
 {
+    /// <summary>A merged contact's ratings go to the contact it went into: one rater's two of a topic fold (higher level, the alphabetically
+    /// least visibility, the target's note first), the others move, and the merged contact keeps none.</summary>
+    [PostgreSqlFact]
+    public async Task A_contact_merge_moves_and_folds_its_ratings_as_the_sql_did()
+    {
+        await using var f = await RelationsFixture.SharedAsync();
+        var own = Guid.NewGuid().ToString("N")[..8];
+        var (target, source) = (await f.ContactAsync(f.Writer, ObjectScopes.Wiki, $"Cílová {own}", $"cilova-{own}@example.test"),
+            await f.ContactAsync(f.Writer, ObjectScopes.Wiki, $"Zdrojová {own}", $"zdrojova-{own}@example.test"));
+        await f.As<ContactSkills>(f.Writer, new RateSkill(target, new RateSkillRequest($"Společné {own}", 2, "signed")));
+        await f.As<ContactSkills>(f.Writer, new RateSkill(source, new RateSkillRequest($"Společné {own}", 4, "shared", "poznámka")));
+        await f.As<ContactSkills>(f.Reader, new RateSkill(source, new RateSkillRequest($"Jen zdroj {own}", 3, "private")));
+
+        await f.As<Atlas.Server.Features.Contacts.Contracts.MergedContacts>(f.Writer, new Atlas.Server.Features.Contacts.Commands.MergeContacts(source, target));
+
+        using var session = f.Host.OpenSession();
+        var rows = (await session.CreateSQLQuery("""
+                SELECT CASE r."ContactId" WHEN :target THEN 'target' ELSE 'source' END || ' ' || CASE r."RaterId" WHEN :writer THEN 'writer' ELSE 'reader' END
+                  || ' ' || t."Name" || ' ' || COALESCE(CAST(r."Level" AS text), '-') || ' ' || r."Visibility" || ' ' || COALESCE(r."Note", '-')
+                FROM "SkillRating" r JOIN "Tag" t ON t."Id" = r."TagId" WHERE r."ContactId" IN (:target, :source)
+                """).SetParameter("target", target).SetParameter("source", source).SetParameter("writer", f.Writer.Id).ListAsync<string>())
+            .Select(row => row.Replace(" " + own, "")).Order(StringComparer.Ordinal);
+        Assert.Equal(["target reader Jen zdroj 3 private -", "target writer Společné 4 shared poznámka"], rows);
+    }
+
     [PostgreSqlFact]
     public async Task A_merge_moves_folds_and_closes_exactly_what_the_sql_merge_did()
     {

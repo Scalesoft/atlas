@@ -257,40 +257,72 @@ public sealed class SkillStore(ISession session)
     /// </summary>
     public async Task MergeAsync(Guid from, Guid into, Guid actor, CancellationToken ct)
     {
+        // One transaction under the catalog lock (SkillsHandler): every step reads what the steps before it wrote.
         var now = DateTime.UtcNow;
-        await session.CreateSQLQuery("""
-            UPDATE "Tag" SET "MergedIntoId" = :into WHERE "Id" = :from OR "MergedIntoId" = :from;
-            UPDATE "TagAlias" SET "TagId" = :into WHERE "TagId" = :from;
-            INSERT INTO "TagAlias"("Id","TagId","Name","NormalizedName","CreatedAt","CreatedById")
-              SELECT :alias, :into, t."Name", t."NormalizedName", :now, :actor FROM "Tag" t WHERE t."Id" = :from
-              ON CONFLICT ("NormalizedName") DO NOTHING;
-            -- The topic and the product of a record both move; a record in itself as its product is the topic in general. Two records that
-            -- become one are one row first (one statement may not update a row twice).
-            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId")
-              SELECT gen_random_uuid(), m."ContactId", m.tag, m."RaterId", max(m."Level"), min(m."Visibility"), max(m."Note"), max(m."UpdatedAt"), m.context
-              FROM (SELECT r.*, CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END AS tag,
-                  NULLIF(CASE WHEN r."ContextTagId" = :from THEN :into ELSE r."ContextTagId" END, CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END) AS context
-                FROM "SkillRating" r WHERE r."TagId" = :from OR r."ContextTagId" = :from) m
-              GROUP BY m."ContactId", m.tag, m."RaterId", m.context
-              ON CONFLICT ON CONSTRAINT "UX_SkillRating" DO UPDATE SET "Level" = GREATEST("SkillRating"."Level", EXCLUDED."Level"),
-                "Note" = COALESCE("SkillRating"."Note", EXCLUDED."Note"), "Visibility" = LEAST("SkillRating"."Visibility", EXCLUDED."Visibility");
-            DELETE FROM "SkillRating" WHERE "TagId" = :from OR "ContextTagId" = :from;
-            UPDATE "Tag" SET "CategoryId" = (SELECT "CategoryId" FROM "Tag" WHERE "Id" = :from) WHERE "Id" = :into AND "CategoryId" IS NULL;
-            INSERT INTO "TagRelation"("TagId","ParentId","Kind","CreatedAt","CreatedById")
-              SELECT CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END, CASE WHEN r."ParentId" = :from THEN :into ELSE r."ParentId" END, r."Kind", r."CreatedAt", r."CreatedById"
-              FROM "TagRelation" r WHERE (r."TagId" = :from OR r."ParentId" = :from)
-                AND (CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END) <> (CASE WHEN r."ParentId" = :from THEN :into ELSE r."ParentId" END)
-              ON CONFLICT DO NOTHING;
-            DELETE FROM "TagRelation" WHERE "TagId" = :from OR "ParentId" = :from;
-            WITH closed AS (
-              UPDATE "PageTag" SET "ActiveTo" = GREATEST(:now, "ActiveFrom" + interval '1 millisecond') WHERE "TagId" = :from AND "ActiveTo" IS NULL RETURNING "PageId", "ActiveTo"
-            )
-            INSERT INTO "PageTag"("Id","PageId","TagId","CreatedById","CreatedAt","ActiveFrom")
-              SELECT gen_random_uuid(), c."PageId", :into, :actor, :now,
-                GREATEST(c."ActiveTo", COALESCE((SELECT max(x."ActiveTo") FROM "PageTag" x WHERE x."PageId" = c."PageId" AND x."TagId" = :into), c."ActiveTo"))
-              FROM closed c WHERE NOT EXISTS (SELECT 1 FROM "PageTag" x WHERE x."PageId" = c."PageId" AND x."TagId" = :into AND x."ActiveTo" IS NULL);
-            """).SetParameter("from", from).SetParameter("into", into).SetParameter("actor", actor).SetParameter("alias", Guid.CreateVersion7())
-            .SetParameter("now", now, NHibernateUtil.UtcDateTime).ExecuteUpdateAsync(ct);
+        Guid Moved(Guid id) => id == from ? into : id;
+        // The merged topic and those merged into it earlier go into the target; their aliases follow and the merged name becomes one.
+        await session.Query<PageTags.Domain.Tag>().Where(t => t.Id == from || t.MergedIntoId == from)
+            .UpdateBuilder().Set(t => t.MergedIntoId, (Guid?)into).UpdateAsync(ct);
+        await session.Query<Domain.TagAlias>().Where(a => a.TagId == from).UpdateBuilder().Set(a => a.TagId, into).UpdateAsync(ct);
+        var source = (await session.GetAsync<PageTags.Domain.Tag>(from, ct))!;
+        await session.RefreshAsync(source, ct);
+        if (!await session.Query<Domain.TagAlias>().AnyAsync(a => a.NormalizedName == source.NormalizedName, ct))
+        {
+            await session.SaveAsync(new Domain.TagAlias
+            {
+                Id = Guid.CreateVersion7(), TagId = into, Name = source.Name, NormalizedName = source.NormalizedName, CreatedAt = now, CreatedById = actor,
+            }, ct);
+        }
+        // The topic and the product of a record both move; a record in itself as its product is the topic in general. Records that become
+        // one fold: the higher level, the alphabetically least visibility (private < shared < signed: a private one never turns shared), a note.
+        var moving = await session.Query<Domain.SkillRating>().Where(r => r.TagId == from || r.ContextTagId == from).ToListAsync(ct);
+        foreach (var group in moving.GroupBy(r => (r.ContactId, Tag: Moved(r.TagId), r.RaterId,
+            Context: r.ContextTagId is { } context && Moved(context) != Moved(r.TagId) ? Moved(context) : (Guid?)null)))
+        {
+            var level = group.Max(r => r.Level);
+            var visibility = group.Select(r => r.Visibility).Min(StringComparer.Ordinal)!;
+            var note = group.Select(r => r.Note).Where(n => n is not null).Max(StringComparer.Ordinal);
+            await FoldAsync(session, new Domain.SkillRating
+            {
+                ContactId = group.Key.ContactId, TagId = group.Key.Tag, RaterId = group.Key.RaterId, ContextTagId = group.Key.Context, Level = level,
+                Visibility = visibility, Note = note, UpdatedAt = group.Max(r => r.UpdatedAt),
+            }, ct);
+        }
+        await session.FlushAsync(ct);
+        await session.Query<Domain.SkillRating>().Where(r => r.TagId == from || r.ContextTagId == from).DeleteAsync(ct);
+        // The target inherits the merged topic's category when it has none (Tag is mapped read-only: LINQ DML).
+        await session.Query<PageTags.Domain.Tag>().Where(t => t.Id == into && t.CategoryId == null)
+            .UpdateBuilder().Set(t => t.CategoryId, source.CategoryId).UpdateAsync(ct);
+        // Its broader and narrower links move, without a link to itself or one the target already has.
+        var links = await session.Query<Domain.TagRelation>().Where(r => r.TagId == from || r.ParentId == from).ToListAsync(ct);
+        foreach (var link in links)
+        {
+            var moved = new Domain.TagRelation { TagId = Moved(link.TagId), ParentId = Moved(link.ParentId), Kind = link.Kind, CreatedAt = link.CreatedAt, CreatedById = link.CreatedById };
+            if (moved.TagId != moved.ParentId && await session.GetAsync<Domain.TagRelation>(moved, ct) is null)
+            {
+                await session.SaveAsync(moved, ct);
+            }
+        }
+        await session.FlushAsync(ct);
+        await session.Query<Domain.TagRelation>().Where(r => r.TagId == from || r.ParentId == from).DeleteAsync(ct);
+        // Its current page assignments close, and open for the target where the page does not carry it yet (the history of the merged one stays).
+        foreach (var assigned in await session.Query<PageTags.Domain.PageTag>().Where(t => t.TagId == from && t.ActiveTo == null).ToListAsync(ct))
+        {
+            var closed = now > assigned.ActiveFrom.AddMilliseconds(1) ? now : assigned.ActiveFrom.AddMilliseconds(1);
+            assigned.ActiveTo = closed;
+            var page = assigned.PageId;
+            if (await session.Query<PageTags.Domain.PageTag>().AnyAsync(t => t.PageId == page && t.TagId == into && t.ActiveTo == null, ct))
+            {
+                continue;
+            }
+            var previous = await session.Query<PageTags.Domain.PageTag>().Where(t => t.PageId == page && t.TagId == into).MaxAsync(t => t.ActiveTo, ct);
+            await session.SaveAsync(new PageTags.Domain.PageTag
+            {
+                Id = Guid.NewGuid(), PageId = page, TagId = into, CreatedById = actor, CreatedAt = now,
+                ActiveFrom = previous is { } boundary && boundary > closed ? boundary : closed,
+            }, ct);
+        }
+        await session.FlushAsync(ct);
     }
 
     /// <summary>Whether <paramref name="parent"/> is <paramref name="tag"/> or lies under it (a link would make a cycle).</summary>
@@ -343,14 +375,40 @@ public sealed class SkillStore(ISession session)
     }
 
     /// <summary>A merged contact's ratings go to the contact it went into (MergeContactsHandler); one rater's two keep the higher level and the more private visibility (as <see cref="MergeAsync"/>).</summary>
-    public static Task MoveContactAsync(ISession session, Guid from, Guid into, CancellationToken ct)
-        => session.CreateSQLQuery("""
-            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId")
-              SELECT gen_random_uuid(), :into, r."TagId", r."RaterId", r."Level", r."Visibility", r."Note", r."UpdatedAt", r."ContextTagId" FROM "SkillRating" r WHERE r."ContactId" = :from
-              ON CONFLICT ON CONSTRAINT "UX_SkillRating" DO UPDATE SET "Level" = GREATEST("SkillRating"."Level", EXCLUDED."Level"),
-                "Note" = COALESCE("SkillRating"."Note", EXCLUDED."Note"), "Visibility" = LEAST("SkillRating"."Visibility", EXCLUDED."Visibility");
-            DELETE FROM "SkillRating" WHERE "ContactId" = :from;
-            """).SetParameter("from", from).SetParameter("into", into).ExecuteUpdateAsync(ct);
+    public static async Task MoveContactAsync(ISession session, Guid from, Guid into, CancellationToken ct)
+    {
+        foreach (var rating in await session.Query<Domain.SkillRating>().Where(r => r.ContactId == from).ToListAsync(ct))
+        {
+            await FoldAsync(session, new Domain.SkillRating
+            {
+                ContactId = into, TagId = rating.TagId, RaterId = rating.RaterId, ContextTagId = rating.ContextTagId, Level = rating.Level,
+                Visibility = rating.Visibility, Note = rating.Note, UpdatedAt = rating.UpdatedAt,
+            }, ct);
+        }
+        await session.FlushAsync(ct);
+        await session.Query<Domain.SkillRating>().Where(r => r.ContactId == from).DeleteAsync(ct);
+    }
+
+    /// <summary>A moved rating into its new key (contact, topic, rater, product): saved when the key is free, else folded into the one there,
+    /// as the SQL merge's ON CONFLICT did: the higher level, the target's note first, the alphabetically least visibility (private &lt;
+    /// shared &lt; signed, so a private one never turns shared); the target keeps its time.</summary>
+    private static async Task FoldAsync(ISession session, Domain.SkillRating moved, CancellationToken ct)
+    {
+        var existing = await session.Query<Domain.SkillRating>()
+            .Where(r => r.ContactId == moved.ContactId && r.TagId == moved.TagId && r.RaterId == moved.RaterId
+                && (moved.ContextTagId == null ? r.ContextTagId == null : r.ContextTagId == moved.ContextTagId))
+            .SingleOrDefaultAsync(ct);
+        if (existing is null)
+        {
+            moved.Id = Guid.NewGuid();
+            await session.SaveAsync(moved, ct);
+            await session.FlushAsync(ct);
+            return;
+        }
+        existing.Level = existing.Level is { } kept && moved.Level is { } added ? Math.Max(kept, added) : existing.Level ?? moved.Level;
+        existing.Note ??= moved.Note;
+        existing.Visibility = string.CompareOrdinal(existing.Visibility, moved.Visibility) <= 0 ? existing.Visibility : moved.Visibility;
+    }
 
     /// <summary>The account's own live contact (its directoryId), null without one.</summary>
     public async Task<Guid?> OwnContactAsync(Guid account, CancellationToken ct)
