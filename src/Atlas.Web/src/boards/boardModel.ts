@@ -55,14 +55,21 @@ const stateOf = (snapshot: BoardSnapshot): State => ({ title: snapshot.title, it
 const copyState = (state: State): State => ({ title: state.title, items: new Map(state.items), settings: state.settings });
 const alive = (state: State, id: string | undefined) => { const item = id ? state.items.get(id) : undefined; return item && !item.deleted ? item : undefined; };
 const same = (a: unknown, b: unknown) => sameJson(a, b);
-/** Equal as JSON whatever the order of keys: the server stores props with their keys sorted (BoardProps.Canonical), the editor writes its own. */
+/**
+ * Equal as JSON whatever the order of keys, and a key that is null or an empty object counting as none: the server stores props with
+ * their keys sorted and a block's null attributes (BoardProps.Canonical), the editor writes its own order and leaves them out (getValue).
+ */
 export function sameJson(a: unknown, b: unknown) {
-  return JSON.stringify(a, sortedKeys) === JSON.stringify(b, sortedKeys);
+  return JSON.stringify(a, canonicalKeys) === JSON.stringify(b, canonicalKeys);
 }
-function sortedKeys(_key: string, value: unknown) {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-    : value;
+function canonicalKeys(_key: string, value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const kept = Object.entries(value).filter(([, entry]) => entry !== null && entry !== undefined && !isEmptyObject(entry));
+  return Object.fromEntries(kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+function isEmptyObject(value: unknown): boolean {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+    && Object.values(value).every(entry => entry === null || entry === undefined || isEmptyObject(entry));
 }
 
 /** The connector rule of the server's read: a connector shows only while both its ends exist and are not deleted. */

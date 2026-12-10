@@ -454,6 +454,16 @@ describe("board model: a block edited in its live document (F2)", () => {
     expect(board.undo()!.changes).toEqual([{ type: "set", itemId: "b", props: { block: code("a") } }]);
   });
 
+  it("reads a block whose attribute is null on the server and missing in the editor's value as the same block", () => {
+    const board = model([block("b", code("a"))]);
+    // The editor's value leaves a null attribute out (controller.getValue), the server keeps it (BoardProps).
+    const bare = (text: string) => ({ type: "codeBlock", content: [{ type: "text", text }] });
+    board.receive({ sequence: 11, operationId: "propagated", changes: [{ type: "set", itemId: "b", props: { block: code("ab") } }] });
+    board.apply([{ type: "recorded", itemId: "b", property: "prop:block", before: bare("a"), after: bare("ab") }]);
+
+    expect(board.undo()!.changes).toEqual([{ type: "set", itemId: "b", props: { block: bare("a") } }]);
+  });
+
   it("reads a block the server stored with its keys sorted as the same block (an undo of it is not skipped)", () => {
     const board = model([block("b", code("a"))]);
     const batch = board.apply([{ type: "set", itemId: "b", props: { block: code("b") } }])!;
