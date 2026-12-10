@@ -123,6 +123,48 @@ public sealed class JobRuntimeTests
             """));
     }
 
+    /// <summary>
+    /// A cancel and a runner starting the same queued run (persistence batch 8: the cancel is two statements, each deciding on its row).
+    /// Both take the job's lock before they read or write the run, the cancel for both statements in one transaction, so the runner never
+    /// starts between them: here it holds the lock and starts the run while the cancel waits, and the cancel then finds it running, sets
+    /// the stop request and ends nothing (no "never started" end of a running run, no lost request).
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task A_cancel_waits_for_a_starting_runner_and_then_requests_the_stop_of_the_running_run()
+    {
+        await using var host = await AtlasTestHost.CreateAsync("atlas_jobs_cancel_race_", services => services.AddJob<LoopJob>());
+        var run = new JobRun { JobId = LoopJob.JobId, Trigger = JobTriggers.Manual, State = JobStates.Queued, QueuedAt = DateTime.UtcNow };
+        await host.SeedAsync(session => session.SaveAsync(run));
+        using var runner = host.OpenSession();
+        using var runnerTransaction = runner.BeginTransaction();
+        await new AtlasLocks(runner).AcquireAdvisoryAsync("atlas.job:" + LoopJob.JobId, CancellationToken.None);
+
+        var cancel = host.InvokeAsync(new CancelProbeRun(run.Id));
+        using (var probe = host.OpenSession())
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (await probe.CreateSQLQuery("""
+                    SELECT count(*) FROM pg_locks l WHERE l.locktype = 'advisory' AND NOT l.granted
+                    AND ((CAST(l.classid AS bigint) << 32) | CAST(l.objid AS bigint)) = hashtextextended(:key, 812)
+                    """).SetParameter("key", "atlas.job:" + LoopJob.JobId).UniqueResultAsync<long>() == 0)
+            {
+                Assert.True(DateTime.UtcNow < deadline, "the cancel never waited for the job's lock");
+                Assert.False(cancel.IsCompleted);
+                await Task.Delay(20);
+            }
+        }
+        // As BeginAsync does under the lock: the queued run starts.
+        var started = await runner.GetAsync<JobRun>(run.Id, NHibernate.LockMode.Upgrade);
+        started!.State = JobStates.Running;
+        started.StartedAt = DateTime.UtcNow;
+        await runnerTransaction.CommitAsync();
+        await cancel;
+
+        Assert.Equal("running|true|false", await ScalarAsync(host.ConnectionString, $"""
+            SELECT "State" || '|' || "CancelRequested" || '|' || ("FinishedAt" IS NOT NULL) FROM "JobRun" WHERE "Id" = {run.Id}
+            """));
+    }
+
     [PostgreSqlFact]
     public async Task A_paused_job_keeps_its_request_queued_and_resuming_runs_it()
     {

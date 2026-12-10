@@ -10,6 +10,7 @@ using Atlas.Server.Platform.Jobs;
 using Atlas.Server.Platform.Persistence;
 using Atlas.Server.Platform.Validation;
 using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Pages.Commands;
@@ -127,14 +128,10 @@ public sealed class FillRequirementSystemsHandler(ISession session, IAtlasLocks 
     }
 
     public static async Task<RequirementSystemsProgress> ProgressAsync(ISession session, long runId, CancellationToken ct)
-        => await session.CreateSQLQuery("""SELECT CAST("Progress" AS text) AS "Progress" FROM "JobRun" WHERE "Id" = :id""")
-            .AddScalar("Progress", NHibernateUtil.String).SetParameter("id", runId).UniqueResultAsync<string?>(ct) is { } json
-            ? JsonSerializer.Deserialize<RequirementSystemsProgress>(json, JsonSerializerOptions.Web)!
-            : RequirementSystemsProgress.Empty;
+        => await JobRunProgress.ReadAsync(session, runId, RequirementSystemsProgress.Empty, ct);
 
     private static Task StoreAsync(ISession session, long runId, RequirementSystemsProgress progress, CancellationToken ct)
-        => session.CreateSQLQuery("""UPDATE "JobRun" SET "Progress" = CAST(:progress AS jsonb) WHERE "Id" = :id""")
-            .SetParameter("progress", JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)).SetParameter("id", runId).ExecuteUpdateAsync(ct);
+        => JobRunProgress.WriteAsync(session, runId, progress, ct);
 
     /// <summary>The next page of the run after its checkpoint: of the pages a follow-up is for, else of every page holding a provenance.</summary>
     private static async Task<Guid?> NextAsync(ISession session, RequirementSystemsProgress progress, CancellationToken ct)
@@ -160,29 +157,43 @@ public sealed class FillRequirementSystemsHandler(ISession session, IAtlasLocks 
     /// <see cref="ConvertRequirementsOverviewHandler.PassDelay"/>: <see cref="RequirementSystemsJob"/> stores it before the batch.</summary>
     public static async Task<CheckpointLivePage?> UnsavedAsync(ISession session, long runId, CancellationToken ct)
         => await NextAsync(session, await ProgressAsync(session, runId, ct), ct) is not { } pageId ? null
-            : (await session.CreateSQLQuery("""
-                    SELECT c."PageId", c."Generation" FROM "PageCollaboration" c
-                    WHERE c."PageId" = :page AND c."Sequence" > coalesce(c."LastSavedSequence", 0) AND c."UpdatedAt" <= :recent
-                    """).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("Generation", NHibernateUtil.Guid).SetParameter("page", pageId)
-                .SetParameter("recent", DateTime.UtcNow - ConvertRequirementsOverviewHandler.PassDelay, NHibernateUtil.UtcDateTime).ListAsync<object[]>(ct))
+            : (await Unsaved(session.QueryOver<PageCollaboration>().Where(c => c.PageId == pageId)).ListAsync<object[]>(ct))
                 .Select(row => new CheckpointLivePage((Guid)row[0], (Guid)row[1])).FirstOrDefault();
+
+    /// <summary>The live documents among <paramref name="query"/> with unsaved edits and no activity in the last
+    /// <see cref="ConvertRequirementsOverviewHandler.PassDelay"/>: their page id and generation.</summary>
+    private static IQueryOver<PageCollaboration, PageCollaboration> Unsaved(IQueryOver<PageCollaboration, PageCollaboration> query)
+    {
+        var recent = DateTime.UtcNow - ConvertRequirementsOverviewHandler.PassDelay;
+        return query.And(c => c.UpdatedAt <= recent)
+            .And(Restrictions.GtProperty(Projections.Property<PageCollaboration>(c => c.Sequence),
+                Projections.SqlFunction("coalesce", NHibernateUtil.Int64, Projections.Property<PageCollaboration>(c => c.LastSavedSequence), Projections.Constant(0L))))
+            .Select(c => c.PageId, c => c.Generation);
+    }
 
     /// <summary>Whether a deferred page had live activity in the last <see cref="ConvertRequirementsOverviewHandler.PassDelay"/>: its
     /// editors will have gone by a follow-up. Unsaved edits of nobody in particular do not change by waiting.</summary>
     private async Task<bool> ActiveAsync(IReadOnlyList<Guid> pages, CancellationToken ct)
-        => await session.CreateSQLQuery($"""
-                SELECT EXISTS (SELECT 1 FROM "PageCollaboration" c WHERE c."PageId" = ANY(:ids) AND c."UpdatedAt" > :recent) AS "Active"
-                """).AddScalar("Active", NHibernateUtil.Boolean).SetParameter("ids", pages.ToArray())
-            .SetParameter("recent", DateTime.UtcNow - ConvertRequirementsOverviewHandler.PassDelay, NHibernateUtil.UtcDateTime).UniqueResultAsync<bool>(ct);
+    {
+        var recent = DateTime.UtcNow - ConvertRequirementsOverviewHandler.PassDelay;
+        return (await session.QueryOver<PageCollaboration>().Where(new UuidIn(nameof(PageCollaboration.PageId), pages)).And(c => c.UpdatedAt > recent)
+            .Select(c => c.PageId).Take(1).ListAsync<Guid>(ct)).Count > 0;
+    }
 
     /// <summary>The service of every requirement heading that names one in the published revision of a catalog page not in the trash,
     /// by <c>pageId#headingId</c>. Catalogs are a few pages; read once a batch.</summary>
     private async Task<Dictionary<string, string>> CatalogSystemsAsync(CancellationToken ct)
     {
-        var rows = await session.CreateSQLQuery("""
-                SELECT p."Id", r."ContentJson" FROM "ProjectorCatalogPage" c JOIN "Page" p ON p."Id" = c."PageId" JOIN "PageRevision" r ON r."Id" = p."PublishedRevisionId"
-                WHERE p."PurgedAt" IS NULL AND NOT p."IsTrashed" AND strpos(r."ContentJson", '"system":"') > 0
-                """).AddScalar("Id", NHibernateUtil.Guid).AddScalar("ContentJson", NHibernateUtil.String).ListAsync<object[]>(ct);
+        Projector.Domain.ProjectorCatalogPage catalog = null!;
+        Page page = null!;
+        PageRevision revision = null!;
+        var rows = await session.QueryOver(() => catalog)
+            .JoinEntityAlias(() => page, () => page.Id == catalog.PageId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .JoinEntityAlias(() => revision, () => revision.Id == page.PublishedRevisionId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => page.PurgedAt == null && !page.IsTrashed)
+            .And(Restrictions.Gt(Projections.SqlFunction("strpos", NHibernateUtil.Int32, Projections.Property(() => revision.ContentJson),
+                Projections.Constant("\"system\":\"")), 0))
+            .Select(Projections.Property(() => page.Id), Projections.Property(() => revision.ContentJson)).ListAsync<object[]>(ct);
         var systems = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {

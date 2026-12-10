@@ -20,19 +20,24 @@ public sealed class AiFeedbackStore(ISession session)
     /// <summary>The owner's answer message (role assistant) with the question of its turn, or null.</summary>
     public async Task<AiOwnedAnswer?> OwnedAnswerAsync(Guid messageId, Guid ownerId, CancellationToken ct)
     {
-        var rows = await session.CreateSQLQuery("""
-            SELECT a."State",a."Task",a."PromptVersion",a."ProfileRevisionId",q."Question",
-              COALESCE(q."ScopeSpaceId",(SELECT p."SpaceId" FROM "Page" p WHERE p."Id"=q."ScopePageId")) AS "SpaceId"
-            FROM "AiMessage" a
-            JOIN "AiConversation" c ON c."Id"=a."ConversationId" AND c."OwnerId"=:owner
-            LEFT JOIN "AiMessage" q ON q."ConversationId"=a."ConversationId" AND q."Ordinal"=a."Ordinal"-1 AND q."Role"='user'
-            WHERE a."Id"=:id AND a."Role"='assistant'
-            """)
-            .AddScalar("State", NHibernateUtil.String).AddScalar("Task", NHibernateUtil.String).AddScalar("PromptVersion", NHibernateUtil.String)
-            .AddScalar("ProfileRevisionId", NHibernateUtil.Guid).AddScalar("Question", NHibernateUtil.StringClob).AddScalar("SpaceId", NHibernateUtil.Guid)
-            .SetParameter("id", messageId).SetParameter("owner", ownerId).ListAsync<object[]>(ct);
-        return rows.Count == 0 ? null
-            : new AiOwnedAnswer(messageId, (string)rows[0][0], (string)rows[0][1], (string?)rows[0][2], (Guid?)rows[0][3], (string?)rows[0][4], (Guid?)rows[0][5]);
+        // Rare (a person rating an answer): the answer under its owner, then its turn's question and, scoped to a page, that page's space.
+        Assistant.Persistence.AiMessageHead answer = null!;
+        Assistant.Persistence.AiConversationOwner conversation = null!;
+        var found = await session.QueryOver(() => answer)
+            .JoinEntityAlias(() => conversation, () => conversation.Id == answer.ConversationId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => answer.Id == messageId && answer.Role == "assistant" && conversation.OwnerId == ownerId)
+            .SingleOrDefaultAsync(ct);
+        if (found is null)
+        {
+            return null;
+        }
+        var turn = (short)(found.Ordinal - 1);
+        var question = await session.QueryOver<Assistant.Persistence.AiMessageHead>()
+            .Where(q => q.ConversationId == found.ConversationId && q.Ordinal == turn && q.Role == "user").SingleOrDefaultAsync(ct);
+        var space = question?.ScopeSpaceId ?? (question?.ScopePageId is { } page
+            ? await session.QueryOver<Pages.Domain.Page>().Where(x => x.Id == page).Select(x => x.SpaceId).SingleOrDefaultAsync<Guid?>(ct)
+            : null);
+        return new AiOwnedAnswer(messageId, found.State!, found.Task!, found.PromptVersion, found.ProfileRevisionId, question?.Question, space);
     }
 
     /// <summary>One row per message: the first rating creates it, later ones overwrite rating, reason and note.</summary>
@@ -50,9 +55,7 @@ public sealed class AiFeedbackStore(ISession session)
 
     public async Task<AiStoredFeedback?> GetAsync(Guid messageId, CancellationToken ct)
     {
-        var rows = await session.CreateSQLQuery("""SELECT "Rating","Reason" FROM "AiFeedback" WHERE "MessageId"=:id""")
-            .AddScalar("Rating", NHibernateUtil.String).AddScalar("Reason", NHibernateUtil.String)
-            .SetParameter("id", messageId).ListAsync<object[]>(ct);
-        return rows.Count == 0 ? null : new AiStoredFeedback((string)rows[0][0], (string?)rows[0][1]);
+        var stored = await session.QueryOver<Assistant.Persistence.AiFeedbackRow>().Where(x => x.MessageId == messageId).SingleOrDefaultAsync(ct);
+        return stored is null ? null : new AiStoredFeedback(stored.Rating, stored.Reason);
     }
 }

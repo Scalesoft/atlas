@@ -4,6 +4,11 @@ using Atlas.Server.Features.Objects.Domain;
 using Atlas.Server.Features.Relations.Persistence;
 using Atlas.Server.Platform.Persistence;
 using Atlas.Server.Platform.Resources;
+using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Pages.Domain;
+using Atlas.Server.Features.TreeReferences;
+using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Relations.Domain;
@@ -77,46 +82,57 @@ public sealed class UsageReasons(ISession session)
     /// <param name="Card">The use is a contact card (vizitka), not a mention in the text.</param>
     public sealed record Reason(string? PartId, string? Excerpt, bool Card = false);
 
-    private const string Ids = """CAST(string_to_array(:ids, ',') AS uuid[])""";
-
     public async Task<IReadOnlyDictionary<ObjectEdge, Reason>> ReadAsync(Guid objectId, IReadOnlyCollection<ObjectEdge> uses, CancellationToken ct)
     {
         var reasons = new Dictionary<ObjectEdge, Reason>();
+        // One round trip: the revisions of the pages, the first card of each board and the first reference node under each page.
         var pages = Places(uses, RelationKinds.Link, RelationKinds.Mention, RelationKinds.Party);
-        if (pages.Length > 0)
+        PageRevision revision = null!;
+        Page page = null!;
+        var revisions = pages.Length == 0 ? null : session.QueryOver(() => revision)
+            .JoinEntityAlias(() => page, () => page.Id == revision.PageId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(new UuidIn("revision.PageId", pages))
+            .And(() => revision.Id == page.PublishedRevisionId || revision.ActiveTo == null)
+            .Select(Projections.Property(() => revision.PageId), Projections.Property(() => revision.Id), Projections.Property(() => page.PublishedRevisionId),
+                Projections.Property(() => revision.ContentJson))
+            .Future<object[]>();
+        var boards = Places(uses, RelationKinds.Placement);
+        var cards = boards.Length == 0 ? null : session.QueryOver<BoardItem>()
+            .Where(new UuidIn(nameof(BoardItem.BoardId), boards)).And(x => x.TargetResourceId == objectId && !x.IsDeleted)
+            .OrderBy(x => x.Z).Asc.ThenBy(x => x.Id).Asc
+            .Select(x => x.BoardId, x => x.Id).Future<object[]>();
+        var parents = Places(uses, RelationKinds.Reference);
+        var nodes = parents.Length == 0 ? null : session.QueryOver<TreeReference>()
+            .Where(new UuidIn(nameof(TreeReference.ParentPageId), parents)).And(x => x.TargetId == objectId && !x.IsTrashed)
+            .OrderBy(x => x.Id).Asc
+            .Select(x => x.ParentPageId, x => x.Id).Future<object[]>();
+        if (revisions is not null)
         {
-            var revisions = await session.ReadRowsAsync($"""
-                SELECT r."PageId",r."Id" IS NOT DISTINCT FROM p."PublishedRevisionId",r."ContentJson" FROM "PageRevision" r JOIN "Page" p ON p."Id"=r."PageId"
-                WHERE r."PageId"=ANY({Ids}) AND (r."Id"=p."PublishedRevisionId" OR r."ActiveTo" IS NULL)
-                """, new Dictionary<string, object> { ["ids"] = string.Join(',', pages) }, row => (Page: row.GetGuid(0), Published: row.GetBoolean(1), Json: row.GetString(2)), ct);
+            var rows = (await revisions.GetEnumerableAsync(ct))
+                .Select(row => (Page: (Guid)row[0], Published: (Guid)row[1] == row[2] as Guid?, Json: (string)row[3])).ToList();
             foreach (var edge in uses.Where(edge => edge.Kind is RelationKinds.Link or RelationKinds.Mention or RelationKinds.Party))
             {
-                var revision = revisions.Where(row => row.Page == RelationKinds.PlaceOf(edge)).OrderBy(row => row.Published != !edge.Draft).FirstOrDefault();
-                if (revision.Json is not null)
+                var used = rows.Where(row => row.Page == RelationKinds.PlaceOf(edge)).OrderBy(row => row.Published != !edge.Draft).FirstOrDefault();
+                if (used.Json is not null)
                 {
-                    reasons[edge] = UsageExcerpt.Find(revision.Json, objectId);
+                    reasons[edge] = UsageExcerpt.Find(used.Json, objectId);
                 }
             }
         }
-        await PartsAsync(reasons, uses, RelationKinds.Placement, $"""
-            SELECT "BoardId","Id" FROM "BoardItem" WHERE "BoardId"=ANY({Ids}) AND "TargetResourceId"=:target AND NOT "IsDeleted" ORDER BY "Z","Id"
-            """, objectId, ct);
-        await PartsAsync(reasons, uses, RelationKinds.Reference, $"""
-            SELECT "ParentPageId","Id" FROM "TreeReference" WHERE "ParentPageId"=ANY({Ids}) AND "TargetId"=:target AND NOT "IsTrashed" ORDER BY "Id"
-            """, objectId, ct);
+        await PartsAsync(reasons, uses, RelationKinds.Placement, cards, ct);
+        await PartsAsync(reasons, uses, RelationKinds.Reference, nodes, ct);
         return reasons;
     }
 
     /// <summary>The first card (reference node) of each place: the one a jump opens.</summary>
-    private async Task PartsAsync(Dictionary<ObjectEdge, Reason> reasons, IReadOnlyCollection<ObjectEdge> uses, string kind, string sql, Guid objectId, CancellationToken ct)
+    private static async Task PartsAsync(Dictionary<ObjectEdge, Reason> reasons, IReadOnlyCollection<ObjectEdge> uses, string kind,
+        NHibernate.IFutureEnumerable<object[]>? rows, CancellationToken ct)
     {
-        var places = Places(uses, kind);
-        if (places.Length == 0)
+        if (rows is null)
         {
             return;
         }
-        var parts = (await session.ReadRowsAsync(sql, new Dictionary<string, object> { ["ids"] = string.Join(',', places), ["target"] = objectId },
-                row => (Place: row.GetGuid(0), Part: row.GetGuid(1)), ct))
+        var parts = (await rows.GetEnumerableAsync(ct)).Select(row => (Place: (Guid)row[0], Part: (Guid)row[1]))
             .GroupBy(row => row.Place).ToDictionary(group => group.Key, group => group.First().Part);
         foreach (var edge in uses.Where(edge => edge.Kind == kind))
         {

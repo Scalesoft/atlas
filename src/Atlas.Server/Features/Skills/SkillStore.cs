@@ -4,6 +4,7 @@ using Atlas.Server.Features.Contacts;
 using Atlas.Server.Features.PageTags;
 using Atlas.Server.Platform.Persistence;
 using NHibernate;
+using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Skills;
@@ -233,10 +234,9 @@ public sealed class SkillStore(ISession session)
     {
         if (remove)
         {
-            return await session.CreateSQLQuery("""
-                DELETE FROM "SkillRating" WHERE "ContactId" = :contact AND "TagId" = :tag AND "RaterId" = :rater AND "ContextTagId" IS NOT DISTINCT FROM :context
-                """).SetParameter("contact", contactId).SetParameter("tag", tagId).SetParameter("rater", raterId).SetParameter("context", context, NHibernateUtil.Guid)
-                .ExecuteUpdateAsync(ct) > 0;
+            var ratings = session.Query<Domain.SkillRating>().Where(r => r.ContactId == contactId && r.TagId == tagId && r.RaterId == raterId);
+            return await (context is { } product ? ratings.Where(r => r.ContextTagId == product) : ratings.Where(r => r.ContextTagId == null))
+                .DeleteAsync(ct) > 0;
         }
         return await session.CreateSQLQuery("""
             INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId")
@@ -257,40 +257,72 @@ public sealed class SkillStore(ISession session)
     /// </summary>
     public async Task MergeAsync(Guid from, Guid into, Guid actor, CancellationToken ct)
     {
+        // One transaction under the catalog lock (SkillsHandler): every step reads what the steps before it wrote.
         var now = DateTime.UtcNow;
-        await session.CreateSQLQuery("""
-            UPDATE "Tag" SET "MergedIntoId" = :into WHERE "Id" = :from OR "MergedIntoId" = :from;
-            UPDATE "TagAlias" SET "TagId" = :into WHERE "TagId" = :from;
-            INSERT INTO "TagAlias"("Id","TagId","Name","NormalizedName","CreatedAt","CreatedById")
-              SELECT :alias, :into, t."Name", t."NormalizedName", :now, :actor FROM "Tag" t WHERE t."Id" = :from
-              ON CONFLICT ("NormalizedName") DO NOTHING;
-            -- The topic and the product of a record both move; a record in itself as its product is the topic in general. Two records that
-            -- become one are one row first (one statement may not update a row twice).
-            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId")
-              SELECT gen_random_uuid(), m."ContactId", m.tag, m."RaterId", max(m."Level"), min(m."Visibility"), max(m."Note"), max(m."UpdatedAt"), m.context
-              FROM (SELECT r.*, CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END AS tag,
-                  NULLIF(CASE WHEN r."ContextTagId" = :from THEN :into ELSE r."ContextTagId" END, CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END) AS context
-                FROM "SkillRating" r WHERE r."TagId" = :from OR r."ContextTagId" = :from) m
-              GROUP BY m."ContactId", m.tag, m."RaterId", m.context
-              ON CONFLICT ON CONSTRAINT "UX_SkillRating" DO UPDATE SET "Level" = GREATEST("SkillRating"."Level", EXCLUDED."Level"),
-                "Note" = COALESCE("SkillRating"."Note", EXCLUDED."Note"), "Visibility" = LEAST("SkillRating"."Visibility", EXCLUDED."Visibility");
-            DELETE FROM "SkillRating" WHERE "TagId" = :from OR "ContextTagId" = :from;
-            UPDATE "Tag" SET "CategoryId" = (SELECT "CategoryId" FROM "Tag" WHERE "Id" = :from) WHERE "Id" = :into AND "CategoryId" IS NULL;
-            INSERT INTO "TagRelation"("TagId","ParentId","Kind","CreatedAt","CreatedById")
-              SELECT CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END, CASE WHEN r."ParentId" = :from THEN :into ELSE r."ParentId" END, r."Kind", r."CreatedAt", r."CreatedById"
-              FROM "TagRelation" r WHERE (r."TagId" = :from OR r."ParentId" = :from)
-                AND (CASE WHEN r."TagId" = :from THEN :into ELSE r."TagId" END) <> (CASE WHEN r."ParentId" = :from THEN :into ELSE r."ParentId" END)
-              ON CONFLICT DO NOTHING;
-            DELETE FROM "TagRelation" WHERE "TagId" = :from OR "ParentId" = :from;
-            WITH closed AS (
-              UPDATE "PageTag" SET "ActiveTo" = GREATEST(:now, "ActiveFrom" + interval '1 millisecond') WHERE "TagId" = :from AND "ActiveTo" IS NULL RETURNING "PageId", "ActiveTo"
-            )
-            INSERT INTO "PageTag"("Id","PageId","TagId","CreatedById","CreatedAt","ActiveFrom")
-              SELECT gen_random_uuid(), c."PageId", :into, :actor, :now,
-                GREATEST(c."ActiveTo", COALESCE((SELECT max(x."ActiveTo") FROM "PageTag" x WHERE x."PageId" = c."PageId" AND x."TagId" = :into), c."ActiveTo"))
-              FROM closed c WHERE NOT EXISTS (SELECT 1 FROM "PageTag" x WHERE x."PageId" = c."PageId" AND x."TagId" = :into AND x."ActiveTo" IS NULL);
-            """).SetParameter("from", from).SetParameter("into", into).SetParameter("actor", actor).SetParameter("alias", Guid.CreateVersion7())
-            .SetParameter("now", now, NHibernateUtil.UtcDateTime).ExecuteUpdateAsync(ct);
+        Guid Moved(Guid id) => id == from ? into : id;
+        // The merged topic and those merged into it earlier go into the target; their aliases follow and the merged name becomes one.
+        await session.Query<PageTags.Domain.Tag>().Where(t => t.Id == from || t.MergedIntoId == from)
+            .UpdateBuilder().Set(t => t.MergedIntoId, (Guid?)into).UpdateAsync(ct);
+        await session.Query<Domain.TagAlias>().Where(a => a.TagId == from).UpdateBuilder().Set(a => a.TagId, into).UpdateAsync(ct);
+        var source = (await session.GetAsync<PageTags.Domain.Tag>(from, ct))!;
+        await session.RefreshAsync(source, ct);
+        if (!await session.Query<Domain.TagAlias>().AnyAsync(a => a.NormalizedName == source.NormalizedName, ct))
+        {
+            await session.SaveAsync(new Domain.TagAlias
+            {
+                Id = Guid.CreateVersion7(), TagId = into, Name = source.Name, NormalizedName = source.NormalizedName, CreatedAt = now, CreatedById = actor,
+            }, ct);
+        }
+        // The topic and the product of a record both move; a record in itself as its product is the topic in general. Records that become
+        // one fold: the higher level, the alphabetically least visibility (private < shared < signed: a private one never turns shared), a note.
+        var moving = await session.Query<Domain.SkillRating>().Where(r => r.TagId == from || r.ContextTagId == from).ToListAsync(ct);
+        foreach (var group in moving.GroupBy(r => (r.ContactId, Tag: Moved(r.TagId), r.RaterId,
+            Context: r.ContextTagId is { } context && Moved(context) != Moved(r.TagId) ? Moved(context) : (Guid?)null)))
+        {
+            var level = group.Max(r => r.Level);
+            var visibility = group.Select(r => r.Visibility).Min(StringComparer.Ordinal)!;
+            var note = group.Select(r => r.Note).Where(n => n is not null).Max(StringComparer.Ordinal);
+            await FoldAsync(session, new Domain.SkillRating
+            {
+                ContactId = group.Key.ContactId, TagId = group.Key.Tag, RaterId = group.Key.RaterId, ContextTagId = group.Key.Context, Level = level,
+                Visibility = visibility, Note = note, UpdatedAt = group.Max(r => r.UpdatedAt),
+            }, ct);
+        }
+        await session.FlushAsync(ct);
+        await session.Query<Domain.SkillRating>().Where(r => r.TagId == from || r.ContextTagId == from).DeleteAsync(ct);
+        // The target inherits the merged topic's category when it has none (Tag is mapped read-only: LINQ DML).
+        await session.Query<PageTags.Domain.Tag>().Where(t => t.Id == into && t.CategoryId == null)
+            .UpdateBuilder().Set(t => t.CategoryId, source.CategoryId).UpdateAsync(ct);
+        // Its broader and narrower links move, without a link to itself or one the target already has.
+        var links = await session.Query<Domain.TagRelation>().Where(r => r.TagId == from || r.ParentId == from).ToListAsync(ct);
+        foreach (var link in links)
+        {
+            var moved = new Domain.TagRelation { TagId = Moved(link.TagId), ParentId = Moved(link.ParentId), Kind = link.Kind, CreatedAt = link.CreatedAt, CreatedById = link.CreatedById };
+            if (moved.TagId != moved.ParentId && await session.GetAsync<Domain.TagRelation>(moved, ct) is null)
+            {
+                await session.SaveAsync(moved, ct);
+            }
+        }
+        await session.FlushAsync(ct);
+        await session.Query<Domain.TagRelation>().Where(r => r.TagId == from || r.ParentId == from).DeleteAsync(ct);
+        // Its current page assignments close, and open for the target where the page does not carry it yet (the history of the merged one stays).
+        foreach (var assigned in await session.Query<PageTags.Domain.PageTag>().Where(t => t.TagId == from && t.ActiveTo == null).ToListAsync(ct))
+        {
+            var closed = now > assigned.ActiveFrom.AddMilliseconds(1) ? now : assigned.ActiveFrom.AddMilliseconds(1);
+            assigned.ActiveTo = closed;
+            var page = assigned.PageId;
+            if (await session.Query<PageTags.Domain.PageTag>().AnyAsync(t => t.PageId == page && t.TagId == into && t.ActiveTo == null, ct))
+            {
+                continue;
+            }
+            var previous = await session.Query<PageTags.Domain.PageTag>().Where(t => t.PageId == page && t.TagId == into).MaxAsync(t => t.ActiveTo, ct);
+            await session.SaveAsync(new PageTags.Domain.PageTag
+            {
+                Id = Guid.NewGuid(), PageId = page, TagId = into, CreatedById = actor, CreatedAt = now,
+                ActiveFrom = previous is { } boundary && boundary > closed ? boundary : closed,
+            }, ct);
+        }
+        await session.FlushAsync(ct);
     }
 
     /// <summary>Whether <paramref name="parent"/> is <paramref name="tag"/> or lies under it (a link would make a cycle).</summary>
@@ -307,12 +339,15 @@ public sealed class SkillStore(ISession session)
         {
             (tag, parent) = (parent, tag);
         }
-        await (remove
-            ? session.CreateSQLQuery("""DELETE FROM "TagRelation" WHERE "TagId" = :tag AND "ParentId" = :parent AND "Kind" = :kind""")
-            : session.CreateSQLQuery("""
+        if (remove)
+        {
+            await session.Query<Domain.TagRelation>().Where(r => r.TagId == tag && r.ParentId == parent && r.Kind == kind).DeleteAsync(ct);
+            return;
+        }
+        await session.CreateSQLQuery("""
                 INSERT INTO "TagRelation"("TagId","ParentId","Kind","CreatedAt","CreatedById") VALUES (:tag, :parent, :kind, :now, :actor)
                 ON CONFLICT ("TagId","ParentId") DO UPDATE SET "Kind" = EXCLUDED."Kind"
-                """).SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime).SetParameter("actor", actor))
+                """).SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime).SetParameter("actor", actor)
             .SetParameter("tag", tag).SetParameter("parent", parent).SetParameter("kind", kind).ExecuteUpdateAsync(ct);
     }
 
@@ -332,20 +367,48 @@ public sealed class SkillStore(ISession session)
             }, row => (row.GetGuid(0), row.GetGuid(1)), ct);
 
     /// <summary>The links among :tags: part_of (narrower → broader) and related.</summary>
-    public Task<List<(Guid TagId, Guid ParentId, string Kind)>> RelationsAmongAsync(Guid[] tags, CancellationToken ct)
-        => session.ReadRowsAsync("""
-            SELECT "TagId", "ParentId", "Kind" FROM "TagRelation" WHERE "TagId" = ANY(:tags) AND "ParentId" = ANY(:tags)
-            """, new Dictionary<string, object> { ["tags"] = tags }, row => (row.GetGuid(0), row.GetGuid(1), row.GetString(2)), ct);
+    public async Task<List<(Guid TagId, Guid ParentId, string Kind)>> RelationsAmongAsync(Guid[] tags, CancellationToken ct)
+    {
+        var rows = await session.QueryOver<Domain.TagRelation>().Where(new UuidIn(nameof(Domain.TagRelation.TagId), tags))
+            .And(new UuidIn(nameof(Domain.TagRelation.ParentId), tags)).Select(r => r.TagId, r => r.ParentId, r => r.Kind).ListAsync<object[]>(ct);
+        return rows.Select(row => ((Guid)row[0], (Guid)row[1], (string)row[2])).ToList();
+    }
 
     /// <summary>A merged contact's ratings go to the contact it went into (MergeContactsHandler); one rater's two keep the higher level and the more private visibility (as <see cref="MergeAsync"/>).</summary>
-    public static Task MoveContactAsync(ISession session, Guid from, Guid into, CancellationToken ct)
-        => session.CreateSQLQuery("""
-            INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId")
-              SELECT gen_random_uuid(), :into, r."TagId", r."RaterId", r."Level", r."Visibility", r."Note", r."UpdatedAt", r."ContextTagId" FROM "SkillRating" r WHERE r."ContactId" = :from
-              ON CONFLICT ON CONSTRAINT "UX_SkillRating" DO UPDATE SET "Level" = GREATEST("SkillRating"."Level", EXCLUDED."Level"),
-                "Note" = COALESCE("SkillRating"."Note", EXCLUDED."Note"), "Visibility" = LEAST("SkillRating"."Visibility", EXCLUDED."Visibility");
-            DELETE FROM "SkillRating" WHERE "ContactId" = :from;
-            """).SetParameter("from", from).SetParameter("into", into).ExecuteUpdateAsync(ct);
+    public static async Task MoveContactAsync(ISession session, Guid from, Guid into, CancellationToken ct)
+    {
+        foreach (var rating in await session.Query<Domain.SkillRating>().Where(r => r.ContactId == from).ToListAsync(ct))
+        {
+            await FoldAsync(session, new Domain.SkillRating
+            {
+                ContactId = into, TagId = rating.TagId, RaterId = rating.RaterId, ContextTagId = rating.ContextTagId, Level = rating.Level,
+                Visibility = rating.Visibility, Note = rating.Note, UpdatedAt = rating.UpdatedAt,
+            }, ct);
+        }
+        await session.FlushAsync(ct);
+        await session.Query<Domain.SkillRating>().Where(r => r.ContactId == from).DeleteAsync(ct);
+    }
+
+    /// <summary>A moved rating into its new key (contact, topic, rater, product): saved when the key is free, else folded into the one there,
+    /// as the SQL merge's ON CONFLICT did: the higher level, the target's note first, the alphabetically least visibility (private &lt;
+    /// shared &lt; signed, so a private one never turns shared); the target keeps its time.</summary>
+    private static async Task FoldAsync(ISession session, Domain.SkillRating moved, CancellationToken ct)
+    {
+        var existing = await session.Query<Domain.SkillRating>()
+            .Where(r => r.ContactId == moved.ContactId && r.TagId == moved.TagId && r.RaterId == moved.RaterId
+                && (moved.ContextTagId == null ? r.ContextTagId == null : r.ContextTagId == moved.ContextTagId))
+            .SingleOrDefaultAsync(ct);
+        if (existing is null)
+        {
+            moved.Id = Guid.NewGuid();
+            await session.SaveAsync(moved, ct);
+            await session.FlushAsync(ct);
+            return;
+        }
+        existing.Level = existing.Level is { } kept && moved.Level is { } added ? Math.Max(kept, added) : existing.Level ?? moved.Level;
+        existing.Note ??= moved.Note;
+        existing.Visibility = string.CompareOrdinal(existing.Visibility, moved.Visibility) <= 0 ? existing.Visibility : moved.Visibility;
+    }
 
     /// <summary>The account's own live contact (its directoryId), null without one.</summary>
     public async Task<Guid?> OwnContactAsync(Guid account, CancellationToken ct)
@@ -360,9 +423,8 @@ public sealed class SkillStore(ISession session)
     /// <summary>Removes a topic from a person for everyone (the person or a wiki admin, SkillsHandler): every rating others may count and
     /// the remover's own. Others' private ones stay theirs: nobody else sees them.</summary>
     public Task RemoveTopicAsync(Guid contactId, Guid tagId, Guid actor, CancellationToken ct)
-        => session.CreateSQLQuery("""
-            DELETE FROM "SkillRating" WHERE "ContactId" = :contact AND "TagId" = :tag AND ("Visibility" <> 'private' OR "RaterId" = :actor)
-            """).SetParameter("contact", contactId).SetParameter("tag", tagId).SetParameter("actor", actor).ExecuteUpdateAsync(ct);
+        => session.Query<Domain.SkillRating>().Where(r => r.ContactId == contactId && r.TagId == tagId && (r.Visibility != "private" || r.RaterId == actor))
+            .DeleteAsync(ct);
 
     /// <summary>Whether the tag is on a page (now) the reader may not edit, or (MCP) one of a space out of AI: a merge would retag it.</summary>
     public async Task<bool> TaggedBeyondAsync(UserAccount actor, bool aiScopeOnly, Guid tagId, CancellationToken ct)
@@ -379,27 +441,36 @@ public sealed class SkillStore(ISession session)
 
     /// <summary>The categories in their order (plan §2.1).</summary>
     public Task<List<TopicCategoryView>> CategoriesAsync(CancellationToken ct)
-        => session.ReadRowsAsync("""SELECT "Id","Name","Tone","Icon","Order" FROM "TopicCategory" ORDER BY "Order","Name","Id" """, new Dictionary<string, object>(),
-            row => new TopicCategoryView(row.GetGuid(0), row.GetString(1), row.GetString(2), Text(row, 3), row.GetInt32(4)), ct);
+        => session.Query<Domain.TopicCategory>().OrderBy(c => c.Order).ThenBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(c => new TopicCategoryView(c.Id, c.Name, c.Tone, c.Icon, c.Order)).ToListAsync(ct);
 
     /// <summary>A category added (<paramref name="id"/> new) or changed; the order null puts a new one last and keeps a changed one's.</summary>
-    public Task SaveCategoryAsync(Guid id, string name, string tone, string? icon, int? order, Guid actor, CancellationToken ct)
-        => session.CreateSQLQuery("""
-            INSERT INTO "TopicCategory"("Id","Name","Tone","Icon","Order","CreatedAt","CreatedById")
-            VALUES (:id, :name, :tone, :icon, COALESCE(:order, (SELECT COALESCE(max("Order"), 0) + 1 FROM "TopicCategory")), :now, :actor)
-            ON CONFLICT ("Id") DO UPDATE SET "Name" = EXCLUDED."Name", "Tone" = EXCLUDED."Tone", "Icon" = EXCLUDED."Icon",
-              "Order" = COALESCE(:order, "TopicCategory"."Order")
-            """).SetParameter("id", id).SetParameter("name", name).SetParameter("tone", tone).SetParameter("icon", icon, NHibernateUtil.String)
-            .SetParameter("order", order, NHibernateUtil.Int32).SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime).SetParameter("actor", actor).ExecuteUpdateAsync(ct);
+    public async Task SaveCategoryAsync(Guid id, string name, string tone, string? icon, int? order, Guid actor, CancellationToken ct)
+    {
+        // A new id is the caller's fresh one (TopicCategories), so only a change meets an existing row.
+        if (await session.GetAsync<Domain.TopicCategory>(id, ct) is { } category)
+        {
+            (category.Name, category.Tone, category.Icon, category.Order) = (name, tone, icon, order ?? category.Order);
+        }
+        else
+        {
+            var last = await session.QueryOver<Domain.TopicCategory>().Select(NHibernate.Criterion.Projections.Max<Domain.TopicCategory>(c => c.Order))
+                .SingleOrDefaultAsync<int?>(ct);
+            await session.SaveAsync(new Domain.TopicCategory
+            {
+                Id = id, Name = name, Tone = tone, Icon = icon, Order = order ?? (last ?? 0) + 1, CreatedAt = DateTime.UtcNow, CreatedById = actor,
+            }, ct);
+        }
+        await session.FlushAsync(ct);
+    }
 
     /// <summary>A category removed: its topics are „Nezařazeno“ or inherit again (ON DELETE SET NULL). False when there was none.</summary>
     public async Task<bool> DeleteCategoryAsync(Guid id, CancellationToken ct)
-        => await session.CreateSQLQuery("""DELETE FROM "TopicCategory" WHERE "Id" = :id""").SetParameter("id", id).ExecuteUpdateAsync(ct) > 0;
+        => await session.Query<Domain.TopicCategory>().Where(c => c.Id == id).DeleteAsync(ct) > 0;
 
     /// <summary>The topic's own category set (null: none of its own, it inherits or is „Nezařazeno“).</summary>
     public Task CategorizeAsync(Guid tagId, Guid? categoryId, CancellationToken ct)
-        => session.CreateSQLQuery("""UPDATE "Tag" SET "CategoryId" = :category WHERE "Id" = :tag""")
-            .SetParameter("tag", tagId).SetParameter("category", categoryId, NHibernateUtil.Guid).ExecuteUpdateAsync(ct);
+        => session.Query<PageTags.Domain.Tag>().Where(t => t.Id == tagId).UpdateBuilder().Set(t => t.CategoryId, categoryId).UpdateAsync(ct);
 
     /// <summary>A visible live topic's name or alias that may be named in a query (SkillsHandler.Understand checks the words): its fold
     /// contains one of <paramref name="stems"/>, or a name with #, + or a dot whose fold is in the query's <paramref name="key"/>.
@@ -429,12 +500,17 @@ public sealed class SkillStore(ISession session)
 
     /// <summary>The contacts with a record in :tags (as topic or, <paramref name="contexts"/>, as product; every record when null) the reader
     /// may see: not private, or the reader's own. At most 5000 (a directory of that many people with knowledge is beyond 5.3's aim).</summary>
-    public Task<List<Guid>> RecordedAsync(UserAccount actor, Guid[]? tags, bool contexts, CancellationToken ct)
-        => session.ReadRowsAsync("""
-            SELECT DISTINCT r."ContactId" FROM "SkillRating" r
-            WHERE (:all OR r."TagId" = ANY(:tags) OR :contexts AND r."ContextTagId" = ANY(:tags)) AND (r."Visibility" <> 'private' OR r."RaterId" = :actor)
-            LIMIT 5000
-            """, new Dictionary<string, object> { ["actor"] = actor.Id, ["tags"] = tags ?? [], ["all"] = tags is null, ["contexts"] = contexts }, row => row.GetGuid(0), ct);
+    public async Task<List<Guid>> RecordedAsync(UserAccount actor, Guid[]? tags, bool contexts, CancellationToken ct)
+    {
+        var ratings = session.Query<Domain.SkillRating>().Where(r => r.Visibility != "private" || r.RaterId == actor.Id);
+        if (tags is not null)
+        {
+            ratings = contexts
+                ? ratings.Where(r => Uuids.In(r.TagId, tags) || r.ContextTagId != null && Uuids.In(r.ContextTagId.Value, tags))
+                : ratings.Where(r => Uuids.In(r.TagId, tags));
+        }
+        return await ratings.Select(r => r.ContactId).Distinct().Take(5000).ToListAsync(ct);
+    }
 
     /// <summary>Live wiki contacts whose name, function or organization has a word starting with each of <paramref name="words"/> (folded),
     /// at most 50; the caller keeps the ones the reader may read (ContactDirectory.LiveAsync).</summary>

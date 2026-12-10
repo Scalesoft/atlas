@@ -1,3 +1,4 @@
+using NHibernate;
 using Atlas.Server.Features.Objects.Commands;
 using Atlas.Server.Features.TrashCleanup.Commands;
 using Atlas.Server.Features.Spaces.Domain;
@@ -111,10 +112,14 @@ public sealed class TrashCleanupRunner(IServiceScopeFactory scopes, ILogger<Tras
     }
 
     private static async Task<bool> StillDueAsync(ISession session, Guid id, DateTime before, CancellationToken ct)
-        => await session.CreateSQLQuery("""
-                SELECT EXISTS (SELECT 1 FROM "ContentResource" r LEFT JOIN "Page" p ON p."Id" = r."Id"
-                               WHERE r."Id" = :id AND r."TrashedAt" < :before AND p."PurgedAt" IS NULL)
-                """).SetParameter("id", id).SetParameter("before", before, NHibernate.NHibernateUtil.UtcDateTime).UniqueResultAsync<bool>(ct);
+    {
+        Platform.Resources.ContentResource resource = null!;
+        Pages.Domain.Page? page = null;
+        return await session.QueryOver(() => resource)
+            .JoinEntityAlias(() => page, () => page!.Id == resource.Id, NHibernate.SqlCommand.JoinType.LeftOuterJoin)
+            .Where(() => resource.Id == id && resource.TrashedAt < before && page!.PurgedAt == null)
+            .RowCountAsync(ct) > 0;
+    }
 
     private async Task<bool> TryAsync(object command, CancellationToken ct)
     {

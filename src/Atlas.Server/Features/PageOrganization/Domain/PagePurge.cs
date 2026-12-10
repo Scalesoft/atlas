@@ -1,3 +1,4 @@
+using Atlas.Server.Platform.Persistence;
 using Atlas.Server.Platform.Objects;
 using ISession = NHibernate.ISession;
 
@@ -29,8 +30,8 @@ public static class PagePurge
         {
             session.Evict(page);
         }
-        var files = await session.CreateSQLQuery($"""SELECT "Id" FROM "Attachment" WHERE "PageId" = ANY(:pages)""")
-            .AddScalar("Id", NHibernate.NHibernateUtil.Guid).SetParameter("pages", pageIds).ListAsync<Guid>(ct);
+        var files = await session.QueryOver<Attachments.Domain.Attachment>().Where(new UuidIn(nameof(Attachments.Domain.Attachment.PageId), pageIds))
+            .Select(x => x.Id).ListAsync<Guid>(ct);
         // The revisions first, then what was derived from them (the search documents among it).
         await session.CreateSQLQuery($"""
             UPDATE "Page" SET "PurgedAt" = now() WHERE "Id" = ANY(:pages);

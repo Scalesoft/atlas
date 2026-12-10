@@ -1,6 +1,8 @@
 using Atlas.Server.Features.PageHistory.Contracts;
 using Atlas.Server.Features.PageHistory.Domain;
+using Atlas.Server.Features.Pages.Domain;
 using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.PageHistory.Queries;
@@ -8,6 +10,10 @@ namespace Atlas.Server.Features.PageHistory.Queries;
 public sealed class GetPageHistoryHandler
 {
     private readonly ISession m_session;
+
+    /// <summary>The revision a revision stands for: the one it equals (SameAsRevisionId), else itself.</summary>
+    private static IProjection StandsFor<T>(System.Linq.Expressions.Expression<Func<T, object?>> sameAs, System.Linq.Expressions.Expression<Func<T, object?>> id)
+        => Projections.SqlFunction("coalesce", NHibernateUtil.Guid, Projections.Property(sameAs), Projections.Property(id));
     private readonly PageHistoryAccess m_pages;
 
     public GetPageHistoryHandler(ISession session, PageHistoryAccess pages)
@@ -27,34 +33,38 @@ public sealed class GetPageHistoryHandler
         var (page, actor) = await m_pages.RequirePageAsync(query.Id, false, ct);
         // Metadata only, never rich bodies. A version is the revision no later revision of its group follows (IX_PageRevision_Group), unless
         // it ended where it started (SameAsRevisionId). The revision such a current or published one equals stands for it ("Current", "Published").
-        var sql = m_session.CreateSQLQuery($"""
-                SELECT r."Id",r."Version",r."Title",r."AuthorId",r."ActiveFrom",r."ActiveTo",r."Channel",r."ApiTokenId",r."GroupId",
-                  r."GroupStartedAt",r."CheckpointCount",r."IsExplicit",r."Label",r."BaseRevisionId",r."AiAssisted",CAST(r."ChangeSummary" AS text) AS "Changes",
-                  (SELECT coalesce(c."SameAsRevisionId",c."Id") FROM "PageRevision" c WHERE c."PageId"=:page AND c."ActiveTo" IS NULL) AS "Current",
-                  (SELECT coalesce(s."SameAsRevisionId",s."Id") FROM "Page" p JOIN "PageRevision" s ON s."Id"=p."PublishedRevisionId" WHERE p."Id"=:page) AS "Published"
-                FROM "PageRevision" r
-                WHERE r."PageId"=:page{(query.BeforeVersion is null ? "" : " AND r.\"Version\"<:before")}
-                  AND {(query.Group is null
-                      ? "r.\"SameAsRevisionId\" IS NULL AND NOT EXISTS (SELECT 1 FROM \"PageRevision\" n WHERE n.\"PageId\"=r.\"PageId\" AND n.\"GroupId\"=r.\"GroupId\" AND n.\"Version\">r.\"Version\")"
-                      : "r.\"GroupId\"=:group")}
-                ORDER BY r."Version" DESC LIMIT :take
-                """)
-            .AddScalar("Id", NHibernateUtil.Guid).AddScalar("Version", NHibernateUtil.Int32).AddScalar("Title", NHibernateUtil.String)
-            .AddScalar("AuthorId", NHibernateUtil.Guid).AddScalar("ActiveFrom", NHibernateUtil.UtcDateTime).AddScalar("ActiveTo", NHibernateUtil.UtcDateTime)
-            .AddScalar("Channel", NHibernateUtil.String).AddScalar("ApiTokenId", NHibernateUtil.Guid).AddScalar("GroupId", NHibernateUtil.Guid)
-            .AddScalar("GroupStartedAt", NHibernateUtil.UtcDateTime).AddScalar("CheckpointCount", NHibernateUtil.Int32).AddScalar("IsExplicit", NHibernateUtil.Boolean)
-            .AddScalar("Label", NHibernateUtil.String).AddScalar("BaseRevisionId", NHibernateUtil.Guid).AddScalar("AiAssisted", NHibernateUtil.Boolean)
-            .AddScalar("Changes", NHibernateUtil.String).AddScalar("Current", NHibernateUtil.Guid).AddScalar("Published", NHibernateUtil.Guid)
-            .SetParameter("page", query.Id).SetParameter("take", query.Limit + 1);
+        // One round trip: the listed revisions, and the revisions the current and the published one stand for.
+        PageRevision revision = null!;
+        PageRevision next = null!;
+        var listed = m_session.QueryOver(() => revision).Where(() => revision.PageId == query.Id);
         if (query.BeforeVersion is { } before)
         {
-            sql.SetParameter("before", before);
+            listed = listed.And(() => revision.Version < before);
         }
-        if (query.Group is { } group)
-        {
-            sql.SetParameter("group", group);
-        }
-        var rows = await sql.ListAsync<object[]>(ct);
+        listed = query.Group is { } group
+            ? listed.And(() => revision.GroupId == group)
+            : listed.And(() => revision.SameAsRevisionId == null).WithSubquery.WhereNotExists(QueryOver.Of(() => next)
+                .Where(() => next.PageId == revision.PageId && next.GroupId == revision.GroupId && next.Version > revision.Version).Select(_ => next.Id));
+        var found = listed.OrderBy(() => revision.Version).Desc
+            .Select(Projections.Property(() => revision.Id), Projections.Property(() => revision.Version), Projections.Property(() => revision.Title),
+                Projections.Property(() => revision.AuthorId), Projections.Property(() => revision.ActiveFrom), Projections.Property(() => revision.ActiveTo),
+                Projections.Property(() => revision.Channel), Projections.Property(() => revision.ApiTokenId), Projections.Property(() => revision.GroupId),
+                Projections.Property(() => revision.GroupStartedAt), Projections.Property(() => revision.CheckpointCount),
+                Projections.Property(() => revision.IsExplicit), Projections.Property(() => revision.Label), Projections.Property(() => revision.BaseRevisionId),
+                Projections.Property(() => revision.AiAssisted), Projections.Property(() => revision.ChangeSummary))
+            .Take(query.Limit + 1).Future<object[]>();
+        var current = m_session.QueryOver<PageRevision>().Where(c => c.PageId == query.Id && c.ActiveTo == null)
+            .Select(StandsFor<PageRevision>(c => c.SameAsRevisionId, c => c.Id)).FutureValue<Guid?>();
+        Page publishedPage = null!;
+        PageRevision publishedRevision = null!;
+        var standsPublished = m_session.QueryOver(() => publishedPage)
+            .JoinEntityAlias(() => publishedRevision, () => publishedRevision.Id == publishedPage.PublishedRevisionId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => publishedPage.Id == query.Id)
+            .Select(Projections.SqlFunction("coalesce", NHibernateUtil.Guid, Projections.Property(() => publishedRevision.SameAsRevisionId),
+                Projections.Property(() => publishedRevision.Id)))
+            .FutureValue<Guid?>();
+        var (currentId, publishedId) = (await current.GetValueAsync(ct), await standsPublished.GetValueAsync(ct));
+        var rows = (await found.GetEnumerableAsync(ct)).Select(row => (object[])[.. row, (object)currentId!, (object)publishedId!]).ToList();
         var visible = rows.Take(query.Limit).ToArray();
         if (visible.Length == 0)
         {

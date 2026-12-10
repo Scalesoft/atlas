@@ -80,11 +80,11 @@ public sealed class ContentReferenceStore(ISession session, PlaceNames names, Pl
         }
         var spaceId = (Guid)board[0];
         lexicon ??= await places.GetAsync(spaceId, names, ct);
-        var items = await session.CreateSQLQuery("""
-                SELECT "Id", "Text" FROM "BoardItem" WHERE "BoardId" = :id AND NOT "IsDeleted" AND "Text" IS NOT NULL AND btrim("Text") <> '' ORDER BY "Id"
-                """)
-            .SetParameter("id", boardId).ListAsync<object[]>(ct);
-        var rows = items.Select(item => ("item:" + item[0], "none", Markdown((string)item[1], lexicon))).ToList();
+        var items = await session.QueryOver<Features.Boards.Domain.BoardItem>().Where(x => x.BoardId == boardId && !x.IsDeleted && x.Text != null)
+            .OrderBy(x => x.Id).Asc.Select(x => x.Id, x => x.Text).ListAsync<object[]>(ct);
+        // btrim: only spaces count as blank.
+        var rows = items.Where(item => ((string)item[1]).Trim(' ').Length > 0)
+            .Select(item => ("item:" + item[0], "none", Markdown((string)item[1], lexicon))).ToList();
         rows.AddRange(await CommentsAsync(boardId, lexicon, ct));
         await WriteAsync(boardId, spaceId, (string)board[1], lexicon.Version, rows, ct);
     }
@@ -98,8 +98,8 @@ public sealed class ContentReferenceStore(ISession session, PlaceNames names, Pl
     {
         var done = 0;
         // One pass at a time (the job's and a test's): the second waits and then finds the first one's work done.
-        await session.CreateSQLQuery("SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtext('atlas.content_reference_sweep'))) l").UniqueResultAsync<long>(ct);
-        var spaces = await session.CreateSQLQuery("""SELECT "Id" FROM "Space" ORDER BY "Id" """).AddScalar("Id", NHibernateUtil.Guid).ListAsync<Guid>(ct);
+        await new AtlasLocks(session).AcquireAdvisoryAsync("atlas.content_reference_sweep", ct);
+        var spaces = await session.QueryOver<Features.Spaces.Domain.Space>().OrderBy(x => x.Id).Asc.Select(x => x.Id).ListAsync<Guid>(ct);
         foreach (var space in spaces)
         {
             if (done >= SweepBatch)
@@ -141,10 +141,8 @@ public sealed class ContentReferenceStore(ISession session, PlaceNames names, Pl
 
     private async Task<List<(string, string, IReadOnlyList<ContentOccurrence>)>> CommentsAsync(Guid objectId, PlaceLexicon lexicon, CancellationToken ct)
     {
-        var comments = await session.CreateSQLQuery("""
-                SELECT "Id", "Body" FROM "Comment" WHERE "ObjectId" = :id AND "DeletedAt" IS NULL ORDER BY "CreatedAt", "Id"
-                """)
-            .SetParameter("id", objectId).ListAsync<object[]>(ct);
+        var comments = await session.QueryOver<Features.Comments.Domain.Comment>().Where(x => x.ObjectId == objectId && x.DeletedAt == null)
+            .OrderBy(x => x.CreatedAt).Asc.ThenBy(x => x.Id).Asc.Select(x => x.Id, x => x.Body).ListAsync<object[]>(ct);
         return comments.Select(comment => ("comment:" + comment[0], "none", Markdown((string)comment[1], lexicon))).ToList();
     }
 

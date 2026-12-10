@@ -61,24 +61,24 @@ public sealed class SetItemGrantHandler(ISession session, IContentAccess access,
         if (command.Role is { } role)
         {
             var id = Guid.NewGuid();
-            await session.CreateSQLQuery("""
-                INSERT INTO "ResourceGrant"("Id", "ObjectId", "UserId", "GroupId", "Role", "StartAt", "ExpiresAt", "ActiveFrom")
-                VALUES (:id, :object, :user, :group, :role, :start, :expires, :boundary)
-                """)
-                .SetParameter("id", id).SetParameter("object", item.Id)
-                .SetParameter("user", command.UserId, NHibernateUtil.Guid).SetParameter("group", command.GroupId, NHibernateUtil.Guid)
-                .SetParameter("role", role)
-                .SetParameter("start", startAt, NHibernateUtil.UtcDateTime).SetParameter("expires", expiresAt, NHibernateUtil.UtcDateTime)
-                .SetParameter("boundary", boundary, NHibernateUtil.UtcDateTime)
-                .ExecuteUpdateAsync(ct);
+            await session.SaveAsync(new ResourceGrant
+            {
+                Id = id, ObjectId = item.Id, UserId = command.UserId, GroupId = command.GroupId, Role = role, StartAt = startAt,
+                ExpiresAt = expiresAt, ActiveFrom = boundary,
+            }, ct);
+            await session.FlushAsync(ct);
             await AccessAuditLog.OpenedAsync(session, AccessAuditLog.ResourceGrant, [id], actor.Id, ct);
         }
         accessChanges.Changed();
         var kind = command.Role is null ? NotificationKinds.ItemUnshared : current is null ? NotificationKinds.ItemShared : NotificationKinds.ItemShareChanged;
-        IList<Guid> recipients = command.UserId is { } user ? [user] : await session.CreateSQLQuery("""SELECT DISTINCT "UserId" FROM "EffectiveGroupMember" WHERE "GroupId" = :group""")
-            .SetParameter("group", command.GroupId).ListAsync<Guid>(ct);
+        var recipients = command.UserId is { } user ? [user] : await MembersAsync(command.GroupId!.Value, ct);
         outbox.Notify(new NotificationRequested(kind, item.Id, actor.Id, recipients.ToList()));
     }
+
+    /// <summary>The group's effective members (access view, persistence batch 3).</summary>
+    private async Task<IList<Guid>> MembersAsync(Guid groupId, CancellationToken ct)
+        => await session.CreateSQLQuery("""SELECT DISTINCT "UserId" FROM "EffectiveGroupMember" WHERE "GroupId" = :group""")
+            .SetParameter("group", groupId).ListAsync<Guid>(ct);
 
     private static QueryOver<ResourceGrant, ResourceGrant> Subject(Guid objectId, Guid? userId, Guid? groupId)
     {

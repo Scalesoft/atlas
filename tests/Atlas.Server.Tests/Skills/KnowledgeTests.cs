@@ -132,6 +132,14 @@ public sealed class KnowledgeTests
         var narrow = await f.As<TopicView>(f.Reader, new GetTopic(found.Topic.Id));
         Assert.Equal(((Guid?)tech, true), (narrow.CategoryId, narrow.CategoryInherited));
         await Assert.ThrowsAsync<ApiException>(() => f.As<IReadOnlyList<TopicCategoryView>>(f.Reader, new SaveTopicCategory(null, new TopicCategoryRequest("Moje", "blue"))));
+        // The wiki admin's: a new one goes last, a change without an order keeps its place, and it can go again.
+        var added = (await f.As<IReadOnlyList<TopicCategoryView>>(f.Admin, new SaveTopicCategory(null, new TopicCategoryRequest($"Nová {own}", "amber", "star"))))
+            .Single(c => c.Name == $"Nová {own}");
+        Assert.Equal(categories.Max(c => c.Order) + 1, added.Order);
+        var renamed = (await f.As<IReadOnlyList<TopicCategoryView>>(f.Admin, new SaveTopicCategory(added.Id, new TopicCategoryRequest($"Jiná {own}", "rose"))))
+            .Single(c => c.Id == added.Id);
+        Assert.Equal(($"Jiná {own}", "rose", (string?)null, added.Order), (renamed.Name, renamed.Tone, renamed.Icon, renamed.Order));
+        Assert.DoesNotContain(await f.As<IReadOnlyList<TopicCategoryView>>(f.Admin, new DeleteTopicCategory(added.Id)), c => c.Id == added.Id);
 
         // The clusters count a person once per topic, and a product counts who knows something in it.
         var map = await f.As<SkillMap>(f.Reader, new GetSkillMap());

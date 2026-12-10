@@ -4,6 +4,7 @@ using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Projector.Domain;
 using Atlas.Server.Platform.Events;
 using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Projector.Persistence;
@@ -87,16 +88,19 @@ public static class ProjectorIndex
             {
                 continue;
             }
-            var revisions = await session.CreateSQLQuery("""
-                    SELECT r."Id", r."ActiveTo" IS NULL AS "IsWorking", r."Id" IS NOT DISTINCT FROM p."PublishedRevisionId" AS "IsPublished", r."ContentJson"
-                    FROM "Page" p JOIN "PageRevision" r ON r."PageId" = p."Id" AND (r."ActiveTo" IS NULL OR r."Id" = p."PublishedRevisionId")
-                    WHERE p."Id" = :page AND p."PurgedAt" IS NULL
-                    """).AddScalar("Id", NHibernateUtil.Guid).AddScalar("IsWorking", NHibernateUtil.Boolean).AddScalar("IsPublished", NHibernateUtil.Boolean)
-                .AddScalar("ContentJson", NHibernateUtil.String).SetParameter("page", page).ListAsync<object[]>(ct);
+            Pages.Domain.Page current = null!;
+            Pages.Domain.PageRevision stored = null!;
+            var revisions = (await session.QueryOver(() => current)
+                    .JoinEntityAlias(() => stored, () => stored.PageId == current.Id && (stored.ActiveTo == null || stored.Id == current.PublishedRevisionId),
+                        NHibernate.SqlCommand.JoinType.InnerJoin)
+                    .Where(() => current.Id == page && current.PurgedAt == null)
+                    .Select(Projections.Property(() => stored.Id), Projections.Property(() => stored.ActiveTo), Projections.Property(() => current.PublishedRevisionId),
+                        Projections.Property(() => stored.ContentJson))
+                    .ListAsync<object[]>(ct))
+                .Select(row => (Id: (Guid)row[0], Working: row[1] is null, Published: (Guid)row[0] == row[2] as Guid?, Json: (string)row[3])).ToList();
             var rows = new JsonArray();
-            foreach (var row in revisions)
+            foreach (var (revision, working, published, json) in revisions)
             {
-                var (revision, working, published, json) = ((Guid)row[0], (bool)row[1], (bool)row[2], (string)row[3]);
                 foreach (var requirement in Read(json, page))
                 {
                     rows.Add(new JsonObject
@@ -119,7 +123,7 @@ public static class ProjectorIndex
                     FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS x("revision" uuid, "position" integer, "working" boolean, "published" boolean,
                       "blockId" text, "key" text, "title" text, "direction" text, "state" text, "date" text, "party" text, "where" text, "requires" text,
                       "parent" text, "contact" text)
-                    """).SetParameter("page", page).SetParameter("revisions", string.Join(",", revisions.Select(x => ((Guid)x[0]).ToString("D"))))
+                    """).SetParameter("page", page).SetParameter("revisions", string.Join(",", revisions.Select(x => x.Id.ToString("D"))))
                 .SetParameter("rows", rows.ToJsonString()).ExecuteUpdateAsync(ct);
         }
     }

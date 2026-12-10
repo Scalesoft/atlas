@@ -33,8 +33,8 @@ public sealed class SearchGapStore(ISession session)
         catch (CryptographicException)
         {
             var secret = RandomNumberGenerator.GetBytes(32);
-            await session.CreateSQLQuery("""UPDATE "SearchQueryLogKey" SET "ProtectedKey"=:key WHERE "Id"=1""")
-                .SetParameter("key", protector.Protect(secret), NHibernateUtil.BinaryBlob).ExecuteUpdateAsync(ct);
+            (await session.GetAsync<Persistence.SearchQueryLogKey>(Persistence.SearchQueryLogKey.Single, ct))!.ProtectedKey = protector.Protect(secret);
+            await session.FlushAsync(ct);
             return (secret, true);
         }
     }
@@ -106,6 +106,6 @@ public sealed class SearchGapStore(ISession session)
     }
 
     private async Task<byte[]?> ReadSecretAsync(CancellationToken ct)
-        => await session.CreateSQLQuery("""SELECT "ProtectedKey" FROM "SearchQueryLogKey" WHERE "Id"=1""")
-            .AddScalar("ProtectedKey", NHibernateUtil.BinaryBlob).UniqueResultAsync<byte[]?>(ct);
+        => await session.QueryOver<Persistence.SearchQueryLogKey>().Where(x => x.Id == Persistence.SearchQueryLogKey.Single).Select(x => x.ProtectedKey)
+            .SingleOrDefaultAsync<byte[]?>(ct);
 }

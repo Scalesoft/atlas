@@ -1,6 +1,7 @@
 using Atlas.Server.Platform.Events;
 using Cronos;
 using NHibernate;
+using NHibernate.Linq;
 using Wolverine;
 using Wolverine.Persistence.Durability;
 using Wolverine.Runtime;
@@ -53,26 +54,26 @@ public sealed class JobRequests(ISession session, IMessageContext messages, IEnu
     public async Task<long> RetryAsync(long runId, Guid? accountId, CancellationToken ct = default)
     {
         // Fresh attempts from the run's Progress; a run of the same key already queued takes the retry instead.
-        var jobId = await session.CreateSQLQuery("""
-            UPDATE "JobRun" r SET "State" = 'queued', "Trigger" = 'retry', "RequestedBy" = :by, "Attempt" = 0, "CancelRequested" = false,
-                "FinishedAt" = NULL, "NotBefore" = NULL, "QueuedAt" = now()
-            WHERE r."Id" = :id AND r."State" IN ('failed', 'cancelled') AND NOT EXISTS (SELECT 1 FROM "JobRun" q
-                WHERE q."JobId" = r."JobId" AND COALESCE(q."Key", '') = COALESCE(r."Key", '') AND q."State" = 'queued')
-            RETURNING r."JobId"
-            """).AddScalar("JobId", NHibernateUtil.String).SetParameter("id", runId).SetParameter("by", accountId, NHibernateUtil.Guid)
-            .UniqueResultAsync<string?>(ct);
-        if (jobId is not null)
+        // One statement decides it: the run requeues only while no run of its job and key is queued (UX_JobRun_Queued).
+        var ended = new[] { JobStates.Failed, JobStates.Cancelled };
+        var requeued = await session.Query<JobRun>()
+            .Where(r => r.Id == runId && ended.Contains(r.State) && !session.Query<JobRun>()
+                .Any(q => q.JobId == r.JobId && (q.Key ?? "") == (r.Key ?? "") && q.State == JobStates.Queued))
+            .UpdateBuilder().Set(r => r.State, JobStates.Queued).Set(r => r.Trigger, JobTriggers.Retry).Set(r => r.RequestedBy, accountId)
+            .Set(r => r.Attempt, 0).Set(r => r.CancelRequested, false).Set(r => r.FinishedAt, (DateTime?)null).Set(r => r.NotBefore, (DateTime?)null)
+            .Set(r => r.QueuedAt, r => DatabaseTime.Transaction()).UpdateAsync(ct);
+        if (requeued > 0)
         {
-            await PublishRunAsync(runId, jobId, null);
+            await PublishRunAsync(runId, await session.Query<JobRun>().Where(r => r.Id == runId).Select(r => r.JobId).SingleAsync(ct), null);
             return runId;
         }
-        var queued = await session.CreateSQLQuery("""
-            SELECT q."Id", q."JobId" FROM "JobRun" r JOIN "JobRun" q ON q."JobId" = r."JobId" AND COALESCE(q."Key", '') = COALESCE(r."Key", '')
-            WHERE r."Id" = :id AND r."State" IN ('failed', 'cancelled') AND q."State" = 'queued'
-            """).AddScalar("Id", NHibernateUtil.Int64).AddScalar("JobId", NHibernateUtil.String).SetParameter("id", runId)
-            .UniqueResultAsync<object[]?>(ct) ?? throw new ApiException(409, "Zkusit znovu jde jen běh, který selhal nebo byl zastaven.");
-        await PublishRunAsync((long)queued[0], (string)queued[1], null);
-        return (long)queued[0];
+        var queued = await (from r in session.Query<JobRun>()
+                            join q in session.Query<JobRun>() on r.JobId equals q.JobId
+                            where r.Id == runId && ended.Contains(r.State) && q.State == JobStates.Queued && (q.Key ?? "") == (r.Key ?? "")
+                            select new { q.Id, q.JobId }).SingleOrDefaultAsync(ct)
+            ?? throw new ApiException(409, "Zkusit znovu jde jen běh, který selhal nebo byl zastaven.");
+        await PublishRunAsync(queued.Id, queued.JobId, null);
+        return queued.Id;
     }
 
     public async Task CancelAsync(long runId, Guid? accountId, CancellationToken ct = default)
@@ -85,19 +86,20 @@ public sealed class JobRequests(ISession session, IMessageContext messages, IEnu
         // Under the job's lock, as a run's end (JobRunner): a run requested meanwhile either waits for this end or is sent by it.
         await JobRunner.LockAsync(services, job, ct);
         // Queued, or waiting for its next attempt: it ends at once. Running: its step or heartbeat reads the request.
-        var ended = await session.CreateSQLQuery("""
-            UPDATE "JobRun" SET "CancelRequested" = true,
-                "State" = CASE WHEN "State" = 'queued' OR "NotBefore" IS NOT NULL THEN 'cancelled' ELSE "State" END,
-                "FinishedAt" = CASE WHEN "State" = 'queued' OR "NotBefore" IS NOT NULL THEN now() ELSE "FinishedAt" END,
-                "NotBefore" = NULL
-            WHERE "Id" = :id AND "State" IN ('queued', 'running')
-            RETURNING "JobId", "State"
-            """).AddScalar("JobId", NHibernateUtil.String).AddScalar("State", NHibernateUtil.String).SetParameter("id", runId)
-            .UniqueResultAsync<object[]?>(ct);
-        if (ended is [string jobId, JobStates.Cancelled])
+        // Two statements, each deciding on its own row as the one CASE did: a run that cannot start (queued, or waiting for an attempt)
+        // ends now; a running one gets the request.
+        var active = new[] { JobStates.Queued, JobStates.Running };
+        var cancelled = await session.Query<JobRun>()
+            .Where(r => r.Id == runId && active.Contains(r.State) && (r.State == JobStates.Queued || r.NotBefore != null))
+            .UpdateBuilder().Set(r => r.CancelRequested, true).Set(r => r.State, JobStates.Cancelled)
+            .Set(r => r.FinishedAt, r => (DateTime?)DatabaseTime.Transaction()).Set(r => r.NotBefore, (DateTime?)null).UpdateAsync(ct);
+        if (cancelled > 0)
         {
-            await EndedAsync(jobId, ct);
+            await EndedAsync(job, ct);
+            return;
         }
+        await session.Query<JobRun>().Where(r => r.Id == runId && active.Contains(r.State))
+            .UpdateBuilder().Set(r => r.CancelRequested, true).Set(r => r.NotBefore, (DateTime?)null).UpdateAsync(ct);
     }
 
     public async Task SetPausedAsync(string jobId, bool paused, Guid? accountId, CancellationToken ct = default)
@@ -201,8 +203,8 @@ public sealed class JobRequests(ISession session, IMessageContext messages, IEnu
     {
         // FOR SHARE: a resume committing meanwhile either waits for this request and sends its run, or this request reads it. First, so a
         // plan holding the job (OnScheduleAsync) never waits for a request that waits for it.
-        var paused = await session.CreateSQLQuery("""SELECT "Paused" FROM "Job" WHERE "Id" = :id FOR SHARE""").AddScalar("Paused", NHibernateUtil.Boolean)
-            .SetParameter("id", jobId).UniqueResultAsync<bool?>(ct) == true;
+        await new AtlasLocks(session).LockRowsAsync<Job, string>([jobId], RowLock.Share, ct);
+        var paused = (await session.GetAsync<Job>(jobId, ct))?.Paused == true;
         // A merge locks the queued run until the caller commits, so its begin waits and the run reads what the caller wrote with the request.
         var row = await Parameters(session.CreateSQLQuery(Queued + """ DO UPDATE SET "QueuedAt" = "JobRun"."QueuedAt" RETURNING "Id", xmax = 0 AS "Created" """),
                 jobId, trigger, reason, key, null)
@@ -287,8 +289,14 @@ public sealed class JobRequests(ISession session, IMessageContext messages, IEnu
 
     private async Task<Job> LockJobAsync(IJobDefinition definition, CancellationToken ct)
     {
-        await session.CreateSQLQuery("""INSERT INTO "Job" ("Id", "ModuleId") VALUES (:id, :module) ON CONFLICT ("Id") DO NOTHING""")
-            .SetParameter("id", definition.Id).SetParameter("module", Outbox.ModuleOf(definition.GetType())).ExecuteUpdateAsync(ct);
+        // The plan's upsert: the job's key held, then the row read FOR UPDATE or created.
+        await new AtlasLocks(session).AcquireAdvisoryAsync("job:" + definition.Id, ct);
+        if (await session.GetAsync<Job>(definition.Id, LockMode.Upgrade, ct) is { } job)
+        {
+            return job;
+        }
+        await session.SaveAsync(new Job { Id = definition.Id, ModuleId = Outbox.ModuleOf(definition.GetType()) }, ct);
+        await session.FlushAsync(ct);
         return await session.GetAsync<Job>(definition.Id, LockMode.Upgrade, ct);
     }
 

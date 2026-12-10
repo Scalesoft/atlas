@@ -133,8 +133,8 @@ public sealed class PageLinkStore(ISession session)
     /// working title. Links to the page itself are ignored, as in the projection.</summary>
     public async Task<IReadOnlyList<LinkFinding>> CheckAsync(UserAccount actor, Guid pageId, Guid revisionId, CancellationToken ct)
     {
-        var content = await session.CreateSQLQuery("""SELECT "ContentJson" AS json FROM "PageRevision" WHERE "Id"=:revision""")
-            .AddScalar("json", NHibernateUtil.String).SetParameter("revision", revisionId).UniqueResultAsync<string?>(ct);
+        var content = await session.QueryOver<Pages.Domain.PageRevision>().Where(r => r.Id == revisionId).Select(r => r.ContentJson)
+            .SingleOrDefaultAsync<string?>(ct);
         var linked = PageLinkTargets.Of(content).Where(target => target != pageId).ToArray();
         if (linked.Length == 0)
         {

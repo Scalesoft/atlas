@@ -133,6 +133,37 @@ public sealed class AtlasLocksTests
         await transaction.RollbackAsync();
     }
 
+    /// <summary>A shared row lock by a text key (a job's row, JobRequests): a writer FOR UPDATE waits (NOWAIT: 55P03), another FOR SHARE
+    /// gets in; one text[] parameter, the same statement as the exclusive locks.</summary>
+    [PostgreSqlFact]
+    public async Task A_shared_row_lock_holds_a_writer_off_and_lets_another_share_in()
+    {
+        await using var schema = await DisposableSchema.CreateMigratedAsync("atlas_locks_");
+        using var database = new AtlasDatabase(schema.Configuration, NullLogger<AtlasDatabase>.Instance);
+        await database.InitializeAsync(CancellationToken.None);
+        using (var seed = database.OpenSession())
+        using (var seedTransaction = seed.BeginTransaction())
+        {
+            await seed.SaveAsync(new Atlas.Server.Platform.Jobs.Job { Id = "test.share", ModuleId = "core" });
+            await seedTransaction.CommitAsync();
+        }
+        using var session = database.OpenSession();
+        using var transaction = session.BeginTransaction();
+        Assert.Equal(["test.share"], await new AtlasLocks(session).LockRowsAsync<Atlas.Server.Platform.Jobs.Job, string>(["test.share", "test.none"], RowLock.Share, CancellationToken.None));
+        using (var writer = database.OpenSession())
+        using (writer.BeginTransaction())
+        {
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => writer.CreateSQLQuery("""SELECT 1 FROM "Job" WHERE "Id" = 'test.share' FOR UPDATE NOWAIT""").ListAsync());
+            Assert.Equal("55P03", (error.InnerException as Npgsql.PostgresException)?.SqlState);
+        }
+        using (var reader = database.OpenSession())
+        using (reader.BeginTransaction())
+        {
+            Assert.Single(await reader.CreateSQLQuery("""SELECT 1 FROM "Job" WHERE "Id" = 'test.share' FOR SHARE NOWAIT""").ListAsync());
+        }
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task Advisory_locks_are_registered_for_the_content_key_and_for_long_and_text_keys()
     {

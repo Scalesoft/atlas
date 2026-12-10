@@ -73,6 +73,7 @@ public sealed class AtlasDatabase : IDisposable
             {
                 db.ConnectionString = WithAutoPrepare(connectionString);
                 UuidArray.Register();
+                TextArray.Register();
                 db.Dialect<AtlasDialect>();
                 db.Driver<AtlasNpgsqlDriver>();
                 db.LogSqlInConsole = false;

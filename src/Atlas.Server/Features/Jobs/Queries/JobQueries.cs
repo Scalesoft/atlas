@@ -2,6 +2,7 @@ using Atlas.Server.Platform.Events.Queries;
 using Atlas.Server.Platform.Jobs;
 using Atlas.Server.Platform.Modules;
 using NHibernate;
+using NHibernate.Criterion;
 using NHibernate.Linq;
 using Wolverine;
 using ISession = NHibernate.ISession;
@@ -56,50 +57,50 @@ public sealed class JobQueryHandler(ISession session, IContentAccess access, Spa
         };
     }
 
-    // Native SQL, debt of SqlTextConventionTests (docs/persistence-queryover-plan.md): FILTER counts and a median over the visible runs, one grouped statement each.
-    // Every column of these statements has an alias: NHibernate reads a row by column name, and two unnamed count(*) would read as one.
-    /// <summary>The runs the viewer may see, as SQL: <see cref="JobLookup.Visible"/>'s condition.</summary>
-    private static string VisibleSql(JobViewer viewer) => viewer.WikiAdmin ? "" : """AND "SpaceId" IN (:spaces)""";
-
-    private ISQLQuery Sql(JobViewer viewer, string sql)
+    /// <summary>The runs the viewer may see (<see cref="JobLookup.Visible"/>'s condition) as criteria.</summary>
+    private IQueryOver<JobRun, JobRun> Runs(JobViewer viewer)
     {
-        var query = session.CreateSQLQuery(sql);
-        return viewer.WikiAdmin ? query : (ISQLQuery)query.SetParameterList("spaces", viewer.Spaces);
+        var runs = session.QueryOver<JobRun>();
+        return viewer.WikiAdmin ? runs : runs.WhereRestrictionOn(run => run.SpaceId).IsIn(viewer.Spaces.ToArray());
     }
 
     /// <summary>Per job: when it last succeeded and how long a success takes (the median), one grouped statement.</summary>
     private async Task<Dictionary<string, (DateTime? LastSuccess, int? Typical)>> StatsAsync(JobViewer viewer, CancellationToken ct)
     {
-        var rows = await Sql(viewer, $"""
-            SELECT "JobId" AS job, max("FinishedAt") AS success, CAST(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM "FinishedAt" - "StartedAt"))) AS int) AS typical
-            FROM "JobRun" WHERE "State" = 'succeeded' {VisibleSql(viewer)} GROUP BY "JobId"
-            """).ListAsync<object[]>(ct);
-        return rows.ToDictionary(row => (string)row[0], row => ((DateTime?)row[1], (int?)row[2]), StringComparer.Ordinal);
+        var duration = DatabaseAggregates.SecondsBetween(Projections.Property<JobRun>(run => run.StartedAt), Projections.Property<JobRun>(run => run.FinishedAt));
+        var rows = await Runs(viewer).Where(run => run.State == JobStates.Succeeded)
+            .Select(Projections.Group<JobRun>(run => run.JobId), Projections.Max<JobRun>(run => run.FinishedAt), DatabaseAggregates.Percentile(0.5, duration))
+            .ListAsync<object[]>(ct);
+        // round() of a double in PostgreSQL and Math.Round both round a half to the even neighbour.
+        return rows.ToDictionary(row => (string)row[0], row => ((DateTime?)row[1], row[2] is double median ? (int?)(int)Math.Round(median) : null), StringComparer.Ordinal);
     }
 
     private async Task<JobSummary> SummaryAsync(JobViewer viewer, IReadOnlyList<JobView> jobs, DateTime now, CancellationToken ct)
     {
         var (day, week, today) = (now.AddDays(-1), now.AddDays(-7), DateOnly.FromDateTime(now));
-        var counts = (await Sql(viewer, $"""
-            SELECT CAST(count(*) FILTER (WHERE "State" = 'running') AS int) AS running, CAST(count(*) FILTER (WHERE "State" = 'queued') AS int) AS queued,
-              CAST(count(*) FILTER (WHERE "State" = 'failed' AND "FinishedAt" >= :day) AS int) AS failed_day, CAST(count(*) FILTER (WHERE "State" = 'failed') AS int) AS failed_week
-            FROM "JobRun" WHERE ("State" IN ('running', 'queued') OR ("State" = 'failed' AND "FinishedAt" >= :week)) {VisibleSql(viewer)}
-            """).SetParameter("day", day, NHibernateUtil.UtcDateTime).SetParameter("week", week, NHibernateUtil.UtcDateTime).ListAsync<object[]>(ct))[0];
-        var perDay = (await Sql(viewer, $"""
-            SELECT to_char("FinishedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, CAST(count(*) FILTER (WHERE "State" = 'succeeded') AS int) AS succeeded,
-              CAST(count(*) FILTER (WHERE "State" = 'failed') AS int) AS failed
-            FROM "JobRun" WHERE "FinishedAt" >= :from {VisibleSql(viewer)} GROUP BY 1
-            """).SetParameter("from", today.AddDays(-13).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), NHibernateUtil.UtcDateTime).ListAsync<object[]>(ct))
-            .ToDictionary(row => DateOnly.ParseExact((string)row[0], "yyyy-MM-dd"), row => ((int)row[1], (int)row[2]));
+        var from = today.AddDays(-13).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        // The counts and the runs per UTC day in one round trip.
+        var running = Runs(viewer).Where(run => run.State == JobStates.Running).Select(Projections.RowCount()).FutureValue<int>();
+        var queued = Runs(viewer).Where(run => run.State == JobStates.Queued).Select(Projections.RowCount()).FutureValue<int>();
+        var failedDay = Runs(viewer).Where(run => run.State == JobStates.Failed && run.FinishedAt >= day).Select(Projections.RowCount()).FutureValue<int>();
+        var failedWeek = Runs(viewer).Where(run => run.State == JobStates.Failed && run.FinishedAt >= week).Select(Projections.RowCount()).FutureValue<int>();
+        var dayOf = DatabaseAggregates.UtcDay(Projections.Property<JobRun>(run => run.FinishedAt));
+        IFutureEnumerable<object[]> PerDay(string state) => Runs(viewer).Where(run => run.State == state && run.FinishedAt >= from)
+            .Select(Projections.GroupProperty(dayOf), Projections.RowCount()).Future<object[]>();
+        var succeededPerDay = PerDay(JobStates.Succeeded);
+        var failedPerDay = PerDay(JobStates.Failed);
+        var succeeded = (await succeededPerDay.GetEnumerableAsync(ct)).ToDictionary(row => DateOnly.FromDateTime((DateTime)row[0]), row => (int)row[1]);
+        var failedOn = (await failedPerDay.GetEnumerableAsync(ct)).ToDictionary(row => DateOnly.FromDateTime((DateTime)row[0]), row => (int)row[1]);
         var days = Enumerable.Range(0, 14).Select(offset => today.AddDays(offset - 13))
-            .Select(date => perDay.TryGetValue(date, out var count) ? new JobDayCount(date, count.Item1, count.Item2) : new JobDayCount(date, 0, 0)).ToList();
+            .Select(date => new JobDayCount(date, succeeded.GetValueOrDefault(date), failedOn.GetValueOrDefault(date))).ToList();
         // A failure of a job the list hides (a disabled module's) would link to a 404: only the listed jobs' failures are named.
         var titles = jobs.ToDictionary(job => job.Id, job => job.Title, StringComparer.Ordinal);
         var failed = await JobLookup.Visible(session, viewer).Where(run => run.State == JobStates.Failed && run.FinishedAt >= week)
             .OrderByDescending(run => run.FinishedAt).Take(JobViews.FailureCount).Select(run => new { run.Id, run.JobId, run.FinishedAt, run.Error }).ToListAsync(ct);
         var failures = failed.Where(run => titles.ContainsKey(run.JobId))
             .Select(run => new JobFailure(run.Id, run.JobId, titles[run.JobId], run.FinishedAt!.Value, run.Error is null ? null : JobViews.FirstLine(run.Error))).ToList();
-        return new JobSummary((int)counts[0], (int)counts[1], (int)counts[2], (int)counts[3], days, failures);
+        return new JobSummary(await running.GetValueAsync(ct), await queued.GetValueAsync(ct), await failedDay.GetValueAsync(ct),
+            await failedWeek.GetValueAsync(ct), days, failures);
     }
 
     public async Task<JobRunList> Handle(ListJobRuns query, CancellationToken ct)

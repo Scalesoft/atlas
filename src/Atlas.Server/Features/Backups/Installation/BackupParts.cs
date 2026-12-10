@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using NHibernate.Linq;
+using Atlas.Server.Features.Vaults.Domain;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -193,17 +195,19 @@ internal sealed class VaultFilesPart(VaultFolders folders) : IBackupPart
         {
             yield break;
         }
-        var rows = await session.CreateSQLQuery("SELECT CAST(v.\"Id\" AS text) AS id, v.\"LocationId\" AS location, v.\"FileName\" AS file FROM \"Vault\" v "
-                + "JOIN \"VaultLocation\" l ON l.\"Id\" = v.\"LocationId\" WHERE l.\"Kind\" = 'managed' ORDER BY v.\"Id\"")
-            .ListAsync<object[]>(ct);
+        var rows = await (from v in session.Query<Vault>()
+                          join l in session.Query<VaultLocation>() on v.LocationId equals l.Id
+                          where l.Kind == VaultLocation.ManagedKind
+                          orderby v.Id
+                          select new { v.Id, v.LocationId, v.FileName }).ToListAsync(ct);
         foreach (var row in rows)
         {
-            var file = Path.Combine(folders.Managed((Guid)row[1]), (string)row[2]);
+            var file = Path.Combine(folders.Managed(row.LocationId), row.FileName);
             if (!File.Exists(file))
             {
                 continue;
             }
-            var path = Prefix + (string)row[0] + ".kdbx.enc";
+            var path = Prefix + row.Id.ToString("D") + ".kdbx.enc";
             // Small files, encrypted deterministically: an unchanged vault rewrites the same bytes, so nothing is committed.
             var bytes = key.Encrypt(path, await File.ReadAllBytesAsync(file, ct));
             yield return new BackupFile(path, () => new MemoryStream(bytes, false));

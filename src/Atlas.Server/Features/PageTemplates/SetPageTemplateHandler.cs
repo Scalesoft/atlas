@@ -1,4 +1,5 @@
 using NHibernate;
+using NHibernate.Linq;
 using Atlas.Server.Features.Pages.Contracts;
 using Atlas.Server.Features.Pages;
 using Atlas.Server.Features.Pages.Domain;
@@ -46,8 +47,8 @@ public sealed class SetPageTemplateHandler(ISession session, IContentAccess acce
             page.IsTemplate = command.IsTemplate;
             // Templates leave the AI index and the relations: the derived rows rebuild from the page, nobody is told.
             outbox.ContentRebuilt(page.Id, PagesAtlasModule.ContentType);
-            await session.CreateSQLQuery("UPDATE \"SpaceOrganization\" SET \"Version\"=\"Version\"+1 WHERE \"SpaceId\"=:space")
-                .SetParameter("space", spaceId).ExecuteUpdateAsync(ct);
+            await session.Query<PageOrganization.Domain.SpaceOrganization>().Where(x => x.SpaceId == spaceId)
+                .UpdateBuilder().Set(x => x.Version, x => x.Version + 1).UpdateAsync(ct);
             changes.Changed();
         }
         return await reader.ReadEditedWithoutProofAsync(page.Id, ct);

@@ -110,7 +110,8 @@ public sealed class ObjectTrashHandler
         m_session.Evict(envelope);
         await ObjectPurge.AuditAsync(m_session, envelope.Id, envelope.TypeId, envelope.Scope, envelope.SpaceId, envelope.Title, actor.Id, null, ct);
         await ObjectPurge.ForgetAsync(m_session, [envelope.Id], actor.Id, ct);
-        await m_session.CreateSQLQuery("""DELETE FROM "ContentResource" WHERE "Id" = :id""").SetParameter("id", envelope.Id).ExecuteUpdateAsync(ct);
+        // The envelope was evicted: LINQ DML deletes the row behind the session, as the statement it replaces did.
+        await NHibernate.Linq.DmlExtensionMethods.DeleteAsync(m_session.Query<ContentResource>().Where(x => x.Id == envelope.Id), ct);
         m_changes.Changed();
     }
 

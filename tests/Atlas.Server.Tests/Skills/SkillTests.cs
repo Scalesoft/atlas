@@ -154,6 +154,9 @@ public sealed class SkillTests
         Assert.Empty((await f.As<ExpertList>(f.Reader, new FindExperts($"Veřejné {own}"))).Topic!.Parents);
         Assert.Equal($"Tajný obor {own}", (await f.As<ContactSkills>(f.Writer, new GetContactSkills(person))).Skills.Single(x => x.TagId == narrow).Group);
         Assert.Null(Assert.Single((await f.As<ContactSkills>(f.Reader, new GetContactSkills(person))).Skills).Group);
+        // Removed, the link is gone for the writer too.
+        await f.As<TopicView>(f.Writer, new LinkTopics(narrow, broad, Remove: true));
+        Assert.Empty((await f.As<ExpertList>(f.Writer, new FindExperts($"Veřejné {own}"))).Topic!.Parents);
     }
 
     [PostgreSqlFact]

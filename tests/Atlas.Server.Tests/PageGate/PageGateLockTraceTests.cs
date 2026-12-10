@@ -277,7 +277,7 @@ public sealed class PageGateLockTraceTests
                 read Page
                 Page FOR SHARE
                 read Page
-                """, 19);
+                """, 16); // 19 until the AI policy resolved in one round trip instead of four (persistence batch 4)
         }
         Assert.Equal(template.Id, Assert.Single(outline.Templates).PageId);
         // The second read of a writing request: the page again and the template it depends on, which is not held this time.
@@ -285,7 +285,7 @@ public sealed class PageGateLockTraceTests
             readLadder + """
 
                 Page FOR SHARE
-                """, 17);
+                """, 14); // 17 before the one-round-trip AI policy
         // The history reads. Before PageGate they locked the page row and loaded it in a second statement (read Page, 14 each).
         var firstRevision = await f.RevisionAsync(page.Id, 1);
         Expect("GetPageHistory", await f.RecordAsync<PageHistoryList>(f.Writer, new GetPageHistory(page.Id, null, 20)), readLadder, 12);

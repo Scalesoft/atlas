@@ -51,11 +51,8 @@ public sealed class PageVerificationReader(ISession session, TimeProvider clock)
     public async Task<long> ReadersAsync(Guid pageId, CancellationToken ct)
     {
         var (start, end) = Queries.SpaceReadership.LastDays(ReaderDays, clock.GetUtcNow().UtcDateTime);
-        return await session.CreateSQLQuery("""
-                SELECT count(DISTINCT v."UserId") AS "Readers" FROM "PageView" v WHERE v."PageId"=:page AND v."ViewedAt">=:start AND v."ViewedAt"<:end
-                """).AddScalar("Readers", NHibernate.NHibernateUtil.Int64).SetParameter("page", pageId)
-            .SetParameter("start", start, NHibernate.NHibernateUtil.UtcDateTime).SetParameter("end", end, NHibernate.NHibernateUtil.UtcDateTime)
-            .UniqueResultAsync<long>(ct);
+        return await session.QueryOver<PersonalLibrary.Domain.PageReading>().Where(v => v.PageId == pageId && v.ViewedAt >= start && v.ViewedAt < end)
+            .Select(NHibernate.Criterion.Projections.CountDistinct<PersonalLibrary.Domain.PageReading>(v => v.UserId)).SingleOrDefaultAsync<int>(ct);
     }
 
     private static short? Short(System.Data.Common.DbDataReader row, int column) => row.IsDBNull(column) ? null : row.GetInt16(column);

@@ -44,11 +44,11 @@ public sealed class SetCatalogPageHandler(ISession session, PageGate gate, ICont
         {
             await session.DeleteAsync(mark, ct);
         }
-        await session.CreateSQLQuery("""
-                INSERT INTO "ProjectorCatalogEvent"("PageId","ActorId","IsCatalog","Channel","ApiTokenId") VALUES (:page,:actor,:catalog,:channel,:token)
-                """).SetParameter("page", command.PageId).SetParameter("actor", edited.Actor.Id).SetParameter("catalog", command.IsCatalog)
-            .SetParameter("channel", channel.Current.Code).SetParameter("token", channel.Current.ApiTokenId, NHibernate.NHibernateUtil.Guid)
-            .ExecuteUpdateAsync(ct);
+        await session.SaveAsync(new ProjectorCatalogEvent
+        {
+            PageId = command.PageId, ActorId = edited.Actor.Id, IsCatalog = command.IsCatalog, Channel = channel.Current.Code,
+            ApiTokenId = channel.Current.ApiTokenId,
+        }, ct);
         return new CatalogPageState(command.PageId, command.IsCatalog);
     }
 }

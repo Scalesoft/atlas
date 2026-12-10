@@ -115,7 +115,7 @@ public sealed class GitCommand
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new GitException($"Program {program} není na serveru dostupný. Nainstalujte git a OpenSSH klienta.", ex);
+            throw StartFailure(program, ex);
         }
         // Backups yield the CPU to the editors (owner, 2026-11-08): nice 10 on Linux, BelowNormal on Windows; git's children inherit it.
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
@@ -143,6 +143,16 @@ public sealed class GitCommand
             throw new GitException($"Příkaz {Name(program, arguments)} nedoběhl včas.");
         }
     }
+
+    /// <summary>
+    /// A program that did not start: not installed (its file is missing: ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ENOENT) or refused by the
+    /// system (out of memory, commit or handles, such as ERROR_COMMITMENT_LIMIT 1455 on a loaded machine), told apart with the system's code,
+    /// so a full machine is never reported as a missing git.
+    /// </summary>
+    public static GitException StartFailure(string program, System.ComponentModel.Win32Exception error)
+        => error.NativeErrorCode is 2 or 3
+            ? new GitException($"Program {program} není na serveru dostupný. Nainstalujte git a OpenSSH klienta.", error)
+            : new GitException($"Program {program} se nepodařilo spustit (systémová chyba {error.NativeErrorCode}: {error.Message}).", error);
 
     /// <summary>"git push" or "ssh-keygen": enough to tell the failing step, never the arguments (URLs, paths).</summary>
     private static string Name(string program, IEnumerable<string> arguments)

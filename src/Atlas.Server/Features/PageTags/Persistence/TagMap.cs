@@ -16,5 +16,7 @@ public sealed class TagMap : ClassMapping<Tag>
         Property(x => x.NormalizedName, m => { m.Length(48); m.NotNullable(true); });
         Property(x => x.CreatedAt, m => { m.Type(NHibernateUtil.UtcDateTime); m.NotNullable(true); });
         Property(x => x.CreatedById, m => m.NotNullable(true));
+        Property(x => x.MergedIntoId);
+        Property(x => x.CategoryId);
     }
 }

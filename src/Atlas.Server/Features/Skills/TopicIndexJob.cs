@@ -151,6 +151,12 @@ public sealed class TopicIndexJob : IJobDefinition
         return any;
     }
 
+    /// <summary>The next topics of the generation's embeddings by id (the keyset of <see cref="RefreshAsync"/>).</summary>
+    private static Task<List<Guid>> NextTagsAsync(ISession session, Guid generation, Guid after, CancellationToken ct)
+        => session.ReadRowsAsync("""
+            SELECT "TagId" FROM "TopicEmbedding" WHERE "GenerationId" = :g AND "TagId" > :after ORDER BY "TagId" LIMIT :batch
+            """, new Dictionary<string, object> { ["g"] = generation, ["after"] = after, ["batch"] = Batch }, row => row.GetGuid(0), ct);
+
     /// <summary>Every topic's own list of nearest topics from <see cref="SkillRanking.Suggestion"/> on, in keyset batches by topic id.</summary>
     private static async Task<TopicIndexProgress> RefreshAsync(JobContext context, Guid generation, TopicIndexProgress progress, CancellationToken ct)
     {
@@ -159,9 +165,7 @@ public sealed class TopicIndexJob : IJobDefinition
             var after = progress.After;
             var next = await context.StepAsync(async (session, token) =>
             {
-                var tags = await session.ReadRowsAsync("""
-                    SELECT "TagId" FROM "TopicEmbedding" WHERE "GenerationId" = :g AND "TagId" > :after ORDER BY "TagId" LIMIT :batch
-                    """, new Dictionary<string, object> { ["g"] = generation, ["after"] = after, ["batch"] = Batch }, row => row.GetGuid(0), token);
+                var tags = await NextTagsAsync(session, generation, after, token);
                 if (tags.Count == 0)
                 {
                     return progress with { Refreshing = null, After = Guid.Empty };

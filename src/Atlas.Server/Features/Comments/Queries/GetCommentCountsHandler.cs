@@ -32,14 +32,14 @@ public sealed class GetCommentCountsHandler
             throw CommentErrors.Invalid($"Počet komentářů jde zjistit nejvýše u {MaxObjects} objektů najednou.");
         }
         var actor = await m_access.LockActorAsync(null, ct);
-        var rows = await m_session.CreateSQLQuery("""
-                SELECT c."ObjectId" AS id, r."TypeId" AS type, count(*) AS count
-                FROM "Comment" c JOIN "ContentResource" r ON r."Id" = c."ObjectId"
-                WHERE c."ObjectId" = ANY(CAST(string_to_array(:ids, ',') AS uuid[])) AND c."DeletedAt" IS NULL AND r."TrashedAt" IS NULL
-                GROUP BY c."ObjectId", r."TypeId"
-                """)
-            .AddScalar("id", NHibernateUtil.Guid).AddScalar("type", NHibernateUtil.String).AddScalar("count", NHibernateUtil.Int32)
-            .SetParameter("ids", string.Join(',', query.ObjectIds.Distinct()))
+        Comment comment = null!;
+        Platform.Resources.ContentResource resource = null!;
+        var rows = await m_session.QueryOver(() => comment)
+            .JoinEntityAlias(() => resource, () => resource.Id == comment.ObjectId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(new Platform.Persistence.UuidIn("comment.ObjectId", query.ObjectIds.Distinct()))
+            .And(() => comment.DeletedAt == null && resource.TrashedAt == null)
+            .Select(NHibernate.Criterion.Projections.Group(() => comment.ObjectId), NHibernate.Criterion.Projections.Group(() => resource.TypeId),
+                NHibernate.Criterion.Projections.RowCount())
             .ListAsync<object[]>(ct);
         var counts = new Dictionary<Guid, int>();
         foreach (var row in rows)

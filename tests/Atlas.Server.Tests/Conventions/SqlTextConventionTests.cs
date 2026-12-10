@@ -103,7 +103,7 @@ public sealed partial class SqlTextConventionTests
         AssertCeiling("The justified calls", Justified.Values.Sum(native => native.Calls), JustifiedCeiling);
         AssertCeiling("The SQL literals", SqlLiterals.Values.Sum(), SqlLiteralCeiling);
         AssertCeiling("HQL", ServerIl.Calls.Count(call => IsHql(call.Callee)), HqlCeiling);
-        var orphans = Debt.Where(pair => pair.Value.Batch is < 1 or > 13).Select(pair => pair.Key).ToArray();
+        var orphans = Debt.Where(pair => pair.Value.Batch is < 1 or > 14).Select(pair => pair.Key).ToArray();
         Assert.True(orphans.Length == 0, "Debt without a batch of docs/persistence-queryover-plan.md § 6: " + string.Join(", ", orphans));
     }
 
@@ -215,7 +215,6 @@ public sealed partial class SqlTextConventionTests
         ["Platform/Objects/ObjectPurge.cs"] = "deletes the nodes pointing at purged objects and moves their spaces' tree token",
         ["Features/PageOrganization/Domain/PagePurge.cs"] = "PurgedAt of a page and its emptied revisions: no column anything derives from",
         ["Features/Contacts/Commands/ContactCommands.cs"] = "a merged contact's nodes point at the survivor (TargetId): not a tree column",
-        ["Features/PageHistory/Commands/NameVersionHandler.cs"] = "the label of an immutable revision: nothing derives from it",
         ["Features/Contacts/ContactLinkMigration.cs"] = "rewrites a revision's ContentJson in place: no insert, nothing derived here",
         ["Features/Pages/Domain/RequirementPageConversion.cs"] = "rewrites a revision's ContentJson in place: no insert, nothing derived here",
         ["Features/Backups/Installation/InstallationModules.cs"] = "the restore's touches of unchanged columns and version groups of an old dump; the "

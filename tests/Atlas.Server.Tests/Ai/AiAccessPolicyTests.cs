@@ -10,6 +10,7 @@ using Atlas.Server.Features.Assistant.Domain;
 using Atlas.Server.Tests.Ai.Fakes;
 using Atlas.Server.Tests.Assistant;
 using Atlas.Server.Tests.Hub;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Atlas.Server.Tests.Ai;
@@ -66,6 +67,13 @@ public sealed class AiAccessPolicyTests
         }
         Assert.Equal(AiMessageState.Withheld, (await completion).State);
         Assert.Null((await f.StoredAsync(prepared.MessageId)).Message.Answer);
+
+        // Every AI request resolves the policy: the global switch, the task defaults, the personal and the group policies in one round trip.
+        using var scope = f.Index.Host.Services.CreateScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<AiPolicyResolver>();
+        using var recording = Atlas.Server.Tests.Platform.SqlRecording.Start();
+        Assert.False((await resolver.ResolveAsync(user.Id, CancellationToken.None)).Enabled);
+        Assert.Single(recording.Statements);
     }
 
     [PostgreSqlFact]

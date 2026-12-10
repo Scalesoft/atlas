@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using NHibernate;
+using NHibernate.Linq;
 using Atlas.Server.Features.Assistant.Contracts;
 using Atlas.Server.Platform.Persistence;
 using ISession = NHibernate.ISession;
@@ -54,66 +55,51 @@ public sealed class AiProposalStore(ISession session, IAtlasLocks locks)
 {
     private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web);
 
-    private const string Columns = """
-        p."Id",p."MessageId",p."ConversationId",p."Tool",CAST(p."Arguments" AS text) AS "Arguments",CAST(p."Items" AS text) AS "Items",
-        p."State",CAST(p."Results" AS text) AS "Results",p."CreatedAt",p."ExpiresAt",p."DecidedAt"
-        """;
-
     public async Task InsertAsync(AiToolProposalRow row, CancellationToken ct)
-        => await session.CreateSQLQuery("""
-            INSERT INTO "AiToolProposal"("Id","MessageId","ConversationId","Tool","Arguments","Items","State","CreatedAt","ExpiresAt")
-            VALUES (:id,:message,:conversation,:tool,CAST(:arguments AS jsonb),CAST(:items AS jsonb),'pending',:created,:expires)
-            """)
-            .SetParameter("id", row.Id).SetParameter("message", row.MessageId).SetParameter("conversation", row.ConversationId)
-            .SetParameter("tool", row.Tool).SetParameter("arguments", row.Arguments, NHibernateUtil.StringClob)
-            .SetParameter("items", JsonSerializer.Serialize(row.Items.Select(item => item with { Status = null, Code = null }), s_json), NHibernateUtil.StringClob)
-            .SetParameter("created", row.CreatedAt, NHibernateUtil.UtcDateTime).SetParameter("expires", row.ExpiresAt, NHibernateUtil.UtcDateTime)
-            .ExecuteUpdateAsync(ct);
+    {
+        await session.SaveAsync(new AiToolProposal
+        {
+            Id = row.Id, MessageId = row.MessageId, ConversationId = row.ConversationId, Tool = row.Tool, Arguments = row.Arguments,
+            Items = JsonSerializer.Serialize(row.Items.Select(item => item with { Status = null, Code = null }), s_json), State = AiProposalState.Pending,
+            CreatedAt = row.CreatedAt, ExpiresAt = row.ExpiresAt,
+        }, ct);
+        await session.FlushAsync(ct);
+    }
 
     /// <summary>A new message closes the conversation's open proposal (spec §6.1 step 5): superseded, or expired when it already was.</summary>
     public async Task SupersedeAsync(Guid conversationId, DateTime now, CancellationToken ct)
-        => await session.CreateSQLQuery("""
-            UPDATE "AiToolProposal" SET "State"=CASE WHEN "ExpiresAt"<=:now THEN 'expired' ELSE 'superseded' END,"DecidedAt"=:now
-            WHERE "ConversationId"=:conversation AND "State"='pending'
-            """)
-            .SetParameter("conversation", conversationId).SetParameter("now", now, NHibernateUtil.UtcDateTime).ExecuteUpdateAsync(ct);
+        => await session.Query<AiToolProposal>().Where(p => p.ConversationId == conversationId && p.State == AiProposalState.Pending)
+            .UpdateBuilder().Set(p => p.State, p => p.ExpiresAt <= now ? AiProposalState.Expired : AiProposalState.Superseded)
+            .Set(p => p.DecidedAt, (DateTime?)now).UpdateAsync(ct);
 
     /// <summary>The owner's proposal, optionally under its decision lock; null when missing or somebody else's.</summary>
     public async Task<AiToolProposalRow?> OwnedAsync(Guid id, Guid ownerId, bool forUpdate, CancellationToken ct)
     {
         // Decisions on one proposal run one at a time; the state change itself is also a compare-and-set (MoveAsync).
         if (forUpdate) await locks.AcquireAdvisoryAsync($"ai-proposal:{id:N}", ct);
-        var rows = await Query("""
-            JOIN "AiConversation" c ON c."Id"=p."ConversationId" WHERE p."Id"=:id AND c."OwnerId"=:owner
-            """).SetParameter("id", id).SetParameter("owner", ownerId).ListAsync<object[]>(ct);
-        return rows.Count == 0 ? null : ToRow(rows[0]);
+        AiToolProposal proposal = null!;
+        AiConversationOwner conversation = null!;
+        var found = await session.QueryOver(() => proposal)
+            .JoinEntityAlias(() => conversation, () => conversation.Id == proposal.ConversationId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => proposal.Id == id && conversation.OwnerId == ownerId)
+            .SingleOrDefaultAsync(ct);
+        return found is null ? null : ToRow(found);
     }
 
     /// <summary>The proposals of these answers (the history of an agent turn).</summary>
     public async Task<IReadOnlyList<AiToolProposalRow>> ForMessagesAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct)
         => messageIds.Count == 0
             ? []
-            : (await Query("""WHERE p."MessageId" IN (:ids)""").SetParameterList("ids", messageIds.Distinct().ToArray()).ListAsync<object[]>(ct))
+            : (await session.QueryOver<AiToolProposal>().Where(new UuidIn(nameof(AiToolProposal.MessageId), messageIds.Distinct())).ListAsync(ct))
                 .Select(ToRow).ToArray();
 
     /// <summary>Moves the proposal from <paramref name="from"/> to <paramref name="state"/>; false when it is no longer there.</summary>
     public async Task<bool> MoveAsync(Guid id, string from, string state, IReadOnlyList<AiProposalResult>? results, DateTime now, CancellationToken ct)
-        => await session.CreateSQLQuery("""
-            UPDATE "AiToolProposal" SET "State"=:state,"Results"=CAST(:results AS jsonb),"DecidedAt"=COALESCE("DecidedAt",:now)
-            WHERE "Id"=:id AND "State"=:from
-            """)
-            .SetParameter("id", id).SetParameter("from", from).SetParameter("state", state)
-            .SetParameter("results", results is null ? null : JsonSerializer.Serialize(results, s_json), NHibernateUtil.StringClob)
-            .SetParameter("now", now, NHibernateUtil.UtcDateTime).ExecuteUpdateAsync(ct) == 1;
+        => await session.Query<AiToolProposal>().Where(p => p.Id == id && p.State == from)
+            .UpdateBuilder().Set(p => p.State, state).Set(p => p.Results, results is null ? null : JsonSerializer.Serialize(results, s_json))
+            .Set(p => p.DecidedAt, p => p.DecidedAt ?? now).UpdateAsync(ct) == 1;
 
-    private ISQLQuery Query(string tail) => session.CreateSQLQuery($"""SELECT {Columns} FROM "AiToolProposal" p {tail}""")
-        .AddScalar("Id", NHibernateUtil.Guid).AddScalar("MessageId", NHibernateUtil.Guid).AddScalar("ConversationId", NHibernateUtil.Guid)
-        .AddScalar("Tool", NHibernateUtil.String).AddScalar("Arguments", NHibernateUtil.StringClob).AddScalar("Items", NHibernateUtil.StringClob)
-        .AddScalar("State", NHibernateUtil.String).AddScalar("Results", NHibernateUtil.StringClob).AddScalar("CreatedAt", NHibernateUtil.UtcDateTime)
-        .AddScalar("ExpiresAt", NHibernateUtil.UtcDateTime).AddScalar("DecidedAt", NHibernateUtil.UtcDateTime);
-
-    private static AiToolProposalRow ToRow(object[] row) => new((Guid)row[0], (Guid)row[1], (Guid)row[2], (string)row[3], (string)row[4],
-        JsonSerializer.Deserialize<AiProposalItemView[]>((string)row[5], s_json) ?? [], (string)row[6],
-        row[7] is string results ? JsonSerializer.Deserialize<AiProposalResult[]>(results, s_json) : null,
-        (DateTime)row[8], (DateTime)row[9], (DateTime?)row[10]);
+    private static AiToolProposalRow ToRow(AiToolProposal row) => new(row.Id, row.MessageId, row.ConversationId, row.Tool, row.Arguments,
+        JsonSerializer.Deserialize<AiProposalItemView[]>(row.Items, s_json) ?? [], row.State,
+        row.Results is { } results ? JsonSerializer.Deserialize<AiProposalResult[]>(results, s_json) : null, row.CreatedAt, row.ExpiresAt, row.DecidedAt);
 }

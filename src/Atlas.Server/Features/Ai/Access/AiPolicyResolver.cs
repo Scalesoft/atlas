@@ -19,18 +19,21 @@ public sealed class AiPolicyResolver(ISession session, ConversationStore convers
 
     public async Task<AiResolvedPolicy> ResolveAsync(Guid userId, CancellationToken ct)
     {
-        var global = await session.CreateSQLQuery("""SELECT "Enabled" FROM "AiSetting" WHERE "ActiveTo" IS NULL""").UniqueResultAsync<bool?>(ct) ?? false;
-        var json = await session.CreateSQLQuery("""SELECT "TasksJson" FROM "AiFeatureSettings" WHERE "ActiveTo" IS NULL""").UniqueResultAsync<string>(ct);
-        var defaults = CurrentAiSettings.ResolveTasks(json);
-        var personal = await session.CreateSQLQuery("""
-            SELECT "Enabled","SearchAnswerDailyLimit","ChatAnswerDailyLimit","PageSummaryDailyLimit","AgentDailyLimit","ToolsEnabled"
-            FROM "UserAiPolicy" WHERE "UserId"=:id AND "ActiveTo" IS NULL
-            """).SetParameter("id", userId).UniqueResultAsync<object[]>(ct);
-        var groups = await session.CreateSQLQuery("""
+        // One round trip: the global switch, the task defaults, the personal policy and the policies of the account's groups.
+        var globalRead = session.QueryOver<Settings.Domain.AiSetting>().Where(x => x.ActiveTo == null).Select(x => x.Enabled).FutureValue<bool?>();
+        var tasksRead = session.QueryOver<Settings.Domain.AiFeatureSettings>().Where(x => x.ActiveTo == null).Select(x => x.TasksJson).FutureValue<string>();
+        var personalRead = session.QueryOver<UserAiPolicy>().Where(x => x.UserId == userId && x.ActiveTo == null)
+            .Select(x => x.Enabled, x => x.SearchAnswerDailyLimit, x => x.ChatAnswerDailyLimit, x => x.PageSummaryDailyLimit, x => x.AgentDailyLimit, x => x.ToolsEnabled)
+            .FutureValue<object[]>();
+        var groupsRead = session.CreateSQLQuery("""
             SELECT DISTINCT p."GroupId",g."Name",p."SearchAnswerDailyLimit",p."ChatAnswerDailyLimit",p."PageSummaryDailyLimit",p."AgentDailyLimit",p."ToolsEnabled"
             FROM "EffectiveGroupMember" m JOIN "GroupAiPolicy" p ON p."GroupId"=m."GroupId" AND p."ActiveTo" IS NULL AND p."Enabled"
             JOIN "UserGroup" g ON g."Id"=p."GroupId" WHERE m."UserId"=:id ORDER BY p."GroupId"
-            """).SetParameter("id", userId).ListAsync<object[]>(ct);
+            """).SetParameter("id", userId).Future<object[]>();
+        var global = await globalRead.GetValueAsync(ct) ?? false;
+        var defaults = CurrentAiSettings.ResolveTasks(await tasksRead.GetValueAsync(ct));
+        var personal = await personalRead.GetValueAsync(ct);
+        IList<object[]> groups = (await groupsRead.GetEnumerableAsync(ct)).ToList();
         // A limit task without a catalog row yet (assistant.agent before its feature row) has no wiki default.
         var limits = LimitTasks.Select((task, i) => ResolveLimit(task, defaults.TryGetValue(task, out var setting) ? setting.DailyLimit : null, i, personal, groups)).ToArray();
         var enabled = global && ((bool?)personal?[0] ?? groups.Count > 0);

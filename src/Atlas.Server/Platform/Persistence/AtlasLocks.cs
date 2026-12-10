@@ -5,6 +5,13 @@ using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Platform.Persistence;
 
+/// <summary>The strength of a row lock: exclusive (FOR UPDATE) or shared (FOR SHARE).</summary>
+public enum RowLock
+{
+    Update,
+    Share,
+}
+
 public sealed class AtlasLocks : IAtlasLocks
 {
     private const long ContentLockKey = 731145012;
@@ -84,7 +91,7 @@ public sealed class AtlasLocks : IAtlasLocks
 
     public async Task<bool> LockSpaceForUpdateAsync(Guid spaceId, CancellationToken ct)
     {
-        return (await LockRowsForUpdateAsync<Space>([spaceId], ct)).Count > 0;
+        return (await LockRowsAsync<Space, Guid>([spaceId], RowLock.Update, ct)).Count > 0;
     }
 
     public async Task<bool> LockPageSharedAsync(Guid pageId, CancellationToken ct)
@@ -94,7 +101,7 @@ public sealed class AtlasLocks : IAtlasLocks
 
     public async Task<bool> LockPageForUpdateAsync(Guid pageId, CancellationToken ct)
     {
-        return (await LockRowsForUpdateAsync<Page>([pageId], ct)).Count > 0;
+        return (await LockRowsAsync<Page, Guid>([pageId], RowLock.Update, ct)).Count > 0;
     }
 
     public Task<Page?> ReadPageSharedAsync(Guid pageId, CancellationToken ct)
@@ -117,7 +124,7 @@ public sealed class AtlasLocks : IAtlasLocks
 
     public async Task<bool> LockAccountForUpdateAsync(Guid userId, CancellationToken ct)
     {
-        return (await LockRowsForUpdateAsync<UserAccount>([userId], ct)).Count > 0;
+        return (await LockRowsAsync<UserAccount, Guid>([userId], RowLock.Update, ct)).Count > 0;
     }
 
     public async Task SetActorAsync(Guid actorId, CancellationToken ct, Guid? browserSessionId = null)
@@ -161,22 +168,29 @@ public sealed class AtlasLocks : IAtlasLocks
 
     public Task<IReadOnlyList<Guid>> LockPagesForUpdateAsync(IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
     {
-        return LockRowsForUpdateAsync<Page>(pageIds, ct);
+        return LockRowsAsync<Page, Guid>(pageIds, RowLock.Update, ct);
     }
 
     /// <summary>
-    /// The rows of these ids FOR UPDATE in id order (a deterministic lock order), without loading them; the ids found. One uuid[] parameter
+    /// The rows of these ids FOR UPDATE or FOR SHARE (<paramref name="strength"/>) in id order (a deterministic lock order), without loading them; the ids found. One uuid[] parameter
     /// for any number of ids. The table and its id column come from the entity's mapping. NHibernate locks a row only by loading its entity
     /// (criteria drop the lock of a projection, LINQ rejects it), and a locking load reads the whole row and, for a Page, bypasses
     /// GetForUpdateAsync. Nothing is flushed first: the lock comes before whatever the caller has pending.
     /// </summary>
-    private async Task<IReadOnlyList<Guid>> LockRowsForUpdateAsync<TEntity>(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    public async Task<IReadOnlyList<TId>> LockRowsAsync<TEntity, TId>(IReadOnlyCollection<TId> ids, RowLock strength, CancellationToken ct)
     {
         RequireTransaction();
         var entity = (AbstractEntityPersister)m_session.SessionFactory.GetClassMetadata(typeof(TEntity));
         var id = entity.IdentifierColumnNames.Single();
-        var found = await m_session.CreateSQLQuery($"SELECT {id} FROM {entity.TableName} WHERE {id} = ANY(:ids) ORDER BY {id} FOR UPDATE")
-            .SetParameter("ids", ids.ToArray()).ListAsync<Guid>(ct);
+        var clause = strength switch
+        {
+            RowLock.Update => "FOR UPDATE",
+            RowLock.Share => "FOR SHARE",
+            _ => throw new ArgumentOutOfRangeException(nameof(strength), strength, null),
+        };
+        // One array parameter (uuid[] or text[], registered for Guid[] and string[]) whatever the number of ids.
+        var found = await m_session.CreateSQLQuery($"SELECT {id} FROM {entity.TableName} WHERE {id} = ANY(:ids) ORDER BY {id} {clause}")
+            .SetParameter("ids", ids.ToArray()).ListAsync<TId>(ct);
         return found.ToList();
     }
 
