@@ -181,7 +181,7 @@ zdvojí horkou cestu, platí totéž co u upsertu.
 | 6 | Databázový čas: helper se **dvěma** hodinami, transakční čas (`current_timestamp`, dnes HQL v `DatabaseClock`, záměrně) a čas příkazu (`statement_timestamp`, dnes samostatné `SELECT` v `SetSpaceGrantHandler`, `HubReads`); v dotazech registrovaná funkce. Kde dnes rozhoduje databázový čas (hranice grantů proti vylučovacím omezením, fronta indexu), zůstane databázový čas; aplikační hodiny jen tam, kde SQL používá „teď“ bez porovnání s uloženými hranicemi. Tím zmizí poslední HQL a HQL se plošně zakáže | 0,5 |
 | 7 | Zámky: všechny advisory zámky do `AtlasLocks`, sdílené zámky řádků zůstávají jako SQL v `AtlasLocks` (§ 3); helper vzoru upsertu | 1 |
 | 8 | `TreeSignal` (jediné `pg_notify`) a služba nastavení transakce (§ 3) | 0,5 |
-| 9 | Jeden test všech map: `SchemaValidator` NHibernate proti migrované databázi (tabulky, sloupce, typy); levnější než načíst a uložit každou mapu, což by potřebovalo seed cizích klíčů | 0,5 |
+| 9 | Jeden test všech map proti migrované databázi (tabulky, sloupce, typy, NOT NULL u hodnotových typů): hotovo v 5.4 jako `MappingSchemaTests`, vlastní porovnání metadat mapování s `information_schema` místo `SchemaValidator` NHibernate (ten nezná jsonb, pole ani vlastní typy); hned našel `Notification.LastMessageId` (long proti uuid) a nenulový `PageSourceEditEvent.ActorId` | 0,5 |
 
 Dohromady **10–12 dní**.
 
@@ -251,7 +251,7 @@ pohledů je změna schématu, kterou nová verze potřebuje hned a která nekonv
 
 **Rozsah 5.4 a 5.5** (rozhodnuto 9. 12. 2026). Do 5.4 jdou v tomto pořadí:
 1. dávka 1;
-2. z dávky 2 jen dialektové funkce, databázové hodiny, futures a zámky (klíčové typy a `SchemaValidator` až v 5.5);
+2. z dávky 2 jen dialektové funkce, databázové hodiny, futures a zámky (klíčové typy až v 5.5; test všech map proti schématu přibyl v 5.4 během dávky 7, viz § 4.2 bod 9);
 3. dávky 5, 6 a 8;
 4. dávka 4 bez čtení přes pohledy přístupu;
 5. dávka 7 bez Collaboration a Boards;

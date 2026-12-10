@@ -8,6 +8,6 @@ public class PageSourceEditEvent
     public virtual long Id { get; set; }
     public virtual Guid PageId { get; set; }
     public virtual Guid RevisionId { get; set; }
-    public virtual Guid ActorId { get; set; }
+    public virtual Guid? ActorId { get; set; }
     public virtual string Action { get; set; } = SourceEdited;
 }

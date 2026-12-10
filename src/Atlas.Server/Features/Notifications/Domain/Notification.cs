@@ -11,7 +11,7 @@ public class Notification
     public virtual string AggregationKey { get; set; } = "";
     public virtual Guid? ActorId { get; set; }
     public virtual int EventCount { get; set; }
-    public virtual long LastMessageId { get; set; }
+    public virtual Guid? LastMessageId { get; set; }
     public virtual DateTime CreatedAt { get; set; }
     public virtual DateTime UpdatedAt { get; set; }
     public virtual DateTime? ReadAt { get; set; }
