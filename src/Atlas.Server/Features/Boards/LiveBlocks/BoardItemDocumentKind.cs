@@ -50,6 +50,7 @@ public static class BoardItemDocumentKind
         services.AddKeyedScoped<ICollaborationDocumentAuthorizer, BoardItemDocumentAuthorizer>(Name);
         services.AddSingleton<BoardItemSeeds>();
         services.AddScoped<BoardItemPropagation>();
+        services.AddScoped<BoardItemLiveWrites>();
         return services;
     }
 }

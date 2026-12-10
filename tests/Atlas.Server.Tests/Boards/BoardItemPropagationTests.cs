@@ -72,6 +72,40 @@ public sealed class BoardItemPropagationTests
         Assert.Contains("const b = 1", await MaterializedAsync(f, next, seeded!));
     }
 
+    /// <summary>The board's Zpět, MCP or an older editor write a block someone is typing in: the typing is saved first, as theirs, then
+    /// the write reaches the document as one more collaborator's edit; the document goes on (analysis § 2.3, „živý zápis zvenku“).</summary>
+    [PostgreSqlFact]
+    public async Task A_block_written_while_someone_types_in_it_saves_their_typing_and_reaches_their_document_live()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var adminId = Guid.Parse((await AtlasHttpSite.Json(await admin.GetAsync("/api/auth/me"), HttpStatusCode.OK))["id"]!.GetValue<string>());
+        var space = await AtlasHttpSite.OwnSpaceAsync(admin);
+        var board = Guid.Parse((await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/spaces/{space}/boards", new { title = "Plan" }),
+            HttpStatusCode.Created))["id"]!.GetValue<string>());
+        var item = Guid.NewGuid();
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")])), HttpStatusCode.OK);
+        var opened = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/items/{item}/collaboration",
+            new { schema = Schema }), HttpStatusCode.OK);
+        var session = new BoardItemCollaborationSession(opened["documentId"]!.GetValue<string>(), Guid.Parse(opened["generation"]!.GetValue<string>()));
+        await TypeAsync(site.Services, session, adminId, "const a = 2");
+
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 9").Item!.Props!.DeepClone())])), HttpStatusCode.OK);
+
+        var batches = (await AtlasHttpSite.Json(await admin.GetAsync($"/api/boards/{board}/operations?after=1"), HttpStatusCode.OK))["batches"]!.AsArray();
+        Assert.Equal(["const a = 2", "const b = 9"], batches.Select(batch => batch!["changes"]![0]!["props"]!["block"]!["content"]![0]!["text"]!.GetValue<string>()));
+        var stored = await site.Services.GetRequiredService<IDocumentStore>().LoadAsync(session.DocumentId, default);
+        Assert.Equal(2, stored!.Seq);
+        var materialized = await site.Services.GetRequiredService<ILiveWriteAuthority>().CheckpointAsync(Schema, stored.Snapshot!,
+            stored.Updates.Select(update => update.Update.ToArray()).ToArray(), stored.Seq, default);
+        Assert.Contains("const b = 9", materialized.Projections.EditorJson.GetRawText());
+        Assert.Equal(2L, await OutboxTests.ScalarAsync(site.ConnectionString,
+            $"""SELECT "LastSavedSequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}' AND "Generation" = '{session.Generation}'"""));
+    }
+
     private static async Task<BoardItemCollaborationSession> OpenSeededAsync(BoardsFixture f, Guid board, Guid item)
     {
         var session = await f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, item, Schema));

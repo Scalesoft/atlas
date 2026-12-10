@@ -59,8 +59,11 @@ public static class BoardEndpoints
             .ProducesProblem(403)
             .ProducesProblem(404)
             .WithSummary("Move the board to the space's trash (untrash brings it back). Requires Writer in the space.");
-        var apply = group.MapPost("/boards/{boardId:guid}/operations", async (Guid boardId, BoardBatchRequest request, IMessageBus bus, CancellationToken ct)
-                => Results.Ok(await bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(boardId, request.OperationId, request.Changes), ct)))
+        // A block someone is editing gets the batch's block live (F2): the document gate before the batch's transaction.
+        var apply = group.MapPost("/boards/{boardId:guid}/operations", async (Guid boardId, BoardBatchRequest request, IMessageBus bus, BoardItemLiveWrites live,
+                    CancellationToken ct)
+                => Results.Ok(await live.RunAsync(request.Changes,
+                    () => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(boardId, request.OperationId, request.Changes), ct), ct)))
             .Produces<BoardBatchResult>()
             .ProducesProblem(400)
             .ProducesProblem(403)

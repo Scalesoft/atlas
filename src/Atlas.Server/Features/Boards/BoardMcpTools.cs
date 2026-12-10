@@ -8,6 +8,7 @@ using ModelContextProtocol.Server;
 using Wolverine;
 using Atlas.Server.Features.Boards.Commands;
 using Atlas.Server.Features.Boards.Contracts;
+using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Boards.Queries;
 using Atlas.Server.Features.Boards.Domain;
 using Atlas.Server.Features.Contacts;
@@ -29,7 +30,7 @@ namespace Atlas.Server.Features.Boards;
 /// and audits (write scope: a board changes for its readers at once). Not a Wolverine handler: the class name does not end with "Handler".
 /// </summary>
 [McpServerToolType]
-public sealed class BoardMcpTools(IMessageBus bus)
+public sealed class BoardMcpTools(IMessageBus bus, BoardItemLiveWrites live)
 {
     private const int Budget = McpText.Limit - 4_000;
 
@@ -124,7 +125,8 @@ public sealed class BoardMcpTools(IMessageBus bus)
             }
             return change;
         }).ToArray();
-        var result = await bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(id, McpArguments.OptionalId(operationId, "operationId") ?? Guid.NewGuid(), batch), ct);
+        var operation = McpArguments.OptionalId(operationId, "operationId") ?? Guid.NewGuid();
+        var result = await live.RunAsync(batch, () => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(id, operation, batch), ct), ct);
         var notes = contacts.SelectMany(contact => contact["warnings"]!.AsArray().Select(warning => $"Upozornění (změna {contact["index"]}): {warning!["message"]}"));
         return McpText.Result($"Tabule upravena{(result.Duplicate ? " už dříve (opakovaná operace)" : "")}: {batch.Length} změn. {Immediate}\n- boardId: {id}\n- sequence: {result.Sequence}\n" +
                 (created.Count > 0 ? $"- createdIds: {string.Join(", ", created.Select(x => x!.GetValue<Guid>()))}\n" : "") +

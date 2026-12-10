@@ -189,10 +189,15 @@ public static class BoardItemDocuments
         foreach (var state in await session.Query<BoardItemCollaboration>().Where(x => Uuids.In(x.ItemId, touched)).ToListAsync(ct))
         {
             var id = new BoardItemDocumentId(state.ItemId, state.Generation);
-            if (propagated?.Document == id && changes.All(change => change.Type != "delete"))
+            var deleted = changes.Any(change => change.Type == "delete" && change.ItemId == state.ItemId);
+            if (propagated?.Document == id && !deleted)
             {
                 state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
                 continue;
+            }
+            if (BoardItemLiveWriteScope.Current?.Holds(id) == true && !deleted)
+            {
+                continue; // the live write appends the batch's block to it after the commit
             }
             dropped.Add(id.ToString());
             await session.DeleteAsync(state, ct);
