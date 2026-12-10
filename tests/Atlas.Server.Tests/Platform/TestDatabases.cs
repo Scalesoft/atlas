@@ -193,7 +193,15 @@ internal static class TestDatabases
     // Pooled: a fixture's own database takes many short statements (a migration test runs each old script and its version row on
     // its own), and one-use connections left a client port in TIME_WAIT each, some 400 per migration test, enough to run a
     // Windows client out of its 16,384 ephemeral ports (WSAEADDRINUSE, WSAENOBUFS). DropAsync clears the pool with the drop.
-    private static string ForFixture(string database) => new NpgsqlConnectionStringBuilder(Admin) { Database = database, Pooling = true }.ConnectionString;
+    // An idle connection closes after 10 s and a fixture holds at most 25. With Npgsql's defaults (idle 300 s, 100 a pool) the fixtures
+    // running at once kept up to 414 idle backends and the server reached 456 of its 500 connections in a changed.ps1 run (53300 too many
+    // clients). Measured over one changed.ps1 each (peak connections / peak client sockets in TIME_WAIT): defaults 456 / 2452, a cap of 10
+    // alone 437 / 2407 (many fixtures hold a few each), idle 3 s 277 / 4226 (the closing churn), idle 10 s 346 / 3134: the balance, well
+    // below both the 500 connections and the ~5,800 sockets in TIME_WAIT that ran the client out of ports before pooling.
+    private static string ForFixture(string database) => new NpgsqlConnectionStringBuilder(Admin)
+    {
+        Database = database, Pooling = true, ConnectionIdleLifetime = 10, ConnectionPruningInterval = 2, MaxPoolSize = 25,
+    }.ConnectionString;
 
     /// <summary>
     /// Every fixture opens one-use connections to its fresh database. Two suites at once on one Windows machine (a
