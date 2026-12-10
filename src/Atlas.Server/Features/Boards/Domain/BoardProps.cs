@@ -195,11 +195,13 @@ public static class BoardProps
         return Contents(block).Select(Document).Where(document => Markdown(document) is not null).Select(BoardJson.Write).FirstOrDefault();
     }
 
-    /// <summary>What a board stores of an edited block's document (the web's asStoredNode): its one node, a paragraph holding just one
-    /// inline component being that component; null when the document holds anything but one node.</summary>
+    /// <summary>What a board stores of an edited block's document, as the web reads it (firstBlock, asStoredNode): its first node that is
+    /// no empty paragraph (a writable editor keeps one after the block), a paragraph holding just one inline component being that
+    /// component; null when there is none.</summary>
     public static JsonObject? StoredNode(JsonElement document)
     {
-        if (JsonNode.Parse(document.GetRawText())?["content"] is not JsonArray { Count: 1 } content || content[0] is not JsonObject node)
+        if ((JsonNode.Parse(document.GetRawText())?["content"] as JsonArray)?.OfType<JsonObject>()
+                .FirstOrDefault(child => child["type"]?.GetValue<string>() != "paragraph" || child["content"] is JsonArray { Count: > 0 }) is not { } node)
         {
             return null;
         }

@@ -38,6 +38,7 @@ public sealed class BoardItemPropagationTests
         var session = new BoardItemCollaborationSession(opened["documentId"]!.GetValue<string>(), Guid.Parse(opened["generation"]!.GetValue<string>()));
 
         await TypeAsync(site.Services, session, adminId, "const a = 2");
+        await StoreSnapshotAsync(site.Services, session); // as the flush service does each second: the document in memory drops its log
         await using (var scope = site.Services.CreateAsyncScope())
         {
             var propagation = scope.ServiceProvider.GetRequiredService<BoardItemPropagation>();
@@ -114,14 +115,22 @@ public sealed class BoardItemPropagationTests
     }
 
     /// <summary>A person's edit as the hub admits one: an update of the live document turning it into a code block of
-    /// <paramref name="text"/>.</summary>
+    /// <paramref name="text"/>, with the empty paragraph a writable editor keeps after it.</summary>
     private static async Task TypeAsync(IServiceProvider services, BoardItemCollaborationSession session, Guid author, string text)
     {
         var authority = services.GetRequiredService<ILiveWriteAuthority>();
         await using var hold = await services.GetRequiredService<LiveDocumentWriter>().HoldAsync(session.DocumentId, default);
-        using var target = JsonDocument.Parse($$"""{"type":"doc","content":[{"type":"codeBlock","attrs":{"language":null},"content":[{"type":"text","text":"{{text}}"}]}]}""");
+        using var target = JsonDocument.Parse($$"""{"type":"doc","content":[{"type":"codeBlock","attrs":{"language":null},"content":[{"type":"text","text":"{{text}}"}]},{"type":"paragraph"}]}""");
         var update = await authority.WriteAsync(hold!.Schema ?? Schema, hold.Snapshot, hold.Updates, target.RootElement, hold.Sequence + 1, default);
         await hold.AppendAsync(new CollabUser(author.ToString(), "Autor"), update, new UpdateOrigin("web"), default);
+    }
+
+    /// <summary>The head's snapshot stored, as DocumentFlushService stores it: the live document then holds no log below it.</summary>
+    private static async Task StoreSnapshotAsync(IServiceProvider services, BoardItemCollaborationSession session)
+    {
+        var authority = services.GetRequiredService<ILiveWriteAuthority>();
+        await using var hold = await services.GetRequiredService<LiveDocumentWriter>().HoldAsync(session.DocumentId, default);
+        await hold!.AdoptAsync(await authority.CheckpointAsync(hold.Schema ?? Schema, hold.Snapshot, hold.Updates, hold.Sequence, default), default);
     }
 
     private static async Task<string> MaterializedAsync(BoardsFixture f, BoardItemCollaborationSession session, StoredDocument stored)

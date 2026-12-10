@@ -137,9 +137,10 @@ public sealed class BoardItemDocumentHandler(ISession session, BoardAccess acces
                 ? new AppendUpdateResult(previous.Sequence, true)
                 : throw new InvalidDataException("An update identifier cannot be reused with a different payload.");
         }
-        if (state.Sequence <= state.LastSavedSequence)
+        // The first unsaved update: its block is written into the board this long after it (BoardItemPropagation); every 64th one asks
+        // again, so a propagation that failed (a refused block, a lost author) is tried again while people type, not only when they leave.
+        if (state.Sequence <= state.LastSavedSequence || (state.Sequence - state.LastSavedSequence) % 64 == 0)
         {
-            // The first unsaved update: its block is written into the board this long after it (BoardItemPropagation).
             outbox.Enqueue(new PropagateBoardItem(command.ItemId, command.Generation), command.ItemId.ToString(), BoardItemPropagationHandler.Delay);
         }
         state.Sequence = checked(state.Sequence + 1);
