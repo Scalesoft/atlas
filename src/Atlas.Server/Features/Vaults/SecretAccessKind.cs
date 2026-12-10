@@ -104,7 +104,7 @@ public sealed class SecretAccessKind : IAccessKind, IAccessGrantWriter
                 GrantQueryLimits.InChunks(Projections.Property<VaultSecret>(s => s.Id), granted)));
         if (term.Length > 0)
         {
-            secrets = secrets.And(AccessQuery.Contains("{alias}.\"Title\"", term));
+            secrets = secrets.And(AccessQuery.Contains(Projections.Property<VaultSecret>(s => s.Title), term));
         }
         var found = await secrets.OrderBy(s => s.Title).Asc.ThenBy(s => s.Id).Asc.Take(AccessQuery.Limit).ListAsync(ct);
         var vaults = found.Count == 0 ? new Dictionary<Guid, Vault>() : (await m_session.QueryOver<Vault>().Where(v => v.ArchivedAt == null)

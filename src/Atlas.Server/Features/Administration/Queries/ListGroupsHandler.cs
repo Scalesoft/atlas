@@ -18,11 +18,7 @@ public sealed class ListGroupsHandler
     public async Task<IReadOnlyList<GroupSummary>> Handle(ListGroups query, CancellationToken ct)
     {
         await m_access.RequireWikiAdminAsync(ct);
-        var groups = await m_session.QueryOver<AdministrationGroupView>()
-            .OrderBy(x => x.Name).Asc
-            .ThenBy(x => x.Id).Asc
-            .Take(AdministrationReads.PageLimit)
-            .ListAsync(ct);
+        var groups = await AdministrationReads.GroupsAsync(m_session, null, AdministrationReads.PageLimit, ct);
         return groups.Select(x => x.ToSummary()).ToArray();
     }
 }

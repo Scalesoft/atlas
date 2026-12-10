@@ -2,7 +2,7 @@ using Atlas.Server.Features.Administration.Contracts;
 
 namespace Atlas.Server.Features.Administration.Domain;
 
-/// <summary>Current group name with the ActiveFrom of its current revision as version. Read-only CQRS projection.</summary>
+/// <summary>Current group name with the ActiveFrom of its current revision as version. A projection AdministrationReads.GroupsAsync reads, not mapped.</summary>
 public class AdministrationGroupView
 {
     public virtual Guid Id { get; set; }

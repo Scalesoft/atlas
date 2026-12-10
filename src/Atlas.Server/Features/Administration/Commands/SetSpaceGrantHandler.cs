@@ -95,7 +95,7 @@ public sealed class SetSpaceGrantHandler
         return session.QueryOver<SpaceGrant>()
             .Where(x => x.Role == 3 && x.ActiveTo == null)
             .And(x => x.ExpiresAt == null)
-            .And(Expression.Sql("({alias}.\"StartAt\" IS NULL OR {alias}.\"StartAt\" <= statement_timestamp())"));
+            .And(GrantQueryLimits.Started());
     }
 
     private async Task ReplaceAssignmentAsync(SetSpaceGrant command, UserAccount actor, SpaceGrant? current, int? role, DateTime? startAt, DateTime? expiresAt, CancellationToken ct)

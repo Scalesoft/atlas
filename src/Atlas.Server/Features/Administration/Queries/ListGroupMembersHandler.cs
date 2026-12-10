@@ -1,5 +1,7 @@
 using Atlas.Server.Features.Administration.Contracts;
 using Atlas.Server.Features.Administration.Domain;
+using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Administration.Queries;
@@ -19,14 +21,27 @@ public sealed class ListGroupMembersHandler
     {
         await m_access.RequireWikiAdminAsync(ct);
         await AdministrationReads.GroupAsync(m_session, query.GroupId, ct);
-        var rows = m_session.QueryOver<GroupMemberView>().Where(x => x.GroupId == query.GroupId);
-        if (AdministrationReads.Search(query.Search) is { } match) rows = rows.And(match);
+        GroupMember member = null!;
+        UserAccount account = null!;
+        GroupMemberView row = null!;
+        var rows = m_session.QueryOver(() => member).JoinEntityAlias(() => account, () => account.Id == member.UserId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => member.GroupId == query.GroupId && member.ActiveTo == null);
+        if (AdministrationReads.Search(query.Search, nameof(account)) is { } match) rows = rows.And(match);
         var members = await rows
-            .OrderBy(x => x.DisplayName).Asc
-            .ThenBy(x => x.UserId).Asc
+            .SelectList(list => list
+                .Select(() => member.Id).WithAlias(() => row.Id)
+                .Select(() => member.GroupId).WithAlias(() => row.GroupId)
+                .Select(() => account.Id).WithAlias(() => row.UserId)
+                .Select(() => account.Username).WithAlias(() => row.Username)
+                .Select(() => account.DisplayName).WithAlias(() => row.DisplayName)
+                .Select(() => account.IsActive).WithAlias(() => row.IsActive)
+                .Select(() => member.ActiveFrom).WithAlias(() => row.ActiveFrom))
+            .TransformUsing(NHibernate.Transform.Transformers.AliasToBean<GroupMemberView>())
+            .OrderBy(() => account.DisplayName).Asc
+            .ThenBy(() => account.Id).Asc
             .Skip(Math.Max(0, query.Offset))
             .Take(AdministrationReads.PageLimit)
-            .ListAsync(ct);
+            .ListAsync<GroupMemberView>(ct);
         return members.Select(x => x.ToSummary()).ToArray();
     }
 }

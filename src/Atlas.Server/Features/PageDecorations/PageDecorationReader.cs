@@ -20,10 +20,10 @@ public sealed class PageDecorationReader(ISession session)
     public async Task<IReadOnlyDictionary<Guid, PageDecorationDto>> ReadManyAsync(Guid[] pageIds, CancellationToken ct)
     {
         if (pageIds.Length == 0) return new Dictionary<Guid, PageDecorationDto>();
-        // The ids travel as one text parameter, not one parameter per page: PostgreSQL takes at most 65,535 per statement, and
-        // the statement keeps one shape whatever the page count.
+        // The ids travel as one uuid[] parameter, not one per page: PostgreSQL takes at most 65,535 per statement, and the statement
+        // keeps one shape whatever the page count.
         var rows = await session.QueryOver<PageDecoration>()
-            .Where(Expression.Sql("{alias}.\"PageId\" = ANY(CAST(string_to_array(?, ',') AS uuid[]))", string.Join(',', pageIds), NHibernateUtil.String))
+            .Where(new UuidIn(nameof(PageDecoration.PageId), pageIds))
             .Take(pageIds.Length).ListAsync(ct);
         // A header attachment is checked only where a page has one: one more statement for those pages only.
         var attached = rows.Where(x => x.HeaderImage == PageHeaderImage.Attachment).Select(x => x.HeaderAttachmentId!.Value).ToArray();

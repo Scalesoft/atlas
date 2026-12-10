@@ -257,6 +257,21 @@ public sealed class GrantValidityTests
     private static async Task<GrantSummary> MemberGrant(AdministrationFixture f)
         => Assert.Single((await f.As<SpaceAccessSummary>(f.Admin, new GetSpaceAccess(f.SpaceId))).Grants, x => x.UserId == f.Member.Id);
 
+    /// <summary>Grant validity is the predicate the SQL fragment was (persistence batch 6): an inclusive start and an exclusive expiry against
+    /// statement_timestamp(), a stable function PostgreSQL evaluates once per statement, beside the grant's own conditions.</summary>
+    [PostgreSqlFact]
+    public async Task Grant_validity_is_the_same_statement_clock_predicate_as_the_fragment_was()
+    {
+        await using var host = await AtlasTestHost.CreateAsync("atlas_grant_predicate_");
+        var user = await host.SeedUserAsync("predicate");
+        using var session = host.OpenSession();
+        using var transaction = session.BeginTransaction();
+        using var recording = SqlRecording.Start();
+        await new SpaceRoles(session).EffectiveAsync(user, CancellationToken.None);
+        Assert.Contains(recording.Statements, sql => System.Text.RegularExpressions.Regex.IsMatch(sql,
+            """\((\w+)\."StartAt" is null or \1\."StartAt" <= statement_timestamp\(\)\) and \(\1\."ExpiresAt" is null or \1\."ExpiresAt" > statement_timestamp\(\)\)"""));
+    }
+
     [PostgreSqlFact]
     public async Task Permanent_admin_invariant_uses_the_same_database_clock_as_authorization()
     {

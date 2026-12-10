@@ -19,5 +19,8 @@ public sealed class AtlasDialect : PostgreSQL83Dialect
         // The wall clock and the statement's clock (DatabaseTime); current_timestamp is NHibernate's own (now()).
         RegisterFunction("clock_timestamp", new NoArgSQLFunction("clock_timestamp", NHibernateUtil.UtcDateTime, true));
         RegisterFunction("statement_timestamp", new NoArgSQLFunction("statement_timestamp", NHibernateUtil.UtcDateTime, true));
+        // Text search in criteria: a position without LIKE wildcards (AccessQuery), and accent-folded matching (AdministrationReads).
+        RegisterFunction("strpos", new StandardSQLFunction("strpos", NHibernateUtil.Int32));
+        RegisterFunction("unaccent", new StandardSQLFunction("public.unaccent", NHibernateUtil.String));
     }
 }

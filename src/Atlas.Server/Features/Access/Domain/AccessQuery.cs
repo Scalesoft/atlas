@@ -17,10 +17,10 @@ public static class AccessQuery
         return query?.Trim() ?? "";
     }
 
-    /// <summary>strpos over lower(expression), as PageAccessDirectory matches names, so the user's text carries no LIKE wildcards.
-    /// The expression names columns through {alias}, for example <c>{alias}."Name"</c>.</summary>
-    public static ICriterion Contains(string expression, string term)
+    /// <summary>strpos over lower(text), as PageAccessDirectory matches names, so the user's text carries no LIKE wildcards.</summary>
+    public static ICriterion Contains(IProjection text, string term)
     {
-        return Expression.Sql($"strpos(lower({expression}), ?) > 0", term.ToLowerInvariant(), NHibernateUtil.String);
+        return Restrictions.Gt(Projections.SqlFunction("strpos", NHibernateUtil.Int32, Projections.SqlFunction("lower", NHibernateUtil.String, text),
+            Projections.Constant(term.ToLowerInvariant(), NHibernateUtil.String)), 0);
     }
 }

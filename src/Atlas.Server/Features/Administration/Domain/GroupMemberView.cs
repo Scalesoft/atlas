@@ -2,7 +2,7 @@ using Atlas.Server.Features.Administration.Contracts;
 
 namespace Atlas.Server.Features.Administration.Domain;
 
-/// <summary>Current members of a group with their account facts. Read-only CQRS projection, not a stored copy.</summary>
+/// <summary>Current members of a group with their account facts. A projection ListGroupMembersHandler reads, not mapped.</summary>
 public class GroupMemberView
 {
     public virtual Guid Id { get; set; }

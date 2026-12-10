@@ -1,3 +1,4 @@
+using NHibernate;
 using NHibernate.Criterion;
 
 namespace Atlas.Server.Platform.Identity;
@@ -52,6 +53,15 @@ internal static class GrantQueryLimits
     /// <summary>Whole-grant business validity at the database statement clock, exactly as the EffectiveSpaceGrant and EffectiveResourceGrant views filter it.</summary>
     public static ICriterion CurrentlyValid()
     {
-        return Expression.Sql("({alias}.\"StartAt\" IS NULL OR {alias}.\"StartAt\" <= statement_timestamp()) AND ({alias}.\"ExpiresAt\" IS NULL OR statement_timestamp() < {alias}.\"ExpiresAt\")");
+        return Restrictions.And(Started(),
+            Restrictions.Or(Restrictions.IsNull("ExpiresAt"), Restrictions.GtProperty(Projections.Property("ExpiresAt"), StatementTime())));
     }
+
+    /// <summary>The grant's start has come at the database statement clock (none: from the beginning).</summary>
+    public static ICriterion Started()
+    {
+        return Restrictions.Or(Restrictions.IsNull("StartAt"), Restrictions.LeProperty(Projections.Property("StartAt"), StatementTime()));
+    }
+
+    private static IProjection StatementTime() => Projections.SqlFunction("statement_timestamp", NHibernateUtil.UtcDateTime);
 }
