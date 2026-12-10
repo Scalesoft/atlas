@@ -220,16 +220,15 @@ public sealed class SearchSql
     public async Task<IReadOnlyDictionary<(Guid PageId, bool IsDraft), string>> PageTextsAsync(IReadOnlyCollection<(Guid PageId, bool IsDraft)> pages,
         CancellationToken ct)
     {
-        Guid[] Of(bool draft) => pages.Where(x => x.IsDraft == draft).Select(x => x.PageId).DefaultIfEmpty(Guid.Empty).ToArray();
-        var rows = await m_session.CreateSQLQuery("""
-            SELECT d."PageId" AS id, false AS draft, d."Body" AS text FROM "SearchDocument" d WHERE d."PageId" IN (:published)
-            UNION ALL
-            SELECT r."PageId", true, r."Markdown" FROM "PageRevision" r WHERE r."PageId" IN (:drafts) AND r."ActiveTo" IS NULL
-            """)
-            .AddScalar("id", NHibernateUtil.Guid).AddScalar("draft", NHibernateUtil.Boolean).AddScalar("text", NHibernateUtil.String)
-            .SetParameterList("published", Of(false)).SetParameterList("drafts", Of(true))
-            .ListAsync<object[]>(ct);
-        return rows.ToDictionary(row => ((Guid)row[0], (bool)row[1]), row => (string)row[2]);
+        Guid[] Of(bool draft) => pages.Where(x => x.IsDraft == draft).Select(x => x.PageId).ToArray();
+        // One round trip: the published texts and the drafts' working Markdown.
+        var published = m_session.QueryOver<SearchDocumentText>().Where(new Platform.Persistence.UuidIn(nameof(SearchDocumentText.PageId), Of(false)))
+            .Select(d => d.PageId, d => d.Body).Future<object[]>();
+        var drafts = m_session.QueryOver<Pages.Domain.PageRevision>().Where(new Platform.Persistence.UuidIn(nameof(Pages.Domain.PageRevision.PageId), Of(true)))
+            .And(r => r.ActiveTo == null).Select(r => r.PageId, r => r.Markdown).Future<object[]>();
+        return (await published.GetEnumerableAsync(ct)).Select(row => (Key: ((Guid)row[0], false), Text: (string)row[1]))
+            .Concat((await drafts.GetEnumerableAsync(ct)).Select(row => (Key: ((Guid)row[0], true), Text: (string)row[1])))
+            .ToDictionary(row => row.Key, row => row.Text);
     }
 
     /// <summary>The spaces among <paramref name="spaceIds"/> switched out of AI and MCP (G5), in the search transaction's snapshot.</summary>

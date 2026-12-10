@@ -545,7 +545,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Search.SearchDocumentsRebuildJob.RunBatchAsync"] = new(1, 10),
         ["Atlas.Server.Features.Search.SearchSql.ExcludedFromAiAsync"] = new(1, 10),
         ["Atlas.Server.Features.Search.SearchSql.GenerationActiveAsync"] = new(1, 10),
-        ["Atlas.Server.Features.Search.SearchSql.PageTextsAsync"] = new(1, 10),
         ["Atlas.Server.Features.Search.SearchSql.SimilarSemanticAsync"] = new(1, 10),
         ["Atlas.Server.Features.Search.SearchSql.SpacesAsync"] = new(1, 10),
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.InsertAsync"] = new(1, 10),
@@ -650,7 +649,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 409;
+    private const int DebtCeiling = 408;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 151;
@@ -977,7 +976,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Search.SearchSql.Hits"] = 2,
         ["Atlas.Server.Features.Search.SearchSql.HybridAllAsync"] = 1,
         ["Atlas.Server.Features.Search.SearchSql.HybridPublishedAsync"] = 1,
-        ["Atlas.Server.Features.Search.SearchSql.PageTextsAsync"] = 1,
         ["Atlas.Server.Features.Search.SearchSql.PublishedAsync"] = 1,
         ["Atlas.Server.Features.Search.SearchSql.PublishedFilteredAsync"] = 1,
         ["Atlas.Server.Features.Search.SearchSql.SimilarAsync"] = 1,
@@ -1102,7 +1100,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 774;
+    private const int SqlLiteralCeiling = 773;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
