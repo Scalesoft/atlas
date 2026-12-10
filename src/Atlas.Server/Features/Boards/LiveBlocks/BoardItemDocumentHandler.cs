@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Objects;
 using NHibernate;
 using NHibernate.Linq;
@@ -18,7 +19,7 @@ public sealed record FlushBoardItemDocument(Guid ItemId, Guid Generation, byte[]
 public sealed record HasBoardItemExternalChange(Guid ItemId, Guid Generation);
 
 /// <summary>A block's live document, from its first edit to its last (F2): opening it, who joins it and the relay's store of it.</summary>
-public sealed class BoardItemDocumentHandler(ISession session, BoardAccess access, BoardObjectType boards)
+public sealed class BoardItemDocumentHandler(ISession session, BoardAccess access, BoardObjectType boards, Outbox outbox)
 {
     /// <summary>Covered updates kept as idempotency receipts of a retried send; shortcut: by count, not bytes (a block's updates are
     /// small and the document's limit bounds each), bound bytes too if blocks ever hold large content.</summary>
@@ -135,6 +136,11 @@ public sealed class BoardItemDocumentHandler(ISession session, BoardAccess acces
             return previous.Payload.AsSpan().SequenceEqual(command.Update)
                 ? new AppendUpdateResult(previous.Sequence, true)
                 : throw new InvalidDataException("An update identifier cannot be reused with a different payload.");
+        }
+        if (state.Sequence <= state.LastSavedSequence)
+        {
+            // The first unsaved update: its block is written into the board this long after it (BoardItemPropagation).
+            outbox.Enqueue(new PropagateBoardItem(command.ItemId, command.Generation), command.ItemId.ToString(), BoardItemPropagationHandler.Delay);
         }
         state.Sequence = checked(state.Sequence + 1);
         state.UpdatedAt = DateTime.UtcNow;

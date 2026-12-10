@@ -1,0 +1,99 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Atlas.Markdown.Sync;
+using Atlas.Server.Features.Boards.Contracts;
+using Atlas.Server.Features.Boards.LiveBlocks;
+using Atlas.Server.Tests.Events;
+using Atlas.Server.Tests.Platform;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Atlas.Server.Tests.Boards.BoardItemDocumentTests;
+
+namespace Atlas.Server.Tests.Boards;
+
+/// <summary>
+/// F2: what people type in a block's live document reaches its props.block as one batch of the last writer, and the document goes
+/// on; a props.block written beside the document (an older editor, a delete) ends the document, which the next open starts again
+/// from the new block.
+/// </summary>
+public sealed class BoardItemPropagationTests
+{
+    [PostgreSqlFact]
+    public async Task What_people_type_reaches_the_blocks_props_block_as_their_batch_and_the_document_goes_on()
+    {
+        // The real pipeline: the batch runs as the person who typed (ActingAccount), as the outbox runs it.
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var adminId = Guid.Parse((await AtlasHttpSite.Json(await admin.GetAsync("/api/auth/me"), HttpStatusCode.OK))["id"]!.GetValue<string>());
+        var space = await AtlasHttpSite.OwnSpaceAsync(admin);
+        var board = Guid.Parse((await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/spaces/{space}/boards", new { title = "Plan" }),
+            HttpStatusCode.Created))["id"]!.GetValue<string>());
+        var item = Guid.NewGuid();
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")])), HttpStatusCode.OK);
+        var opened = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/items/{item}/collaboration",
+            new { schema = Schema }), HttpStatusCode.OK);
+        var session = new BoardItemCollaborationSession(opened["documentId"]!.GetValue<string>(), Guid.Parse(opened["generation"]!.GetValue<string>()));
+
+        await TypeAsync(site.Services, session, adminId, "const a = 2");
+        await using (var scope = site.Services.CreateAsyncScope())
+        {
+            var propagation = scope.ServiceProvider.GetRequiredService<BoardItemPropagation>();
+            await propagation.RunAsync(BoardItemDocumentId.Parse(session.DocumentId), default);
+            await propagation.RunAsync(BoardItemDocumentId.Parse(session.DocumentId), default); // nothing unsaved: no second batch
+        }
+
+        var batches = await AtlasHttpSite.Json(await admin.GetAsync($"/api/boards/{board}/operations?after=1"), HttpStatusCode.OK);
+        var written = Assert.Single(batches["batches"]!.AsArray())!;
+        Assert.Equal(adminId.ToString(), written["authorId"]!.GetValue<string>());
+        Assert.Equal("const a = 2", written["changes"]![0]!["props"]!["block"]!["content"]![0]!["text"]!.GetValue<string>());
+        Assert.Equal(1L, await OutboxTests.ScalarAsync(site.ConnectionString,
+            $"""SELECT "LastSavedSequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}' AND "Generation" = '{session.Generation}'"""));
+    }
+
+    [PostgreSqlFact]
+    public async Task A_props_block_written_beside_the_document_ends_it_and_the_next_open_starts_from_the_new_block()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        var board = await f.CreateBoardAsync();
+        var item = Guid.NewGuid();
+        await f.ApplyAsync(f.Writer, board, Code(item, "const a = 1"));
+        var session = await OpenSeededAsync(f, board, item);
+
+        await f.ApplyAsync(f.Admin, board, new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 1").Item!.Props!.DeepClone()));
+
+        Assert.False((await AuthorizeAsync(f, session.DocumentId, f.Writer))!.CanRead);
+        Assert.True(await Store(f).HasExternalChangeAsync(session.DocumentId, default));
+        var next = await OpenSeededAsync(f, board, item);
+        Assert.NotEqual(session.Generation, next.Generation);
+        var seeded = await Store(f).LoadAsync(next.DocumentId, default);
+        Assert.Contains("const b = 1", await MaterializedAsync(f, next, seeded!));
+    }
+
+    private static async Task<BoardItemCollaborationSession> OpenSeededAsync(BoardsFixture f, Guid board, Guid item)
+    {
+        var session = await f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, item, Schema));
+        await f.Host.Services.GetRequiredService<BoardItemSeeds>().EnsureAsync(session, Schema, default);
+        return session;
+    }
+
+    /// <summary>A person's edit as the hub admits one: an update of the live document turning it into a code block of
+    /// <paramref name="text"/>.</summary>
+    private static async Task TypeAsync(IServiceProvider services, BoardItemCollaborationSession session, Guid author, string text)
+    {
+        var authority = services.GetRequiredService<ILiveWriteAuthority>();
+        await using var hold = await services.GetRequiredService<LiveDocumentWriter>().HoldAsync(session.DocumentId, default);
+        using var target = JsonDocument.Parse($$"""{"type":"doc","content":[{"type":"codeBlock","attrs":{"language":null},"content":[{"type":"text","text":"{{text}}"}]}]}""");
+        var update = await authority.WriteAsync(hold!.Schema ?? Schema, hold.Snapshot, hold.Updates, target.RootElement, hold.Sequence + 1, default);
+        await hold.AppendAsync(new CollabUser(author.ToString(), "Autor"), update, new UpdateOrigin("web"), default);
+    }
+
+    private static async Task<string> MaterializedAsync(BoardsFixture f, BoardItemCollaborationSession session, StoredDocument stored)
+    {
+        var snapshot = await f.Host.Services.GetRequiredService<ILiveWriteAuthority>().CheckpointAsync(Schema, stored.Snapshot!,
+            stored.Updates.Select(update => update.Update.ToArray()).ToArray(), stored.Seq, default);
+        return snapshot.Projections.EditorJson.GetRawText();
+    }
+}

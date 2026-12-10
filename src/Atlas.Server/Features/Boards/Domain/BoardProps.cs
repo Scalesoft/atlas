@@ -195,6 +195,20 @@ public static class BoardProps
         return Contents(block).Select(Document).Where(document => Markdown(document) is not null).Select(BoardJson.Write).FirstOrDefault();
     }
 
+    /// <summary>What a board stores of an edited block's document (the web's asStoredNode): its one node, a paragraph holding just one
+    /// inline component being that component; null when the document holds anything but one node.</summary>
+    public static JsonObject? StoredNode(JsonElement document)
+    {
+        if (JsonNode.Parse(document.GetRawText())?["content"] is not JsonArray { Count: 1 } content || content[0] is not JsonObject node)
+        {
+            return null;
+        }
+        return node["type"]?.GetValue<string>() == "paragraph" && node["content"] is JsonArray { Count: 1 } inline
+            && inline[0] is JsonObject only && only["type"]?.GetValue<string>() != "text"
+            ? (JsonObject)only.DeepClone()
+            : (JsonObject)node.DeepClone();
+    }
+
     private static IEnumerable<JsonNode> Contents(JsonObject block)
     {
         yield return block.DeepClone();

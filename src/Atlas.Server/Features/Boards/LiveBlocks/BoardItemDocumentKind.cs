@@ -49,6 +49,7 @@ public static class BoardItemDocumentKind
         services.AddKeyedSingleton<IDocumentStore, BoardItemCollaborationStore>(Name);
         services.AddKeyedScoped<ICollaborationDocumentAuthorizer, BoardItemDocumentAuthorizer>(Name);
         services.AddSingleton<BoardItemSeeds>();
+        services.AddScoped<BoardItemPropagation>();
         return services;
     }
 }
@@ -135,6 +136,13 @@ public sealed class BoardItemCollaborationStore(IServiceScopeFactory scopes) : I
             throw new InvalidDataException("Snapshot exceeds the configured document size bound.");
         }
         return await InvokeAsync<FlushResult>(new FlushBoardItemDocument(id.ItemId, id.Generation, snapshot.YjsState, snapshot.CoveredSequence), ct);
+    }
+
+    public async Task LastPeerLeftAsync(string documentId, CancellationToken ct)
+    {
+        var id = BoardItemDocumentId.Parse(documentId);
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync(new RequestBoardItemPropagation(id.ItemId, id.Generation), ct);
     }
 
     public async Task<bool> HasExternalChangeAsync(string documentId, CancellationToken ct)

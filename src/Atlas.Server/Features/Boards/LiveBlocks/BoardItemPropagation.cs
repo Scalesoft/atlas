@@ -1,0 +1,205 @@
+using System.Text.Json.Nodes;
+using Atlas.Markdown.Sync;
+using Atlas.Server.Features.Boards.Commands;
+using Atlas.Server.Features.Boards.Contracts;
+using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Platform.Events;
+using NHibernate.Linq;
+using Wolverine;
+using ISession = NHibernate.ISession;
+
+namespace Atlas.Server.Features.Boards.LiveBlocks;
+
+/// <summary>Propagate what people typed in a block's live document into its props.block: keyed by the block, one at a time.</summary>
+public sealed record PropagateBoardItem(Guid ItemId, Guid Generation) : IOutboxMessage;
+
+/// <summary>The last peer left a block's document (BoardItemCollaborationStore.LastPeerLeftAsync).</summary>
+public sealed record RequestBoardItemPropagation(Guid ItemId, Guid Generation);
+
+/// <summary>A block's document as its propagation reads it: its board, what it saved, and who to write as.</summary>
+public sealed record GetBoardItemHead(Guid ItemId, Guid Generation, Guid? Author = null);
+public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, string? AuthorStamp);
+
+// IServiceProvider, not IServiceScopeFactory: the generated handler holds Wolverine's own scope factory (LiveCheckpointsHandler).
+public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox, IServiceProvider services)
+{
+    /// <summary>A block's edits reach its viewers this long after the first unsaved one (its writers see them at once).</summary>
+    internal static readonly TimeSpan Delay = TimeSpan.FromSeconds(3);
+
+    public async Task Handle(RequestBoardItemPropagation command, CancellationToken ct)
+    {
+        if (await Handle(new GetBoardItemHead(command.ItemId, command.Generation), ct) is { } head && head.Sequence > head.LastSavedSequence)
+        {
+            outbox.Enqueue(new PropagateBoardItem(command.ItemId, command.Generation), command.ItemId.ToString());
+        }
+    }
+
+    public async Task Handle(PropagateBoardItem command, CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BoardItemPropagation>().RunAsync(new BoardItemDocumentId(command.ItemId, command.Generation), ct);
+    }
+
+    public async Task<BoardItemHead?> Handle(GetBoardItemHead query, CancellationToken ct)
+    {
+        var state = await session.GetAsync<BoardItemCollaboration>(query.ItemId, ct);
+        var item = state?.Generation == query.Generation ? await session.GetAsync<BoardItem>(query.ItemId, ct) : null;
+        if (state is null || item is not { IsDeleted: false })
+        {
+            return null;
+        }
+        var stamp = query.Author is { } author && await session.GetAsync<UserAccount>(author, ct) is { IsActive: true } account ? account.SecurityStamp : null;
+        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, stamp);
+    }
+}
+
+/// <summary>
+/// A block's live document into its props.block (F2), as a page's server checkpoint stores a live page (LiveCheckpoints): under the
+/// document gate, the head materialized by the authority, reduced to the one node a board stores, written as a batch of the person who
+/// typed last on the web. The batch is the board's, so its viewers, search and references follow it; it keeps the document
+/// (<see cref="BoardItemPropagationScope"/>). Idempotent: nothing when everything is saved or the document went.
+/// </summary>
+public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus bus, IServiceScopeFactory scopes, IServiceProvider services,
+    ILogger<BoardItemPropagation> log)
+{
+    public async Task RunAsync(BoardItemDocumentId id, CancellationToken ct)
+    {
+        if (services.GetService<ILiveWriteAuthority>() is not { } authority)
+        {
+            return;
+        }
+        LiveDocumentHold? hold;
+        try
+        {
+            hold = await writer.HoldAsync(id.ToString(), ct);
+        }
+        catch (ApiException error) when (error.Code == CollaborationErrors.SupersededCode)
+        {
+            return; // the block went, or its props.block was rewritten beside the document
+        }
+        await using (hold)
+        {
+            if (hold is not null)
+            {
+                await PropagateHeldAsync(hold, id, authority, ct);
+            }
+        }
+    }
+
+    /// <summary>The held document's unsaved edits into the block; false when they could not be written (they stay in the log).</summary>
+    internal async Task<bool> PropagateHeldAsync(LiveDocumentHold hold, BoardItemDocumentId id, ILiveWriteAuthority authority, CancellationToken ct)
+    {
+        var head = await bus.InvokeAsync<BoardItemHead?>(new GetBoardItemHead(id.ItemId, id.Generation), ct);
+        if (head is null || head.LastSavedSequence >= hold.Sequence)
+        {
+            return true;
+        }
+        // shortcut: the newest author only, not the next one of the tail when that one lost the board meanwhile (LiveCheckpoints does);
+        // the tail waits for the next edit or open of the block.
+        var author = Guid.TryParse(hold.AuthorAfter(head.LastSavedSequence), out var parsed) ? parsed : Guid.Empty;
+        var stamp = (await bus.InvokeAsync<BoardItemHead?>(new GetBoardItemHead(id.ItemId, id.Generation, author), ct))?.AuthorStamp;
+        try
+        {
+            // A document nobody joined since it was loaded knows its schema from its row only.
+            var schema = hold.Schema ?? CollaborationSchema.Deserialize(head.SchemaJson)!;
+            var snapshot = await authority.CheckpointAsync(schema, hold.Snapshot, hold.Updates, hold.Sequence, ct);
+            var node = BoardProps.StoredNode(snapshot.Projections.EditorJson);
+            if (stamp is null || node is null)
+            {
+                log.LogInformation("The live edits of board block {ItemId} were not propagated (author {Author} inactive or the document not one block)", id.ItemId, author);
+                return false;
+            }
+            await WriteAsync(head.BoardId, id, hold.Sequence, author, stamp, node, ct);
+            return true;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            log.LogWarning(error, "The live edits of board block {ItemId} could not be propagated into the board", id.ItemId);
+            return false;
+        }
+    }
+
+    /// <summary>The batch as the author on the web, in a flow of its own (no request), as LivePageWrites saves a page for its people.</summary>
+    private async Task WriteAsync(Guid boardId, BoardItemDocumentId id, long sequence, Guid author, string stamp, JsonObject node, CancellationToken ct)
+    {
+        var batch = new ApplyBoardBatch(boardId, Guid.NewGuid(), [new BoardChange("set", ItemId: id.ItemId, Props: new JsonObject { ["block"] = node })]);
+        Task written;
+        using (ExecutionContext.SuppressFlow())
+        {
+            written = Task.Run(async () =>
+            {
+                using var acting = ActingAccount.Use(author, stamp, RequestChannel.Web);
+                using var propagating = BoardItemPropagationScope.Use(id, sequence);
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync<BoardBatchResult>(batch, ct);
+            }, ct);
+        }
+        await written;
+    }
+}
+
+/// <summary>The propagation of a block's document at <see cref="Sequence"/> is the batch being written: it saves the document, it does
+/// not end it (<see cref="BoardItemDocuments.SettleAsync"/>).</summary>
+public sealed class BoardItemPropagationScope
+{
+    private static readonly AsyncLocal<BoardItemPropagationScope?> s_current = new();
+
+    private BoardItemPropagationScope(BoardItemDocumentId document, long sequence)
+    {
+        Document = document;
+        Sequence = sequence;
+    }
+
+    public BoardItemDocumentId Document { get; }
+    public long Sequence { get; }
+    public static BoardItemPropagationScope? Current => s_current.Value;
+
+    public static IDisposable Use(BoardItemDocumentId document, long sequence)
+    {
+        var previous = s_current.Value;
+        s_current.Value = new BoardItemPropagationScope(document, sequence);
+        return new Restore(previous);
+    }
+
+    private sealed class Restore(BoardItemPropagationScope? previous) : IDisposable
+    {
+        public void Dispose() => s_current.Value = previous;
+    }
+}
+
+/// <summary>What a batch does to the live documents of the blocks it rewrites or deletes (F2).</summary>
+public static class BoardItemDocuments
+{
+    /// <summary>
+    /// A block's document holds what its editors type; a props.block written beside it (an editor without one, a delete) ends it, so its
+    /// peers rejoin a document started from the new block: the row goes now and, after the commit, its peers are told (their access is
+    /// refreshed, the authorizer finds no generation). The document's own propagation only marks what it saved.
+    /// </summary>
+    public static async Task SettleAsync(ISession session, AccessChanges access, DocumentAccessCoordinator documents, IReadOnlyList<BoardChange> changes,
+        CancellationToken ct)
+    {
+        var touched = changes.Where(change => change.ItemId is not null && (change.Type == "delete" || change is { Type: "set", Props: { } props } && props.ContainsKey("block")))
+            .Select(change => change.ItemId!.Value).Distinct().ToArray();
+        if (touched.Length == 0)
+        {
+            return;
+        }
+        var propagated = BoardItemPropagationScope.Current;
+        var dropped = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var state in await session.Query<BoardItemCollaboration>().Where(x => Uuids.In(x.ItemId, touched)).ToListAsync(ct))
+        {
+            var id = new BoardItemDocumentId(state.ItemId, state.Generation);
+            if (propagated?.Document == id && changes.All(change => change.Type != "delete"))
+            {
+                state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
+                continue;
+            }
+            dropped.Add(id.ToString());
+            await session.DeleteAsync(state, ct);
+        }
+        if (dropped.Count > 0)
+        {
+            access.AfterCommit(() => documents.RefreshDocumentsAsync(dropped.Contains));
+        }
+    }
+}

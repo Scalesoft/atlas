@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Boards.Queries;
 using Atlas.Server.Platform.Jobs;
 using Atlas.Server.Platform.Linking;
@@ -60,12 +62,14 @@ public sealed class BoardBatchWriter
     private readonly ViewSessions m_views;
     private readonly BoardBroadcasts m_broadcasts;
     private readonly IJobRequests m_jobs;
+    private readonly DocumentAccessCoordinator m_documents;
     private readonly long m_kept;
 
     public BoardBatchWriter(ISession session, AccessChanges changes, LiveRelay relay, ViewSessions views, BoardBroadcasts broadcasts, RetentionOptions retention,
-        IJobRequests jobs)
+        IJobRequests jobs, DocumentAccessCoordinator documents)
     {
         m_session = session;
+        m_documents = documents;
         m_jobs = jobs;
         m_changes = changes;
         m_relay = relay;
@@ -130,6 +134,7 @@ public sealed class BoardBatchWriter
         }
         board.Title = result.Title;
         board.SettingsJson = result.Settings;
+        await BoardItemDocuments.SettleAsync(m_session, m_changes, m_documents, changes, ct);
         await RecordAsync(board, authorId, operationId, changes, json, sequence, indexed, ct);
         return new BoardBatchResult(sequence, false);
     }
