@@ -312,6 +312,7 @@ const plugins: Plugins = {
     completionArrow: "arrow",
     completionName: "in the source",
     completionKeyword: "statement",
+    completionShape: "node shape",
     renameLabel: "New label",
     addNode: "Add a following node",
     addNodeBefore: "Add a preceding node",
