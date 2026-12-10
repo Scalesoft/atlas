@@ -1,4 +1,4 @@
-using NHibernate;
+using NHibernate.Linq;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Features.Mcp;
 using Atlas.Server.Features.PersonalApi.Domain;
@@ -37,17 +37,13 @@ public sealed class LiveWriteCommandsHandler(ISession session, CollaborationChec
         {
             return new LiveWritePageResult(null);
         }
-        var row = await session.CreateSQLQuery("""
-                SELECT c."Generation", c."Sequence", coalesce(c."LastSavedSequence", 0) AS "Saved", p."Version", r."Title", r."Id" AS "RevisionId"
-                FROM "PageCollaboration" c JOIN "Page" p ON p."Id" = c."PageId"
-                JOIN "PageRevision" r ON r."PageId" = p."Id" AND r."ActiveTo" IS NULL
-                WHERE c."PageId" = :page
-                """)
-            .AddScalar("Generation", NHibernateUtil.Guid).AddScalar("Sequence", NHibernateUtil.Int64).AddScalar("Saved", NHibernateUtil.Int64)
-            .AddScalar("Version", NHibernateUtil.Int32).AddScalar("Title", NHibernateUtil.String).AddScalar("RevisionId", NHibernateUtil.Guid)
-            .SetParameter("page", query.PageId).UniqueResultAsync<object[]>(ct);
-        return new LiveWritePageResult(row is null ? null
-            : new LiveWritePage((Guid)row[0], (long)row[1], (long)row[2], (int)row[3], (string)row[4], (Guid)row[5]));
+        var page = await (from c in session.Query<PageCollaboration>()
+                join p in session.Query<Page>() on c.PageId equals p.Id
+                join r in session.Query<PageRevision>() on p.Id equals r.PageId
+                where c.PageId == query.PageId && r.ActiveTo == null
+                select new LiveWritePage(c.Generation, c.Sequence, c.LastSavedSequence ?? 0, p.Version, r.Title, r.Id))
+            .SingleOrDefaultAsync(ct);
+        return new LiveWritePageResult(page);
     }
 
     public async Task<LiveWriteAgent> Handle(GetLiveWriteAgent query, CancellationToken ct)
@@ -59,14 +55,10 @@ public sealed class LiveWriteCommandsHandler(ISession session, CollaborationChec
 
     public async Task Handle(MarkLiveWriteSaved command, CancellationToken ct)
     {
-        await session.CreateQuery("update PageCollaboration set LastSavedSequence = :sequence, BaseRevisionId = :revision, UpdatedAt = :now "
-                + "where PageId = :page and Generation = :generation and Sequence = :sequence")
-            .SetParameter("sequence", command.Sequence)
-            .SetParameter("revision", command.RevisionId)
-            .SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime)
-            .SetParameter("page", command.PageId)
-            .SetParameter("generation", command.Generation)
-            .ExecuteUpdateAsync(ct);
+        await session.Query<PageCollaboration>()
+            .Where(x => x.PageId == command.PageId && x.Generation == command.Generation && x.Sequence == command.Sequence)
+            .UpdateBuilder().Set(x => x.LastSavedSequence, command.Sequence).Set(x => x.BaseRevisionId, command.RevisionId)
+            .Set(x => x.UpdatedAt, DateTime.UtcNow).UpdateAsync(ct);
     }
 
     public async Task Handle(ResetLiveWrite command, CancellationToken ct)

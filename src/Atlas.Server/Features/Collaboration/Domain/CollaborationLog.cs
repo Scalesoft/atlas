@@ -1,3 +1,6 @@
+using NHibernate;
+using NHibernate.Criterion;
+using NHibernate.Linq;
 using Atlas.Markdown.Sync;
 using ISession = NHibernate.ISession;
 
@@ -16,19 +19,18 @@ public sealed class CollaborationLog
         m_session = session;
     }
 
-    /// <summary>Sequences and payload sizes of one generation, newest first. Never loads the payload bytes.</summary>
+    /// <summary>Sequences and payload sizes of one generation, newest first. Never loads the payload bytes: octet_length takes a TOASTed
+    /// value's size from its header, but it reads every row the filter leaves, so always restrict by page and generation.</summary>
     public async Task<IReadOnlyList<(long Sequence, int Bytes)>> SizesAsync(Guid pageId, Guid generation, CancellationToken ct)
     {
-        // The projection has its own query space, so pending inserts are invisible until they reach the database.
-        await m_session.FlushAsync(ct);
-        var rows = await m_session.QueryOver<CollaborationUpdateSize>()
+        var rows = await m_session.QueryOver<CollaborationUpdate>()
             .Where(x => x.PageId == pageId && x.Generation == generation)
             .OrderBy(x => x.Sequence).Desc
-            .SelectList(list => list.Select(x => x.Sequence).Select(x => x.Bytes))
+            .Select(Projections.Property<CollaborationUpdate>(x => x.Sequence),
+                Projections.SqlFunction("octet_length", NHibernateUtil.Int64, Projections.Property<CollaborationUpdate>(x => x.Payload)))
             .ListAsync<object[]>(ct);
-        return rows.Select(row => ((long)row[0], (int)row[1])).ToArray();
+        return rows.Select(row => ((long)row[0], (int)(long)row[1])).ToArray();
     }
-
     public async Task PruneAsync(Guid pageId, Guid generation, long snapshotSequence, IReadOnlyList<(long Sequence, int Bytes)> sizes, CancellationToken ct)
     {
         long? bound = null;
@@ -50,10 +52,7 @@ public sealed class CollaborationLog
         }
         // The pending insert must reach the database before the bulk delete decides what is still there.
         await m_session.FlushAsync(ct);
-        await m_session.CreateQuery("delete from CollaborationUpdate where PageId = :page and Generation = :generation and Sequence <= :bound")
-            .SetParameter("page", pageId)
-            .SetParameter("generation", generation)
-            .SetParameter("bound", Math.Min(limit, snapshotSequence))
-            .ExecuteUpdateAsync(ct);
+        var below = Math.Min(limit, snapshotSequence);
+        await m_session.Query<CollaborationUpdate>().Where(x => x.PageId == pageId && x.Generation == generation && x.Sequence <= below).DeleteAsync(ct);
     }
 }

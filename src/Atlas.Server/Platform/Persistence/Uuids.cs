@@ -23,6 +23,10 @@ public static class Uuids
     /// <summary>The column is one of the ids (the dialect's <see cref="AtlasDialect.AnyUuid"/>).</summary>
     [LinqExtensionMethod(AtlasDialect.AnyUuid)]
     public static bool In(Guid column, Guid[] ids) => ids.Contains(column);
+
+    /// <summary>A new random uuid drawn by the database for each row (gen_random_uuid), never once by the client.</summary>
+    [LinqExtensionMethod("gen_random_uuid")]
+    public static Guid Random() => throw new NotSupportedException("A database uuid is drawn in a query only.");
 }
 
 /// <summary>QueryOver's <see cref="Uuids.In"/>: the property is one of the ids, rendered by the dialect's operator.</summary>

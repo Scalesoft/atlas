@@ -38,5 +38,7 @@ public sealed class AtlasDialect : PostgreSQL83Dialect
         RegisterFunction("unaccent", new StandardSQLFunction("public.unaccent", NHibernateUtil.String));
         // The bytes of a text (the backup's content budget).
         RegisterFunction("octet_length", new StandardSQLFunction("octet_length", NHibernateUtil.Int64));
+        // A new uuid per row (Uuids.Random; UuidArrayTests).
+        RegisterFunction("gen_random_uuid", new NoArgSQLFunction("gen_random_uuid", NHibernateUtil.Guid, true));
     }
 }

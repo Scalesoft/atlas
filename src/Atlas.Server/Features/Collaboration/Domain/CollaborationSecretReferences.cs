@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using NHibernate.Linq;
 using Atlas.Server.Features.Vaults.References;
 using ISession = NHibernate.ISession;
 
@@ -26,9 +27,8 @@ public sealed class CollaborationSecretReferences
 
     public async Task<IReadOnlySet<Guid>> OfAsync(Guid pageId, Guid generation, Guid baseRevisionId, CancellationToken ct)
     {
-        var admitted = await m_session.CreateSQLQuery("""
-            SELECT "SecretId" FROM "CollaborationSecretReference" WHERE "PageId" = :page AND "Generation" = :generation
-            """).SetParameter("page", pageId).SetParameter("generation", generation).ListAsync<Guid>(ct);
+        var admitted = await m_session.QueryOver<CollaborationSecretReference>().Where(x => x.PageId == pageId && x.Generation == generation)
+            .Select(x => x.SecretId).ListAsync<Guid>(ct);
         var seeded = await m_revisions.OfAsync(m_session, baseRevisionId, ct);
         return admitted.Count == 0 ? seeded : admitted.Concat(seeded).ToHashSet();
     }
@@ -56,8 +56,8 @@ public sealed class CollaborationSecretReferences
     /// <summary>A reset starts the live state again from a revision: references admitted before it no longer apply.</summary>
     public static Task ClearAsync(ISession session, IEnumerable<Guid> pageIds, CancellationToken ct)
     {
-        return session.CreateSQLQuery($"DELETE FROM \"CollaborationSecretReference\" WHERE \"PageId\" = {GuidList.Any(":pages")}")
-            .SetParameter("pages", GuidList.Param(pageIds)).ExecuteUpdateAsync(ct);
+        var ids = pageIds.ToArray();
+        return session.Query<CollaborationSecretReference>().Where(x => Uuids.In(x.PageId, ids)).DeleteAsync(ct);
     }
 }
 

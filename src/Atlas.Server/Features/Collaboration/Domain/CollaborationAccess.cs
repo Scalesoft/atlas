@@ -1,5 +1,3 @@
-using NHibernate;
-using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Collaboration.Domain;
@@ -62,20 +60,19 @@ public sealed class CollaborationAccess
         {
             throw CollaborationErrors.Stale();
         }
-        // Per-update reads deliberately exclude the potentially multi-megabyte snapshot and projections.
-        var row = await m_session.QueryOver<PageCollaboration>()
+        // Per-update reads deliberately exclude the potentially multi-megabyte snapshot and projections; one round trip for both.
+        var head = m_session.QueryOver<PageCollaboration>()
             .Where(x => x.PageId == pageId)
-            .Select(Projections.Property<PageCollaboration>(x => x.Generation), Projections.Property<PageCollaboration>(x => x.Sequence),
-                Projections.Property<PageCollaboration>(x => x.SnapshotSequence), Projections.Property<PageCollaboration>(x => x.PendingCount),
-                Projections.Property<PageCollaboration>(x => x.PendingBytes), Projections.Property<PageCollaboration>(x => x.LastSavedSequence),
-                Projections.SqlProjection("""
-                    ({alias}."BaseRevisionId" IS DISTINCT FROM (SELECT r."Id" FROM "PageRevision" r WHERE r."PageId" = {alias}."PageId" AND r."ActiveTo" IS NULL)) AS "Behind"
-                    """, ["Behind"], [NHibernateUtil.Boolean]))
-            .SingleOrDefaultAsync<object[]>(ct);
+            .Select(x => x.Generation, x => x.Sequence, x => x.SnapshotSequence, x => x.PendingCount, x => x.PendingBytes, x => x.LastSavedSequence,
+                x => x.BaseRevisionId)
+            .FutureValue<object[]>();
+        var active = m_session.QueryOver<PageRevision>().Where(x => x.PageId == pageId && x.ActiveTo == null).Select(x => x.Id).FutureValue<Guid>();
+        var row = await head.GetValueAsync(ct);
         if (row is null || (Guid)row[0] != generation)
         {
             throw CollaborationErrors.Stale();
         }
-        return new CollaborationHead(pageId, generation, (long)row[1], (long)row[2], (int)row[3], (long)row[4], (long?)row[5] ?? 0, (bool)row[6]);
+        return new CollaborationHead(pageId, generation, (long)row[1], (long)row[2], (int)row[3], (long)row[4], (long?)row[5] ?? 0,
+            (Guid)row[6] != await active.GetValueAsync(ct));
     }
 }

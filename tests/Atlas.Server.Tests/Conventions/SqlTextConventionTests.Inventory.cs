@@ -138,7 +138,11 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(Why.NoQueryApi, 1,
             "hot-path append: one multi-row INSERT per batch of log entries, outside the request session; contentious case 4, approved by the parent session",
             "N identity inserts per batch, also through IStatelessSession; reconsider after a sequence with a pooled optimizer (plan § 4.2 item 4)"),
-        // Batch 7: what the parent session decided stays native (cases 9a–9f and the tree signal and purges), not debt any more.
+        // Batch 7: what the parent session decided stays native (cases 9a–9f and the tree signal and purges, case 11), not debt any more.
+        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.RecordAsync"] = new(Why.NoQueryApi, 1,
+            "INSERT … SELECT from the current generation … ON CONFLICT DO NOTHING: admissions run in independent transactions without the page lock "
+            + "(SecretReferenceNodeGuard, one per incoming update), so admitting a reference twice at once must not fail (case 11)",
+            "read then save collides on the primary key and refuses the second update; a lock of PageCollaboration serializes admission with the append"),
         ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = new(Why.NoQueryApi, 1,
             "switching a kind off is INSERT … ON CONFLICT DO NOTHING: the account is held only FOR SHARE, so a double switch must not fail (contentious case 9a)",
             "read then save collides on the primary key (23505); FOR UPDATE on the account would upgrade the FOR SHARE already held"),
@@ -356,19 +360,12 @@ public sealed partial class SqlTextConventionTests
     /// </summary>
     private static readonly Dictionary<string, Owed> Debt = new(StringComparer.Ordinal)
     {
-        // 1: HQL (Collaboration only after F2 of the 5.4 branch moves it)
-        ["Atlas.Server.Features.Collaboration.Commands.AppendUpdateHandler.Handle"] = new(1, 1),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAsync"] = new(1, 1),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationLog.PruneAsync"] = new(1, 1),
         // 2: foundations (dialect, locks, clock)
         ["Atlas.Server.Platform.Persistence.GuidList.In"] = new(1, 2),
         // 5: events, history, account
         // 6: SQL fragments outside access
         ["Atlas.Server.Features.Access.Domain.AutomaticAccessRows.SpaceAdminsAsync"] = new(1, 3),
         ["Atlas.Server.Features.Boards.BoardContent.NodesAsync"] = new(2, 6),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationAccess.LockHeadAsync"] = new(1, 6),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync"] = new(2, 6),
-        ["Atlas.Server.Features.Collaboration.Persistence.CollaborationUpdateSizeMap..ctor"] = new(1, 6),
         ["Atlas.Server.Features.Mcp.Queries.ListMcpSpacesHandler.Handle"] = new(1, 3),
         ["Atlas.Server.Features.Objects.Queries.ListObjectTrashHandler.Handle"] = new(2, 3),
         ["Atlas.Server.Features.Objects.Queries.ListObjectsHandler.Handle"] = new(5, 3),
@@ -396,11 +393,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.HiddenAsync"] = new(2, 7),
         ["Atlas.Server.Features.Boards.Queries.ListBoardsHandler.Handle"] = new(2, 7),
-        ["Atlas.Server.Features.Collaboration.Commands.LiveWriteCommandsHandler.Handle"] = new(2, 7),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAllAsync"] = new(2, 7),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.ClearAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.OfAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.RecordAsync"] = new(1, 7),
         ["Atlas.Server.Features.Contacts.AccountContacts.FormerCandidateAsync"] = new(1, 14),
         ["Atlas.Server.Features.Contacts.AccountContacts.HeldAsync"] = new(1, 14),
         ["Atlas.Server.Features.Contacts.AccountContacts.OwnContactIdAsync"] = new(1, 14),
@@ -672,13 +664,13 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 373;
+    private const int DebtCeiling = 359;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 169;
+    private const int JustifiedCeiling = 170;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
-    private const int HqlCeiling = 4;
+    private const int HqlCeiling = 0;
 
     /// <summary>SQL-looking literals per method (statements, criteria fragments), exact both ways: only shrinks.</summary>
     private static readonly Dictionary<string, int> SqlLiterals = new(StringComparer.Ordinal)
@@ -804,17 +796,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Boards.Domain.BoardSearch.RefreshSql"] = 2,
         ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.Handle"] = 1,
         ["Atlas.Server.Features.Boards.Queries.ListBoardsHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Collaboration.Commands.AppendUpdateHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Collaboration.Commands.LiveWriteCommandsHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationAccess.LockHeadAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAllAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationLog.PruneAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.ClearAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.OfAsync"] = 1,
         ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.RecordAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Persistence.CollaborationUpdateSizeMap..ctor"] = 1,
         ["Atlas.Server.Features.Comments.CommentSearch.SearchAsync"] = 1,
         ["Atlas.Server.Features.Comments.Persistence.CommentWrites.DeriveAsync"] = 2,
         ["Atlas.Server.Features.Comments.Persistence.CommentWrites.SearchRefreshSql"] = 3,
@@ -1113,7 +1095,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 758;
+    private const int SqlLiteralCeiling = 747;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1122,9 +1104,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Boards.Domain.BoardPagePurge.PurgeAsync"] = 2,
         ["Atlas.Server.Features.Boards.Domain.BoardPurge.DeleteAsync"] = 5,
         ["Atlas.Server.Features.Boards.Queries.GetBoardOperationsHandler.HiddenAsync"] = 2,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync"] = 1,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.ResetAllAsync"] = 4,
-        ["Atlas.Server.Features.Collaboration.Domain.CollaborationSecretReferences.ClearAsync"] = 2,
     };
 
     private static readonly Dictionary<string, string> OwnNHibernateExtensions = new(StringComparer.Ordinal)
@@ -1136,6 +1115,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Persistence.DatabaseTime.Wall"] = "clock_timestamp, registered in AtlasDialect: the wall clock a history interval closes at (TemporalHistory)",
         ["Atlas.Server.Platform.Persistence.UuidIn"] = "QueryOver's any_uuid: renders the dialect's function, no SQL of its own",
         ["Atlas.Server.Platform.Persistence.Uuids.In"] = "LINQ's any_uuid: the column is one of the ids, one uuid[] parameter",
+        ["Atlas.Server.Platform.Persistence.Uuids.Random"] = "gen_random_uuid, registered in AtlasDialect: a new uuid drawn by the database for each row",
     };
 
     /// <summary>
@@ -1162,7 +1142,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync(stamp)",
         "Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync(stamp)",
         "Atlas.Server.Features.Boards.Commands.BoardBatchWriter.RecordAsync(json)",
-        "Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync(message)",
         "Atlas.Server.Features.Contacts.AccountContacts.HeldAsync(email)",
         "Atlas.Server.Features.Contacts.PageObjectMentions.MentionedAsync(contentJson)",
         "Atlas.Server.Features.Hub.Migration.HubMigrationHandler.CloseGrantAsync(target)",
