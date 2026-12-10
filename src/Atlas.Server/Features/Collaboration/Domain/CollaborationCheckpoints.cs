@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NHibernate;
 using NHibernate.Criterion;
+using NHibernate.Linq;
 using Atlas.Server.Features.Collaboration.Contracts;
 using ISession = NHibernate.ISession;
 
@@ -125,10 +126,9 @@ public sealed class CollaborationCheckpoints
     /// with one more only for a page that holds unsaved edits at all.</summary>
     public async Task RequireNoForeignUnsavedAsync(IReadOnlyCollection<Guid> pageIds, Guid actorId, string? message, bool includeOwn, CancellationToken ct)
     {
-        var unsaved = await m_session.QueryOver<PageCollaboration>()
-            .Where(GuidList.In("PageId", pageIds))
-            .And(Expression.Sql("{alias}.\"Sequence\" > coalesce({alias}.\"LastSavedSequence\", 0)"))
-            .Select(x => x.PageId).ListAsync<Guid>(ct);
+        var ids = pageIds.ToArray();
+        var unsaved = await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids) && x.Sequence > (x.LastSavedSequence ?? 0))
+            .Select(x => x.PageId).ToListAsync(ct);
         foreach (var pageId in unsaved.Order())
         {
             await RequireNoForeignUnsavedAsync(pageId, actorId, ct, message, includeOwn);
@@ -156,9 +156,7 @@ public sealed class CollaborationCheckpoints
         {
             return;
         }
-        await m_session.CreateQuery("delete from CollaborationUpdate where PageId = :page")
-            .SetParameter("page", page.Id)
-            .ExecuteUpdateAsync(ct);
+        await m_session.Query<CollaborationUpdate>().Where(x => x.PageId == page.Id).DeleteAsync(ct);
         await CollaborationSecretReferences.ClearAsync(m_session, [page.Id], ct);
         Reset(state, revision.Id);
     }
@@ -194,20 +192,20 @@ public sealed class CollaborationCheckpoints
         // The caller's page row locks exclude every append and checkpoint writer, so the states need no lock of their own. A pending
         // change of a loaded state is written first, so the commit cannot write it over the reset.
         await m_session.FlushAsync(ct);
-        await m_session.CreateSQLQuery($"""DELETE FROM "CollaborationUpdate" WHERE "PageId" = {GuidList.Any(":pages")}""")
-            .SetParameter("pages", GuidList.Param(pageIds)).ExecuteUpdateAsync(ct);
-        await CollaborationSecretReferences.ClearAsync(m_session, pageIds, ct);
+        var ids = pageIds.ToArray();
+        await m_session.Query<CollaborationUpdate>().Where(x => Uuids.In(x.PageId, ids)).DeleteAsync(ct);
+        await CollaborationSecretReferences.ClearAsync(m_session, ids, ct);
         // As Reset, with a new generation of each page.
-        await m_session.CreateSQLQuery($"""
-                UPDATE "PageCollaboration" c SET "Generation" = gen_random_uuid(), "BaseRevisionId" = r."Id", "Sequence" = 0, "LastSavedSequence" = 0,
-                    "SnapshotSequence" = 0, "PendingCount" = 0, "PendingBytes" = 0, "SchemaBound" = false, "SchemaJson" = NULL, "State" = NULL,
-                    "StateSha256" = NULL, "ProjectionJson" = NULL, "RefusedSequence" = NULL,
-                    "Refusal" = NULL, "UpdatedAt" = :now
-                FROM "PageRevision" r
-                WHERE r."PageId" = c."PageId" AND r."ActiveTo" IS NULL AND c."PageId" = {GuidList.Any(":pages")}
-                """)
-            .SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime)
-            .SetParameter("pages", GuidList.Param(pageIds)).ExecuteUpdateAsync(ct);
+        var revisions = m_session.Query<PageRevision>();
+        await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids))
+            .UpdateBuilder()
+            .Set(x => x.Generation, x => Uuids.Random())
+            .Set(x => x.BaseRevisionId, x => revisions.Where(r => r.PageId == x.PageId && r.ActiveTo == null).Select(r => r.Id).First())
+            .Set(x => x.Sequence, 0).Set(x => x.LastSavedSequence, 0).Set(x => x.SnapshotSequence, 0).Set(x => x.PendingCount, 0).Set(x => x.PendingBytes, 0)
+            .Set(x => x.SchemaBound, false).Set(x => x.SchemaJson, (string?)null).Set(x => x.State, (byte[]?)null).Set(x => x.StateSha256, (string?)null)
+            .Set(x => x.ProjectionJson, (string?)null).Set(x => x.RefusedSequence, (long?)null).Set(x => x.Refusal, (string?)null)
+            .Set(x => x.UpdatedAt, DateTime.UtcNow)
+            .UpdateAsync(ct);
     }
 
     private static void Reset(PageCollaboration state, Guid revisionId)

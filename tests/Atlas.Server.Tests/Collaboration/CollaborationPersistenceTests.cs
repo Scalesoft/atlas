@@ -70,13 +70,7 @@ public sealed class CollaborationPersistenceTests
             var second = await read.GetAsync<CollaborationUpdate>(new CollaborationUpdate { PageId = pageId, Generation = generation, Sequence = 2 });
             Assert.Equal(new byte[] { 4, 5, 6, 7, 8 }, second.Payload);
             Assert.Equal(DateTimeKind.Utc, second.ReceivedAt.Kind);
-            var sizes = await read.QueryOver<CollaborationUpdateSize>()
-                .Where(x => x.PageId == pageId && x.Generation == generation)
-                .OrderBy(x => x.Sequence).Desc
-                .SelectList(list => list.Select(x => x.Sequence).Select(x => x.Bytes))
-                .ListAsync<object[]>();
-            Assert.Equal(new[] { 2L, 1L }, sizes.Select(row => (long)row[0]).ToArray());
-            Assert.Equal(new[] { 5, 3 }, sizes.Select(row => (int)row[1]).ToArray());
+            Assert.Equal([(2L, 5), (1L, 3)], await new CollaborationLog(read).SizesAsync(pageId, generation, default));
         }
         var next = Guid.NewGuid();
         using (var write = host.OpenSession())
@@ -92,11 +86,11 @@ public sealed class CollaborationPersistenceTests
             var state = await read.GetAsync<PageCollaboration>(pageId);
             Assert.Equal(new byte[] { 7, 8 }, state.State);
             Assert.Equal("{}", state.ProjectionJson);
-            Assert.Equal(2, await read.QueryOver<CollaborationUpdateSize>().Where(x => x.Generation == next).RowCountAsync());
+            Assert.Equal(2, await read.QueryOver<CollaborationUpdate>().Where(x => x.Generation == next).RowCountAsync());
         }
     }
     [PostgreSqlFact]
-    public async Task Size_projection_needs_an_explicit_flush_and_log_entities_need_eviction_after_a_generation_change()
+    public async Task Sizes_see_a_pending_insert_and_log_entities_need_eviction_after_a_generation_change()
     {
         await using var host = await AtlasTestHost.CreateAsync("atlas_collab_flush_");
         var writer = await host.SeedUserAsync("writer");
@@ -142,12 +136,8 @@ public sealed class CollaborationPersistenceTests
                 ReceivedAt = DateTime.UtcNow,
                 Payload = [1, 2, 3]
             });
-            // The Subselect has its own query space and mapping by code has no Synchronize(...), so the pending
-            // insert does NOT auto-flush. Reading the projection now silently misses the row.
-            Assert.Equal(0, await session.QueryOver<CollaborationUpdateSize>().Where(x => x.PageId == pageId).RowCountAsync());
-            await session.FlushAsync();
-            var flushed = await session.QueryOver<CollaborationUpdateSize>().Where(x => x.PageId == pageId).SingleOrDefaultAsync();
-            Assert.Equal(3, flushed.Bytes);
+            // The sizes are read from the log's own table, so the pending insert is flushed before they are read.
+            Assert.Equal([(1L, 3)], await new CollaborationLog(session).SizesAsync(pageId, generation, default));
             await transaction.CommitAsync();
         }
         var next = Guid.NewGuid();

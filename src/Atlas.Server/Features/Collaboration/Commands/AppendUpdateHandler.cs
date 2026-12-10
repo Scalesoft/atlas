@@ -1,4 +1,5 @@
 using NHibernate;
+using NHibernate.Linq;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Platform.Events;
@@ -56,14 +57,11 @@ public sealed class AppendUpdateHandler
         }
         var nextSequence = checked(head.Sequence + 1);
         // Bulk update: loading the entity here would drag the multi-megabyte snapshot and projections into the session.
-        await m_session.CreateQuery("update PageCollaboration set Sequence = :sequence, PendingCount = PendingCount + 1, PendingBytes = PendingBytes + :bytes, "
-                + "SchemaBound = true, UpdatedAt = :now where PageId = :page and Generation = :generation")
-            .SetParameter("sequence", nextSequence)
-            .SetParameter("bytes", (long)command.Update.Length)
-            .SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime)
-            .SetParameter("page", command.PageId)
-            .SetParameter("generation", command.Generation)
-            .ExecuteUpdateAsync(ct);
+        long bytes = command.Update.Length;
+        await m_session.Query<PageCollaboration>().Where(x => x.PageId == command.PageId && x.Generation == command.Generation)
+            .UpdateBuilder().Set(x => x.Sequence, nextSequence).Set(x => x.PendingCount, x => x.PendingCount + 1)
+            .Set(x => x.PendingBytes, x => x.PendingBytes + bytes).Set(x => x.SchemaBound, true).Set(x => x.UpdatedAt, DateTime.UtcNow)
+            .UpdateAsync(ct);
         await m_session.SaveAsync(new CollaborationUpdate
         {
             PageId = command.PageId,

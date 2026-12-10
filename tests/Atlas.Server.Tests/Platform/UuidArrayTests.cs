@@ -59,6 +59,10 @@ public sealed partial class UuidArrayTests
             Assert.Equal(2, (await session.Query<UserAccount>().Where(u => new[] { users[0].Id, users[1].Id }.Contains(u.Id)).ToListAsync()).Count);
             Assert.Equal(2, Parameter().Matches(Assert.Single(contains.Statements)).Select(m => m.Value).Distinct().Count());
         }
+        // A new uuid is drawn by the database for each row, not once by the client (CollaborationCheckpoints.ResetAllAsync).
+        var seeded = users.Select(x => x.Id).ToArray();
+        var drawn = await session.Query<UserAccount>().Where(u => Uuids.In(u.Id, seeded)).Select(u => Uuids.Random()).ToListAsync();
+        Assert.Equal(3, drawn.Distinct().Count(id => id != Guid.Empty));
         await transaction.RollbackAsync();
     }
 

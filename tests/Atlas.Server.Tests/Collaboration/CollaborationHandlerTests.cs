@@ -64,10 +64,9 @@ public sealed class CollaborationHandlerTests
             Assert.NotEqual(opened.Generation, state.Generation);
             Assert.Equal(0, state.Sequence);
             Assert.Null(state.State);
-            // The map remark requires page AND generation: octet_length detoasts every row an unfiltered scan touches.
             // Filtering on the NEW generation is what makes this meaningful: had ResetAsync left rows behind, the
             // migration-017 ON UPDATE CASCADE would have moved them onto this generation and they would be counted.
-            Assert.Equal(0, await read.QueryOver<CollaborationUpdateSize>().Where(x => x.PageId == f.Page.Id && x.Generation == state.Generation).RowCountAsync());
+            Assert.Equal(0, await read.QueryOver<CollaborationUpdate>().Where(x => x.PageId == f.Page.Id && x.Generation == state.Generation).RowCountAsync());
         }
     }
     [PostgreSqlFact]
