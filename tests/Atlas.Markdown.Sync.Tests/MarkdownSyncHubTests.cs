@@ -964,6 +964,24 @@ public class MarkdownSyncHubTests
     }
 
     [Fact]
+    public async Task A_state_the_host_builds_beyond_a_documents_limit_is_refused_as_a_browsers_would_be()
+    {
+        // Atlas seeds a board block's document and adopts its checkpoints on the server: a state above the document's own limit
+        // stored there would make the document refuse every edit after it.
+        await using var host = await HubTestHost.StartAsync(configure: o => o.DocumentByteLimit = id => id.StartsWith("small:", StringComparison.Ordinal) ? 16 : long.MaxValue);
+        var schema = new MarkdownDocumentSchema(1, "rich", []);
+        static DocSnapshot State(byte[] state) => new(state, 0, Projections(0, state, ""));
+        var seed = await Assert.ThrowsAsync<InvalidDataException>(() => host.Writer.SeedAsync("small:1", schema, _ => Task.FromResult(State(new byte[64])), default));
+        Assert.Contains("DOCUMENT_FULL", seed.Message);
+
+        Assert.True(await host.Writer.SeedAsync("small:1", schema, _ => Task.FromResult(State([0])), default));
+        await using var hold = await host.Writer.HoldAsync("small:1", default);
+        var adopt = await Assert.ThrowsAsync<InvalidDataException>(() => hold!.AdoptAsync(State(new byte[64]), default));
+        Assert.Contains("DOCUMENT_FULL", adopt.Message);
+        Assert.Equal([0], hold!.Snapshot);
+    }
+
+    [Fact]
     public async Task One_update_beyond_the_update_limit_is_rejected_with_a_size_limit_error()
     {
         await using var host = await HubTestHost.StartAsync(services: s => s.AddSingleton(new DocumentAuthorityOptions { MaxUpdateBytes = 8 }));

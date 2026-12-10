@@ -67,6 +67,7 @@ public sealed class LiveDocumentWriter(MarkdownSyncOptions options, DocumentRegi
                 await registry.EnsureLoadedAsync(doc, ct).ConfigureAwait(false);
                 if (doc.Seeded || doc.SeedInProgress || doc.Seq != 0) return false;
                 var snapshot = await build(ct).ConfigureAwait(false);
+                RequireWithinLimit(documentId, snapshot.YjsState.Length);
                 DocumentSchemaCompatibility.EnsureCompatible(await store.BindSchemaAsync(documentId, schema, ct).ConfigureAwait(false), schema);
                 if ((await store.FlushAsync(documentId, snapshot, ct).ConfigureAwait(false)).IsSuperseded) return false;
                 doc.Loaded = false; // the next join or hold loads the stored seed
@@ -123,7 +124,7 @@ public sealed class LiveDocumentWriter(MarkdownSyncOptions options, DocumentRegi
 
     internal async Task<long> AppendAsync(LiveDocument doc, CollabUser author, byte[] update, UpdateOrigin origin, CancellationToken ct)
     {
-        if (doc.ApproxStateBytes() + update.Length > options.MaxDocumentBytesOf(doc.DocumentId)) throw new InvalidDataException("[DOCUMENT_FULL] Document size limit exceeded.");
+        RequireWithinLimit(doc.DocumentId, doc.ApproxStateBytes() + update.Length);
         var context = new DocumentContentContext(doc.DocumentId, author.Id,
             doc.Peers.Values.Select(peer => peer.User.Id).Distinct(StringComparer.Ordinal).ToArray(), doc.Schema, doc.Snapshot, doc.Log, doc.ContentSession);
         var admission = await guard.AdmitUpdateAsync(context, update, ct).ConfigureAwait(false);
@@ -156,12 +157,19 @@ public sealed class LiveDocumentWriter(MarkdownSyncOptions options, DocumentRegi
 
     internal async Task AdoptAsync(LiveDocument doc, DocSnapshot snapshot, CancellationToken ct)
     {
+        RequireWithinLimit(doc.DocumentId, snapshot.YjsState.Length);
         doc.AdoptSnapshot(snapshot.YjsState, snapshot.Projections, snapshot.CoveredSequence);
         await store.FlushAsync(doc.DocumentId, snapshot, ct).ConfigureAwait(false);
         doc.SnapshotDirty = false;
         // Readers learn the head is stored (a colleague's waiting save goes through), once the hold is released.
         var previous = doc.BroadcastTail;
         doc.BroadcastTail = AnnounceAsync(previous, doc, snapshot.CoveredSequence);
+    }
+
+    // A host-built state answers to the document's limit as a browser's update does: stored above it, every later edit is refused.
+    private void RequireWithinLimit(string documentId, long bytes)
+    {
+        if (bytes > options.MaxDocumentBytesOf(documentId)) throw new InvalidDataException("[DOCUMENT_FULL] Document size limit exceeded.");
     }
 
     private async Task AnnounceAsync(Task previous, LiveDocument doc, long sequence)
