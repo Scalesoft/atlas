@@ -62,6 +62,7 @@ export interface DiagramsStrings {
   completionArrow: string
   completionName: string
   completionKeyword: string
+  completionShape: string
   /** Flowchart handles in the preview: rename a node or edge, add a node after or before one, connect two nodes. */
   renameLabel: string
   addNode: string

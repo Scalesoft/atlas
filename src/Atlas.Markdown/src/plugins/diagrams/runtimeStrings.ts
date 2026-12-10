@@ -43,6 +43,7 @@ export const diagramsStrings: MarkdownStrings['diagrams'] = registerMarkdownStri
   completionArrow: 'šipka',
   completionName: 'už ve zdroji',
   completionKeyword: 'příkaz',
+  completionShape: 'tvar uzlu',
   renameLabel: 'Nový popisek',
   addNode: 'Přidat navazující uzel',
   addNodeBefore: 'Přidat předchozí uzel',

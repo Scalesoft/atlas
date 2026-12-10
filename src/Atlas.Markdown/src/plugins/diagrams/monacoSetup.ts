@@ -31,10 +31,52 @@ const kindOf = (header: string) => {
   const word = header.trim().split(/\s/)[0] ?? ''
   return word === 'graph' ? 'flowchart' : word.replace(/-v2$/, '')
 }
+// The forms of a flowchart node, offered right after its id: rectangle, rounded, stadium, subroutine, database, circle, flag, rhombus,
+// hexagon, parallelograms.
+const shapes: readonly (readonly [string, string])[] = [['[', ']'], ['(', ')'], ['([', '])'], ['[[', ']]'], ['[(', ')]'], ['((', '))'], ['>', ']'],
+  ['{', '}'], ['{{', '}}'], ['[/', '/]'], ['[\\', '\\]']]
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// An arrow of the kind anywhere in a line, the longest first; an entity relation of any cardinality.
+const arrowPatterns: Record<string, RegExp> = Object.fromEntries(Object.entries(arrows).map(([kind, list]) => [kind, kind === 'erDiagram'
+  ? /[|}o][|o](?:--|\.\.)[|o][|{o]/
+  : new RegExp([...list].filter(arrow => !arrow.includes('text')).sort((a, b) => b.length - a.length).map(escaped).join('|'))]))
+const id = '[\\p{L}\\p{N}_-]+'
+const reserved: ReadonlySet<string> = new Set([...types, ...directions])
+// Where the next word names a node or a participant of the source.
+const naming: Record<string, RegExp> = {
+  flowchart: new RegExp(`^\\s*(?:style|class|click)\\s+(?:${id}\\s*,\\s*)*[\\p{L}\\p{N}_-]*$`, 'u'),
+  sequenceDiagram: new RegExp(`^\\s*(?:note\\s+(?:over|left\\s+of|right\\s+of)|activate|deactivate|destroy)\\s+(?:${id}\\s*,\\s*)*[\\p{L}\\p{N}_-]*$`, 'iu'),
+}
 
-// Monaco asks again without an edit (a retrigger, Ctrl+Space): the whole source is read once per version of the model.
-const readings = new WeakMap<Monaco.editor.ITextModel, { version: number; source: string; lines: string[] }>()
-function reading(model: Monaco.editor.ITextModel) {
+/**
+ * The names a diagram's lines use (its nodes, participants, states, classes, entities), each with its label where it has one: a
+ * flowchart as its reader reads it, any other from its declarations and both ends of its arrows; words when none are found.
+ */
+function namesOf(kind: string, source: string, lines: readonly string[]): Map<string, string | undefined> {
+  const names = new Map<string, string | undefined>()
+  if (kind === 'flowchart') {
+    for (const node of readFlowchart(source)?.nodes.values() ?? []) names.set(node.id, node.label?.text)
+    return names
+  }
+  const arrow = arrowPatterns[kind]
+  for (const line of lines) {
+    const declared = /^\s*(?:participant|actor|class|state)\s+([\p{L}\p{N}_-]+)/u.exec(line)?.[1]
+    if (declared) names.set(declared, undefined)
+    const at = arrow?.exec(line)
+    if (!at) continue
+    const left = /([\p{L}\p{N}_-]+)\s*(?:"[^"]*"\s*)?$/u.exec(line.slice(0, at.index))?.[1]
+    const right = /^\s*(?:"[^"]*"\s*)?[+-]?\s*([\p{L}\p{N}_-]+)/u.exec(line.slice(at.index + at[0].length))?.[1]
+    for (const name of [left, right]) if (name) names.set(name, undefined)
+  }
+  if (!names.size) for (const name of source.matchAll(/[\p{L}_][\p{L}\p{N}_]*/gu)) names.set(name[0], undefined)
+  return names
+}
+
+// Monaco asks again without an edit (a retrigger, Ctrl+Space, every space now): the whole source is read once per version of the
+// model, its names once per version when a suggestion needs them.
+type Reading = { version: number; source: string; lines: string[]; names?: Map<string, string | undefined> }
+const readings = new WeakMap<Monaco.editor.ITextModel, Reading>()
+function reading(model: Monaco.editor.ITextModel): Reading {
   const version = model.getVersionId(), known = readings.get(model)
   if (known?.version === version) return known
   const source = model.getValue(), read = { version, source, lines: source.split('\n') }
@@ -68,10 +110,12 @@ function register(monaco: typeof Monaco) {
     },
   } as Monaco.languages.IMonarchLanguage)
   monaco.languages.registerCompletionItemProvider('mermaid', {
-    triggerCharacters: ['-', '.', '=', '<', '|', 'o', '*', '}'],
+    // A space too: after a node the arrows come, after an arrow the nodes.
+    triggerCharacters: ['-', '.', '=', '<', '|', 'o', '*', '}', ' ', '>'],
     provideCompletionItems(model, position) {
       const { Kind, InsertTextRule } = { Kind: monaco.languages.CompletionItemKind, InsertTextRule: monaco.languages.CompletionItemInsertTextRule }
-      const { source, lines } = reading(model)
+      const read = reading(model)
+      const { source, lines } = read
       const headerIndex = lines.findIndex(line => line.trim() && !/^\s*%%/.test(line))
       const before = model.getLineContent(position.lineNumber).slice(0, position.column - 1)
       const word = model.getWordUntilPosition(position)
@@ -89,32 +133,54 @@ function register(monaco: typeof Monaco) {
         }) }
       }
       const kind = kindOf(lines[headerIndex] ?? '')
-      // An arrow being typed: the arrows of this kind of diagram, replacing the arrow characters already typed.
-      const arrowTyped = /[-=.<>|o*{}x]+$/.exec(before)?.[0]
-      if (arrowTyped && /[-=.<|*}]/.test(arrowTyped)) {
-        const start = position.column - arrowTyped.length
-        return { suggestions: (arrows[kind] ?? []).map(item => ({
-          label: item, kind: Kind.Operator, detail: diagramsStrings.completionArrow, insertText: item.replace('text', '${1:text}'),
-          insertTextRules: InsertTextRule.InsertAsSnippet, filterText: item,
-          range: new monaco.Range(position.lineNumber, start, position.lineNumber, position.column),
-        })) }
-      }
-      // Names already in the source (a flowchart's nodes with their labels), then the statements of this kind.
-      const chart = kind === 'flowchart' ? readFlowchart(source) : undefined
-      const names = new Map<string, string | undefined>()
-      if (chart) for (const node of chart.nodes.values()) names.set(node.id, node.label?.text)
-      else for (const name of source.matchAll(/[\p{L}_][\p{L}\p{N}_]*/gu)) names.set(name[0], undefined)
+      const names = () => (read.names ??= namesOf(kind, source, lines))
       const current = model.getValueInRange(range)
+      const nameItems = (insert: (name: string) => string = name => name) => [...names()]
+        .filter(([name]) => name !== current && !reserved.has(name) && !(keywords[kind] ?? []).includes(name))
+        // A node is found by its id or its label (typing „Pož“ offers A for „A[Požadavek]“).
+        .map(([name, label]) => ({ label: { label: name, description: label }, kind: Kind.Variable, detail: diagramsStrings.completionName,
+          insertText: insert(name), filterText: label ? `${name} ${label}` : name, range }))
+      const arrowItems = (at: Monaco.Range, after = '') => (arrows[kind] ?? []).map((item, index) => ({
+        label: item, kind: Kind.Operator, detail: diagramsStrings.completionArrow, insertText: item.replace('text', '${1:text}') + after,
+        sortText: String(index).padStart(2, '0'), // the commonest first, as listed (Monaco sorts `---` before `-->` by its label)
+        insertTextRules: InsertTextRule.InsertAsSnippet, filterText: item, range: at,
+        // The nodes it may go to are offered at once (Monaco asks nothing after an accepted suggestion by itself).
+        command: { id: 'editor.action.triggerSuggest', title: '' },
+      }))
+      // The forms of the node whose id is being typed (a flowchart): A[…], A(…), A{…}… and its class.
+      const shapeItems = () => kind === 'flowchart' && /^[\p{L}\p{N}_]/u.test(current) ? [...shapes, [':::', '']].map(([open, close]) => ({
+        label: `${current}${open}…${close}`, kind: Kind.Struct, detail: diagramsStrings.completionShape,
+        insertText: `${current}${open}\${1:${open === ':::' ? 'class' : 'text'}}${close}`, insertTextRules: InsertTextRule.InsertAsSnippet, filterText: current, range,
+      })) : []
+      // A statement that names a node or a participant (`style A`, `note over Alice`): the source's names only.
+      if (naming[kind]?.test(before)) return { suggestions: nameItems() }
+      // An arrow being typed: the arrows of this kind of diagram, replacing the arrow characters already typed; one typed whole (no
+      // longer arrow begins with it) is followed by a name.
+      const arrowTyped = /[-=.<>|o*{}x)]+$/.exec(before)?.[0]
+      if (arrowTyped && /[-=.<|*}]/.test(arrowTyped)) {
+        const whole = (arrows[kind] ?? []).includes(arrowTyped) && !(arrows[kind] ?? []).some(item => item !== arrowTyped && item.startsWith(arrowTyped))
+        if (whole) return { suggestions: nameItems() }
+        return { suggestions: arrowItems(new monaco.Range(position.lineNumber, position.column - arrowTyped.length, position.lineNumber, position.column)) }
+      }
+      const arrow = arrowPatterns[kind]
+      const words = before.trim().split(/\s+/)
+      const statement = (keywords[kind] ?? []).some(item => item.split(' ')[0] === words[0]) || reserved.has(words[0] ?? '') || words[0] === 'direction'
+      // After an arrow (and its label): the name of the node it goes to, or a new node's form.
+      if (arrow && !statement && new RegExp(`(?:${arrow.source})\\s*(?:\\|[^|]*\\|\\s*)?[+-]?\\s*[\\p{L}\\p{N}_-]*$`, 'u').test(before)) {
+        return { suggestions: [...nameItems(), ...shapeItems()] }
+      }
+      // After a node and a space: the arrows that leave it.
+      if (arrow && !statement && /[\p{L}\p{N}_\])}]\s+$/u.test(before) && !/:/.test(before)) {
+        return { suggestions: arrowItems(new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), ' ') }
+      }
       // A statement starts a line: after an arrow the word is a node, and offering `class` for a typed `C` turned Enter into `X --> class`.
       const lineStart = /^\s*[\p{L}\p{N}_-]*$/u.test(before)
       const statements = lineStart ? keywords[kind] ?? [] : []
-      for (const statement of [...types, ...directions, ...keywords[kind] ?? []]) names.delete(statement)
-      names.delete(current)
       return { suggestions: [
-        // A node is found by its id or its label (typing „Pož“ offers A for „A[Požadavek]“).
-        ...[...names].map(([name, label]) => ({ label: { label: name, description: label }, kind: Kind.Variable, detail: diagramsStrings.completionName, insertText: name, filterText: label ? `${name} ${label}` : name, range })),
-        ...statements.map(statement => ({ label: statement, kind: Kind.Keyword, detail: diagramsStrings.completionKeyword, insertText: statement, range })),
-        ...(/(?:flowchart|graph|direction)\s+\w*$/.test(before) ? directions.map(direction => ({ label: direction, kind: Kind.EnumMember, detail: diagramsStrings.completionKeyword, insertText: direction, range })) : []),
+        ...nameItems(),
+        ...shapeItems(),
+        ...statements.map(item => ({ label: item, kind: Kind.Keyword, detail: diagramsStrings.completionKeyword, insertText: item, range })),
+        ...(/(?:flowchart|graph|direction)\s+\w*$/.test(before) ? directions.map(direction => ({ label: direction, kind: Kind.EnumMember, detail: diagramsStrings.completionKeyword, insertText: direction, range })) : []),
       ] }
     },
   })
