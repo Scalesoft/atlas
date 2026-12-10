@@ -61,16 +61,12 @@ public sealed class SetItemGrantHandler(ISession session, IContentAccess access,
         if (command.Role is { } role)
         {
             var id = Guid.NewGuid();
-            await session.CreateSQLQuery("""
-                INSERT INTO "ResourceGrant"("Id", "ObjectId", "UserId", "GroupId", "Role", "StartAt", "ExpiresAt", "ActiveFrom")
-                VALUES (:id, :object, :user, :group, :role, :start, :expires, :boundary)
-                """)
-                .SetParameter("id", id).SetParameter("object", item.Id)
-                .SetParameter("user", command.UserId, NHibernateUtil.Guid).SetParameter("group", command.GroupId, NHibernateUtil.Guid)
-                .SetParameter("role", role)
-                .SetParameter("start", startAt, NHibernateUtil.UtcDateTime).SetParameter("expires", expiresAt, NHibernateUtil.UtcDateTime)
-                .SetParameter("boundary", boundary, NHibernateUtil.UtcDateTime)
-                .ExecuteUpdateAsync(ct);
+            await session.SaveAsync(new ResourceGrant
+            {
+                Id = id, ObjectId = item.Id, UserId = command.UserId, GroupId = command.GroupId, Role = role, StartAt = startAt,
+                ExpiresAt = expiresAt, ActiveFrom = boundary,
+            }, ct);
+            await session.FlushAsync(ct);
             await AccessAuditLog.OpenedAsync(session, AccessAuditLog.ResourceGrant, [id], actor.Id, ct);
         }
         accessChanges.Changed();

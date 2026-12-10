@@ -299,7 +299,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Entities.Commands.AnnounceCatalogRebuildHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = new(2, 7),
         ["Atlas.Server.Features.Entities.Queries.ListEntitiesHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync"] = new(1, 7),
         ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = new(1, 7),
         ["Atlas.Server.Features.Linking.Lexicon.Queries.SpaceLexiconHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.Linking.Queries.ListUnlinkedHandler.Handle"] = new(1, 7),
@@ -328,7 +327,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageOrganization.Domain.TitleOrder.SetAsync"] = new(1, 7),
         ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.NextDueAsync"] = new(1, 7),
         ["Atlas.Server.Features.PagePdfExports.PagePdfExportRunner.RunDueAsync"] = new(1, 7),
-        ["Atlas.Server.Features.PageTemplates.SetPageTemplateHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.MayStewardAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.WithoutStewardAsync"] = new(1, 7),
@@ -363,7 +361,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.RewriteAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.UseAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Objects.PageObjectType.ProjectAsync"] = new(1, 7),
-        ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = new(3, 7),
+        ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.PersonalItems.Queries.PersonalItemsQueryHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Handle"] = new(8, 7),
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.ManagedReleaseVaultsAsync"] = new(1, 7),
@@ -636,7 +634,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 497;
+    private const int DebtCeiling = 494;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -814,7 +812,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Entities.Commands.AnnounceCatalogRebuildHandler.Handle"] = 1,
         ["Atlas.Server.Features.Entities.EntityCatalog.RefreshAsync"] = 2,
         ["Atlas.Server.Features.Entities.Queries.ListEntitiesHandler..cctor"] = 3,
-        ["Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync"] = 1,
         ["Atlas.Server.Features.ExternalSharing.ShareLinkReader.ReadAsync"] = 1,
         ["Atlas.Server.Features.Hub.Commands.HubConfigurationHandler.ValidateCommitAsync"] = 1,
         ["Atlas.Server.Features.Hub.Migration.HubMigrationHandler.ApplyPageBoundaryAsync"] = 2,
@@ -894,7 +891,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageTags.PageTagStore.ReadManyAsync"] = 1,
         ["Atlas.Server.Features.PageTags.PageTagStore.ResolveAsync"] = 2,
         ["Atlas.Server.Features.PageTags.PageTagStore.SuggestAsync"] = 1,
-        ["Atlas.Server.Features.PageTemplates.SetPageTemplateHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.MayStewardAsync"] = 1,
         ["Atlas.Server.Features.PageVerifications.Commands.PageVerificationHandler.WithoutStewardAsync"] = 1,
@@ -932,7 +928,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Pages.Objects.PageObjectType.ProjectAsync"] = 3,
         ["Atlas.Server.Features.Pages.Objects.PageTemplateRelations..ctor"] = 1,
         ["Atlas.Server.Features.PersonalApi.Queries.ListApiSpacesHandler.VisibleSpacesAsync"] = 1,
-        ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = 3,
+        ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = 2,
         ["Atlas.Server.Features.PersonalItems.Queries.PersonalItemsQueryHandler.Handle"] = 3,
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Handle"] = 8,
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.ManagedReleaseVaultsAsync"] = 1,
@@ -1121,7 +1117,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 831;
+    private const int SqlLiteralCeiling = 828;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1175,7 +1171,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync(message)",
         "Atlas.Server.Features.Contacts.AccountContacts.HeldAsync(email)",
         "Atlas.Server.Features.Contacts.PageObjectMentions.MentionedAsync(contentJson)",
-        "Atlas.Server.Features.ExternalSharing.Queries.OpenSharedPageHandler.SharedPagesAsync(contentJson)",
         "Atlas.Server.Features.Hub.Migration.HubMigrationHandler.CloseGrantAsync(target)",
         "Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.CandidatesAsync(kind)",
         "Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.CandidatesAsync(term)",

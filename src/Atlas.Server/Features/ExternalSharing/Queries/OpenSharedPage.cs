@@ -48,13 +48,13 @@ public sealed class OpenSharedPageHandler(ISession session, ExternalSharingAcces
         {
             return new Dictionary<Guid, string>();
         }
-        var rows = await session.CreateSQLQuery("""
-            SELECT p."Id",published."Title" FROM "Page" p
-            JOIN "PageRevision" published ON published."Id"=p."PublishedRevisionId"
-            WHERE p."Id"=ANY(CAST(string_to_array(:targets, ',') AS uuid[])) AND p."SpaceId"=:space AND NOT p."IsTrashed" AND NOT p."IsTemplate" AND NOT p."OwnAccess"
-            """)
-            .AddScalar("Id", NHibernateUtil.Guid).AddScalar("Title", NHibernateUtil.String)
-            .SetParameter("targets", string.Join(',', targets)).SetParameter("space", spaceId)
+        Pages.Domain.Page page = null!;
+        Pages.Domain.PageRevision published = null!;
+        var rows = await session.QueryOver(() => page)
+            .JoinEntityAlias(() => published, () => published.Id == page.PublishedRevisionId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(new Platform.Persistence.UuidIn("page.Id", targets))
+            .And(() => page.SpaceId == spaceId && !page.IsTrashed && !page.IsTemplate && !page.OwnAccess)
+            .Select(Projections.Property(() => page.Id), Projections.Property(() => published.Title))
             .ListAsync<object[]>(ct);
         return rows.ToDictionary(row => (Guid)row[0], row => (string)row[1]);
     }
