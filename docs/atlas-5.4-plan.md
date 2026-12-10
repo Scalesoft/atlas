@@ -220,11 +220,16 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
    stránek beze změny); limit velikosti podle dokumentu v `Atlas.Markdown.Sync` (`DocumentByteLimit`, strop `MaxDocumentBytes`).
    Pro F2 zbývá: plot generací a barvy podle druhu a limit i u stavu, který dodá hostitel (naplnění `SeedAsync`, převzetí),
    jinak by blok naplněný nad svým limitem odmítl každou úpravu.
-3. **F2 Dokument bloku na tabuli** (po F0 a F1) — `board-item:{ItemId}:{Generation}`, tabulky `BoardItemCollaboration`
-   a `BoardItemCollaborationUpdate` s mapovanými entitami (QueryOver/LINQ, žádné nativní SQL), endpoint relace se serverovým
-   naplněním, propsání do `props.block` v rytmu kontrolních bodů, živý zápis zvenku v `BoardBatchWriter` (zámek dokumentu, pak
-   databáze), zámek řádku položky, smazání, obnova, kopie a vyčištění; web: sdílený composable relace vytažený
-   z `DocumentEditor`, `BoardBlock` s kurzory a zpět/znovu.
+3. **F2 Dokument bloku na tabuli** — hotovo 2026-12-10: `board-item:{ItemId}:{Generation}` jako druh vedle stránky (`Features/Boards/LiveBlocks`),
+   tabulky `BoardItemCollaboration` a `BoardItemCollaborationUpdate` přes mapované entity (cizí klíč na položku, smaže se s ní; zálohy je
+   vynechávají, obnovený blok začne z `props.block`). `POST /boards/{id}/items/{itemId}/collaboration` otevře dokument pisateli tabule a server
+   ho naplní z bloku se schématem editoru bloku (bez hesel); zámek řádku položky, ne tabule. Propsání do `props.block` jako dávka posledního
+   pisatele 3 s po první neuložené úpravě a při odchodu posledního, pod zámkem dokumentu, první blok jako ho čte web. Jiná dávka, která blok
+   přepíše nebo smaže, dokument ukončí; dávka z webu, osobního API nebo MCP do bloku, který někdo upravuje, je živý zápis (nejdřív zámek
+   dokumentu, uložení rozepsaného, dávka, pak jedna aktualizace Yjs). Knihovna hlídá limit i u stavu od hostitele. Web: `useLiveDocument`,
+   `createUnsentEdits` sdílený se stránkou, `BoardBlock` s kurzory, konec úpravy jedna dávka (krok historie), Zpět tabule vrací krok v bloku;
+   vkládání a bez relace beze změny. Ověřeno ve dvou oknech (sloučení, kurzory, propsání, živý zápis zvenku).
+   Barvy a limit velikosti podle druhu. Zbývá prohlížečový test dvou oken v `tests/browser` (ověřeno ručně).
 4. **F3 Text poznámky a tvaru na tabuli** (po F2) — stejný druh dokumentu, konec `boardText.ts`.
 5. **F4 Kontakt ve stránce živě** (nezávislé) — objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu.
 
