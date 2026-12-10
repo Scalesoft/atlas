@@ -1,6 +1,6 @@
 import { slashItems } from "@atlas/markdown";
 import {
-  createMarkdownEditorController, parseMarkdownContent, type MarkdownCommand, type MarkdownEditorController, type MarkdownLexiconSource, type MarkdownPlugin,
+  createMarkdownEditorController, parseMarkdownContent, type MarkdownCommand, type MarkdownDocumentSchema, type MarkdownEditorController, type MarkdownLexiconSource, type MarkdownPlugin,
   type MarkdownRichValue, type MarkdownSchemaPlugin,
 } from "@atlas/markdown/core";
 import { lexiconSource } from "../linking/lexicon";
@@ -8,7 +8,9 @@ import { createEditorToolsPlugin } from "@atlas/markdown/plugins/editor-tools";
 import type { MarkdownPageSource } from "@atlas/markdown/plugins/pages";
 import { createYouTrackPlugin, type YouTrackClient, type YouTrackIssue } from "@atlas/markdown/plugins/youtrack";
 import type { Editor } from "@tiptap/core";
-import { api, ApiError } from "../api";
+import { api, ApiError, type User } from "../api";
+import { joinBoardItemCollaboration, type CollaborationIdentity } from "../collaboration";
+import type { LiveSession } from "../liveDocument";
 import type { Schema } from "@tiptap/pm/model";
 import { emptyDocument } from "../document";
 import { createDocumentWidgets } from "../documentWidgets";
@@ -136,6 +138,8 @@ export interface BoardBlockHost {
    * documentWidgets.ts `gateWrites`): the board's texts and blocks keep their editors and plugins when it changes. None: always.
    */
   canWrite?: () => boolean;
+  /** F2: the live document of a block this person edits (joinBoardItemCollaboration); none: a block is edited alone and saved by batches. */
+  liveBlock?: (itemId: string, signal: AbortSignal) => Promise<LiveSession>;
 }
 
 /** A host without services (gallery, listing the modules): YouTrack answers nothing. */
@@ -149,7 +153,11 @@ export const inertBlockHost: BoardBlockHost = Object.freeze({
  */
 export function boardContextBlockHost(boardId: string, spaceId?: () => string | undefined): BoardBlockHost {
   const base = `/boards/${encodeURIComponent(boardId)}/youtrack`;
+  let identity: Promise<CollaborationIdentity> | undefined;
+  const signedIn = () => (identity ??= api<User>("/auth/me").then(user => ({ id: user.id, displayName: user.displayName }),
+    failure => { identity = undefined; throw failure; }));
   return {
+    liveBlock: async (itemId, signal) => joinBoardItemCollaboration(boardId, itemId, await signedIn(), boardBlockSchema(), signal),
     pages: createPageSource(() => [], { spaceId }),
     // The space's people as its pages have them; a board is no page, so no accounts search (the lexicon has the space's accounts).
     people: createPeopleServices(() => undefined, spaceId ?? (() => undefined)),
@@ -313,6 +321,11 @@ function boardEditor() {
   return board;
 }
 const boardSchema = () => boardEditor().schema;
+let blockSchema: MarkdownDocumentSchema | undefined;
+/** The document schema of a block's editor (the content plugins of `boardTextPlugins`): a block's live document is born with it (F2). */
+export function boardBlockSchema(): MarkdownDocumentSchema {
+  return (blockSchema ??= headless(controller => controller.schema));
+}
 
 /** Whether the board's editor knows the node's type: a block of a plugin this version lacks renders as a fallback that keeps it. */
 export function isKnownNode(node: BoardBlockNode): boolean {

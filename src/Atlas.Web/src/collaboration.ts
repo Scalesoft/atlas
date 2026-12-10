@@ -1,5 +1,6 @@
 import type {
   MarkdownCollaborationAdapter,
+  MarkdownDocumentSchema,
   MarkdownEditorState,
   MarkdownEditorController,
   MarkdownPlugin,
@@ -204,5 +205,22 @@ export async function joinPageCollaboration(
       presence: presenceOf(identity),
       allowOfflineEditing: false,
     }),
+  };
+}
+
+/**
+ * F2: the live document of a board block a writer edits (`board-item:{item}:{generation}`). The server opens it for the board's writers
+ * and seeds it from the block with the block editor's `schema` (the editor joins with the same one), so it holds the block at once.
+ */
+export async function joinBoardItemCollaboration(boardId: string, itemId: string, identity: CollaborationIdentity, schema: MarkdownDocumentSchema,
+  signal?: AbortSignal): Promise<{ lease: CollaborationLease; adapter: MarkdownCollaborationAdapter }> {
+  const transport = signalrTransport();
+  const session = await api<{ documentId?: string; generation?: string }>(`/boards/${encodeURIComponent(boardId)}/items/${encodeURIComponent(itemId)}/collaboration`,
+    { method: "POST", body: JSON.stringify({ schema }), ...(signal ? { signal } : {}) });
+  if (!session.documentId || !session.generation) throw new Error(t.collab.invalidSession);
+  const { createSignalRMarkdownAdapter } = await transport;
+  return {
+    lease: { documentId: session.documentId, generation: session.generation, currentVersion: 0 },
+    adapter: createSignalRMarkdownAdapter({ hubUrl: "/hubs/markdown", documentId: session.documentId, presence: presenceOf(identity), allowOfflineEditing: false }),
   };
 }

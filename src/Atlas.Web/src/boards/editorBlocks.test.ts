@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { loadMarkdownDialect, type MarkdownCommand } from "@atlas/markdown/core";
+import { createMarkdownEditorController, loadMarkdownDialect, type MarkdownCommand } from "@atlas/markdown/core";
 import {
   asBlockNode, asStoredNode, blockDocument, blockMarkdown, boardBlockExclusions, boardBlockPlugins, contactsOnBoard, defaultBlockNode, firstBlock, inertBlockHost, isKnownNode,
-  boardContextBlockHost, boardTextDocument, toBlockModules, useEditorBlockModules,
+  boardBlockSchema, boardContextBlockHost, boardTextDocument, boardTextPlugins, toBlockModules, useEditorBlockModules,
 } from "./editorBlocks";
 import type { BoardItem } from "./boardModel";
 
@@ -189,5 +189,16 @@ describe("the board as the place of its contacts (4C, D12)", () => {
     const markdown = blockMarkdown(contactBlock(id));
     expect(markdown).toMatch(/^```a-contact/);
     expect(firstBlock(boardTextDocument(markdown).document as never)).toMatchObject({ type: "contactCard", attrs: { data: { contacts: [{ name: "Jana Nováková", objectId: id }] } } });
+  });
+});
+
+describe("boardBlockSchema", () => {
+  it("is the schema a block's editor joins its live document with, so the server seeds it with the same one (F2)", () => {
+    const controller = createMarkdownEditorController({ profile: "rich", source: { kind: "local", value: blockDocument({ type: "paragraph" }) },
+      plugins: boardTextPlugins(boardContextBlockHost("board-1")) });
+    try {
+      expect(boardBlockSchema()).toEqual(controller.schema);
+      expect(boardBlockSchema().plugins.map(plugin => plugin.id)).not.toContain("secrets");
+    } finally { controller.destroy(); }
   });
 });

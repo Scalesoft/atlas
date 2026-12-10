@@ -1,4 +1,6 @@
-import type { JSONContent } from "@tiptap/core";
+import { nextTick } from "vue";
+import type { Editor, JSONContent } from "@tiptap/core";
+import type { MarkdownEditorState } from "@atlas/markdown/core";
 
 /** The top-level blocks `other` changed against `base`: the base range [from, to) and what stands there now. Null when equal. */
 function changeOf(base: string[], other: JSONContent[]) {
@@ -59,4 +61,44 @@ export function reapplyUnsent(acknowledged: JSONContent, local: JSONContent, cur
     content = [...now.slice(0, after), ...mine.blocks, ...now.slice(after)];
   }
   return JSON.stringify(content) === JSON.stringify(now) ? null : { ...current, content };
+}
+
+/**
+ * What a shared session leaves unsent when the hub ends it on a replaced generation (`[SUPERSEDED]`, `[FORBIDDEN]`), put back into the
+ * next session once it can be written: a page's (DocumentEditor) and a board block's (useLiveDocument) one logic. `single`: the
+ * document is one block (a board block's), which this person's unsent version replaces whole, so it stays one block.
+ */
+export function createUnsentEdits(liveEditor: () => Pick<Editor, "state" | "isDestroyed" | "isEditable" | "commands"> | undefined, { single = false } = {}) {
+  /** The shared document as the server acknowledged it last (a ProseMirror node, kept by reference). */
+  let acknowledged: { toJSON(): JSONContent } | undefined;
+  let unsent: { acknowledged: JSONContent; local: JSONContent } | undefined;
+  return {
+    /** Edits wait to be put back. */
+    get held() { return !!unsent; },
+    /** Each state of the shared editor: the unsent edits go back once it can be written; a state with nothing pending is the acknowledged one. */
+    track(state: MarkdownEditorState) {
+      if (state.binding !== "collaborative" || state.lifecycle !== "ready") return;
+      if (unsent && state.editable) {
+        const pending = unsent;
+        unsent = undefined;
+        void nextTick(() => {
+          const editor = liveEditor();
+          if (!editor || editor.isDestroyed || !editor.isEditable) return;
+          const merged = single
+            ? (JSON.stringify(pending.local) === JSON.stringify(pending.acknowledged) ? null : pending.local)
+            : reapplyUnsent(pending.acknowledged, pending.local, editor.state.doc.toJSON());
+          if (merged) editor.commands.setContent(merged, { emitUpdate: true });
+        });
+      }
+      if (state.pendingChanges === 0) acknowledged = liveEditor()?.state.doc;
+    },
+    /** The session ended (`replaced`: on a new generation) with `pending` changes: keeps them for the next session; true when it did. */
+    capture(replaced: boolean, pending: number) {
+      const editor = liveEditor();
+      const kept = replaced && !!acknowledged && !!editor && pending > 0;
+      if (kept) unsent = { acknowledged: acknowledged!.toJSON(), local: editor!.state.doc.toJSON() };
+      acknowledged = undefined;
+      return kept;
+    },
+  };
 }

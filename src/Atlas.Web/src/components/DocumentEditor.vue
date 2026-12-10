@@ -83,7 +83,7 @@ import { createPageSource, createPeopleServices, type PageOrderSection } from ".
 import { lexiconSource } from "../linking/lexicon";
 import { useOpenApiDetail, type OpenApiDetailContext } from "../openApiDetail";
 import { historyApi } from "../history";
-import { reapplyUnsent } from "../editor/unsentEdits";
+import { createUnsentEdits } from "../editor/unsentEdits";
 import OpenApiDetailPanels from "./OpenApiDetailPanels.vue";
 import { prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
 import { pageSourceBackup } from "../editor/pageSourceBackup";
@@ -386,7 +386,6 @@ const { contacts, people, knownPeople, contactUsage } = createPeopleServices(() 
 // The place's lexicon for recognition in the text (names, page titles, YouTrack keys), on the same terms.
 const placeLexicon = lexiconSource(() => (props.pageId ? props.spaceId : undefined));
 type LiveEditor = import("@tiptap/core").Editor;
-type JSONContent = import("@tiptap/core").JSONContent;
 const liveEditor = () => editorSurface.value?.querySelector<HTMLElement & { editor?: LiveEditor }>(".ProseMirror")?.editor;
 // The page as a place of its contacts (contactLinking.ts): links contacts without an id, asks at the last usage on „Odebrat“.
 const contactHost: ContactHost = { place: () => (props.pageId ? { kind: "page", id: props.pageId } : undefined),
@@ -725,7 +724,7 @@ function reloadPage() { window.location.reload(); }
  * ends on the notice and its button instead of a loop.
  */
 function reloadStale(safe = true) {
-  if (!safe || unsent || sourceDirty.value || detail.dirty.value) return;
+  if (!safe || unsentEdits.held || sourceDirty.value || detail.dirty.value) return;
   let last = 0;
   try { last = Number(sessionStorage.getItem("atlas.staleEditorReload")); sessionStorage.setItem("atlas.staleEditorReload", String(Date.now())); } catch { last = Date.now(); }
   if (Date.now() - last > 60_000) reloadPage();
@@ -811,28 +810,13 @@ function observe(instance: MarkdownEditorController<"rich">) {
     const state = instance.state;
     sessionCheck(state.connection);
     if (state.lifecycle === 'failed' && state.error) providerFailed(state.error);
-    else { publishStatus(); settleHydration(state); trackUnsent(state); }
+    else { publishStatus(); settleHydration(state); unsentEdits.track(state); }
   });
   if (instance.state.lifecycle === 'failed' && instance.state.error) providerFailed(instance.state.error);
-  else { publishStatus(); settleHydration(instance.state); trackUnsent(instance.state); }
+  else { publishStatus(); settleHydration(instance.state); unsentEdits.track(instance.state); }
 }
-/** The shared document as the server acknowledged it last (a ProseMirror node, kept by reference), and what a session that ended
- * (`[SUPERSEDED]`) left unsent: put back into the next session as text once it can be written (reapplyUnsent). */
-let acknowledged: { toJSON(): JSONContent } | undefined;
-let unsent: { acknowledged: JSONContent; local: JSONContent } | undefined;
-function trackUnsent(state: MarkdownEditorState) {
-  if (state.binding !== 'collaborative' || state.lifecycle !== 'ready') return;
-  if (unsent && state.editable) {
-    const pending = unsent;
-    unsent = undefined;
-    void nextTick(() => {
-      const editor = liveEditor();
-      const merged = editor && !editor.isDestroyed && editor.isEditable ? reapplyUnsent(pending.acknowledged, pending.local, editor.state.doc.toJSON()) : null;
-      if (merged) editor!.commands.setContent(merged, { emitUpdate: true });
-    });
-  }
-  if (state.pendingChanges === 0) acknowledged = liveEditor()?.state.doc;
-}
+/** What a session that ended (`[SUPERSEDED]`) left unsent: put back into the next session as text once it can be written. */
+const unsentEdits = createUnsentEdits(liveEditor);
 /** The shared editor holds the document once it is ready: the local stand-in goes. */
 function settleHydration(state: MarkdownEditorState) {
   if (state.lifecycle === 'ready' && state.binding === 'collaborative') hydrated.value = true;
@@ -904,12 +888,9 @@ function providerFailed(error: NonNullable<MarkdownEditorState["error"]>) {
   // What was typed and never reached the server stays: on screen in the stand-in, and put back when the user joins again.
   const replaced = /\[(SUPERSEDED|FORBIDDEN)\]/.test(error.message);
   const pending = controller?.state.pendingChanges ?? 0;
-  const editor = liveEditor();
-  if (replaced && acknowledged && editor && (controller?.state.pendingChanges ?? 0) > 0) {
-    unsent = { acknowledged: acknowledged.toJSON(), local: editor.state.doc.toJSON() };
+  if (unsentEdits.capture(replaced, controller?.state.pendingChanges ?? 0)) {
     try { value.value = controller!.getValue(); valueStale = false; } catch { /* the stand-in keeps the last value */ }
   }
-  acknowledged = undefined;
   detach();
   joining.value = false;
   // A new generation (a colleague restored a version, replaced the source) opens by itself; the host names who did it (`reopened`).

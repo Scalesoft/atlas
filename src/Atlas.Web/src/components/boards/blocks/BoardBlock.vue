@@ -23,6 +23,9 @@ import { kindOfNode } from "../../../overview/overviewKinds";
 import OverviewReadCard from "../../../overview/OverviewReadCard.vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 import { createSavePause } from "../savePause";
+import { useLiveDocument } from "../../../liveDocument";
+import { createCollaborationPresence } from "../../../collaborationPresence";
+import { clearEditorUndo, setEditorUndo } from "../../../boards/editorUndo";
 import "../text/boardTextSurface.css";
 import "./boardBlockLayouts.css";
 
@@ -47,8 +50,12 @@ import "./boardBlockLayouts.css";
  *   (`requirementBlockView.ts`) change it without editing the block; a change of its state or facts is committed at once, with the
  *   view's own motion. Its text takes no pointer and no Tab stop at rest, so the block is still selected and dragged by it and Tab
  *   goes item → check → chip → pencil. `readonly` (a reader) keeps the view and disables its controls.
- * - The board stores the whole node, so a commit carries only what this person changed since the editor took the block
+ * - With a live document (F2, `host.liveBlock` and `itemId`) an existing block is edited in it, as a page is: the people editing it see
+ *   each other's text and carets at once, the server writes it into the board (viewers see it a few seconds later), and the editing
+ *   ends with the block as one batch (the board's history step, its own view at once). Without one (an insertion, no session) it is
+ *   edited alone: the board stores the whole node, so a commit carries only what this person changed since the editor took the block
  *   (`mergeChange`) over what the board holds now, and a collaborator's change of an attribute reaches the open editor.
+ * - The board's „Zpět“ undoes the editor's last step while the block is edited (editorUndo).
  *
  * `host` carries the plugins' host services in the board's context (`boardContextBlockHost(boardId)`); create it once per board,
  * every block of the board shares its plugins. An inline node (a YouTrack issue, as the pickers store it) renders in its
@@ -71,6 +78,8 @@ const props = withDefaults(defineProps<{
   previewHeight?: number;
   /** Where the editing was aimed (a double-click, a click into the selected block); the end of its text without it. */
   at?: EditPoint;
+  /** The block's item: its live document while it is edited (F2, with `host.liveBlock`). */
+  itemId?: string;
 }>(), { editing: false, host: () => inertBlockHost, ariaLabel: t.block.label, readonly: false, fit: false });
 /** `save`: the block so far while it is edited (the editing goes on); `unsaved`: whether the editor holds a change not yet saved. */
 const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: boolean] }>();
@@ -85,6 +94,7 @@ onErrorCaptured(() => {
   // What the failed editor held is gone with it: no late save, and the board stops saying „Neuloženo“ (W4-6).
   savePause.cancel();
   hold(false);
+  shared.close();
   if (!editable.value) failed.value = true;
   else if (!done) { done = true; emit("cancel"); }
   return false;
@@ -107,6 +117,18 @@ const ownControls = computed(() => props.block?.type === "requirement");
 const live = computed(() => !props.insert && renderable.value && overviewKind.value === undefined && (ownControls.value || drawn.value));
 // The canvas asked to edit a block that cannot be: nothing changes.
 watch(() => props.editing && !editable.value, refused => { if (refused) emit("cancel"); }, { immediate: true });
+
+// F2: an existing block is edited in its live document; the local editor stands in, read-only, until the session holds it, and
+// stays when there is none (no session offered, or its join failed).
+const presence = createCollaborationPresence({ onChange: () => {} });
+const shared = useLiveDocument({ join: signal => props.host.liveBlock!(props.itemId!, signal), editor: () => editor, single: true,
+  peers: peers => presence.update(peers) });
+const sharedRequested = computed(() => editable.value && !props.insert && !!props.itemId && !!props.host.liveBlock);
+const collaborative = computed(() => sharedRequested.value && !!shared.session.value);
+watch(sharedRequested, requested => { if (requested) void shared.open(); else shared.close(); }, { immediate: true });
+// The shared editor takes over: editing begins anew in it once it holds the document.
+watch(collaborative, () => { begun = false; });
+watch(shared.ready, ready => { if (ready) begin(); });
 
 const startValue = () => (props.insert ? emptyDocument() : value.value);
 const draft = shallowRef<MarkdownRichValue>(startValue());
@@ -199,7 +221,8 @@ watch(editable, open => {
 // While it is edited, a collaborator's change of an attribute goes into the editor and stops counting as this person's.
 watch(() => props.block, (now, before) => {
   if (live.value && !editable.value) { base = now; draft.value = value.value; return; }
-  if (!editable.value || !editor || !now || !before || !base) return;
+  // In a live document the people's text is merged as they type; the server's writing of it into the board comes back here.
+  if (!editable.value || collaborative.value || !editor || !now || !before || !base) return;
   const changed = changedAttrs(before, now);
   // The content too (a diagram's source is its text): taken while this person has not changed it, or their next edit put the old one back.
   const content = JSON.stringify(before.content) !== JSON.stringify(now.content);
@@ -236,14 +259,14 @@ function changedNode() {
 }
 function save() {
   savePause.cancel();
-  if (done || !editable.value || props.insert || !props.block) return;
+  if (done || !editable.value || props.insert || !props.block || collaborative.value) return;
   const node = changedNode();
   if (node) { base = node; emit("save", node); }
   hold(false);
 }
 function hidden() { if (document.visibilityState === "hidden") save(); }
 watch(draft, () => {
-  if (!editable.value || done || props.insert || !props.block) return;
+  if (!editable.value || done || props.insert || !props.block || collaborative.value) return;
   savePause.cancel();
   if (!changedNode()) { hold(false); return; }
   hold(true);
@@ -299,10 +322,25 @@ const startEditing: MarkdownPlugin = {
   }),
 };
 const editPlugins = computed(() => [...boardTextPlugins(props.host), startEditing, resting]);
+const livePlugins = computed(() => [...editPlugins.value, presence.plugin]);
 function created(instance: MarkdownEditorController<"rich">) {
   controller = instance;
+  if (collaborative.value) shared.observe(instance);
+  undoUnsubscribe?.();
+  undoUnsubscribe = instance.subscribe(offerUndo);
+  offerUndo();
   begin();
 }
+// The board's „Zpět“ undoes the edited block's last step (as Ctrl+Z in it), the board's own otherwise (BoardTextEditor).
+const undoToken = {};
+const undoQuery = { type: "undo" } as const;
+let undoUnsubscribe: (() => void) | undefined;
+function offerUndo() {
+  const instance = controller;
+  if (editable.value && instance) setEditorUndo(undoToken, !!instance.query(undoQuery).enabled, () => { if (instance.dispatch(undoQuery)) instance.focus(); });
+  else clearEditorUndo(undoToken);
+}
+watch(editable, offerUndo);
 
 /**
  * Editing starts on the block, once the editor has both its view and its controller: an insertion runs the module's command;
@@ -316,7 +354,7 @@ function keepInside(event: DragEvent) {
   if (editable.value) event.preventDefault();
 }
 function begin() {
-  if (begun || !editor || !controller || !editable.value) return;
+  if (begun || !editor || !controller || !editable.value || shared.joining.value || (collaborative.value && !shared.ready.value)) return;
   begun = true;
   controller.focus();
   if (props.insert) {
@@ -356,7 +394,10 @@ function finish() {
   clearTimeout(opening);
   savePause.cancel();
   hold(false);
-  const result = firstBlock(draft.value.document);
+  // The shared document holds everyone's text merged already: its block is the board's, as it stands.
+  const edited = collaborative.value && controller ? controller.getValue() : draft.value;
+  shared.close();
+  const result = firstBlock(edited.document);
   if (!result) { if (props.insert || !props.block) emit("cancel"); else emit("remove"); return; }
   if (props.insert) {
     // An insertion may bring more than one block (a catalog requirement and what it requires): each becomes a block of the board.
@@ -364,7 +405,7 @@ function finish() {
     emit("commit", first!, others);
     return;
   }
-  const stored = mergeChange(asStoredNode(result));
+  const stored = edited === draft.value ? mergeChange(asStoredNode(result)) : asStoredNode(result);
   if (props.block && JSON.stringify(stored) === JSON.stringify(props.block)) { emit("cancel"); return; }
   emit("commit", stored);
 }
@@ -402,6 +443,8 @@ watch(editable, listen, { immediate: true });
 onBeforeUnmount(() => {
   clearTimeout(opening);
   listen(false);
+  undoUnsubscribe?.();
+  clearEditorUndo(undoToken);
   // Taken away mid-edit (the canvas stopped drawing the node, the board closed): the change still reaches the canvas.
   finish();
 });
@@ -417,8 +460,12 @@ defineExpose({ finish });
   <div ref="root" class="board-block" :class="{ 'is-editing nodrag nopan nowheel': editable, 'is-live': live && !editable, 'is-readable nopan': readonly && !editable }" data-board-block :data-md-single-block="!insert || undefined"
     :data-block-type="block?.type" @keydown.capture="keydownCapture" @keydown="keydown" @dragstart.capture="keepInside" @pointerdown="keepControl" @mousedown="keepControl" @touchstart.passive="keepControl">
     <!-- @vue-generic {'rich'} -->
-    <MarkdownEditor v-if="editable || live" :key="drawnTone" v-model="draft" profile="rich" :ariaLabel="ariaLabel" :plugins="editPlugins" :outline="editorOutline"
-      :readonly="!editable && (readonly || !ownControls)" v-bind="editorChrome" :show-block-add-button="false" :fullscreenable="false" :data-arrived="arrived || undefined"
+    <MarkdownEditor v-if="collaborative" :key="`live:${shared.session.value!.lease.generation}`" :collaboration="shared.session.value!.adapter" mode="revision" profile="rich"
+      :ariaLabel="ariaLabel" :plugins="livePlugins" :outline="editorOutline" v-bind="editorChrome" :show-block-add-button="false" :fullscreenable="false"
+      :class="[theme, 'atlas-document-editor', 'board-text']" @created="created" />
+    <!-- @vue-generic {'rich'} -->
+    <MarkdownEditor v-else-if="editable || live" :key="drawnTone" v-model="draft" profile="rich" :ariaLabel="ariaLabel" :plugins="editPlugins" :outline="editorOutline"
+      :readonly="(!editable && (readonly || !ownControls)) || shared.joining.value" v-bind="editorChrome" :show-block-add-button="false" :fullscreenable="false" :data-arrived="arrived || undefined"
       :class="[theme, 'atlas-document-editor', 'board-text']" @created="created" />
     <!-- @vue-generic {'rich'} -->
     <!-- Hidden from a reader: the item itself carries the component's name. -->
