@@ -442,12 +442,17 @@ public sealed class SkillStore(ISession session)
 
     /// <summary>The contacts with a record in :tags (as topic or, <paramref name="contexts"/>, as product; every record when null) the reader
     /// may see: not private, or the reader's own. At most 5000 (a directory of that many people with knowledge is beyond 5.3's aim).</summary>
-    public Task<List<Guid>> RecordedAsync(UserAccount actor, Guid[]? tags, bool contexts, CancellationToken ct)
-        => session.ReadRowsAsync("""
-            SELECT DISTINCT r."ContactId" FROM "SkillRating" r
-            WHERE (:all OR r."TagId" = ANY(:tags) OR :contexts AND r."ContextTagId" = ANY(:tags)) AND (r."Visibility" <> 'private' OR r."RaterId" = :actor)
-            LIMIT 5000
-            """, new Dictionary<string, object> { ["actor"] = actor.Id, ["tags"] = tags ?? [], ["all"] = tags is null, ["contexts"] = contexts }, row => row.GetGuid(0), ct);
+    public async Task<List<Guid>> RecordedAsync(UserAccount actor, Guid[]? tags, bool contexts, CancellationToken ct)
+    {
+        var ratings = session.Query<Domain.SkillRating>().Where(r => r.Visibility != "private" || r.RaterId == actor.Id);
+        if (tags is not null)
+        {
+            ratings = contexts
+                ? ratings.Where(r => Uuids.In(r.TagId, tags) || r.ContextTagId != null && Uuids.In(r.ContextTagId.Value, tags))
+                : ratings.Where(r => Uuids.In(r.TagId, tags));
+        }
+        return await ratings.Select(r => r.ContactId).Distinct().Take(5000).ToListAsync(ct);
+    }
 
     /// <summary>Live wiki contacts whose name, function or organization has a word starting with each of <paramref name="words"/> (folded),
     /// at most 50; the caller keeps the ones the reader may read (ContactDirectory.LiveAsync).</summary>

@@ -548,9 +548,8 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Search.SearchSql.SpacesAsync"] = new(1, 10),
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.InsertAsync"] = new(1, 10),
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ListAsync"] = new(1, 10),
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.ReadSecretAsync"] = new(1, 10),
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ResolveAsync"] = new(1, 10),
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = new(2, 10),
+        ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.ActiveGenerationAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.ContactsByNameAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.EvidenceAsync"] = new(1, 10),
@@ -563,7 +562,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Skills.SkillStore.NearestAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.NeighborsAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.OwnContactAsync"] = new(1, 10),
-        ["Atlas.Server.Features.Skills.SkillStore.RecordedAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.SaveAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.SearchAsync"] = new(1, 10),
         ["Atlas.Server.Features.Skills.SkillStore.SummariesAsync"] = new(1, 10),
@@ -648,7 +646,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 407;
+    private const int DebtCeiling = 404;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 151;
@@ -981,9 +979,8 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Search.SearchSql.SpacesAsync"] = 1,
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.InsertAsync"] = 1,
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ListAsync"] = 1,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.ReadSecretAsync"] = 1,
         ["Atlas.Server.Features.SearchGaps.SearchGapStore.ResolveAsync"] = 1,
-        ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = 2,
+        ["Atlas.Server.Features.SearchGaps.SearchGapStore.SecretAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.ActiveGenerationAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.ContactsByNameAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.EvidenceAsync"] = 4,
@@ -996,7 +993,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Skills.SkillStore.NearestAsync"] = 2,
         ["Atlas.Server.Features.Skills.SkillStore.NeighborsAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.OwnContactAsync"] = 1,
-        ["Atlas.Server.Features.Skills.SkillStore.RecordedAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.SaveAsync"] = 1,
         ["Atlas.Server.Features.Skills.SkillStore.SearchAsync"] = 4,
         ["Atlas.Server.Features.Skills.SkillStore.SummariesAsync"] = 5,
@@ -1098,7 +1094,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 772;
+    private const int SqlLiteralCeiling = 769;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
