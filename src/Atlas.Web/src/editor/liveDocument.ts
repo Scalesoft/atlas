@@ -1,9 +1,9 @@
 import { ref, shallowRef } from "vue";
 import type { Editor } from "@tiptap/core";
 import type { MarkdownCollaborationAdapter, MarkdownEditorController, MarkdownEditorState, MarkdownRichValue } from "@atlas/markdown/core";
-import { errorMessage } from "./api";
-import { collaborationSessionCheck, type CollaborationLease } from "./collaboration";
-import { createUnsentEdits } from "./editor/unsentEdits";
+import { errorMessage } from "../api";
+import { collaborationSessionCheck, type CollaborationLease } from "../collaboration";
+import { createUnsentEdits } from "./unsentEdits";
 
 export type LiveSession = { lease: CollaborationLease; adapter: MarkdownCollaborationAdapter };
 

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Atlas.Markdown.Sync;
+using Atlas.Server.Features.Boards.LiveBlocks.Commands;
+using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Features.Collaboration;
 using Wolverine;
 

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.LiveBlocks;
+using Atlas.Server.Features.Boards.LiveBlocks.Commands;
 using Atlas.Server.Features.Collaboration;
 using Atlas.Server.Tests.Platform;
 using Microsoft.Extensions.DependencyInjection;

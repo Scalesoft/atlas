@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Boards.LiveBlocks.Commands;
+using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Platform.Objects;
 using NHibernate.Linq;
 using Wolverine;
@@ -10,17 +12,11 @@ using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Boards.LiveBlocks;
 
-/// <summary>The live documents of <paramref name="ItemIds"/> a batch of <paramref name="BoardId"/> may write into.</summary>
-public sealed record GetBlockDocuments(Guid BoardId, Guid? OperationId, Guid[] ItemIds);
 /// <param name="Block">The item's props.block as the board holds it now (JSON).</param>
 public sealed record BlockDocument(Guid ItemId, Guid Generation, long Sequence, long LastSavedSequence, string? Block);
 public sealed record BlockDocuments(IReadOnlyList<BlockDocument> Documents);
-public sealed record GetBoardItemBlocks(Guid[] ItemIds);
 public sealed record BoardItemBlocks(IReadOnlyDictionary<Guid, string> Blocks);
-public sealed record GetBoardItemBlockDocument(Guid ItemId);
 public sealed record BoardItemBlockDocument(string? Document, string? SchemaJson);
-public sealed record MarkBoardItemSaved(Guid ItemId, Guid Generation, long Sequence);
-public sealed record DropBoardItemDocument(Guid ItemId, Guid Generation);
 
 public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor actor, BoardObjectType boards)
 {

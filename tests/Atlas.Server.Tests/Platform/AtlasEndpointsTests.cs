@@ -250,6 +250,7 @@ public sealed class AtlasEndpointsTests
         "DELETE /api/boards/{boardId:guid}",
         "GET /api/boards/{boardId:guid}/operations",
         "GET /api/boards/{boardId:guid}/removed",
+        "POST /api/boards/{boardId:guid}/items/{itemId:guid}/collaboration",
         "POST /api/boards/{boardId:guid}/operations",
         "POST /api/boards/{boardId:guid}/move",
         "POST /api/boards/{boardId:guid}/untrash",

@@ -2,6 +2,7 @@ using Atlas.Server.Features.ApiActivity;
 using Atlas.Server.Features.Boards.Commands;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.LiveBlocks;
+using Atlas.Server.Features.Boards.LiveBlocks.Commands;
 using Atlas.Server.Features.Boards.Queries;
 using Atlas.Server.Features.PageOrganization.Contracts;
 using Atlas.Server.Features.PersonalApi;

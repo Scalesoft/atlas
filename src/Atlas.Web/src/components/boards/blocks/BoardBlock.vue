@@ -23,7 +23,7 @@ import { kindOfNode } from "../../../overview/overviewKinds";
 import OverviewReadCard from "../../../overview/OverviewReadCard.vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 import { createSavePause } from "../savePause";
-import { useLiveDocument } from "../../../liveDocument";
+import { useLiveDocument } from "../../../editor/liveDocument";
 import { createCollaborationPresence } from "../../../collaborationPresence";
 import { clearEditorUndo, setEditorUndo } from "../../../boards/editorUndo";
 import { sameJson } from "../../../boards/boardModel";

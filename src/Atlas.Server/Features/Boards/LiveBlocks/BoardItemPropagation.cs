@@ -3,6 +3,8 @@ using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Commands;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Boards.LiveBlocks.Commands;
+using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Platform.Events;
 using NHibernate.Linq;
 using Wolverine;
@@ -10,14 +12,8 @@ using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Boards.LiveBlocks;
 
-/// <summary>Propagate what people typed in a block's live document into its props.block: keyed by the block, one at a time.</summary>
-public sealed record PropagateBoardItem(Guid ItemId, Guid Generation) : IOutboxMessage;
 
-/// <summary>The last peer left a block's document (BoardItemCollaborationStore.LastPeerLeftAsync).</summary>
-public sealed record RequestBoardItemPropagation(Guid ItemId, Guid Generation);
 
-/// <summary>A block's document as its propagation reads it: its board, what it saved, and who to write as.</summary>
-public sealed record GetBoardItemHead(Guid ItemId, Guid Generation);
 /// <param name="Author">Who typed last of what is unsaved (from the durable log: the document in memory drops what a snapshot covers);
 /// <paramref name="AuthorStamp"/> null when none, or that account is inactive.</param>
 public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, Guid? Author, string? AuthorStamp);

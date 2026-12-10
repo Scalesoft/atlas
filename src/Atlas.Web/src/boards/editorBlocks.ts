@@ -10,7 +10,7 @@ import { createYouTrackPlugin, type YouTrackClient, type YouTrackIssue } from "@
 import type { Editor } from "@tiptap/core";
 import { api, ApiError, type User } from "../api";
 import { joinBoardItemCollaboration, type CollaborationIdentity } from "../collaboration";
-import type { LiveSession } from "../liveDocument";
+import type { LiveSession } from "../editor/liveDocument";
 import type { Schema } from "@tiptap/pm/model";
 import { emptyDocument } from "../document";
 import { createDocumentWidgets } from "../documentWidgets";

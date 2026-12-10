@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Boards.LiveBlocks.Commands;
+using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Objects;
 using NHibernate;
@@ -11,13 +13,6 @@ using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Boards.LiveBlocks;
 
-public sealed record OpenBoardItemCollaboration(Guid BoardId, Guid ItemId, MarkdownDocumentSchema Schema);
-public sealed record AuthorizeBoardItemCollaborator(Guid ItemId, Guid Generation, Guid UserId, Guid? SessionId);
-public sealed record LoadBoardItemDocument(Guid ItemId, Guid Generation);
-public sealed record BindBoardItemSchema(Guid ItemId, Guid Generation, MarkdownDocumentSchema? Schema);
-public sealed record AppendBoardItemUpdate(Guid ItemId, Guid Generation, Guid ClientUpdateId, Guid AuthorId, DateTimeOffset ReceivedAtUtc, byte[] Update);
-public sealed record FlushBoardItemDocument(Guid ItemId, Guid Generation, byte[] State, long CoveredSequence);
-public sealed record HasBoardItemExternalChange(Guid ItemId, Guid Generation);
 
 /// <summary>A block's live document, from its first edit to its last (F2): opening it, who joins it and the relay's store of it.</summary>
 public sealed class BoardItemDocumentHandler(ISession session, BoardAccess access, BoardObjectType boards, Outbox outbox)
