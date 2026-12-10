@@ -26,6 +26,8 @@ describe("BoardEdge styles", () => {
     expect(declared(/^\.board-edge-label\b.*\.ProseMirror > \*$/)).toMatch(/content-visibility:\s*visible/);
     // Its text breaks anywhere (a card's narrow column); a label's between words.
     expect(declared(/^\.board-edge-label\b.*\.editor-body$/)).toMatch(/overflow-wrap:\s*break-word/);
+    // An empty label being written has room for its placeholder, over the editor's own min-width: 0 (as specific, loaded later).
+    expect(declared(/^\.board-edge-label \.board-edge-field:has\(\.is-editor-empty\)$/)).toMatch(/min-width:\s*120px/);
   });
 
   it("keeps the connector's own colour on its line when it is selected or focused: selection shows beside the line, not instead of it", () => {
@@ -33,6 +35,9 @@ describe("BoardEdge styles", () => {
     // Vue Flow paints a selected or focused edge's path grey (style.css), more specific than the line's own rule.
     expect(strokes.some(rule => /\.vue-flow__edge:is\([^)]*\.selected[^)]*:focus[^)]*\) \.board-edge \.board-edge-line/.test(rule.head))).toBe(true);
     for (const rule of strokes) expect(rule.body, rule.head).toMatch(/(^|;|\s)stroke:\s*var\(--board-edge\)/);
+    // The selection is a pale accent band under the line (a glow merged into a dark line).
+    expect(declared(/^\.board-edge-halo$/)).toMatch(/stroke:\s*var\(--accent\)/);
+    expect(edge).toMatch(/<path v-if="selected"[^>]*class="board-edge-halo"/);
   });
 
   it("loops the flow by whole dash periods, so the dashes never jump back when the animation starts over", () => {

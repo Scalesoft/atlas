@@ -298,6 +298,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
   <g ref="group" class="board-edge" :class="{ 'is-selected': selected, 'is-flowing': flowing, 'is-backward': backward }" :data-dash="data.dash" :data-state="state" :data-thickness="data.thickness" :data-animated="data.animated || undefined"
     :data-highlight="mark" :data-merged="merged" v-bind="colorAttributes(merged ? undefined : data.item.color)">
     <path :d="geometry[0]" class="vue-flow__edge-interaction board-edge-hit" :class="{ 'is-bendable nodrag nopan': bendable }" @pointerdown="bendAt($event)" />
+    <path v-if="selected" :d="geometry[0]" class="board-edge-halo" aria-hidden="true" />
     <path ref="line" :d="geometry[0]" class="vue-flow__edge-path board-edge-line" :class="{ 'is-bendable nodrag nopan': bendable }" @pointerdown="bendAt($event)"
       :marker-start="data.arrowStart === 'arrow' ? `url(#${marker})` : undefined" :marker-end="data.arrowEnd === 'arrow' ? `url(#${marker})` : undefined" />
     <path v-if="flowing" :d="geometry[0]" class="board-edge-flow" aria-hidden="true" />
@@ -372,10 +373,15 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge[data-animated] .board-edge-flow { stroke: var(--board-edge); stroke-width: 2.5; stroke-dasharray: 3 8; opacity: 1; }
 .board-edge[data-animated] .board-edge-line { stroke-opacity: .45; }
 .board-edge[data-animated][data-thickness="l"] .board-edge-flow { stroke-width: 4; }
-/* Selected or focused, the line keeps its own colour (the one just picked; Vue Flow paints it grey, style.css) and glows in the
-   accent, its arrowheads with it. */
+/* Selected or focused, the line keeps its own colour (the one just picked; Vue Flow paints it grey, style.css). */
 .vue-flow__edge:is(.selected, :focus, :focus-visible) .board-edge .board-edge-line { stroke: var(--board-edge); }
-.board-edge.is-selected .board-edge-line, .vue-flow__edge:focus-visible .board-edge-line { stroke-width: 2.5;
+.board-edge.is-selected .board-edge-line { stroke-width: 2.5; }
+/* Selected: a pale accent band under the line, which reads beside a dark line as well as a light one. */
+.board-edge-halo { fill: none; stroke: var(--accent); stroke-opacity: .28; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
+.board-edge[data-thickness="l"] .board-edge-halo { stroke-width: 12; }
+/* Focused from the keyboard: the line glows in the accent, its arrowheads with it. */
+.vue-flow__edge:focus-visible .board-edge-line { stroke-width: 2.5;
   filter: drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 2.5px color-mix(in oklab, var(--accent) 70%, transparent)); }
 /* State colours (objects spec §5.3), then the neighbour highlighting over them; the arrowheads follow --board-edge. */
 .board-edge[data-state="waiting"] { --board-edge: var(--warning); }
@@ -415,7 +421,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-arrow { fill: var(--muted); fill: context-stroke; }
 /* As wide as its text (the label layer has no width of its own), wrapped between words at its widest; the surface masks the line. */
 .board-edge-label { position: absolute; width: max-content; max-width: 240px; padding: 2px 8px; border: 1px solid var(--board-edge-label-line, var(--line)); border-radius: 6px;
-  background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.4; pointer-events: all; cursor: default;
+  background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.4; text-align: center; pointer-events: all; cursor: default;
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 /* A label takes its text's width, which the page's editor gives none: its body is a size container (tables.css, the tables' container
    queries) and its blocks are skipped off screen (content.css, content-visibility), both 0 wide to a box sized by its content, so the
@@ -423,9 +429,11 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-label .board-text.board-text.md-editor.paper .editor-body { container-type: normal; overflow-wrap: break-word; }
 .board-edge-label .board-text.board-text.md-editor.paper .editor-body .ProseMirror > * { content-visibility: visible; }
 .board-edge-label[data-board-color] { --board-edge-label-line: color-mix(in oklab, var(--appearance-ink, var(--muted)) 55%, var(--line)); }
+.board-edge-label[data-board-color="black"] { --board-edge-label-line: color-mix(in oklab, var(--text) 55%, var(--line)); }
 .board-edge-label.is-selected { border-color: var(--accent); }
 /* An empty label being written has room for its placeholder; one with text keeps its width as editing starts. */
-.board-edge-field:has(.is-editor-empty) { min-width: 120px; }
+/* Over the editor's own min-width: 0 (BoardTextEditor), which is as specific. */
+.board-edge-label .board-edge-field:has(.is-editor-empty) { min-width: 120px; }
 /* Vue Flow's grab circle of an end takes the pointer in its whole radius (the canvas's edge-updater-radius); the dot in its middle shows it. */
 .vue-flow__edge .vue-flow__edgeupdater { fill: transparent; stroke: transparent; cursor: grab; }
 .board-edge-end { fill: var(--surface); stroke: var(--accent); stroke-width: 2; pointer-events: none; transform-box: fill-box; transform-origin: center;
