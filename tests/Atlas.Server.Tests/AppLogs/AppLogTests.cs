@@ -196,7 +196,7 @@ public sealed class AppLogTests(ITestOutputHelper output)
         Assert.Equal(new[] { "Detail", "Backup fai", "Slow save", "Saved with" }, await MessagesAsync(new AppLogFilter(From: at.AddMinutes(-1), To: at.AddMinutes(1))));
         Assert.Equal(400, (await Assert.ThrowsAsync<ApiException>(() => MessagesAsync(new AppLogFilter(Level: "loud")))).Status);
 
-        // One statement a page and one for the summary, however long the log.
+        // One round trip for a page and its summary, however long the log.
         async Task<IReadOnlyList<string>> StatementsAsync()
         {
             using var recording = SqlRecording.Start();

@@ -32,7 +32,7 @@ public sealed record AppLogSummary(int ErrorsHour, int WarningsHour, int ErrorsD
 public sealed record AppLogPage(IReadOnlyList<AppLogEntryView> Entries, bool More, AppLogSummary? Summary);
 
 /// <summary>The server's log (Správa wiki → Systémový log, /api/v1/logs, atlas_read_logs) for a wiki administrator, Hub ones included:
-/// one statement a page and one for the summary, whatever the log holds. IServiceProvider: the queue exists in the server only, and the
+/// one round trip for a page and its summary (futures), whatever the log holds. IServiceProvider: the queue exists in the server only, and the
 /// titles of the jobs are their definitions'.</summary>
 public sealed class AppLogQueryHandler(ISession session, AdministrationAccess administration, IServiceProvider services)
 {
