@@ -425,7 +425,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Linking.LinkingScope.RequireAsync"] = new(1, 7),
         ["Atlas.Server.Platform.Linking.PlaceNames.ReadAsync"] = new(3, 7),
         ["Atlas.Server.Platform.Objects.ObjectGrants.AccessAsync"] = new(1, 7),
-        ["Atlas.Server.Platform.Objects.ObjectPurge.AuditAsync"] = new(1, 7),
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAllAsync"] = new(2, 7),
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAsync"] = new(1, 7),
         // 8: infrastructure
@@ -653,7 +652,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 431;
+    private const int DebtCeiling = 430;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 146;
@@ -1087,7 +1086,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Linking.PlaceNames.ReadAsync"] = 3,
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = 1,
         ["Atlas.Server.Platform.Objects.ObjectGrants.AccessAsync"] = 1,
-        ["Atlas.Server.Platform.Objects.ObjectPurge.AuditAsync"] = 1,
         ["Atlas.Server.Platform.Objects.ObjectPurge.ForgetAsync"] = 2,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.AcquireAdvisoryAsync"] = 2,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.AcquireContentSharedAsync"] = 1,
@@ -1119,7 +1117,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 791;
+    private const int SqlLiteralCeiling = 790;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1225,9 +1223,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Platform.Linking.ContentReferenceStore.WriteAsync(stamp)",
         "Atlas.Server.Platform.Linking.ContentReferenceStore.WriteAsync(version)",
         "Atlas.Server.Platform.Linking.LinkingScope.RequireAsync(missing)",
-        "Atlas.Server.Platform.Objects.ObjectPurge.AuditAsync(scope)",
-        "Atlas.Server.Platform.Objects.ObjectPurge.AuditAsync(title)",
-        "Atlas.Server.Platform.Objects.ObjectPurge.AuditAsync(typeId)",
         // the table of a mapped entity, chosen by AtlasLocks itself
         "Atlas.Server.Platform.Persistence.AtlasLocks.AcquireAdvisoryAsync(textKey)",
         "Atlas.Server.Platform.Persistence.AtlasLocks.ReadSharedAsync(table)",

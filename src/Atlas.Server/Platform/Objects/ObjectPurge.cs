@@ -1,3 +1,4 @@
+using Atlas.Server.Platform.Persistence;
 using System.Text.Json.Nodes;
 using ISession = NHibernate.ISession;
 
@@ -64,13 +65,16 @@ public static class ObjectPurge
         JsonObject? detail, CancellationToken ct)
     {
         var purge = Guid.NewGuid();
-        await session.CreateSQLQuery("""
-            INSERT INTO "ObjectPurgeEvent"("Id","ObjectId","TypeId","Scope","SpaceId","Title","PurgedById","PurgedAt","Detail")
-            VALUES (:event, :id, :type, :scope, :space, :title, :actor, now(), CAST(:detail AS jsonb))
-            """).SetParameter("event", purge).SetParameter("id", objectId).SetParameter("type", typeId).SetParameter("scope", scope)
-            .SetParameter("space", spaceId, NHibernate.NHibernateUtil.Guid).SetParameter("title", Truncate(title), NHibernate.NHibernateUtil.String)
-            .SetParameter("actor", actorId).SetParameter("detail", detail?.ToJsonString(), NHibernate.NHibernateUtil.String)
-            .ExecuteUpdateAsync(ct);
+        // The transaction's time, as now() wrote it, read from the actor's row.
+        var at = await DatabaseTime.Future(session, (UserAccount u) => u.Id == actorId, _ => (DateTime?)DatabaseTime.Transaction()).GetValueAsync(ct)
+            ?? throw new InvalidOperationException("The purging account does not exist.");
+        await session.SaveAsync(new ObjectPurgeEvent
+        {
+            Id = purge, ObjectId = objectId, TypeId = typeId, Scope = scope, SpaceId = spaceId, Title = Truncate(title), PurgedById = actorId,
+            PurgedAt = DateTime.SpecifyKind(at, DateTimeKind.Utc), Detail = detail?.ToJsonString(),
+        }, ct);
+        // The access audit row references it.
+        await session.FlushAsync(ct);
         await AccessAuditLog.RecordAsync(session, actorId, typeId switch { "atlas.page" => "page.purged", SpaceTypeId => "space.purged", _ => "object.purged" },
             AccessAuditLog.ObjectPurgeEvent, purge, ct);
     }

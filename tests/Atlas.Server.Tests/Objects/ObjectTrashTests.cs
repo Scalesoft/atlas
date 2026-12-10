@@ -89,6 +89,11 @@ public sealed class ObjectTrashTests
         var audit = await session.CreateSQLQuery("""SELECT "TypeId" || '|' || "Scope" || '|' || "Title" || '|' || CAST("PurgedById" AS text) FROM "ObjectPurgeEvent" WHERE "ObjectId"=:id""")
             .SetParameter("id", jana).UniqueResultAsync<string>();
         Assert.Equal($"atlas.contact|wiki|Jana|{f.Writer.Id}", audit);
+        // The purge's time is the database's, whatever the server's time zone: no earlier than its access audit row's transaction.
+        Assert.True(await session.CreateSQLQuery("""
+            SELECT e."PurgedAt" <= a."OccurredAt" AND e."PurgedAt" > a."OccurredAt" - interval '1 minute'
+            FROM "ObjectPurgeEvent" e JOIN "AccessAuditEvent" a ON a."ObjectPurgeEventId" = e."Id" WHERE e."ObjectId"=:id
+            """).SetParameter("id", jana).UniqueResultAsync<bool>());
         await BoardsFixture.Refused(404, () => f.As(f.Writer, new RestoreObject(jana)));
         await BoardsFixture.Refused(404, () => f.As(f.Reader, new GetObject(jana)));
     }
