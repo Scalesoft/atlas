@@ -332,6 +332,9 @@ const en: BoardsMessages = {
     segment: (index: number, across: boolean) => `Connector segment ${index}, ${across ? "horizontal" : "vertical"}`,
     segmentHelp: (splits: boolean) => `The arrows move it${splits ? ", Enter or a double-click splits it" : ""}.`,
     autoRoute: "Automatic route",
+    point: (index: number, x: number, y: number) => `Curve point ${index} (${x}, ${y})`,
+    pointHelp: "The arrows move it, Delete or a double-click removes it.",
+    addPoint: (index: number) => `Add a point to part ${index} of the curve`,
     labelPlace: "Place of the label along the line in percent; the arrows move it",
   },
   node: {

@@ -282,6 +282,14 @@ describe("gestures → one batch each", () => {
     expect(styleChanges(items, ["a", "c"], { color: null })).toEqual([{ type: "set", itemId: "a", color: "" }]);
   });
 
+  it("drops a connector's points placed by hand when its route changes: an elbow's corners are no curve's points", () => {
+    const points = [{ x: 200, y: 40 }];
+    const items = [note("a"), note("b"), link("c", "a", "b", { props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid", points } }),
+      link("d", "a", "b", { props: { route: "curved", arrowStart: "none", arrowEnd: "arrow", dash: "solid", points } })];
+    expect(styleChanges(items, ["c", "d"], { props: { route: "curved" } })).toEqual([{ type: "set", itemId: "c", props: { route: "curved", points: null } }]);
+    expect(styleChanges(items, ["c"], { props: { route: "elbow", dash: "dashed" } })).toEqual([{ type: "set", itemId: "c", props: { dash: "dashed" } }]);
+  });
+
   it("gives a new connector the last style used, never its sides or state", () => {
     const [change] = connectChanges([note("a"), note("b")], { id: "k", from: "a", to: "b", toSide: "left", style: { route: "curved", arrowStart: "arrow", animated: true, thickness: "l", color: "red" } });
     expect(change).toEqual({ type: "create", item: { id: "k", kind: "connector", x: 0, y: 0, width: 8, height: 8, z: 0, from: "a", to: "b", color: "red",

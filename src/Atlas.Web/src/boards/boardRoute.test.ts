@@ -131,6 +131,6 @@ describe("connector path (shared by an edge and the preview of one being drawn, 
     const points = routeElbow(source, target, near);
     expect([path, x, y]).toEqual([roundedPath(points, 12), pointAtHalf(points).x, pointAtHalf(points).y]);
     expect(connectorPath("straight", source, target, near)[0]).toBe("M 0,50L 400,50");
-    expect(connectorPath("curved", source, target, [])[0]).toMatch(/^M0,50 C/);
+    expect(connectorPath("curved", source, target, [])[0]).toMatch(/^M0 50 C/);
   });
 });

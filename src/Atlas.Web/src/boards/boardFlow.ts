@@ -515,6 +515,8 @@ export function styleChanges(items: readonly BoardItem[], ids: readonly string[]
     const color = wanted !== undefined && wanted !== (item.color ?? "") ? wanted : undefined;
     const current = propsOf(item) as Record<string, unknown>;
     const props = Object.fromEntries(Object.entries(patch.props ?? {}).filter(([key, value]) => (value ?? null) !== (current[key] ?? null))) as BoardPropsPatch;
+    // Another route drops the points placed by hand: an elbow's corners are no curve's points (nor the other way round).
+    if (props.route && current.points) props.points = null;
     const change: BoardChange = { type: "set", itemId: item.id, ...(color !== undefined && { color }), ...(Object.keys(props).length && { props }) };
     return color !== undefined || Object.keys(props).length ? [change] : [];
   });

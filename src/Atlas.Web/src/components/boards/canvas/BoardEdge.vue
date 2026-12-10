@@ -18,6 +18,7 @@ import type { BoardEdgeState, BoardPropsPatch, BoardSide } from "../../../boards
 import type { BoardEdgeData } from "../../../boards/boardFlow";
 import { connectorPath, shiftPort, simplify, type Point, type Port } from "../../../boards/boardRoute";
 import { fractionAlong, isAcross, moveSegment, settle, snapSegment, splitSegment } from "../../../boards/boardRouteManual";
+import { curveThrough, fractionOnCurve, insertWaypoint, pieceMiddles } from "../../../boards/boardCurve";
 import { BoardMarkdown } from "../text/textEditorChunk";
 import BoardText from "../text/BoardText.vue";
 import type { TextBinding } from "../text/textBinding";
@@ -30,7 +31,9 @@ import { playEdgeMotion, type PlayedMotion } from "./boardAnimations";
  * crosses: boardRouting.ts), curved or straight, arrowheads
  * at either end, solid or dashed, in a board colour, with its label (halfway, or where it was slid to) edited on a double-click.
  * The one selected elbow connector shows a handle on each segment: dragged (or moved by the arrows) across itself it routes the
- * connector by hand, a double-click splits it; its label slides along the line. Each such gesture is one change. One arrowhead marker
+ * connector by hand, a double-click splits it; its label slides along the line. The one selected curved connector bends through
+ * points: a press on its line (or on the ghost handle in the middle of a piece) that moves adds one there and drags it, a point's
+ * handle moves it, a double-click or Delete takes it out; its label slides along the curve. Each such gesture is one change. One arrowhead marker
  * for all connectors, filled with the line's own stroke, so it takes the connector's colour in both themes. Vue Flow draws the end
  * handles of a selected, hovered or focused connector (boardFlow.ts makes only those updatable).
  *
@@ -58,10 +61,19 @@ const ports = computed(() => {
   return [shiftPort({ x: props.sourceX, y: props.sourceY, side: props.sourcePosition as BoardSide }, offset),
     shiftPort({ x: props.targetX, y: props.targetY, side: props.targetPosition as BoardSide }, offset)] as const;
 });
+/** A curved connector's points; while a gesture moves them, its draft (BoardCanvas curveDrafts). */
+const curveDraft = computed(() => (props.data.route === "curved" && !props.data.merged ? ctx.per.curve(props.id) : undefined));
+const waypoints = computed<readonly Point[]>(() => (props.data.route === "curved" && !props.data.merged ? curveDraft.value?.corners ?? props.data.item.props?.points ?? [] : []));
+const curve = computed(() => {
+  if (props.data.route !== "curved") return undefined;
+  const [source, target] = ports.value;
+  return curveThrough(source, target, waypoints.value, curveDraft.value?.labelAt ?? props.data.item.props?.labelAt);
+});
 /** The path and the label's point. An elbow the router has not laid yet (never on a fed board) goes plain between its ends. */
 const geometry = computed<[string, number, number]>(() => {
   const route = routed.value;
   if (route) return [route.path, route.label.x, route.label.y];
+  if (curve.value) return [curve.value.path, curve.value.label.x, curve.value.label.y];
   const [source, target] = ports.value;
   return connectorPath(props.data.route, source, target, []);
 });
@@ -164,22 +176,78 @@ function nudge(event: KeyboardEvent, index: number) {
     if (at >= 0) handleGroup.value?.querySelectorAll<SVGRectElement>("[data-board-edge-handle]")[at]?.focus();
   }));
 }
-/** Slides the label along an elbow's line: it stays at that fraction of the line as the route changes. A press without a move is a click. */
+// Bending a curve (the one selected curved connector of a writer): a handle per point, a ghost one in the middle of each piece.
+const bendable = computed(() => !!curve.value && !props.data.merged && ctx.canEdit.value && ctx.per.single(props.id));
+const points = computed(() => (bendable.value ? waypoints.value.map((point, index) => ({ index, x: point.x, y: point.y })) : []));
+const ghosts = computed(() => {
+  if (!bendable.value || waypoints.value.length >= MAX_CORNERS) return [];
+  const [source, target] = ports.value;
+  return pieceMiddles(source, target, waypoints.value).map((point, index) => ({ index, x: point.x, y: point.y }));
+});
+const snap = (point: Point): Point => ({ x: Math.round(point.x / GRID) * GRID, y: Math.round(point.y / GRID) * GRID });
+/** Drags point `index` of the curve (on the grid), saved as one change when let go. */
+function dragPoint(event: PointerEvent, index: number) {
+  if (event.button !== 0 || !bendable.value) return;
+  event.stopPropagation();
+  const start = waypoints.value;
+  let moved: Point[] | undefined;
+  follow(event, at => { moved = start.map((point, i) => (i === index ? snap(at) : point)); ctx.draftRoute(props.id, { corners: moved }); },
+    () => { if (moved) commit({ points: moved }); else ctx.draftRoute(props.id, undefined); });
+}
+/** A press on the selected curve's line (or on a ghost handle) that moves adds a point there and drags it; one without a move is a click. */
+function bendAt(event: PointerEvent, at?: Point) {
+  if (event.button !== 0 || !bendable.value || waypoints.value.length >= MAX_CORNERS) return;
+  const [source, target] = ports.value, x = event.clientX, y = event.clientY, pressed = at ?? ctx.toBoard(x, y);
+  if (at) event.stopPropagation();
+  let added: { points: Point[]; index: number } | undefined;
+  follow(event, (point, next) => {
+    if (!added && Math.hypot(next.clientX - x, next.clientY - y) < 4) return;
+    added ??= insertWaypoint(source, target, waypoints.value, pressed);
+    added.points[added.index] = snap(point);
+    ctx.draftRoute(props.id, { corners: [...added.points] });
+  }, () => { if (added) commit({ points: added.points }); else ctx.draftRoute(props.id, undefined); });
+}
+/** Enter on a ghost handle adds a point where it is. */
+function addPoint(at: Point) {
+  const [source, target] = ports.value;
+  if (bendable.value && waypoints.value.length < MAX_CORNERS) commit({ points: insertWaypoint(source, target, waypoints.value, snap(at)).points });
+}
+/** A double-click or Delete takes a point out; without its last one the curve is plain again. */
+function removePoint(index: number) {
+  const kept = waypoints.value.filter((_, i) => i !== index);
+  commit({ points: kept.length ? kept : null });
+}
+/** The arrows move a focused point one grid step (a series of presses is one undo step, as a segment's); Delete takes it out. */
+function nudgePoint(event: KeyboardEvent, index: number) {
+  if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); event.stopPropagation(); removePoint(index); return; }
+  const by = ({ ArrowUp: [0, -GRID], ArrowDown: [0, GRID], ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0] } as Record<string, [number, number]>)[event.key];
+  if (!by) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const now = performance.now();
+  if (now - nudged > 600) series++;
+  nudged = now;
+  commit({ points: waypoints.value.map((point, i) => (i === index ? { x: point.x + by[0], y: point.y + by[1] } : point)) }, `point-nudge:${props.id}:${series}`);
+}
+/** The label of a writer's elbow or curve slides along its line. */
+const slidable = computed(() => (!!routed.value || !!curve.value) && !props.data.merged && ctx.canEdit.value);
+/** Slides the label along the line: it stays at that fraction of the line as the route changes. A press without a move is a click. */
 function slideLabel(event: PointerEvent) {
-  const route = routed.value;
-  if (event.button !== 0 || !route || props.data.merged || !ctx.canEdit.value || editing.value) return;
-  const drawn = simplify(route.points), x = event.clientX, y = event.clientY;
+  const route = routed.value, samples = curve.value?.samples;
+  if (event.button !== 0 || !slidable.value || editing.value) return;
+  const along = route ? (p: Point) => fractionAlong(simplify(route.points), p) : (p: Point) => fractionOnCurve(samples!, p).at;
+  const x = event.clientX, y = event.clientY;
   let at: number | undefined;
   follow(event, (point, next) => {
     if (at === undefined && Math.hypot(next.clientX - x, next.clientY - y) < 4) return;
-    at = Math.min(0.95, Math.max(0.05, fractionAlong(drawn, point)));
+    at = Math.min(0.95, Math.max(0.05, along(point)));
     ctx.draftRoute(props.id, { labelAt: at });
   }, () => { if (at !== undefined) commit({ labelAt: Math.round(at * 1000) / 1000 }); });
 }
 /** The arrows slide a focused label along the line in steps of 5 % (a series of presses is one undo step, as a segment's). */
 function nudgeLabel(event: KeyboardEvent) {
   const by = ({ ArrowLeft: -0.05, ArrowUp: -0.05, ArrowRight: 0.05, ArrowDown: 0.05 } as Record<string, number>)[event.key];
-  if (!by || !handles.value.length || editing.value) return;
+  if (!by || !placeable.value) return;
   event.preventDefault();
   event.stopPropagation();
   const now = performance.now();
@@ -211,6 +279,8 @@ watch(popover, on => { if (on) popoverShown.value = true; });
 const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown) };
 
 const labelBox = ref<HTMLElement>();
+/** The label of the one selected elbow or curve takes the arrows: its place along the line. */
+const placeable = computed(() => (handles.value.length > 0 || bendable.value) && !!label.value && !editing.value);
 function play() {
   const motion = props.data.motion;
   if (motion && line.value && group.value) playEdgeMotion(line.value, group.value, motion, props.data.dash === "dashed", labelBox.value);
@@ -227,8 +297,8 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
   </defs>
   <g ref="group" class="board-edge" :class="{ 'is-selected': selected, 'is-flowing': flowing, 'is-backward': backward }" :data-dash="data.dash" :data-state="state" :data-thickness="data.thickness" :data-animated="data.animated || undefined"
     :data-highlight="mark" :data-merged="merged" v-bind="colorAttributes(merged ? undefined : data.item.color)">
-    <path :d="geometry[0]" class="vue-flow__edge-interaction board-edge-hit" />
-    <path ref="line" :d="geometry[0]" class="vue-flow__edge-path board-edge-line"
+    <path :d="geometry[0]" class="vue-flow__edge-interaction board-edge-hit" :class="{ 'is-bendable nodrag nopan': bendable }" @pointerdown="bendAt($event)" />
+    <path ref="line" :d="geometry[0]" class="vue-flow__edge-path board-edge-line" :class="{ 'is-bendable nodrag nopan': bendable }" @pointerdown="bendAt($event)"
       :marker-start="data.arrowStart === 'arrow' ? `url(#${marker})` : undefined" :marker-end="data.arrowEnd === 'arrow' ? `url(#${marker})` : undefined" />
     <path v-if="flowing" :d="geometry[0]" class="board-edge-flow" aria-hidden="true" />
     <!-- Routing by hand: each segment of the one selected elbow connector moves across itself (its line or its handle), a double-click
@@ -243,6 +313,17 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         :aria-description="t.edge.segmentHelp(canSplit)" data-board-edge-handle
         @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split(handle.index, ctx.toBoard($event.clientX, $event.clientY))"
         @keydown.enter.prevent.stop="split(handle.index, { x: handle.x, y: handle.y })" @keydown="nudge($event, handle.index)" />
+    </g>
+    </Transition>
+    <!-- Bending a curve: a handle on each point, a ghost one in the middle of each piece (where a new point goes). -->
+    <Transition name="board-edge-handles">
+    <g v-if="bendable" class="board-edge-handles nodrag nopan" data-board-edge-points>
+      <circle v-for="ghost in ghosts" :key="`g${ghost.index}`" :cx="ghost.x" :cy="ghost.y" r="4" class="board-edge-handle is-ghost" tabindex="0" role="button"
+        :aria-label="t.edge.addPoint(ghost.index + 1)" data-board-edge-ghost
+        @pointerdown="bendAt($event, { x: ghost.x, y: ghost.y })" @keydown.enter.prevent.stop="addPoint(ghost)" @keydown.space.prevent.stop="addPoint(ghost)" />
+      <circle v-for="(point, order) in points" :key="point.index" :cx="point.x" :cy="point.y" r="6" class="board-edge-handle is-point" tabindex="0" role="button"
+        :aria-label="t.edge.point(order + 1, Math.round(point.x), Math.round(point.y))" :aria-description="t.edge.pointHelp" data-board-edge-point
+        @pointerdown="dragPoint($event, point.index)" @dblclick.stop="removePoint(point.index)" @keydown="nudgePoint($event, point.index)" />
     </g>
     </Transition>
     <!-- Over the handles: a press on an end always takes the end (reconnecting), never the segment beside it. -->
@@ -263,10 +344,10 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         </div>
       </Transition>
     </div>
-    <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': !!routed && ctx.canEdit.value && !editing }" v-bind="colorAttributes(data.item.color)"
+    <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': slidable && !editing }" v-bind="colorAttributes(data.item.color)"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
-      :data-board-edge-label="id" :tabindex="handles.length && label && !editing ? 0 : undefined" :role="handles.length && label && !editing ? 'slider' : undefined"
-      :aria-label="handles.length && label && !editing ? t.edge.labelPlace : undefined" :aria-valuenow="handles.length && label && !editing ? Math.round((props.data.item.props?.labelAt ?? 0.5) * 100) : undefined"
+      :data-board-edge-label="id" :tabindex="placeable ? 0 : undefined" :role="placeable ? 'slider' : undefined"
+      :aria-label="placeable ? t.edge.labelPlace : undefined" :aria-valuenow="placeable ? Math.round((props.data.item.props?.labelAt ?? 0.5) * 100) : undefined"
       aria-valuemin="5" aria-valuemax="95" @pointerdown="slideLabel" @dblclick.stop="ctx.startEdit(id)" @keydown="nudgeLabel">
       <BoardText :id="id" :editing="editing" :binding="binding" :text="label" editor-class="board-edge-field" inline :placeholder="t.edge.placeholder" :aria-label="t.edge.label" />
     </div>
@@ -370,6 +451,10 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-handle:focus { outline: none; }
 .board-edge-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .board-edge-label.is-slidable { cursor: grab; }
+/* A selected curve is bent from anywhere on its line; a point is a round handle, the ghost of a new one a smaller, paler one. */
+.board-edge-hit.is-bendable, .board-edge-line.is-bendable { cursor: grab; pointer-events: stroke; }
+.board-edge-handle.is-point { cursor: grab; }
+.board-edge-handle.is-ghost { cursor: copy; fill-opacity: .85; stroke-opacity: .55; }
 @media (hover: hover) and (pointer: fine) {
   .board-edge-handle:hover { fill: var(--accent-soft); }
 }

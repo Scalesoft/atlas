@@ -1,4 +1,5 @@
-import { getBezierPath, getStraightPath, type Position } from "@vue-flow/core";
+import { getStraightPath, type Position } from "@vue-flow/core";
+import { curveThrough } from "./boardCurve";
 import type { BoardRoute, BoardSide, Geometry } from "./boardApi";
 
 /**
@@ -307,7 +308,8 @@ export function sideOffsets(ends: readonly { key: string; card: string; side: Bo
  */
 export function connectorPath(route: BoardRoute, source: Port, target: Port, boxes: readonly Geometry[]): [string, number, number] {
   const ends = { sourceX: source.x, sourceY: source.y, targetX: target.x, targetY: target.y, sourcePosition: source.side as Position, targetPosition: target.side as Position };
-  if (route === "curved") { const [path, x, y] = getBezierPath(ends); return [path, x, y]; }
+  // A curve drawn as a connector without points draws it (boardCurve.ts): the preview is the line it becomes.
+  if (route === "curved") { const { path, label } = curveThrough(source, target, []); return [path, label.x, label.y]; }
   if (route === "straight") { const [path, x, y] = getStraightPath(ends); return [path, x, y]; }
   const points = routeElbow(source, target, boxes);
   const middle = pointAtHalf(points);

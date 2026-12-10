@@ -333,6 +333,11 @@ const cs = {
     segment: (index: number, across: boolean) => `Úsek ${index} spojnice, ${across ? "vodorovný" : "svislý"}`,
     segmentHelp: (splits: boolean) => `Šipky ho posunou${splits ? ", Enter nebo dvojklik ho rozdělí" : ""}.`,
     autoRoute: "Automatické vedení",
+    /** A point of a selected curved connector: dragged or moved by the arrows, taken out by Delete or a double-click. */
+    point: (index: number, x: number, y: number) => `Bod ${index} křivky (${x}, ${y})`,
+    pointHelp: "Šipky ho posunou, Delete nebo dvojklik ho odebere.",
+    /** The ghost handle in the middle of a piece of a selected curve: Enter or a drag adds a point there. */
+    addPoint: (index: number) => `Přidat bod do ${index}. části křivky`,
     labelPlace: "Poloha popisku na čáře v procentech; šipky ho posunou",
   },
   node: {

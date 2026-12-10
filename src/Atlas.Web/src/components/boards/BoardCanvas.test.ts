@@ -1406,6 +1406,41 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     expect(document.activeElement).toBe(document.querySelector('.vue-flow__edge[data-id="c"]'));
   });
 
+  it("bends a selected curve through points: a ghost handle adds one, the arrows move it in one undo step, Delete takes it out", async () => {
+    const board = createBoardModel({ title: "Plán", sequence: 1, items: [note("a"), note("b", { x: 600, y: 500, z: 2 }),
+      link("c", "a", "b", { text: "Popisek", props: { route: "curved", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } })] });
+    const connector = () => board.items.find(item => item.id === "c")!;
+    canvas({ items: board.items, onChange: (batch: BoardEdit[], coalesce?: string) => { board.apply(batch, coalesce); void wrapper!.setProps({ items: board.items }); },
+      onUndo: () => { board.undo(); void wrapper!.setProps({ items: board.items }); } });
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    // A plain curve offers one point, in its middle; Enter adds it there, on the grid.
+    await vi.waitFor(() => expect(document.querySelectorAll("[data-board-edge-ghost]")).toHaveLength(1));
+    expect(document.querySelector("[data-board-edge-point]")).toBeNull();
+    key(document.querySelector("[data-board-edge-ghost]")!, { key: "Enter" });
+    await flushPromises();
+    const [added] = connector().props!.points!;
+    expect(added!.x % 8 === 0 && added!.y % 8 === 0).toBe(true);
+    // Its path passes through the point; two pieces now, so two ghosts.
+    await vi.waitFor(() => expect(document.querySelectorAll("[data-board-edge-ghost]")).toHaveLength(2));
+    expect(document.querySelector('.vue-flow__edge[data-id="c"] .board-edge-line')!.getAttribute("d")).toContain(` ${added!.x} ${added!.y} C`);
+    for (let press = 0; press < 2; press++) {
+      key(document.querySelector("[data-board-edge-point]")!, { key: "ArrowRight" });
+      await flushPromises();
+    }
+    expect(connector().props!.points).toEqual([{ x: added!.x + 16, y: added!.y }]);
+    const surface = wrapper!.get("[data-board-surface]").element;
+    key(surface, { key: "z", ctrlKey: true });
+    await flushPromises();
+    expect(connector().props!.points).toEqual([added]);
+    // Its label slides along the curve as an elbow's does.
+    key(document.querySelector('[data-board-edge-label="c"]')!, { key: "ArrowRight" });
+    await flushPromises();
+    expect(connector().props!.labelAt).toBe(0.55);
+    key(document.querySelector("[data-board-edge-point]")!, { key: "Delete" });
+    await flushPromises();
+    expect(connector().props!.points).toBeUndefined();
+  });
+
   it("undoes a series of arrow presses on a connector's segment, and on its label, in one step", async () => {
     const points = [{ x: 400, y: 100 }, { x: 400, y: 600 }];
     const board = createBoardModel({ title: "Plán", sequence: 1, items: [note("a"), note("b", { x: 600, y: 500, z: 2 }),
