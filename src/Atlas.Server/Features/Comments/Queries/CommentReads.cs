@@ -11,15 +11,11 @@ public static class CommentReads
     /// <summary>The live comments and the newest of them (IX_Comment_Live).</summary>
     public static async Task<CommentCount> CountAsync(ISession session, Guid objectId, CancellationToken ct)
     {
-        var row = await session.CreateSQLQuery("""
-                SELECT count(*) AS count, (SELECT n."Id" FROM "Comment" n WHERE n."ObjectId" = :object AND n."DeletedAt" IS NULL
-                    ORDER BY n."CreatedAt" DESC, n."Id" DESC LIMIT 1) AS latest
-                FROM "Comment" c WHERE c."ObjectId" = :object AND c."DeletedAt" IS NULL
-                """)
-            .AddScalar("count", NHibernateUtil.Int32).AddScalar("latest", NHibernateUtil.Guid)
-            .SetParameter("object", objectId)
-            .UniqueResultAsync<object[]>(ct);
-        return new CommentCount((int)row[0], (Guid?)row[1]);
+        // One round trip: the count and the newest.
+        var count = session.QueryOver<Comment>().Where(c => c.ObjectId == objectId && c.DeletedAt == null).ToRowCountQuery().FutureValue<int>();
+        var latest = session.QueryOver<Comment>().Where(c => c.ObjectId == objectId && c.DeletedAt == null)
+            .OrderBy(c => c.CreatedAt).Desc.ThenBy(c => c.Id).Desc.Select(c => c.Id).Take(1).FutureValue<Guid?>();
+        return new CommentCount(await count.GetValueAsync(ct), await latest.GetValueAsync(ct));
     }
 
     /// <summary>Up to <paramref name="take"/> comments, newest first, older than <paramref name="before"/> when given (by

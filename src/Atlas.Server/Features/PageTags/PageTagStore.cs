@@ -1,4 +1,5 @@
 using NHibernate;
+using Atlas.Server.Platform.Persistence;
 using Atlas.Server.Features.PageTags.Domain;
 using Atlas.Server.Features.Search.Contracts;
 using ISession = NHibernate.ISession;
@@ -32,11 +33,7 @@ public sealed class PageTagStore(ISession session)
 
     public async Task<PageTagState> ReadAsync(Guid pageId, CancellationToken ct)
     {
-        var rows = await session.CreateSQLQuery("""
-            SELECT t."Id",t."Name" FROM "Tag" t
-            JOIN "PageTag" pt ON pt."TagId"=t."Id" AND pt."ActiveTo" IS NULL
-            WHERE pt."PageId"=:page ORDER BY t."NormalizedName",t."Id" LIMIT 20
-            """).SetParameter("page", pageId).ListAsync<object[]>(ct);
+        var rows = await Current(new UuidIn("tagged.PageId", [pageId])).Take(20).ListAsync<object[]>(ct);
         return new PageTagState(rows.Select(row => new TagDto((Guid)row[0], (string)row[1])).ToArray());
     }
 
@@ -44,14 +41,22 @@ public sealed class PageTagStore(ISession session)
     public async Task<IReadOnlyDictionary<Guid, TagDto[]>> ReadManyAsync(Guid[] pageIds, CancellationToken ct)
     {
         if (pageIds.Length == 0) return new Dictionary<Guid, TagDto[]>();
-        var rows = await session.CreateSQLQuery("""
-            SELECT pt."PageId",t."Id",t."Name" FROM "Tag" t
-            JOIN "PageTag" pt ON pt."TagId"=t."Id" AND pt."ActiveTo" IS NULL
-            WHERE pt."PageId" IN (:pages) ORDER BY pt."PageId",t."NormalizedName",t."Id"
-            """).AddScalar("PageId", NHibernateUtil.Guid).AddScalar("Id", NHibernateUtil.Guid).AddScalar("Name", NHibernateUtil.String)
-            .SetParameterList("pages", pageIds).ListAsync<object[]>(ct);
-        return rows.GroupBy(row => (Guid)row[0]).ToDictionary(group => group.Key,
-            group => group.Select(row => new TagDto((Guid)row[1], (string)row[2])).ToArray());
+        var rows = await Current(new UuidIn("tagged.PageId", pageIds), byPage: true).ListAsync<object[]>(ct);
+        return rows.GroupBy(row => (Guid)row[2]).ToDictionary(group => group.Key,
+            group => group.Select(row => new TagDto((Guid)row[0], (string)row[1])).ToArray());
+    }
+
+    /// <summary>The current tags of the pages <paramref name="pages"/> selects (alias tagged), by name: id, name and page.</summary>
+    private IQueryOver<Tag, Tag> Current(NHibernate.Criterion.ICriterion pages, bool byPage = false)
+    {
+        Tag tag = null!;
+        PageTag tagged = null!;
+        var query = session.QueryOver(() => tag)
+            .JoinEntityAlias(() => tagged, () => tagged.TagId == tag.Id && tagged.ActiveTo == null, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(pages);
+        query = byPage ? query.OrderBy(() => tagged.PageId).Asc.ThenBy(() => tag.NormalizedName).Asc : query.OrderBy(() => tag.NormalizedName).Asc;
+        return query.ThenBy(() => tag.Id).Asc.Select(NHibernate.Criterion.Projections.Property(() => tag.Id), NHibernate.Criterion.Projections.Property(() => tag.Name),
+            NHibernate.Criterion.Projections.Property(() => tagged.PageId));
     }
 
     public async Task<Guid> ResolveAsync(string name, string normalizedName, UserAccount actor, CancellationToken ct)
@@ -81,18 +86,19 @@ public sealed class PageTagStore(ISession session)
             """).SetParameter("id", Guid.CreateVersion7()).SetParameter("name", name)
             .SetParameter("normalized", normalizedName).SetParameter("created", DateTime.UtcNow, NHibernateUtil.UtcDateTime)
             .SetParameter("actor", actor.Id).ExecuteUpdateAsync(ct);
-        return await session.CreateSQLQuery("""SELECT COALESCE("MergedIntoId","Id") FROM "Tag" WHERE "NormalizedName"=:name""")
-            .SetParameter("name", normalizedName).UniqueResultAsync<Guid>(ct);
+        var created = await session.QueryOver<Tag>().Where(t => t.NormalizedName == normalizedName).Select(t => t.Id, t => t.MergedIntoId)
+            .SingleOrDefaultAsync<object[]>(ct);
+        return created[1] as Guid? ?? (Guid)created[0];
     }
 
     public async Task<Dictionary<Guid, DateTime>> PreviousBoundariesAsync(Guid pageId, Guid[] tagIds, CancellationToken ct)
     {
         if (tagIds.Length == 0) return [];
-        var rows = await session.CreateSQLQuery("""
-            SELECT "TagId",max(coalesce("ActiveTo","ActiveFrom")) AS boundary FROM "PageTag"
-            WHERE "PageId"=:page AND "TagId" IN (:tags) GROUP BY "TagId"
-            """).AddScalar("TagId", NHibernateUtil.Guid).AddScalar("boundary", NHibernateUtil.UtcDateTime)
-            .SetParameter("page", pageId).SetParameterList("tags", tagIds).ListAsync<object[]>(ct);
+        var rows = await session.QueryOver<PageTag>().Where(x => x.PageId == pageId).And(new UuidIn(nameof(PageTag.TagId), tagIds))
+            .Select(NHibernate.Criterion.Projections.Group<PageTag>(x => x.TagId),
+                NHibernate.Criterion.Projections.Max(NHibernate.Criterion.Projections.SqlFunction("coalesce", NHibernateUtil.UtcDateTime,
+                    NHibernate.Criterion.Projections.Property<PageTag>(x => x.ActiveTo), NHibernate.Criterion.Projections.Property<PageTag>(x => x.ActiveFrom))))
+            .ListAsync<object[]>(ct);
         return rows.ToDictionary(row => (Guid)row[0], row => (DateTime)row[1]);
     }
 
