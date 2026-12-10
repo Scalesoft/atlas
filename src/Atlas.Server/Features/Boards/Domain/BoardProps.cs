@@ -185,21 +185,39 @@ public static class BoardProps
     /// page rules refuse both.</summary>
     private static string? BlockMarkdown(JsonObject block)
     {
-        return Markdown(block.DeepClone()) ?? Markdown(new JsonObject { ["type"] = "paragraph", ["content"] = new JsonArray(block.DeepClone()) });
+        return Contents(block).Select(content => Markdown(Document(content))).FirstOrDefault(markdown => markdown is not null);
     }
 
-    private static string? Markdown(JsonNode content)
+    /// <summary>The document (its <c>doc</c> node) a block's editor opens, as <see cref="BlockMarkdown"/> reads it: a live block's
+    /// seed (F2). Null when the page rules refuse both forms.</summary>
+    public static string? BlockDocument(JsonObject block)
+    {
+        return Contents(block).Select(Document).Where(document => Markdown(document) is not null).Select(BoardJson.Write).FirstOrDefault();
+    }
+
+    private static IEnumerable<JsonNode> Contents(JsonObject block)
+    {
+        yield return block.DeepClone();
+        yield return new JsonObject { ["type"] = "paragraph", ["content"] = new JsonArray(block.DeepClone()) };
+    }
+
+    private static JsonObject Document(JsonNode content)
     {
         // A block stored before a content migration (a disclosure, 3.6: a heading and its body) reads as the editor opens it.
         var document = new JsonObject { ["type"] = "doc", ["content"] = new JsonArray(content) };
         LegacyDocumentRepair.Repair(document);
+        return document;
+    }
+
+    private static string? Markdown(JsonObject document)
+    {
         var envelope = new JsonObject
         {
             ["format"] = MarkdownDocumentValidator.Format,
             ["version"] = 1,
             ["plugins"] = new JsonArray(CollaborationSchema.KnownHostSchemas[^1].Plugins
                 .Select(plugin => (JsonNode)new JsonObject { ["id"] = plugin.Id, ["version"] = plugin.Version }).ToArray()),
-            ["document"] = document
+            ["document"] = document.DeepClone()
         };
         try
         {

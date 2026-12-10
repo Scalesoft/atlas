@@ -1,6 +1,7 @@
 using Atlas.Server.Features.ApiActivity;
 using Atlas.Server.Features.Boards.Commands;
 using Atlas.Server.Features.Boards.Contracts;
+using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Boards.Queries;
 using Atlas.Server.Features.PageOrganization.Contracts;
 using Atlas.Server.Features.PersonalApi;
@@ -115,6 +116,16 @@ public static class BoardEndpoints
     /// <summary>The web's own: personal state and the YouTrack block's host service.</summary>
     private static void MapWeb(RouteGroupBuilder app)
     {
+        // F2: the live document of a block a writer edits; the server seeds it after the commit, outside it (the document gate comes
+        // before the database, LiveDocumentWriter).
+        app.MapPost("/boards/{boardId:guid}/items/{itemId:guid}/collaboration", async (Guid boardId, Guid itemId, OpenBoardItemCollaborationRequest request,
+                IMessageBus bus, BoardItemSeeds seeds, CancellationToken ct) =>
+            {
+                var session = await bus.InvokeAsync<BoardItemCollaborationSession>(new OpenBoardItemCollaboration(boardId, itemId, request.Schema), ct);
+                await seeds.EnsureAsync(session, request.Schema, ct);
+                return Results.Ok(session);
+            })
+            .Produces<BoardItemCollaborationSession>().ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
         // The board's „Odebrané“: what a restore change can bring back (for AI the same change is in the batch endpoint).
         app.MapGet("/boards/{boardId:guid}/removed", async (Guid boardId, IMessageBus bus, CancellationToken ct)
                 => Results.Ok(await bus.InvokeAsync<RemovedBoardItemsDto>(new GetRemovedBoardItems(boardId), ct)))

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Atlas.Server.Features.Boards.Domain;
+using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Platform.Live;
 using Atlas.Server.Platform.Modules;
 using Atlas.Server.Platform.Objects;
@@ -29,6 +30,7 @@ public sealed class BoardsAtlasModule : IAtlasModule
         services.AddScoped<BoardObjectTargets>();
         services.AddScoped<Commands.BoardBatchWriter>();
         services.AddSingleton<BoardBroadcasts>();
+        services.AddBoardItemDocumentKind(); // F2: a block's live document
         services.AddSingleton<ILiveChannel, BoardLiveChannel>();
         // The board as an object type and as a view (F1 plan §2.2, §2.4).
         services.AddScoped<BoardObjectType>();

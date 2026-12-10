@@ -1,4 +1,5 @@
 using Atlas.Markdown.Sync;
+using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Features.Vaults.References;
 using Atlas.Server.Platform.Jobs;
@@ -40,7 +41,14 @@ public static class CollaborationModule
             options.AccessRefreshInterval = TimeSpan.FromSeconds(60);
             // A page left for a coffee is still in memory when its editor comes back: no reload and full rejoin of the state.
             options.WarmKeep = TimeSpan.FromMinutes(10);
-            options.ColorScope = PageDocumentKind.ColorScope;
+            // By kind (F2): a page's colours are its view session's, a block's its own; a block's document is smaller than a page's.
+            options.ColorScope = id => CollaborationDocumentKind.Of(id) switch
+            {
+                PageDocumentKind.Name => PageDocumentKind.ColorScope(id),
+                BoardItemDocumentKind.Name => BoardItemDocumentKind.ColorScope(id),
+                _ => id
+            };
+            options.DocumentByteLimit = id => CollaborationDocumentKind.Of(id) == BoardItemDocumentKind.Name ? BoardItemDocumentKind.MaxDocumentBytes : long.MaxValue;
         });
         // WP3 Yjs boundary: every update, snapshot and seed is validated against the host manifest (HostDocumentValidator) before it is
         // stored or broadcast; violations are refused with [INVALID_CONTENT]. The default MaxDocumentBytes (4 MiB) matches

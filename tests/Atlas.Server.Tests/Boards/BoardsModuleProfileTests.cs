@@ -72,7 +72,7 @@ public sealed class BoardsModuleProfileTests
         using var admin = site.Client();
         await site.CompleteSetupAsync(admin);
 
-        Assert.Equal(23, Routes(site).Count(route => route.Contains("/boards", StringComparison.Ordinal)));
+        Assert.Equal(24, Routes(site).Count(route => route.Contains("/boards", StringComparison.Ordinal)));
         Assert.Contains(typeof(GetBoard), BoardChains(site));
         Assert.Equal(["ai", "ai-admin", "board", "jobs", "logs", "obj", "page", "tree", "user"], site.Services.GetServices<ILiveChannel>().Select(channel => channel.Kind).Order());
         var modules = await AtlasHttpSite.Json(await admin.GetAsync("/api/modules"), HttpStatusCode.OK);
