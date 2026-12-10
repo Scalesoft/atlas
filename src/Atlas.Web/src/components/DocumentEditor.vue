@@ -83,7 +83,7 @@ import { createPageSource, createPeopleServices, type PageOrderSection } from ".
 import { lexiconSource } from "../linking/lexicon";
 import { useOpenApiDetail, type OpenApiDetailContext } from "../openApiDetail";
 import { historyApi } from "../history";
-import { reapplyUnsent } from "../editor/unsentEdits";
+import { caretIn, keepCaret, reapplyUnsent, type KeptCaret } from "../editor/unsentEdits";
 import OpenApiDetailPanels from "./OpenApiDetailPanels.vue";
 import { pageSourceBackup, prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
 import { MarkdownSourcePanel, markdownProjection, usePageSourceDraft, type MarkdownSourceToolbar } from "../pageSourceDraft";
@@ -819,15 +819,22 @@ function observe(instance: MarkdownEditorController<"rich">) {
  * (`[SUPERSEDED]`) left unsent: put back into the next session as text once it can be written (reapplyUnsent). */
 let acknowledged: { toJSON(): JSONContent } | undefined;
 let unsent: { acknowledged: JSONContent; local: JSONContent } | undefined;
+/** The caret of a writer whose session a replace ended: the next session mounts a new editor, which gets it back (typing goes on there). */
+let caret: KeptCaret | undefined;
 function trackUnsent(state: MarkdownEditorState) {
   if (state.binding !== 'collaborative' || state.lifecycle !== 'ready') return;
-  if (unsent && state.editable) {
-    const pending = unsent;
-    unsent = undefined;
+  if ((unsent || caret) && state.editable) {
+    const pending = unsent, kept = caret;
+    unsent = caret = undefined;
     void nextTick(() => {
       const editor = liveEditor();
-      const merged = editor && !editor.isDestroyed && editor.isEditable ? reapplyUnsent(pending.acknowledged, pending.local, editor.state.doc.toJSON()) : null;
-      if (merged) editor!.commands.setContent(merged, { emitUpdate: true });
+      if (!editor || editor.isDestroyed || !editor.isEditable) return;
+      const merged = pending && reapplyUnsent(pending.acknowledged, pending.local, editor.state.doc.toJSON());
+      if (merged) editor.commands.setContent(merged, { emitUpdate: true });
+      // Not when the writer went elsewhere meanwhile (the old editor's focus fell to <body>).
+      const active = document.activeElement;
+      if (kept && (!active || active === document.body || editorSurface.value?.contains(active)))
+        editor.chain().command(({ tr }) => { tr.setSelection(caretIn(kept, tr.doc)); return true; }).focus(undefined, { scrollIntoView: false }).run();
     });
   }
   if (state.pendingChanges === 0) acknowledged = liveEditor()?.state.doc;
@@ -908,6 +915,7 @@ function providerFailed(error: NonNullable<MarkdownEditorState["error"]>) {
     unsent = { acknowledged: acknowledged.toJSON(), local: editor.state.doc.toJSON() };
     try { value.value = controller!.getValue(); valueStale = false; } catch { /* the stand-in keeps the last value */ }
   }
+  caret = replaced && rejoin && editor?.view.hasFocus() ? keepCaret(editor.state.doc, editor.state.selection) : undefined;
   acknowledged = undefined;
   detach();
   joining.value = false;
