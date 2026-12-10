@@ -263,7 +263,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         </div>
       </Transition>
     </div>
-    <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': !!routed && ctx.canEdit.value && !editing }"
+    <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': !!routed && ctx.canEdit.value && !editing }" v-bind="colorAttributes(data.item.color)"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
       :data-board-edge-label="id" :tabindex="handles.length && label && !editing ? 0 : undefined" :role="handles.length && label && !editing ? 'slider' : undefined"
       :aria-label="handles.length && label && !editing ? t.edge.labelPlace : undefined" :aria-valuenow="handles.length && label && !editing ? Math.round((props.data.item.props?.labelAt ?? 0.5) * 100) : undefined"
@@ -287,10 +287,15 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge[data-thickness="l"] .board-edge-line { stroke-width: 3.5; }
 .board-edge[data-thickness="l"].is-selected .board-edge-line { stroke-width: 4; }
 /* A connector animated on purpose flows in its own colour, more visibly than the hint of a live state. */
-.board-edge[data-animated] .board-edge-flow { stroke: var(--board-edge); stroke-width: 2.5; stroke-dasharray: 3 12; opacity: 1; }
+/* Its dashes repeat every 11 px as the hint's do: the loop (atlas-dash-flow) moves whole periods, so it never jumps back. */
+.board-edge[data-animated] .board-edge-flow { stroke: var(--board-edge); stroke-width: 2.5; stroke-dasharray: 3 8; opacity: 1; }
 .board-edge[data-animated] .board-edge-line { stroke-opacity: .45; }
 .board-edge[data-animated][data-thickness="l"] .board-edge-flow { stroke-width: 4; }
-.board-edge.is-selected .board-edge-line, .vue-flow__edge:focus-visible .board-edge-line { stroke: var(--accent); stroke-width: 2.5; }
+/* Selected or focused, the line keeps its own colour (the one just picked; Vue Flow paints it grey, style.css) and glows in the
+   accent, its arrowheads with it. */
+.vue-flow__edge:is(.selected, :focus, :focus-visible) .board-edge .board-edge-line { stroke: var(--board-edge); }
+.board-edge.is-selected .board-edge-line, .vue-flow__edge:focus-visible .board-edge-line { stroke-width: 2.5;
+  filter: drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 2.5px color-mix(in oklab, var(--accent) 70%, transparent)); }
 /* State colours (objects spec §5.3), then the neighbour highlighting over them; the arrowheads follow --board-edge. */
 .board-edge[data-state="waiting"] { --board-edge: var(--warning); }
 .board-edge[data-state="done"] { --board-edge: var(--success); }
@@ -327,11 +332,19 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-popover-leave-active { animation: st-fade-out var(--atlas-motion-surface) var(--atlas-ease-out) both; }
 /* The shared arrowhead takes the stroke of the line it ends (its colour, state, highlight or selection). */
 .board-edge-arrow { fill: var(--muted); fill: context-stroke; }
-.board-edge-label { position: absolute; max-width: 240px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text);
-  font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: all; cursor: default;
+/* As wide as its text (the label layer has no width of its own), wrapped between words at its widest; the surface masks the line. */
+.board-edge-label { position: absolute; width: max-content; max-width: 240px; padding: 2px 8px; border: 1px solid var(--board-edge-label-line, var(--line)); border-radius: 6px;
+  background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.4; pointer-events: all; cursor: default;
   transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
+/* A label takes its text's width, which the page's editor gives none: its body is a size container (tables.css, the tables' container
+   queries) and its blocks are skipped off screen (content.css, content-visibility), both 0 wide to a box sized by its content, so the
+   label was its padding and its text a letter a line. Its text breaks between words (a card's breaks anywhere, in its narrow column). */
+.board-edge-label .board-text.board-text.md-editor.paper .editor-body { container-type: normal; overflow-wrap: break-word; }
+.board-edge-label .board-text.board-text.md-editor.paper .editor-body .ProseMirror > * { content-visibility: visible; }
+.board-edge-label[data-board-color] { --board-edge-label-line: color-mix(in oklab, var(--appearance-ink, var(--muted)) 55%, var(--line)); }
 .board-edge-label.is-selected { border-color: var(--accent); }
-.board-edge-field { min-width: 120px; }
+/* An empty label being written has room for its placeholder; one with text keeps its width as editing starts. */
+.board-edge-field:has(.is-editor-empty) { min-width: 120px; }
 /* Vue Flow's grab circle of an end takes the pointer in its whole radius (the canvas's edge-updater-radius); the dot in its middle shows it. */
 .vue-flow__edge .vue-flow__edgeupdater { fill: transparent; stroke: transparent; cursor: grab; }
 .board-edge-end { fill: var(--surface); stroke: var(--accent); stroke-width: 2; pointer-events: none; transform-box: fill-box; transform-origin: center;
