@@ -211,6 +211,49 @@ public static class BoardProps
             : (JsonObject)node.DeepClone();
     }
 
+    /// <summary>
+    /// A block a batch sets, taken as its author's change against <paramref name="original"/> (the block their view held) over
+    /// <paramref name="current"/> (the block as it is now, with what others typed meanwhile), as the web's mergeChange: the attributes the
+    /// author changed, the content only when the author changed it. Another type is the author's block whole.
+    /// </summary>
+    public static JsonObject MergeBlock(JsonObject original, JsonObject edited, JsonObject current)
+    {
+        static string? Type(JsonObject node) => node["type"]?.GetValue<string>();
+        if (Type(edited) != Type(original) || Type(current) != Type(edited))
+        {
+            return edited.DeepClone().AsObject();
+        }
+        var attrs = current["attrs"] is JsonObject now ? now.DeepClone().AsObject() : new JsonObject();
+        var before = original["attrs"] as JsonObject;
+        var after = edited["attrs"] as JsonObject;
+        foreach (var key in (before?.Select(pair => pair.Key) ?? []).Union(after?.Select(pair => pair.Key) ?? []).ToArray())
+        {
+            if (JsonNode.DeepEquals(before?[key], after?[key]))
+            {
+                continue;
+            }
+            if (after?.ContainsKey(key) == true)
+            {
+                attrs[key] = after[key]?.DeepClone();
+            }
+            else
+            {
+                attrs.Remove(key);
+            }
+        }
+        var content = JsonNode.DeepEquals(original["content"], edited["content"]) ? current["content"] : edited["content"];
+        var merged = new JsonObject { ["type"] = Type(edited) };
+        if (attrs.Count > 0 || edited.ContainsKey("attrs"))
+        {
+            merged["attrs"] = attrs;
+        }
+        if (content is not null)
+        {
+            merged["content"] = content.DeepClone();
+        }
+        return merged;
+    }
+
     private static IEnumerable<JsonNode> Contents(JsonObject block)
     {
         yield return block.DeepClone();

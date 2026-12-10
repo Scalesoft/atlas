@@ -126,7 +126,7 @@ public sealed class BoardMcpTools(IMessageBus bus, BoardItemLiveWrites live)
             return change;
         }).ToArray();
         var operation = McpArguments.OptionalId(operationId, "operationId") ?? Guid.NewGuid();
-        var result = await live.RunAsync(batch, () => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(id, operation, batch), ct), ct);
+        var result = await live.RunAsync(id, operation, batch, changes => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(id, operation, changes), ct), ct);
         var notes = contacts.SelectMany(contact => contact["warnings"]!.AsArray().Select(warning => $"Upozornění (změna {contact["index"]}): {warning!["message"]}"));
         return McpText.Result($"Tabule upravena{(result.Duplicate ? " už dříve (opakovaná operace)" : "")}: {batch.Length} změn. {Immediate}\n- boardId: {id}\n- sequence: {result.Sequence}\n" +
                 (created.Count > 0 ? $"- createdIds: {string.Join(", ", created.Select(x => x!.GetValue<Guid>()))}\n" : "") +

@@ -62,8 +62,8 @@ public static class BoardEndpoints
         // A block someone is editing gets the batch's block live (F2): the document gate before the batch's transaction.
         var apply = group.MapPost("/boards/{boardId:guid}/operations", async (Guid boardId, BoardBatchRequest request, IMessageBus bus, BoardItemLiveWrites live,
                     CancellationToken ct)
-                => Results.Ok(await live.RunAsync(request.Changes,
-                    () => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(boardId, request.OperationId, request.Changes), ct), ct)))
+                => Results.Ok(await live.RunAsync(boardId, request.OperationId, request.Changes,
+                    changes => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(boardId, request.OperationId, changes), ct), ct)))
             .Produces<BoardBatchResult>()
             .ProducesProblem(400)
             .ProducesProblem(403)

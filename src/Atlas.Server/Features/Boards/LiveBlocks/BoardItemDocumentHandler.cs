@@ -5,6 +5,7 @@ using Atlas.Server.Features.Boards.Domain;
 using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Objects;
 using NHibernate;
+using NHibernate.Criterion;
 using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 
@@ -21,9 +22,11 @@ public sealed record HasBoardItemExternalChange(Guid ItemId, Guid Generation);
 /// <summary>A block's live document, from its first edit to its last (F2): opening it, who joins it and the relay's store of it.</summary>
 public sealed class BoardItemDocumentHandler(ISession session, BoardAccess access, BoardObjectType boards, Outbox outbox)
 {
-    /// <summary>Covered updates kept as idempotency receipts of a retried send; shortcut: by count, not bytes (a block's updates are
-    /// small and the document's limit bounds each), bound bytes too if blocks ever hold large content.</summary>
+    /// <summary>Covered updates kept as idempotency receipts of a retried send: the newest, at most this many and this many bytes, as a
+    /// page keeps its own (CollaborationLog). The bytes matter: a receipt is the update itself, and the document's limit does not count
+    /// what a snapshot covers.</summary>
     internal const int ReceiptCapacity = 256;
+    internal const long ReceiptBytes = BoardItemDocumentKind.MaxDocumentBytes;
 
     /// <summary>The block's document a writer of the board edits, born at its first edit. The editor's schema is bound when the server
     /// seeds it (the endpoint, after this commits); the block's document is returned for that seed.</summary>
@@ -180,8 +183,18 @@ public sealed class BoardItemDocumentHandler(ISession session, BoardAccess acces
         state.State = command.State;
         state.SnapshotSequence = command.CoveredSequence;
         state.UpdatedAt = DateTime.UtcNow;
-        var bound = Math.Min(command.CoveredSequence, state.Sequence - ReceiptCapacity);
-        if (bound > 0)
+        // Newest first, so both bounds are downward closed: the first sequence past either goes with everything below it; never the tail.
+        var sizes = await session.QueryOver<BoardItemCollaborationUpdate>()
+            .Where(x => x.ItemId == command.ItemId && x.Generation == command.Generation)
+            .OrderBy(x => x.Sequence).Desc
+            .Select(Projections.Property<BoardItemCollaborationUpdate>(x => x.Sequence),
+                Projections.SqlFunction("octet_length", NHibernateUtil.Int64, Projections.Property<BoardItemCollaborationUpdate>(x => x.Payload)))
+            .ListAsync<object[]>(ct);
+        long bytes = 0;
+        var past = sizes.Select((row, index) => (Sequence: (long)row[0], Ordinal: index + 1, Bytes: bytes += (long)row[1]))
+            .FirstOrDefault(entry => entry.Ordinal > ReceiptCapacity || entry.Bytes > ReceiptBytes);
+        var bound = Math.Min(command.CoveredSequence, past.Sequence);
+        if (past.Ordinal > 0 && bound > 0)
         {
             await session.FlushAsync(ct);
             await session.Query<BoardItemCollaborationUpdate>()

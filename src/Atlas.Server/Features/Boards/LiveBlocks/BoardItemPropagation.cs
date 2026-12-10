@@ -194,8 +194,16 @@ public static class BoardItemDocuments
             return;
         }
         var propagated = BoardItemPropagationScope.Current;
+        var live = BoardItemLiveWriteScope.Current;
         var dropped = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var state in await session.Query<BoardItemCollaboration>().Where(x => Uuids.In(x.ItemId, touched)).ToListAsync(ct))
+        var states = await session.Query<BoardItemCollaboration>().Where(x => Uuids.In(x.ItemId, touched)).ToListAsync(ct);
+        // A propagation of a generation that ended meanwhile (a batch beside the document) writes nothing over the batch that ended it.
+        if (propagated is not null && touched.Contains(propagated.Document.ItemId)
+            && !states.Any(state => state.ItemId == propagated.Document.ItemId && state.Generation == propagated.Document.Generation))
+        {
+            throw CollaborationErrors.Stale();
+        }
+        foreach (var state in states)
         {
             var id = new BoardItemDocumentId(state.ItemId, state.Generation);
             var deleted = changes.Any(change => change.Type == "delete" && change.ItemId == state.ItemId);
@@ -204,14 +212,18 @@ public static class BoardItemDocuments
                 state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
                 continue;
             }
-            if (BoardItemLiveWriteScope.Current?.Holds(id) == true && !deleted)
+            if (live?.Holds(id) == true && !deleted)
             {
                 continue; // the live write appends the batch's block to it after the commit
             }
             dropped.Add(id.ToString());
             await session.DeleteAsync(state, ct);
         }
-        if (dropped.Count > 0)
+        if (live is not null)
+        {
+            live.Dropped.UnionWith(dropped); // told by the live write once it released its gates
+        }
+        else if (dropped.Count > 0)
         {
             access.AfterCommit(() => documents.RefreshDocumentsAsync(dropped.Contains));
         }
