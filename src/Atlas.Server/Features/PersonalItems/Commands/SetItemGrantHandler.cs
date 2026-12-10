@@ -71,10 +71,14 @@ public sealed class SetItemGrantHandler(ISession session, IContentAccess access,
         }
         accessChanges.Changed();
         var kind = command.Role is null ? NotificationKinds.ItemUnshared : current is null ? NotificationKinds.ItemShared : NotificationKinds.ItemShareChanged;
-        IList<Guid> recipients = command.UserId is { } user ? [user] : await session.CreateSQLQuery("""SELECT DISTINCT "UserId" FROM "EffectiveGroupMember" WHERE "GroupId" = :group""")
-            .SetParameter("group", command.GroupId).ListAsync<Guid>(ct);
+        var recipients = command.UserId is { } user ? [user] : await MembersAsync(command.GroupId!.Value, ct);
         outbox.Notify(new NotificationRequested(kind, item.Id, actor.Id, recipients.ToList()));
     }
+
+    /// <summary>The group's effective members (access view, persistence batch 3).</summary>
+    private async Task<IList<Guid>> MembersAsync(Guid groupId, CancellationToken ct)
+        => await session.CreateSQLQuery("""SELECT DISTINCT "UserId" FROM "EffectiveGroupMember" WHERE "GroupId" = :group""")
+            .SetParameter("group", groupId).ListAsync<Guid>(ct);
 
     private static QueryOver<ResourceGrant, ResourceGrant> Subject(Guid objectId, Guid? userId, Guid? groupId)
     {

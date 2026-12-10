@@ -422,6 +422,18 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
 
    Zrušení úlohy jsou dva LINQ DML příkazy. Spuštění běhu (`JobRunner.BeginAsync`) i zrušení berou zámek úlohy dřív, než běh čtou nebo mění, zrušení pro oba příkazy v jedné transakci. Běh se proto mezi nimi spustit nemůže (`JobRuntimeTests.A_cancel_waits_for_a_starting_runner_and_then_requests_the_stop_of_the_running_run`, který je bez zámku červený).
+9. **Co v dávce 7 zůstává nativní** (rozhodla rodičovská session). Dluh pak znamená jen to, co se ještě převede (hlavně dávka 3 v 5.5); co je rozhodnuté jako nativní, je obhájená výjimka:
+   - a) vypnutí druhu oznámení (`INSERT … ON CONFLICT DO NOTHING`): účet je držen jen FOR SHARE, zámek FOR UPDATE by ho povyšoval;
+   - b) agregace oznámení (`ON CONFLICT DO UPDATE` s deduplikací podle id zprávy outboxu);
+   - c) oznámení o zmínkách (mazání a vložení v jednom příkazu, opakované doručení nikomu nic neřekne dvakrát);
+   - d) otevření stránek v Projectoru (hromadný `INSERT … SELECT FROM unnest`). Měření: jednotlivé čtení požadavku zapíše jedno otevření, katalog tolik, kolik má prostor katalogových stránek (jednotky), čtení celého prostoru (`SpaceRequirementRows`, `limit = int.MaxValue`) každou vrácenou stránku, tedy bez horní meze, stovky. Entita s identity id by znamenala round trip na stránku;
+   - e) uzavírání `ResourceGrant`: mapování je záměrně jen pro čtení (`VaultAccessSchemaTests`, IntegrityRules), nativní uzavírací příkaz je součást tohoto návrhu;
+   - f) přestavby odvozených indexů (`ProjectorIndex`, `EntityCatalog`, `PageLinkProjection`): zámek, smazání a hromadné vložení;
+   - signál stromu v jednom příkazu (`TreeReferenceContent`, `TitleOrder`) a purge (`PagePurge`, `ObjectPurge.ForgetAsync`, `PurgeSpaceHandler`, `ProjectorPurge`).
+
+   Čtení uvnitř těchto míst (revize indexu, stránka projekce odkazů, trezory, objekty a obálky purge prostoru, přílohy purge stránek) se předtím převedla na QueryOver. Zámek projekce odkazů jde přes `AtlasLocks`.
+   - **Strop výjimek:** 120 → 146 (26 volání).
+   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká (spolu s případy 7 a 8).
 
 Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
