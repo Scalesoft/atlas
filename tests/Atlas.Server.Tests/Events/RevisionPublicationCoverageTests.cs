@@ -20,6 +20,7 @@ public sealed partial class RevisionPublicationCoverageTests
     {
         ["Features/Boards/Commands/BoardTreeHandler.cs"] = "a board's trash state: boards announce nothing yet, no consumer reads them",
         ["Features/Boards/Commands/DeleteBoardHandler.cs"] = "a board's trash state: boards announce nothing yet, no consumer reads them",
+        ["Features/Boards/BoardContent.cs"] = "the trash state of the boards under trashed pages: boards announce nothing yet, no consumer reads them",
         ["Features/Contacts/ContactLinkMigration.cs"] = "links the contacts of revisions in place, a batch of a run; the run requests the "
             + "catalog's rebuild job when it ends (ContactLinkRunCommands)",
         ["Features/Pages/Commands/ConvertDiagramSources.cs"] = "moves a diagram's source into its text in place, a batch of a job: the page reads "

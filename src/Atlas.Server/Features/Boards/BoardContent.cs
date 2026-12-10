@@ -71,30 +71,42 @@ public sealed class BoardContent : IContentTreeParticipant, IContentLibraryParti
 
     public async Task TrashAsync(Guid spaceId, IReadOnlyCollection<Guid> pageIds, bool spaceRoot, ContentTrashStamp stamp, CancellationToken ct)
     {
-        var trashed = await UnderAsync(Followed("""
-            UPDATE "Board" SET "IsTrashed"=true, "TrashedAt"=:at, "TrashedById"=:by, "TrashBatchId"=:batch, "UpdatedAt"=:at
-            WHERE "SpaceId"=:space AND NOT "IsTrashed" AND ("ParentPageId" = ANY(CAST(string_to_array(:pages, ',') AS uuid[])) OR (:root AND "ParentPageId" IS NULL))
-            """, "\"SpaceId\"=:space"), pageIds, query => query.SetParameter("space", spaceId).SetParameter("root", spaceRoot).SetParameter("at", stamp.TrashedAt).SetParameter("by", stamp.TrashedById)
-                .SetParameter("batch", stamp.BatchId), ct, spaceRoot);
-        Revalidate(trashed);
+        var trashed = await UnderAsync(spaceId, pageIds, spaceRoot, x => !x.IsTrashed, ct);
+        foreach (var board in trashed)
+        {
+            board.IsTrashed = true;
+            board.TrashedAt = stamp.TrashedAt;
+            board.TrashedById = stamp.TrashedById;
+            board.TrashBatchId = stamp.BatchId;
+            board.UpdatedAt = stamp.TrashedAt;
+        }
+        await WrittenAsync(trashed, ct);
     }
 
     public async Task RestoreAsync(Guid spaceId, IReadOnlyCollection<Guid> pageIds, bool spaceRoot, Guid batchId, CancellationToken ct)
     {
-        await UnderAsync(Followed("""
-            UPDATE "Board" SET "IsTrashed"=false, "TrashedAt"=NULL, "TrashedById"=NULL, "TrashBatchId"=NULL, "UpdatedAt"=now()
-            WHERE "SpaceId"=:space AND "IsTrashed" AND "TrashBatchId"=:batch AND ("ParentPageId" = ANY(CAST(string_to_array(:pages, ',') AS uuid[])) OR (:root AND "ParentPageId" IS NULL))
-            """, "\"SpaceId\"=:space"), pageIds, query => query.SetParameter("space", spaceId).SetParameter("root", spaceRoot).SetParameter("batch", batchId), ct, spaceRoot);
+        var restored = await UnderAsync(spaceId, pageIds, spaceRoot, x => x.IsTrashed && x.TrashBatchId == batchId, ct);
+        foreach (var board in restored)
+        {
+            board.IsTrashed = false;
+            board.TrashedAt = null;
+            board.TrashedById = null;
+            board.TrashBatchId = null;
+            board.UpdatedAt = DateTime.UtcNow;
+        }
+        await m_session.FlushAsync(ct);
     }
 
     public async Task MoveSpaceAsync(Guid sourceSpaceId, Guid targetSpaceId, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
     {
-        // Their envelope follows in the same statement; who may read them now is the target space's roles.
-        var moved = await UnderAsync(Followed("""
-            UPDATE "Board" SET "SpaceId"=:target, "UpdatedAt"=now()
-            WHERE "SpaceId"=:source AND "ParentPageId" = ANY(CAST(string_to_array(:pages, ',') AS uuid[]))
-            """, "\"SpaceId\" IN (:source,:target)"), pageIds, query => query.SetParameter("source", sourceSpaceId).SetParameter("target", targetSpaceId), ct);
-        Revalidate(moved);
+        // Who may read them now is the target space's roles.
+        var moved = await UnderAsync(sourceSpaceId, pageIds, false, null, ct);
+        foreach (var board in moved)
+        {
+            board.SpaceId = targetSpaceId;
+            board.UpdatedAt = DateTime.UtcNow;
+        }
+        await WrittenAsync(moved, ct);
     }
 
     public async Task<IReadOnlyList<ContentTrashItem>> TrashedAsync(Guid spaceId, int take, CancellationToken ct)
@@ -208,29 +220,38 @@ public sealed class BoardContent : IContentTreeParticipant, IContentLibraryParti
         return await m_roles.IsWikiAdminAsync(actor, ct) ? null : (await m_roles.EffectiveAsync(actor, ct)).Keys.ToArray();
     }
 
-    /// <summary>One statement over the boards under <paramref name="pageIds"/>: the ids travel as one text parameter, as
-    /// PageSubtree.ChildrenOf does, so its shape does not depend on their number.</summary>
-    private async Task<IReadOnlyList<Guid>> UnderAsync(string sql, IReadOnlyCollection<Guid> pageIds, Func<ISQLQuery, IQuery> parameters, CancellationToken ct,
-        bool spaceRoot = false)
+    /// <summary>The boards of the space under <paramref name="pageIds"/> (and at its root with <paramref name="spaceRoot"/>) in the
+    /// <paramref name="state"/>, locked; the page handlers that call this load no board, so each is read here once.</summary>
+    private async Task<IList<Board>> UnderAsync(Guid spaceId, IReadOnlyCollection<Guid> pageIds, bool spaceRoot, System.Linq.Expressions.Expression<Func<Board, bool>>? state,
+        CancellationToken ct)
     {
         if (pageIds.Count == 0 && !spaceRoot)
         {
             return [];
         }
-        // Written behind the session's back, after what it holds is written; the page handlers that call this load no board.
-        await m_session.FlushAsync(ct);
-        var query = parameters(m_session.CreateSQLQuery(sql).AddScalar("Id", NHibernateUtil.Guid)).SetParameter("pages", string.Join(',', pageIds));
-        return (await query.ListAsync<Guid>(ct)).ToArray();
+        var under = Restrictions.Disjunction().Add(new UuidIn(nameof(Board.ParentPageId), pageIds));
+        if (spaceRoot)
+        {
+            under.Add(Restrictions.IsNull(nameof(Board.ParentPageId)));
+        }
+        var found = await Filtered(m_session.QueryOver<Board>().Where(x => x.SpaceId == spaceId).And(under), state).Select(x => x.Id).ListAsync<Guid>(ct);
+        // Locked, then read, as the UPDATE this replaced: the whole row is written back, so a batch committed meanwhile (a contact
+        // merge's retarget takes no space lock) must be read, not overwritten; one that changed what the filter asks drops out.
+        var locked = await new AtlasLocks(m_session).LockRowsAsync<Board, Guid>([.. found], RowLock.Update, ct);
+        return locked.Count == 0 ? [] : await Filtered(m_session.QueryOver<Board>().Where(new UuidIn(nameof(Board.Id), locked)).And(x => x.SpaceId == spaceId), state)
+            .ListAsync(ct);
+
+        static IQueryOver<Board, Board> Filtered(IQueryOver<Board, Board> query, System.Linq.Expressions.Expression<Func<Board, bool>>? state)
+            => state is null ? query : query.And(state);
     }
 
-    /// <summary>The boards <paramref name="update"/> changes, with what follows them as for a board NHibernate writes (ContentRowEffects):
-    /// their envelope's space and trash stamp, and the tree's token of <paramref name="spaces"/> when any changed.</summary>
-    private static string Followed(string update, string spaces) => $$"""
-        WITH board AS ({{update}} RETURNING "Id", "SpaceId", "TrashedAt"),
-          envelope AS (UPDATE "ContentResource" r SET "SpaceId"=board."SpaceId", "TrashedAt"=board."TrashedAt" FROM board WHERE r."Id"=board."Id"),
-          tree AS (UPDATE "SpaceOrganization" SET "Version"="Version"+1 WHERE {{spaces}} AND EXISTS (SELECT 1 FROM board) RETURNING {{Pages.Live.PageChangeListener.TreeChanged("\"SpaceId\"")}})
-        SELECT "Id" FROM board
-        """;
+    /// <summary>The boards are written now, with what follows them (ContentRowEffects: their envelope's space and trash stamp, the
+    /// tree's token), and their subscribers are decided again after the commit.</summary>
+    private async Task WrittenAsync(IList<Board> boards, CancellationToken ct)
+    {
+        await m_session.FlushAsync(ct);
+        Revalidate(boards.Select(board => board.Id).ToArray());
+    }
 
     /// <summary>Subscribers of boards that changed space or went to the trash are decided again after the commit (Revoked).</summary>
     private void Revalidate(IReadOnlyCollection<Guid> boards)

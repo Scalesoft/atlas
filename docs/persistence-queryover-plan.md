@@ -258,7 +258,7 @@ pohledů je změna schématu, kterou nová verze potřebuje hned a která nekonv
 5. dávka 7 bez Collaboration a Boards;
 6. z dávky 10 štítky, komentáře a dovednosti;
 7. `AiProposalStore` a `AiFeedbackStore` z dávky 9;
-8. jako poslední Collaboration a Boards, až po F2 větve 5.4.
+8. jako poslední Collaboration a Boards, až po F2 větve 5.4 (hotovo; viditelnost tabulí `Listed` a `UnderPage` patří k pravidlům přístupu, dávka 3).
 
 Soubory, kterých se týká F2 (koš, úklidové a retenční úlohy, kopie stránky), se v dávkách 7 a 8 převádějí jako poslední. Položka se do 5.4 převede, jen když se vejde zhruba do půl dne i s testem; jinak zůstane dluhem pro 5.5 s jednořádkovým důvodem.
 
@@ -381,7 +381,7 @@ rozhodla ona a zvýšení stropu výjimek je součástí rozhodnutí.
      - operátor `any_uuid` (`(sloupec = ANY(?))`) v `AtlasDialect`;
      - typ `UuidArray` (`NpgsqlDbType` `Array | Uuid`, registrovaný pro `Guid[]`);
      - v LINQ `Uuids.In`, v QueryOver `UuidIn`, v textu SQL `= ANY(:ids)` s hodnotou `Guid[]`.
-   - **Co nahrazuje:** `GuidList` (text parametru a `string_to_array`) na všech místech mimo pět souborů Collaboration a Boards (viz níže).
+   - **Co nahrazuje:** `GuidList` (text parametru a `string_to_array`) na všech místech; poslední volání v Collaboration a Boards převedla dávka po F2 a `GuidList` je smazaný.
    - **Strop výjimek:** 106 → 107 (konstruktor dialektu).
    - **Zamítnuto:** dávkování po 30 000 id (round tripy, měnící se tvar příkazu) a odklad do 5.5 (blokoval by dávky 7 a 8).
    - **Ověřuje `UuidArrayTests`:** prázdný seznam, jedno id, 70 000 id jedním příkazem, jeden parametr ve všech třech cestách, vazba jako `uuid[]` a index scan.
@@ -461,9 +461,7 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    - **Strop výjimek:** 169 → 170 (1 volání).
    - **Stav:** schválila rodičovská session, čeká na potvrzení vlastníka. Když ho vlastník nepotvrdí, vrátí se jako dluh dávky 7 pro 5.5.
 
-Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026, zvýšení 112 → 169 pro případy 7–10 tentýž den. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
-jen v souborech Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
-a smaže se se svým `string_to_array` v dávce Boards. Collaboration ho už nevolá.
+Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026, zvýšení 112 → 169 pro případy 7–10 tentýž den. `GuidList` je od dávky Collaboration a Boards (po F2) smazaný i se svou výjimkou ATLAS0001 v `.editorconfig`.
 
 ## 12. Stav po 5.4
 
@@ -471,12 +469,12 @@ Shrnutí pro revizi vlastníka. Čísla jsou ráčny `SqlTextConventionTests` na
 
 | Co | Dávka 0 | Po 5.4 |
 |---|---|---|
-| Dluh (volání SQL textu k převodu) | 609 | 373 |
-| Obhájené výjimky (volání) | 106 | 169 |
-| HQL | 23 | 4 |
-| Literály SQL textu | 969 | 758 |
+| Dluh (volání SQL textu k převodu) | 609 | 345 |
+| Obhájené výjimky (volání) | 106 | 170 |
+| HQL | 23 | 0 |
+| Literály SQL textu | 969 | 727 |
 
-Z 715 volání SQL textu jich zůstává 542. Asi 173 se převedlo na QueryOver, LINQ, LINQ DML, futures a mapované entity. Dalších 63 přešlo z dluhu mezi obhájené výjimky: rozhodnutí sporných případů 7–10 (§ 11), u každého místa s důvodem a odmítnutou alternativou.
+Z 715 volání SQL textu jich zůstává 515. Asi 200 se převedlo na QueryOver, LINQ, LINQ DML, futures a mapované entity. Dalších 64 přešlo z dluhu mezi obhájené výjimky: rozhodnutí sporných případů 7–11 (§ 11), u každého místa s důvodem a odmítnutou alternativou.
 
 ### Převedeno v 5.4
 
@@ -497,6 +495,13 @@ Z 715 volání SQL textu jich zůstává 542. Asi 173 se převedlo na QueryOver,
   - kategorie témat a hodnocení dovedností;
   - text výsledků hledání a tajemství záznamu hledání;
   - sloučení témat a přesun hodnocení při sloučení kontaktů: celé v entitách, výsledek zafixoval `MergeTopicsResultTests` nad SQL.
+- **Collaboration a Boards (po F2):**
+  - HQL je pryč: čítače appendu, prořezání logu, smazání při resetu a značka uložení živého zápisu jsou LINQ DML;
+  - velikosti logu jsou projekce `octet_length` nad logem samotným místo `Subselect`, hlava aktualizace čte aktivní revizi druhým future;
+  - reset více stránek losuje generaci v databázi (`Uuids.Random`, `gen_random_uuid` s testem);
+  - koš, obnova a přesun tabulí zapisují entity (obálku a token stromu dopíše `ContentRowEffects`), purge tabulí maže LINQ DML a entity;
+  - dohnání operací tabule čte nejdřív velikosti a pak jen prefix, který se vejde (místo okenní funkce), projekce tabule odstraňuje odkazy na hesla v C#;
+  - `GuidList` je smazaný.
 - **Z dávky 9:** návrhy nástrojů asistenta a čtení zpětné vazby (`AiToolProposal` a mapy jen pro čtení).
 - **Z dávky 4:** AI politika jedním round tripem místo čtyř (`AiAccessPolicyTests`). Jinou položku dávky 4 už dluh nemá.
 
@@ -513,9 +518,10 @@ Horké cesty se měřily testy, které počítají dotazy na databázi (`SqlReco
   - fronta úloh (sloučení požadavku do čekajícího běhu);
   - oznámení (preference, agregace, zmínky);
   - nový štítek, hodnocení a vazba témat;
-  - vyřešené mezery a tajemství záznamu hledání.
+  - vyřešené mezery a tajemství záznamu hledání;
+  - přijetí odkazu na heslo do živé generace.
 
-  Čtení a pak uložení by v souběhu narazilo na unikátní index (případy 8, 9a–c, 10c).
+  Čtení a pak uložení by v souběhu narazilo na unikátní index (případy 8, 9a–c, 10c, 11).
 - **Hromadné zápisy a odvozené indexy:**
   - otevření stránek v Projectoru (bez horní meze na volání);
   - index požadavků, katalog entit, odkazy stránek a graf obsahu;
@@ -537,12 +543,12 @@ Horké cesty se měřily testy, které počítají dotazy na databázi (`SqlReco
 
 | Dávka | Volání | Co |
 |---|---|---|
-| 3 | 29 | Pravidla přístupu v C#: čtení nad `Effective*`, `AccessSql` a `nodes.Parameters` (Skills, PageTags, hledání, AI politika skupin) |
-| 7 | 110 | 24 v Collaboration a Boards (po F2); zbytek jsou místa nad pohledy přístupu (oznámení, Mcp, ověřování, `PageLinkStore`, statistiky knihovny, `RelationNodes`, `CrossPageRequirements`) a převody požadavků (každá obnova zálohy je řadí znovu) |
+| 3 | 35 | Pravidla přístupu v C#: čtení nad `Effective*`, `AccessSql` a `nodes.Parameters` (Skills, PageTags, hledání, AI politika skupin, viditelnost tabulí `Listed` a `UnderPage`) |
+| 7 | 86 | Místa nad pohledy přístupu (oznámení, Mcp, ověřování, `PageLinkStore`, statistiky knihovny, `RelationNodes`, `CrossPageRequirements`) a převody požadavků (každá obnova zálohy je řadí znovu) |
 | 9 | 104 | Jádro: `IndexStore`, `IndexTasks`, zámky `ConversationStore`, evidence generace indexu (včetně `TopicIndexJob` a čtení sousedů) |
 | 11 | 70 | Zápisy přístupů (granty, uzavírání `ResourceGrant` v `SetPageGrant` a `VaultGrant`) |
 | 14 | 35 | Funkce jsonb a textové funkce v dialektu: Contacts, kandidáti úklidu koše, sloučené kontakty, `Fold` |
-| 1, 2, 6 | 13 | Collaboration a Boards (`GuidList`, projekce) po F2 a jedna položka dávky 2 |
+| 6 | 3 | Projekce stromu a knihovny (`Subselect` map `PageTreeEntry`, `LibraryPageEntry`, `SpacePageEntry`) |
 | 8 | 7 | Outbox, `OperationalRetention`, `InstallationRestore.IsEmptyAsync` (§ 6) |
 | 12, 13 | 5 | Zrušení pohledů a závěr |
 

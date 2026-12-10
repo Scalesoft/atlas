@@ -167,21 +167,6 @@ public sealed partial class SqlTextConventionTests
     }
 
     /// <summary>
-    /// GuidList (one text parameter read by string_to_array) is obsolete: one uuid[] parameter replaced it (Uuids). It stays only in the
-    /// Collaboration and Boards files that F2 of 5.4 rewrites, until their batch deletes it; the calls are exact and may only go down.
-    /// </summary>
-    [Fact]
-    public void GuidList_is_called_only_where_the_list_says()
-    {
-        const string guidList = "Atlas.Server.Platform.Persistence.GuidList";
-        var found = ServerIl.Calls.Where(call => call.Callee.DeclaringType?.FullName == guidList && !call.Site.StartsWith(guidList + ".", StringComparison.Ordinal))
-            .GroupBy(call => call.Site).ToDictionary(group => group.Key, group => group.Count());
-        var problems = found.Where(x => GuidListCalls.GetValueOrDefault(x.Key) != x.Value).Select(x => $"{x.Key}: calls GuidList {x.Value} time(s), listed {GuidListCalls.GetValueOrDefault(x.Key)}.")
-            .Concat(GuidListCalls.Keys.Where(key => !found.ContainsKey(key)).Select(key => $"{key}: listed, but calls GuidList no more; remove it."));
-        Assert.True(!problems.Any(), string.Join("\n", problems));
-    }
-
-    /// <summary>
     /// An own criterion or projection writes SQL text the way Expression.Sql does; an own dialect, driver or interceptor can rewrite every
     /// statement (a lock string, a prepared statement); an own SQL function or HQL generator, or a [LinqExtensionMethod], calls a database
     /// function by name past the dialect. Only the types and methods listed here, each with its reason.
@@ -209,9 +194,7 @@ public sealed partial class SqlTextConventionTests
     /// </summary>
     private static readonly Dictionary<string, string> BareRowWriters = new(StringComparer.Ordinal)
     {
-        ["Features/Boards/BoardContent.cs"] = "trash, restore and move of a page subtree's boards: envelope and tree token in the same statement",
         ["Features/TreeReferences/TreeReferenceContent.cs"] = "trash, restore, purge and move of a subtree's nodes: tree token in the same statement",
-        ["Features/Boards/Domain/BoardPurge.cs"] = "deletes boards and their envelopes in one statement",
         ["Platform/Objects/ObjectPurge.cs"] = "deletes the nodes pointing at purged objects and moves their spaces' tree token",
         ["Features/PageOrganization/Domain/PagePurge.cs"] = "PurgedAt of a page and its emptied revisions: no column anything derives from",
         ["Features/Contacts/Commands/ContactCommands.cs"] = "a merged contact's nodes point at the survivor (TargetId): not a tree column",
@@ -233,7 +216,7 @@ public sealed partial class SqlTextConventionTests
                 && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .Where(path => BareRowWrite.IsMatch(File.ReadAllText(path)))
             .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/')).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("Features/Boards/BoardContent.cs", writers);
+        Assert.Contains("Features/TreeReferences/TreeReferenceContent.cs", writers);
 
         var problems = writers.Where(name => !BareRowWriters.ContainsKey(name))
             .Select(name => $"{name}: writes Page, PageRevision, Board, TreeReference or Space in SQL. Write the entity (ContentRowEffects) or list it here with its reason.")

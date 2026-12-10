@@ -69,22 +69,15 @@ public sealed class BoardObjectType : IObjectType
     /// <summary>Null for a missing or trashed board.</summary>
     public async Task<ObjectProjection?> ProjectAsync(Guid objectId, CancellationToken ct)
     {
-        var rows = await m_session.CreateSQLQuery($"""
-            SELECT b."Title" AS title, i."Id" AS item, {SearchSqlText.StripSecrets("i.\"SearchText\"")} AS text
-            FROM "Board" b
-            LEFT JOIN "BoardItem" i ON i."BoardId" = b."Id" AND NOT i."IsDeleted" AND i."SearchText" IS NOT NULL
-            WHERE b."Id" = :id AND NOT b."IsTrashed"
-            ORDER BY i."Z", i."Id"
-            """)
-            .AddScalar("title", NHibernateUtil.String).AddScalar("item", NHibernateUtil.Guid).AddScalar("text", NHibernateUtil.StringClob)
-            .SetParameter("id", objectId)
-            .ListAsync<object[]>(ct);
-        if (rows.Count == 0)
+        var board = m_session.QueryOver<Board>().Where(x => x.Id == objectId && !x.IsTrashed).Select(x => x.Title).FutureValue<string>();
+        var rows = m_session.QueryOver<BoardItem>().Where(x => x.BoardId == objectId && !x.IsDeleted && x.SearchText != null)
+            .OrderBy(x => x.Z).Asc.ThenBy(x => x.Id).Asc
+            .Select(x => x.Id, x => x.SearchText).Future<object[]>();
+        if (await board.GetValueAsync(ct) is not { } title)
         {
             return null;
         }
-        var title = (string)rows[0][0];
-        var items = rows.Where(row => row[1] is Guid).Select(row => (Id: (Guid)row[1], Markdown: (string)row[2])).ToArray();
+        var items = (await rows.GetEnumerableAsync(ct)).Select(row => (Id: (Guid)row[0], Markdown: SearchText.StripSecretDirectives((string)row[1]))).ToArray();
         var chunks = items.Select(item => new ObjectChunk(item.Id.ToString("D"), title, Markdig.Markdown.ToPlainText(item.Markdown).Trim())).ToArray();
         return new ObjectProjection(title, string.Join("\n\n", items.Select(item => item.Markdown)), string.Join("\n\n", chunks.Select(chunk => chunk.Text)), chunks);
     }
