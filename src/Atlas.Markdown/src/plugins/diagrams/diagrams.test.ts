@@ -31,7 +31,7 @@ async function mountedEditor({ board = false } = {}) {
   return { controller, editor, host, textarea, input }
 }
 
-afterEach(() => { controllers.splice(0).forEach(controller => controller.destroy()); aborts.splice(0).forEach(abort => abort.abort()); document.body.replaceChildren(); vi.clearAllMocks() })
+afterEach(() => { controllers.splice(0).forEach(controller => controller.destroy()); aborts.splice(0).forEach(abort => abort.abort()); document.body.replaceChildren(); vi.clearAllMocks(); vi.restoreAllMocks() })
 
 describe('diagram module', () => {
   it('rejects executable/configuration source and oversize documents but accepts an empty live source', () => {
@@ -266,6 +266,46 @@ describe('diagram module', () => {
     } finally { delete inherited.getTotalLength; delete inherited.getPointAtLength }
   })
 
+  // Each read Mermaid makes laid out again every text of every drawing already shown: on a board of eleven large diagrams one drawing took
+  // 14 s, 2.2 s with those texts out of the layout. They are set aside while it measures, and are back before any frame is painted.
+  it('sets the texts of the drawings shown aside while Mermaid measures, and has them back at every frame, for the reads of a drawing itself and when it is done', async () => {
+    const win = window as unknown as Record<string, unknown>
+    const measure = () => 10, box = () => ({ x: 0, y: 0, width: 1, height: 1 })
+    const text = { prototype: { getComputedTextLength: measure } }, graphics = { prototype: { getBBox: box } }
+    const aside = () => [...document.querySelectorAll('.md-diagram-drawing')].map(host => host.hasAttribute('data-texts-aside'))
+    const seen: boolean[][] = [], atFrame: boolean[][] = []
+    try {
+      const { input } = await mountedEditor()
+      win.SVGTextContentElement = text; win.SVGGraphicsElement = graphics
+      mermaid.render.mockImplementation(async () => {
+        seen.push(aside())
+        // Mermaid measures in its scratch element: the texts of the drawings shown go aside.
+        text.prototype.getComputedTextLength.call(document.body)
+        seen.push(aside())
+        // A drawing's own part read meanwhile (another diagram's handles) is read with the texts back.
+        graphics.prototype.getBBox.call(drawn(document)!)
+        seen.push(aside())
+        text.prototype.getComputedTextLength.call(document.body)
+        // A frame between two of Mermaid's steps: the texts are back for it, and a read in that frame leaves them so.
+        await new Promise(resolve => requestAnimationFrame(() => { graphics.prototype.getBBox.call(document.body); atFrame.push(aside()); resolve(undefined) }))
+        await new Promise(resolve => setTimeout(resolve, 0))
+        graphics.prototype.getBBox.call(document.body)
+        seen.push(aside())
+        return { svg }
+      })
+      input('flowchart LR\n  A --> B')
+      await vi.waitFor(() => expect(seen).toHaveLength(4))
+      expect([seen, atFrame]).toEqual([[[false, false], [true, true], [false, false], [true, true]], [[false, false]]])
+      await vi.waitFor(() => expect(aside()).toEqual([false, false]))
+      // A drawing that fails after a read leaves nothing aside, and the reads are the browser's own again.
+      const drawings = mermaid.render.mock.calls.length
+      mermaid.render.mockImplementation(async () => { text.prototype.getComputedTextLength.call(document.body); throw new Error('Lexical error') })
+      input('flowchart LR\n  A --> C')
+      await vi.waitFor(() => expect(mermaid.render.mock.calls.length).toBe(drawings + 1))
+      await vi.waitFor(() => expect([aside(), text.prototype.getComputedTextLength, graphics.prototype.getBBox]).toEqual([[false, false], measure, box]))
+    } finally { delete win.SVGTextContentElement; delete win.SVGGraphicsElement }
+  })
+
   // A drawing takes the main thread for as long as Mermaid lays it out (seconds on a large diagram): one due while a line is dragged
   // waits for the release, so the drag never stops halfway.
   /** An open editor with a flowchart drawn and a line being dragged from its node A. */
@@ -366,6 +406,25 @@ describe('diagram module', () => {
     }
     expect(editor.state.doc.firstChild!.type.name).toBe('diagram')
   })
+  // A press on a node's point is work in the drawing: the keyboard goes there from the source, so the node it adds opens its name, as a
+  // message dragged in a sequence diagram does (it stayed in the source and the new node had no name field).
+  it('opens the name of a node added by a click on a point while the keyboard was in the source', async () => {
+    const { textarea } = await mountedEditor()
+    const nodes = (...ids: string[]) => ids.map((id, i) => `<g class="node" data-id="${id}" id="md-diagram-9-flowchart-${id}-${i}"><rect/><text>${id}</text></g>`).join('')
+    mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${nodes('A', 'B')}</svg>` })
+    textarea.value = 'flowchart TD\n A --> B'; textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=B]')!.getAttribute('tabindex')).toBe('0'))
+    textarea.focus()
+    const shadow = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!
+    drawn(document)!.querySelector('[data-id=B]')!.dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }))
+    const port = shadow.querySelector<HTMLElement>('.port[data-side=bottom]')!
+    port.setPointerCapture = vi.fn(); port.hasPointerCapture = () => false
+    mermaid.render.mockResolvedValue({ svg: `<svg xmlns="http://www.w3.org/2000/svg">${nodes('A', 'B', 'N3')}</svg>` })
+    for (const type of ['pointerdown', 'pointerup']) port.dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, clientX: 5, clientY: 5, bubbles: true, composed: true }))
+    expect(document.activeElement).not.toBe(textarea)
+    await vi.waitFor(() => expect([shadow.querySelector('.rename')!.hasAttribute('data-shown'), shadow.activeElement]).toEqual([true, shadow.querySelector('.rename')]))
+  })
+
   it('leaves the keyboard in the source when an undo redraws after a node was added from a focused node', async () => {
     const { textarea, editor } = await mountedEditor()
     const nodes = (...ids: string[]) => ids.map((id, i) => `<g class="node" data-id="${id}" id="md-diagram-9-flowchart-${id}-${i}"><rect/><text>${id}</text></g>`).join('')
@@ -427,6 +486,16 @@ describe('diagram module', () => {
       expect(stageReads()).toBe(inDialog)
     } finally { measured.mockRestore() }
   })
+  // A Gantt chart takes the width of what Mermaid draws it in, a scratch element of no width: every chart came out 300 px wide, its
+  // bars and labels over each other. It is drawn as wide as it is shown.
+  it('draws a Gantt chart as wide as the drawing is shown', async () => {
+    const { input } = await mountedEditor()
+    const stage = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!.querySelector('.stage')!
+    Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 824 })
+    input('gantt\n  dateFormat YYYY-MM-DD\n  section Vývoj\n  Návrh :a1, 2026-01-01, 5d')
+    await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ gantt: expect.objectContaining({ useWidth: 824 }) })))
+  })
+
   it('sets the layout and lines as optional fields that typing keeps and Mermaid draws with', async () => {
     const { host, input, editor } = await mountedEditor()
     const press = (group: string, text: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${group}"] button[aria-label^="${group}: ${text}"]`)!.click()
@@ -534,6 +603,27 @@ describe('diagram module', () => {
     // Opened by a block click: Escape returns to the editor with the diagram still selected.
     expect(document.activeElement).toBe(editor.view.dom); expect(editor.state.selection.from).toBe(0)
   })
+  // A board of eleven large diagrams opened in one task of 13 s: the drawings ran back to back without the page answering in between.
+  // Each is made in a task of its own, the ones in view first.
+  it('draws several diagrams each in a task of its own, those in view first', async () => {
+    const far = new DOMRect(0, 5000, 600, 300), near = new DOMRect(0, 100, 600, 300)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.textContent?.includes('Far') ? far : near })
+    const order: string[] = [], ticks: boolean[] = []
+    let ticked = true
+    mermaid.render.mockImplementation(async (_id: string, source: string) => {
+      ticks.push(ticked); ticked = false; setTimeout(() => { ticked = true }, 0)
+      order.push(source.includes('Far') ? 'far' : 'near')
+      return { svg: `<svg xmlns="http://www.w3.org/2000/svg"><text>${source.includes('Far') ? 'Far' : 'Near'}</text></svg>` }
+    })
+    const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createDiagramsPlugin()], source: { kind: 'local', value: { format: 'atlas-rich', version: 1, plugins: [{ id: 'diagrams', version: 2 }],
+      document: { type: 'doc', content: [createDiagramNode({ ...data, source: 'flowchart LR\n  Far --> X' }), createDiagramNode({ ...data, source: 'flowchart LR\n  Near --> Y' })] } } } })
+    controllers.push(controller)
+    const host = document.createElement('div'); document.body.append(host); controller.attachView(host, { ariaLabel: 'Diagrams' })
+    await vi.waitFor(() => expect(order).toHaveLength(2))
+    // The page answered (a task ran) before each drawing, and the one in view went first.
+    expect([order, ticks]).toEqual([['near', 'far'], [true, true]])
+  })
+
   it('discards old rendering results after a newer source has been saved', async () => {
     const { host, input } = await mountedEditor()
     const pending: { source: string; resolve: (value: { svg: string }) => void }[] = []
@@ -550,13 +640,15 @@ describe('diagram module', () => {
   it('repaints for changed theme tokens without editing source or losing the inline editor', async () => {
     const { host, textarea, editor } = await mountedEditor()
     const before = editor.getJSON()
-    // jsdom does not inherit CSS custom properties; set the computed runtime token explicitly.
-    document.querySelector<HTMLElement>('.md-diagram')!.parentElement!.style.setProperty('--accent-soft', '#ddeeff')
+    // jsdom does not inherit CSS custom properties; set the computed runtime token explicitly (on the block and the editor around it).
+    for (let element = document.querySelector<HTMLElement>('.md-diagram')!.parentElement; element && element !== host.parentElement; element = element.parentElement) element.style.setProperty('--accent-soft', '#ddeeff')
     host.classList.add('updated-theme')
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ themeVariables: expect.objectContaining({ primaryColor: '#ddeeff' }) })))
     expect(editor.getJSON()).toEqual(before)
     expect(document.querySelector('textarea')).toBe(textarea)
     expect(document.activeElement).toBe(textarea)
+    // The open dialog takes the new theme with its drawing: a drawing in the new theme on the old one's ground was unreadable.
+    expect(document.querySelector<HTMLElement>('dialog.md-diagram-editor')!.style.getPropertyValue('--accent-soft')).toBe('#ddeeff')
   })
   // A board's pan or zoom restyles an ancestor (transform) on every frame: that is no theme change and reads nothing; a token set on
   // an ancestor in a burst of restyles is read once, after the burst has settled.

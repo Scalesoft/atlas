@@ -7,10 +7,13 @@ svg { display: block; width: auto; height: auto; max-width: 100%; max-height: 64
 .stage > svg:focus { outline: none; }
 svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; pointer-events: none; }
 :host([data-zoomed]) svg { max-height: none; }
+/* While Mermaid measures a drawing, the texts of those shown are out of the layout it repeats at each read (runtime.ts withTextsAside);
+   they are back before any frame is painted. */
+:host([data-texts-aside]) .stage > svg text { display: none !important; }
 /* In the editor a wide diagram shrinks to at most 80 % of its natural size (labels stay readable, on a phone too); the preview scrolls. */
 :host([data-zoomed]) svg:not([data-leaving]) { flex-shrink: 0; max-width: max(100%, calc(var(--md-natural-width, 0px) * .8)); }
 :host([data-zoomed]) .stage { justify-content: safe center; }
-:host([data-zoomed]) .stage { height: 100%; align-items: center; }
+:host([data-zoomed]) .stage { height: 100%; align-items: safe center; }
 
 /* While the source is open, what a click finds in the source answers like a list row: colour, never size. */
 :host([data-interactive]) :is(.node, .edgeLabel, .actor, .messageText, .classGroup, .er.entityBox, text) { cursor: pointer; }

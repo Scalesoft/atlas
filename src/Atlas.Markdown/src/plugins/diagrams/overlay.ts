@@ -16,6 +16,11 @@ export interface DiagramHandleHost {
   write(source: string): void
   /** A sentence about the gesture under way (the editor's hint line), or undefined when it is over. */
   status?(text: string | undefined): void
+  /**
+   * The part of the page the drawing is seen in (screen pixels): the editor's preview as it is scrolled. By default the drawing's parent,
+   * which scrolls away with a drawing wider or taller than the preview.
+   */
+  room?(): DOMRect
 }
 
 export type Box = { left: number; top: number; width: number; height: number }
@@ -112,6 +117,8 @@ export function createOverlay(host: DiagramHandleHost) {
   const kind = () => kinds.find(item => item.active())
   const shown = (element: Element, on: boolean) => element.toggleAttribute('data-shown', on)
   const note = (text: string) => { host.status?.(text); noted = true }
+  /** Where bars may go and a drop counts as in the drawing's room (screen pixels). */
+  const room = () => host.room?.() ?? (root.host.parentElement ?? stage).getBoundingClientRect()
   // The stage may sit under a board's zoom: screen pixels become the stage's own.
   const local = (rect: DOMRect): Box => {
     const box = stage.getBoundingClientRect(), scale = stage.offsetWidth ? box.width / stage.offsetWidth || 1 : 1
@@ -158,27 +165,27 @@ export function createOverlay(host: DiagramHandleHost) {
       track(grip, () => { const at = selection.ends!()[index]!; return new DOMRect(at.x, at.y, 0, 0) }, box => place(grip, box.left, box.top))
     })
     track(bar, () => selection.rect(), box => {
-      const room = local((root.host.parentElement ?? stage).getBoundingClientRect())
+      const area = local(room())
       // A bar that is wide (a relation's has thirteen choices) or has a narrow room wraps into rows instead of being cut off.
-      bar.style.maxWidth = `${Math.max(0, Math.min(room.width - 16, 380))}px`
+      bar.style.maxWidth = `${Math.max(0, Math.min(area.width - 16, 380))}px`
       const drawn = drawing(), outside = drawn ? { ...box, ...(({ left, width }) => ({ left, width }))(local(drawn.getBoundingClientRect())) } : box
       // The room of the grips: a bar over one would take the press meant for it.
       const ends = (selection.ends?.() ?? []).filter((_, index) => selection.movable?.[grips[index]!.dataset.end as 'from' | 'to'] !== false).map(point => local(new DOMRect(point.x - 15, point.y - 15, 30, 30)))
       type Spot = { x: number; y: number; side?: 'right' | 'left'; upright: boolean; below?: boolean }
       const measure = (upright: boolean) => { bar.toggleAttribute('data-upright', upright); return { w: bar.offsetWidth, h: bar.offsetHeight } }
       /** The bar box at (left, top) is within the preview and over no grip. */
-      const clear = (left: number, top: number, w: number, h: number) => left >= room.left + 8 && left + w <= room.left + room.width - 8
-        && top >= room.top + 8 && top + h <= room.top + room.height - 8 && !ends.some(end => left < end.left + end.width && left + w > end.left && top < end.top + end.height && top + h > end.top)
+      const clear = (left: number, top: number, w: number, h: number) => left >= area.left + 8 && left + w <= area.left + area.width - 8
+        && top >= area.top + 8 && top + h <= area.top + area.height - 8 && !ends.some(end => left < end.left + end.width && left + w > end.left && top < end.top + end.height && top + h > end.top)
       // Beside a part, right or left (across when there is room for that, else upright): its middle at the part's height.
       const beside = (from: Box, upright: boolean, side: 'right' | 'left'): Spot | undefined => {
         const { w, h } = measure(upright), left = side === 'right' ? from.left + from.width + 12 : from.left - 12 - w
-        const y = Math.min(Math.max(box.top + box.height / 2, room.top + h / 2 + 8), room.top + room.height - h / 2 - 8)
+        const y = Math.min(Math.max(box.top + box.height / 2, area.top + h / 2 + 8), area.top + area.height - h / 2 - 8)
         return clear(left, y - h / 2, w, h) ? { x: side === 'right' ? left : left + w, y, side, upright } : undefined
       }
       // Above it (under it when there is no room above), moved in from the sides of the preview.
       const across = (below: boolean, forced = false): Spot | undefined => {
         const { w, h } = measure(false), gap = bar.dataset.for === 'node' ? 20 : 10, half = w / 2 + 8
-        const x = Math.min(Math.max(box.left + box.width / 2, room.left + half), room.left + room.width - half), y = below ? box.top + box.height : box.top
+        const x = Math.min(Math.max(box.left + box.width / 2, area.left + half), area.left + area.width - half), y = below ? box.top + box.height : box.top
         return forced || clear(x - w / 2, below ? y + gap : y - gap - h, w, h) ? { x, y, upright: false, below } : undefined
       }
       // A part that asks for it (a message: the ones above and below stay visible) has its bar beside it, a line's goes above or below.
@@ -187,7 +194,7 @@ export function createOverlay(host: DiagramHandleHost) {
         : [() => across(false), () => across(true), () => beside(box, false, 'right'), () => beside(box, false, 'left'), () => beside(outside, true, 'right'), () => beside(outside, true, 'left'), () => beside(box, true, 'right'), () => beside(box, true, 'left')]
       let spot: Spot | undefined
       for (const attempt of tries) if ((spot = attempt())) break
-      spot ??= across(box.top - bar.offsetHeight - 24 < room.top, true)!
+      spot ??= across(box.top - bar.offsetHeight - 24 < area.top, true)!
       bar.toggleAttribute('data-upright', spot.upright); bar.setAttribute('aria-orientation', spot.upright ? 'vertical' : 'horizontal')
       if (spot.side) bar.dataset.beside = spot.side; else delete bar.dataset.beside
       bar.toggleAttribute('data-below', !!spot.below)
@@ -249,8 +256,8 @@ export function createOverlay(host: DiagramHandleHost) {
   const arm = (spec: GestureSpec, origin?: HTMLElement, was?: Element) => {
     const all = spec.candidates(), at = new Map<Element, number>(), marks = new Map<string, Element[]>()
     // What is in view, read before anything changes (one layout for all of them).
-    const view = doc.defaultView, room = (root.host.parentElement ?? stage).getBoundingClientRect()
-    const left = Math.max(room.left, 0), top = Math.max(room.top, 0), right = Math.min(room.right, view?.innerWidth ?? Infinity), bottom = Math.min(room.bottom, view?.innerHeight ?? Infinity)
+    const view = doc.defaultView, seen = room()
+    const left = Math.max(seen.left, 0), top = Math.max(seen.top, 0), right = Math.min(seen.right, view?.innerWidth ?? Infinity), bottom = Math.min(seen.bottom, view?.innerHeight ?? Infinity)
     const inView = all.map(({ mark }) => { const box = mark.getBoundingClientRect(); return box.right >= left && box.left <= right && box.bottom >= top && box.top <= bottom })
     stage.setAttribute('data-quiet', '')
     // A new drawing over the same parts (a refresh without one) arms again: the target lit before is lit no more.
@@ -300,6 +307,9 @@ export function createOverlay(host: DiagramHandleHost) {
       endGesture?.()
       const origin = down.currentTarget as HTMLElement, was = selected?.element
       down.preventDefault(); down.stopPropagation()
+      // A press on a point or a grip is work in the drawing: the keyboard comes to it from elsewhere (the source), as a click on a part
+      // brings it there, so what the gesture opens (the name of a part it adds) takes it.
+      if (!root.activeElement) focusOn(find(''))
       origin.setPointerCapture?.(down.pointerId)
       dragOrigin = origin
       let all: Candidate[] | undefined
@@ -493,7 +503,7 @@ export function createOverlay(host: DiagramHandleHost) {
     host, layer, kinds, pending,
     drawn: () => drawnFrom ?? host.source(),
     wire: { line: wire.querySelector('line')!, points: [...wire.querySelectorAll('circle')], show: (on: boolean) => shown(wire, on) },
-    gesture, drawing, local, place, track, shown, note, select, change, rename, bar, button, icon, glyph, endButtons, separator, pressed, find,
+    gesture, drawing, local, place, track, shown, note, select, change, rename, bar, button, icon, glyph, endButtons, separator, pressed, find, room,
     selected: () => selected?.element,
     editing: () => !!editing,
     /** The keyboard is in the drawing or nowhere: not in the source or a field of the page. */
@@ -522,7 +532,9 @@ export function createOverlay(host: DiagramHandleHost) {
       // Only focus that the redraw dropped comes back; it is never taken from elsewhere (the source after an undo).
       const dropped = !doc.activeElement || doc.activeElement === doc.body || doc.activeElement === root.host
       if (pending.focus === '') { pending.focus = undefined; if (dropped) focusOn(find('')) }
-      if (!kind() || renaming) { pending.select = pending.focus = undefined; return }
+      // A name field took the keyboard: nothing of the drawing that left is wanted any more (the part it was on would later stand in for
+      // the part just named, and a message is no participant: the keyboard went nowhere).
+      if (!kind() || renaming) { pending.select = pending.focus = pending.from = undefined; return }
       const reselect = find(pending.select); pending.select = undefined
       if (reselect) select(reselect)
       // The part that took the place of the one the keyboard was on is another part when a colleague's edit moved it in the order.

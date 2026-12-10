@@ -57,7 +57,8 @@
 /* Over the textarea, which keeps the source in view while Monaco fades in (runtime.ts mountMonaco) and goes only after that. */
 .md-diagram-code { position: absolute; inset: 0; overflow: hidden; background: var(--paper, #fff); }
 .md-diagram-editor-preview { position: relative; min-width: 0; min-height: 0; overflow: auto; display: grid; place-items: safe center; background: var(--bg-2, #f4f8f9); }
-.md-diagram-editor-preview > .md-diagram-visual { box-sizing: border-box; width: 100%; height: 100%; padding: 28px; }
+/* Centred while it fits; a drawing larger than the preview starts at its top and left, where its scroll begins (centred, it overflowed above it). */
+.md-diagram-editor-preview > .md-diagram-visual { box-sizing: border-box; width: 100%; height: 100%; padding: 28px; align-items: safe center; justify-content: safe center; }
 .md-diagram-editor-preview .md-diagram-drawing { width: 100%; }
 .md-diagram-editor-hint { position: absolute; left: 14px; right: 14px; bottom: 8px; margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dim, #586574); pointer-events: none; transition: color var(--md-motion-fast) var(--md-motion-ease); }
 /* A gesture under way (a connection dragged) says what it will do here, in the ink of the drawing's accent. */

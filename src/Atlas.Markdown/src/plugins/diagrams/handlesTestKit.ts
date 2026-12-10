@@ -24,7 +24,8 @@ export const classDrawing = (classes: string[], relations: string[]) =>
   + `<g class="nodes">${classes.map((id, index) => `<g class="node default" id="r-classId-${id}-${index}"><rect/><text>${id}</text></g>`).join('')}</g></g>`
 
 /** An editor over a drawing, in a shadow root like the diagram's. `source` is what the handles read and write; `type` changes it before the drawing does. */
-export function mount(initial: string, markup: string, options: { active?: boolean } = {}) {
+/** `room`: the part of the page the drawing is seen in (the editor's preview as it is scrolled), when the test says. */
+export function mount(initial: string, markup: string, options: { active?: boolean; room?: () => DOMRect } = {}) {
   const room = document.createElement('div'); place(room, 0, 0, 1200, 900); document.body.append(room)
   const element = document.createElement('div'); room.append(element)
   const root = element.attachShadow({ mode: 'open' })
@@ -37,7 +38,7 @@ export function mount(initial: string, markup: string, options: { active?: boole
   draw(markup)
   let source = initial, under: Element | undefined
   const said: (string | undefined)[] = [], written: string[] = []
-  const handles = attachDiagramHandles({ root, stage, doc: document, active: () => options.active ?? true, source: () => source, write: next => { written.push(next); source = next }, status: text => said.push(text) })
+  const handles = attachDiagramHandles({ root, stage, doc: document, active: () => options.active ?? true, source: () => source, write: next => { written.push(next); source = next }, status: text => said.push(text), room: options.room })
   // jsdom has no layout: what lies under the pointer is what the test says.
   ;(root as unknown as { elementFromPoint: () => Element | undefined }).elementFromPoint = () => under
   handles.refresh(source)

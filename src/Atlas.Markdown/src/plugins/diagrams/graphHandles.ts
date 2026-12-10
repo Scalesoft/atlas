@@ -347,7 +347,7 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
         if (over) { connect(from, over, adapter); return }
         // Into free space the line ends in a new node, named at once: the room the diagram sits in (the editor's preview), not only the
         // diagram's own box, and not over a node that cannot be the end.
-        const room = (root.host.parentElement ?? stage).getBoundingClientRect()
+        const room = overlay.room()
         const free = !!event && !nodeUnder(event) && event.clientX >= room.left && event.clientX <= room.right && event.clientY >= room.top && event.clientY <= room.bottom
         if (free) add(from, false, adapter)
       },

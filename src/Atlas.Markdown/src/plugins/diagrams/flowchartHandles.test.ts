@@ -62,6 +62,19 @@ describe('the gestures every kind of diagram shares', () => {
     expect([kit.stage.hasAttribute('data-quiet'), kit.stage.hasAttribute('data-connecting'), ...['A', 'C'].map(id => kit.node(id).hasAttribute('data-drop-eased'))]).toEqual([false, false, false, false])
   })
 
+  // A drawing wider than the editor's preview scrolls in it: the bar of a part and a drop into free space are measured against what is
+  // seen of it (the preview as it is scrolled), not against the drawing's own box, which scrolls away with it.
+  it('places the bar where the part is and takes a drop into free space in a preview scrolled sideways', () => {
+    const kit = mount(chart, drawing(['A', 'B', 'C'], ['L_A_B_0', 'L_B_C_0']), { room: () => new DOMRect(2000, 0, 600, 900) })
+    place(kit.node('C'), 2200, 300, 80, 40)
+    click(kit.node('C'))
+    expect([kit.bar('node').hasAttribute('data-shown'), kit.bar('node').style.left]).toEqual([true, '2240px'])
+    kit.pointerOver(kit.node('C'))
+    const port = kit.port('right')
+    press(port, 'pointerdown', { clientX: 2280, clientY: 320 }); kit.over(undefined); press(port, 'pointermove', { clientX: 2450, clientY: 320 }); press(port, 'pointerup', { clientX: 2450, clientY: 320 })
+    expect(kit.written).toHaveLength(1)
+  })
+
   it('lets the outline of the node selected before a line is drawn from it ease off', () => {
     const kit = room()
     click(kit.node('A')); kit.pointerOver(kit.node('A'))

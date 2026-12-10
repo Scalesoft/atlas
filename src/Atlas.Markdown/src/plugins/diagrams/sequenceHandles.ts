@@ -284,7 +284,7 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
     wire: (event, over) => { const to = across().find(column => column.id === over); if (to) level(fromX, to.x, event.clientY, over === from) },
     say: over => !over ? diagramsStrings.messageHint : over === from ? diagramsStrings.messageSelf(labelOf(from)) : diagramsStrings.messageTo(labelOf(from), labelOf(over)),
     drop: (to, event) => {
-      const room = (root.host.parentElement ?? stage).getBoundingClientRect()
+      const room = overlay.room()
       if (!event || !to || event.clientX < room.left || event.clientX > room.right || event.clientY < room.top || event.clientY > room.bottom) return
       // Above the first drawn message below the pointer. Where the drawn messages cannot be told apart in the source (their numbers
       // differ), only the end is a place the source has.

@@ -19,7 +19,27 @@ const ELK_EDGE_LIMIT = 200
 /** A diagram's lines: a flowchart's as read; another kind's (state, class, ER, requirement) as its lines with a link (`--`, `..`). */
 const edgeCount = (source: string) => readFlowchart(source)?.edges.length ?? source.split('\n').filter(line => /--|\.\./.test(line)).length
 let nextDiagram = 0
-let rendering: Promise<unknown> = Promise.resolve()
+/**
+ * Drawings wait their turn, one at a time and each in a task of its own: Mermaid holds the main thread while it lays one out (seconds for
+ * a large one), and a board of large diagrams ran them back to back in one task of 13 s. The page answers between two of them (input,
+ * a frame), and those in view go first.
+ */
+const queue: { draw: () => Promise<unknown>; seen: () => boolean; done: (value: unknown) => void; failed: (cause: unknown) => void }[] = []
+let drawing = false
+function inTurn<T>(draw: () => Promise<T>, seen: () => boolean): Promise<T> {
+  const turn = new Promise<T>((done, failed) => queue.push({ draw, seen, done: done as (value: unknown) => void, failed }))
+  if (!drawing) void drawInTurn()
+  return turn
+}
+async function drawInTurn() {
+  drawing = true
+  while (queue.length) {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const at = queue.findIndex(item => item.seen()), [item] = queue.splice(Math.max(at, 0), 1)
+    try { item!.done(await item!.draw()) } catch (cause) { item!.failed(cause) }
+  }
+  drawing = false
+}
 /** The handles of every diagram on the page: a drawing waits until no line is dragged in any of them. */
 const handlesOnPage = new Set<ReturnType<typeof attachDiagramHandles>>()
 const editors = new WeakMap<HTMLElement, (anchor?: HTMLElement) => void>()
@@ -111,6 +131,48 @@ async function withDetachedPaths<T>(doc: Document, draw: () => Promise<T>): Prom
     },
   }))
   try { return await draw() } finally { names.forEach((name, index) => own[index] ? Object.defineProperty(proto, name, own[index]!) : delete proto[name]) }
+}
+
+/**
+ * Each read Mermaid makes (a text's width, a box) lays the page out, and the browser lays out again every text of every drawing already
+ * shown: on a board of eleven large diagrams one drawing took 14 s, 2.2 s with those texts out of the layout. While Mermaid measures,
+ * the texts of the drawings on the page are set aside (drawing.css) and are back before any frame is painted: a frame between two of
+ * Mermaid's steps (it waits for a module now and then) has them back first, and its next read sets them aside again.
+ */
+async function withTextsAside<T>(doc: Document, draw: () => Promise<T>): Promise<T> {
+  const view = doc.defaultView as (Window & Record<string, { prototype: Record<string, unknown> } | undefined>) | null
+  const reads = ([['SVGTextContentElement', 'getComputedTextLength'], ['SVGTextContentElement', 'getSubStringLength'], ['SVGGraphicsElement', 'getBBox']] as const)
+    .map(([type, name]) => ({ proto: view?.[type]?.prototype, name })).filter(({ proto, name }) => typeof proto?.[name] === 'function')
+  if (!view?.requestAnimationFrame || !reads.length) return draw()
+  let aside: Element[] | undefined, frame: number | undefined, inFrame = false
+  const back = () => {
+    if (frame !== undefined) view.cancelAnimationFrame(frame)
+    for (const host of aside ?? []) host.removeAttribute('data-texts-aside')
+    aside = frame = undefined
+  }
+  // A frame puts them back, and no read later in that frame (another callback, a layout observer) sets them aside before it is painted.
+  const backForFrame = () => { frame = undefined; back(); inFrame = true; view.setTimeout(() => { inFrame = false }, 0) }
+  const own = reads.map(({ proto, name }) => Object.getOwnPropertyDescriptor(proto!, name))
+  reads.forEach(({ proto, name }) => {
+    const read = proto![name] as (...args: unknown[]) => unknown
+    Object.defineProperty(proto!, name, {
+      configurable: true, writable: true,
+      value(this: Node, ...args: unknown[]) {
+        // Mermaid measures in the document (its scratch element); a part of a drawing (its own shadow root) is read with the texts back.
+        if (this.getRootNode?.() !== doc) back()
+        else if (!aside && !inFrame) {
+          aside = [...doc.querySelectorAll('.md-diagram-drawing')]
+          for (const host of aside) host.setAttribute('data-texts-aside', '')
+          frame = view.requestAnimationFrame(backForFrame)
+        }
+        return read.apply(this, args)
+      },
+    })
+  })
+  try { return await draw() } finally {
+    reads.forEach(({ proto, name }, index) => own[index] ? Object.defineProperty(proto!, name, own[index]!) : delete proto![name])
+    back()
+  }
 }
 
 /** A drawing of its own: an element whose shadow root holds the SVG and its stylesheet, away from the page's styles. */
@@ -484,18 +546,24 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               // ELK lays a large flowchart out on the reader's main thread for seconds: past its limit the classic layout draws it.
               const edges = data.layout === 'elk' ? edgeCount(data.source) : 0
               const elkTooLarge = edges > ELK_EDGE_LIMIT
+              // A Gantt chart is as wide as what it is drawn in, the scratch element of no width (300 px): it gets the width it is shown at
+              // (the drawing's, or before the first one the block's without its padding).
+              const contentWidth = () => { const style = view?.getComputedStyle(visual); return visual.clientWidth - (parseFloat(style?.paddingLeft ?? '') || 0) - (parseFloat(style?.paddingRight ?? '') || 0) }
+              const gantt = data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] === 'gantt'
+              const shownWidth = gantt ? (hasVisual ? drawing.stage.clientWidth : contentWidth()) || undefined : undefined
               // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
               mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: DIAGRAM_EDGE_LIMIT,
                 layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: themeCss(themeVariables.edgeLabelBackground), suppressErrorRendering: true, htmlLabels: false,
                 flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
                 sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
+                gantt: { useWidth: shownWidth },
                 secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
               })
               const drawable = withoutFetches(data.source)
               let id: string
               do { id = `md-diagram-${++nextDiagram}` } while (doc.getElementById(id))
               let svg: string
-              try { ({ svg } = await withDetachedPaths(doc, () => mermaid.render(id, drawable, scratch))) } catch (failure) {
+              try { ({ svg } = await withTextsAside(doc, () => withDetachedPaths(doc, () => mermaid.render(id, drawable, scratch)))) } catch (failure) {
                 if (stopped || signal.aborted || current !== generation) return false
                 // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays. Asked only
                 // once drawing failed: render parses the source itself, and a parse first made every drawing parse twice.
@@ -514,9 +582,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
               return true
             } finally { renderLifetime.signal.removeEventListener('abort', removeScratch); scratch.remove() }
           }
-          const painted = rendering.catch(() => undefined).then(render)
-          rendering = painted
-          return await painted
+          // In view: the block (or the dialog's preview it was moved to) meets the window.
+          const seen = () => { const box = visual.getBoundingClientRect(); return box.bottom > 0 && box.right > 0 && box.top < (view?.innerHeight ?? 0) && box.left < (view?.innerWidth ?? 0) }
+          return await inTurn(render, seen)
         } catch (cause) {
           if (stopped || signal.aborted || current !== generation) return false
           say(diagramsStrings.renderFailed(cause instanceof Error ? cause.message : diagramsStrings.invalidSource, hasVisual), undefined, true)
@@ -625,6 +693,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       active: () => opened && editable() && !diverged(),
       source: () => context.data.source,
       write: setSource,
+      // What is seen of the drawing: in the dialog the preview as it is scrolled (a large drawing scrolls in it), on the page the block.
+      room: () => (opened ? previewPane : visual).getBoundingClientRect(),
       // A drag says what it will do on the hint line under the drawing, never over the drawing's own labels.
       // A drag says the same sentence on most moves: a line written again laid the whole page out on every move, so only a change is written
       // (also back over the rest hint another update wrote meanwhile).
@@ -690,6 +760,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         // Nothing drawn yet: the drawing under way reads the theme itself (an ancestor's class changing meanwhile must not restart it).
         if (stopped || signal.aborted || !themeSignature) return
         const next = JSON.stringify(diagramTheme(container))
+        // The open dialog takes the new theme with its drawing (a drawing in the new theme on the old one's ground could not be read).
+        if (open) copyMarkdownOverlayTheme(context.rootContainer ?? container, open.dialog)
         if (next !== themeSignature) { themeSignature = next; paint() }
       }, 150)
     }) : undefined

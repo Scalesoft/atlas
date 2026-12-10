@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { boxRadius, diagramDrawing, safeCss, themeCss } from './drawing'
+import drawingStyles from './drawing.css?raw'
 import { drawingLine } from './runtime'
+import styles from './style.css?raw'
 
 describe('inline diagram drawing', () => {
   it('keeps what Mermaid draws and drops anything that runs or fetches', () => {
@@ -32,6 +34,15 @@ describe('inline diagram drawing', () => {
     expect(drawing.querySelector('[data-id=A] text')?.textContent).toBe('A')
     expect(drawing.ownerDocument).toBe(document)
     expect(diagramDrawing('<html>no</html>', document)).toBeUndefined()
+  })
+
+  // A drawing taller than the editor's preview (a flowchart of 400 nodes is 33 000 px) centred in it overflowed upwards, where no scroll
+  // reaches: the preview opened on an empty area and the top of the drawing could never be seen. Centred only while it fits (`safe`).
+  it('centres a drawing in the editor\'s preview only while it fits, so a larger one scrolls from its top and left', () => {
+    const rule = (css: string, selector: string) => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+    expect(rule(styles, '.md-diagram-editor-preview > .md-diagram-visual')).toMatch(/align-items:\s*safe center;.*justify-content:\s*safe center/)
+    expect(rule(drawingStyles, ':host([data-zoomed]) .stage')).not.toMatch(/align-items:\s*center/)
+    expect(drawingStyles).toMatch(/:host\(\[data-zoomed\]\) \.stage \{[^}]*align-items:\s*safe center/)
   })
 
   it('cleans CSS of imports, outside URLs, escapes that spell them and image functions', () => {

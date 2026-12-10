@@ -42,7 +42,12 @@ function editor(initial: string, participants: string[], messages: string[]) {
   const hits = () => [...stage.querySelectorAll<SVGElement>('.md-sequence-hits > .md-edge-hit')]
   const field = () => shadow('.rename') as HTMLInputElement
   /** Mermaid draws the source as it is now and the handles prepare the new drawing. */
-  const redraw = (nextParticipants: string[], nextMessages: string[]) => { stage.querySelector('svg')!.replaceWith(drawn(nextParticipants, nextMessages)); handles.refresh(source) }
+  /** Mermaid draws the source as it is now and the handles prepare the new drawing (`leaving`: as the runtime, the old one fades out beside it, the keyboard maybe still on a part of it). */
+  const redraw = (nextParticipants: string[], nextMessages: string[], leaving = false) => {
+    const old = stage.querySelector('svg')!
+    if (!leaving) { old.replaceWith(drawn(nextParticipants, nextMessages)); handles.refresh(source); return }
+    old.setAttribute('data-leaving', ''); stage.append(drawn(nextParticipants, nextMessages)); handles.refresh(source); old.remove()
+  }
   /** The source changes (typed beside the drawing, a colleague's edit) before Mermaid has drawn it: the drawing shows the old one. */
   const change = (next: string) => { source = next }
   /** The message point under a participant, after the pointer came over its box. */
@@ -213,8 +218,10 @@ describe('a sequence diagram in the open editor', () => {
     expect([written, said.at(-1)]).toEqual([[], inSource.participant])
   })
 
-  it('adds a message by a drag to another participant at the height it is dropped, and opens its text', () => {
-    const { box, field, written, redraw, start, source: current } = editor(source, ['K', 'S'], ['Požadavek', 'Odpověď'])
+  it('adds a message by a drag to another participant at the height it is dropped, opens its text and keeps the keyboard on it', () => {
+    const { box, field, written, redraw, start, source: current, root, hits, participant } = editor(source, ['K', 'S'], ['Požadavek', 'Odpověď'])
+    // The pointer selected S first (a click): the keyboard is on it in the drawing that leaves when the message is drawn.
+    participant('S').focus()
     const point = start('S')
     press(point, 'pointerdown', { clientX: 200, clientY: 40 })
     // Between the two messages (y 100 and 200), at K's lifeline (x 100): above the second message.
@@ -223,9 +230,14 @@ describe('a sequence diagram in the open editor', () => {
     press(point, 'pointerup', { clientX: 110, clientY: 150 })
     expect(written.at(-1)!.split('\n').slice(2)).toEqual(['  K->>S: Požadavek', '  S->>K: Zpráva', '  S-->>K: Odpověď'])
     // The new drawing has the message: its text opens for typing.
-    redraw(['K', 'S'], ['Požadavek', 'Zpráva', 'Odpověď'])
+    redraw(['K', 'S'], ['Požadavek', 'Zpráva', 'Odpověď'], true)
     expect([field().hasAttribute('data-shown'), field().value]).toEqual([true, 'Zpráva'])
     expect(current()).toBe(written.at(-1))
+    // Named with Enter, the message keeps the keyboard in its new drawing (Ctrl+Z, Delete), as a node does.
+    field().value = 'Ověření'; key(field(), { key: 'Enter' })
+    expect(written.at(-1)!.split('\n')[3]).toBe('  S->>K: Ověření')
+    redraw(['K', 'S'], ['Požadavek', 'Ověření', 'Odpověď'])
+    expect(root.activeElement).toBe(hits()[1])
   })
 
   it('names the message it added even when a colleague\'s message came in above it before the drawing', () => {
