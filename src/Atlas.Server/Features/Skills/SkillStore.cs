@@ -4,6 +4,7 @@ using Atlas.Server.Features.Contacts;
 using Atlas.Server.Features.PageTags;
 using Atlas.Server.Platform.Persistence;
 using NHibernate;
+using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Skills;
@@ -379,27 +380,36 @@ public sealed class SkillStore(ISession session)
 
     /// <summary>The categories in their order (plan §2.1).</summary>
     public Task<List<TopicCategoryView>> CategoriesAsync(CancellationToken ct)
-        => session.ReadRowsAsync("""SELECT "Id","Name","Tone","Icon","Order" FROM "TopicCategory" ORDER BY "Order","Name","Id" """, new Dictionary<string, object>(),
-            row => new TopicCategoryView(row.GetGuid(0), row.GetString(1), row.GetString(2), Text(row, 3), row.GetInt32(4)), ct);
+        => session.Query<Domain.TopicCategory>().OrderBy(c => c.Order).ThenBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(c => new TopicCategoryView(c.Id, c.Name, c.Tone, c.Icon, c.Order)).ToListAsync(ct);
 
     /// <summary>A category added (<paramref name="id"/> new) or changed; the order null puts a new one last and keeps a changed one's.</summary>
-    public Task SaveCategoryAsync(Guid id, string name, string tone, string? icon, int? order, Guid actor, CancellationToken ct)
-        => session.CreateSQLQuery("""
-            INSERT INTO "TopicCategory"("Id","Name","Tone","Icon","Order","CreatedAt","CreatedById")
-            VALUES (:id, :name, :tone, :icon, COALESCE(:order, (SELECT COALESCE(max("Order"), 0) + 1 FROM "TopicCategory")), :now, :actor)
-            ON CONFLICT ("Id") DO UPDATE SET "Name" = EXCLUDED."Name", "Tone" = EXCLUDED."Tone", "Icon" = EXCLUDED."Icon",
-              "Order" = COALESCE(:order, "TopicCategory"."Order")
-            """).SetParameter("id", id).SetParameter("name", name).SetParameter("tone", tone).SetParameter("icon", icon, NHibernateUtil.String)
-            .SetParameter("order", order, NHibernateUtil.Int32).SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime).SetParameter("actor", actor).ExecuteUpdateAsync(ct);
+    public async Task SaveCategoryAsync(Guid id, string name, string tone, string? icon, int? order, Guid actor, CancellationToken ct)
+    {
+        // A new id is the caller's fresh one (TopicCategories), so only a change meets an existing row.
+        if (await session.GetAsync<Domain.TopicCategory>(id, ct) is { } category)
+        {
+            (category.Name, category.Tone, category.Icon, category.Order) = (name, tone, icon, order ?? category.Order);
+        }
+        else
+        {
+            var last = await session.QueryOver<Domain.TopicCategory>().Select(NHibernate.Criterion.Projections.Max<Domain.TopicCategory>(c => c.Order))
+                .SingleOrDefaultAsync<int?>(ct);
+            await session.SaveAsync(new Domain.TopicCategory
+            {
+                Id = id, Name = name, Tone = tone, Icon = icon, Order = order ?? (last ?? 0) + 1, CreatedAt = DateTime.UtcNow, CreatedById = actor,
+            }, ct);
+        }
+        await session.FlushAsync(ct);
+    }
 
     /// <summary>A category removed: its topics are „Nezařazeno“ or inherit again (ON DELETE SET NULL). False when there was none.</summary>
     public async Task<bool> DeleteCategoryAsync(Guid id, CancellationToken ct)
-        => await session.CreateSQLQuery("""DELETE FROM "TopicCategory" WHERE "Id" = :id""").SetParameter("id", id).ExecuteUpdateAsync(ct) > 0;
+        => await session.Query<Domain.TopicCategory>().Where(c => c.Id == id).DeleteAsync(ct) > 0;
 
     /// <summary>The topic's own category set (null: none of its own, it inherits or is „Nezařazeno“).</summary>
     public Task CategorizeAsync(Guid tagId, Guid? categoryId, CancellationToken ct)
-        => session.CreateSQLQuery("""UPDATE "Tag" SET "CategoryId" = :category WHERE "Id" = :tag""")
-            .SetParameter("tag", tagId).SetParameter("category", categoryId, NHibernateUtil.Guid).ExecuteUpdateAsync(ct);
+        => session.Query<PageTags.Domain.Tag>().Where(t => t.Id == tagId).UpdateBuilder().Set(t => t.CategoryId, categoryId).UpdateAsync(ct);
 
     /// <summary>A visible live topic's name or alias that may be named in a query (SkillsHandler.Understand checks the words): its fold
     /// contains one of <paramref name="stems"/>, or a name with #, + or a dot whose fold is in the query's <paramref name="key"/>.
