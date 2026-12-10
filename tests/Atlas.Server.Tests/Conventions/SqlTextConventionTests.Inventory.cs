@@ -312,7 +312,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Notifications.NotificationRequestedHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Objects.Commands.ObjectTrashHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PageHistory.Queries.GetPageHistoryHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = new(4, 7),
         ["Atlas.Server.Features.PageLinks.PageLinkStore.CheckAsync"] = new(1, 7),
@@ -379,11 +378,9 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes.ReadAsync"] = new(1, 7),
         ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = new(7, 7),
-        ["Atlas.Server.Features.Spaces.Queries.ListSpaceTrashHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.MentionedAsync"] = new(1, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.TrashedAsync"] = new(1, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.UnusedAsync"] = new(1, 7),
-        ["Atlas.Server.Features.TrashCleanup.TrashCleanupRunner.StillDueAsync"] = new(1, 7),
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.MoveSpaceAsync"] = new(1, 7),
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.NodesAsync"] = new(1, 7),
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.PurgeAsync"] = new(2, 7),
@@ -628,7 +625,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 483;
+    private const int DebtCeiling = 480;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -858,7 +855,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.PersonAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.PageAccessDirectory.ShareLinksAsync"] = 1,
         ["Atlas.Server.Features.PageAccess.Queries.PagePeopleHandler.Handle"] = 1,
-        ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] = 1,
         ["Atlas.Server.Features.PageHistory.Queries.GetPageHistoryHandler.Handle"] = 2,
         ["Atlas.Server.Features.PageLinks.PageLinkProjection.RefreshAsync"] = 4,
         ["Atlas.Server.Features.PageLinks.PageLinkRelations..ctor"] = 1,
@@ -1017,11 +1013,9 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Skills.TopicIndexJob.WriteAsync"] = 1,
         ["Atlas.Server.Features.Spaces.Commands.PurgeSpaceHandler.Handle"] = 7,
         ["Atlas.Server.Features.Spaces.Persistence.SpacePageEntryMap..ctor"] = 1,
-        ["Atlas.Server.Features.Spaces.Queries.ListSpaceTrashHandler.Handle"] = 1,
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.MentionedAsync"] = 1,
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.TrashedAsync"] = 1,
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.UnusedAsync"] = 1,
-        ["Atlas.Server.Features.TrashCleanup.TrashCleanupRunner.StillDueAsync"] = 1,
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent..cctor"] = 3,
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.Followed"] = 3,
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.MoveSpaceAsync"] = 1,
@@ -1106,7 +1100,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 818;
+    private const int SqlLiteralCeiling = 815;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1232,5 +1226,9 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Pages.Commands.ConvertDiagramSourcesHandler.Handle"] =
             "updates ContentJson and Markdown of an existing PageRevision in place: ContentRowEffects derives rows only from an inserted "
             + "revision and IntegrityRules have no rule on revisions, so nothing derives from it; the entity would load the content a second time",
+        // Batch 7: naming a version sets IsExplicit and Label of the working revision, read just before under the page's lock.
+        ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] =
+            "the label of an immutable revision: ContentRowEffects derives rows only from an inserted revision and IntegrityRules have no rule "
+            + "on revisions, so nothing derives from it; the entity would load the revision's content to change two columns",
     };
 }

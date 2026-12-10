@@ -215,7 +215,6 @@ public sealed partial class SqlTextConventionTests
         ["Platform/Objects/ObjectPurge.cs"] = "deletes the nodes pointing at purged objects and moves their spaces' tree token",
         ["Features/PageOrganization/Domain/PagePurge.cs"] = "PurgedAt of a page and its emptied revisions: no column anything derives from",
         ["Features/Contacts/Commands/ContactCommands.cs"] = "a merged contact's nodes point at the survivor (TargetId): not a tree column",
-        ["Features/PageHistory/Commands/NameVersionHandler.cs"] = "the label of an immutable revision: nothing derives from it",
         ["Features/Contacts/ContactLinkMigration.cs"] = "rewrites a revision's ContentJson in place: no insert, nothing derived here",
         ["Features/Pages/Domain/RequirementPageConversion.cs"] = "rewrites a revision's ContentJson in place: no insert, nothing derived here",
         ["Features/Backups/Installation/InstallationModules.cs"] = "the restore's touches of unchanged columns and version groups of an old dump; the "

@@ -41,9 +41,9 @@ public sealed class NameVersionHandler
         var current = await m_session.QueryOver<PageRevision>().Where(x => x.PageId == page.Id && x.ActiveTo == null)
             .Select(x => x.Id, x => x.IsExplicit).SingleOrDefaultAsync<object[]>(ct);
         var (revisionId, closed) = ((Guid)current[0], (bool)current[1]);
-        await m_session.CreateSQLQuery("""UPDATE "PageRevision" SET "IsExplicit"=true,"Label"=:label WHERE "Id"=:id""")
-            .SetParameter("id", revisionId).SetParameter("label", label, NHibernate.NHibernateUtil.String)
-            .ExecuteUpdateAsync(ct);
+        // LINQ DML: ContentRowEffects derives nothing from an update of a revision, only from its insert.
+        await NHibernate.Linq.DmlExtensionMethods.UpdateBuilder(m_session.Query<PageRevision>().Where(x => x.Id == revisionId))
+            .Set(x => x.IsExplicit, true).Set(x => x.Label, label).UpdateAsync(ct);
         if (!closed && m_outbox.IsConsumed<VersionClosed>())
         {
             m_outbox.Enqueue(new VersionClosed(page.Id, revisionId, VersionCloseReasons.Named), page.Id.ToString());
