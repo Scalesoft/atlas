@@ -138,6 +138,18 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(Why.NoQueryApi, 1,
             "hot-path append: one multi-row INSERT per batch of log entries, outside the request session; contentious case 4, approved by the parent session",
             "N identity inserts per batch, also through IStatelessSession; reconsider after a sequence with a pooled optimizer (plan § 4.2 item 4)"),
+        ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = new(Why.NoQueryApi, 1,
+            "a restore's placeholder accounts in bulk: INSERT … SELECT FROM jsonb_to_recordset … ON CONFLICT DO NOTHING RETURNING; contentious case 8, approved by the parent session",
+            "one entity per account and a read for each conflict, through a restore of thousands of accounts"),
+        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = new(Why.NoQueryApi, 2,
+            "SET LOCAL TimeZone and the snapshot's xmin horizon (pg_snapshot_xmin): transaction settings and a system value, plan section 3; contentious case 8",
+            "no query API sets a transaction setting or reads a snapshot's xmin"),
+        ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = new(Why.NoQueryApi, 1,
+            "a request merges into the queued run of its job and key: INSERT … ON CONFLICT DO UPDATE … RETURNING xmax = 0 under UX_JobRun_Queued, the concurrency guarantee; contentious case 8, approved by the parent session",
+            "Get then Save: two concurrent requests both insert and one fails on the unique index"),
+        ["Atlas.Server.Platform.Jobs.JobRequests.UpsertQueuedAsync"] = new(Why.NoQueryApi, 1,
+            "a run by hand merges into the queued run the same way (ON CONFLICT DO UPDATE … RETURNING); contentious case 8, approved by the parent session",
+            "Get then Save: a request queued meanwhile fails on UX_JobRun_Queued"),
         ["Atlas.Server.Platform.Persistence.AtlasDialect..ctor"] = new(Why.NoQueryApi, 4,
             "the dialect's templates, each with its test: any_uuid, (column = ANY(?)) over one uuid[] (UuidArrayTests; contentious case 1); percentile, utc_day and seconds_between (DialectFunctionTests; contentious case 7, approved by the parent session)",
             "IN with one parameter per id breaks at PostgreSQL's 65,535 parameters and changes the statement's shape with the count"),
@@ -156,8 +168,8 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Persistence.AtlasLocks.LockPageSharedAsync"] = new(Why.NoQueryApi, 1,
             "Page FOR SHARE through LockRowAsync",
             "NHibernate LockMode has no shared, key-share or skip-locked row lock; FOR UPDATE would queue readers behind each other"),
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockRowsForUpdateAsync"] = new(Why.NoQueryApi, 1,
-            "rows FOR UPDATE by id in id order without loading them (space, page, pages, account); table and id column from the mapping, one uuid[]; contentious case 2, approved by the parent session",
+        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockRowsAsync"] = new(Why.NoQueryApi, 1,
+            "rows FOR UPDATE or FOR SHARE (RowLock) by id in id order without loading them (space, page, pages, account; a job's row FOR SHARE); table and id column from the mapping, one uuid[] or text[]; contentious cases 2 and 8, approved by the parent session",
             "NHibernate 5.7 locks a row only by loading its entity: criteria with a projection drop the lock silently, LINQ WithLock rejects a projection (AtlasLocksTests); a locking load reads the whole row and, for a Page, bypasses GetForUpdateAsync"),
         ["Atlas.Server.Platform.Persistence.AtlasLocks.LockRowAsync"] = new(Why.NoQueryApi, 1,
             "the one row-lock statement of AtlasLocks, FOR SHARE or FOR UPDATE by id",
@@ -405,13 +417,9 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAllAsync"] = new(2, 7),
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAsync"] = new(1, 7),
         // 8: infrastructure
-        ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = new(2, 8),
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.IsEmptyAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Events.Commands.RetryDeadOutboxMessagesHandler.Handle"] = new(1, 8),
         ["Atlas.Server.Platform.Events.Queries.GetOutboxHealthHandler.Handle"] = new(1, 8),
-        ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = new(2, 8),
-        ["Atlas.Server.Platform.Jobs.JobRequests.UpsertQueuedAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Retention.OperationalRetention.CountAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Retention.OperationalRetention.DeleteAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Retention.OperationalRetention.RunAsync"] = new(2, 8),
@@ -633,10 +641,10 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 509;
+    private const int DebtCeiling = 503;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 115;
+    private const int JustifiedCeiling = 120;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
     private const int HqlCeiling = 4;
@@ -1078,7 +1086,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.ShareRevocation.Revoke"] = 2,
         ["Atlas.Server.Platform.Identity.ShareRevocation.SpaceGrantsClosedAsync"] = 1,
         ["Atlas.Server.Platform.Identity.SpaceRoles.InAiAsync"] = 1,
-        ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = 2,
+        ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = 1,
         ["Atlas.Server.Platform.Jobs.JobRequests.UpsertQueuedAsync"] = 1,
         ["Atlas.Server.Platform.Jobs.JobRunner.EndAsync"] = 1,
         ["Atlas.Server.Platform.Linking.ContentReferenceStore.CommentsAsync"] = 1,
@@ -1098,7 +1106,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Persistence.AtlasLocks.LockAccountSharedAsync"] = 1,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.LockGroupsForKeyShareAsync"] = 1,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.LockPageSharedAsync"] = 1,
-        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockRowsForUpdateAsync"] = 1,
+        ["Atlas.Server.Platform.Persistence.AtlasLocks.LockRowsAsync"] = 1,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.LockSpaceSharedAsync"] = 1,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.ReadSecurityConfigurationSharedAsync"] = 1,
         ["Atlas.Server.Platform.Persistence.AtlasLocks.ReadSharedAsync"] = 2,
@@ -1123,7 +1131,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 839;
+    private const int SqlLiteralCeiling = 838;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

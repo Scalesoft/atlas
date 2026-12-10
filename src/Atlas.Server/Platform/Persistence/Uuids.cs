@@ -41,8 +41,40 @@ public sealed class UuidIn(string property, IEnumerable<Guid> ids) : AbstractCri
     public override string ToString() => m_any.ToString()!;
 }
 
+/// <summary>An array bound as one PostgreSQL array parameter of <typeparamref name="T"/> (NpgsqlDbType Array | the element's type).</summary>
+public abstract class PostgresArray<T>(NpgsqlDbType element) : IUserType
+{
+    public SqlType[] SqlTypes => [new SqlType(DbType.Object)];
+
+    public System.Type ReturnedType => typeof(T[]);
+
+    public bool IsMutable => false;
+
+    public void NullSafeSet(DbCommand cmd, object? value, int index, ISessionImplementor session)
+    {
+        var parameter = (NpgsqlParameter)cmd.Parameters[index];
+        parameter.NpgsqlDbType = NpgsqlDbType.Array | element;
+        parameter.Value = value is null ? DBNull.Value : ((IEnumerable<T>)value).ToArray();
+    }
+
+    public object? NullSafeGet(DbDataReader rs, string[] names, ISessionImplementor session, object owner)
+        => rs.IsDBNull(rs.GetOrdinal(names[0])) ? null : (T[])rs[names[0]];
+
+    public new bool Equals(object? x, object? y) => x is T[] a && y is T[] b ? a.SequenceEqual(b) : x is null && y is null;
+
+    public int GetHashCode(object x) => ((T[])x).Aggregate(0, (hash, item) => HashCode.Combine(hash, item));
+
+    public object DeepCopy(object value) => value is T[] items ? items.ToArray() : value;
+
+    public object Replace(object original, object target, object owner) => original;
+
+    public object Assemble(object cached, object owner) => cached;
+
+    public object Disassemble(object value) => value;
+}
+
 /// <summary>Guid[] bound as uuid[] (NpgsqlDbType Array | Uuid), registered for Guid[] so LINQ and untyped parameters infer it.</summary>
-public sealed class UuidArray : IUserType
+public sealed class UuidArray() : PostgresArray<Guid>(NpgsqlDbType.Uuid)
 {
     public static readonly IType Type = new CustomType(typeof(UuidArray), null);
 
@@ -52,32 +84,17 @@ public sealed class UuidArray : IUserType
     public static void Register()
     {
     }
+}
 
-    public SqlType[] SqlTypes => [new SqlType(DbType.Object)];
+/// <summary>string[] bound as text[] (NpgsqlDbType Array | Text), registered for string[] (text keys, such as a job's id).</summary>
+public sealed class TextArray() : PostgresArray<string>(NpgsqlDbType.Text)
+{
+    public static readonly IType Type = new CustomType(typeof(TextArray), null);
 
-    public System.Type ReturnedType => typeof(Guid[]);
+    static TextArray() => TypeFactory.RegisterType(typeof(string[]), Type, []);
 
-    public bool IsMutable => false;
-
-    public void NullSafeSet(DbCommand cmd, object? value, int index, ISessionImplementor session)
+    /// <summary>Registers the type before the session factory is built (runs the static constructor once).</summary>
+    public static void Register()
     {
-        var parameter = (NpgsqlParameter)cmd.Parameters[index];
-        parameter.NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid;
-        parameter.Value = value is null ? DBNull.Value : ((IEnumerable<Guid>)value).ToArray();
     }
-
-    public object? NullSafeGet(DbDataReader rs, string[] names, ISessionImplementor session, object owner)
-        => rs.IsDBNull(rs.GetOrdinal(names[0])) ? null : (Guid[])rs[names[0]];
-
-    public new bool Equals(object? x, object? y) => x is Guid[] a && y is Guid[] b ? a.SequenceEqual(b) : x is null && y is null;
-
-    public int GetHashCode(object x) => ((Guid[])x).Aggregate(0, (hash, id) => HashCode.Combine(hash, id));
-
-    public object DeepCopy(object value) => value is Guid[] ids ? ids.ToArray() : value;
-
-    public object Replace(object original, object target, object owner) => original;
-
-    public object Assemble(object cached, object owner) => cached;
-
-    public object Disassemble(object value) => value;
 }

@@ -203,8 +203,8 @@ public sealed class JobRequests(ISession session, IMessageContext messages, IEnu
     {
         // FOR SHARE: a resume committing meanwhile either waits for this request and sends its run, or this request reads it. First, so a
         // plan holding the job (OnScheduleAsync) never waits for a request that waits for it.
-        var paused = await session.CreateSQLQuery("""SELECT "Paused" FROM "Job" WHERE "Id" = :id FOR SHARE""").AddScalar("Paused", NHibernateUtil.Boolean)
-            .SetParameter("id", jobId).UniqueResultAsync<bool?>(ct) == true;
+        await new AtlasLocks(session).LockRowsAsync<Job, string>([jobId], RowLock.Share, ct);
+        var paused = (await session.GetAsync<Job>(jobId, ct))?.Paused == true;
         // A merge locks the queued run until the caller commits, so its begin waits and the run reads what the caller wrote with the request.
         var row = await Parameters(session.CreateSQLQuery(Queued + """ DO UPDATE SET "QueuedAt" = "JobRun"."QueuedAt" RETURNING "Id", xmax = 0 AS "Created" """),
                 jobId, trigger, reason, key, null)

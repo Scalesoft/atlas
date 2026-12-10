@@ -412,6 +412,16 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    - **Strop výjimek:** 112 → 115 (hlídací test šablony dialektu počítá přesně).
    - **Zamítnuto:** výpočet v paměti (řádků přibývá s četností úloh) a odklad.
    - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
+8. **Fronta úloh a export zálohy** (dávka 8). Nativní zůstávají jako obhájené výjimky tato místa:
+   - sloučení požadavku do čekajícího běhu (`JobRequests.QueueAsync` a `UpsertQueuedAsync`, `INSERT … ON CONFLICT DO UPDATE … RETURNING` pod `UX_JobRun_Queued`, na kterém závisí souběh);
+   - `SET LOCAL TimeZone` a horizont `xmin` exportu (`InstallationExport.WriteAsync`, třída F podle § 3);
+   - hromadné zástupné účty obnovy (`AccountNamesPart.RestoreAsync`).
+
+   `FOR SHARE` řádku úlohy nedostal vlastní nativní volání. Jde přes jediný příkaz zámků řádků `AtlasLocks.LockRowsAsync<TEntity, TId>(ids, RowLock)`, jehož síla je výčet, ne text, a id je pole `uuid[]` nebo `text[]` (`AtlasLocksTests.A_shared_row_lock_holds_a_writer_off_and_lets_another_share_in`).
+   - **Strop výjimek:** 115 → 120.
+   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
+
+   Zrušení úlohy jsou dva LINQ DML příkazy. Spuštění běhu (`JobRunner.BeginAsync`) i zrušení berou zámek úlohy dřív, než běh čtou nebo mění, zrušení pro oba příkazy v jedné transakci. Běh se proto mezi nimi spustit nemůže (`JobRuntimeTests.A_cancel_waits_for_a_starting_runner_and_then_requests_the_stop_of_the_running_run`, který je bez zámku červený).
 
 Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá

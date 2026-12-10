@@ -78,9 +78,6 @@ public sealed partial class RowLockTextConventionTests
         // (2026110930): the listener runs inside the flush on the session's own connection, below the services that IAtlasLocks is
         // one of; it serialises the creates of a space as the trigger's lock did.
         ["Atlas.Server.Platform.Persistence.ContentRowEffects.Prepare"] = 1,
-        // A Job row FOR SHARE before a request merges its run: a resume committing meanwhile waits for it or is read by it, so no
-        // queued run is stranded. Job is the jobs runtime's own row, which IAtlasLocks does not know; no content row.
-        ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = 1,
     };
 
     [GeneratedRegex(@"\bfor\s+(no\s+key\s+update|key\s+share|update|share)\b", RegexOptions.IgnoreCase)]
