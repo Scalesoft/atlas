@@ -193,6 +193,22 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PersonalItems.Commands.SetItemGrantHandler.Handle"] = new(Why.NoQueryApi, 1,
             "closes the item grant by the native closing statement: ResourceGrant is mapped read-only by design (VaultAccessSchemaTests, IntegrityRules; case 9e)",
             "a mutable mapping closing through the entity would change that security design"),
+        // Batch 7, case 9g: the content graph is a derived index of the same shape as 9f.
+        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RefreshPageAsync"] = new(Why.NoQueryApi, 1,
+            "a page's state with its stamp (PageStamp: working and published revision, comment count and last change, as text) in the one SQL form the sweep compares stored stamps against",
+            "the stamp computed in C#: the sweep compares in SQL, two definitions of one stamp would drift"),
+        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RefreshBoardAsync"] = new(Why.NoQueryApi, 1,
+            "a board's state with its stamp (BoardStamp), as RefreshPageAsync",
+            "as RefreshPageAsync"),
+        ["Atlas.Server.Platform.Linking.ContentReferenceStore.SweepAsync"] = new(Why.NoQueryApi, 1,
+            "the stale sources of a space: pages and boards whose stored stamp or lexicon differs from their current one (PageStamp, BoardStamp) and sources that went, in one statement",
+            "reading every source and computing stamps in C#: the whole space per pass"),
+        ["Atlas.Server.Platform.Linking.ContentReferenceStore.WriteAsync"] = new(Why.NoQueryApi, 1,
+            "the source row upserted (ON CONFLICT, its lock orders two refreshes) and its references replaced by delete and a bulk jsonb_to_recordset insert in one statement (case 9g, as 9f)",
+            "an entity per reference: one statement per row of a derived index, and the source row's lock order split over statements"),
+        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RemoveAsync"] = new(Why.NoQueryApi, 1,
+            "a source's references and its row deleted in one command (case 9g)",
+            "LINQ DML per table: two round trips for an unmapped derived index"),
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = new(Why.NoQueryApi, 1,
             "a restore's placeholder accounts in bulk: INSERT … SELECT FROM jsonb_to_recordset … ON CONFLICT DO NOTHING RETURNING; contentious case 8, approved by the parent session",
             "one entity per account and a read for each conflict, through a restore of thousands of accounts"),
@@ -417,11 +433,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.TrashedAsync"] = new(1, 7),
         ["Atlas.Server.Features.TrashCleanup.Queries.TrashCleanupCandidates.UnusedAsync"] = new(1, 7),
         ["Atlas.Server.Features.TreeReferences.TreeReferenceContent.NodesAsync"] = new(1, 7),
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RefreshBoardAsync"] = new(1, 7),
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RefreshPageAsync"] = new(1, 7),
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.RemoveAsync"] = new(1, 7),
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.SweepAsync"] = new(1, 7),
-        ["Atlas.Server.Platform.Linking.ContentReferenceStore.WriteAsync"] = new(1, 7),
         ["Atlas.Server.Platform.Linking.LinkingScope.RequireAsync"] = new(1, 7),
         ["Atlas.Server.Platform.Linking.PlaceNames.ReadAsync"] = new(3, 7),
         ["Atlas.Server.Platform.Objects.ObjectGrants.AccessAsync"] = new(1, 7),
@@ -652,10 +663,10 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 430;
+    private const int DebtCeiling = 425;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 146;
+    private const int JustifiedCeiling = 151;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
     private const int HqlCeiling = 4;

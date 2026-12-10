@@ -432,7 +432,8 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    - signál stromu v jednom příkazu (`TreeReferenceContent`, `TitleOrder`) a purge (`PagePurge`, `ObjectPurge.ForgetAsync`, `PurgeSpaceHandler`, `ProjectorPurge`).
 
    Čtení uvnitř těchto míst (revize indexu, stránka projekce odkazů, trezory, objekty a obálky purge prostoru, přílohy purge stránek) se předtím převedla na QueryOver. Zámek projekce odkazů jde přes `AtlasLocks`.
-   - **Strop výjimek:** 120 → 146 (26 volání).
+   - g) graf obsahu (`ContentReferenceStore`), odvozený index stejného tvaru jako f): otisky stavu zdrojů (`PageStamp`, `BoardStamp`) jsou definované jednou v SQL, se kterým porovnává úklid, a zápis je upsert zdroje, smazání a hromadné vložení. Jeho prostá čtení (karty tabule, komentáře, prostory) a zámek úklidu jdou přes QueryOver a `AtlasLocks`.
+   - **Strop výjimek:** 120 → 146 (26 volání), s g) 151.
    - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká (spolu s případy 7 a 8).
 
 Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
