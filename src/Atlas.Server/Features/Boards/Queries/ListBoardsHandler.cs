@@ -1,6 +1,7 @@
 using Atlas.Server.Features.Boards.Contracts;
 using NHibernate;
 using NHibernate.Criterion;
+using NHibernate.Linq;
 using Atlas.Server.Features.Boards.Domain;
 using ISession = NHibernate.ISession;
 
@@ -35,16 +36,14 @@ public sealed class ListBoardsHandler
         }
         // What a reader of each board sees (BoardEditing.Visible): live items without a connector whose end is deleted. The ends
         // always exist (soft delete, foreign keys).
-        var counts = (await m_session.CreateSQLQuery("""
-                SELECT i."BoardId", count(*) FROM "BoardItem" i
-                WHERE i."BoardId" IN (:boards) AND NOT i."IsDeleted" AND (i."Kind"<>:connector OR NOT EXISTS (
-                    SELECT 1 FROM "BoardItem" e WHERE e."Id" IN (i."FromItemId", i."ToItemId") AND e."IsDeleted"))
-                GROUP BY i."BoardId"
-                """)
-            .SetParameterList("boards", boards.Select(board => board.Id).ToArray())
-            .SetParameter("connector", BoardItemKinds.Connector)
-            .ListAsync<object[]>(ct))
-            .ToDictionary(row => (Guid)row[0], row => Convert.ToInt32(row[1]));
+        var ids = boards.Select(board => board.Id).ToArray();
+        var items = m_session.Query<BoardItem>();
+        var counts = (await items
+                .Where(i => Uuids.In(i.BoardId, ids) && !i.IsDeleted && (i.Kind != BoardItemKinds.Connector
+                    || !items.Any(e => (e.Id == i.FromItemId || e.Id == i.ToItemId) && e.IsDeleted)))
+                .GroupBy(i => i.BoardId).Select(group => new { Board = group.Key, Count = group.Count() })
+                .ToListAsync(ct))
+            .ToDictionary(row => row.Board, row => row.Count);
         return new BoardList(boards.Select(board => new BoardSummaryDto(board.Id, board.Title, board.UpdatedAt, counts.GetValueOrDefault(board.Id))).ToArray());
     }
 }

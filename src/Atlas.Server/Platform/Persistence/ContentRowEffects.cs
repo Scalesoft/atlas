@@ -25,7 +25,7 @@ public sealed class PageHousekeepingTriggersMigration() : EmbeddedSchemaMigratio
 /// (<see cref="PageChangeListener.TreeChanged"/>) for every change of what a tree row shows: its place, a title, a publication, a board,
 /// a page's icon (PageDecoration) or verification (PageVerification). The one place every entity writer passes
 /// through; the history reads the row as written, so no value is converted here. Bare SQL that writes these columns does the same in its
-/// own statement (BoardContent, TreeReferenceContent, BoardPurge, ObjectPurge).
+/// own statement (TreeReferenceContent, ObjectPurge).
 /// </summary>
 /// <remarks>
 /// Before a page's insert it takes its space FOR UPDATE, checks the parent and gives a page without a place the end of its level: the

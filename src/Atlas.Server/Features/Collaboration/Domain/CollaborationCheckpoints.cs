@@ -197,7 +197,7 @@ public sealed class CollaborationCheckpoints
         await CollaborationSecretReferences.ClearAsync(m_session, ids, ct);
         // As Reset, with a new generation of each page.
         var revisions = m_session.Query<PageRevision>();
-        await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids))
+        await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids) && revisions.Any(r => r.PageId == x.PageId && r.ActiveTo == null))
             .UpdateBuilder()
             .Set(x => x.Generation, x => Uuids.Random())
             .Set(x => x.BaseRevisionId, x => revisions.Where(r => r.PageId == x.PageId && r.ActiveTo == null).Select(r => r.Id).First())

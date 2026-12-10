@@ -86,7 +86,15 @@ public sealed class BoardTreeTests
 
         await f.As(f.Writer, new DeleteBoard(alone));
         var version = (await pages.GetAsync(a, f.Writer, default)).Version;
-        var trashed = await f.As<OrganizationChange>(f.Writer, new TrashPage(a, new TrashPageRequest(true, await VersionAsync(f), version)));
+        var tree = await VersionAsync(f);
+        OrganizationChange trashed;
+        using (var recording = SqlRecording.Start())
+        {
+            trashed = await f.As<OrganizationChange>(f.Writer, new TrashPage(a, new TrashPageRequest(true, tree, version)));
+            // The boards are read under their row lock: a batch that commits meanwhile (a contact merge's retarget) is not written back.
+            Assert.Contains(recording.Statements, sql => sql.Contains("FROM \"Board\"", StringComparison.OrdinalIgnoreCase)
+                && sql.Contains("for update", StringComparison.OrdinalIgnoreCase));
+        }
         Assert.Equal(new[] { a, child }.Order(), trashed.AffectedIds.Order());
         Assert.Empty((await Tree(f, f.Admin)).Items);
         var trash = await f.As<PageTrashDto>(f.Admin, new ListPageTrash(f.SpaceId, 0, 50));

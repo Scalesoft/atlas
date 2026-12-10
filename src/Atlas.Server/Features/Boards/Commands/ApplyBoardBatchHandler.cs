@@ -9,6 +9,9 @@ using Atlas.Server.Platform.Jobs;
 using Atlas.Server.Platform.Linking;
 using Atlas.Server.Platform.Live;
 using Atlas.Server.Platform.Retention;
+using NHibernate;
+using NHibernate.Criterion;
+using NHibernate.Linq;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Boards.Commands;
@@ -179,13 +182,13 @@ public sealed class BoardBatchWriter
     /// else the whole batch is refused (the transaction rolls back what the session wrote).</summary>
     private async Task RequireBudgetAsync(Guid boardId, CancellationToken ct)
     {
-        await m_session.FlushAsync(ct);
-        var bytes = await m_session.CreateSQLQuery("""
-                SELECT coalesce(sum(coalesce(octet_length("Text"),0) + octet_length(CAST("PropsJson" AS text))),0) AS bytes
-                FROM "BoardItem" WHERE "BoardId"=:board AND NOT "IsDeleted"
-                """)
-            .AddScalar("bytes", NHibernate.NHibernateUtil.Int64).SetParameter("board", boardId).UniqueResultAsync<long>(ct);
-        if (bytes > BoardEditing.MaxBoardBytes)
+        // The props as text (str), as a read loads them; a sum of no rows or of null texts is null.
+        var sums = await m_session.QueryOver<BoardItem>().Where(x => x.BoardId == boardId && !x.IsDeleted)
+            .Select(Projections.Sum(Projections.SqlFunction("octet_length", NHibernateUtil.Int64, Projections.Property<BoardItem>(x => x.Text))),
+                Projections.Sum(Projections.SqlFunction("octet_length", NHibernateUtil.Int64,
+                    Projections.SqlFunction("str", NHibernateUtil.String, Projections.Property<BoardItem>(x => x.PropsJson)))))
+            .SingleOrDefaultAsync<object[]>(ct);
+        if (((long?)sums[0] ?? 0) + ((long?)sums[1] ?? 0) > BoardEditing.MaxBoardBytes)
         {
             throw BoardErrors.TooLarge();
         }
@@ -202,8 +205,8 @@ public sealed class BoardBatchWriter
             BoardId = board.Id, Sequence = sequence, OperationId = operationId, AuthorId = authorId, AppliedAt = now, ChangesJson = json
         }, ct);
         // The sync log's retention by count (the age is OperationalRetention's): the batches no client can read back any more.
-        await m_session.CreateSQLQuery("""DELETE FROM "BoardOperation" WHERE "BoardId"=:board AND "Sequence"<=:oldest""")
-            .SetParameter("board", board.Id).SetParameter("oldest", sequence - m_kept).ExecuteUpdateAsync(ct);
+        var oldest = sequence - m_kept;
+        await m_session.Query<BoardOperation>().Where(x => x.BoardId == board.Id && x.Sequence <= oldest).DeleteAsync(ct);
         if (indexed)
         {
             await BoardSearch.RefreshAsync(m_session, board.Id, ct);

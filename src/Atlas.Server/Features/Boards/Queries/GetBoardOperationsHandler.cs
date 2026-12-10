@@ -1,3 +1,5 @@
+using NHibernate;
+using NHibernate.Criterion;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.Domain;
 using ISession = NHibernate.ISession;
@@ -42,18 +44,28 @@ public sealed class GetBoardOperationsHandler
         {
             throw BoardErrors.ResyncRequired();
         }
-        // Summed in SQL from the stored sizes (octet_length takes a TOASTed value's size without loading it), so no batch past
-        // the budget is read; what is read is a prefix of the missed ones.
-        var rows = await m_session.CreateSQLQuery("""
-                SELECT {o.*} FROM (SELECT *, sum(octet_length("ChangesJson")) OVER (ORDER BY "Sequence") AS "Total"
-                    FROM "BoardOperation" WHERE "BoardId"=:board AND "Sequence">:after) {o}
-                WHERE "Total"<=:budget ORDER BY {o}."Sequence"
-                """)
-            .AddEntity("o", typeof(BoardOperation))
-            .SetParameter("board", board.Id)
-            .SetParameter("after", query.After)
-            .SetParameter("budget", (long)MaxBytes)
-            .ListAsync<BoardOperation>(ct);
+        // The stored sizes first (octet_length takes a TOASTed value's size without loading it), so no batch past the budget is
+        // read; what is read is a prefix of the missed ones.
+        var sizes = await m_session.QueryOver<BoardOperation>()
+            .Where(x => x.BoardId == board.Id && x.Sequence > query.After)
+            .OrderBy(x => x.Sequence).Asc
+            .Select(Projections.Property<BoardOperation>(x => x.Sequence),
+                Projections.SqlFunction("octet_length", NHibernateUtil.Int64, Projections.Property<BoardOperation>(x => x.ChangesJson)))
+            .ListAsync<object[]>(ct);
+        var (last, total) = (query.After, 0L);
+        foreach (var size in sizes)
+        {
+            total += (long)size[1];
+            if (total > MaxBytes)
+            {
+                break;
+            }
+            last = (long)size[0];
+        }
+        IList<BoardOperation> rows = last == query.After ? [] : await m_session.QueryOver<BoardOperation>()
+            .Where(x => x.BoardId == board.Id && x.Sequence > query.After && x.Sequence <= last)
+            .OrderBy(x => x.Sequence).Asc
+            .ListAsync(ct);
         if (rows.Count < missed)
         {
             throw BoardErrors.ResyncRequired();
@@ -80,11 +92,13 @@ public sealed class GetBoardOperationsHandler
             return ids;
         }
         await session.FlushAsync(ct);
-        var items = (await session.QueryOver<BoardItem>().Where(x => x.BoardId == boardId).And(GuidList.In("Id", ids)).ListAsync(ct)).Select(item => item.ToState()).ToList();
+        var items = (await session.QueryOver<BoardItem>().Where(x => x.BoardId == boardId).And(new UuidIn(nameof(BoardItem.Id), ids)).ListAsync(ct))
+            .Select(item => item.ToState()).ToList();
         var ends = items.SelectMany(item => new[] { item.FromItemId, item.ToItemId }).OfType<Guid>().Where(id => !ids.Contains(id)).ToHashSet();
         if (ends.Count > 0)
         {
-            items.AddRange((await session.QueryOver<BoardItem>().Where(x => x.BoardId == boardId).And(GuidList.In("Id", ends)).ListAsync(ct)).Select(item => item.ToState()));
+            items.AddRange((await session.QueryOver<BoardItem>().Where(x => x.BoardId == boardId).And(new UuidIn(nameof(BoardItem.Id), ends)).ListAsync(ct))
+                .Select(item => item.ToState()));
         }
         ids.ExceptWith(BoardEditing.Visible(items).Select(item => item.Id));
         return ids;
