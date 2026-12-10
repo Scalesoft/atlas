@@ -18,7 +18,7 @@ function modelOf(diagram: StateDiagram): StateModel {
     model = {
       diagram, direction: diagram.direction,
       nodes: new Map([...diagram.nodes].map(([id, node]) => [id, {
-        id, label: node.kind === 'start' || node.kind === 'end' ? '[*]' : shownText(stateLabel(node)), ...stateFixed(node) && { fixed: true },
+        id, label: node.kind === 'start' || node.kind === 'end' ? '[*]' : shownText(stateLabel(node)), ...stateFixed(node, diagram.uncertain) && { fixed: true },
         ...(node.kind === 'start' || node.kind === 'end') && { role: node.kind },
       }])),
       edges: numbered(diagram.transitions.map(item => ({ from: item.from, to: item.to, label: shownText(item.label?.text ?? ''), sig: '' }))),

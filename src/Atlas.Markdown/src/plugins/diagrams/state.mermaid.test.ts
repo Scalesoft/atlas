@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import mermaid from 'mermaid'
 import {
-  addState, connectStates, readState, removeState, removeTransition, renameState, renameTransition, reconnectTransition, reverseTransition, stateLabel,
+  addState, connectStates, readState, removeState, removeTransition, renameState, renameTransition, reconnectTransition, reverseTransition, stateFixed, stateLabel,
 } from './state'
 import { shownText } from './textEdits'
 
@@ -27,6 +27,8 @@ const corpus: Record<string, string> = {
   notes: 'stateDiagram-v2\n  A --> B\n  note right of A : poznámka\n  B --> C\n  note left of C\n    víc řádků\n  end note\n  C --> A',
   special: 'stateDiagram-v2\n  state fork_state <<fork>>\n  state if_state <<choice>>\n  [*] --> fork_state\n  fork_state --> A\n  fork_state --> B\n  A --> if_state\n  if_state --> C : ano\n  if_state --> D : ne',
   styled: 'stateDiagram-v2\n  direction LR\n  classDef bad fill:#f00\n  %% komentář\n  A:::bad --> B\n  B --> A : zpět\n  class B bad\n  style A fill:#fff',
+  // A label that itself begins with a colon (Mermaid reads `: x`): the label is what follows the first colon.
+  colons: 'stateDiagram-v2\n  A --> B :: x\n  B --> C : y : z\n  C --> A',
   self: 'stateDiagram-v2\n  A --> A : opakuj\n  A --> B\n  A --> B : znovu\n  B --> [*]',
   divider: 'stateDiagram-v2\n  state Active {\n    X --> Y\n    --\n    P --> Q\n  }\n  [*] --> Active',
 }
@@ -170,6 +172,17 @@ describe('every gesture\'s edit against Mermaid', () => {
     // A fork or a choice has no text of its own; a state with two descriptions has no one text to change.
     expect([renameState(corpus.special!, 'fork_state', 'x'), renameState(corpus.text!, 'C', 'x')]).toEqual([undefined, undefined])
     expect(removeState(notes!, 'A')).not.toContain('poznámka')
+  })
+
+  it('writes no alias in a source it cannot follow, where a description it did not see could already stand, but changes the text it has read', async () => {
+    // `B : skrytý` is on a line with a `;`, which is not read: an alias written for `B` would stand beside it and Mermaid would draw both.
+    const hidden = 'stateDiagram-v2\n  A --> B\n  B : skrytý; A --> C\n  A : popis'
+    const { nodes, uncertain } = readState(hidden)!
+    expect(uncertain).toBe(true)
+    await mermaid.parse(hidden)
+    expect(renameState(hidden, 'B', 'Be')).toBeUndefined()
+    expect(renameState(hidden, 'A', 'Alfa')).toBe('stateDiagram-v2\n  A --> B\n  B : skrytý; A --> C\n  A : Alfa')
+    expect([stateFixed(nodes.get('B')!, uncertain), stateFixed(nodes.get('A')!, uncertain)]).toEqual([true, false])
   })
 
   it.each(Object.entries(uncertain))('offers nothing that depends on a source it cannot follow (%s)', (_, source) => {

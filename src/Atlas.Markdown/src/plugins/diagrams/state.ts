@@ -88,7 +88,8 @@ function parseState(source: string): StateDiagram | undefined {
       touch(fromId, index, from === '[*]' ? 'start' : 'state'); touch(toId, index, to === '[*]' ? 'end' : 'state')
       let label: StateTransition['label']
       if (said !== undefined) {
-        const colon = text.lastIndexOf(':', text.length - said.length), start = colon + 1 + (said.length - said.trimStart().length), end = colon + 1 + said.trimEnd().length
+        // The colon right before the label, which may itself begin with one (`A --> B :: x` is labelled `: x`).
+        const colon = at[6]![0] - 1, start = colon + 1 + (said.length - said.trimStart().length), end = colon + 1 + said.trimEnd().length
         label = { colon, start, end: Math.max(start, end), text: said.trim() }
       }
       transitions.push({ from: fromId, to: toId, scope: scope(), line: index, counter: counter++, fromStart: at[2]![0], fromEnd: (at[3] ?? at[2])![1], toStart: at[4]![0], toEnd: (at[5] ?? at[4])![1], ...label && { label } })
@@ -127,16 +128,20 @@ export function canJoin(diagram: StateDiagram, name: string, end: 'from' | 'to')
 
 /** The text a state is drawn with: its alias, its single description, or its name. */
 export const stateLabel = (node: StateNode) => node.alias?.text ?? node.descriptions[0]?.text ?? node.id
-/** Its text is written so that one field cannot change it: a fork, a choice, a composite, an alias with a description, several descriptions. */
-export const stateFixed = (node: StateNode) => node.kind !== 'state' || node.descriptions.length > (node.alias ? 0 : 1)
+/**
+ * Its text is written so that one field cannot change it: a fork, a choice, a composite, an alias with a description, several descriptions;
+ * in a source the reading cannot follow also a state with no text of its own, as one it did not see could stand beside a new alias.
+ */
+export const stateFixed = (node: StateNode, uncertain = false) =>
+  node.kind !== 'state' || node.descriptions.length > (node.alias ? 0 : 1) || uncertain && !node.alias && !node.descriptions.length
 
 /**
  * The source with a state drawn under another text: its `state "Text" as id` (written above the line that first names it when it has
  * none), or its one `id : text`. Undefined for a state whose text is fixed (see stateFixed).
  */
 export function renameState(source: string, name: string, text: string): string | undefined {
-  const node = readState(source)?.nodes.get(name), next = diagramText(text)
-  if (!node || stateFixed(node) || !next) return undefined
+  const diagram = readState(source), node = diagram?.nodes.get(name), next = diagramText(text)
+  if (!node || stateFixed(node, diagram!.uncertain) || !next) return undefined
   const span = node.alias ?? node.descriptions[0]
   if (span) return replaceLine(source, span.line, line => line.slice(0, span.start) + next + line.slice(span.end))
   // Above its first line, never below it: that line may be the one that opens a note, whose text would take the new line.
