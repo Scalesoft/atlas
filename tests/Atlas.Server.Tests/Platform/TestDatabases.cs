@@ -37,7 +37,7 @@ internal static class TestDatabases
     public static async Task<string> CreateEmptyAsync(string schema)
     {
         var database = await CreateDatabaseAsync(null);
-        var connection = For(database);
+        var connection = ForFixture(database);
         await ExecuteAsync(connection, $"CREATE SCHEMA {schema}");
         return connection;
     }
@@ -46,7 +46,7 @@ internal static class TestDatabases
     public static async Task<string> CreateMigratedAsync(string schema)
     {
         var database = await CreateDatabaseAsync(await s_template.Value);
-        var connection = For(database);
+        var connection = ForFixture(database);
         await ExecuteAsync(connection, $"ALTER SCHEMA {TemplateSchema} RENAME TO {schema}");
         return connection;
     }
@@ -54,11 +54,12 @@ internal static class TestDatabases
     /// <summary>Drops the database a connection string from <see cref="CreateEmptyAsync"/> or <see cref="CreateMigratedAsync"/> names, and its pool.</summary>
     public static async Task DropAsync(string connectionString)
     {
-        using (var poolKey = new NpgsqlConnection(connectionString))
+        var database = new NpgsqlConnectionStringBuilder(connectionString).Database!;
+        foreach (var pool in new[] { connectionString, ForFixture(database) })
         {
+            using var poolKey = new NpgsqlConnection(pool);
             NpgsqlConnection.ClearPool(poolKey);
         }
-        var database = new NpgsqlConnectionStringBuilder(connectionString).Database!;
         // FORCE ends backends a disposed host or a pooled connection may still hold.
         await TestCosts.MeasureAsync("database drop", () => ExecuteAsync(Admin, $"DROP DATABASE IF EXISTS {database} WITH (FORCE)"));
         s_live.TryRemove(database, out _);
@@ -186,8 +187,13 @@ internal static class TestDatabases
         }
     }
 
-    // Unpooled: nothing may stay connected to the template, and fixtures opt in to pooling themselves.
+    // Unpooled: nothing may stay connected to the template.
     private static string For(string database) => new NpgsqlConnectionStringBuilder(Admin) { Database = database, Pooling = false }.ConnectionString;
+
+    // Pooled: a fixture's own database takes many short statements (a migration test runs each old script and its version row on
+    // its own), and one-use connections left a client port in TIME_WAIT each, some 400 per migration test, enough to run a
+    // Windows client out of its 16,384 ephemeral ports (WSAEADDRINUSE, WSAENOBUFS). DropAsync clears the pool with the drop.
+    private static string ForFixture(string database) => new NpgsqlConnectionStringBuilder(Admin) { Database = database, Pooling = true }.ConnectionString;
 
     /// <summary>
     /// Every fixture opens one-use connections to its fresh database. Two suites at once on one Windows machine (a
