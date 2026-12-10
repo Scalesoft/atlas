@@ -129,8 +129,19 @@ public sealed class PageActivityTests
         var count = await session.CreateSQLQuery("""SELECT count(*) FROM "PageView" WHERE "PageId"=:id""")
             .SetParameter("id", page.Id).UniqueResultAsync<long>();
         Assert.Equal(1, count);
+        // A visit on every page read: its round trips are pinned, a throttled one and one that counts (14 and 14 with the throttle in SQL
+        // text; 13 and 14 since persistence batch 7 reads the throttle with the navigation entry as one future).
+        using (var throttled = Atlas.Server.Tests.Platform.SqlRecording.Start())
+        {
+            await f.As<PersonalPageState>(f.Writer, new RecordPageVisit(page.Id));
+            Assert.Equal(13, throttled.Statements.Count);
+        }
         await f.Execute("""UPDATE "PageView" SET "ViewedAt"="ViewedAt"-interval '61 seconds' WHERE "PageId"=:id""", page.Id);
-        await f.As<PersonalPageState>(f.Writer, new RecordPageVisit(page.Id));
+        using (var counted = Atlas.Server.Tests.Platform.SqlRecording.Start())
+        {
+            await f.As<PersonalPageState>(f.Writer, new RecordPageVisit(page.Id));
+            Assert.Equal(14, counted.Statements.Count);
+        }
         Assert.Equal(2, await session.CreateSQLQuery("""SELECT count(*) FROM "PageView" WHERE "PageId"=:id""")
             .SetParameter("id", page.Id).UniqueResultAsync<long>());
     }

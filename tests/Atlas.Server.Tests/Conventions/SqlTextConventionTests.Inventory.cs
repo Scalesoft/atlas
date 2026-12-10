@@ -367,7 +367,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Readership"] = new(1, 7),
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Revisions"] = new(1, 7),
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Visible"] = new(1, 7),
-        ["Atlas.Server.Features.PersonalLibrary.Commands.RecordPageVisitHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.DependentsAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.PagesAsync"] = new(1, 7),
@@ -631,7 +630,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 488;
+    private const int DebtCeiling = 487;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -930,7 +929,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.ManagedReleaseVaultsAsync"] = 1,
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Readership"] = 1,
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Visible"] = 1,
-        ["Atlas.Server.Features.PersonalLibrary.Commands.RecordPageVisitHandler.Handle"] = 1,
         ["Atlas.Server.Features.PersonalLibrary.Persistence.LibraryPageEntryMap..ctor"] = 1,
         ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler..cctor"] = 5,
         ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler.Handle"] = 2,
@@ -1112,7 +1110,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 823;
+    private const int SqlLiteralCeiling = 822;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

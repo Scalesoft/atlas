@@ -21,20 +21,18 @@ public sealed class RecordPageVisitHandler
         var pageId = command.PageId;
         var (actor, isPage) = await m_guard.RequireResourceAsync(pageId, true, ct);
         var actorId = actor.Id;
-        var visit = await m_session.QueryOver<PageVisit>().Where(x => x.UserId == actorId && x.PageId == pageId).SingleOrDefaultAsync(ct);
         var now = DateTime.UtcNow;
+        var cutoff = now - Throttle;
+        // One round trip: the navigation entry and, for a page, its readership view within the throttle.
+        var visitRead = m_session.QueryOver<PageVisit>().Where(x => x.UserId == actorId && x.PageId == pageId).FutureValue();
+        var recentView = isPage
+            ? m_session.QueryOver<PageReading>().Where(x => x.PageId == pageId && x.UserId == actorId && x.ViewedAt > cutoff).Select(x => x.Id).Take(1).FutureValue<Guid>()
+            : null;
+        var visit = await visitRead.GetValueAsync(ct);
         // The personal write lock also serializes the durable throttle after navigation retention. Readership counts pages only.
-        if (isPage)
+        if (recentView is not null && await recentView.GetValueAsync(ct) == Guid.Empty)
         {
-            await m_session.CreateSQLQuery("""
-                INSERT INTO "PageView" ("Id", "PageId", "UserId", "ViewedAt")
-                SELECT :id, :page, :actor, :now
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM "PageView"
-                    WHERE "PageId"=:page AND "UserId"=:actor AND "ViewedAt">:cutoff)
-                """)
-                .SetParameter("id", Guid.NewGuid()).SetParameter("page", pageId).SetParameter("actor", actorId)
-                .SetParameter("now", now).SetParameter("cutoff", now - Throttle).ExecuteUpdateAsync(ct);
+            await m_session.SaveAsync(new PageReading { Id = Guid.NewGuid(), PageId = pageId, UserId = actorId, ViewedAt = now }, ct);
         }
         if (visit is null || now - visit.LastVisitedAt >= Throttle)
         {
