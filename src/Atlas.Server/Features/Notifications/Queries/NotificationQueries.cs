@@ -27,7 +27,7 @@ public sealed class GetNotificationPreferencesHandler(IContentAccess access, NHi
     public async Task<NotificationPreferences> Handle(GetNotificationPreferences query, CancellationToken ct)
     {
         var actor = await access.LockActorAsync(null, ct);
-        var off = await session.CreateSQLQuery("""SELECT "Kind" FROM "NotificationPreference" WHERE "UserId"=:user""").SetParameter("user", actor.Id).ListAsync<string>(ct);
+        var off = await NHibernate.Linq.LinqExtensionMethods.ToListAsync(session.Query<Domain.NotificationPreference>().Where(p => p.UserId == actor.Id).Select(p => p.Kind), ct);
         return new NotificationPreferences(NotificationKinds.All.Select(kind => new NotificationPreferenceDto(kind, !off.Contains(kind))).ToList());
     }
 }

@@ -46,6 +46,6 @@ public sealed class ProjectorIndexJob : IJobDefinition
 
     /// <summary>The next pages by id that are not purged.</summary>
     private static async Task<IReadOnlyList<Guid>> NextPagesAsync(ISession session, Guid after, CancellationToken ct)
-        => (await session.CreateSQLQuery("""SELECT "Id" FROM "Page" WHERE "PurgedAt" IS NULL AND "Id" > :after ORDER BY "Id" LIMIT :pages""")
-            .AddScalar("Id", NHibernateUtil.Guid).SetParameter("after", after).SetParameter("pages", BatchPages).ListAsync<Guid>(ct)).ToList();
+        => (await session.QueryOver<Pages.Domain.Page>().Where(p => p.PurgedAt == null && p.Id > after).OrderBy(p => p.Id).Asc
+            .Select(p => p.Id).Take(BatchPages).ListAsync<Guid>(ct)).ToList();
 }

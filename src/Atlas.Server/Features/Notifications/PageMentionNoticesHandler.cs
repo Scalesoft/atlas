@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using Atlas.Server.Platform.Content;
 using Atlas.Server.Platform.Events;
+using Atlas.Server.Features.Pages.Domain;
 using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Notifications;
@@ -34,16 +36,18 @@ public sealed class PageMentionNoticesHandler(ISession session, Outbox outbox)
             return;
         }
         var tell = message is { RevisionKind: "published", RevisionId: not null };
-        var page = await session.CreateSQLQuery("""
-                SELECT r."ContentJson" AS rich, coalesce(pp."PublisherId", r."AuthorId") AS actor, NOT p."IsTrashed" AND NOT p."IsTemplate" AS live
-                FROM "Page" p JOIN "PageRevision" r ON r."Id"=p."PublishedRevisionId"
-                LEFT JOIN "PagePublication" pp ON pp."PageId"=p."Id" AND pp."ActiveTo" IS NULL
-                WHERE p."Id"=:page
-                """)
-            .AddScalar("rich", NHibernateUtil.String).AddScalar("actor", NHibernateUtil.Guid).AddScalar("live", NHibernateUtil.Boolean)
-            .SetParameter("page", message.ResourceId)
-            .UniqueResultAsync<object[]>(ct);
-        if (page is null || tell && !(bool)page[2])
+        Page p = null!;
+        PageRevision r = null!;
+        PagePublication? pp = null;
+        var page = await session.QueryOver(() => p)
+            .JoinEntityAlias(() => r, () => r.Id == p.PublishedRevisionId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .JoinEntityAlias(() => pp, () => pp!.PageId == p.Id && pp.ActiveTo == null, NHibernate.SqlCommand.JoinType.LeftOuterJoin)
+            .Where(() => p.Id == message.ResourceId)
+            .Select(Projections.Property(() => r.ContentJson),
+                Projections.SqlFunction("coalesce", NHibernateUtil.Guid, Projections.Property(() => pp!.PublisherId), Projections.Property(() => r.AuthorId)),
+                Projections.Property(() => p.IsTrashed), Projections.Property(() => p.IsTemplate))
+            .SingleOrDefaultAsync<object[]>(ct);
+        if (page is null || tell && ((bool)page[2] || (bool)page[3]))
         {
             return;
         }

@@ -92,12 +92,9 @@ public sealed class ProjectorCatalogReader(ISession session, IContentAccess acce
         {
             return new Dictionary<Guid, string>();
         }
-        var rows = await session.CreateSQLQuery("""
-                SELECT r."Id",r."ContentJson" FROM "PageRevision" r WHERE r."Id"=ANY(CAST(string_to_array(:ids,',') AS uuid[]))
-                """)
-            .AddScalar("Id", NHibernateUtil.Guid).AddScalar("ContentJson", NHibernateUtil.StringClob)
-            .SetParameter("ids", string.Join(",", revisionIds)).ListAsync<object[]>(ct);
-        return rows.ToDictionary(row => (Guid)row[0], row => (string)row[1]);
+        var rows = await NHibernate.Linq.LinqExtensionMethods.ToListAsync(session.Query<Pages.Domain.PageRevision>()
+            .Where(r => Platform.Persistence.Uuids.In(r.Id, revisionIds)).Select(r => new { r.Id, r.ContentJson }), ct);
+        return rows.ToDictionary(row => row.Id, row => row.ContentJson);
     }
 
     private static JsonObject Parse(string json) => JsonNode.Parse(json, documentOptions: MarkdownDocumentValidator.JsonOptions)!.AsObject();

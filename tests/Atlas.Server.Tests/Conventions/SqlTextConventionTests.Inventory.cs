@@ -308,13 +308,11 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Mcp.McpVisibility.PagesInScopeAsync"] = new(1, 7),
         ["Atlas.Server.Features.Mcp.McpVisibility.RequireSpaceAsync"] = new(1, 7),
         ["Atlas.Server.Features.Mcp.Queries.GetMcpPageStatesHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.Notifications.Commands.MarkNotificationsReadHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Notifications.NotificationReads.PageAsync"] = new(1, 7),
         ["Atlas.Server.Features.Notifications.NotificationReads.UnreadAsync"] = new(1, 7),
         ["Atlas.Server.Features.Notifications.NotificationRequestedHandler.Handle"] = new(1, 7),
-        ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = new(2, 7),
-        ["Atlas.Server.Features.Notifications.Queries.GetNotificationPreferencesHandler.Handle"] = new(1, 7),
+        ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Objects.Commands.ObjectTrashHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PageHistory.Queries.GetPageHistoryHandler.Handle"] = new(1, 7),
@@ -374,18 +372,15 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PersonalLibrary.AnalyticsHandler.Visible"] = new(1, 7),
         ["Atlas.Server.Features.PersonalLibrary.Commands.RecordPageVisitHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler.Handle"] = new(2, 7),
-        ["Atlas.Server.Features.Projector.Commands.SetCatalogPageHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.DependentsAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.PagesAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.ReadAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorCatalogReader.ContentsAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.ProjectorCatalogReader.PublicationsAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.ProjectorIndex.EnsureFreshAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.ProjectorIndex.RefreshAsync"] = new(4, 7),
         ["Atlas.Server.Features.Projector.Persistence.ProjectorOpenings.RecordAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.PageAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.SpaceAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Projector.ProjectorIndexJob.NextPagesAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.ProjectorPurge.PurgeAsync"] = new(1, 7),
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = new(1, 7),
         ["Atlas.Server.Features.Relations.Domain.UsageReasons.PartsAsync"] = new(1, 7),
@@ -641,7 +636,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 503;
+    private const int DebtCeiling = 497;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -850,12 +845,10 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Mcp.Queries.GetMcpPageStatesHandler.Handle"] = 1,
         ["Atlas.Server.Features.Mcp.Queries.ListMcpSpacesHandler.Handle"] = 1,
         ["Atlas.Server.Features.ModuleSettings.OidcRuntimeLoader.LoadAsync"] = 6,
-        ["Atlas.Server.Features.Notifications.Commands.MarkNotificationsReadHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = 2,
+        ["Atlas.Server.Features.Notifications.Commands.SetNotificationPreferenceHandler.Handle"] = 1,
         ["Atlas.Server.Features.Notifications.NotificationReads..cctor"] = 9,
         ["Atlas.Server.Features.Notifications.NotificationRequestedHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Notifications.Queries.GetNotificationPreferencesHandler.Handle"] = 1,
+        ["Atlas.Server.Features.Notifications.PageMentionNoticesHandler.Handle"] = 1,
         ["Atlas.Server.Features.Objects.Commands.ObjectTrashHandler.Handle"] = 1,
         ["Atlas.Server.Features.Objects.Queries.ListObjectTrashHandler.Handle"] = 3,
         ["Atlas.Server.Features.Objects.Queries.ListObjectsHandler.Handle"] = 5,
@@ -949,12 +942,10 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PersonalLibrary.Persistence.LibraryPageEntryMap..ctor"] = 1,
         ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler..cctor"] = 5,
         ["Atlas.Server.Features.PersonalLibrary.Queries.ListRecentChangesHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Projector.Commands.SetCatalogPageHandler.Handle"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements..cctor"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.DependentsAsync"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.PagesAsync"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.CrossPageRequirements.ReadAsync"] = 2,
-        ["Atlas.Server.Features.Projector.Persistence.ProjectorCatalogReader.ContentsAsync"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.ProjectorCatalogReader.PublicationsAsync"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.ProjectorIndex.EnsureFreshAsync"] = 3,
         ["Atlas.Server.Features.Projector.Persistence.ProjectorIndex.RefreshAsync"] = 5,
@@ -963,7 +954,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.PageAsync"] = 1,
         ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.SpaceAsync"] = 3,
         ["Atlas.Server.Features.Projector.Persistence.RequirementIndex.StateChangesAsync"] = 1,
-        ["Atlas.Server.Features.Projector.ProjectorIndexJob.NextPagesAsync"] = 1,
         ["Atlas.Server.Features.Projector.ProjectorPurge.PurgeAsync"] = 1,
         ["Atlas.Server.Features.Projector.ProjectorRelations..ctor"] = 1,
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = 1,
@@ -1131,7 +1121,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 838;
+    private const int SqlLiteralCeiling = 831;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
