@@ -354,10 +354,27 @@ export function setDirection(source: string, direction: 'TB' | 'TD' | 'BT' | 'RL
   return replaceLine(source, chart.headerLine, text => text.replace(flowHeader, (_all, indent: string, kind: string) => `${indent}${kind} ${direction}`))
 }
 
+/** A chart's edges by their own id (the first one of an id) and by their two nodes, in source order: every drawn edge is looked up. */
+const edgeIndexes = new WeakMap<Flowchart, { named: Map<string, FlowEdge>; between: Map<string, FlowEdge[]> }>()
+const pairOf = (from: string, to: string) => `${from}\n${to}`
+function edgeIndex(chart: Flowchart) {
+  let index = edgeIndexes.get(chart)
+  if (!index) {
+    index = { named: new Map(), between: new Map() }
+    for (const edge of chart.edges) {
+      if (edge.edgeId !== undefined && !index.named.has(edge.edgeId)) index.named.set(edge.edgeId, edge)
+      const key = pairOf(edge.from, edge.to), same = index.between.get(key)
+      if (same) same.push(edge); else index.between.set(key, [edge])
+    }
+    edgeIndexes.set(chart, index)
+  }
+  return index
+}
+
 /** The edge a drawing id names (`L_A_B_0`, `L-A-B-0`): ids may hold `_` or `-` themselves, so every split is tried. */
 export function findEdge(chart: Flowchart, id: string): FlowEdge & { index: number } | undefined {
-  const named = chart.edges.find(edge => edge.edgeId === id)
-  if (named) return { ...named, index: chart.edges.filter(item => item.from === named.from && item.to === named.to).indexOf(named) }
+  const { named: byId, between } = edgeIndex(chart), named = byId.get(id)
+  if (named) return { ...named, index: between.get(pairOf(named.from, named.to))!.indexOf(named) }
   const parsed = /^L[-_](.+)[-_](\d+)$/.exec(id)
   if (!parsed) return undefined
   const [, joined, number] = parsed as unknown as [string, string, string]
@@ -366,7 +383,7 @@ export function findEdge(chart: Flowchart, id: string): FlowEdge & { index: numb
   for (let cut = 1; cut < joined.length - 1; cut++) {
     if (joined[cut] !== '_' && joined[cut] !== '-') continue
     const from = joined.slice(0, cut), to = joined.slice(cut + 1)
-    const edge = chart.edges.filter(item => item.from === from && item.to === to)[index]
+    const edge = between.get(pairOf(from, to))?.[index]
     if (edge) return { ...edge, index }
   }
   return undefined

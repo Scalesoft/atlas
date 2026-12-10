@@ -600,7 +600,14 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       source: () => context.data.source,
       write: setSource,
       // A drag says what it will do on the hint line under the drawing, never over the drawing's own labels.
-      status: text => { hint.textContent = text ?? restHint(); hint.toggleAttribute('data-live', !!text); announce.textContent = text ?? '' },
+      // A drag says the same sentence on most moves: a line written again laid the whole page out on every move, so only a change is written
+      // (also back over the rest hint another update wrote meanwhile).
+      status: text => {
+        const said = text ?? restHint()
+        if (hint.textContent !== said) hint.textContent = said
+        hint.toggleAttribute('data-live', !!text)
+        if (announce.textContent !== (text ?? '')) announce.textContent = text ?? ''
+      },
     })
     textarea.oninput = save; captionInput.oninput = save
     // A copied block brings its fence or text projection, and a whole diagram pasted into one replaces it (§ 4.3).

@@ -107,7 +107,8 @@ export function createOverlay(host: DiagramHandleHost) {
    */
   let drawnFrom: string | undefined
 
-  const drawing = () => stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
+  // The stage's own children, not a search of the whole drawing (`:scope > svg` looks through every element of it): asked on every move.
+  const drawing = () => [...stage.children].find((child): child is SVGSVGElement => child.localName === 'svg' && !child.hasAttribute('data-leaving')) ?? null
   const kind = () => kinds.find(item => item.active())
   const shown = (element: Element, on: boolean) => element.toggleAttribute('data-shown', on)
   const note = (text: string) => { host.status?.(text); noted = true }
@@ -232,9 +233,22 @@ export function createOverlay(host: DiagramHandleHost) {
   // candidate is outlined, the one under the pointer lights up, the hint line says what a release does, the rest of the drawing steps
   // back, Esc ends it. Nothing is selected by pointer or focus meanwhile (the candidates take the focus in a pick).
   let endGesture: (() => void) | undefined, renewGesture: (() => void) | undefined, picking = false
+  /**
+   * The gesture's candidates by their mark (the first one a mark belongs to) and by their key, found once when it begins, and the marks
+   * lit as the target now: a move changes only what it changes, however many candidates there are.
+   */
+  let lookup: { at: Map<Element, number>; marks: Map<string, Element[]>; lit: readonly Element[] } | undefined
   const arm = (spec: GestureSpec, origin?: HTMLElement) => {
-    const all = spec.candidates()
-    for (const item of all) item.mark.setAttribute('data-drop', '')
+    // A new drawing over the same parts (a refresh without one) arms again: the target lit before is lit no more.
+    for (const mark of lookup?.lit ?? []) mark.removeAttribute('data-drop-target')
+    const all = spec.candidates(), at = new Map<Element, number>(), marks = new Map<string, Element[]>()
+    all.forEach((item, position) => {
+      item.mark.setAttribute('data-drop', '')
+      if (!at.has(item.mark)) at.set(item.mark, position)
+      const same = marks.get(item.key)
+      if (same) same.push(item.mark); else marks.set(item.key, [item.mark])
+    })
+    lookup = { at, marks, lit: [] }
     stage.setAttribute('data-connecting', '')
     if (origin) {
       for (const child of layer.children) shown(child, child === origin)
@@ -246,10 +260,13 @@ export function createOverlay(host: DiagramHandleHost) {
     for (const item of all) { item.mark.removeAttribute('data-drop'); item.mark.removeAttribute('data-drop-target') }
     stage.removeAttribute('data-connecting'); origin?.removeAttribute('data-origin')
     wire.removeAttribute('data-shown'); host.status?.(undefined)
-    endGesture = renewGesture = undefined; picking = false
+    endGesture = renewGesture = undefined; picking = false; lookup = undefined
   }
-  const hover = (spec: GestureSpec, all: Candidate[], key: string | undefined) => {
-    for (const item of all) item.mark.toggleAttribute('data-drop-target', key !== undefined && item.key === key)
+  const hover = (spec: GestureSpec, key: string | undefined) => {
+    const now = lookup!, next = key === undefined ? [] : now.marks.get(key) ?? []
+    for (const mark of now.lit) if (!next.includes(mark)) mark.removeAttribute('data-drop-target')
+    for (const mark of next) mark.toggleAttribute('data-drop-target', true)
+    now.lit = next
     host.status?.(spec.say(key))
   }
   const gesture = {
@@ -262,8 +279,13 @@ export function createOverlay(host: DiagramHandleHost) {
       let all: Candidate[] | undefined
       const under = (event: PointerEvent) => {
         if (spec.under) return spec.under(event, all!)
-        const top = root.elementFromPoint?.(event.clientX, event.clientY)
-        return all!.find(item => !!top && item.mark.contains(top))?.key
+        // The first candidate whose mark holds the element on top: found from that element up, not by asking every candidate.
+        let found: number | undefined
+        for (let node: Node | null = root.elementFromPoint?.(event.clientX, event.clientY) ?? null; node; node = node.parentNode) {
+          const at = lookup?.at.get(node as Element)
+          if (at !== undefined && (found === undefined || at < found)) found = at
+        }
+        return found === undefined ? undefined : all![found]!.key
       }
       const move = (event: PointerEvent) => {
         // A press that moves less than a few pixels stays a click.
@@ -272,7 +294,8 @@ export function createOverlay(host: DiagramHandleHost) {
           select(undefined); all = arm(spec, origin); shown(wire, true)
         }
         const over = under(event)
-        hover(spec, all, over); spec.wire?.(event, over)
+        // The wire reads the drawing before anything is changed: read after a change, every read laid the page out again.
+        spec.wire?.(event, over); hover(spec, over)
       }
       const up = (event: PointerEvent) => {
         const moved = all, over = moved && under(event)
@@ -292,7 +315,7 @@ export function createOverlay(host: DiagramHandleHost) {
       doc.addEventListener('keydown', escape, true)
       endGesture = end
       // A new drawing comes while the line is dragged (a colleague's edit): its nodes are the candidates now; the line goes on.
-      renewGesture = () => { if (all) { all = arm(spec, origin); shown(wire, true); hover(spec, all, undefined) } }
+      renewGesture = () => { if (all) { all = arm(spec, origin); shown(wire, true); hover(spec, undefined) } }
     },
     pick(spec: GestureSpec, first?: string) {
       endGesture?.()
@@ -301,7 +324,7 @@ export function createOverlay(host: DiagramHandleHost) {
       const go = (to: number) => {
         at = (to + all.length) % all.length
         const item = all[at]!, target = (item.focus ?? item.mark) as HTMLElement
-        hover(spec, all, item.key)
+        hover(spec, item.key)
         if (!target.hasAttribute('tabindex')) { target.setAttribute('tabindex', '-1'); added.push(target) }
         if (!target.hasAttribute('aria-label') && item.name) { target.setAttribute('aria-label', item.name); named.push(target) }
         focusOn(target)

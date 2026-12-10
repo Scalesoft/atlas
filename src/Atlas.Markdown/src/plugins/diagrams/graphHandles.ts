@@ -153,7 +153,18 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
   const lineOf = new WeakMap<Element, SVGPathElement>()
   const drawing = overlay.drawing
   const idOf = (node: Element): string | undefined => current()?.adapter.nodeId(node)
-  const nodeElement = (id: string | undefined) => id === undefined ? undefined : [...drawing()?.querySelectorAll('g.node') ?? []].find(node => idOf(node) === id)
+  /** The drawn node of each id (the first one in the drawing), found once per drawing and kind: a dragged line asks on every move. */
+  let drawnNodes: { drawn: Element; adapter: GraphAdapter; byId: Map<string, Element> } | undefined
+  const nodeElement = (id: string | undefined) => {
+    const drawn = drawing(), adapter = current()?.adapter
+    if (id === undefined || !drawn || !adapter) return undefined
+    if (drawnNodes?.drawn !== drawn || drawnNodes.adapter !== adapter || (drawnNodes.byId.has(id) && !drawn.contains(drawnNodes.byId.get(id)!))) {
+      const byId = new Map<string, Element>()
+      for (const node of drawn.querySelectorAll('g.node')) { const found = adapter.nodeId(node); if (found !== undefined && !byId.has(found)) byId.set(found, node) }
+      drawnNodes = { drawn, adapter, byId }
+    }
+    return drawnNodes.byId.get(id)
+  }
   const hitElement = (id: string | undefined) => id === undefined ? undefined : [...drawing()?.querySelectorAll('path.md-edge-hit') ?? []].find(hit => hit.getAttribute('data-id') === id)
   const isEdge = (element: Element) => element.matches('path.md-edge-hit')
   const labelOf = (id: string) => model()?.nodes.get(id)?.label ?? id
@@ -458,12 +469,12 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
       // own group after the nodes, so Tab reaches the nodes first and a whole line answers, its label too.
       for (const group of drawing()?.querySelectorAll('g.md-edge-hits') ?? []) group.remove()
       // (A diagram whose first drawing failed has none yet.)
-      const drawn = drawing()
+      const drawn = drawing(), groups = new Map<Element, Element>()
       for (const { path, index } of chart && adapter && drawn ? adapter.drawnEdges(drawn, chart) : []) {
         const edge = chart!.edges[index], parent = path.closest('.edgePaths')?.parentElement
         if (!edge || !parent) continue
-        let group = parent.querySelector(':scope > g.md-edge-hits')
-        if (!group) { group = doc.createElementNS(SVG, 'g'); group.setAttribute('class', 'md-edge-hits'); parent.append(group) }
+        let group = groups.get(parent)
+        if (!group) { group = doc.createElementNS(SVG, 'g'); group.setAttribute('class', 'md-edge-hits'); groups.set(parent, group) }
         const hit = doc.createElementNS(SVG, 'path')
         hit.setAttribute('d', path.getAttribute('d') ?? ''); hit.setAttribute('data-id', path.getAttribute('data-id') ?? ''); hit.setAttribute('data-handle', handleOf(index)); hit.setAttribute('class', 'md-edge-hit')
         hit.setAttribute('tabindex', '0'); hit.setAttribute('role', 'button'); hit.setAttribute('aria-keyshortcuts', 'Enter F2 Delete Escape')
@@ -471,6 +482,8 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
         group.append(hit); lineOf.set(hit, path); madeIn.set(hit, adapter!)
         edgeSeen.set(hit, edge)
       }
+      // Each group goes into the drawing whole, after the nodes, once its lines are in it.
+      for (const [parent, group] of groups) parent.append(group)
       // The new node's name field, or the new line's (the last one, with the ends it was drawn between and no text yet), takes the keyboard
       // once the drawing has it: not when the keyboard has gone elsewhere (the source) or a name is being typed for another part.
       const wanted = pendingEdge, newest = wanted && overlay.find(handleOf(wanted.index)), seen = newest && edgeSeen.get(newest)

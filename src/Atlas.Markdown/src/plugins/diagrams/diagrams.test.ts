@@ -215,6 +215,30 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.textContent).toBe('sequenceDiagram\n  participant K as Klient\n  K->>S: Ping')
   })
 
+  // Every move of a drag says what a release does; the line is written only when that changes (each write laid the page out again), and
+  // a move puts it back over the rest of the hint another update wrote meanwhile.
+  it('writes the hint line of a drag only when its sentence changes', async () => {
+    const { input } = await mountedEditor()
+    const hint = document.querySelector('.md-diagram-editor-hint')!, announce = document.querySelector('.md-diagram-announce')!
+    mermaid.render.mockResolvedValue({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><g class="node" data-id="A" id="md-diagram-9-flowchart-A-0"><rect/><text>A</text></g></svg>' })
+    input('flowchart LR\n  A --> B')
+    await vi.waitFor(() => expect(drawn(document)!.querySelector('[data-id=A]')?.getAttribute('tabindex')).toBe('0'))
+    drawn(document)!.querySelector('[data-id=A]')!.dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }))
+    const port = document.querySelector('.md-diagram-drawing:not(.md-diagram-still)')!.shadowRoot!.querySelector<HTMLElement>('.port[data-side=right]')!
+    port.setPointerCapture = vi.fn(); port.hasPointerCapture = () => false
+    const move = (x: number) => port.dispatchEvent(new PointerEvent('pointermove', { button: 0, pointerId: 1, clientX: x, clientY: 50, bubbles: true, composed: true }))
+    port.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 0, clientY: 0, bubbles: true, composed: true }))
+    move(50)
+    const said = hint.firstChild, read = announce.firstChild
+    expect([hint.textContent, hint.hasAttribute('data-live'), announce.textContent]).toEqual([expect.stringContaining('Pusťte na zvýrazněný uzel'), true, hint.textContent])
+    move(60); move(70)
+    // The same text nodes: neither line was written again.
+    expect([hint.firstChild === said, announce.firstChild === read]).toEqual([true, true])
+    hint.textContent = 'Klik v náhledu skočí na řádek ve zdroji.'
+    move(80)
+    expect(hint.textContent).toBe(announce.textContent)
+  })
+
   // A state diagram and a class diagram are edited in the drawing as the others are: a gesture is one edit of the document's source,
   // and the source typed over (or changed by a colleague) into another kind takes the handles with it, on a page and on a board.
   it.each([{ board: false }, { board: true }])('writes state and class gestures as edits of the source and follows a change of kind (board: $board)', async ({ board }) => {

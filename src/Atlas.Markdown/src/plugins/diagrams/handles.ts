@@ -2,7 +2,7 @@
 // choices of its bars (an edge's head and line, a node's shape). The reading and the edits themselves are flowchart.ts's.
 import {
   addNode, connectNodes, edgeStyle, findEdge, nodeShape, readFlowchart, reconnectEdge, removeEdge, removeNode, renameEdge, renameNode, reshapeNode, restyleEdge,
-  reverseEdge, type EdgeHead, type EdgeLine, type Flowchart, type NodeShape,
+  reverseEdge, type EdgeHead, type EdgeLine, type FlowEdge, type Flowchart, type NodeShape,
 } from './flowchart'
 import { numbered, type GraphAdapterFactory, type GraphModel } from './graphHandles'
 import { diagramsStrings } from './runtimeStrings'
@@ -59,8 +59,11 @@ export const flowchartAdapter: GraphAdapterFactory = (overlay, selected) => {
     nodeId: nodeIdOf,
     drawnEdges: (drawing, model) => {
       const chart = (model as FlowModel).chart, found: { path: SVGPathElement; index: number }[] = []
+      // Each edge's place by where it is written (the first one there): not a search through all of them for every drawn one.
+      const where = (edge: FlowEdge) => `${edge.line}\n${edge.arrowStart}\n${edge.from}\n${edge.to}`, at = new Map<string, number>()
+      chart.edges.forEach((edge, index) => { if (!at.has(where(edge))) at.set(where(edge), index) })
       for (const path of drawing.querySelectorAll<SVGPathElement>('.edgePaths path[data-id]')) {
-        const edge = findEdge(chart, path.getAttribute('data-id')!), index = edge ? chart.edges.findIndex(item => item.line === edge.line && item.arrowStart === edge.arrowStart && item.from === edge.from && item.to === edge.to) : -1
+        const edge = findEdge(chart, path.getAttribute('data-id')!), index = edge ? at.get(where(edge)) ?? -1 : -1
         if (index >= 0) found.push({ path, index })
       }
       return found

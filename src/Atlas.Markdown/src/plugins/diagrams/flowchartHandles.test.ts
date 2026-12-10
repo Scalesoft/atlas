@@ -49,6 +49,13 @@ describe('the gestures every kind of diagram shares', () => {
     expect(['x1', 'y1', 'x2', 'y2'].map(name => line.getAttribute(name))).toEqual(['50', '100', '325', '400'])
   })
 
+  it('lights only the node under the pointer when the handles are prepared again over the same drawing while a line is dragged', () => {
+    const kit = room(), grip = drag(kit, 'C')
+    kit.handles.refresh(kit.source())
+    kit.over(kit.node('A')); press(grip, 'pointermove', { clientX: 210, clientY: 300 })
+    expect(['A', 'C'].map(id => kit.node(id).hasAttribute('data-drop-target'))).toEqual([true, false])
+  })
+
   it('goes on when a colleague\'s edit redraws the diagram while a line is dragged: the new nodes are the candidates, the line is still held', () => {
     const kit = room(), grip = drag(kit, 'C')
     kit.type(`${chart}\n  C --> A`)
