@@ -243,7 +243,7 @@ sám.
 | 11 | Přístupy: zápisy a adresáře | Access, PageAccess, Vaults, Hub, Administration (`SpaceAccessKind`), Platform/Identity (`ShareRevocation`, `DownloadLease`, `GrantSubjects`, `SpaceRoles`, `EffectiveWikiAdmin`): uzavírání a kopírování grantů, odvolání sdílení, Hub migrace, adresáře přístupů stránky a trezoru | vysoké (bezpečnost) | 16–20 |
 | 12 | Zrušení pohledů | převést zbylé přímé odkazy na pohledy a `AccessSql`; zrušit `Subselect` mapy nad pohledy; `AccessAuditView` nahradí entity s left joiny; nová migrace s `DROP VIEW` (devět pohledů včetně `ResourceGrantView` a `SpaceGrantView`) a jejím testem. Testy, které čtou pohledy přímo, se přepíší na kritéria: `ItemAccessEquivalenceTests`, `ItemAccessListTests`, `ItemAccessSchemaTests`, `VaultAccessSchemaTests`, `HubEffectiveAuthorityTests`, `HubMembershipPersistenceTests`, `HubMigrationTests`, `PageGateLockTraceTests`, `PageReaderReadBackTests`, `PlacementSuggestionTests`, `ContentsBudgetTests`, `UsageBudgetTests`, `EntitiesBudgetTests` (tvrzení o chování se nemění) | vysoké (bezpečnost, výkon výpisů) | 10–13 |
 | 13 | Závěr | revize `ContentRowEffects`, `Debt` = 0, `ReadRowsAsync` jen s měřením, dokumentace | střední | 3–4 |
-| 14 | Funkce jsonb v dialektu (5.5) | operátory a funkce `jsonb`, které čtou Contacts, kandidáti úklidu koše a přesměrování sloučených kontaktů (`->>`, `jsonb_array_elements`, `ILIKE` nad `Data`), jako skutečné funkce v `AtlasDialect`, každá se svým testem; pak převod těchto míst | střední | 3–4 |
+| 14 | Funkce jsonb a textové funkce v dialektu (5.5) | operátory a funkce `jsonb`, které čtou Contacts, kandidáti úklidu koše a přesměrování sloučených kontaktů (`->>`, `jsonb_array_elements`, `ILIKE` nad `Data`), a `regexp_replace` jako skutečné funkce v `AtlasDialect`, každá se svým testem. `SkillStore.Fold` se pak skládá v C# s jedinou definicí (`PageTagStore.ResolveAsync`, `SkillStore.ContactsByNameAsync`, `SkillStore.OwnContactAsync`). Nakonec převod těchto míst | střední | 3–4 |
 
 Dávky 7–10 na sobě nezávisí a jejich pořadí může řídit to, kde se zrovna nepracuje jinde (dnes 5.4 mění diagramy
 a tabule ve větvi `claude/atlas-5-4-306e26`; Boards a dotčené Pages přijdou na řadu až po jejím sloučení). Odstranění
@@ -442,6 +442,21 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    - g) graf obsahu (`ContentReferenceStore`), odvozený index stejného tvaru jako f): otisky stavu zdrojů (`PageStamp`, `BoardStamp`) jsou definované jednou v SQL, se kterým porovnává úklid, a zápis je upsert zdroje, smazání a hromadné vložení. Jeho prostá čtení (karty tabule, komentáře, prostory) a zámek úklidu jdou přes QueryOver a `AtlasLocks`.
    - **Strop výjimek:** 120 → 146 (26 volání), s g) 151.
    - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká (spolu s případy 7 a 8).
+10. **Co v dávce 10 zůstává nativní** (rozhodla rodičovská session):
+   - a) fulltext komentářů;
+   - b) pgvector: nejbližší témata, zápis vektoru tématu, přepočet sousedů a podobné stránky podle významu. Evidence generace indexu (aktivní generace, změněné texty, kontrola sousedů, úklid, čtení sousedů a dávky témat) **není** obhájená: patří do jádra dávky 9 (5.5) a v dluhu má dávku 9;
+   - c) upserty, na kterých závisí souběh: nový štítek, hodnocení, vazba témat, vyřešená mezera, tajemství záznamu hledání a hromadný zápis záznamu hledání;
+   - e) rekurze: kontrola cyklu a kategorie zděděná po vazbách `part_of`;
+   - f) odvozené řádky komentáře (zmínky a dokument hledání);
+   - g) fazeta prostorů velkého dotazu hledání (§ 3).
+
+   K tomu dvě místa podle stejných pravidel. Mezery hledání (`mode() WITHIN GROUP`, `FILTER`) QueryOver nevyjádří. Stránkování komentářů za kurzorem je řádkové porovnání (`(CreatedAt, Id) < (…)`), které EXPLAIN ukazuje jako Index Cond na `IX_Comment_Timeline`. Forma s OR, kterou by vygeneroval QueryOver, hledá jen podle `ObjectId` a novější komentáře odfiltrovává; „Rows Removed by Filter“ roste s hloubkou stránky.
+
+   d) Sloučení témat a přesun hodnocení při sloučení kontaktů se převedly na entity a LINQ DML. `MergeTopicsResultTests` jejich výsledek nejdřív zafixoval nad SQL a beze změny prochází i po převodu. Hodnocení se skládají jednou cestou (`FoldAsync`): vyšší úroveň, poznámka cíle napřed, abecedně nejmenší viditelnost, jak to dělalo `ON CONFLICT`.
+
+   Přístupová místa Skills, PageTags a hledání (`AccessiblePages`, `ActorCte`, `SpaceInAi`) mají v dluhu dávku 3; `Fold`, `->>` a `regexp_replace` dávku 14.
+   - **Strop výjimek:** 151 → 169 (18 volání).
+   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
 
 Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá
