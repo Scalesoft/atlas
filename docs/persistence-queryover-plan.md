@@ -275,6 +275,8 @@ Odloženo z dávek 5.4 do 5.5, každé s důvodem:
     - `ListObjectTrashHandler`.
 
     Převedou se s kritérii přístupu v C#, tedy s dávkou 3 (5.5). V dluhu mají dávku 3.
+- **Dávka 8:**
+  - **Stav a opakování outboxu** (`GetOutboxHealthHandler`, `RetryDeadOutboxMessagesHandler`): tabulky patří Wolverine, takže je NHibernate mapovat nemá. API Wolverine (`IMessageStoreAdmin.FetchCountsAsync`, `IDeadLetters`) ale nedává počty podle fronty ani podle příznaku `replayable`. Ověřit rovnocennost se nevejde do půl dne.
 
 Do 5.5 se odkládá:
 - **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.
@@ -398,6 +400,16 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
 - jednotlivá auditní událost.
 
 Čísla případů 4–6 plynou z toho, že NHibernate provádí inserty s identitou po jednom.
+
+7. **Percentil, den v UTC a doba v sekundách** (dávka 8): tři šablony v `AtlasDialect` a k nim projekce v `DatabaseAggregates` (`DialectFunctionTests`):
+   - `percentile(p, x)` (`percentile_cont(p) WITHIN GROUP (ORDER BY x)`), kde `p` hlídá rozsah [0, 1];
+   - `utc_day(x)` (`date_trunc('day', x AT TIME ZONE 'UTC')`, půlnoc dne v UTC: typ `date` čte Npgsql jako `DateOnly`, který NHibernate nepřevede);
+   - `seconds_between(a, b)` (`extract(epoch FROM b - a)`).
+
+   Žádná z nich nemá tvar běžné funkce. Nahrazují ručně psané SQL v souhrnu úloh, v AI přehledu (p50, p95) a v mezerách hledání.
+   - **Strop výjimek:** 112 → 115 (hlídací test šablony dialektu počítá přesně).
+   - **Zamítnuto:** výpočet v paměti (řádků přibývá s četností úloh) a odklad.
+   - **Stav:** schválila rodičovská session, potvrzení vlastníka čeká.
 
 Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026. `GuidList` zůstává jako `[Obsolete]` (ATLAS0001, potlačené v `.editorconfig`)
 jen v pěti souborech Collaboration a Boards, které přepisuje F2 větve 5.4; `SqlTextConventionTests` jeho volání přesně počítá

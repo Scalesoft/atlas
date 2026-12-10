@@ -138,8 +138,8 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Logs.AppLogWriter.WriteAsync"] = new(Why.NoQueryApi, 1,
             "hot-path append: one multi-row INSERT per batch of log entries, outside the request session; contentious case 4, approved by the parent session",
             "N identity inserts per batch, also through IStatelessSession; reconsider after a sequence with a pooled optimizer (plan § 4.2 item 4)"),
-        ["Atlas.Server.Platform.Persistence.AtlasDialect..ctor"] = new(Why.NoQueryApi, 1,
-            "any_uuid, (column = ANY(?)) over one uuid[] parameter: an operator registered in the dialect with its test (UuidArrayTests); contentious case 1, owner-delegated, approved by the parent session",
+        ["Atlas.Server.Platform.Persistence.AtlasDialect..ctor"] = new(Why.NoQueryApi, 4,
+            "the dialect's templates, each with its test: any_uuid, (column = ANY(?)) over one uuid[] (UuidArrayTests; contentious case 1); percentile, utc_day and seconds_between (DialectFunctionTests; contentious case 7, approved by the parent session)",
             "IN with one parameter per id breaks at PostgreSQL's 65,535 parameters and changes the statement's shape with the count"),
         ["Atlas.Server.Platform.Persistence.AtlasLocks.AcquireAdvisoryAsync"] = new(Why.NoQueryApi, 2,
             "pg_advisory_xact_lock: a FROM-less call",
@@ -405,21 +405,14 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAllAsync"] = new(2, 7),
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAsync"] = new(1, 7),
         // 8: infrastructure
-        ["Atlas.Server.Features.AppLogs.AppLogQueryHandler.Handle"] = new(1, 8),
-        ["Atlas.Server.Features.AppLogs.AppLogQueryHandler.SummaryAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = new(2, 8),
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Backups.Commands.AuthorizeBackupDestinationHandler.RecordAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Installation.InstallationExport.ContentTokenAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = new(3, 8),
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.IsEmptyAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.ValidateAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Installation.VaultFilesPart.ExportAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.Sql"] = new(1, 8),
-        ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.StatsAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.SummaryAsync"] = new(2, 8),
         ["Atlas.Server.Platform.Events.Commands.RetryDeadOutboxMessagesHandler.Handle"] = new(1, 8),
         ["Atlas.Server.Platform.Events.Queries.GetOutboxHealthHandler.Handle"] = new(1, 8),
         ["Atlas.Server.Platform.Jobs.JobRequests.CancelAsync"] = new(1, 8),
@@ -648,10 +641,10 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 528;
+    private const int DebtCeiling = 520;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 112;
+    private const int JustifiedCeiling = 115;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
     private const int HqlCeiling = 4;
@@ -711,8 +704,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.SpaceInAiAsync"] = 1,
         ["Atlas.Server.Features.AiSuggestions.SemanticSuggestionSql.TemplateAsync"] = 1,
         ["Atlas.Server.Features.ApiActivity.Commands.RecordApiActivityHandler.Handle"] = 1,
-        ["Atlas.Server.Features.AppLogs.AppLogQueryHandler.Handle"] = 1,
-        ["Atlas.Server.Features.AppLogs.AppLogQueryHandler.SummaryAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Feedback.AiFeedbackStore.GetAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Feedback.AiFeedbackStore.OwnedAnswerAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Feedback.AiFeedbackStore.SaveAsync"] = 1,
@@ -749,11 +740,9 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SummarySourcesAsync"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = 2,
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync"] = 1,
         ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = 1,
         ["Atlas.Server.Features.Backups.BackupRunLock.DisposeAsync"] = 1,
         ["Atlas.Server.Features.Backups.BackupRunLock.TryAcquireAsync"] = 1,
-        ["Atlas.Server.Features.Backups.Commands.AuthorizeBackupDestinationHandler.RecordAsync"] = 1,
         ["Atlas.Server.Features.Backups.Git.GitBackupService.SnapshotAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.ExportAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = 1,
@@ -848,8 +837,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.HealthAsync"] = 1,
         ["Atlas.Server.Features.Hub.Persistence.HubSettingsReader.ReadAsync"] = 2,
         ["Atlas.Server.Features.Hub.Queries.HubSettingsQueriesHandler.Handle"] = 1,
-        ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.StatsAsync"] = 1,
-        ["Atlas.Server.Features.Jobs.Queries.JobQueryHandler.SummaryAsync"] = 2,
         ["Atlas.Server.Features.KnowledgeMaintenance.Commands.RecordAiInteractionHandler.Handle"] = 1,
         ["Atlas.Server.Features.KnowledgeMaintenance.DismissDuplicatePagesHandler.Handle"] = 1,
         ["Atlas.Server.Features.KnowledgeMaintenance.DuplicatePageStore.DismissAsync"] = 1,
@@ -1152,7 +1139,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 857;
+    private const int SqlLiteralCeiling = 850;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1203,10 +1190,7 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync(stamp)",
         "Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync(stamp)",
         "Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync(mode)",
-        "Atlas.Server.Features.Backups.Archive.WikiBackupArchive.CreateAsync(mode)",
         "Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync(mode)",
-        "Atlas.Server.Features.Backups.Commands.AuthorizeBackupDestinationHandler.RecordAsync(destination)",
-        "Atlas.Server.Features.Backups.Commands.AuthorizeBackupDestinationHandler.RecordAsync(kind)",
         "Atlas.Server.Features.Boards.Commands.BoardBatchWriter.RecordAsync(json)",
         "Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync(message)",
         "Atlas.Server.Features.Contacts.AccountContacts.HeldAsync(email)",

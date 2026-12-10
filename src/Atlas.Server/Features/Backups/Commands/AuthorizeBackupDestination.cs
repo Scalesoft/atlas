@@ -166,12 +166,10 @@ public static class AuthorizeBackupDestinationHandler
     /// <summary>The fact and its access audit event: backup.downloaded for a download, backup.destination_changed otherwise.</summary>
     internal static async Task RecordAsync(ISession session, Guid actorId, string kind, string destination, CancellationToken ct)
     {
-        var id = await session.CreateSQLQuery("""INSERT INTO "BackupDestinationChange"("ActorId","Kind","Destination") VALUES(:actor,:kind,:destination) RETURNING "Id" """)
-            .SetParameter("actor", actorId).SetParameter("kind", kind)
-            .SetParameter("destination", destination.Length > 2000 ? destination[..2000] : destination)
-            .UniqueResultAsync<long>(ct);
+        var change = new BackupDestinationChange { ActorId = actorId, Kind = kind, Destination = destination.Length > 2000 ? destination[..2000] : destination };
+        await session.SaveAsync(change, ct);
         await AccessAuditLog.RecordAsync(session, actorId, kind == ArchiveDownload ? "backup.downloaded" : "backup.destination_changed",
-            AccessAuditLog.BackupDestinationChange, id, ct);
+            AccessAuditLog.BackupDestinationChange, change.Id, ct);
     }
 
     private static async Task<BackupDestinationApproval> ApproveAsync(ISecurityChangeGuard guard, UserAccount actor, List<(string, string)> changes,

@@ -46,6 +46,7 @@ public sealed class IntegrityRules : IPreUpdateEventListener, IPreDeleteEventLis
         ["PageAccessEvent"] = Audit,
         ["AccessAuditEvent"] = Audit,
         ["ApiActivity"] = Audit,
+        ["BackupDestinationChange"] = Audit,
         ["HubChange"] = Audit,
         ["RevokedBrowserSession"] = Audit,
         ["UserAccountRevision"] = History,

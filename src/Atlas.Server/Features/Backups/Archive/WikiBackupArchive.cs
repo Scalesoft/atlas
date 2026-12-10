@@ -114,7 +114,7 @@ public sealed class WikiBackupArchive(AtlasDatabase database, AttachmentFiles at
                     hasSummaries |= written.Summaries;
                     hasVersions |= written.Versions;
                 }
-                var wikiName = await session.CreateSQLQuery("SELECT \"Name\" FROM \"Workspace\" WHERE \"Id\"=1").UniqueResultAsync<string>(ct) ?? "Atlas";
+                var wikiName = (await session.GetAsync<Workspace>(1, ct))?.Name ?? "Atlas";
                 await writer.JsonAsync("wiki.json", new BackupWiki(wikiName, spaceRows.Select(x => x.Id).ToList(), pages.Select(x => x.Id).ToList(),
                     allAssets.Select(x => x.Attachment.Id).ToList(), authors), ct);
                 await writer.TextAsync("README.md", """
