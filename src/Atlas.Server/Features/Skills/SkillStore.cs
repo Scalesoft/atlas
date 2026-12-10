@@ -234,10 +234,9 @@ public sealed class SkillStore(ISession session)
     {
         if (remove)
         {
-            return await session.CreateSQLQuery("""
-                DELETE FROM "SkillRating" WHERE "ContactId" = :contact AND "TagId" = :tag AND "RaterId" = :rater AND "ContextTagId" IS NOT DISTINCT FROM :context
-                """).SetParameter("contact", contactId).SetParameter("tag", tagId).SetParameter("rater", raterId).SetParameter("context", context, NHibernateUtil.Guid)
-                .ExecuteUpdateAsync(ct) > 0;
+            var ratings = session.Query<Domain.SkillRating>().Where(r => r.ContactId == contactId && r.TagId == tagId && r.RaterId == raterId);
+            return await (context is { } product ? ratings.Where(r => r.ContextTagId == product) : ratings.Where(r => r.ContextTagId == null))
+                .DeleteAsync(ct) > 0;
         }
         return await session.CreateSQLQuery("""
             INSERT INTO "SkillRating"("Id","ContactId","TagId","RaterId","Level","Visibility","Note","UpdatedAt","ContextTagId")
@@ -308,12 +307,15 @@ public sealed class SkillStore(ISession session)
         {
             (tag, parent) = (parent, tag);
         }
-        await (remove
-            ? session.CreateSQLQuery("""DELETE FROM "TagRelation" WHERE "TagId" = :tag AND "ParentId" = :parent AND "Kind" = :kind""")
-            : session.CreateSQLQuery("""
+        if (remove)
+        {
+            await session.Query<Domain.TagRelation>().Where(r => r.TagId == tag && r.ParentId == parent && r.Kind == kind).DeleteAsync(ct);
+            return;
+        }
+        await session.CreateSQLQuery("""
                 INSERT INTO "TagRelation"("TagId","ParentId","Kind","CreatedAt","CreatedById") VALUES (:tag, :parent, :kind, :now, :actor)
                 ON CONFLICT ("TagId","ParentId") DO UPDATE SET "Kind" = EXCLUDED."Kind"
-                """).SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime).SetParameter("actor", actor))
+                """).SetParameter("now", DateTime.UtcNow, NHibernateUtil.UtcDateTime).SetParameter("actor", actor)
             .SetParameter("tag", tag).SetParameter("parent", parent).SetParameter("kind", kind).ExecuteUpdateAsync(ct);
     }
 
@@ -333,10 +335,12 @@ public sealed class SkillStore(ISession session)
             }, row => (row.GetGuid(0), row.GetGuid(1)), ct);
 
     /// <summary>The links among :tags: part_of (narrower → broader) and related.</summary>
-    public Task<List<(Guid TagId, Guid ParentId, string Kind)>> RelationsAmongAsync(Guid[] tags, CancellationToken ct)
-        => session.ReadRowsAsync("""
-            SELECT "TagId", "ParentId", "Kind" FROM "TagRelation" WHERE "TagId" = ANY(:tags) AND "ParentId" = ANY(:tags)
-            """, new Dictionary<string, object> { ["tags"] = tags }, row => (row.GetGuid(0), row.GetGuid(1), row.GetString(2)), ct);
+    public async Task<List<(Guid TagId, Guid ParentId, string Kind)>> RelationsAmongAsync(Guid[] tags, CancellationToken ct)
+    {
+        var rows = await session.QueryOver<Domain.TagRelation>().Where(new UuidIn(nameof(Domain.TagRelation.TagId), tags))
+            .And(new UuidIn(nameof(Domain.TagRelation.ParentId), tags)).Select(r => r.TagId, r => r.ParentId, r => r.Kind).ListAsync<object[]>(ct);
+        return rows.Select(row => ((Guid)row[0], (Guid)row[1], (string)row[2])).ToList();
+    }
 
     /// <summary>A merged contact's ratings go to the contact it went into (MergeContactsHandler); one rater's two keep the higher level and the more private visibility (as <see cref="MergeAsync"/>).</summary>
     public static Task MoveContactAsync(ISession session, Guid from, Guid into, CancellationToken ct)
@@ -361,9 +365,8 @@ public sealed class SkillStore(ISession session)
     /// <summary>Removes a topic from a person for everyone (the person or a wiki admin, SkillsHandler): every rating others may count and
     /// the remover's own. Others' private ones stay theirs: nobody else sees them.</summary>
     public Task RemoveTopicAsync(Guid contactId, Guid tagId, Guid actor, CancellationToken ct)
-        => session.CreateSQLQuery("""
-            DELETE FROM "SkillRating" WHERE "ContactId" = :contact AND "TagId" = :tag AND ("Visibility" <> 'private' OR "RaterId" = :actor)
-            """).SetParameter("contact", contactId).SetParameter("tag", tagId).SetParameter("actor", actor).ExecuteUpdateAsync(ct);
+        => session.Query<Domain.SkillRating>().Where(r => r.ContactId == contactId && r.TagId == tagId && (r.Visibility != "private" || r.RaterId == actor))
+            .DeleteAsync(ct);
 
     /// <summary>Whether the tag is on a page (now) the reader may not edit, or (MCP) one of a space out of AI: a merge would retag it.</summary>
     public async Task<bool> TaggedBeyondAsync(UserAccount actor, bool aiScopeOnly, Guid tagId, CancellationToken ct)
