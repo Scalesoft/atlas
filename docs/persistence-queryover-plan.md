@@ -290,6 +290,7 @@ Do 5.5 se odkládá:
 - **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.
 - **Jádro dávky 9** (fronta `IndexStore`/`IndexTasks`, zámky `ConversationStore`): hrozí změna pořadí zámků.
 - **Dávka 13** (závěr, `Debt` = 0): bez dávek 3, 11 a 12 se nedá uzavřít.
+- **Exporty do PDF na hodinách databáze:** pět zápisů `NextAttemptAt` (`PagePdfExportHandler`, `PagePdfExportRunner`) a čtení k vyřízení (`now` a `now − 30 s`) přejdou na `DatabaseTime`, s testem, který posune hodiny. Dnes se „usazení“ porovnává `ActiveFrom` zapsané databází s hodinami aplikace. Je to tak už před převodem v 5.4, převod to nezhoršil; jde o změnu chování mimo převod.
 
 **Adresáře přístupů** (rozhodnutí 5): řazení `"Role" DESC NULLS LAST` se zachová řadicím klíčem `coalesce(max role, -1)`
 sestupně (QueryOver ani LINQ `NULLS LAST` neznají a sestupné řazení v PostgreSQL dává `NULL` první); `max(...) FILTER`
