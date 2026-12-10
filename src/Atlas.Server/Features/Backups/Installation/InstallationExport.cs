@@ -43,7 +43,7 @@ public sealed class InstallationExport(BackupCatalog catalog)
         await session.CreateSQLQuery("SET LOCAL TimeZone = 'UTC'").ExecuteUpdateAsync(ct);
         // Every transaction below the snapshot's xmin has finished: a row with an older xmin was in the previous export.
         var horizon = await session.CreateSQLQuery("SELECT CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint)").UniqueResultAsync<long>(ct);
-        var schema = await session.CreateSQLQuery("SELECT coalesce(max(\"Version\"), 0) FROM \"SchemaVersion\"").UniqueResultAsync<long>(ct);
+        var schema = await SchemaVersion.CurrentAsync(session, ct);
         // A row carries the 32-bit xid; after the counter wraps into a new epoch everything is compared once.
         var since = changedSince is { } previous && previous >> 32 == horizon >> 32 && sink.KeyId == key?.Id ? previous & 0xFFFFFFFF : (long?)null;
         var files = await FilesAsync(session, sink, key, since, ct) ?? (await FilesAsync(session, sink, key, null, ct))!;
@@ -94,7 +94,7 @@ public sealed class InstallationExport(BackupCatalog catalog)
     internal async Task<string> ContentTokenAsync(ISession session, BackupKey? key, CancellationToken ct)
     {
         var text = new StringBuilder(key?.Id ?? "-").Append('|')
-            .Append(await session.CreateSQLQuery("SELECT coalesce(max(\"Version\"), 0) FROM \"SchemaVersion\"").UniqueResultAsync<long>(ct));
+            .Append(await SchemaVersion.CurrentAsync(session, ct));
         foreach (var module in catalog.Modules)
         {
             text.Append('|').Append(module.ModuleId).Append(':').Append(module.FormatVersion).Append(':').Append(await module.ChangeStampAsync(session, ct));

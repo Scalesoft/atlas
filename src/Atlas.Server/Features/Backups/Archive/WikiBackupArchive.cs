@@ -1,4 +1,7 @@
 using System.Data;
+using NHibernate.Criterion;
+using NHibernate;
+using NHibernate.Linq;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -32,11 +35,13 @@ public sealed class WikiBackupArchive(AtlasDatabase database, AttachmentFiles at
 
     private static async Task<string> ContentTokenAsync(ISession session, string mode, CancellationToken ct)
     {
-        var sql = "SELECT r.\"Id\",r.\"Version\" FROM \"PageRevision\" r JOIN \"Page\" p ON p.\"Id\"=r.\"PageId\"";
         // A purged page (a tombstone in the trash) is in no archive: a restore must never bring it back.
-        sql += mode == "latest" ? " WHERE NOT p.\"IsTrashed\"" : " WHERE p.\"PurgedAt\" IS NULL";
-        sql += " ORDER BY r.\"Id\"";
-        var revisions = await session.CreateSQLQuery(sql).SetMaxResults(BackupFormat.MaximumEntries + 1).ListAsync<object[]>(ct);
+        var latest = mode == "latest";
+        var revisions = await (from r in session.Query<PageRevision>()
+                               join p in session.Query<Page>() on r.PageId equals p.Id
+                               where latest ? !p.IsTrashed : p.PurgedAt == null
+                               orderby r.Id
+                               select new { r.Id, r.Version }).Take(BackupFormat.MaximumEntries + 1).ToListAsync(ct);
         if (revisions.Count > BackupFormat.MaximumEntries)
         {
             throw new InvalidDataException("Historie wiki překračuje limit zálohy.");
@@ -45,10 +50,10 @@ public sealed class WikiBackupArchive(AtlasDatabase database, AttachmentFiles at
         hash.AppendData(Encoding.UTF8.GetBytes(mode + "\n"));
         foreach (var row in revisions)
         {
-            hash.AppendData(Encoding.UTF8.GetBytes($"{row[0]:D}:{row[1]}\n"));
+            hash.AppendData(Encoding.UTF8.GetBytes($"{row.Id:D}:{row.Version}\n"));
         }
-        var flaggedSql = "SELECT \"Id\" FROM \"Page\" WHERE \"IsTemplate\"" + (mode == "latest" ? " AND NOT \"IsTrashed\"" : " AND \"PurgedAt\" IS NULL") + " ORDER BY \"Id\"";
-        var flagged = await session.CreateSQLQuery(flaggedSql).SetMaxResults(10001).ListAsync<Guid>(ct);
+        var flagged = await session.Query<Page>().Where(p => p.IsTemplate && (latest ? !p.IsTrashed : p.PurgedAt == null)).OrderBy(p => p.Id)
+            .Select(p => p.Id).Take(10001).ToListAsync(ct);
         if (flagged.Count > 10000)
             throw new InvalidDataException("Záloha může obsahovat nejvýše 10 000 stránek.");
         foreach (var id in flagged)
@@ -285,17 +290,18 @@ public sealed class WikiBackupArchive(AtlasDatabase database, AttachmentFiles at
 
     private static async Task RequireContentBudgetAsync(ISession session, string mode, CancellationToken ct)
     {
-        var contentSizeSql = "SELECT CAST(COALESCE(sum(CAST(octet_length(r.\"ContentJson\") AS bigint)+octet_length(r.\"Markdown\")),0) AS bigint) " +
-            "FROM \"PageRevision\" r JOIN \"Page\" p ON p.\"Id\"=r.\"PageId\"";
-        if (mode == "latest")
-        {
-            contentSizeSql += " WHERE NOT p.\"IsTrashed\" AND (r.\"ActiveTo\" IS NULL OR r.\"Id\"=p.\"PublishedRevisionId\")";
-        }
-        else
-        {
-            contentSizeSql += " WHERE p.\"PurgedAt\" IS NULL";
-        }
-        if (await session.CreateSQLQuery(contentSizeSql).UniqueResultAsync<long>(ct) > BackupFormat.MaximumMetadataBytes)
+        PageRevision revision = null!;
+        Page page = null!;
+        var revisions = session.QueryOver(() => revision).JoinEntityAlias(() => page, () => page.Id == revision.PageId, NHibernate.SqlCommand.JoinType.InnerJoin);
+        revisions = mode == "latest"
+            ? revisions.Where(() => !page.IsTrashed && (revision.ActiveTo == null || revision.Id == page.PublishedRevisionId))
+            : revisions.Where(() => page.PurgedAt == null);
+        // The two columns' bytes summed apart (in one statement) and added here.
+        var sums = await revisions.Select(
+                Projections.Sum(Projections.SqlFunction("octet_length", NHibernateUtil.Int64, Projections.Property(() => revision.ContentJson))),
+                Projections.Sum(Projections.SqlFunction("octet_length", NHibernateUtil.Int64, Projections.Property(() => revision.Markdown))))
+            .SingleOrDefaultAsync<object[]>(ct);
+        if (Convert.ToInt64(sums[0] ?? 0L) + Convert.ToInt64(sums[1] ?? 0L) > BackupFormat.MaximumMetadataBytes)
         {
             throw new InvalidDataException("Textový obsah wiki překračuje limit zálohy.");
         }

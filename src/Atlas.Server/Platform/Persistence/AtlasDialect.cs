@@ -36,5 +36,7 @@ public sealed class AtlasDialect : PostgreSQL83Dialect
         // Text search in criteria: a position without LIKE wildcards (AccessQuery), and accent-folded matching (AdministrationReads).
         RegisterFunction("strpos", new StandardSQLFunction("strpos", NHibernateUtil.Int32));
         RegisterFunction("unaccent", new StandardSQLFunction("public.unaccent", NHibernateUtil.String));
+        // The bytes of a text (the backup's content budget).
+        RegisterFunction("octet_length", new StandardSQLFunction("octet_length", NHibernateUtil.Int64));
     }
 }

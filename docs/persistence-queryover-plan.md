@@ -277,6 +277,8 @@ Odloženo z dávek 5.4 do 5.5, každé s důvodem:
     Převedou se s kritérii přístupu v C#, tedy s dávkou 3 (5.5). V dluhu mají dávku 3.
 - **Dávka 8:**
   - **Stav a opakování outboxu** (`GetOutboxHealthHandler`, `RetryDeadOutboxMessagesHandler`): tabulky patří Wolverine, takže je NHibernate mapovat nemá. API Wolverine (`IMessageStoreAdmin.FetchCountsAsync`, `IDeadLetters`) ale nedává počty podle fronty ani podle příznaku `replayable`. Ověřit rovnocennost se nevejde do půl dne.
+  - **`OperationalRetention`:** obecný mechanismus nad více než 20 tabulkami, které konfigurace jmenuje řetězci (včetně `wolverine_dead_letters` a řady nemapovaných tabulek). Převod na LINQ DML znamená namapovat každou z nich a zavést typovanou konfiguraci. Číslování řádků po oddílech zůstane třídy F.
+  - **`InstallationRestore.IsEmptyAsync`:** potřebuje operátory `jsonb` (`->>`, `-` s polem klíčů), které dialekt zatím neregistruje (§ 4.2, bod 1).
 
 Do 5.5 se odkládá:
 - **Dávky 3, 11 a 12** (pravidla přístupu v C#, zápisy přístupů, zrušení pohledů): je to přepis bezpečnosti se změnou schématu, který nic nepřinese dřív než v dávce 12, a nepatří do stejného vydání jako přepis synchronizace.

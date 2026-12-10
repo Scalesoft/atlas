@@ -405,20 +405,12 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAllAsync"] = new(2, 7),
         ["Atlas.Server.Platform.Resources.RelationAnchor.ReadAsync"] = new(1, 7),
         // 8: infrastructure
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = new(2, 8),
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = new(1, 8),
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.ContentTokenAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = new(3, 8),
+        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = new(2, 8),
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.IsEmptyAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Backups.Installation.InstallationRestore.ValidateAsync"] = new(1, 8),
-        ["Atlas.Server.Features.Backups.Installation.VaultFilesPart.ExportAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Events.Commands.RetryDeadOutboxMessagesHandler.Handle"] = new(1, 8),
         ["Atlas.Server.Platform.Events.Queries.GetOutboxHealthHandler.Handle"] = new(1, 8),
-        ["Atlas.Server.Platform.Jobs.JobRequests.CancelAsync"] = new(1, 8),
-        ["Atlas.Server.Platform.Jobs.JobRequests.LockJobAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = new(2, 8),
-        ["Atlas.Server.Platform.Jobs.JobRequests.RetryAsync"] = new(2, 8),
         ["Atlas.Server.Platform.Jobs.JobRequests.UpsertQueuedAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Retention.OperationalRetention.CountAsync"] = new(1, 8),
         ["Atlas.Server.Platform.Retention.OperationalRetention.DeleteAsync"] = new(1, 8),
@@ -641,7 +633,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 520;
+    private const int DebtCeiling = 509;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 115;
@@ -739,30 +731,25 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync"] = 3,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync"] = 1,
         ["Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SummarySourcesAsync"] = 1,
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync"] = 2,
-        ["Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync"] = 1,
         ["Atlas.Server.Features.Backups.BackupRunLock.DisposeAsync"] = 1,
         ["Atlas.Server.Features.Backups.BackupRunLock.TryAcquireAsync"] = 1,
         ["Atlas.Server.Features.Backups.Git.GitBackupService.SnapshotAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.ExportAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AccountNamesPart.RestoreAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.AttachmentBlobsPart.ExportAsync"] = 2,
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.ContentTokenAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.InstallationExport.WatermarkAsync"] = 1,
-        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = 3,
+        ["Atlas.Server.Features.Backups.Installation.InstallationExport.WriteAsync"] = 2,
         ["Atlas.Server.Features.Backups.Installation.InstallationModules..cctor"] = 9,
         ["Atlas.Server.Features.Backups.Installation.InstallationModules.Catalog"] = 3,
         ["Atlas.Server.Features.Backups.Installation.InstallationModules.Queue"] = 1,
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.ClearAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.IsEmptyAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.InstallationRestore.RestoreTablesAsync"] = 3,
-        ["Atlas.Server.Features.Backups.Installation.InstallationRestore.ValidateAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.TableBackup.ChangeStampAsync"] = 2,
         ["Atlas.Server.Features.Backups.Installation.TableBackup.ExportRowsAsync"] = 2,
         ["Atlas.Server.Features.Backups.Installation.TableBackup.InsertAsync"] = 2,
         ["Atlas.Server.Features.Backups.Installation.TableBackup.RestoreRowsAsync"] = 1,
         ["Atlas.Server.Features.Backups.Installation.TableSchema.ReadAsync"] = 3,
-        ["Atlas.Server.Features.Backups.Installation.VaultFilesPart.ExportAsync"] = 1,
         ["Atlas.Server.Features.Boards.BoardContent..cctor"] = 1,
         ["Atlas.Server.Features.Boards.BoardContent.Followed"] = 4,
         ["Atlas.Server.Features.Boards.BoardContent.ListAsync"] = 2,
@@ -1091,10 +1078,7 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Platform.Identity.ShareRevocation.Revoke"] = 2,
         ["Atlas.Server.Platform.Identity.ShareRevocation.SpaceGrantsClosedAsync"] = 1,
         ["Atlas.Server.Platform.Identity.SpaceRoles.InAiAsync"] = 1,
-        ["Atlas.Server.Platform.Jobs.JobRequests.CancelAsync"] = 1,
-        ["Atlas.Server.Platform.Jobs.JobRequests.LockJobAsync"] = 1,
         ["Atlas.Server.Platform.Jobs.JobRequests.QueueAsync"] = 2,
-        ["Atlas.Server.Platform.Jobs.JobRequests.RetryAsync"] = 2,
         ["Atlas.Server.Platform.Jobs.JobRequests.UpsertQueuedAsync"] = 1,
         ["Atlas.Server.Platform.Jobs.JobRunner.EndAsync"] = 1,
         ["Atlas.Server.Platform.Linking.ContentReferenceStore.CommentsAsync"] = 1,
@@ -1139,7 +1123,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 850;
+    private const int SqlLiteralCeiling = 839;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>
@@ -1189,8 +1173,6 @@ public sealed partial class SqlTextConventionTests
         "Atlas.Server.Features.Assistant.Persistence.ConversationStore.RepinProfileAsync(compatibility)",
         "Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.SourcesAsync(stamp)",
         "Atlas.Server.Features.Assistant.Sources.AnswerSourceSql.StatusAsync(stamp)",
-        "Atlas.Server.Features.Backups.Archive.WikiBackupArchive.ContentTokenAsync(mode)",
-        "Atlas.Server.Features.Backups.Archive.WikiBackupArchive.RequireContentBudgetAsync(mode)",
         "Atlas.Server.Features.Boards.Commands.BoardBatchWriter.RecordAsync(json)",
         "Atlas.Server.Features.Collaboration.Domain.CollaborationCheckpoints.RequireNoForeignUnsavedAsync(message)",
         "Atlas.Server.Features.Contacts.AccountContacts.HeldAsync(email)",

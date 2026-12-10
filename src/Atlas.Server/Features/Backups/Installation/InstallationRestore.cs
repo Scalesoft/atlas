@@ -145,7 +145,7 @@ public sealed class InstallationRestore(AtlasDatabase database, BackupCatalog ca
         var restored = catalog.Modules.SelectMany(x => x.Tables).Where(x => !x.Secure || mode == RestoreMode.Full).Select(x => x.Name)
             .Append("UserAccount").ToHashSet(StringComparer.Ordinal);
         var context = new RestoreContext(backup, mode, restored);
-        var schemaVersion = await session.CreateSQLQuery("SELECT coalesce(max(\"Version\"), 0) FROM \"SchemaVersion\"").UniqueResultAsync<long>(ct);
+        var schemaVersion = await SchemaVersion.CurrentAsync(session, ct);
         if (backup.Manifest.Schema > schemaVersion)
         {
             context.Problems.Add($"Záloha je z novější verze Atlasu (schéma {backup.Manifest.Schema}, tato instalace {schemaVersion}). Aktualizujte Atlas a obnovu opakujte.");
