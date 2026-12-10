@@ -127,14 +127,10 @@ public sealed class FillRequirementSystemsHandler(ISession session, IAtlasLocks 
     }
 
     public static async Task<RequirementSystemsProgress> ProgressAsync(ISession session, long runId, CancellationToken ct)
-        => await session.CreateSQLQuery("""SELECT CAST("Progress" AS text) AS "Progress" FROM "JobRun" WHERE "Id" = :id""")
-            .AddScalar("Progress", NHibernateUtil.String).SetParameter("id", runId).UniqueResultAsync<string?>(ct) is { } json
-            ? JsonSerializer.Deserialize<RequirementSystemsProgress>(json, JsonSerializerOptions.Web)!
-            : RequirementSystemsProgress.Empty;
+        => await JobRunProgress.ReadAsync(session, runId, RequirementSystemsProgress.Empty, ct);
 
     private static Task StoreAsync(ISession session, long runId, RequirementSystemsProgress progress, CancellationToken ct)
-        => session.CreateSQLQuery("""UPDATE "JobRun" SET "Progress" = CAST(:progress AS jsonb) WHERE "Id" = :id""")
-            .SetParameter("progress", JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)).SetParameter("id", runId).ExecuteUpdateAsync(ct);
+        => JobRunProgress.WriteAsync(session, runId, progress, ct);
 
     /// <summary>The next page of the run after its checkpoint: of the pages a follow-up is for, else of every page holding a provenance.</summary>
     private static async Task<Guid?> NextAsync(ISession session, RequirementSystemsProgress progress, CancellationToken ct)

@@ -334,19 +334,15 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageVerifications.Queries.SpaceReadership.SpaceReadsAsync"] = new(1, 7),
         ["Atlas.Server.Features.PageVerifications.SendVerificationNoticesHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.ActiveAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.Handle"] = new(2, 7),
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.ProgressAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.SkipAsync"] = new(2, 7),
+        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.Handle"] = new(1, 7),
+        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.SkipAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.UnsavedAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.EditingAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.Handle"] = new(3, 7),
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.ProgressAsync"] = new(1, 7),
+        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.ActiveAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.CatalogSystemsAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.Handle"] = new(2, 7),
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.NextAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.ProgressAsync"] = new(1, 7),
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.StoreAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.UnsavedAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Commands.SavePageHandler.RedirectMergedContactsAsync"] = new(1, 7),
         ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.CatalogsAsync"] = new(1, 7),
@@ -624,7 +620,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the debt's calls. Lowered with every conversion, in the same commit; raised only by the owner's explicit decision.</summary>
-    private const int DebtCeiling = 479;
+    private const int DebtCeiling = 472;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
     private const int JustifiedCeiling = 120;
@@ -888,19 +884,15 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.PageVerifications.Queries.SpaceReadership.SpaceReadsAsync"] = 1,
         ["Atlas.Server.Features.PageVerifications.SendVerificationNoticesHandler.Handle"] = 2,
         ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.ActiveAsync"] = 1,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.Handle"] = 2,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.ProgressAsync"] = 1,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.SkipAsync"] = 2,
+        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.Handle"] = 1,
+        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.SkipAsync"] = 1,
         ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsHeadingsHandler.UnsavedAsync"] = 1,
         ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.EditingAsync"] = 1,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.Handle"] = 3,
-        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.ProgressAsync"] = 1,
+        ["Atlas.Server.Features.Pages.Commands.ConvertRequirementsOverviewHandler.Handle"] = 2,
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.ActiveAsync"] = 1,
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.CatalogSystemsAsync"] = 1,
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.Handle"] = 2,
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.NextAsync"] = 1,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.ProgressAsync"] = 1,
-        ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.StoreAsync"] = 1,
         ["Atlas.Server.Features.Pages.Commands.FillRequirementSystemsHandler.UnsavedAsync"] = 1,
         ["Atlas.Server.Features.Pages.Commands.SavePageHandler.RedirectMergedContactsAsync"] = 1,
         ["Atlas.Server.Features.Pages.Domain.RequirementPageConversion.CatalogsAsync"] = 1,
@@ -1098,7 +1090,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 813;
+    private const int SqlLiteralCeiling = 806;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     /// <summary>The calls of the obsolete GuidList that remain until the Collaboration/Boards batch after F2 (GuidList_is_called_only_where_the_list_says).</summary>

@@ -77,8 +77,7 @@ public sealed class ConvertRequirementsHeadingsHandler(ISession session, IAtlasL
             progress.Refused + result.Refused, progress.Requirements + reports.Sum(x => x.Before.Count), progress.Cases + reports.Sum(x => x.Cases.Count),
             progress.Losses + reports.Sum(x => x.Losses.Count(l => l.Accepted is null)), progress.Gains + reports.Sum(x => x.Gains.Count(g => g.Accepted is null)),
             dryRunUse ?? await conversion.UseAsync(ct), progress.Failed);
-        await session.CreateSQLQuery("""UPDATE "JobRun" SET "Progress" = CAST(:progress AS jsonb) WHERE "Id" = :id""")
-            .SetParameter("progress", JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)).SetParameter("id", command.RunId).ExecuteUpdateAsync(ct);
+        await JobRunProgress.WriteAsync(session, command.RunId, progress, ct);
         return new RequirementsHeadingsRound(batch.Count, progress, reports);
     }
 
@@ -105,8 +104,7 @@ public sealed class ConvertRequirementsHeadingsHandler(ISession session, IAtlasL
         var page = (await session.CreateSQLQuery(NextPages).AddScalar("PageId", NHibernateUtil.Guid)
             .SetParameter("after", progress.AfterPageId).SetParameter("pages", 1).ListAsync<Guid>(ct)).Cast<Guid?>().FirstOrDefault();
         progress = page is { } skipped ? progress with { AfterPageId = skipped, Pages = progress.Pages + 1, Failed = progress.Failed + 1 } : progress;
-        await session.CreateSQLQuery("""UPDATE "JobRun" SET "Progress" = CAST(:progress AS jsonb) WHERE "Id" = :id""")
-            .SetParameter("progress", JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)).SetParameter("id", runId).ExecuteUpdateAsync(ct);
+        await JobRunProgress.WriteAsync(session, runId, progress, ct);
         return progress;
     }
 
@@ -121,10 +119,7 @@ public sealed class ConvertRequirementsHeadingsHandler(ISession session, IAtlasL
             .Select(row => new CheckpointLivePage((Guid)row[0], (Guid)row[1])).FirstOrDefault();
 
     public static async Task<RequirementsHeadingsProgress> ProgressAsync(ISession session, long runId, CancellationToken ct)
-        => await session.CreateSQLQuery("""SELECT CAST("Progress" AS text) AS "Progress" FROM "JobRun" WHERE "Id" = :id""")
-            .AddScalar("Progress", NHibernateUtil.String).SetParameter("id", runId).UniqueResultAsync<string?>(ct) is { } json
-            ? JsonSerializer.Deserialize<RequirementsHeadingsProgress>(json, JsonSerializerOptions.Web)!
-            : RequirementsHeadingsProgress.Empty;
+        => await JobRunProgress.ReadAsync(session, runId, RequirementsHeadingsProgress.Empty, ct);
 
     /// <summary>A working or published revision of a page not purged (in the trash too, a template too).</summary>
     private const string Current = RequirementPageConversion.Current;

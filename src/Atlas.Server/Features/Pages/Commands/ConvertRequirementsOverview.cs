@@ -108,16 +108,12 @@ public sealed class ConvertRequirementsOverviewHandler(ISession session, IAtlasL
         }
         progress = new RequirementsOverviewProgress(batch[^1], progress.Pages + batch.Count, progress.Revisions + written,
             progress.Deferred + editing.Count, progress.Refused + refused);
-        await session.CreateSQLQuery("""UPDATE "JobRun" SET "Progress" = CAST(:progress AS jsonb) WHERE "Id" = :id""")
-            .SetParameter("progress", JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)).SetParameter("id", command.RunId).ExecuteUpdateAsync(ct);
+        await JobRunProgress.WriteAsync(session, command.RunId, progress, ct);
         return new RequirementsOverviewRound(batch.Count, progress);
     }
 
     public static async Task<RequirementsOverviewProgress> ProgressAsync(ISession session, long runId, CancellationToken ct)
-        => await session.CreateSQLQuery("""SELECT CAST("Progress" AS text) AS "Progress" FROM "JobRun" WHERE "Id" = :id""")
-            .AddScalar("Progress", NHibernateUtil.String).SetParameter("id", runId).UniqueResultAsync<string?>(ct) is { } json
-            ? JsonSerializer.Deserialize<RequirementsOverviewProgress>(json, JsonSerializerOptions.Web)!
-            : RequirementsOverviewProgress.Empty;
+        => await JobRunProgress.ReadAsync(session, runId, RequirementsOverviewProgress.Empty, ct);
 
     /// <summary>Of <paramref name="pages"/>, those with unsaved live edits that change their content or with live activity in the last
     /// <see cref="PassDelay"/>: a reset would lose or interrupt them (also pages.requirements-headings).</summary>
