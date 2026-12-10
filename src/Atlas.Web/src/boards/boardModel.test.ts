@@ -439,3 +439,28 @@ describe("board model: membership (objects spec §5.4)", () => {
     expect(itemOf(board, "a")).not.toHaveProperty("parent");
   });
 });
+
+describe("board model: a block edited in its live document (F2)", () => {
+  const code = (text: string) => ({ type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text }] });
+  const block = (id: string, node: unknown): BoardItem => ({ id, kind: "block", x: 0, y: 0, width: 320, height: 200, z: 1, props: { block: node } as BoardItem["props"] });
+
+  it("takes the editing as one history step without a batch (the server holds it), and undoes it with a batch", () => {
+    const board = model([block("b", code("a"))]);
+    // The server writes the document into the block: the board hears its batch while the block is still edited.
+    board.receive({ sequence: 11, operationId: "propagated", changes: [{ type: "set", itemId: "b", props: { block: code("ab") } }] });
+    expect(board.apply([{ type: "recorded", itemId: "b", property: "prop:block", before: code("a"), after: code("ab") }])).toBeNull();
+    expect(board.canUndo).toBe(true);
+
+    expect(board.undo()!.changes).toEqual([{ type: "set", itemId: "b", props: { block: code("a") } }]);
+  });
+
+  it("reads a block the server stored with its keys sorted as the same block (an undo of it is not skipped)", () => {
+    const board = model([block("b", code("a"))]);
+    const batch = board.apply([{ type: "set", itemId: "b", props: { block: code("b") } }])!;
+    board.acknowledge(batch.operationId, { sequence: 11, duplicate: false });
+    // The server's canonical props: keys sorted (BoardProps.Canonical), as a reload or another tab reads them.
+    board.receive({ sequence: 12, operationId: "other", changes: [{ type: "set", itemId: "b", props: { block: { attrs: { language: null }, content: [{ text: "b", type: "text" }], type: "codeBlock" } } }] });
+
+    expect(board.undo()!.changes).toEqual([{ type: "set", itemId: "b", props: { block: code("a") } }]);
+  });
+});

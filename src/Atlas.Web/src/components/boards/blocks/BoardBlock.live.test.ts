@@ -24,13 +24,13 @@ function sharedEditor(block: BoardBlockNode) {
   return { controller, move: (state: Record<string, unknown>) => { controller.state = { ...controller.state, ...state }; listeners.forEach(listener => listener()); } };
 }
 
-function edit(liveBlock: ReturnType<typeof vi.fn>) {
+function edit(liveBlock: (itemId: string, signal: AbortSignal) => Promise<ReturnType<typeof session>>) {
   wrapper = shallowMount(BoardBlock, { props: { block: code("const a = 1"), editing: true, itemId: "item-1", host: { ...inertBlockHost, liveBlock } } });
   return wrapper;
 }
 
 describe("BoardBlock in its live document", () => {
-  it("stands in read-only while it joins, edits in the shared editor, and ends with the shared block as the board's one batch", async () => {
+  it("stands in read-only while it joins, edits in the shared editor, and ends as one history step from the opened block, sending no batch", async () => {
     let joined!: (value: ReturnType<typeof session>) => void;
     const liveBlock = vi.fn(() => new Promise<ReturnType<typeof session>>(resolve => { joined = resolve; }));
     edit(liveBlock);
@@ -47,8 +47,43 @@ describe("BoardBlock in its live document", () => {
     await flushPromises();
     await wrapper!.trigger("keydown", { key: "Escape" });
 
-    expect(wrapper!.emitted("commit")).toEqual([[code("const a = 2")]]);
+    // The server holds the block already (its document); a batch of this view could put back what a colleague typed meanwhile.
+    expect(wrapper!.emitted("record")).toEqual([[code("const a = 1"), code("const a = 2")]]);
+    expect(wrapper!.emitted("commit")).toBeUndefined();
     expect(wrapper!.emitted("save")).toBeUndefined();
+  });
+
+  it("ends without a change when it closes before the shared editor holds the document (nothing could be typed in it)", async () => {
+    let joined!: (value: ReturnType<typeof session>) => void;
+    edit(vi.fn(() => new Promise<ReturnType<typeof session>>(resolve => { joined = resolve; })));
+    await flushPromises();
+    // The stand-in's editor, built as the block was opened.
+    wrapper!.getComponent({ name: "MarkdownEditor" }).vm.$emit("created", sharedEditor(code("const a = 1")).controller);
+    joined(session("g1"));
+    await flushPromises();
+    expect(wrapper!.getComponent({ name: "MarkdownEditor" }).props("collaboration")).toBeDefined();
+    // A colleague's typing reaches the board meanwhile (the server's propagation).
+    await wrapper!.setProps({ block: code("const a = 5") });
+
+    await wrapper!.trigger("keydown", { key: "Escape" });
+
+    expect(wrapper!.emitted("cancel")).toHaveLength(1);
+    expect(wrapper!.emitted("commit") ?? wrapper!.emitted("record")).toBeUndefined();
+  });
+
+  it("goes on alone with what the shared document held when its session ends for good", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    const { controller, move } = sharedEditor(code("const a = 3"));
+    wrapper!.getComponent({ name: "MarkdownEditor" }).vm.$emit("created", controller);
+    await flushPromises();
+
+    move({ lifecycle: "failed", connection: "failed", error: { kind: "collaboration", message: "[DOCUMENT_FULL] Document size limit exceeded.", recoverable: false } });
+    await flushPromises();
+
+    const alone = wrapper!.getComponent({ name: "MarkdownEditor" });
+    expect(alone.props("collaboration")).toBeUndefined();
+    expect(alone.props("modelValue")).toEqual(controller.getValue());
   });
 
   it("joins again once when a colleague's write ended the document it had been online in, and edits alone when a join fails", async () => {

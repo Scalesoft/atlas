@@ -883,6 +883,11 @@ function commitBlock(id: string, node: BoardBlockNode) {
   saveBlock(id, node);
   endEdit(id);
 }
+/** The server holds the block (its live document wrote it): the board's history takes the editing as one step, its undo a batch. */
+function recordBlock(id: string, before: BoardBlockNode, after: BoardBlockNode) {
+  if (props.canEdit) emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id));
+  endEdit(id);
+}
 function removeItem(id: string) {
   void contactsLeft([id]);
   send(deleteChanges([id]));
@@ -2063,7 +2068,7 @@ const endRadius = computed(() => (touching.value ? 22 : 12));
 provide(boardCanvasKey, {
   flowId, canEdit: computed(() => props.canEdit), tool: activeTool, editing, editPoint, entering, single, overview, storedHeight: id => storedHeights.value.get(id), shift: computed(() => keys.value.shift), highlight, hoveredEdge, dropTarget: landing,
   per: perItemState(),
-  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, remove: removeItem, editedObject,
+  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, remove: removeItem, editedObject,
   restyle: (id: string, patch: { props: BoardPropsPatch }, coalesce?: string) => send(styleChanges(items.value, [id], patch), [], coalesce),
   toneOf, obstacles, endRadius, toBoard, draftRoute: (id, draft) => { routeDraft.value = draft && { id, ...draft }; }, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
 });

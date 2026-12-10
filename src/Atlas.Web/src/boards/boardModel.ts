@@ -1,5 +1,5 @@
 import { geometryOf } from "./geometry";
-import { defaultBoardSettings, isObjectEdit, type BoardAck, type BoardBatch, type BoardChange, type BoardColor, type BoardDto, type BoardEdit, type BoardItemKind, type BoardProps, type BoardSettings, type Geometry, type ObjectEdit } from "./boardApi";
+import { defaultBoardSettings, isObjectEdit, isRecordedEdit, type BoardAck, type BoardBatch, type BoardChange, type BoardColor, type BoardDto, type BoardEdit, type BoardItemKind, type BoardProps, type BoardSettings, type Geometry, type ObjectEdit } from "./boardApi";
 
 /**
  * The client side of a board (spec §5, §8): the confirmed state the server ordered, the local batches still pending, and the
@@ -54,7 +54,16 @@ export function fromBoardDto(dto: BoardDto): BoardSnapshot {
 const stateOf = (snapshot: BoardSnapshot): State => ({ title: snapshot.title, items: new Map(snapshot.items.map(item => [item.id, { ...item }])), settings: { ...defaultBoardSettings, ...snapshot.settings } });
 const copyState = (state: State): State => ({ title: state.title, items: new Map(state.items), settings: state.settings });
 const alive = (state: State, id: string | undefined) => { const item = id ? state.items.get(id) : undefined; return item && !item.deleted ? item : undefined; };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => sameJson(a, b);
+/** Equal as JSON whatever the order of keys: the server stores props with their keys sorted (BoardProps.Canonical), the editor writes its own. */
+export function sameJson(a: unknown, b: unknown) {
+  return JSON.stringify(a, sortedKeys) === JSON.stringify(b, sortedKeys);
+}
+function sortedKeys(_key: string, value: unknown) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : value;
+}
 
 /** The connector rule of the server's read: a connector shows only while both its ends exist and are not deleted. */
 function visible(state: State, item: BoardItem) {
@@ -140,6 +149,10 @@ function stepsOf(view: State, changes: readonly BoardEdit[]): Step[] {
   const scratch = copyState(view);
   const steps: Step[] = [];
   for (const change of changes) {
+    if (isRecordedEdit(change)) {
+      if (!same(change.before, change.after)) steps.push({ property: change.property, itemId: change.itemId, before: change.before, after: change.after });
+      continue;
+    }
     if (isObjectEdit(change)) {
       for (const key of Object.keys(change.after)) {
         const before = change.before[key] ?? null, after = change.after[key] ?? null;
@@ -268,7 +281,7 @@ export function createBoardModel(snapshot: BoardSnapshot, options: { newId?: () 
     apply(changes: readonly BoardEdit[], coalesce?: string): PendingBatch | null {
       if (!changes.length) return null;
       const steps = stepsOf(current(), changes);
-      const board = changes.filter((change): change is BoardChange => !isObjectEdit(change));
+      const board = changes.filter((change): change is BoardChange => !isObjectEdit(change) && !isRecordedEdit(change));
       const batch = board.length ? enqueue(board) : null;
       const last = undoStack.at(-1);
       if (coalesce && steps.length && last?.coalesce === coalesce && !redoStack.length) {

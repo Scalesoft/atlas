@@ -26,6 +26,7 @@ import { createSavePause } from "../savePause";
 import { useLiveDocument } from "../../../liveDocument";
 import { createCollaborationPresence } from "../../../collaborationPresence";
 import { clearEditorUndo, setEditorUndo } from "../../../boards/editorUndo";
+import { sameJson } from "../../../boards/boardModel";
 import "../text/boardTextSurface.css";
 import "./boardBlockLayouts.css";
 
@@ -52,7 +53,9 @@ import "./boardBlockLayouts.css";
  *   goes item → check → chip → pencil. `readonly` (a reader) keeps the view and disables its controls.
  * - With a live document (F2, `host.liveBlock` and `itemId`) an existing block is edited in it, as a page is: the people editing it see
  *   each other's text and carets at once, the server writes it into the board (viewers see it a few seconds later), and the editing
- *   ends with the block as one batch (the board's history step, its own view at once). Without one (an insertion, no session) it is
+ *   ends as one step of the board's history from the block as it was opened (`record`, no batch: the server holds the block, and a
+ *   batch of this view could put back what a colleague typed meanwhile); the block shows its result until the board's own arrives. A
+ *   session that ends for good leaves the editor with what the shared document held. Without one (an insertion, no session) it is
  *   edited alone: the board stores the whole node, so a commit carries only what this person changed since the editor took the block
  *   (`mergeChange`) over what the board holds now, and a collaborator's change of an attribute reaches the open editor.
  * - The board's „Zpět“ undoes the editor's last step while the block is edited (editorUndo).
@@ -82,7 +85,9 @@ const props = withDefaults(defineProps<{
   itemId?: string;
 }>(), { editing: false, host: () => inertBlockHost, ariaLabel: t.block.label, readonly: false, fit: false });
 /** `save`: the block so far while it is edited (the editing goes on); `unsaved`: whether the editor holds a change not yet saved. */
-const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: boolean] }>();
+const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: boolean];
+  /** The editing in the live document as one history step: the block as it was opened, and as it was closed. */
+  record: [before: BoardBlockNode, after: BoardBlockNode] }>();
 
 const theme = useEditorTheme();
 const known = computed(() => !!props.block && isKnownNode(props.block));
@@ -100,7 +105,12 @@ onErrorCaptured(() => {
   return false;
 });
 const renderable = computed(() => !!props.block && known.value && !failed.value);
-const value = computed(() => (props.block ? blockDocument(asBlockNode(props.block)) : emptyDocument()));
+// What a live editing ended with, shown until the board's own block arrives (the server's propagation, a moment later).
+const closed = shallowRef<BoardBlockNode | null>(null);
+let closedTimer: ReturnType<typeof setTimeout> | undefined;
+watch(() => props.block, () => { closed.value = null; });
+const displayed = computed(() => closed.value ?? props.block);
+const value = computed(() => (displayed.value ? blockDocument(asBlockNode(displayed.value)) : emptyDocument()));
 const fallbackText = computed(() => textOf(props.block).trim().slice(0, 280));
 function textOf(node: unknown): string {
   if (!node || typeof node !== "object") return "";
@@ -128,12 +138,20 @@ const collaborative = computed(() => sharedRequested.value && !!shared.session.v
 watch(sharedRequested, requested => { if (requested) void shared.open(); else shared.close(); }, { immediate: true });
 // The shared editor takes over: editing begins anew in it once it holds the document.
 watch(collaborative, () => { begun = false; });
+// A session that ends for good: the editor goes on alone with what the shared document held, as this person's change of the block.
+watch(shared.failure, failure => {
+  if (!failure || !shared.last.value || !editable.value) return;
+  draft.value = shared.last.value;
+  base = props.block;
+});
 watch(shared.ready, ready => { if (ready) begin(); });
 
 const startValue = () => (props.insert ? emptyDocument() : value.value);
 const draft = shallowRef<MarkdownRichValue>(startValue());
 // The block as the draft took it: what differs from it in the draft is this person's change.
 let base = props.block;
+// The block as its editing began: a live editing's history step goes back to it.
+let opened = props.block;
 const root = ref<HTMLElement>();
 // A formula that fills its item takes the size the box allows: its font grows or shrinks until it just fits (owner, 28. 10.).
 let fitObserver: ResizeObserver | undefined;
@@ -211,6 +229,7 @@ let opening: ReturnType<typeof setTimeout> | undefined;
 watch(editable, open => {
   if (!open) return;
   done = begun = false;
+  opened = props.block;
   // A live block keeps its editor: editing begins in it once it is writable.
   if (live.value) { base = props.block; void nextTick(begin); return; }
   base = props.block;
@@ -255,7 +274,7 @@ function hold(now: boolean) {
 function changedNode() {
   const result = firstBlock(draft.value.document);
   const stored = result && mergeChange(asStoredNode(result));
-  return stored && JSON.stringify(stored) !== JSON.stringify(props.block) ? stored : undefined;
+  return stored && !sameJson(stored, props.block) ? stored : undefined;
 }
 function save() {
   savePause.cancel();
@@ -394,9 +413,27 @@ function finish() {
   clearTimeout(opening);
   savePause.cancel();
   hold(false);
-  // The shared document holds everyone's text merged already: its block is the board's, as it stands.
-  const edited = collaborative.value && controller ? controller.getValue() : draft.value;
+  // A session not holding the document yet (joining, its editor not ready): nothing could be typed, and the stand-in's value is old.
+  if (sharedRequested.value && !shared.failure.value && !shared.ready.value) {
+    shared.close();
+    emit("cancel");
+    return;
+  }
+  if (collaborative.value && controller) {
+    // The shared document holds everyone's text merged already, and the server writes it into the board: one history step, no batch.
+    const edited = firstBlock(controller.getValue().document);
+    shared.close();
+    if (!edited) { emit("remove"); return; }
+    const node = asStoredNode(edited);
+    if (!opened || sameJson(node, opened)) { emit("cancel"); return; }
+    closed.value = node;
+    clearTimeout(closedTimer);
+    closedTimer = setTimeout(() => { closed.value = null; }, 10_000);
+    emit("record", opened, node);
+    return;
+  }
   shared.close();
+  const edited = draft.value;
   const result = firstBlock(edited.document);
   if (!result) { if (props.insert || !props.block) emit("cancel"); else emit("remove"); return; }
   if (props.insert) {
@@ -405,8 +442,8 @@ function finish() {
     emit("commit", first!, others);
     return;
   }
-  const stored = edited === draft.value ? mergeChange(asStoredNode(result)) : asStoredNode(result);
-  if (props.block && JSON.stringify(stored) === JSON.stringify(props.block)) { emit("cancel"); return; }
+  const stored = mergeChange(asStoredNode(result));
+  if (props.block && sameJson(stored, props.block)) { emit("cancel"); return; }
   emit("commit", stored);
 }
 const ownsTarget = (target: Node) => root.value?.contains(target)
@@ -442,6 +479,7 @@ function listen(open: boolean) {
 watch(editable, listen, { immediate: true });
 onBeforeUnmount(() => {
   clearTimeout(opening);
+  clearTimeout(closedTimer);
   listen(false);
   undoUnsubscribe?.();
   clearEditorUndo(undoToken);

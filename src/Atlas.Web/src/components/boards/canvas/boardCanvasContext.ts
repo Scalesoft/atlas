@@ -63,6 +63,8 @@ export interface BoardCanvasContext {
   saveBlock(id: string, node: BoardBlockNode): void;
   /** An editor block's own editing ended with a changed node. */
   commitBlock(id: string, node: BoardBlockNode): void;
+  /** A block edited in its live document ended (F2): one history step without a batch, then the editing ends. */
+  recordBlock(id: string, before: BoardBlockNode, after: BoardBlockNode): void;
   remove(id: string): void;
   /** A card's object edited in place (a contact's fields), written by the object path: one step of the board's undo (P6). */
   editedObject(id: string, edit: Pick<ObjectEdit, "objectId" | "before" | "after">): void;

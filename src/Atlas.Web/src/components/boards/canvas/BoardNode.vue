@@ -196,7 +196,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         :page-id="item.targetResourceId" :display="options.display" :anchor="options.anchor" />
       <PageCard v-else-if="kind === 'page'" :item="item" :target="item.target" @open="ctx.open(item)" />
       <BoardBlock v-else-if="kind === 'block'" :tone="item.color" :overview="ctx.overview.value" :preview-height="layout === 'flow' ? ctx.storedHeight(id) : undefined" :block="item.props?.block ?? null" :item-id="id" :editing="editing" :at="editing ? ctx.editPoint.value : undefined" :host="ctx.blockHost" :readonly="!ctx.canEdit.value" :fit="layout === 'fill'"
-        @commit="ctx.commitBlock(id, $event)" @save="ctx.saveBlock(id, $event)" @unsaved="ctx.unsaved(id, $event)" @cancel="ctx.endEdit(id)" @remove="ctx.remove(id)" />
+        @commit="ctx.commitBlock(id, $event)" @record="(before, after) => ctx.recordBlock(id, before, after)" @save="ctx.saveBlock(id, $event)" @unsaved="ctx.unsaved(id, $event)" @cancel="ctx.endEdit(id)" @remove="ctx.remove(id)" />
       <BoardLinks v-else-if="kind === 'links' && links" :show="options.show ?? 'people'" :object-id="options.objectId ?? null" :space-id="links.spaceId()" :api="links.api"
         :editing="editing" @done="ctx.endEdit(id)" @scope="ctx.restyle(id, { props: { objectId: $event } })" @open="ctx.openTarget" />
       <ObjectCard v-else-if="kind === 'object'" :item="item" :editing="editing" :host="ctx.blockHost" @done="ctx.endEdit(id)" @edited="ctx.editedObject(id, $event)" />

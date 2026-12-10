@@ -1,6 +1,6 @@
 import { ref, shallowRef } from "vue";
 import type { Editor } from "@tiptap/core";
-import type { MarkdownCollaborationAdapter, MarkdownEditorController, MarkdownEditorState } from "@atlas/markdown/core";
+import type { MarkdownCollaborationAdapter, MarkdownEditorController, MarkdownEditorState, MarkdownRichValue } from "@atlas/markdown/core";
 import { errorMessage } from "./api";
 import { collaborationSessionCheck, type CollaborationLease } from "./collaboration";
 import { createUnsentEdits } from "./editor/unsentEdits";
@@ -27,6 +27,8 @@ export function useLiveDocument(options: {
   const joining = ref(false);
   /** The shared editor holds the document. */
   const ready = ref(false);
+  /** What the shared document held when its session ended: the host's editor goes on with it when it does not join again. */
+  const last = shallowRef<MarkdownRichValue>();
   const unsent = createUnsentEdits(options.editor, { single: options.single === true });
   let request: AbortController | undefined;
   let controller: MarkdownEditorController<"rich"> | undefined;
@@ -70,6 +72,7 @@ export function useLiveDocument(options: {
     const rejoin = rejoins;
     rejoins = false;
     const replaced = /\[(SUPERSEDED|FORBIDDEN)\]/.test(error.message);
+    try { last.value = controller?.getValue(); } catch { /* the host keeps what it had */ }
     unsent.capture(replaced, controller?.state.pendingChanges ?? 0);
     detach();
     if (replaced && rejoin) void open();
@@ -95,5 +98,5 @@ export function useLiveDocument(options: {
     seen();
   }
 
-  return { session, failure, joining, ready, open, close, observe };
+  return { session, failure, joining, ready, last, open, close, observe };
 }
