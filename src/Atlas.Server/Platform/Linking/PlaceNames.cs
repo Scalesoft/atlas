@@ -44,6 +44,18 @@ public sealed class PlaceNames(ISession session, PageListing listing)
     /// <summary>Rows of one list; one more tells <see cref="RecognitionLexicon.Truncated"/>, so nobody becomes a chip by a partial list.</summary>
     public const int Cap = 20_000;
 
+    /// <summary>The published pages of the space by id, with their published title: what a place without a reader names.</summary>
+    private Task<IList<object[]>> PublishedPagesAsync(Guid spaceId, CancellationToken ct)
+    {
+        Features.Pages.Domain.Page page = null!;
+        Features.Pages.Domain.PageRevision revision = null!;
+        return session.QueryOver(() => page)
+            .JoinEntityAlias(() => revision, () => revision.Id == page.PublishedRevisionId, NHibernate.SqlCommand.JoinType.InnerJoin)
+            .Where(() => page.SpaceId == spaceId && !page.IsTrashed && !page.IsTemplate).OrderBy(() => page.Id).Asc
+            .Select(NHibernate.Criterion.Projections.Property(() => page.Id), NHibernate.Criterion.Projections.Property(() => revision.Title))
+            .Take(Cap + 1).ListAsync<object[]>(ct);
+    }
+
     public async Task<PlaceLexicon> ReadAsync(Guid spaceId, UserAccount? reader, CancellationToken ct)
     {
         var spaceReader = reader is null || await listing.RequireSpaceAsync(reader, spaceId, ct) is not null;
@@ -67,12 +79,7 @@ public sealed class PlaceNames(ISession session, PageListing listing)
                 """)
             .SetParameter("space", spaceId).SetMaxResults(Cap + 1).ListAsync<object[]>(ct);
         IReadOnlyList<(Guid Id, string Title)> pages = reader is null
-            ? (await session.CreateSQLQuery("""
-                    SELECT p."Id", r."Title" FROM "Page" p JOIN "PageRevision" r ON r."Id" = p."PublishedRevisionId"
-                    WHERE p."SpaceId" = :space AND NOT p."IsTrashed" AND NOT p."IsTemplate" ORDER BY p."Id"
-                    """)
-                .AddScalar("Id", NHibernateUtil.Guid).AddScalar("Title", NHibernateUtil.String)
-                .SetParameter("space", spaceId).SetMaxResults(Cap + 1).ListAsync<object[]>(ct)).Select(row => ((Guid)row[0], (string)row[1])).ToArray()
+            ? (await PublishedPagesAsync(spaceId, ct)).Select(row => ((Guid)row[0], (string)row[1])).ToArray()
             : (await SpacePageList.ReadAsync(session, reader, spaceId, 0, Cap + 1, ct)).Select(page => (page.Id, page.Title)).ToArray();
 
         // How often the place's content links each person and page (the graph): candidates best first. A count only, never shown.

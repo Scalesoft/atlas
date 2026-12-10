@@ -174,8 +174,8 @@ public sealed class PageLinkRebuildJob : IJobDefinition
             var done = progress.Pages;
             var batch = await context.StepAsync(async (session, token) =>
             {
-                var pages = await session.CreateSQLQuery("""SELECT "Id" FROM "Page" WHERE "Id" > :after ORDER BY "Id" LIMIT :batch""")
-                    .AddScalar("Id", NHibernateUtil.Guid).SetParameter("after", after).SetParameter("batch", Batch).ListAsync<Guid>(token);
+                var pages = await session.QueryOver<Pages.Domain.Page>().Where(p => p.Id > after).OrderBy(p => p.Id).Asc
+                    .Select(p => p.Id).Take(Batch).ListAsync<Guid>(token);
                 var links = new PageLinkProjection(session);
                 foreach (var page in pages)
                 {
