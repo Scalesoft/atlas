@@ -211,6 +211,7 @@ public static class BackupCoverage
         "ApiLevelsReview",                                   // a one-time review notice of the security overview
         "VaultAccessRequest",                                // access request workflow; the grants it produced are backed up
         "BoardOperation",                                    // the board sync log: a restored board makes clients reload (resync_required)
+        "BoardItemCollaboration", "BoardItemCollaborationUpdate", // live documents of board blocks: a restored block opens from its props.block
         "WikiImportBatch",                                   // expiring import previews and their reports
         "Notification",                                      // the inbox: delivery state, a restore starts it empty (inbox spec §8)
         "GitBackupPage",                                    // what the Git repository holds: reset with the content
