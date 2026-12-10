@@ -144,22 +144,26 @@ describe("requirement blocks", () => {
           content: [text(`Požadavek ${n}`), ...notes] }]
         : [text(`Požadavek ${n} — neřešeno · vstup · od: IT KBN · klíč: k${n}`), ...notes]).flat(),
     ] } }) as MarkdownRichValue;
-    // The median of three projections, each of a changed document (a projection is kept per document). No warm-up page: the
-    // blocks run first and cold, which only counts against them; they project in about half the plain time.
-    const measure = (blocks: boolean) => {
-      const { controller } = open(pageOf(blocks));
-      try {
-        const times = Array.from({ length: 3 }, (_, index) => {
-          editor!.commands.insertContentAt(editor!.state.doc.content.size - 2, String(index));
+    // Both pages stay open and their projections alternate, five each, each of a changed document (a projection is kept per
+    // document); the fastest of each is compared. Measured one page after the other, a burst of load beside the suite fell on
+    // one page alone: under a phased load the ratio swung from 0.1 to 3.1 and failed in 3 of 24 rounds, alternated it stayed
+    // 0.47–0.62. The blocks project in about half the plain time.
+    const opened = (blocks: boolean) => ({ controller: open(pageOf(blocks)).controller, edited: editor! });
+    const pages = { blocks: opened(true), plain: opened(false) };
+    try {
+      const fastest = { blocks: Infinity, plain: Infinity };
+      for (let index = 0; index < 5; index++) {
+        for (const kind of index % 2 ? ["plain", "blocks"] as const : ["blocks", "plain"] as const) {
+          const { controller, edited } = pages[kind];
+          edited.commands.insertContentAt(edited.state.doc.content.size - 2, String(index));
           const start = performance.now();
           controller.getProjection();
-          return performance.now() - start;
-        });
-        return times.sort((a, b) => a - b)[1]!;
-      } finally { controller.destroy(); }
-    };
-    expect(measure(true)).toBeLessThan(1.25 * measure(false));
-    // The ratio above is the check; building three 3 500-node editors takes ~2.5 s alone and more beside the parallel suite.
+          fastest[kind] = Math.min(fastest[kind], performance.now() - start);
+        }
+      }
+      expect(fastest.blocks).toBeLessThan(1.25 * fastest.plain);
+    } finally { pages.blocks.controller.destroy(); pages.plain.controller.destroy(); }
+    // The ratio above is the check; building two 3 500-node editors takes ~2 s alone and more beside the parallel suite.
   }, 20_000);
 
 });
