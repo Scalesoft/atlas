@@ -73,8 +73,13 @@ describe('Mermaid completion', () => {
     expect(suggest('sequenceDiagram\n  participant Alice\n  actor Bob\n  Alice->>')).toEqual(expect.arrayContaining(['Alice', 'Bob']))
     expect(suggest('stateDiagram-v2\n  [*] --> Idle\n  Idle --> Busy\n  Busy --> ')).toEqual(expect.arrayContaining(['Idle', 'Busy']))
   })
-  it("offers a node's shapes right after its id, and the source's ids where a statement names one", () => {
-    expect(inserts('flowchart LR\n  A --> B\n  D')).toEqual(expect.arrayContaining(['D[${1:text}]', 'D(${1:text})', 'D{${1:text}}', 'D((${1:text}))', 'D:::${1:class}']))
+  it("offers a node's shapes once its bracket is typed, never for a bare id (Enter ends the line), and the source's ids where a statement names one", () => {
+    // A bare new id offers nothing to take Enter from it: the line ends as typed.
+    expect(inserts('flowchart LR\n  A --> B\n  Dnew').filter(text => /[[({]/.test(text ?? ''))).toEqual([])
+    expect(inserts('flowchart LR\n  A --> B\n  D[')).toEqual(expect.arrayContaining(['[${1:text}]', '[[${1:text}]]', '[(${1:text})]', '[/${1:text}/]']))
+    expect(inserts('flowchart LR\n  A --> B\n  D(')).toEqual(expect.arrayContaining(['(${1:text})', '((${1:text}))', '([${1:text}])']))
+    expect(inserts('flowchart LR\n  A --> B\n  D{')).toEqual(expect.arrayContaining(['{${1:text}}', '{{${1:text}}}']))
+    expect(inserts('flowchart LR\n  A --> B\n  A --> D(')).toContain('((${1:text}))')
     expect(suggest('flowchart LR\n  A[Start] --> B\n  style ')).toEqual(expect.arrayContaining(['A', 'B']))
     expect(suggest('flowchart LR\n  A[Start] --> B\n  class ')).toEqual(expect.arrayContaining(['A', 'B']))
     const sequence = suggest('sequenceDiagram\n  participant Alice\n  participant Bob\n  note over ')
