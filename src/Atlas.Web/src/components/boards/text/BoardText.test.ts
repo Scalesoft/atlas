@@ -173,6 +173,42 @@ describe("BoardTextEditor", () => {
     expect(commit).toHaveBeenCalledWith("Popisek 2");
   });
 
+  // Esc leaves the editing; it never takes a label or a title away (Enter or a click outside does).
+  it("brings an emptied one-line text back on Esc, also after the empty text was saved, and empties it on Enter", async () => {
+    const { editor, commit } = await editing("Popisek", { inline: true });
+    editor.chain().selectAll().deleteSelection().run();
+    await flushPromises();
+    press("Escape");
+    expect(commit).not.toHaveBeenCalled();
+    expect(wrapper!.emitted("cancel")).toHaveLength(1);
+    // The same editor shows the text at rest: the text it came back to, not the emptied one.
+    await flushPromises();
+    expect(editor.getText()).toBe("Popisek");
+    wrapper!.unmount(); wrapper = undefined; document.body.replaceChildren();
+
+    let stored = "Popisek";
+    const save = vi.fn((text: string) => { stored = text; }), saved = vi.fn((text: string) => { stored = text; });
+    wrapper = mount(BoardTextEditor, { props: { binding: { read: () => stored, commit: saved, save }, inline: true }, attachTo: document.body });
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement & { editor?: Editor }>(".ProseMirror")?.editor).toBeDefined());
+    await flushPromises();
+    const live = document.querySelector<HTMLElement & { editor?: Editor }>(".ProseMirror")!.editor!;
+    live.chain().selectAll().deleteSelection().run();
+    await flushPromises();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(save).toHaveBeenCalledWith("");
+    press("Escape");
+    expect(saved).toHaveBeenCalledWith("Popisek");
+    await flushPromises();
+    expect(live.getText()).toBe("Popisek");
+    wrapper!.unmount(); wrapper = undefined; document.body.replaceChildren();
+
+    const ended = await editing("Popisek", { inline: true });
+    ended.editor.chain().selectAll().deleteSelection().run();
+    await flushPromises();
+    press("Enter");
+    expect(ended.commit).toHaveBeenCalledWith("");
+  });
+
   it("edits the text with the page editor, and commits the Markdown on Esc", async () => {
     const { editor, commit } = await editing("Ahoj");
     expect(wrapper!.find(".md-editor.atlas-document-editor.board-text:not(.md-renderer)").exists()).toBe(true);

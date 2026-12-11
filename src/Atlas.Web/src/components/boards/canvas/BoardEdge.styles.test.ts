@@ -40,6 +40,36 @@ describe("BoardEdge styles", () => {
     expect(edge).toMatch(/<path v-if="selected"[^>]*class="board-edge-halo"/);
   });
 
+  it("rings a connector focused from the keyboard with a 2 px accent outline 2 px off its line, unlike the selection's band", () => {
+    expect(edge).toMatch(/<g v-if="selected" class="board-edge-focus"[^>]*>\s*<path :d="geometry\[0\]" class="board-edge-focus-ring" \/>\s*<path :d="geometry\[0\]" class="board-edge-focus-gap" \/>/);
+    expect(declared(/^\.board-edge-focus$/)).toMatch(/display:\s*none/);
+    expect(declared(/^\.vue-flow__edge:focus-visible \.board-edge-focus$/)).toMatch(/display:\s*inline/);
+    // Ring and gap are strokes around the line: (ring − gap) / 2 is the outline's 2 px, (gap − line) / 2 its offset of about 2 px.
+    const width = (selector: RegExp) => Number(/stroke-width:\s*([\d.]+)/.exec(declared(selector))![1]);
+    for (const [thick, line] of [["", 2.5], ['\\[data-thickness="l"\\]', 4]] as const) {
+      const ring = width(new RegExp(`^\\.board-edge${thick} \\.board-edge-focus-ring$`)), gap = width(new RegExp(`^\\.board-edge${thick} \\.board-edge-focus-gap$`));
+      expect((ring - gap) / 2, thick || "m").toBe(2);
+      expect((gap - line) / 2, thick || "m").toBeGreaterThanOrEqual(2);
+    }
+    expect(declared(/^\.board-edge-focus-ring$/)).toMatch(/stroke:\s*var\(--accent\)/);
+    expect(declared(/^\.board-edge-focus-gap$/)).toMatch(/stroke:\s*var\(--board-surface\)/);
+    // No glow that reads as the selection's band any more.
+    expect(declared(/:focus-visible \.board-edge-line$/)).not.toMatch(/filter:/);
+  });
+
+  it("draws a white connector from the surface and a black one from the text in both themes, so they never look alike", () => {
+    expect(declared(/^\.board-edge\[data-board-color="white"\]$/)).toMatch(/var\(--surface\)/);
+    expect(declared(/^\.board-edge\[data-board-color="black"\]$/)).toMatch(/--board-edge:\s*var\(--text\)/);
+    // In a dark theme the text is light: a white drawn from the text there (once 85 %) was the black one.
+    expect(rules(style, /data-mode="dark"\].*\[data-board-color="(white|black)"\]/)).toEqual([]);
+  });
+
+  it("fades a label out when it is taken away, its layer staying until the fade ends", () => {
+    expect(edge).toMatch(/<Transition name="board-edge-label" @after-leave="labelShown = !!label \|\| editing">/);
+    expect(edge).toMatch(/<svg v-if="merged \|\| labelShown \|\| editing \|\| popoverShown">/);
+    expect(declared(/^\.board-edge-label-leave-active$/)).toMatch(/animation:\s*st-fade-out var\(--atlas-motion-[a-z]+\) var\(--atlas-ease-[a-z-]+\)/);
+  });
+
   it("loops the flow by whole dash periods, so the dashes never jump back when the animation starts over", () => {
     const offset = Math.abs(Number(/@keyframes atlas-dash-flow\s*\{\s*to\s*\{\s*stroke-dashoffset:\s*(-?[\d.]+)/.exec(motion)![1]));
     const periods = rules(style, /\.board-edge-flow/).flatMap(rule => [...rule.body.matchAll(/stroke-dasharray:\s*([\d.\s]+)/g)])

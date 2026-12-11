@@ -188,6 +188,27 @@ describe("BoardCanvas: moving", () => {
     expect(node("a").find(".board-node").classes()).not.toContain("is-drop-target");
   });
 
+  // A connector is reached as a card is: right after the card it leaves, named for a screen reader, and Delete takes it away.
+  it("walks to a connector with Tab right after the card it leaves, and Delete removes the connector it reached", async () => {
+    const board = canvas({ items: [note("c", { x: 0, y: 400 }), ...twoNotes(), link("bc", "b", "c"), link("ab", "a", "b")] });
+    const surface = board.get("[data-board-surface]").element;
+    const reached: string[] = [];
+    for (let step = 0; step < 5; step++) {
+      key(surface, { key: "Tab" });
+      await nextTick();
+      reached.push(...board.findAll(".vue-flow__node.selected, .vue-flow__edge.selected").map(item => item.attributes("data-id")!));
+    }
+    expect(reached).toEqual(["a", "ab", "b", "bc", "c"]);
+    key(surface, { key: "Tab", shiftKey: true });
+    await nextTick();
+    expect(board.findAll(".vue-flow__edge.selected").map(edge => edge.attributes("data-id"))).toEqual(["bc"]);
+    const edge = board.get('.vue-flow__edge[data-id="bc"]');
+    await vi.waitFor(() => expect(document.activeElement).toBe(edge.element));
+    expect(edge.attributes("aria-label")).toBe("Spojnice z Poznámka: b do Poznámka: c");
+    key(edge.element, { key: "Delete" });
+    expect(changes().at(-1)).toEqual([{ type: "delete", itemId: "bc" }]);
+  });
+
   it("resizes the only selected item from its eight handles as one batch, a note keeping its aspect unless Shift is held", async () => {
     const board = canvas();
     await select("a");

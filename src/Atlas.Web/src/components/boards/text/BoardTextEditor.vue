@@ -36,6 +36,7 @@ import "./boardTextSurface.css";
  * swaps the string for a shared fragment with remote carets, without changing this component's callers. Esc and a click outside
  * end the editing (the spec's „Esc nebo klik mimo edici potvrdí“), once an open popup of the editor has taken its Esc; so does Enter
  * in an `inline` text (a connector's label, a frame's title), which keeps one line: block markup typed there is dropped on commit.
+ * Esc never empties an `inline` text: emptied, Esc brings back the text the editing started with (Enter or a click outside empty it).
  * The text is cleaned to what the server takes (tabs, control and bidi characters; `cleanBoardText`). A text longer than `max` is
  * never cut silently (UX3-2): the editor says by how much it is over, saves nothing meanwhile and stays open on Esc or a click
  * outside; an editor taken away mid-edit keeps the full text as a draft (`draftKey`) instead of saving it cut.
@@ -237,7 +238,7 @@ watch(() => (adapter || props.active ? undefined : props.binding.read()), text =
   draft.value = boardTextDocument(text);
 });
 
-function finish(force = false) {
+function finish(force = false, restore = false) {
   if (done) return;
   // Without the right to write any more (a lock, a lost right): what was typed waits as the draft for the next editing.
   if (force && props.host.canWrite?.() === false && !adapter && props.draftKey && edited) {
@@ -258,7 +259,7 @@ function finish(force = false) {
     emit("cancel");
     return;
   }
-  const text = changedText();
+  const text = restore ? undefined : changedText();
   // Saved while editing: only what changed since goes to the binding; never saved: only an edit.
   const out = saved !== undefined || text !== undefined ? outgoing(text ?? initial, !force) : undefined;
   if (out?.conflict && !force && props.binding.save) {
@@ -271,6 +272,8 @@ function finish(force = false) {
   done = true;
   if (props.draftKey) keep(props.draftKey, undefined);
   hold(false);
+  // At rest the editor shows the binding's text, which a restored text never left: it shows that text again, not the emptied one.
+  if (restore) { shown = initial; draft.value = boardTextDocument(initial); }
   if (out?.send !== undefined) props.binding.commit(out.send);
   if (out && (saved !== undefined || out.send !== undefined)) emit("commit", out.send ?? base);
   else emit("cancel");
@@ -295,7 +298,7 @@ function keydown(event: KeyboardEvent) {
   // The canvas must not also read it as „clear the selection“.
   event.preventDefault();
   event.stopPropagation();
-  finish();
+  finish(false, props.inline && !adapter && !!initial && !clean(current()));
 }
 function outside(event: PointerEvent) {
   const target = event.target as Node | null;

@@ -1587,7 +1587,11 @@ function onKeydown(event: KeyboardEvent) {
   if (focused && !selected.value.has(focused) && !["Shift", "Control", "Alt", "Meta", "Tab"].includes(event.key)) select([focused]);
   // Tab and Shift+Tab walk the items in reading order; past the first or the last the focus leaves the board.
   if (event.key === "Tab" && !mod && !event.altKey) {
-    const order = readingOrder(nodes.value.filter(node => node.focusable).map(node => ({ id: node.id, x: node.position.x, y: node.position.y, width: node.width as number, height: (node.height as number | undefined) ?? byId.value.get(node.id)?.height ?? 0 })));
+    const cards = readingOrder(nodes.value.filter(node => node.focusable).map(node => ({ id: node.id, x: node.position.x, y: node.position.y, width: node.width as number, height: (node.height as number | undefined) ?? byId.value.get(node.id)?.height ?? 0 })));
+    // A connector right after the card it leaves, those of one card in the order of the cards they reach; a merged one is no item.
+    const rank = new Map(cards.map((id, index) => [id, index]));
+    const leaving = edges.value.filter(edge => !edge.data?.merged && rank.has(edge.source)).sort((a, b) => (rank.get(a.target) ?? Infinity) - (rank.get(b.target) ?? Infinity));
+    const order = cards.flatMap(id => [id, ...leaving.filter(edge => edge.source === id).map(edge => edge.id)]);
     const at = order.indexOf(focused ?? single.value ?? "");
     const next = event.shiftKey ? (at < 0 ? -1 : at - 1) : at + 1;
     if (next >= order.length) { handled(); leaveBoard(); return; }
@@ -1694,7 +1698,8 @@ function onKeydown(event: KeyboardEvent) {
 /** Shows the item (the view travels to it when it is out of view) and gives it the focus. */
 function reveal(id: string) {
   const item = byId.value.get(id), view = visibleArea();
-  if (item && (item.x < view.x || item.y < view.y || item.x + item.width > view.x + view.width || item.y + item.height > view.y + view.height)) centreOn({ x: item.x + item.width / 2, y: item.y + item.height / 2 });
+  // A connector has no box of its own: it is reached right after the card it leaves, which the view already shows.
+  if (item && item.kind !== "connector" && (item.x < view.x || item.y < view.y || item.x + item.width > view.x + view.width || item.y + item.height > view.y + view.height)) centreOn({ x: item.x + item.width / 2, y: item.y + item.height / 2 });
   focusItem(id);
 }
 const directions: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };

@@ -103,5 +103,11 @@ describe("BoardContextToolbar", () => {
     expect(radios).toHaveLength(12);
     // Roving tabindex: only the checked swatch is in the tab order (the none swatch when nothing is checked).
     expect(radios.filter(radio => radio.tabIndex === 0).map(radio => radio.dataset.boardColor)).toEqual(["yellow"]);
+    // A pick closes the palette, as the toolbar's other choices close their menu: the next click on the trigger opens it again.
+    radios.find(radio => radio.dataset.boardColor === "blue")!.click();
+    await vi.waitFor(() => expect(document.body.querySelector(".board-palette-grid")).toBeNull());
+    expect(wrapper.emitted("style")!.at(-1)![0]).toEqual({ color: "blue" });
+    await wrapper.get("[data-board-color-trigger]").trigger("click");
+    expect(document.body.querySelector(".board-palette-grid")).not.toBeNull();
   });
 });

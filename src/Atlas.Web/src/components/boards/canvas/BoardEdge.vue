@@ -275,6 +275,9 @@ const popover = computed(() => ctx.per.hoveredEdge(props.id) && !editing.value);
 // The popover's layer stays while it fades out, then goes: an idle connector holds no anchor (a label layer per connector cost).
 const popoverShown = ref(false);
 watch(popover, on => { if (on) popoverShown.value = true; });
+// The label's layer as well: a label taken away (emptied) fades out before its layer goes.
+const labelShown = ref(!!label.value);
+watch(() => !!label.value || editing.value, on => { if (on) labelShown.value = true; });
 // The label is inline Markdown, edited by the page editor in its one-line mode (Enter, Esc or a click outside end it).
 const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown) };
 
@@ -299,6 +302,11 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
     :data-highlight="mark" :data-merged="merged" v-bind="colorAttributes(merged ? undefined : data.item.color)">
     <path :d="geometry[0]" class="vue-flow__edge-interaction board-edge-hit" :class="{ 'is-bendable nodrag nopan': bendable }" @pointerdown="bendAt($event)" />
     <path v-if="selected" :d="geometry[0]" class="board-edge-halo" aria-hidden="true" />
+    <!-- The focus from the keyboard (which selects): an outline around the line, shown only on :focus-visible. -->
+    <g v-if="selected" class="board-edge-focus" aria-hidden="true">
+      <path :d="geometry[0]" class="board-edge-focus-ring" />
+      <path :d="geometry[0]" class="board-edge-focus-gap" />
+    </g>
     <path ref="line" :d="geometry[0]" class="vue-flow__edge-path board-edge-line" :class="{ 'is-bendable nodrag nopan': bendable }" @pointerdown="bendAt($event)"
       :marker-start="data.arrowStart === 'arrow' ? `url(#${marker})` : undefined" :marker-end="data.arrowEnd === 'arrow' ? `url(#${marker})` : undefined" />
     <path v-if="flowing" :d="geometry[0]" class="board-edge-flow" aria-hidden="true" />
@@ -333,7 +341,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
   </g>
   <!-- One layer for what sits over the line, only while there is any: an SVG of its own whose HTML goes to the board's label layer, as
        Vue Flow's EdgeLabelRenderer does (which looked that layer up in the page on each of its renders: 200 ms of a select all). -->
-  <svg v-if="merged || label || editing || popoverShown"><foreignObject width="0" height="0"><Teleport :to="ctx.labelLayer.value" :disabled="!ctx.labelLayer.value">
+  <svg v-if="merged || labelShown || editing || popoverShown"><foreignObject width="0" height="0"><Teleport :to="ctx.labelLayer.value" :disabled="!ctx.labelLayer.value">
     <div v-if="merged" class="board-edge-count nodrag nopan" :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }" data-board-edge-count>{{ merged }}</div>
     <!-- The anchor holds the place; the popover inside it animates. -->
     <div v-if="popoverShown" class="board-edge-popover-anchor" :style="{ transform: `translate(${geometry[1]}px, ${geometry[2]}px)` }">
@@ -345,6 +353,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
         </div>
       </Transition>
     </div>
+    <Transition name="board-edge-label" @after-leave="labelShown = !!label || editing">
     <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': slidable && !editing }" v-bind="colorAttributes(data.item.color)"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
       :data-board-edge-label="id" :tabindex="placeable ? 0 : undefined" :role="placeable ? 'slider' : undefined"
@@ -352,14 +361,15 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
       aria-valuemin="5" aria-valuemax="95" @pointerdown="slideLabel" @dblclick.stop="ctx.startEdit(id)" @keydown="nudgeLabel">
       <BoardText :id="id" :editing="editing" :binding="binding" :text="label" editor-class="board-edge-field" inline :placeholder="t.edge.placeholder" :aria-label="t.edge.label" />
     </div>
+    </Transition>
   </Teleport></foreignObject></svg>
 </template>
 
 <style>
 .board-edge { --board-edge: var(--appearance-ink, var(--muted)); }
-/* White on a light board would vanish: a pale grey there, near white on a dark one (J1). */
+/* White and black mirror in a dark theme, as their swatches and cards do: white from the surface (a pale grey on a light board, where
+   white would vanish; a dim one on a dark board), black the text colour. A white drawn from the text there was the black one. */
 .board-edge[data-board-color="white"] { --board-edge: color-mix(in oklab, var(--muted) 45%, var(--surface)); }
-[data-mode="dark"] .board-edge[data-board-color="white"] { --board-edge: color-mix(in oklab, var(--text) 85%, var(--surface)); }
 .board-edge[data-board-color="black"] { --board-edge: var(--text); }
 .board-edge-hit { fill: none; stroke: transparent; stroke-width: 20; }
 .board-edge-line { fill: none; stroke: var(--board-edge); stroke-width: 2; transition: stroke var(--atlas-motion-fast) var(--atlas-ease-out); }
@@ -380,9 +390,16 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-halo { fill: none; stroke: var(--accent); stroke-opacity: .28; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
   animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-edge[data-thickness="l"] .board-edge-halo { stroke-width: 12; }
-/* Focused from the keyboard: the line glows in the accent, its arrowheads with it. */
-.vue-flow__edge:focus-visible .board-edge-line { stroke-width: 2.5;
-  filter: drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 2.5px color-mix(in oklab, var(--accent) 70%, transparent)); }
+/* Focused from the keyboard: the outline of AGENTS.md around the line (2 px accent, 2 px off it), never animated, over the band. */
+.board-edge-focus { display: none; }
+.vue-flow__edge:focus-visible .board-edge-focus { display: inline; }
+.board-edge-focus path { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.board-edge-focus-ring { stroke: var(--accent); }
+.board-edge-focus-gap { stroke: var(--board-surface); }
+.board-edge .board-edge-focus-ring { stroke-width: 11; }
+.board-edge .board-edge-focus-gap { stroke-width: 7; }
+.board-edge[data-thickness="l"] .board-edge-focus-ring { stroke-width: 12; }
+.board-edge[data-thickness="l"] .board-edge-focus-gap { stroke-width: 8; }
 /* State colours (objects spec §5.3), then the neighbour highlighting over them; the arrowheads follow --board-edge. */
 .board-edge[data-state="waiting"] { --board-edge: var(--warning); }
 .board-edge[data-state="done"] { --board-edge: var(--success); }
@@ -416,6 +433,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge-state[data-state="blocked"] { background: var(--error-bg); color: var(--error); }
 .board-edge-popover-label { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .board-edge-popover-enter-active { animation: atlas-menu-in-top var(--atlas-motion-menu) var(--atlas-ease-out) both; }
+.board-edge-label-leave-active { animation: st-fade-out var(--atlas-motion-fast) var(--atlas-ease-out) both; pointer-events: none; }
 .board-edge-popover-leave-active { animation: st-fade-out var(--atlas-motion-surface) var(--atlas-ease-out) both; }
 /* The shared arrowhead takes the stroke of the line it ends (its colour, state, highlight or selection). */
 .board-edge-arrow { fill: var(--muted); fill: context-stroke; }

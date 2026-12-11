@@ -78,7 +78,9 @@ const backgroundLeading = [{ value: "none", label: t.toolbar.noBackground }, { v
 let paletteRun = 0;
 // Beside the toolbar where there is room for it; on a phone below it, where the popover can shift along the screen's width.
 const paletteSide = ref<"left" | "bottom">("left");
+const paletteOpen = ref(false);
 function paletteOpened(open: boolean) {
+  paletteOpen.value = open;
   if (!open) return;
   paletteRun++;
   paletteSide.value = window.innerWidth < 768 ? "bottom" : "left";
@@ -87,6 +89,11 @@ const background = computed({
   get: () => current.value ?? "none",
   set: (value: string) => emit("style", { color: value === "none" ? null : value as BoardColor }, `palette#${paletteRun}`),
 });
+/** A board colour picked (a click, Enter or Space) closes the palette, as the toolbar's other choices close their menu; the focus goes back to its trigger. */
+function pickColor(color: BoardColor | null) {
+  emit("style", { color });
+  paletteOpen.value = false;
+}
 /** Opening the palette puts the focus on the current swatch (the one in the tab order), as the roving focus of a radio group expects. */
 function focusCurrent(event: Event) {
   event.preventDefault();
@@ -159,7 +166,7 @@ function walk(event: KeyboardEvent) {
   <div class="md-editor atlas-document-editor md-context-toolbar board-toolbar" :class="theme" role="toolbar"
     :aria-label="single ? t.toolbar.editSingle : t.toolbar.editMany(items.length)" data-board-context-toolbar @keydown="walk">
     <template v-if="canEdit">
-      <PopoverRoot @update:open="paletteOpened">
+      <PopoverRoot :open="paletteOpen" @update:open="paletteOpened">
         <PopoverTrigger as-child>
           <button type="button" class="bb" :aria-label="colorTitle" :title="colorTitle" data-board-color-trigger><span class="board-swatch" :class="{ 'board-swatch-none': !current }" v-bind="colorAttributes(current)" /></button>
         </PopoverTrigger>
@@ -173,9 +180,9 @@ function walk(event: KeyboardEvent) {
             </div>
             <div v-else role="radiogroup" :aria-label="paletteLabel" class="md-context-popover-body board-palette-grid" @keydown="walkPalette">
               <button type="button" role="radio" class="board-swatch board-swatch-option board-swatch-none" :aria-checked="!current" :aria-label="noColour" :title="noColour"
-                :tabindex="current && boardColors.includes(current as never) ? -1 : 0" data-board-color-none @click="emit('style', { color: null })" />
+                :tabindex="current && boardColors.includes(current as never) ? -1 : 0" data-board-color-none @click="pickColor(null)" />
               <button v-for="color in boardColors" :key="color" type="button" role="radio" class="board-swatch board-swatch-option" v-bind="colorAttributes(color)"
-                :aria-checked="current === color" :aria-label="colorLabel(color)" :title="colorLabel(color)" :tabindex="current === color ? 0 : -1" :data-board-color="color" @click="emit('style', { color })" />
+                :aria-checked="current === color" :aria-label="colorLabel(color)" :title="colorLabel(color)" :tabindex="current === color ? 0 : -1" :data-board-color="color" @click="pickColor(color)" />
             </div>
           </PopoverContent>
         </PopoverPortal>
