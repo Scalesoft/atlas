@@ -16,4 +16,11 @@ public interface IObjectView
     /// <summary>The objects the view shows besides itself, as its data says now; unknown ids are dropped by the caller. One
     /// query, in the caller's transaction.</summary>
     Task<IReadOnlyCollection<Guid>> MembersAsync(Guid viewId, CancellationToken ct);
+
+    /// <summary>The members with those only the view's writers are told of (a page's draft, which its readers do not read); by default
+    /// every member is everyone's.</summary>
+    async Task<ViewMembership> MembershipAsync(Guid viewId, CancellationToken ct) => new(await MembersAsync(viewId, ct), new HashSet<Guid>());
 }
+
+/// <param name="WritersOnly">Of <paramref name="Members"/>, those only a participant who may write the view's object is told of.</param>
+public sealed record ViewMembership(IReadOnlyCollection<Guid> Members, IReadOnlySet<Guid> WritersOnly);

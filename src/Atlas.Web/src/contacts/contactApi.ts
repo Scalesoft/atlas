@@ -1,6 +1,7 @@
 import type { LiveContact, MarkdownContact } from "@atlas/markdown/plugins/contacts";
 import { api, post } from "../api";
 import { contactProps } from "../boards/boardTargets";
+import { viewSessions, type ViewSessions } from "../live/viewSession";
 import type { ContactData } from "./contactData";
 
 /**
@@ -42,15 +43,18 @@ export function linkedSnapshot(snapshot: MarkdownContact, contactId: string, dir
   return { ...snapshot, ...(contactProps(directory) ?? {}), ...(role && { role }), ...(kind && { kind }), ...(internalUser && { internalUser }), ...(username && { username }), objectId: contactId };
 }
 
-const liveTtlMs = 30_000, liveBatch = 100;
+// A followed answer is asked again only in case its view never tells (refused, or the contact not yet a member of it).
+const liveTtlMs = 30_000, followedTtlMs = 300_000, liveBatch = 100;
 interface Waiting { id: string; settle: (live: LiveContact) => void; fail: (error: unknown) => void }
 
-/** The client; `request` is replaced by the tests. */
+/** The client; `request` and `views` are replaced by the tests. */
 export function createContactApi(request: { get: <T>(path: string, signal?: AbortSignal) => Promise<T>; post: <T>(path: string, body: unknown) => Promise<T> } = {
   get: (url, signal) => api(url, { signal }), post: (url, body) => post(url, body),
-}) {
-  // shortcut: no live signal reaches pages yet, so the cache only lives 30 s and forgets what this tab changed; subscribe when one does.
+}, views: () => Pick<ViewSessions, "open"> = viewSessions) {
+  // A contact a page shows is followed through the page's view session (`watch`) and its answer kept until it changes (5 min at most);
+  // one asked for elsewhere (a board's block, a requirement's party) is kept 30 s.
   const cache = new Map<string, { at: number; live: Promise<LiveContact> }>();
+  const followed = new Map<string, number>();
   let waiting: Waiting[] = [];
   async function flush(batch: Waiting[]) {
     const ids = [...new Set(batch.map(entry => entry.id))];
@@ -80,15 +84,15 @@ export function createContactApi(request: { get: <T>(path: string, signal?: Abor
   }
   const forget = (id?: string) => (id ? cache.delete(id.toLowerCase()) : cache.clear());
   return {
-    /** Answers that came with the page (`GET /pages/{id}?bundle=true`), so its contacts ask nothing for 30 s. */
+    /** Answers that came with the page (`GET /pages/{id}?bundle=true`), so its contacts ask nothing while the page follows them. */
     seed(items: Record<string, LiveItem>) {
       const at = Date.now();
       for (const [id, item] of Object.entries(items)) cache.set(id.toLowerCase(), { at, live: Promise.resolve(liveOf(item)) });
     },
-    /** The live contact behind `objectId`: every id asked for in one tick goes in one request, an answer is kept for 30 s. */
+    /** The live contact behind `objectId`: every id asked for in one tick goes in one request, an answer is kept 30 s, while followed 5 min. */
     live(objectId: string, { signal }: { signal?: AbortSignal } = {}): Promise<LiveContact> {
       const id = objectId.toLowerCase(), known = cache.get(id);
-      const live = known && Date.now() - known.at < liveTtlMs ? known.live : queue(id);
+      const live = known && Date.now() - known.at < (followed.has(id) ? followedTtlMs : liveTtlMs) ? known.live : queue(id);
       if (live !== known?.live) cache.set(id, { at: Date.now(), live });
       if (!signal) return live;
       return new Promise((settle, fail) => {
@@ -98,6 +102,22 @@ export function createContactApi(request: { get: <T>(path: string, signal?: Abor
       });
     },
     forget,
+    /** Follows the contact behind `objectId` through the view session `view` (the page that shows it, `page:{id}`) until `signal` aborts:
+     *  a change of it, or news that the server is further than this tab heard (a reconnect), forgets the answer and calls `changed`. */
+    watch(objectId: string, view: string, changed: () => void, signal: AbortSignal) {
+      if (signal.aborted) return;
+      // shortcut: a change between the page's read and the join is not news (the join's version is the first this tab knows); pass the
+      // bundle's versions to the watch if that window ever shows.
+      const id = objectId.toLowerCase(), handle = views().open(view);
+      followed.set(id, (followed.get(id) ?? 0) + 1);
+      const refresh = () => { forget(id); changed(); };
+      const stop = handle.watch(id, { changed: refresh, missed: refresh, revoked: refresh });
+      signal.addEventListener("abort", () => {
+        stop(); handle.close();
+        const left = followed.get(id)! - 1;
+        if (left) followed.set(id, left); else followed.delete(id);
+      }, { once: true });
+    },
     resolve: (contact: MarkdownContact, contactId?: string) => request.post<ContactResolved>("/contacts/resolve", { contact, ...(contactId && { contactId }) }),
     match: (contact: MarkdownContact) => request.post<ContactMatch>("/contacts/match", { contact }),
     duplicates: (signal?: AbortSignal) => request.get<{ pairs: ContactPair[] }>("/contacts/duplicates", signal),

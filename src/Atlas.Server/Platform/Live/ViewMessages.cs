@@ -1,10 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Atlas.Server.Platform.Live;
 
 /// <summary>An object of a view: its type and the version the client catches up from.</summary>
-public sealed record ViewMember(Guid ObjectId, string TypeId, long Version);
+public sealed record ViewMember(Guid ObjectId, string TypeId, long Version)
+{
+    /// <summary>Told only to the participants who may write the view's object (IObjectView.MembershipAsync); never sent.</summary>
+    [JsonIgnore]
+    public bool WritersOnly { get; init; }
+}
 
 /// <summary>The answer of JoinView: the view's objects the account may read (the view itself first), never one it may not.</summary>
 public sealed record ViewJoined(IReadOnlyList<ViewMember> Members);

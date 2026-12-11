@@ -24,7 +24,8 @@ public sealed class GetViewMembersHandler
         {
             return new ViewMemberList(false, []);
         }
-        var ids = (await view.MembersAsync(query.ViewId, ct)).Prepend(query.ViewId).Distinct().ToArray();
+        var membership = await view.MembershipAsync(query.ViewId, ct);
+        var ids = membership.Members.Prepend(query.ViewId).Distinct().ToArray();
         var envelopes = (await m_session.QueryOver<ContentResource>()
                 .WhereRestrictionOn(x => x.Id).IsIn(ids)
                 .And(x => x.TrashedAt == null)
@@ -35,6 +36,9 @@ public sealed class GetViewMembersHandler
         {
             return new ViewMemberList(true, []);
         }
-        return new ViewMemberList(true, ids.Where(envelopes.ContainsKey).Select(id => new ViewMember(id, envelopes[id].TypeId, envelopes[id].Version)).ToArray());
+        return new ViewMemberList(true, ids.Where(envelopes.ContainsKey).Select(id => new ViewMember(id, envelopes[id].TypeId, envelopes[id].Version)
+            {
+                WritersOnly = id != query.ViewId && membership.WritersOnly.Contains(id)
+            }).ToArray());
     }
 }

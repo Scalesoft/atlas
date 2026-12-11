@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
-import type { ContactMatch } from "./contactApi";
+import { contactApi, type ContactMatch } from "./contactApi";
 import { useToast } from "../composables/useToast";
 import { askLastUsage, contactPluginOptions, contactRemoved, contactsIn, contactsRestored, decisionOf, isLastUsage, lastUsagePrompt, linkContact, repeatedContact } from "./contactLinking";
 
@@ -75,6 +75,18 @@ it("says a contact the page has already when the editor plugin puts one in, neve
   warning.mockClear();
   expect(await options.link!({ name: "Jana", objectId: id }, { signal })).toEqual({ name: "Jana", objectId: id });
   expect(warning).not.toHaveBeenCalled();
+});
+
+it("follows the contacts of a page through its view session, and none outside a page", () => {
+  const watch = vi.spyOn(contactApi, "watch").mockImplementation(() => {});
+  const signal = new AbortController().signal, changed = () => {};
+  contactPluginOptions({ place: () => ({ kind: "page", id: "p1" }), count: () => 1 }).watch!(id, changed, { signal });
+  expect(watch).toHaveBeenCalledWith(id, "page:p1", changed, signal);
+  watch.mockClear();
+  contactPluginOptions({ place: () => undefined, count: () => 0 }).watch!(id, changed, { signal });
+  expect(contactPluginOptions().watch).toBeUndefined();
+  expect(watch).not.toHaveBeenCalled();
+  watch.mockRestore();
 });
 
 it("counts the references to a contact in a document", () => {

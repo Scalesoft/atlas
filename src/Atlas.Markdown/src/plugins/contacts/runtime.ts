@@ -122,6 +122,11 @@ function fetchLive(context: Context, options: ContactsPluginOptions, snapshot: M
     if (live.state === 'ok' && live.contact.objectId) followMerge(context, snapshot.objectId!, live.contact.objectId)
   }).catch(() => { /* Keep the snapshot. */ })
 }
+/** Asks for the live contact now and again whenever the host reports a change of it (`watch`), until `signal` aborts. */
+function followLive(context: Context, options: ContactsPluginOptions, snapshot: MarkdownContact, signal: AbortSignal, apply: (view: ReturnType<typeof shown>) => void): void {
+  fetchLive(context, options, snapshot, signal, apply)
+  if (snapshot.objectId && options.live && !signal.aborted) options.watch?.(snapshot.objectId, () => fetchLive(context, options, snapshot, signal, apply), { signal })
+}
 /**
  * A merged contact answers with its target: an editor writes the target's objectId into the node, outside undo (nobody's edit),
  * also in a live session, so the page stops naming the merged contact and the merged one can be purged.
@@ -344,7 +349,7 @@ function renderInlineContact(context: Context, snapshot: MarkdownContact, parent
   context.signal.addEventListener('abort', stop, { once: true })
   if (context.signal.aborted) stop()
   else {
-    fetchLive(context, options, snapshot, abort.signal, view => { if (!stopped && card.isConnected) { ({ contact, unavailable } = view); identity ??= contact.internalUser; paint() } })
+    followLive(context, options, snapshot, abort.signal, view => { if (!stopped && card.isConnected) { ({ contact, unavailable } = view); identity ??= contact.internalUser; paint() } })
     // An unresolved chip says who it most likely is, from the page's context (editors only: readers see the name and „?“).
     if (contact.unresolved && !isContactPlace(contact) && editable(context) && context.editor) void unresolvedPeople(options, context.editor, context.getPos?.() ?? 0, contact.name, abort.signal).then(ranked => {
       if (stopped || !card.isConnected || !ranked.length) return
@@ -556,7 +561,7 @@ export function createContactsRuntime(options: ContactsPluginOptions, inline = f
           card.addEventListener('keydown', event => { if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openCard() } })
           cleanups.push(() => closeCard?.())
         }
-        fetchLive(context, options, contact, signal, next => {
+        followLive(context, options, contact, signal, next => {
           view[index] = next.contact
           // The live answer usually equals the snapshot: repaint only what changed, fading in, so the card never jumps.
           const draft = doc.createElement('article'); draft.className = card.className; fill(draft, next.contact, next.unavailable)

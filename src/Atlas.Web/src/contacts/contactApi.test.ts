@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
+import type { ObjectListener, ViewHandle } from "../live/viewSession";
 import { createContactApi, linkedSnapshot } from "./contactApi";
 
 const ids = ["a1b2c3d4-0000-4000-8000-000000000001", "a1b2c3d4-0000-4000-8000-000000000002", "a1b2c3d4-0000-4000-8000-000000000003"] as const;
@@ -39,6 +40,39 @@ it("fails the callers of a failed request and asks again next time; an aborted c
   const waiting = api.live(ids[0], { signal: controller.signal });
   controller.abort();
   await expect(waiting).rejects.toBeDefined();
+});
+
+it("follows a contact a page shows through the page's view session: a change asks again, the answer is kept while it is followed", async () => {
+  vi.useFakeTimers();
+  try {
+    const listeners: ObjectListener[] = [], close = vi.fn(), stop = vi.fn();
+    const open = vi.fn((_key: string) => ({ watch: (_id: string, listener: ObjectListener) => { listeners.push(listener); return stop; }, close }) as unknown as ViewHandle);
+    const post = vi.fn(async () => ({ items: { [ids[0]]: { state: "ok", contact: { name: "Jana" } } } }));
+    const api = createContactApi({ get: vi.fn(), post: post as <T>(path: string, body: unknown) => Promise<T> }, () => ({ open }));
+    const controller = new AbortController(), changed = vi.fn();
+    await api.live(ids[0]);
+    api.watch(ids[0].toUpperCase(), "page:" + ids[2], changed, controller.signal);
+    expect(open).toHaveBeenCalledWith("page:" + ids[2]);
+    // Followed, the answer does not age with the 30 s: the view tells of a change.
+    vi.advanceTimersByTime(60_000);
+    await api.live(ids[0]);
+    expect(post).toHaveBeenCalledOnce();
+    // A change of the contact (or news the server is ahead) forgets it and tells the card, which asks again.
+    listeners[0]!.changed!({}, 3);
+    expect(changed).toHaveBeenCalledOnce();
+    await api.live(ids[0]);
+    expect(post).toHaveBeenCalledTimes(2);
+    listeners[0]!.missed!(4);
+    expect(changed).toHaveBeenCalledTimes(2);
+    controller.abort();
+    expect([stop.mock.calls.length, close.mock.calls.length]).toEqual([1, 1]);
+    // No longer followed, an old answer is asked for again.
+    vi.advanceTimersByTime(60_000);
+    await api.live(ids[0]);
+    expect(post).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("keeps the page's own role, kind and account on a linked snapshot", () => {

@@ -197,7 +197,7 @@ export const withAccount = (live: LiveContact): LiveContact => live.state === "o
   ? { ...live, contact: { ...live.contact, internalUser: { id: live.contact.directoryId, name: live.contact.name } } } : live;
 
 /** The contacts plugin's host options (§3, §4, K2): live contacts always; linking and the last-usage question where the document is a place. */
-export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOptions, "live" | "link" | "remove" | "directoryUrl" | "openContact" | "editLinked" | "readerUsage" | "qrCode" | "readerSkills" | "rateSkills" | "userColor"> {
+export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOptions, "live" | "watch" | "link" | "remove" | "directoryUrl" | "openContact" | "editLinked" | "readerUsage" | "qrCode" | "readerSkills" | "rateSkills" | "userColor"> {
   return {
     qrCode: drawContactQr,
     // A person's chip in their caret's colour (one colour per person in pages, boards and history).
@@ -216,6 +216,11 @@ export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOpt
     readerSkills: (objectId, { signal }) => readerSkills(objectId, signal),
     rateSkills: objectId => { rateSkills(objectId); },
     ...(host && {
+      // A page's contacts follow its view session (F4): a change of one shows at once, in every page that shows it.
+      watch: (objectId, changed, { signal }) => {
+        const place = host.place();
+        if (place?.kind === "page") contactApi.watch(objectId, `page:${place.id}`, changed, signal);
+      },
       link: async (contact, { insert }) => {
         // An unresolved name waits for a person to be picked; never resolved or created by itself.
         if (!insert) { if (contact.unresolved) return null; const linked = await linkContact(contact); return linked?.objectId ? linked : null; }
