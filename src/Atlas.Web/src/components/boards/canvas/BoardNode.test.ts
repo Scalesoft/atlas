@@ -52,3 +52,14 @@ describe("BoardNode: a page's preview", () => {
     expect(visible()).toBe(true);
   });
 });
+
+describe("BoardNode: a frame's name", () => {
+  it("tells its whole name in a title, as words without Markdown, where an ellipsis cuts it", () => {
+    const ctx = { canEdit: ref(true), tool: ref("select"), editing: ref(), editPoint: ref(), entering: ref(), overview: ref(false), single: ref(), shift: ref(false), highlight: ref(null),
+      dropTarget: ref(new Set()), toneOf: () => undefined, storedHeight: () => undefined,
+      per: { single: () => false, editing: () => false, mark: () => undefined, linkMark: () => undefined, dropTarget: () => false, hoveredEdge: () => false } } as unknown as BoardCanvasContext;
+    const item = { id: "f1", kind: "frame", x: 0, y: 0, width: 120, height: 200, z: 0, text: "**Sprint** 44 — plánování a retrospektiva" };
+    wrapper = mount(BoardNode, { props: { id: "f1", data: { item } as never }, global: { provide: { [boardCanvasKey as symbol]: ctx }, stubs: { Handle: true, NodeResizer: true, NodeResizeControl: true, BoardText: true } } });
+    expect(wrapper.get(".board-frame-title").attributes("title")).toBe("Sprint 44 — plánování a retrospektiva");
+  });
+});

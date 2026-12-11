@@ -27,6 +27,7 @@ import BoardBlockFallback from "./BoardBlockFallback.vue";
 import { boardCanvasKey } from "./boardCanvasContext";
 import { colorAttributes } from "./boardPalette";
 import { playNodeMotion, type PlayedMotion } from "./boardAnimations";
+import { plainTitle } from "../../../objects/relationsApi";
 
 /**
  * One board item as a Vue Flow node: its body by kind (note, text, shape, frame; a page card and an editor block from their own
@@ -160,7 +161,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
       </div>
     </template>
     <template v-else-if="kind === 'frame'">
-      <div class="board-frame-title">
+      <div class="board-frame-title" :title="plainTitle(item.text) || undefined">
         <BoardText :id="id" :editing="editing" :binding="binding" :text="item.text" editor-class="board-frame-editor" text-class="board-frame-name" inline :placeholder="t.node.frameName" :aria-label="editLabels.frame"><span class="board-frame-name">{{ t.node.frame }}</span></BoardText>
       </div>
       <div class="board-frame-body" aria-hidden="true" />
@@ -178,7 +179,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
           @click.stop="setCollapsed(false)"><AtlasIcon name="chevrons-up-down" :size="14" /></button>
       </div>
       <template v-else>
-        <div class="board-group-title">
+        <div class="board-group-title" :title="plainTitle(item.text) || undefined">
           <button v-if="ctx.canEdit.value" type="button" class="board-group-toggle nodrag" :aria-label="t.node.collapse" :title="t.node.collapse" data-board-group-collapse
             @click.stop="setCollapsed(true)"><AtlasIcon name="chevrons-down-up" :size="14" /></button>
           <BoardText :id="id" :editing="editing" :binding="binding" :text="item.text" editor-class="board-frame-editor" text-class="board-frame-name" inline :placeholder="t.node.groupName" :aria-label="editLabels.group"><span class="board-frame-name">{{ t.node.group }}</span></BoardText>
@@ -274,8 +275,11 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-frame-title::before, .board-group-title::after { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--appearance-ink, var(--muted));
   transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-group-title::after { order: -1; }
-.board-frame-name { display: block; overflow: hidden; color: color-mix(in oklab, var(--appearance-fg, var(--muted)) 80%, var(--text)); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+/* The name's ink and weight are its row's, which the text inherits (boardTextSurface.css): a scoped rule does not reach the text's root
+   (BoardText has several roots, so the node's scope attribute stops there). */
+.board-frame-title, .board-group-title { color: color-mix(in oklab, var(--appearance-fg, var(--muted)) 80%, var(--text)); font-size: 14px; font-weight: 600;
   transition: color var(--atlas-motion-fast) var(--atlas-ease-out); }
+.board-frame-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-frame-editor { width: 240px; font-size: 14px; font-weight: 600; }
 .board-node[data-kind="group"] { border-radius: var(--atlas-radius-lg); }
 .board-group-title { display: flex; align-items: center; gap: 4px; max-width: 100%; margin-bottom: 6px; pointer-events: auto; cursor: grab; }
@@ -369,6 +373,11 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 /* The side edges of a component that flows are its only resize controls: a strip wider than their line takes the pointer. */
 .board-node .board-resize-side::before { content: ""; position: absolute; inset: 0 -5px; }
 .board-node:is([data-kind="frame"], [data-kind="group"]) :is(.vue-flow__resize-control, .board-handle) { pointer-events: all; }
+/* A name takes its text's width, which the page's editor gives none (its body is a size container, its blocks skip their layout
+   off screen: the name was a letter a line, as a connector's label was, BoardEdge.vue), on one line cut by an ellipsis at the frame's
+   edge; the title tells it whole. */
+.board-frame-name.board-text.md-editor.paper .editor-body { container-type: normal; }
+.board-frame-name.board-text.md-editor.paper .editor-body .ProseMirror > * { content-visibility: visible; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Members of a collapsed group stay drawn and fade (and, with motion, shrink) away; expanding brings them back the same way. */
 .vue-flow__node:has(> .board-node) { transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out); }
 .vue-flow__node.is-collapsed-away { opacity: 0; pointer-events: none; }
