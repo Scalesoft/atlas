@@ -167,6 +167,9 @@ Odchylky od analýzy a plánu:
   Tabule Yjs nemá: diagram na ní má stejný tvar, ale mezi dvěma lidmi dál vyhrává poslední zápis položky.
 - **API ve stránce (vlastník 2026-12-07):** tabulky v popisech Scalaru mačkaly sloupce (pevné rozvržení tabulky a `word-break`
   ze stylů Scalaru); rám dostává `customCss` jen pro tabulky v jeho Markdownu (`scalarView.ts`), vlastní rozvržení Scalaru zůstává.
+- **Velký diagram se posouvá ve svém bloku (vlastník 2026-12-11).** Kresba je v bloku vysoká nejvýš 640 px a nezmenší se pod polovinu
+  přirozené šířky, aby zůstala čitelná; co se nevejde, posouvá se vodorovně i svisle uvnitř bloku (`drawing.css`). Stránka sama
+  vodorovný posuvník nikdy nedostane.
 
 ## 4. Zdroj stránky a Markdown
 
