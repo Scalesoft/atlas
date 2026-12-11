@@ -126,7 +126,9 @@ export function atlasBundle(options = {}) {
   // person page's addresses and the person dock's footer in the shell add 0.8 KiB, everything else of it loads on demand. Raised by 1 KiB.
   // 5.3.4 (2026-12-02): the search query wraps to three lines (a textarea, the scope chips on a row of their own) and went 0.1 KiB
   // over (324.9 of 324.8 KiB); the palette is part of the shell, so it cannot load later. Raised by 0.5 KiB.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 1.5;
+  // 5.4 (2026-12-11, Woven Wolfberry mark): the shell's mark loaders (whatsNew/brandMarks, the new-release notice) gain the mark and its
+  // small icon, and ReleaseMark picks the icon for small places; 0.1 KiB over (325.4 of 325.3 KiB). The SVGs stay lazy. Raised by 0.5 KiB.
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 2;
   let chunks = new Map();
   let root = process.cwd();
   return {
