@@ -94,8 +94,10 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
     public async Task<T> RunAsync<T>(Guid boardId, Guid? operationId, IReadOnlyList<BoardChange>? changes, Func<IReadOnlyList<BoardChange>?, Task<T>> write,
         CancellationToken ct)
     {
-        // A block the batch also deletes is not held: its document ends with it, its editors told after the commit.
-        var blocks = (changes ?? []).Where(change => change is { Type: "set", ItemId: not null, Props: { } props } && props.ContainsKey("block"))
+        // A block the batch also deletes is not held: its document ends with it, its editors told after the commit. A text (F3) is held
+        // so the typing is saved first; the written text then ends its document (BoardItemDocuments.SettleAsync), its editors rejoin from it.
+        var texts = (changes ?? []).Where(change => change is { Type: "set", ItemId: not null, Text: not null }).Select(change => change.ItemId!.Value).ToHashSet();
+        var blocks = (changes ?? []).Where(BoardItemDocuments.Writes)
             .Select(change => change.ItemId!.Value)
             .Except((changes ?? []).Where(change => change is { Type: "delete", ItemId: not null }).Select(change => change.ItemId!.Value))
             .Distinct().ToArray();
@@ -138,7 +140,7 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
             var result = await write(merged);
             var author = new CollabUser(actor.Claimed().Id.ToString(), "");
             var current = channel.Current;
-            foreach (var (id, hold) in holds)
+            foreach (var (id, hold) in holds.Where(held => !texts.Contains(held.Id.ItemId)))
             {
                 // After the commit: not the request's token, or a client that left would leave the block and its document apart.
                 if (!await AppendAsync(id, hold, author, new UpdateOrigin(current.Code, current.ApiTokenId, current.ConversationId), authority))

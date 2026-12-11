@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
+import type { MarkdownCollaborationAdapter } from "@atlas/markdown/core";
+import type { LiveSession } from "../../../editor/liveDocument";
+import BoardTextEditor from "./BoardTextEditor.vue";
+import type { TextBinding } from "./textBinding";
+
+// F3: a note's text edited in its live document (`binding.live`), the shared editor faked as the live block's tests fake it.
+let wrapper: VueWrapper | undefined;
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; });
+
+const session = (generation: string): LiveSession => ({ lease: { documentId: `board-item:i:${generation}`, generation, currentVersion: 0 }, adapter: {} as MarkdownCollaborationAdapter });
+const paragraph = (text: string) => ({ format: "atlas-rich", version: 1, plugins: [], document: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] } });
+
+/** A shared editor's controller holding `markdown`, whose state the test moves. */
+function sharedEditor(markdown: string) {
+  const listeners = new Set<() => void>();
+  const controller = {
+    state: { lifecycle: "ready", binding: "collaborative", editable: true, connection: "online", peers: [], pendingChanges: 0, error: null } as Record<string, unknown>,
+    query: () => ({ enabled: false }), dispatch: () => false, focus: () => {},
+    getValue: () => paragraph(markdown),
+    getProjection: () => ({ markdown }),
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); },
+  };
+  return { controller, move: (state: Record<string, unknown>) => { controller.state = { ...controller.state, ...state }; listeners.forEach(listener => listener()); } };
+}
+
+function edit(live: TextBinding["live"], text = "Ahoj") {
+  const binding = { read: vi.fn(() => text), commit: vi.fn(), save: vi.fn(), live, record: vi.fn() } satisfies TextBinding;
+  wrapper = shallowMount(BoardTextEditor, { props: { binding, active: true } });
+  return binding;
+}
+const editor = () => wrapper!.getComponent({ name: "MarkdownEditor" });
+const sharedEditorOf = () => wrapper!.findAllComponents({ name: "MarkdownEditor" }).find(found => found.props("collaboration"))!;
+
+describe("BoardTextEditor in its live document", () => {
+  it("stands in read-only while it joins, edits in the shared editor, and ends as one history step from the text it opened, sending no batch", async () => {
+    let joined!: (value: LiveSession) => void;
+    const live = vi.fn(() => new Promise<LiveSession>(resolve => { joined = resolve; }));
+    const binding = edit(live);
+    await flushPromises();
+    expect(live).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(editor().props("readonly")).toBe(true);
+
+    const joinedSession = session("g1");
+    joined(joinedSession);
+    await flushPromises();
+    const shared = wrapper!.findAllComponents({ name: "MarkdownEditor" }).find(found => found.props("collaboration"))!;
+    expect(shared.props("collaboration")).toBe(joinedSession.adapter);
+    shared.vm.$emit("created", sharedEditor("Ahoj světe").controller);
+    shared.vm.$emit("change", paragraph("Ahoj světe"), { origin: "local" });
+    await flushPromises();
+    await wrapper!.trigger("keydown", { key: "Escape" });
+
+    // The server writes the text into the board from the document; a batch of this view could put back what a colleague typed meanwhile.
+    expect(binding.record).toHaveBeenCalledWith("Ahoj", "Ahoj světe");
+    expect(binding.commit).not.toHaveBeenCalled();
+    expect(binding.save).not.toHaveBeenCalled();
+    expect(wrapper!.emitted("commit")).toEqual([["Ahoj světe"]]);
+
+    // At rest it shows what the editing ended with until the board's own text changes (the server's propagation).
+    await wrapper!.setProps({ active: false });
+    expect(JSON.stringify(editor().props("modelValue"))).toContain("Ahoj světe");
+  });
+
+  it("ends without a change when it closes before the shared editor holds the document (nothing could be typed in it)", async () => {
+    const binding = edit(vi.fn(() => new Promise<LiveSession>(() => {})));
+    await flushPromises();
+
+    await wrapper!.trigger("keydown", { key: "Escape" });
+
+    expect(wrapper!.emitted("cancel")).toHaveLength(1);
+    expect(binding.record).not.toHaveBeenCalled();
+    expect(binding.commit).not.toHaveBeenCalled();
+  });
+
+  it("goes on alone with what the shared document held when its session ends for good, and saves it as an edit of the board's text", async () => {
+    const binding = edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    const { controller, move } = sharedEditor("Ahoj 3");
+    editor().vm.$emit("created", controller);
+    await flushPromises();
+
+    move({ lifecycle: "failed", connection: "failed", error: { kind: "collaboration", message: "[DOCUMENT_FULL] Document size limit exceeded.", recoverable: false } });
+    await flushPromises();
+
+    const alone = editor();
+    expect(alone.props("collaboration")).toBeUndefined();
+    expect(alone.props("readonly")).toBe(false);
+    expect(JSON.stringify(alone.props("modelValue"))).toContain("Ahoj 3");
+    await wrapper!.trigger("keydown", { key: "Escape" });
+    expect(binding.commit).toHaveBeenCalledWith("Ahoj 3");
+    expect(binding.record).not.toHaveBeenCalled();
+  });
+
+  it("goes on from what its last editing ended with when entered again before the board's text followed", async () => {
+    const binding = edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    sharedEditorOf().vm.$emit("created", sharedEditor("Ahoj světe").controller);
+    sharedEditorOf().vm.$emit("change", paragraph("Ahoj světe"), { origin: "local" });
+    await wrapper!.trigger("keydown", { key: "Escape" });
+    await wrapper!.setProps({ active: false });
+
+    await wrapper!.setProps({ active: true }); // the board still reads „Ahoj“
+    await flushPromises();
+    // The editor at rest stands in until the shared one holds the document: with the ended text, not the board's older one.
+    const standIn = wrapper!.findAllComponents({ name: "MarkdownEditor" }).find(found => !found.props("collaboration"))!;
+    expect(JSON.stringify(standIn.props("modelValue"))).toContain("Ahoj světe");
+    sharedEditorOf().vm.$emit("created", sharedEditor("Ahoj světe 2").controller);
+    sharedEditorOf().vm.$emit("change", paragraph("Ahoj světe 2"), { origin: "local" });
+    await wrapper!.trigger("keydown", { key: "Escape" });
+
+    expect(binding.record).toHaveBeenLastCalledWith("Ahoj světe", "Ahoj světe 2");
+  });
+
+  it("edits alone when the shared editor fails before it holds the document", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+
+    sharedEditorOf().vm.$emit("failed", { kind: "collaboration", message: "[FORBIDDEN] Document replaced.", recoverable: false });
+    await flushPromises();
+
+    expect(editor().props("collaboration")).toBeUndefined();
+    expect(editor().props("readonly")).toBe(false);
+  });
+
+  it("edits as before, never joining, when the binding offers no live document", async () => {
+    const binding = edit(undefined);
+    await flushPromises();
+    expect(editor().props("collaboration")).toBeUndefined();
+    expect(editor().props("readonly")).toBe(false);
+    expect(binding.record).not.toHaveBeenCalled();
+  });
+});

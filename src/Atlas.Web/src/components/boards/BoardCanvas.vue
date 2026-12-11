@@ -903,7 +903,17 @@ function commitBlock(id: string, node: BoardBlockNode) {
 }
 /** The server holds the block (its live document wrote it): the board's history takes the editing as one step, its undo a batch. */
 function recordBlock(id: string, before: BoardBlockNode, after: BoardBlockNode) {
-  if (props.canEdit) emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id));
+  if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id)); }
+  endEdit(id);
+}
+/**
+ * The server holds the text (its live document wrote it, F3): the board's history takes the editing as one step, its undo a batch. It is a
+ * gesture, so a new note typed into is not taken back as untouched (`endEdit`) while the server's text is on its way. A note removed by
+ * someone else meanwhile keeps what was typed as its draft, with a way back (`keepLostText`), as a saved text does.
+ */
+function recordText(id: string, before: string, after: string) {
+  if (!byId.value.get(id)) { if (lost?.id === id) keepLostText(lost, after); }
+  else if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "text", before, after }], editingRun(id)); }
   endEdit(id);
 }
 function removeItem(id: string) {
@@ -2091,7 +2101,7 @@ const endRadius = computed(() => (touching.value ? 22 : 12));
 provide(boardCanvasKey, {
   flowId, canEdit: computed(() => props.canEdit), tool: activeTool, editing, editPoint, entering, single, overview, storedHeight: id => storedHeights.value.get(id), shift: computed(() => keys.value.shift), highlight, hoveredEdge, dropTarget: landing,
   per: perItemState(),
-  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, remove: removeItem, editedObject,
+  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, recordText, remove: removeItem, editedObject,
   restyle: (id: string, patch: { props: BoardPropsPatch }, coalesce?: string) => send(styleChanges(items.value, [id], patch), [], coalesce),
   toneOf, obstacles, endRadius, toBoard, draftRoute: (id, draft) => { routeDraft.value = draft && { id, ...draft }; }, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
 });

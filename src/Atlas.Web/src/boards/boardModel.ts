@@ -32,7 +32,11 @@ interface State { title: string; items: Map<string, BoardItem>; settings: BoardS
  * a field of a card's object (an ObjectEdit). */
 type Property = "alive" | "geometry" | "text" | "color" | "z" | "title" | "parent" | "ends" | `prop:${string}` | `setting:${string}` | `object:${string}`;
 /** One property a gesture changed, with its value before and after. Undo and redo write it back only where it still holds. */
-interface Step { property: Property; itemId: string; before: unknown; after: unknown; /** The object of an `object:` step. */ objectId?: string }
+interface Step {
+  property: Property; itemId: string; before: unknown; after: unknown; /** The object of an `object:` step. */ objectId?: string;
+  /** A step the server writes itself (a live document's, F2/F3): its `after` may not have reached the board yet. */
+  recorded?: true;
+}
 /** `coalesce`: the editing it belongs to; the saves of one editing (each pause in typing) are one step (W4-4). */
 interface Entry { steps: Step[]; operationId: string; coalesce?: string }
 
@@ -157,7 +161,7 @@ function stepsOf(view: State, changes: readonly BoardEdit[]): Step[] {
   const steps: Step[] = [];
   for (const change of changes) {
     if (isRecordedEdit(change)) {
-      if (!same(change.before, change.after)) steps.push({ property: change.property, itemId: change.itemId, before: change.before, after: change.after });
+      if (!same(change.before, change.after)) steps.push({ property: change.property, itemId: change.itemId, before: change.before, after: change.after, recorded: true });
       continue;
     }
     if (isObjectEdit(change)) {
@@ -245,7 +249,10 @@ export function createBoardModel(snapshot: BoardSnapshot, options: { newId?: () 
         continue;
       }
       const now = read(scratch, step);
-      if (now === undefined || !same(now, step[from])) continue;
+      // Undone before the server's write of a recorded step arrived, the board still shows its `before`: the batch goes all the same (the
+      // server saves the live typing first, then writes `before`), rather than undoing the gesture before it.
+      const pendingWrite = step.recorded && from === "after" && same(now, step.before);
+      if (now === undefined || (!same(now, step[from]) && !pendingWrite)) continue;
       const change = write(step, step[to]);
       applyChange(scratch, change);
       changes.push(change);

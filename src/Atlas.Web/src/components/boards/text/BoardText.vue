@@ -31,11 +31,19 @@ watch(() => ctx.entering?.value === props.id, entered => { if (entered) kept.val
 // A text that went (its item, the board closed) keeps nothing: reopened, it starts at rest again.
 onBeforeUnmount(() => { if (kept.value === props.id) kept.value = undefined; });
 const readable = computed(() => !ctx.canEdit.value && ctx.single.value === props.id);
+// A live editing that ended (F3) shows its text until the board's text follows (the server writes it a moment later): the editor of a text
+// that was empty stays for it meanwhile.
+const ended = ref(false);
+watch(() => props.text, () => { ended.value = false; });
+function committed() {
+  ended.value = true;
+  ctx.endEdit(props.id);
+}
 </script>
 
 <template>
-  <BoardTextEditor v-if="live && (text || editing)" :class="[editing ? editorClass : textClass, { 'is-readable nopan': !ctx.canEdit.value }]" :active="editing" :at="editing ? ctx.editPoint.value : undefined" data-board-text :binding="binding" :draft-key="`board-text:${id}`" :host="ctx.blockHost"
-    :inline="inline" :aria-label="ariaLabel" :placeholder="placeholder" @cancel="ctx.endEdit(id)" @commit="ctx.endEdit(id)" @unsaved="ctx.unsaved(id, $event)" />
+  <BoardTextEditor v-if="live && (text || editing || ended)" :class="[editing ? editorClass : textClass, { 'is-readable nopan': !ctx.canEdit.value }]" :active="editing" :at="editing ? ctx.editPoint.value : undefined" data-board-text :binding="binding" :draft-key="`board-text:${id}`" :host="ctx.blockHost"
+    :inline="inline" :aria-label="ariaLabel" :placeholder="placeholder" @cancel="ctx.endEdit(id)" @commit="committed" @unsaved="ctx.unsaved(id, $event)" />
   <BoardMarkdown v-if="text && (!live || !textEditorReady)" :class="[textClass, { 'is-readable nopan': readable }]" :text="text" :inline="inline" :aria-label="ariaLabel" data-board-text />
-  <slot v-else-if="!text && !editing" />
+  <slot v-else-if="!text && !editing && !ended" />
 </template>

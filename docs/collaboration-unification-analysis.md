@@ -255,7 +255,7 @@ Odhady jsou dny práce agenta včetně testů a review, ne kalendář.
 | **F0** | Zdroj diagramu jako text uzlu (běží v session `diagram-source-ytext`) | probíhá | – |
 | **F1** | Druhy dokumentů: rozhraní, výběr podle prefixu ve store, autentikátoru, barvách, plotu a strážci; stránkový kód pod `PageDocumentKind` beze změny schématu; limit podle dokumentu v knihovně. Testy spolupráce stránek beze změny. | 3–4 | – |
 | **F2** | Dokument bloku: tabulky, endpoint relace, serverové naplnění, propsání v rytmu kontrolních bodů, jeden uzel a limit, živý zápis zvenku v `BoardBatchWriter`, zámek položky, smazání/obnova/kopie/vyčištění, odkazy na hesla. Web: composable relace vytažený z `DocumentEditor`, `BoardBlock` s adaptérem a kurzory, zpět/znovu, vložení a požadavky v klidu. Testy handleru (propsání, živý zápis, zámky) a prohlížeče (dvě okna, jeden diagram, zpět během úpravy kolegy). | 9–12 | F0, F1 |
-| **F3** | Text poznámky a tvaru na stejném druhu; konec třícestného sloučení. | 2–3 | F2 |
+| **F3** | Text poznámky a tvaru na stejném druhu; konec třícestného sloučení. Hotovo 2026-12-12 pro poznámku, text a tvar (naplnění z Markdownu v prohlížeči, propsání do `Text`); řádkové názvy a popisky a pole objektů slučují dál třícestně (stav: `atlas-5.4-plan.md` § 5). | 2–3 | F2 |
 | **F4** | Kontakt ve stránce živě: objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu. | 2–3 | – |
 | **F5** | (později) kontrakt záznamů v `architecture.md`; graf na uzlech; journal V2; trvalá fronta dávek. | – | – |
 

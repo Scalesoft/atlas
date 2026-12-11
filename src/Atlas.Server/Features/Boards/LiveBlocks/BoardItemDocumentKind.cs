@@ -1,9 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Atlas.Markdown.Sync;
+using Atlas.Server.Features.Boards.Domain;
 using Atlas.Server.Features.Boards.LiveBlocks.Commands;
 using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Features.Collaboration;
+using Atlas.Server.Platform.Validation;
 using Wolverine;
 
 namespace Atlas.Server.Features.Boards.LiveBlocks;
@@ -54,6 +56,25 @@ public static class BoardItemDocumentKind
         services.AddScoped<BoardItemPropagation>();
         services.AddScoped<BoardItemLiveWrites>();
         return services;
+    }
+}
+
+/// <summary>
+/// F3: the items whose text is a live document of this kind, several lines in the page editor (a note, a text, a shape). Its first editor
+/// seeds it from the item's Markdown, and what people type reaches the item's text (<see cref="BoardItemPropagation"/>). A frame's or a
+/// group's name and a connector's label stay one line, edited as before.
+/// </summary>
+public static class BoardItemText
+{
+    public static bool IsLive(string kind) => kind is BoardItemKinds.Note or BoardItemKinds.Text or BoardItemKinds.Shape;
+
+    /// <summary>A text document's Markdown as the board takes an item's text (the web's cleanBoardText): a tab is four spaces, CR LF and a
+    /// lone CR a line break, every other control and bidirectional character goes, the end is trimmed. Null when longer than an item's text.</summary>
+    public static string? FromProjection(string markdown)
+    {
+        var text = new string(markdown.Replace("\t", "    ").Replace("\r\n", "\n").Replace('\r', '\n')
+            .Where(c => (c == '\n' || !char.IsControl(c)) && !Rules.IsBidiControl(c)).ToArray()).TrimEnd();
+        return text.Length <= BoardEditing.MaxText ? text : null;
     }
 }
 

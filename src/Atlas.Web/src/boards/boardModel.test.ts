@@ -474,3 +474,18 @@ describe("board model: a block edited in its live document (F2)", () => {
     expect(board.undo()!.changes).toEqual([{ type: "set", itemId: "b", props: { block: code("a") } }]);
   });
 });
+
+describe("board model: a text edited in its live document (F3)", () => {
+  const note = (id: string, text: string): BoardItem => ({ id, kind: "note", x: 0, y: 0, width: 200, height: 200, z: 1, text });
+
+  it("undoes the editing even before the server's text arrived, never the gesture before it", () => {
+    const board = model([note("n", "Ahoj")]);
+    const moved = board.apply([{ type: "move", itemId: "n", x: 40, y: 0, width: 200, height: 200 }])!;
+    board.acknowledge(moved.operationId, { sequence: 11, duplicate: false });
+    expect(board.apply([{ type: "recorded", itemId: "n", property: "text", before: "Ahoj", after: "Ahoj světe" }])).toBeNull();
+
+    // The board still shows „Ahoj“: the undo writes it all the same (the server saves the typing, then this), and keeps the move.
+    expect(board.undo()!.changes).toEqual([{ type: "set", itemId: "n", text: "Ahoj" }]);
+    expect(board.undo()!.changes).toEqual([{ type: "move", itemId: "n", x: 0, y: 0, width: 200, height: 200 }]);
+  });
+});

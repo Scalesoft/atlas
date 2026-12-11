@@ -138,7 +138,10 @@ export interface BoardBlockHost {
    * documentWidgets.ts `gateWrites`): the board's texts and blocks keep their editors and plugins when it changes. None: always.
    */
   canWrite?: () => boolean;
-  /** F2: the live document of a block this person edits (joinBoardItemCollaboration); none: a block is edited alone and saved by batches. */
+  /**
+   * F2, F3: the live document of a block or of a note's, a text's or a shape's text this person edits (joinBoardItemCollaboration, one
+   * schema for both: the block editor's); none: they are edited alone and saved by batches.
+   */
   liveBlock?: (itemId: string, signal: AbortSignal) => Promise<LiveSession>;
 }
 

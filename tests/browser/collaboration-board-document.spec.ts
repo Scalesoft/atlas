@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { startEditing, PAGE_TEXT, LIVE_EDITOR } from "./editing";
-import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 // COL2-9 (roadmap 3.0-D „jeden ve wiki a druhý v tabuli“): a page edited in the wiki and from its card on a board at the same time is
-// one document. Both editors see each other's typing, end identical, and the draft saved from the board holds both; a board note two
-// people edit at once keeps both texts. Runs against a local Development instance with the developer sign-in and the module Boards
+// one document. Both editors see each other's typing, end identical, and the draft saved from the board holds both; a board note's text
+// (5.4 F3) and a block (F2) two people edit at once are one live document each. Runs against a local Development instance with the
+// developer sign-in and the module Boards
 // (each context signs in on its own), in the space „COL2 spolupráce“.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
 test.use({ trace: "off", screenshot: "off", video: "off", actionTimeout: 15_000 });
@@ -23,8 +24,9 @@ test.beforeEach(() => { test.skip(!developerSignIn, "Requires a local Developmen
 async function signIn(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
   await page.goto("/");
-  const search = page.getByRole("button", { name: /^Hledat ve wiki/ });
-  const developer = page.getByRole("button", { name: "Přihlásit jako vývojář" });
+  // A local instance's developer may read the wiki in English.
+  const search = page.getByRole("button", { name: /^(Hledat ve wiki|Search the wiki)/ });
+  const developer = page.getByRole("button", { name: /^(Přihlásit jako vývojář|Sign in as developer)$/ });
   await expect(search.or(developer)).toBeVisible();
   if (await developer.isVisible()) await developer.click();
   await expect(search).toBeVisible();
@@ -151,37 +153,73 @@ for (const display of ["card", "preview"] as const) {
   });
 }
 
-test("COL2-9 a note two people edit at once keeps both texts on both screens and the server", async ({ browser }) => {
+/** An item's text or block edited in its live document (F2, F3): writable once the session holds it, the caret at its end. */
+async function editItem(page: Page, id: string) {
+  const node = page.locator(`.vue-flow__node[data-id="${id}"]`);
+  await node.dblclick();
+  await expect(node.locator(".tiptap[contenteditable='true']")).toBeVisible({ timeout: 20_000 });
+  await page.waitForFunction(itemId => {
+    const active = document.activeElement as HTMLElement | null;
+    return active?.getAttribute("contenteditable") === "true" && active.closest(".vue-flow__node")?.getAttribute("data-id") === itemId;
+  }, id, { timeout: 10_000 });
+  await page.keyboard.press("End");
+}
+const editedText = (page: Page, id: string) => page.locator(`.vue-flow__node[data-id="${id}"] .tiptap[contenteditable='true']`).textContent();
+type StoredItem = { id: string; text?: string; props?: { block?: unknown } };
+const storedItem = async (context: BrowserContext, board: string, id: string) =>
+  ((await (await context.request.get(`/api/boards/${board}`)).json()) as { items: StoredItem[] }).items.find(item => item.id === id);
+
+test("COL2-9 F3 a note two people edit at once is one live text: each sees the other's typing, and the board stores both", async ({ browser }) => {
   test.setTimeout(120_000);
   const [ca, cb] = [await newContext(browser), await newContext(browser)];
   try {
     const [a, b] = [await signIn(ca), await signIn(cb)];
     const seeded = await seed(ca.request, "card");
     await openBoard(a, seeded.board); await openBoard(b, seeded.board);
-    const noteOf = (page: Page): Locator => page.locator(`.vue-flow__node[data-id="${seeded.note}"]`);
-    // Both start editing the same text; A appends and pauses (its text is saved), then B, still editing, appends at the same place.
-    for (const page of [a, b]) {
-      await noteOf(page).dblclick();
-      await expect(noteOf(page).locator(".tiptap[contenteditable='true']")).toBeVisible();
-      await page.keyboard.press("End");
-    }
+    for (const page of [a, b]) await editItem(page, seeded.note);
+
     await type(a, " mléko");
-    await expect.poll(async () => ((await (await ca.request.get(`/api/boards/${seeded.board}`)).json()) as { items: { id: string; text?: string }[] })
-      .items.find(item => item.id === seeded.note)?.text, { timeout: 10_000 }).toContain("mléko");
-    await b.waitForTimeout(500);
+    await expect.poll(() => editedText(b, seeded.note), { timeout: 10_000 }).toContain("mléko");
     await type(b, " chléb");
-    // B's save after its pause finds A's text: both versions stay, and B is told so while it goes on editing.
-    await expect(noteOf(b).locator("[data-board-text-conflict]")).toBeVisible({ timeout: 10_000 });
-    for (const page of [a, b]) {
-      await page.keyboard.press("Escape");
-      // A conflict found only by this Esc keeps the editing open once more.
-      if (await noteOf(page).locator(".tiptap[contenteditable='true']").isVisible()) await page.keyboard.press("Escape");
-    }
-    const stored = async () => ((await (await ca.request.get(`/api/boards/${seeded.board}`)).json()) as { items: { id: string; text?: string }[] })
-      .items.find(item => item.id === seeded.note)?.text ?? "";
-    await expect.poll(stored, { timeout: 10_000 }).toContain("mléko");
-    expect(await stored()).toContain("chléb");
-    for (const page of [a, b]) await expect(noteOf(page)).toContainText("mléko", { timeout: 10_000 });
-    for (const page of [a, b]) await expect(noteOf(page)).toContainText("chléb");
+    await expect.poll(() => editedText(a, seeded.note), { timeout: 10_000 }).toContain("chléb");
+    // No two versions to tidy up: one document holds both.
+    await expect(a.locator("[data-board-text-conflict]")).toHaveCount(0);
+    await expect(b.locator("[data-board-text-conflict]")).toHaveCount(0);
+
+    for (const page of [a, b]) await page.keyboard.press("Escape");
+    // The server writes the document's Markdown into the note once its last editor left.
+    const stored = async () => (await storedItem(ca, seeded.board, seeded.note))?.text ?? "";
+    await expect.poll(stored, { timeout: 15_000 }).toContain("chléb");
+    expect(occurrences(await stored(), "mléko")).toBe(1);
+    expect(occurrences(await stored(), "chléb")).toBe(1);
+    for (const page of [a, b]) await expect(page.locator(`.vue-flow__node[data-id="${seeded.note}"]`)).toContainText("mléko", { timeout: 10_000 });
+    for (const page of [a, b]) await expect(page.locator(`.vue-flow__node[data-id="${seeded.note}"]`)).toContainText("chléb");
+  } finally { await ca.close(); await cb.close(); }
+});
+
+test("COL2-9 F2 a code block two people edit at once is one live document: each sees the other's typing, and the board stores both", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const [ca, cb] = [await newContext(browser), await newContext(browser)];
+  try {
+    const [a, b] = [await signIn(ca), await signIn(cb)];
+    const seeded = await seed(ca.request, "card");
+    const block = randomUUID();
+    await send(ca.request, "post", `/api/boards/${seeded.board}/operations`, { operationId: randomUUID(), changes: [
+      { type: "create", item: { id: block, kind: "block", x: 0, y: 300, width: 360, height: 200, z: 3,
+        props: { block: { type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: "const a = 1" }] } } } },
+    ] });
+    await openBoard(a, seeded.board); await openBoard(b, seeded.board);
+    for (const page of [a, b]) await editItem(page, block);
+
+    await type(a, " // alfa");
+    await expect.poll(() => editedText(b, block), { timeout: 10_000 }).toContain("alfa");
+    await type(b, " // bravo");
+    await expect.poll(() => editedText(a, block), { timeout: 10_000 }).toContain("bravo");
+
+    for (const page of [a, b]) await page.keyboard.press("Escape");
+    const stored = async () => JSON.stringify((await storedItem(ca, seeded.board, block))?.props?.block ?? null);
+    await expect.poll(stored, { timeout: 15_000 }).toContain("bravo");
+    expect(occurrences(await stored(), "alfa")).toBe(1);
+    expect(occurrences(await stored(), "bravo")).toBe(1);
   } finally { await ca.close(); await cb.close(); }
 });

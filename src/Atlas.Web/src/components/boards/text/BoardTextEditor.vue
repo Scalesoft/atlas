@@ -21,6 +21,7 @@ import { boardTextInput, flattenInlineMarkdown, keepBoardLinks, restingSpellchec
 import type { TextBinding } from "./textBinding";
 import { createSavePause } from "../savePause";
 import { placeCaret, type EditPoint } from "../../../boards/boardCaret";
+import { useLiveDocument } from "../../../editor/liveDocument";
 import "./boardTextSurface.css";
 
 /**
@@ -43,6 +44,13 @@ import "./boardTextSurface.css";
  * A colleague's text that arrives while editing is merged at each save (`mergeBoardText`), never overwritten; edits of one place keep
  * both versions, which the editor shows and says above the text, and the first Esc after that keeps the editing open (COL2-9).
  * Emits `commit(markdown)` after the binding took the text, `cancel` when nothing changed. `finish()` ends editing from outside.
+ *
+ * F3: a text with a live document (`binding.live`: a note's, a text's, a shape's) is edited in it, as a page is: the editor at rest stands
+ * in for it, read-only while the session joins (the keys typed meanwhile wait in the board for the shared editor, BoardCanvas
+ * `typedAhead`), and stays shown until the shared editor holds the document. Nothing is saved from here then: the server writes the
+ * document's Markdown into the item, and the editing ends as one history step (`binding.record`); until the board's text changes, the
+ * editor at rest shows what the editing ended with. Without a session (its join failed, or it ended for good: then with what the shared
+ * document held) the text is edited alone as above.
  *
  * One editor for reading and writing: with `active` false the same editor shows the text
  * read-only and follows the binding's text in place; `active` starts an editing in it (no new editor, no swapped element) and its end
@@ -77,10 +85,9 @@ const emit = defineEmits<{ commit: [markdown: string]; cancel: []; unsaved: [hol
 const theme = useEditorTheme();
 // A board text as the editor shows it: read as a page reads Markdown, without the links a board text may not keep.
 const boardTextDocument = (markdown: string) => keepBoardLinks(readMarkdown(markdown));
-const adapter = props.binding.collaboration;
 const keep = draftKeeper();
 // What one editing starts from (`start`): the binding's text as it was read, and a draft kept from an editing taken away.
-let initial = adapter ? "" : props.binding.read();
+let initial = props.binding.read();
 let read = boardTextDocument(initial);
 /** The Markdown the editor writes for the text as it was read (its own dialect: `_a_` as `*a*`); taken from the editor when it holds it. */
 let readProjection: string | undefined;
@@ -93,22 +100,33 @@ let edited = false;
 let done = true;
 const controller = shallowRef<MarkdownEditorController<"rich"> | null>(null);
 const root = ref<HTMLElement>();
-// The collaborators' carets and colours of the page editor; a local text has none.
-const presence = adapter ? createCollaborationPresence({ onChange: () => {} }) : undefined;
 // The editor of this text, for the caret: editing starts at the end of the text, where a person continues it (not at its start).
 let editor: Editor | undefined;
-const caret: MarkdownPlugin = { id: "atlas-board-text-caret", apiVersion: 1, create: () => ({ onAttach: context => { editor = context.editor; } }) };
+const caret: MarkdownPlugin = { id: "atlas-board-text-caret", apiVersion: 1, create: () => ({ onAttach: ({ editor: attached }) => {
+  editor = attached;
+  return () => { if (editor === attached) editor = undefined; };
+} }) };
+// F3: the text's live document while it is edited; the collaborators' carets and colours of the page editor in it.
+const liveJoin = props.binding.live;
+const presence = liveJoin ? createCollaborationPresence({ onChange: () => {} }) : undefined;
+const shared = liveJoin ? useLiveDocument({ join: signal => liveJoin(signal), editor: () => editor, peers: peers => presence!.update(peers) }) : undefined;
+const collaborative = computed(() => !!shared?.session.value);
+const sharedController = shallowRef<MarkdownEditorController<"rich"> | null>(null);
+/** A session is wanted and has not failed: what is typed is the document's, nothing is saved from here. */
+const sharing = () => !!shared && !shared.failure.value && (shared.joining.value || collaborative.value);
+/** The editor the person works in: the shared one once it holds the document. */
+const working = () => (collaborative.value && shared!.ready.value ? sharedController.value : controller.value);
 // The board's module rows (AI while it can answer) in this editor's „Co s tím jde dělat“ over the selection or the whole text (P11).
 // Recognition reads the space's lexicon in board text, never inside an entity's own fields (no recursion).
 const lexicon = props.entities ? props.host.lexicon : undefined;
-const plugins = [...boardTextPlugins(props.host, { entities: props.entities }), boardTextInput, caret, restingSpellcheck(() => props.active), boardTextIntentions(() => current()), ...(presence ? [presence.plugin] : [])];
-let unsubscribe: (() => void) | undefined;
+const plugins = [...boardTextPlugins(props.host, { entities: props.entities }), boardTextInput, caret, restingSpellcheck(() => props.active), boardTextIntentions(() => current())];
+const sharedPlugins = presence ? [...plugins, presence.plugin] : plugins;
 
 // The board's „Zpět“ wedge follows this editor while it is edited (boards/editorUndo.ts).
 const undoToken = {};
 const undoQuery = { type: "undo" } as const;
 function offerUndo() {
-  const instance = controller.value;
+  const instance = working();
   if (props.active && instance) setEditorUndo(undoToken, !!instance.query(undoQuery).enabled, () => { if (instance.dispatch(undoQuery)) instance.focus(); });
   else clearEditorUndo(undoToken);
 }
@@ -116,18 +134,46 @@ watch(() => props.active, offerUndo);
 function created(instance: MarkdownEditorController<"rich">) {
   controller.value = instance;
   instance.subscribe(offerUndo);
-  unsubscribe = presence && instance.subscribe(state => presence.update(state.peers));
-  if (props.active) focusEnd();
+  if (props.active && !sharing()) focusEnd();
 }
+/** The shared editor holds the document and takes typing. */
+const sharedWritable = () => !!shared?.ready.value && sharedController.value?.state.editable === true;
+function createdShared(instance: MarkdownEditorController<"rich">) {
+  sharedController.value = instance;
+  shared!.observe(instance);
+  instance.subscribe(offerUndo);
+  // Once it can be written: the editing goes on in it, the caret where the person aimed. Not before: the keys typed meanwhile wait in the
+  // board for an editor that takes them (BoardCanvas `typedAhead`), and a focus without them would leave them waiting.
+  let placed = false;
+  const place = () => {
+    if (placed || !sharedWritable()) return;
+    placed = true;
+    if (props.active && !done) void nextTick(() => focusEnd());
+  };
+  instance.subscribe(place);
+  place();
+}
+watch(collaborative, now => { if (!now) sharedController.value = null; });
+// The session ended for good: the editing goes on alone with what the shared document held, as this person's change of the board's text.
+watch(() => shared?.failure.value, failure => {
+  if (!failure || done || !props.active) return;
+  if (shared!.last.value) { draft.value = shared!.last.value; edited = true; }
+  base = props.binding.read();
+  own = new Set([base]);
+  if (edited && props.binding.save) { hold(true); savePause.start(); }
+  void nextTick(() => focusEnd());
+});
 /**
  * The caret where the editing was aimed. A new item's node is hidden until the canvas has measured it, and a hidden editor refuses the
  * focus: it is tried again each frame (a second at most) until the editor holds it, while the editing goes on.
  */
 function focusEnd(tries = 60) {
   if (!props.active || done) return;
+  // While a session is wanted, only the shared editor takes the caret, once it can be written.
+  if (sharing() && !sharedWritable()) return;
   if (editor && placeCaret(editor, props.at) && editor.view.hasFocus()) return;
   if (tries > 0) requestAnimationFrame(() => focusEnd(tries - 1));
-  else controller.value?.focus();
+  else working()?.focus();
 }
 // A binding that saves while editing gets the text after this pause in typing.
 const savePause = createSavePause(() => save());
@@ -142,7 +188,7 @@ function changed(_value: MarkdownRichValue, { origin }: { origin: "local" | "rem
   edited = true;
   clearTimeout(measureTimer);
   measureTimer = setTimeout(measure, measurePause);
-  if (!props.binding.save) return;
+  if (!props.binding.save || sharing()) return;
   hold(true);
   savePause.start();
 }
@@ -154,7 +200,7 @@ const limit = computed(() => props.max ?? (props.inline ? maxBoardLabel : maxBoa
 const clean = (raw: string, max = limit.value) => cleanBoardText(props.inline ? flattenInlineMarkdown(raw) : raw.trimEnd(), { line: props.inline, max });
 const project = (value: MarkdownRichValue) => markdownProjection(value, boardTextPlugins(props.host, { entities: props.entities }));
 // The editor's own projection of what it holds (no editor built for it); a detached projection only before the editor is there.
-const current = () => (controller.value ? controller.value.getProjection().markdown : project(draft.value));
+const current = () => { const instance = working(); return instance ? instance.getProjection().markdown : project(draft.value); };
 /** How many characters the edited text is over its limit; measured after a short pause in typing, and before every save. */
 const over = ref(0);
 const measurePause = 300;
@@ -179,7 +225,7 @@ const conflict = ref(false);
 // shortcut: two saves that cross in flight (both sent within one round trip) are still ordered by the server, the later one winning;
 // send the base text with a text `set` and let the server refuse a stale one if that window matters.
 function outgoing(text: string, shown: boolean): { send?: string; conflict: boolean } {
-  const theirs = adapter ? base : props.binding.read();
+  const theirs = props.binding.read();
   if (own.has(theirs)) return { ...(text !== base && { send: text }), conflict: false };
   const normalized = (markdown: string) => clean(project(boardTextDocument(markdown)));
   const other = normalized(theirs);
@@ -194,7 +240,7 @@ function outgoing(text: string, shown: boolean): { send?: string; conflict: bool
 function changedText() {
   if (!edited) return undefined;
   const text = clean(current());
-  return text === initial || (!adapter && text === clean(readProjection ??= project(read))) ? undefined : text;
+  return text === initial || text === clean(readProjection ??= project(read)) ? undefined : text;
 }
 function save() {
   savePause.cancel();
@@ -212,10 +258,15 @@ function left() { if (props.binding.save) save(); else finish(true); }
 
 /** The text the read-only editor shows (the binding's, as it was last read into it). */
 let shown = initial;
+/** A live editing ended (F3): the board's text it began from, which the editor at rest does not show again until the board's text changes. */
+let endedFrom: string | undefined;
 /** An editing starts: from the binding's text now, or from the draft an editing taken away kept. */
 function start() {
-  initial = adapter ? "" : props.binding.read();
-  kept = !adapter && props.draftKey ? drafts.get(props.draftKey) as string | undefined : undefined;
+  // Entered again before the board's text followed the last live editing: it goes on from what that editing ended with.
+  const board = props.binding.read();
+  initial = endedFrom !== undefined && board === endedFrom ? shown : board;
+  endedFrom = undefined;
+  kept = !liveJoin && props.draftKey ? drafts.get(props.draftKey) as string | undefined : undefined;
   // At rest the editor already holds the text as read: nothing to read again, and its projection is the read text's (cheap).
   const holding = kept === undefined && shown === initial && !!controller.value;
   readProjection = holding ? controller.value!.getProjection().markdown : undefined;
@@ -230,18 +281,22 @@ function start() {
   conflict.value = false;
   over.value = 0;
   if (kept !== undefined) measure();
+  if (shared) void shared.open();
 }
 // At rest the editor follows the binding's text in place (a colleague's change, this person's own commit coming back).
-watch(() => (adapter || props.active ? undefined : props.binding.read()), text => {
-  if (text === undefined || text === shown) return;
+watch(() => (props.active ? undefined : props.binding.read()), text => {
+  if (text === undefined || (endedFrom !== undefined && text === endedFrom)) return;
+  endedFrom = undefined;
+  if (text === shown) return;
   shown = text;
   draft.value = boardTextDocument(text);
 });
 
 function finish(force = false, restore = false) {
   if (done) return;
+  if (sharing() && finishShared(force)) return;
   // Without the right to write any more (a lock, a lost right): what was typed waits as the draft for the next editing.
-  if (force && props.host.canWrite?.() === false && !adapter && props.draftKey && edited) {
+  if (force && props.host.canWrite?.() === false && props.draftKey && edited) {
     keep(props.draftKey, clean(current(), Infinity));
     done = true;
     hold(false);
@@ -253,7 +308,7 @@ function finish(force = false, restore = false) {
   clearTimeout(measureTimer);
   // Taken away over the limit: the full text is kept as a draft, never saved cut to the limit.
   if (force && measure()) {
-    if (!adapter && props.draftKey) keep(props.draftKey, clean(current(), Infinity));
+    if (props.draftKey) keep(props.draftKey, clean(current(), Infinity));
     done = true;
     hold(false);
     emit("cancel");
@@ -278,6 +333,35 @@ function finish(force = false, restore = false) {
   if (out && (saved !== undefined || out.send !== undefined)) emit("commit", out.send ?? base);
   else emit("cancel");
 }
+/**
+ * The end of an editing in the live document (F3): it stays open over the limit (unless taken away). Before the shared editor holds the
+ * document nothing could be typed (the keys wait in the board): it ends without a change. Otherwise the document holds everyone's typing
+ * and the server writes it into the board: one history step of this person's editing, no batch. Always true: the editing is handled.
+ */
+function finishShared(force: boolean) {
+  if (!collaborative.value || !shared!.ready.value) {
+    done = true;
+    shared!.close();
+    hold(false);
+    emit("cancel");
+    return true;
+  }
+  if (!force && measure()) { working()?.focus(); return true; }
+  done = true;
+  savePause.cancel();
+  clearTimeout(measureTimer);
+  const text = clean(current(), Infinity);
+  shared!.close();
+  hold(false);
+  shown = text;
+  draft.value = boardTextDocument(text);
+  // Over the limit the server cannot write it: the document keeps it for the next editing, the board its text.
+  if (!edited || text === initial || text.length > limit.value) { emit("cancel"); return true; }
+  endedFrom = initial;
+  props.binding.record?.(initial, text);
+  emit("commit", text);
+  return true;
+}
 
 const pmElement = () => root.value?.querySelector<HTMLElement>(".ProseMirror") ?? null;
 /** A popup of this editor is open (slash menu, link field): Enter and Esc belong to it. Decorations (the block frame) do not count. */
@@ -298,7 +382,7 @@ function keydown(event: KeyboardEvent) {
   // The canvas must not also read it as „clear the selection“.
   event.preventDefault();
   event.stopPropagation();
-  finish(false, props.inline && !adapter && !!initial && !clean(current()));
+  finish(false, props.inline && !collaborative.value && !!initial && !clean(current()));
 }
 function outside(event: PointerEvent) {
   const target = event.target as Node | null;
@@ -340,20 +424,20 @@ watch(() => props.at, at => { if (props.active && at?.word) void nextTick(() => 
 onBeforeUnmount(() => {
   clearEditorUndo(undoToken);
   if (props.active) listen(false);
-  unsubscribe?.();
   // Taken away mid-edit (the item went, the board closed): what was typed still reaches the binding, cut to the limit if it must be.
   finish(true);
+  shared?.close();
 });
 defineExpose({ finish: () => finish() });
 </script>
 
 <template>
   <div ref="root" class="board-text-editor" :class="{ 'is-editing nodrag nopan nowheel': active }" data-board-text-editor @keydown.capture="keydownCapture" @keydown="keydown">
-    <!-- @vue-generic {'rich'} --><MarkdownEditor v-if="adapter" profile="rich" :collaboration="adapter" :ariaLabel="ariaLabel" :plugins="plugins" :lexicon="lexicon"
-      :placeholder="placeholder" :readonly="!active" :outline="editorOutline" v-bind="editorChrome" :fullscreenable="false" bubble-on-body :formatting="formatting"
-      :class="[theme, 'atlas-document-editor', 'board-text', { 'is-inline': inline }]" @created="created" @change="changed" />
-    <!-- @vue-generic {'rich'} --><MarkdownEditor v-else v-model="draft" profile="rich" :ariaLabel="ariaLabel" :plugins="plugins" :lexicon="lexicon"
-      :placeholder="placeholder" :readonly="!active" :outline="editorOutline" v-bind="editorChrome" :fullscreenable="false" bubble-on-body :formatting="formatting"
+    <!-- @vue-generic {'rich'} --><MarkdownEditor v-if="collaborative" :key="`live:${shared!.session.value!.lease.generation}`" profile="rich" :collaboration="shared!.session.value!.adapter"
+      :ariaLabel="ariaLabel" :plugins="sharedPlugins" :lexicon="lexicon" :placeholder="placeholder" :readonly="!active" :outline="editorOutline" v-bind="editorChrome" :fullscreenable="false"
+      bubble-on-body :formatting="formatting" :class="[theme, 'atlas-document-editor', 'board-text', { 'is-inline': inline, 'is-hydrating': !shared!.ready.value }]" @created="createdShared" @failed="shared!.failed" @change="changed" />
+    <!-- @vue-generic {'rich'} --><MarkdownEditor v-if="!collaborative || !shared!.ready.value" v-model="draft" profile="rich" :ariaLabel="ariaLabel" :plugins="plugins" :lexicon="lexicon"
+      :placeholder="placeholder" :readonly="!active || sharing()" :outline="editorOutline" v-bind="editorChrome" :fullscreenable="false" bubble-on-body :formatting="formatting"
       :class="[theme, 'atlas-document-editor', 'board-text', { 'is-inline': inline }]" @created="created" @change="changed" />
     <p v-if="over" class="board-text-limit" role="alert" data-board-text-limit>{{ overMessage }}</p>
     <p v-if="conflict" class="board-text-conflict" role="status" data-board-text-conflict>{{ t.textEditor.conflict }}</p>
@@ -361,7 +445,9 @@ defineExpose({ finish: () => finish() });
 </template>
 
 <style scoped>
-.board-text-editor { display: flex; flex-wrap: wrap; width: 100%; min-width: 0; }
+.board-text-editor { position: relative; display: flex; flex-wrap: wrap; width: 100%; min-width: 0; }
+/* The shared editor while it takes the document (F3): the editor at rest stays shown over it until then, so the text never blinks empty. */
+.board-text-editor > .is-hydrating { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .board-text-editor.is-editing { cursor: text; }
 /* A reader's text (no card to drag): its words are selected and copied as on a page (contract J2.5). */
 .board-text-editor.is-readable :deep(.ProseMirror) { cursor: text; user-select: text; -webkit-user-select: text; }

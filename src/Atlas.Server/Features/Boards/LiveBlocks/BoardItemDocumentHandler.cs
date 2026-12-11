@@ -23,8 +23,9 @@ public sealed class BoardItemDocumentHandler(ISession session, BoardAccess acces
     internal const int ReceiptCapacity = 256;
     internal const long ReceiptBytes = BoardItemDocumentKind.MaxDocumentBytes;
 
-    /// <summary>The block's document a writer of the board edits, born at its first edit. The editor's schema is bound when the server
-    /// seeds it (the endpoint, after this commits); the block's document is returned for that seed.</summary>
+    /// <summary>The item's document a writer of the board edits, born at its first edit. The editor's schema is bound when the server
+    /// seeds it (the endpoint, after this commits); a block's document is returned for that seed. A text (F3) has none: its first editor
+    /// seeds it from the item's Markdown (<see cref="LoadBoardItemDocument"/>), with the editor's own reader of board text.</summary>
     public async Task<BoardItemCollaborationSession> Handle(OpenBoardItemCollaboration command, CancellationToken ct)
     {
         try
@@ -41,9 +42,10 @@ public sealed class BoardItemDocumentHandler(ISession session, BoardAccess acces
             ? JsonNode.Parse(item.PropsJson)?["block"] as JsonObject
             : null;
         var document = block is null ? null : BoardProps.BlockDocument(block);
-        if (document is null)
+        var text = item is { IsDeleted: false } && item.BoardId == command.BoardId && BoardItemText.IsLive(item.Kind);
+        if (document is null && !text)
         {
-            throw new ApiException(404, "Blok na tabuli nebyl nalezen.");
+            throw new ApiException(404, "Položka tabule k úpravě nebyla nalezena.");
         }
         var state = await session.GetAsync<BoardItemCollaboration>(command.ItemId, LockMode.Upgrade, ct);
         if (state is null)
@@ -84,11 +86,12 @@ public sealed class BoardItemDocumentHandler(ISession session, BoardAccess acces
             .Select(row => new LogUpdate(row.Sequence, row.ClientUpdateId, row.UserId.ToString(), new DateTimeOffset(row.ReceivedAt), row.Payload))
             .ToArray();
         var stored = state.State;
-        // Unseeded (the server's seed failed): the editor that joins first seeds it from the block, as the hub's fallback does a page.
+        // Unseeded (the server's seed failed): the editor that joins first seeds it from the block, as the hub's fallback does a page;
+        // a text's (F3) from the item's Markdown, which only the editor reads as board text.
         var seed = stored is null && JsonNode.Parse(item.PropsJson)?["block"] is JsonObject block ? BoardProps.BlockDocument(block) : null;
         using var seedDocument = seed is null ? null : JsonDocument.Parse(seed);
         return new StoredDocument(stored?.ToArray(), logs.Where(update => update.Seq > state.SnapshotSequence).ToArray(), state.Sequence,
-            stored is null ? "" : null, false, logs.ToDictionary(update => update.ClientUpdateId, update => update.Seq))
+            stored is null ? (BoardItemText.IsLive(item.Kind) ? item.Text ?? "" : "") : null, false, logs.ToDictionary(update => update.ClientUpdateId, update => update.Seq))
         {
             Schema = CollaborationSchema.Deserialize(state.SchemaJson),
             SeedEditorJson = seedDocument?.RootElement.Clone(),

@@ -65,6 +65,8 @@ export function useLiveDocument(options: {
     request = undefined;
     joining.value = false;
     rejoins = false;
+    // An editing ended: what its document held goes with it (a later editing whose join fails starts from the host's value, not this).
+    last.value = undefined;
     detach();
   }
 
@@ -98,5 +100,10 @@ export function useLiveDocument(options: {
     seen();
   }
 
-  return { session, failure, joining, ready, last, open, close, observe };
+  /** The shared editor failed before it was ready (it never gave a controller to observe): its session ends as a failed one. */
+  function failed(error: NonNullable<MarkdownEditorState["error"]>) {
+    if (!controller && session.value) ended(error);
+  }
+
+  return { session, failure, joining, ready, last, open, close, observe, failed };
 }

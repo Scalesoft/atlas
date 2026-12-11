@@ -502,7 +502,7 @@ defineExpose({ finish });
     <!-- @vue-generic {'rich'} -->
     <MarkdownEditor v-if="collaborative" :key="`live:${shared.session.value!.lease.generation}`" :collaboration="shared.session.value!.adapter" mode="revision" profile="rich"
       :ariaLabel="ariaLabel" :plugins="livePlugins" :outline="editorOutline" v-bind="editorChrome" :show-block-add-button="false" :fullscreenable="false"
-      :class="[theme, 'atlas-document-editor', 'board-text']" @created="created" />
+      :class="[theme, 'atlas-document-editor', 'board-text']" @created="created" @failed="shared.failed" />
     <!-- @vue-generic {'rich'} -->
     <MarkdownEditor v-else-if="editable || live" :key="drawnTone" v-model="draft" profile="rich" :ariaLabel="ariaLabel" :plugins="editPlugins" :outline="editorOutline"
       :readonly="(!editable && (readonly || !ownControls)) || shared.joining.value" v-bind="editorChrome" :show-block-add-button="false" :fullscreenable="false" :data-arrived="arrived || undefined"

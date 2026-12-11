@@ -232,8 +232,20 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
    dokumentu, uložení rozepsaného, dávka, pak jedna aktualizace Yjs). Knihovna hlídá limit i u stavu od hostitele. Web: `useLiveDocument`,
    `createUnsentEdits` sdílený se stránkou, `BoardBlock` s kurzory, konec úpravy jedna dávka (krok historie), Zpět tabule vrací krok v bloku;
    vkládání a bez relace beze změny. Ověřeno ve dvou oknech (sloučení, kurzory, propsání, živý zápis zvenku).
-   Barvy a limit velikosti podle druhu. Zbývá prohlížečový test dvou oken v `tests/browser` (ověřeno ručně).
-4. **F3 Text poznámky a tvaru na tabuli** (po F2) — stejný druh dokumentu, konec `boardText.ts`.
+   Barvy a limit velikosti podle druhu. Prohlížečový test dvou oken: `collaboration-board-document.spec.ts` (s F3).
+4. **F3 Text poznámky a tvaru na tabuli** — hotovo 2026-12-12: text poznámky, textu a tvaru je živý dokument druhu `board-item` jako blok.
+   Naplní ho první pisatel z Markdownu položky čtečkou editoru (hub, `SeedMarkdown`; serverový parser Markdownu je MCP pro stránky a text
+   tabule by nečetl stejně), server propisuje projekci Markdownu do `Text` jako dávku posledního pisatele (čištění jako `cleanBoardText`,
+   nejvýš 4000 znaků). Zápis textu zvenku (Zpět tabule, MCP, editor bez relace) nejdřív uloží rozepsané a pak dokument ukončí, pisatelé se
+   připojí znovu z nového textu a jejich nepotvrzené úpravy se vrátí (`createUnsentEdits`); převod textu na aktualizaci Yjs na serveru není.
+   Web: `BoardTextEditor` s vazbou `live` (sdílené `useLiveDocument`), záskok jen pro čtení, dokud sdílený editor nedrží dokument (klávesy
+   mezitím čekají v tabuli, `typedAhead`), konec úpravy jeden krok historie bez dávky (`recordText`), Zpět ještě před propsáním zapíše
+   původní text. Název rámu a skupiny a popisek spojnice zůstávají řádkové a upravují se jako dřív; třícestné sloučení (`mergeBoardText`)
+   zůstává pro ně, pro pole kontaktu, osobní poznámky a jako záloha, když se relace nepřipojí. Ověřeno ve dvou oknech se dvěma uživateli
+   (sloučení, kurzory, propsání, Zpět) a prohlížečovým testem dvou oken pro poznámku i blok (`collaboration-board-document.spec.ts`,
+   doplňuje chybějící test F2). Známé meze: text, který překročí 4000 znaků a úpravu někdo ukončí násilím (zavřená karta), server nepropíše
+   a zápis textu zvenku do té poznámky skončí 409, dokud ho někdo nezkrátí; propsání píše za posledního pisatele (jako u bloku); dávka,
+   která bloku nastaví `text`, jeho dokument ukončí.
 5. **F4 Kontakt ve stránce živě** (nezávislé) — objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu.
 
 Každá fáze s testem napřed, recenzemi subagentů a bezpečnostním auditem; F1 nesmí změnit jediný test spolupráce stránek.

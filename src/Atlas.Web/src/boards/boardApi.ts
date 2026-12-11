@@ -136,8 +136,9 @@ export type BoardChange =
  */
 export interface ObjectEdit { type: "object"; itemId: string; objectId: string; before: Record<string, unknown>; after: Record<string, unknown> }
 /** What a gesture on the board makes: changes of the board, and edits of its cards' objects. */
-/** A step of the board's history without a batch (F2): the server holds it already (a block's live document wrote it); its undo is a batch. */
-export interface RecordedEdit { type: "recorded"; itemId: string; property: `prop:${string}`; before: unknown; after: unknown }
+/** A step of the board's history without a batch (F2, F3): the server holds it already (a block's or a text's live document wrote it); its
+ * undo is a batch. */
+export interface RecordedEdit { type: "recorded"; itemId: string; property: "text" | `prop:${string}`; before: unknown; after: unknown }
 export type BoardEdit = BoardChange | ObjectEdit | RecordedEdit;
 export const isObjectEdit = (edit: BoardEdit): edit is ObjectEdit => edit.type === "object";
 export const isRecordedEdit = (edit: BoardEdit): edit is RecordedEdit => edit.type === "recorded";

@@ -16,7 +16,8 @@ namespace Atlas.Server.Features.Boards.LiveBlocks;
 
 /// <param name="Author">Who typed last of what is unsaved (from the durable log: the document in memory drops what a snapshot covers);
 /// <paramref name="AuthorStamp"/> null when none, or that account is inactive.</param>
-public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, Guid? Author, string? AuthorStamp);
+/// <param name="Text">The document is the item's text (F3, <see cref="BoardItemText"/>), not its props.block.</param>
+public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, Guid? Author, string? AuthorStamp, bool Text = false);
 
 // IServiceProvider, not IServiceScopeFactory: the generated handler holds Wolverine's own scope factory (LiveCheckpointsHandler).
 public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox, IServiceProvider services)
@@ -55,14 +56,14 @@ public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox,
                 .ListAsync<Guid>(ct)).Cast<Guid?>().FirstOrDefault()
             : null;
         var stamp = author is { } id && await session.GetAsync<UserAccount>(id, ct) is { IsActive: true } account ? account.SecurityStamp : null;
-        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, author, stamp);
+        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, author, stamp, BoardItemText.IsLive(item.Kind));
     }
 }
 
 /// <summary>
 /// A block's live document into its props.block (F2), as a page's server checkpoint stores a live page (LiveCheckpoints): under the
-/// document gate, the head materialized by the authority, reduced to the one node a board stores, written as a batch of the person who
-/// typed last on the web. The batch is the board's, so its viewers, search and references follow it; it keeps the document
+/// document gate, the head materialized by the authority, reduced to the one node a board stores (a text's, F3: its Markdown as the
+/// item's text), written as a batch of the person who typed last on the web. The batch is the board's, so its viewers, search and references follow it; it keeps the document
 /// (<see cref="BoardItemPropagationScope"/>). Idempotent: nothing when everything is saved or the document went.
 /// </summary>
 public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus bus, IServiceScopeFactory scopes, IServiceProvider services,
@@ -108,13 +109,16 @@ public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus 
             // A document nobody joined since it was loaded knows its schema from its row only.
             var schema = hold.Schema ?? CollaborationSchema.Deserialize(head.SchemaJson)!;
             var snapshot = await authority.CheckpointAsync(schema, hold.Snapshot, hold.Updates, hold.Sequence, ct);
-            var node = BoardProps.StoredNode(snapshot.Projections.EditorJson);
-            if (stamp is null || node is null)
+            var change = head.Text
+                ? BoardItemText.FromProjection(snapshot.Projections.Markdown) is { } text ? new BoardChange("set", ItemId: id.ItemId, Text: text) : null
+                : BoardProps.StoredNode(snapshot.Projections.EditorJson) is { } node ? new BoardChange("set", ItemId: id.ItemId, Props: new JsonObject { ["block"] = node }) : null;
+            if (stamp is null || change is null)
             {
-                log.LogInformation("The live edits of board block {ItemId} were not propagated (author {Author} inactive or the document not one block)", id.ItemId, author);
+                log.LogInformation("The live edits of board item {ItemId} were not propagated (author {Author} inactive, the document not one block or a text longer than the board takes)",
+                    id.ItemId, author);
                 return false;
             }
-            await WriteAsync(head.BoardId, id, hold.Sequence, author, stamp, node, ct);
+            await WriteAsync(head.BoardId, id, hold.Sequence, author, stamp, change, ct);
             return true;
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -125,9 +129,9 @@ public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus 
     }
 
     /// <summary>The batch as the author on the web, in a flow of its own (no request), as LivePageWrites saves a page for its people.</summary>
-    private async Task WriteAsync(Guid boardId, BoardItemDocumentId id, long sequence, Guid author, string stamp, JsonObject node, CancellationToken ct)
+    private async Task WriteAsync(Guid boardId, BoardItemDocumentId id, long sequence, Guid author, string stamp, BoardChange change, CancellationToken ct)
     {
-        var batch = new ApplyBoardBatch(boardId, Guid.NewGuid(), [new BoardChange("set", ItemId: id.ItemId, Props: new JsonObject { ["block"] = node })]);
+        var batch = new ApplyBoardBatch(boardId, Guid.NewGuid(), [change]);
         Task written;
         using (ExecutionContext.SuppressFlow())
         {
@@ -172,9 +176,12 @@ public sealed class BoardItemPropagationScope
     }
 }
 
-/// <summary>What a batch does to the live documents of the blocks it rewrites or deletes (F2).</summary>
+/// <summary>What a batch does to the live documents of the blocks it rewrites or deletes (F2), and of the texts (F3).</summary>
 public static class BoardItemDocuments
 {
+    /// <summary>The change writes what a live document holds: a block's props.block, or an item's text.</summary>
+    public static bool Writes(BoardChange change) => change is { Type: "set", ItemId: not null } && (change.Text is not null || change.Props?.ContainsKey("block") == true);
+
     /// <summary>
     /// A block's document holds what its editors type; a props.block written beside it (an editor without one, a delete) ends it, so its
     /// peers rejoin a document started from the new block: the row goes now and, after the commit, its peers are told (their access is
@@ -183,7 +190,7 @@ public static class BoardItemDocuments
     public static async Task SettleAsync(ISession session, AccessChanges access, DocumentAccessCoordinator documents, IReadOnlyList<BoardChange> changes,
         CancellationToken ct)
     {
-        var touched = changes.Where(change => change.ItemId is not null && (change.Type == "delete" || change is { Type: "set", Props: { } props } && props.ContainsKey("block")))
+        var touched = changes.Where(change => change.ItemId is not null && (change.Type == "delete" || Writes(change)))
             .Select(change => change.ItemId!.Value).Distinct().ToArray();
         if (touched.Length == 0)
         {
@@ -208,7 +215,8 @@ public static class BoardItemDocuments
                 state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
                 continue;
             }
-            if (live?.Holds(id) == true && !deleted)
+            // A text written beside its document ends it even under a live write, once the typing was saved: its editors rejoin from it.
+            if (live?.Holds(id) == true && !deleted && !changes.Any(change => change.ItemId == state.ItemId && change is { Type: "set", Text: not null }))
             {
                 continue; // the live write appends the batch's block to it after the commit
             }

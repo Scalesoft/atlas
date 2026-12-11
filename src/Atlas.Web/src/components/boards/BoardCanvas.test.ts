@@ -13,7 +13,7 @@ import type { BoardViewItem } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { contactCardShare } from "../../boards/contactCardShare";
 import { liveObjects } from "../../objects/liveObjects";
-import { contactsOnBoard } from "../../boards/editorBlocks";
+import { contactsOnBoard, inertBlockHost } from "../../boards/editorBlocks";
 import { loadMarkdownDialect } from "@atlas/markdown/core";
 import BoardCanvas from "./BoardCanvas.vue";
 import { loadActionsMenu } from "./canvas/actionsMenuChunk";
@@ -618,6 +618,23 @@ describe("BoardCanvas: editing", () => {
     editor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     await new Promise(resolve => setTimeout(resolve));
     expect(view.someProp).toHaveBeenCalledWith("handleTextInput", expect.any(Function));
+  });
+
+  // F3: the server writes a live text into the board a moment after its editing ends; the new note is not taken back as untouched meanwhile.
+  it("keeps a new note typed into in its live document as one recorded step, before the server's text arrives", async () => {
+    const board = canvas({ blockHost: { ...inertBlockHost, liveBlock: vi.fn(() => new Promise(() => {})) } });
+    key(board.get("[data-board-surface]").element, { key: "n" });
+    flow().vm.$emit("paneClick", new MouseEvent("click", { clientX: 600, clientY: 400 }));
+    const created = (changes()[0]![0] as { item: BoardViewItem }).item;
+    await board.setProps({ items: [...twoNotes(), created] });
+    await vi.waitFor(() => node(created.id));
+    const binding = wrapper!.findAllComponents(EditorStub).map(editor => editor.props("binding") as TextBinding).find(found => found.record)!;
+
+    binding.record!("", "Hvězda");
+    await nextTick();
+
+    expect(changes().at(-1)).toEqual([{ type: "recorded", itemId: created.id, property: "text", before: "", after: "Hvězda" }]);
+    expect(wrapper!.emitted("undo")).toBeUndefined();
   });
 
   it("saves what was typed for a new note whose editor never took the keys when Esc ends the editing first", async () => {
