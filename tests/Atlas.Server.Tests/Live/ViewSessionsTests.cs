@@ -3,7 +3,13 @@ using System.Text.Json.Nodes;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Auth.Commands;
 using Atlas.Server.Features.Boards.Contracts;
+using Atlas.Server.Features.Contacts;
+using Atlas.Server.Features.Objects.Commands;
+using Atlas.Server.Features.Objects.Contracts;
+using Atlas.Server.Features.Pages.Commands;
+using Atlas.Server.Features.Pages.Queries;
 using Atlas.Server.Platform.Live;
+using Atlas.Server.Platform.Resources;
 using Atlas.Server.Tests.AiIndex;
 using Atlas.Server.Tests.Boards;
 using Atlas.Server.Tests.Platform;
@@ -355,6 +361,93 @@ public sealed class ViewSessionsTests
         Assert.DoesNotContain(t.Since<ObjectChangedMessage>(mark, reader, "ObjectChanged"), message => message.ObjectId == page);
     }
 
+    /// <summary>F4: a page view holds the contacts the page shows, from the revision each participant reads. Its readers hear the
+    /// published revision's (the working one's of a live page); a contact only the draft shows reaches its writers alone, never even
+    /// as an id to a reader (as „Použito na“ keeps drafts to them), until the draft is published.</summary>
+    [PostgreSqlFact]
+    public async Task A_page_view_holds_the_contacts_its_participants_read_and_only_its_writers_those_of_the_draft()
+    {
+        await using var t = await ViewTest.CreateAsync();
+        var f = t.Fixture;
+        var jana = await t.ContactAsync("Jana");
+        var petr = await t.ContactAsync("Petr");
+        var page = await t.PublishedPageAsync(f.Writer, f.SpaceId, "Team", ViewTest.Contacts(jana));
+        var draft = await t.SaveAsync(page, f.Writer, "Team", ViewTest.Contacts(jana, petr));
+        var writer = t.Connect(f.Writer);
+        var reader = t.Connect(f.Reader);
+
+        Assert.Equal([page, jana, petr], (await t.Views.JoinAsync(writer, "page:" + page, default)).Members.Select(member => member.ObjectId));
+        Assert.Equal([page, jana], (await t.Views.JoinAsync(reader, "page:" + page, default)).Members.Select(member => member.ObjectId));
+        Assert.Null(f.Subscriptions.CanWrite(reader, "obj:" + petr));
+
+        // A contact edited anywhere reaches whoever reads it in the page, live: the draft's one only the writer.
+        var mark = t.Mark();
+        await f.As<ObjectChangeResult>(f.Writer, ViewTest.ContactChange(jana, """{"title":"Vedoucí provozu"}"""));
+        await f.As<ObjectChangeResult>(f.Writer, ViewTest.ContactChange(petr, """{"title":"Účetní"}"""));
+        Assert.Equal([jana, petr], t.Since<ObjectChangedMessage>(mark, writer, "ObjectChanged").Select(message => message.ObjectId));
+        Assert.Equal([jana], t.Since<ObjectChangedMessage>(mark, reader, "ObjectChanged").Select(message => message.ObjectId));
+
+        // Published, the draft's contact is the readers' too; the writer knew it already.
+        mark = t.Mark();
+        await new TestPages(f.Host).PublishAsync(page, new PublishPageRequest(draft), f.Writer, default);
+        Assert.Equal([petr], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+        Assert.Empty(t.Since<ViewMembersMessage>(mark, writer, "ViewMembers"));
+
+        // A draft that drops Jana is no news to the reader, who still reads her in the published revision.
+        mark = t.Mark();
+        await t.SaveAsync(page, f.Writer, "Team", ViewTest.Contacts(petr));
+        await t.SettledAsync(page);
+        Assert.Empty(t.Since<ViewMembersMessage>(mark, reader, "ViewMembers"));
+        mark = t.Mark();
+        await f.As<ObjectChangeResult>(f.Writer, ViewTest.ContactChange(jana, """{"title":"Ředitelka"}"""));
+        Assert.Single(t.Since<ObjectChangedMessage>(mark, reader, "ObjectChanged"));
+    }
+
+    /// <summary>A writer who joined while the draft named no contact of its own hears of one a save adds; a reader does not, and a
+    /// writer's presence at that contact names the page as its view only to who may read the draft.</summary>
+    [PostgreSqlFact]
+    public async Task A_writer_hears_a_contact_its_draft_gains_and_presence_names_the_page_only_to_its_writers()
+    {
+        await using var t = await ViewTest.CreateAsync();
+        var f = t.Fixture;
+        var jana = await t.ContactAsync("Jana");
+        var page = await t.PublishedPageAsync(f.Writer, f.SpaceId, "Plan", ViewTest.Contacts());
+        var team = await t.PublishedPageAsync(f.Writer, f.SpaceId, "Team", ViewTest.Contacts(jana));
+        var writer = t.Connect(f.Writer);
+        var reader = t.Connect(f.Reader);
+        Assert.Equal([page], (await t.Views.JoinAsync(writer, "page:" + page, default)).Members.Select(member => member.ObjectId));
+        await t.Views.JoinAsync(reader, "page:" + page, default);
+        await t.Views.JoinAsync(reader, "page:" + team, default);
+
+        var mark = t.Mark();
+        await t.SaveAsync(page, f.Writer, "Plan", ViewTest.Contacts(jana));
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, writer, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+        await t.SettledAsync(page);
+        Assert.Empty(t.Since<ViewMembersMessage>(mark, reader, "ViewMembers"));
+
+        // The reader follows Jana through the team page and hears the writer there, but not through which page: that one's draft is not theirs.
+        mark = t.Mark();
+        await t.Views.SendPresenceAsync(writer, jana, s_cursor);
+        Assert.Null(Assert.Single(t.Since<ObjectPresenceMessage>(mark, reader, "ObjectPresence")).Via);
+    }
+
+    /// <summary>The readers of a live page (3.6-I Živě) read its working revision, so they hear the contacts a save puts in it.</summary>
+    [PostgreSqlFact]
+    public async Task The_readers_of_a_live_page_hear_the_contacts_of_its_working_revision()
+    {
+        await using var t = await ViewTest.CreateAsync();
+        var f = t.Fixture;
+        var jana = await t.ContactAsync("Jana");
+        var page = await t.PublishedPageAsync(f.Writer, f.SpaceId, "Live", ViewTest.Contacts());
+        await f.As<PagePublicationState>(f.Writer, new SetPagePublication(page, new SetPagePublicationRequest("live")));
+        var reader = t.Connect(f.Reader);
+        Assert.Equal([page], (await t.Views.JoinAsync(reader, "page:" + page, default)).Members.Select(member => member.ObjectId));
+
+        var mark = t.Mark();
+        await t.SaveAsync(page, f.Writer, "Live", ViewTest.Contacts(jana));
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+    }
+
     private static async Task AssertHubErrorAsync(string code, Func<Task> invoke)
     {
         Assert.Equal(code, (await Assert.ThrowsAsync<HubException>(invoke)).Message);
@@ -397,19 +490,41 @@ public sealed class ViewSessionsTests
             return (await new TestPages(Fixture.Host).CreateAsync(new CreatePageRequest(spaceId, null, title, IndexFixture.Rich(title), "x"), author, default)).Id;
         }
 
-        public async Task<Guid> PublishedPageAsync(UserAccount author, Guid spaceId, string title)
+        public async Task<Guid> PublishedPageAsync(UserAccount author, Guid spaceId, string title, string? contentJson = null)
         {
             var pages = new TestPages(Fixture.Host);
-            var page = await pages.CreateAsync(new CreatePageRequest(spaceId, null, title, IndexFixture.Rich(title), "x"), author, default);
+            var page = await pages.CreateAsync(new CreatePageRequest(spaceId, null, title, contentJson ?? IndexFixture.Rich(title), "x"), author, default);
             await pages.PublishAsync(page.Id, new PublishPageRequest(page.Version), author, default);
             return page.Id;
         }
 
-        public async Task SaveAsync(Guid page, UserAccount author, string title, string text)
+        /// <summary>Saves the working revision: <paramref name="text"/> as a paragraph, or a page body when it is JSON; its version.</summary>
+        public async Task<int> SaveAsync(Guid page, UserAccount author, string title, string text)
         {
             var pages = new TestPages(Fixture.Host);
             var current = await pages.GetAsync(page, author, default);
-            await pages.SaveAsync(page, new SavePageRequest(title, IndexFixture.Rich(text), null, current.Version), author, default);
+            var contentJson = text.StartsWith('{') ? text : IndexFixture.Rich(text);
+            return (await pages.SaveAsync(page, new SavePageRequest(title, contentJson, null, current.Version), author, default)).Version;
+        }
+
+        /// <summary>A wiki contact the board space's writer creates.</summary>
+        public async Task<Guid> ContactAsync(string name)
+        {
+            var data = new JsonObject { ["name"] = name, ["emails"] = new JsonArray($"{name.ToLowerInvariant()}@{Guid.NewGuid():N}.example.test") };
+            return (await Fixture.As<ObjectDto>(Fixture.Writer, new CreateObject(ContactObjectType.Id, ObjectScopes.Wiki, null, data))).Id;
+        }
+
+        public static ApplyObjectChange ContactChange(Guid id, string fields) => new(id, Guid.NewGuid(), null, new JsonObject { ["fields"] = JsonNode.Parse(fields) });
+
+        /// <summary>A page body of one contact card naming the contacts (a bare paragraph without any).</summary>
+        public static string Contacts(params Guid[] contacts)
+        {
+            var people = new JsonArray(contacts.Select(id => (JsonNode)new JsonObject { ["name"] = "Kontakt", ["objectId"] = id.ToString() }).ToArray());
+            var card = new JsonObject { ["type"] = "contactCard", ["attrs"] = new JsonObject { ["data"] = new JsonObject { ["version"] = 1, ["contacts"] = people } } };
+            var content = contacts.Length == 0 ? new JsonArray(new JsonObject { ["type"] = "paragraph" }) : new JsonArray(card);
+            var plugins = new JsonArray(new JsonObject { ["id"] = "contacts", ["version"] = 2 });
+            return new JsonObject { ["format"] = "atlas-rich", ["version"] = 1, ["plugins"] = plugins, ["document"] = new JsonObject { ["type"] = "doc", ["content"] = content } }
+                .ToJsonString();
         }
 
         public async Task<long> VersionAsync(Guid objectId)
@@ -417,6 +532,10 @@ public sealed class ViewSessionsTests
             using var session = Fixture.Host.OpenSession();
             return (await session.GetAsync<Atlas.Server.Platform.Resources.ContentResource>(objectId))!.Version;
         }
+
+        /// <summary>The page's view sessions have read their membership after the last save: a refresh of its own waits at the session's
+        /// gate behind the listener's and reads the same state.</summary>
+        public Task SettledAsync(Guid page) => Views.ObjectChangedAsync(new ObjectChangedMessage(page, 0, null));
 
         public int Mark() => Fixture.Hub.Sent.Count;
 

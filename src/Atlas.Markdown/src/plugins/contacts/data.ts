@@ -60,6 +60,9 @@ export interface ContactsPluginOptions {
   directory?: ContactDirectoryService
   /** The live directory contact behind a snapshot's objectId (host: POST /api/contacts/live, batched + cached). */
   live?: (objectId: string, context: { signal: AbortSignal }) => Promise<LiveContact>
+  /** Follows the directory contact behind an objectId while it is shown (host: the page's view session): the host calls `changed` when the
+   *  contact changed, and the card asks `live` again; until `signal` aborts. Without it the live answer is asked once per drawing. */
+  watch?: (objectId: string, changed: () => void, context: { signal: AbortSignal }) => void
   /**
    * Links a snapshot without objectId to the directory; resolves with the snapshot to store (with objectId) or null to leave it. Editable documents only.
    * With `insert` the person is putting the contact in now (`@`, the contact form, „Přidat z adresáře“), also one that has objectId: the host may ask

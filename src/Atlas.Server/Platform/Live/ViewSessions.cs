@@ -29,6 +29,8 @@ namespace Atlas.Server.Platform.Live;
 // that delay after a grant starts to matter.
 // shortcut: a session created from a membership read that a concurrent batch overtook keeps the older membership until the view's
 // next change; order membership reads by a ticket if that window matters.
+// shortcut: whether a participant is told of a view's writers-only members (a page's draft) is decided when it joins; one that gains
+// write access hears them after joining again, one that loses it stops at the view's next membership read (a page's next save).
 // shortcut: presence shows the colleague's view (via) only to a recipient that already holds a decision on that view's object
 // (both in one board, or the board shows the page the colleague edits), "elsewhere" otherwise even if it could read it; decide
 // those views on demand and cache them if readers need the name more often.
@@ -87,7 +89,22 @@ public sealed class ViewSessions
                     Load(session, list.Members);
                 }
             }
-            var decided = await ResolveAsync(subscriber, Snapshot(session).Keys, ct);
+            var members = Snapshot(session).Values;
+            // Everyone's members first, the view among them; the writers-only ones (a page's draft) only for a writer of the view's object,
+            // which the view's decision says: a reader holds no subscription of them.
+            var decided = await ResolveAsync(subscriber, members.Where(member => !member.WritersOnly).Select(member => member.ObjectId).ToArray(), ct);
+            bool writer;
+            lock (m_lock)
+            {
+                writer = session.Viewports.ContainsKey(connectionId) ? session.Writers.Contains(connectionId) : m_subscriptions.CanWrite(connectionId, Channel(viewId)) == true;
+            }
+            if (writer && members.Any(member => member.WritersOnly))
+            {
+                foreach (var (objectId, decision) in await ResolveAsync(subscriber, members.Where(member => member.WritersOnly).Select(member => member.ObjectId).ToArray(), ct))
+                {
+                    decided[objectId] = decision;
+                }
+            }
             // Read before the lock; used only when this connection is new to the session (the gate keeps its colour from changing meanwhile).
             var preferred = m_colors.Find(key, connectionId) is null ? await PreferredColorAsync(subscriber.UserId, ct) : null;
             lock (m_lock)
@@ -98,8 +115,14 @@ public sealed class ViewSessions
                     throw new HubException(self?.Outcome == LiveAccessOutcome.Forbidden ? "forbidden" : "not_found");
                 }
                 var participant = m_participants.TryGetValue(connectionId, out var known) ? known : m_participants[connectionId] = new Participant(subscriber) { Preferred = preferred };
-                var readable = session.Members.Values.Where(member => decided.TryGetValue(member.ObjectId, out var access) && access.Readable).ToArray();
-                if (!participant.Views.Contains(key))
+                var joining = !participant.Views.Contains(key);
+                if (joining && writer)
+                {
+                    session.Writers.Add(connectionId);
+                }
+                var readable = session.Members.Values
+                    .Where(member => Shows(session, connectionId, member) && decided.TryGetValue(member.ObjectId, out var access) && access.Readable).ToArray();
+                if (joining)
                 {
                     participant.Views.Add(key);
                     session.Viewports[connectionId] = null;
@@ -187,14 +210,18 @@ public sealed class ViewSessions
         lock (m_lock)
         {
             // The view the sender joined first among those showing the object: where they work on it.
-            via = sender.Views.FirstOrDefault(key => m_sessions.TryGetValue(key, out var session) && session.Members.ContainsKey(objectId));
+            via = sender.Views.FirstOrDefault(key => m_sessions.TryGetValue(key, out var session) && session.Members.TryGetValue(objectId, out var member)
+                && Shows(session, connectionId, member));
             var viaChannel = via is null ? null : Channel(m_sessions[via].ViewObjectId);
+            // Who may not write the view sees it only where the object is everyone's there (a contact only a page's draft names is not).
+            var viaWritersOnly = via is not null && m_sessions[via].Members[objectId].WritersOnly;
             // The colour the person has in the view they work from: the same one every screen of that view shows; with no view left
             // (a lingering subscription), the one they prefer.
             color = (via is null ? null : m_colors.Find(via, connectionId))
                 ?? CollaboratorPalette.Effective(sender.Subscriber.UserId.ToString(), m_colors.Preferred(sender.Subscriber.UserId.ToString(), sender.Preferred), []);
             recipients = Recipients(objectId, connectionId, false)
-                .Select(recipient => (recipient.Connection, recipient.Detail, viaChannel is not null && m_subscriptions.CanWrite(recipient.Connection, viaChannel) is not null,
+                .Select(recipient => (recipient.Connection, recipient.Detail, viaChannel is not null && m_subscriptions.CanWrite(recipient.Connection, viaChannel) is { } canWrite
+                    && (canWrite || !viaWritersOnly),
                     SharedColor(objectId, recipient.Connection, connectionId) ?? color))
                 .ToList();
         }
@@ -277,8 +304,8 @@ public sealed class ViewSessions
                 (string Connection, LiveSubscriber Subscriber)[] outside;
                 lock (m_lock)
                 {
-                    outside = session.Closed || !session.Members.ContainsKey(objectId) ? []
-                        : session.Viewports.Keys.Where(connection => !m_participants[connection].References.ContainsKey(objectId))
+                    outside = session.Closed || !session.Members.TryGetValue(objectId, out var shown) ? []
+                        : session.Viewports.Keys.Where(connection => Shows(session, connection, shown) && !m_participants[connection].References.ContainsKey(objectId))
                             .Select(connection => (connection, m_participants[connection].Subscriber)).ToArray();
                 }
                 foreach (var (connection, subscriber) in outside)
@@ -291,7 +318,8 @@ public sealed class ViewSessions
                             && m_participants.TryGetValue(connection, out var participant) && !participant.References.ContainsKey(objectId))
                         {
                             // One reference per view showing it, as the joins would have counted.
-                            participant.References[objectId] = participant.Views.Count(key => m_sessions.TryGetValue(key, out var view) && view.Members.ContainsKey(objectId));
+                            participant.References[objectId] = participant.Views.Count(key => m_sessions.TryGetValue(key, out var view)
+                                && view.Members.TryGetValue(objectId, out var other) && Shows(view, connection, other));
                             participant.Lingering.Remove(objectId);
                             message = new ViewMembersMessage(session.Key, [member with { Version = Math.Max(member.Version, decided[objectId].Version) }], []);
                         }
@@ -408,22 +436,31 @@ public sealed class ViewSessions
                 // The view is gone: the sweep revokes it from its participants.
                 return;
             }
-            ViewMember[] added;
-            Guid[] removed;
-            (string Connection, LiveSubscriber Subscriber)[] participants;
+            // What each participant was shown and is shown now: a writers-only member (a page's draft) only to a participant joined as the
+            // view's writer, who stops being one when it may no longer write the view's object.
+            List<(string Connection, LiveSubscriber Subscriber, ViewMember[] Added, Guid[] Removed)> changes = [];
             lock (m_lock)
             {
-                var before = session.Members.Keys.ToHashSet();
-                added = list.Members.Where(member => !before.Contains(member.ObjectId)).ToArray();
-                removed = before.Except(list.Members.Select(member => member.ObjectId)).ToArray();
+                var before = session.Members.Values.ToArray();
                 Load(session, list.Members);
-                participants = session.Viewports.Keys.Select(connection => (connection, m_participants[connection].Subscriber)).ToArray();
+                foreach (var connection in session.Viewports.Keys)
+                {
+                    var wasWriter = session.Writers.Contains(connection);
+                    if (wasWriter && m_subscriptions.CanWrite(connection, Channel(session.ViewObjectId)) != true)
+                    {
+                        session.Writers.Remove(connection);
+                    }
+                    var shown = before.Where(member => wasWriter || !member.WritersOnly).Select(member => member.ObjectId).ToHashSet();
+                    var now = list.Members.Where(member => Shows(session, connection, member)).ToArray();
+                    var added = now.Where(member => !shown.Contains(member.ObjectId)).ToArray();
+                    var removed = shown.Except(now.Select(member => member.ObjectId)).ToArray();
+                    if (added.Length > 0 || removed.Length > 0)
+                    {
+                        changes.Add((connection, m_participants[connection].Subscriber, added, removed));
+                    }
+                }
             }
-            if (added.Length == 0 && removed.Length == 0)
-            {
-                return;
-            }
-            foreach (var (connection, subscriber) in participants)
+            foreach (var (connection, subscriber, added, removed) in changes)
             {
                 var decided = await ResolveAsync(subscriber, added.Select(member => member.ObjectId).ToArray(), CancellationToken.None);
                 ViewMembersMessage? message = null;
@@ -574,12 +611,17 @@ public sealed class ViewSessions
         if (session.Viewports.Remove(connectionId) && m_participants.TryGetValue(connectionId, out var participant))
         {
             participant.Views.Remove(session.Key);
-            foreach (var objectId in session.Members.Keys)
+            foreach (var member in session.Members.Values.Where(member => Shows(session, connectionId, member)))
             {
-                Unreference(participant, objectId);
+                Unreference(participant, member.ObjectId);
             }
         }
+        session.Writers.Remove(connectionId);
     }
+
+    /// <summary>Whether the session tells the participant of the member: a writers-only one (a page's draft) only a participant joined
+    /// as the writer of the view's object (under the lock).</summary>
+    private static bool Shows(Session session, string connectionId, ViewMember member) => !member.WritersOnly || session.Writers.Contains(connectionId);
 
     private void Load(Session session, IReadOnlyList<ViewMember> members)
     {
@@ -689,6 +731,8 @@ public sealed class ViewSessions
         public Dictionary<Guid, ViewMember> Members { get; } = [];
         /// <summary>The participants and their viewports (null: everything in detail).</summary>
         public Dictionary<string, HashSet<Guid>?> Viewports { get; } = new(StringComparer.Ordinal);
+        /// <summary>The participants joined as writers of the view's object, told of its writers-only members (<see cref="ViewMember.WritersOnly"/>).</summary>
+        public HashSet<string> Writers { get; } = new(StringComparer.Ordinal);
         public bool Loaded { get; set; }
         public bool Closed { get; set; }
     }

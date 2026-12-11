@@ -244,6 +244,25 @@ describe('contact contextual management', () => {
       if (state === 'trashed') { expect(name).toBe('Stará'); expect(phone).toBeUndefined(); expect(container.querySelector('.md-contact-unavailable')!.textContent).toBe('nedostupný kontakt') }
     }
   })
+  it('follows a live contact while it is shown: a change the host reports repaints the card and the chip, until they go', async () => {
+    const id = '0b5f3c1e-2d4a-4e8b-9f7a-1c2d3e4f5a6d'
+    let name = 'Jana', changed: (() => void)[] = [], signals: AbortSignal[] = []
+    const options = {
+      live: async () => ({ state: 'ok' as const, contact: { name } }),
+      watch: (objectId: string, onChange: () => void, { signal }: { signal: AbortSignal }) => { expect(objectId).toBe(id); changed.push(onChange); signals.push(signal) },
+    }
+    for (const inline of [false, true]) {
+      changed = []; signals = []; name = 'Jana'
+      const { context, container, lifetime } = mount([{ name: 'Jana', objectId: id }]); delete context.editor; delete context.update
+      await createContactsRuntime(options, inline).render(context); await tick()
+      expect(changed).toHaveLength(1)
+      name = 'Jana Nová'; changed[0]!(); await tick()
+      expect(container.querySelector(inline ? '.md-contact-name' : 'strong')!.textContent).toContain('Jana Nová')
+      expect(changed).toHaveLength(1) // asking again does not follow twice
+      lifetime.abort()
+      expect(signals[0]!.aborted).toBe(true)
+    }
+  })
   it('colours an internal person (the account behind the live contact) on the user colour in the card, the chip and the reader card', async () => {
     const id = '0b5f3c1e-2d4a-4e8b-9f7a-1c2d3e4f5a6c', userColor = (user: string) => (user === 'user-1' ? 'rgb(1, 2, 3)' : 'rgb(9, 9, 9)')
     const live = async () => ({ state: 'ok' as const, contact: { name: 'Jana', internalUser: { id: 'user-1', name: 'Jana' } } })

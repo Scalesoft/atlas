@@ -32,7 +32,7 @@ relaci, takže se dokumenty nikdy nevnořují.
 | **Signál „načti znovu“** | stránka, strom, upozornění, úlohy, logy, AI | – | `/hubs/live`, kanály `page:`, `tree:`, `user:`… |
 
 K tomu jedna cesta bez živého signálu: **kontakt vložený do stránky** se obnovuje dotazem `POST /contacts/live`
-každých 30 s (`contacts/contactApi.ts:52`, `// shortcut: no live signal reaches pages yet`).
+každých 30 s (`contacts/contactApi.ts:52`, `// shortcut: no live signal reaches pages yet`). F4 (2026-12-12) ho nahradilo relací zobrazení stránky.
 
 Typy objektů to rozdělení už pojmenovávají: `ObjectEditingModel` má `YjsText`, `YjsTable`, `Fields`, `BoardOps`
 (`Platform/Objects/IObjectType.cs:27-32`). Stránka je `YjsText`, tabule `BoardOps`, kontakt a poznámka `Fields`.

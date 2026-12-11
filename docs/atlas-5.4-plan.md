@@ -246,7 +246,14 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
    doplňuje chybějící test F2). Známé meze: text, který překročí 4000 znaků a úpravu někdo ukončí násilím (zavřená karta), server nepropíše
    a zápis textu zvenku do té poznámky skončí 409, dokud ho někdo nezkrátí; propsání píše za posledního pisatele (jako u bloku); dávka,
    která bloku nastaví `text`, jeho dokument ukončí.
-5. **F4 Kontakt ve stránce živě** (nezávislé) — objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu.
+5. **F4 Kontakt ve stránce živě** — hotovo 2026-12-12: relace zobrazení `page:{id}` zná kontakty stránky (`PageObjectView`) z revize,
+   kterou účastník čte: čtenáři z publikované (u živé stránky z pracovní), kontakty jen z pracovní revize dostane jen ten, kdo stránku smí
+   upravovat (`IObjectView.MembershipAsync`, členové jen pro pisatele v `ViewSessions`; čtenář se o konceptu nedozví ani id), takže
+   „Použito na“ i relace drží koncepty stejně. Změna kontaktu kdekoli (`ObjectChanged`) se ve stránce ukáže hned; plugin kontaktů má volbu
+   `watch`, web sleduje kontakt přes relaci stránky a odpověď `POST /contacts/live` drží, dokud ho sleduje (pojistka 5 min pro odmítnutou
+   relaci), místo 30 s (jinde, např. v bloku tabule, zůstává 30 s); relace sleduje nejvýš 200 kontaktů stránky jako její balík. Zkratky:
+   změna režimu publikace členy obnoví až s dalším uložením; kdo právo úprav získá, uvidí kontakty konceptu po novém připojení, kdo ho
+   ztratí, přestane s dalším uložením; změna mezi načtením stránky a připojením k relaci se ukáže až s další změnou.
 
 Každá fáze s testem napřed, recenzemi subagentů a bezpečnostním auditem; F1 nesmí změnit jediný test spolupráce stránek.
 Otevřené otázky vlastníkovi (analýza § 6): data grafu na uzly, místní journal V2.

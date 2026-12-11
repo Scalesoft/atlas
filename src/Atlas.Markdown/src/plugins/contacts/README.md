@@ -107,9 +107,10 @@ Supply an application-authorized directory implementation for production; the ga
 
 Snapshot má klíč `role` (jeden řádek, nejvýše 400 znaků): místní role nebo poznámka u odkazu („PM projektu“). Píše se hned za `name` (YAML i inline `role=`), v kartě a ve čtečce je pod jménem a do adresářového kontaktu se nikdy nepropisuje.
 
-Čtyři volitelné hostitelské volby drží plugin nezávislý na backendu:
+Pět volitelných hostitelských voleb drží plugin nezávislý na backendu:
 
 - `live(objectId, { signal }) → LiveContact`: kontakt s `objectId` se nejdřív vykreslí ze snapshotu a po odpovědi se překreslí, jen když se něco liší (krátké prolnutí podle `--md-motion-base`). `{ state: 'ok', contact }` ukáže živá pole (role, `kind` a `internalUser` zůstávají ze snapshotu), `hidden` ponechá snapshot, `trashed` a `missing` ukážou ztlumené jméno se štítkem „nedostupný kontakt“ bez odkazů na telefon a e-mail a bez vizitky. Chyba nebo zrušení signálu ponechá snapshot. vCard stahuje to, co je vidět.
+- `watch(objectId, changed, { signal })`: kontakt, který je vidět, plugin sleduje, dokud signál neskončí; když hostitel zavolá `changed` (kontakt se změnil), zeptá se znovu přes `live` a vizitku i čip překreslí. Bez něj se `live` ptá jednou za vykreslení.
 - `link(contact, { signal, insert? }) → MarkdownContact | null`: v editovatelném dokumentu se jednou za vykreslení zavolá pro kontakty bez `objectId`. Vrácené snapshoty (s `objectId`) se zapíšou do uzlu; po zrušení signálu se nezapíše nic a chyba nechá snapshot a tiše to oznámí ve stavovém řádku. S `insert: { editor, anchor }` ho plugin volá, když člověk kontakt právě vkládá (`@`, formulář kontaktu, „Přidat z adresáře“), i pro kontakt s `objectId`: hostitel se smí zeptat na shodu v adresáři a říct, že kontakt už na stránce je; `null` znamená „zpět“ a nevloží se nic (u `@` se vrátí napsaný text, formulář se otevře znovu).
 - `directoryUrl(objectId) → string`: formulář propojeného kontaktu mění jen místní roli a zobrazení; ostatní údaje se mění v adresáři a formulář na něj odkáže.
 - `editLinked(contact, { editor, anchor, signal, save }) → cleanup`: úprava kontaktu s `objectId` místo formuláře role a zobrazení. Hostitel otevře u `anchor` vlastní editor kontaktu v adresáři i místních údajů (role, uživatelské jméno, zobrazení) a `save` zavolá jednou při zavření s novým snapshotem (zápis vizitku překreslí).
