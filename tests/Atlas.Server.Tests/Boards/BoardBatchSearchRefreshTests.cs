@@ -85,9 +85,10 @@ public sealed class BoardBatchSearchRefreshTests
         BoardChange Move(Guid id, double x) => new("move", ItemId: id, X: x, Y: 2, Width: 160, Height: 120);
         (string Name, int Expected, IReadOnlyList<string> Sent)[] counted =
         [
-            // 18: no search refresh and no size budget (a colour changes neither); a text set is 20.
+            // 18: no search refresh and no size budget (a colour changes neither); a text set is 21: also its live document (F3), which a
+            // text written beside it ends (BoardItemDocuments.SettleAsync).
             ("colour", 18, await RecordAsync(f, board, new BoardChange("set", ItemId: ids[1], Color: "blue"))),
-            ("text", 20, await RecordAsync(f, board, new BoardChange("set", ItemId: ids[1], Text: "changed"))),
+            ("text", 21, await RecordAsync(f, board, new BoardChange("set", ItemId: ids[1], Text: "changed"))),
             ("move of 1", 17, await RecordAsync(f, board, Move(ids[1], 5))),
             // 66: one UPDATE per item (NHibernate batching is off; adonet.batch_size breaks the jsonb parameters).
             ("move of 50", 66, await RecordAsync(f, board, ids.Select(id => Move(id, 9)).ToArray())),

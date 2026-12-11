@@ -28,6 +28,7 @@ public sealed class BoardItemLiveWriteTests
     {
         await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
         var live = await LiveBlockAsync(site);
+        var typed = System.Diagnostics.Stopwatch.StartNew();
         await TypeAsync(site.Services, live.Session, live.AdminId, "const a = 2"); // typing not yet in the block: what a refused batch must not take
         using var reader = site.Client();
         await BoardLiveHttpTests.AddReaderAsync(site, live.Admin, reader, live.Space);
@@ -36,8 +37,16 @@ public sealed class BoardItemLiveWriteTests
         Assert.Equal(HttpStatusCode.Forbidden, (await SetBlockAsync(reader, live.Board, live.Item, "const r = 1")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await SetBlockAsync(live.Admin, other, live.Item, "const o = 1")).StatusCode);
 
-        Assert.Empty((await BatchesAsync(live.Admin, live.Board)).AsArray());
-        Assert.Equal(0L, await LastSavedAsync(site, live));
+        // The outbox writes the typing into the block on its own 3 s after it (BoardItemPropagationHandler.Delay): a run slower than that
+        // (a loaded machine) sees that batch, the typist's own; never one of the refused writes.
+        var batches = (await BatchesAsync(live.Admin, live.Board)).AsArray();
+        var lastSaved = await LastSavedAsync(site, live);
+        if (typed.Elapsed < TimeSpan.FromSeconds(3))
+        {
+            Assert.Empty(batches);
+            Assert.Equal(0L, lastSaved);
+        }
+        Assert.All(batches, batch => Assert.Equal("const a = 2", batch!["changes"]![0]!["props"]!["block"]!["content"]![0]!["text"]!.GetValue<string>()));
     }
 
     [PostgreSqlFact]
