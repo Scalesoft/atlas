@@ -236,6 +236,19 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
 Každá fáze s testem napřed, recenzemi subagentů a bezpečnostním auditem; F1 nesmí změnit jediný test spolupráce stránek.
 Otevřené otázky vlastníkovi (analýza § 6): data grafu na uzly, místní journal V2.
 
+## Do 5.5 (vlastník 2026-12-11)
+
+- **Kreslení diagramů mimo hlavní vlákno.** Po pauze v psaní kreslí Mermaid jednou na hlavním vlákně a u největších diagramů tím stránku
+  zastaví na 1–3 s (vývojový diagram se 400 uzly ~2 s, diagram tříd se 100 třídami ~1,6 s, ER 60 ~1,2 s; tah ani psaní ne). Pro 5.4
+  přijato. Odstraní to jen kreslení ve workeru nebo v izolovaném dokumentu, a to naráží na CSP `script-src 'self'` (worker z vlastního
+  původu), na build editoru (vstup a chunk Mermaidu pro worker) a na písmo DM Sans, které izolovaný dokument nemá (měření textu musí sedět
+  se stránkou). Měření a příčiny: sdílené poznámky `diagram-gesture-performance.md`.
+- **CSS `:has()` v Atlas.Web.** Asi 60 pravidel `:has()` dohromady zdraží každou změnu DOM v aplikaci zhruba na 0,2 ms (bez nich 0,005 ms);
+  žádné samo, nejpodezřelejší jsou `:root:has(…)`.
+- **Náhled v dialogu diagramu:** „přizpůsobit oknu“ a přiblížení. Velká kresba je teď na 80 % přirozené velikosti a posouvá se.
+- **Dialog se posune o 3–4 px**, když se objeví či zmizí posuvník stránky (modální dialog se středí ve viewportu bez posuvníku); chce
+  rozhodnutí o `scrollbar-gutter` celé aplikace.
+
 ## Později
 
 - Kontrola syntaxe Mermaid při zápisu přes MCP.

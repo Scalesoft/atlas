@@ -11,6 +11,7 @@ export { markdownBlockKeyboardControls, registerMarkdownBlockKeyboardHook } from
 export { computeSectionEnd } from '../features/drag/blockSelection'
 export type { MarkdownBlockKeyboardHook, MarkdownBlockKeyboardTarget } from '../features/drag/blockKeyboard'
 export { markdownUserColor } from './userColor'
+export { markdownOutsideCarets, type MarkdownOutsideCaret, type MarkdownOutsideCarets } from './outsideCarets'
 export type { MarkdownOverlayOptions } from './overlay'
 export type * from './types'
 export { isRichFormat, LEGACY_RICH_FORMAT, RICH_FORMAT } from './types'

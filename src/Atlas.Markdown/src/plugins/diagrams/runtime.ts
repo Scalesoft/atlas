@@ -1,5 +1,5 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
-import { mapTextPosition, mergeTexts, textEdits } from '../../core'
+import { mapTextPosition, markdownOutsideCarets, mergeTexts, textEdits } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
@@ -109,8 +109,13 @@ function diagramTheme(container: HTMLElement) {
     signalColor: muted, signalTextColor: text, labelBoxBkgColor: secondary, labelBoxBorderColor: border,
     labelTextColor: text, loopTextColor: text, noteBkgColor: secondary, noteTextColor: text, noteBorderColor: border,
     activationBkgColor: primary, activationBorderColor: border,
+    // A pie's slices in the editor's chart palette (charts/chartRenderer.ts): derived from the pale surfaces above they could hardly be
+    // told apart. Slices part on the ground's colour, as a chart's do.
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`pie${index + 1}`, pieColors[index % pieColors.length]!])), pieStrokeColor: background, pieOuterStrokeColor: border, pieOpacity: '1',
   }
 }
+// shortcut: a copy of the charts plugin's palette (a plugin reaches no other plugin); share it through core once a third one needs it.
+const pieColors = ['#3997a9', '#9b8ac4', '#d6ac68', '#689c87', '#c37b86', '#6b91bc', '#b68d6e', '#81949a']
 
 /**
  * Mermaid asks every line it draws for its length (`getTotalLength`), which lays the whole page out once per line (a third of a second on
@@ -325,7 +330,24 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let preparation: Promise<boolean> = Promise.resolve(false), finishTimer: ((ready: boolean) => void) | undefined
     // Set by each drawing, which reads the theme anyway: reading it here too resolved every diagram's style twice on mount.
     let themeSignature = ''
-    let monaco: SourceEditor | undefined, mounting = false, problem: DiagramProblem | undefined
+    let monaco: SourceEditor | undefined, mounting = false, problem: DiagramProblem | undefined, unwatchPeers: (() => void) | undefined
+    // Carets in the source with collaborators (a collaborative editor only): the source is the node's own text, so a caret in it is a
+    // document position after the node's start, and a colleague's caret inside the node is one in the source.
+    const carets = () => markdownOutsideCarets(context.editor)
+    const sourceRange = () => {
+      const at = context.getPos?.(), node = at === undefined ? undefined : context.editor?.state.doc.nodeAt(at)
+      return at === undefined || !node ? undefined : { start: at + 1, size: node.content.size }
+    }
+    const shareCaret = (caret: { anchor: number; head: number } | undefined) => {
+      const range = sourceRange(), inside = (offset: number) => range!.start + Math.min(offset, range!.size)
+      carets()?.publishOutside(caret && range ? { anchor: inside(caret.anchor), head: inside(caret.head) } : undefined)
+    }
+    const showPeers = () => {
+      const range = sourceRange()
+      if (!monaco || !opened || !range) return
+      monaco.setPeers((carets()?.carets() ?? []).filter(caret => caret.head >= range.start && caret.head <= range.start + range.size)
+        .map(caret => ({ id: String(caret.id), name: caret.name, light: caret.light, dark: caret.dark, offset: caret.head - range.start })))
+    }
     let handles: ReturnType<typeof attachDiagramHandles> | undefined
     const editable = () => !stopped && !signal.aborted && !!context.editor?.isEditable && !!context.update
     // Monaco is weak on touch: a coarse pointer keeps the textarea (§ 4.1).
@@ -402,7 +424,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       drawing.host.toggleAttribute('data-interactive', show)
       // The drawing is a picture at rest and a group of nodes to work with while the source is open.
       drawing.host.setAttribute('role', show ? 'group' : 'img')
-      if (show && reopen) { reopen(); syncMode(); handles?.refresh(); (monaco ?? textarea).focus(); return }
+      if (show && reopen) { reopen(); syncMode(); handles?.refresh(); showPeers(); (monaco ?? textarea).focus(); return }
       if (show) {
         const dialog = doc.createElement('dialog'); dialog.className = 'md-diagram-editor'
         copyMarkdownOverlayTheme(context.rootContainer ?? container, dialog)
@@ -433,7 +455,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const motion = markdownMotion(dialog)
         animateMarkdownMotion(dialog, [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: motion.duration('base'), fill: 'none' }, motion)
         animateMarkdownMotion(dialog, [{ opacity: 0 }, { opacity: 1 }], { duration: motion.duration('base'), fill: 'none', pseudoElement: '::backdrop' }, motion)
-        handles?.refresh()
+        handles?.refresh(); showPeers()
         ;(monaco ?? textarea).focus()
         return
       }
@@ -453,6 +475,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
       closing = finish
       if (instant || typeof leaving.dialog.animate !== 'function') { finish(); return }
+      // The leaving dialog takes no more keys: typed on during its fade they went into its source, unseen.
+      leaving.dialog.inert = true
       const motion = markdownMotion(leaving.dialog), duration = motion.duration('target')
       const fading = [
         animateMarkdownMotion(leaving.dialog, [{ opacity: 0 }], { duration, fill: 'forwards', pseudoElement: '::backdrop' }, motion),
@@ -461,7 +485,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       void fading[1]!.finished.then(finish, finish)
       // Played back, the leaving ends where the dialog is open (a reversed `forwards` fill holds nothing), and its end finishes nothing.
       reopen = () => {
-        closing = reopen = afterClose = undefined; open = leaving
+        closing = reopen = afterClose = undefined; open = leaving; leaving.dialog.inert = false
         for (const animation of fading) (animation as Partial<Animation>).reverse?.()
       }
     }
@@ -469,17 +493,23 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     // The source editor downloads when the reader shows that they may open it, never with the page.
     const prefetch = () => { if (editable() && wantsMonaco()) prefetchSourceEditor() }
     foot.addEventListener('pointerenter', prefetch); foot.addEventListener('focusin', prefetch)
-    // The block itself (a click or Enter opened the editor) is no focus target: back to the editor and its node selection.
+    // Back on the block once the dialog has left (while it is modal the page takes no focus, and its closing gave the keyboard back to the
+    // page with the block selected, where the next key replaced or deleted the diagram): on the button that opened it, else the block's own
+    // „Otevřít diagram“. Enter opens it again; a typed key changes nothing. The block itself (a click or Enter opened it) is no target.
     const returnFocus = () => {
-      anchor?.focus({ preventScroll: true }); if (anchor && doc.activeElement !== anchor) context.editor?.view.focus()
-      // A diagram alone in its editor (a board item) is edited in the dialog only: closing it ends that editing as Esc would, so the
-      // item is at rest again and the board takes the pointer (it could not be dragged until a second Esc).
-      // Once the dialog has left: while its overlay is registered the board leaves an Esc to it.
-      const single = context.editor?.view.dom
-      if (single?.closest('[data-md-single-block]')) {
-        const end = () => { if (!stopped && single.isConnected) single.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }
-        if (closing) afterClose = end; else end()
+      const back = () => {
+        if (stopped) return
+        if (anchor?.localName === 'button') anchor.focus({ preventScroll: true })
+        if (doc.activeElement !== anchor) foot.querySelector<HTMLElement>('.md-read-action')?.focus({ preventScroll: true })
+        // A button inside the editor leaves the editor's selection (the selected block) where the browser types: without it a key types nowhere.
+        if (context.editor?.view.dom.contains(doc.activeElement)) doc.getSelection()?.removeAllRanges()
+        // A diagram alone in its editor (a board item) is edited in the dialog only: closing it ends that editing as Esc would, so the
+        // item is at rest again and the board takes the pointer (it could not be dragged until a second Esc). Once the dialog has left:
+        // while its overlay is registered the board leaves an Esc to it.
+        const single = context.editor?.view.dom
+        if (single?.isConnected && single.closest('[data-md-single-block]')) single.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
       }
+      if (closing) afterClose = back; else back()
     }
     close.onclick = () => { showEditor(false); returnFocus() }
     const syncContent = () => {
@@ -655,6 +685,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         language: 'mermaid', value: textarea.value, ariaLabel: `${diagramsStrings.sourceLabel}. ${diagramsStrings.sourceKeys}`, modelScope: 'diagram', labels: markdownStrings.source,
         readonly: !editable(),
         onChange: value => { textarea.value = value; save() },
+        onCaret: shareCaret,
         onEscape: () => { showEditor(false); returnFocus() },
         history: { undo, redo },
         transformPaste: pasted,
@@ -664,6 +695,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (stopped) { editor.destroy(); return }
         monaco = editor
         if (editor.getValue() !== textarea.value) editor.syncValue(textarea.value)
+        unwatchPeers = carets()?.watch(showPeers); showPeers()
         mark(problem)
         // The textarea was the field while Monaco loaded: Monaco takes its keyboard at once and fades in over it (laid over it, style.css),
         // which goes only then, as the page source's skeleton does: the source never blanks.
@@ -787,7 +819,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
       composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
       if (handles) handlesOnPage.delete(handles)
-      handles?.destroy(); monaco?.destroy(); monaco = undefined
+      handles?.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
     }
     signal.addEventListener('abort', stop, { once: true })
     if (signal.aborted) stop(); else paint(0)
@@ -819,7 +851,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
           }
         }
         if (context.data.caption !== next.data.caption && captionInput.value !== next.data.caption) captionInput.value = next.data.caption
-        context = next; syncContent()
+        context = next; syncContent(); showPeers()
         monaco?.setReadonly(!editable())
         // Writing taken away closes the dialog opened to edit at once (J1.2); one opened to read stays, and turns to editing when it may.
         if (opened && writing && !editable()) showEditor(false, true); else if (opened) syncMode()

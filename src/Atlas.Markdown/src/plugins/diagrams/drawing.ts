@@ -100,7 +100,8 @@ function roundBoxes(root: Element) {
 /**
  * Mermaid sizes its SVG to the container (`width="100%"`, `useMaxWidth`). Such a drawing has no natural size, so a
  * two-node flow was stretched to the whole column with huge text. The viewBox size becomes its natural size; the
- * stylesheet then caps it at the column width (and at 640 px height), keeping the proportions. False without a viewBox.
+ * stylesheet then fits it to the column width and 640 px of height, keeping the proportions, on the page never below half of it
+ * (drawing.css). False without a viewBox.
  */
 function naturalSize(root: Element): boolean {
   const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
@@ -109,6 +110,8 @@ function naturalSize(root: Element): boolean {
   root.setAttribute('width', String(Math.ceil(width))); root.setAttribute('height', String(Math.ceil(height)))
   // The editor's preview keeps a readable scale and scrolls instead (drawing.css :host([data-zoomed])).
   ;(root as unknown as SVGSVGElement).style?.setProperty('--md-natural-width', `${Math.ceil(width)}px`)
+  ;(root as unknown as SVGSVGElement).style?.setProperty('--md-natural-ratio', String(Math.ceil(width) / Math.ceil(height)))
+  root.setAttribute('data-natural', '')
   ;(root as unknown as SVGSVGElement).style?.removeProperty('max-width')
   return true
 }

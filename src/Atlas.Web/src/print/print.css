@@ -60,6 +60,10 @@ body { margin: 0; color: #172a36; background: white; font: 10.5pt/1.55 "DM Sans 
 
 @media print { body { width: 166mm; } }
 .print-content .md-diagram details, .print-content .md-diagram-source-editor { display: none !important; }
+/* On the page a large diagram keeps half its size and scrolls in its block (the editor's drawing.css); paper cannot scroll: it fits the
+   column and 640 px of height, as before. */
+.print-content .md-diagram-drawing::part(stage) { max-height: none; overflow: visible; }
+.print-content .md-diagram-drawing::part(drawing) { width: auto; max-width: 100%; max-height: 640px; }
 /* Controls that act only on screen (a requirement's or a heading's fold, the comment field, a contact's download): nothing to press on paper.
    A section folded on screen prints whole (headingFold.css hides it on screen only). */
 .print-content :is(.atlas-heading-fold, .summary-chevron, .md-contact-download, [data-summary-fold]) { display: none !important; }

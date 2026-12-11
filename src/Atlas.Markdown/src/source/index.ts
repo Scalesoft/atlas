@@ -77,6 +77,17 @@ export interface SourceEditorOptions {
   labels?: SourceEditorLabels
   /** Markdown: pages offered after `[[` (a `MarkdownPageSource` fits); each inserts `[title](url)`. */
   pages?: SourcePageSearch
+  /** The own caret moved (text offsets) while the editor has the focus, or the focus left (`undefined`): a host shares it with collaborators. */
+  onCaret?: (caret: { anchor: number; head: number } | undefined) => void
+}
+
+/** A collaborator's caret at a text offset: the person's name and their colour for a light and a dark editor. */
+export interface SourcePeer {
+  readonly id: string
+  readonly name: string
+  readonly light: string
+  readonly dark: string
+  readonly offset: number
 }
 
 /** The host's pages for `[[` in a Markdown source. */
@@ -122,6 +133,8 @@ export interface SourceEditor {
   /** Replaces the diagnostics of `owner` (default `atlas-source`). */
   setDiagnostics(diagnostics: readonly SourceDiagnostic[], owner?: string): void
   setReadonly(readonly: boolean, message?: string): void
+  /** Collaborators' carets, each with its name above it; replaces the ones shown before. */
+  setPeers(peers: readonly SourcePeer[]): void
   /** Scrolls to a 1-based line, places the cursor there and focuses unless `focus: false`. */
   revealLine(line: number, options?: { focus?: boolean }): void
   focus(): void

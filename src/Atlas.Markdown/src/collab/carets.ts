@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import type { Awareness } from 'y-protocols/awareness'
 import { flushDomSelection } from '../core/internal'
 import { collaboratorColor } from '../core/userColor'
+import type { MarkdownOutsideCaret, MarkdownOutsideCarets } from '../core/outsideCarets'
 
 /** `color`: the server stamps it on everyone else's state (a client's own claim never leaves it), so the local user needs none. */
 export interface CaretUser { name: string; color?: string; [field: string]: unknown }
@@ -168,18 +169,74 @@ export function collaborationCaretsPlugin(editor: Editor, awareness: Awareness):
   })
 }
 
+/** The editor's storage `collaborationCaret` (core's `markdownOutsideCarets`, so a plugin reaches it without loading Yjs). */
+function outsideCarets(editor: Editor, awareness: Awareness): MarkdownOutsideCarets {
+  let published: CaretState['cursor'] = null
+  const shown = new Map<number, Cursor>()
+  const binding = () => editor.isDestroyed ? null : mappable(editor.state)
+  return {
+    publishOutside(caret) {
+      const sync = binding(), local = awareness.getLocalState() as CaretState | null
+      if (local === null) return
+      if (!caret || !sync) {
+        if (published !== null && local.cursor === published) awareness.setLocalStateField('cursor', null)
+        published = null
+        return
+      }
+      const relative = (position: number) => absolutePositionToRelativePosition(position, sync.type, sync.binding.mapping)
+      const next = { anchor: relative(caret.anchor), head: relative(caret.head) }
+      // Monaco reports its cursor on every change it applies: the same caret is not sent again.
+      if (local.cursor === published && sameCursor(published, next.anchor, next.head)) return
+      published = next
+      awareness.setLocalStateField('cursor', published)
+    },
+    carets() {
+      const sync = binding()
+      if (!sync || sync.binding.mapping.size === 0) return []
+      const resolve = (position: unknown) =>
+        relativePositionToAbsolutePosition(sync.doc, sync.type, Y.createRelativePositionFromJSON(position), sync.binding.mapping)
+      const found: MarkdownOutsideCaret[] = [], present = new Set<number>()
+      awareness.getStates().forEach((value, id) => {
+        const { user = {}, cursor: current } = value as CaretState
+        if (id === sync.doc.clientID || current == null) return
+        present.add(id)
+        // A caret that arrives before its edit stays where its last resolvable position is now (as on the page: decorations above).
+        let cursor = current, anchor = resolve(cursor.anchor), head = resolve(cursor.head)
+        if (anchor === null || head === null) {
+          const last = shown.get(id)
+          if (!last) return
+          cursor = last; anchor = resolve(cursor.anchor); head = resolve(cursor.head)
+          if (anchor === null || head === null) return
+        }
+        shown.set(id, cursor)
+        const color = colorOf(user)
+        found.push({ id, name: typeof user.name === 'string' ? user.name : `User: ${id}`, light: collaboratorColor(color, false), dark: collaboratorColor(color, true), anchor, head })
+      })
+      for (const id of shown.keys()) if (!present.has(id)) shown.delete(id)
+      return found
+    },
+    watch(listener) {
+      const changed = ({ added, updated, removed }: Changes) => { if (![...added, ...updated, ...removed].every(client => client === awareness.clientID)) listener() }
+      awareness.on('change', changed)
+      return () => awareness.off('change', changed)
+    },
+  }
+}
+
 /**
  * The collaboration carets of an editor (in place of Tiptap's CollaborationCaret, whose name and `provider` option it keeps, so a host
  * finds the awareness it publishes to). The user is published as the awareness `user` field.
  */
-export const CollaborationCarets = Extension.create<{ provider: { awareness: Awareness } | null; user: CaretUser | null }>({
+export const CollaborationCarets = Extension.create<{ provider: { awareness: Awareness } | null; user: CaretUser | null }, MarkdownOutsideCarets>({
   name: 'collaborationCaret',
   priority: 999,
   addOptions: () => ({ provider: null, user: null }),
+  addStorage: () => ({ publishOutside() {}, carets: () => [], watch: () => () => {} }),
   addProseMirrorPlugins() {
     const awareness = this.options.provider?.awareness
     if (!awareness) throw new Error('CollaborationCarets needs the provider whose awareness it publishes to.')
     if (this.options.user) awareness.setLocalStateField('user', this.options.user)
+    Object.assign(this.storage, outsideCarets(this.editor, awareness))
     return [collaborationCaretsPlugin(this.editor, awareness)]
   },
 })

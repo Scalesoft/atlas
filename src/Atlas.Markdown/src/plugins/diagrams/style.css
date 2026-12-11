@@ -6,8 +6,10 @@
 .md-diagram pre { margin: 0; max-width: 100%; overflow: auto; white-space: pre; font: 12px/1.6 var(--font-mono, monospace); }
 .md-diagram [hidden], .md-diagram-editor [hidden] { display: none; }
 /* The sentence about the source unfolds and folds (height and opacity), keeping its last text while it folds. */
-.md-diagram-message { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
-.md-diagram-message[data-shown] { grid-template-rows: 1fr; opacity: 1; }
+/* Folded, its last words leave the page once the fold has played (visibility stays visible while it transitions): find, copy and readers
+   of the page text met a fixed problem there. */
+.md-diagram-message { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease), visibility var(--md-motion-base) var(--md-motion-ease); }
+.md-diagram-message[data-shown] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
 .md-diagram-message > div { min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .md-diagram-status { margin: 8px 0; font-size: 12px; line-height: 1.5; color: var(--text-dim, #49676e); }
 .md-diagram-message[data-tone=error] .md-diagram-status { color: var(--state-error, #b83e46); }

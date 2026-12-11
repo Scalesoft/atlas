@@ -2,7 +2,7 @@
 // (with slim.ts, styles.ts, environment.ts and protectedBlocks.ts; vite.config.ts keeps them together).
 // View-specific language services arrive through `options.setup`, loaded by the view in its own chunk.
 import { monaco } from './slim'
-import { installMonacoStyles } from './styles'
+import { installMonacoStyles, registerMonacoStyle } from './styles'
 import { acquireMonacoEnvironment, registerWorker } from './environment'
 import { attachProtectedBlocks, type ProtectedBlocksHandle } from './protectedBlocks'
 import { minimalEdit } from './minimalEdit'
@@ -11,6 +11,13 @@ import type { ProtectedFenceSyntax } from '../protectedFence'
 // Type only: the eager entry's modules stay out of this chunk.
 import type { SourceLook } from '../skeleton'
 import { insideFence, markdownCompletions, SOURCE_COMPLETION_LABELS } from '../markdownCompletion'
+
+// Collaborators' carets (setPeers): a bar in the person's colour as tall as a line, the name above it, as on the page (collaboration.css).
+registerMonacoStyle(`
+.monaco-editor .md-source-peer { --caret-color: var(--caret-light); position: relative; width: 0; margin-left: -1px; border-inline: 1px solid var(--caret-color); pointer-events: none; }
+.monaco-editor.vs-dark .md-source-peer { --caret-color: var(--caret-dark); }
+.monaco-editor .md-source-peer-label { position: absolute; bottom: 100%; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; font: 600 10px/1.4 var(--font-mono, monospace); white-space: nowrap; color: #fff; background-color: var(--caret-color); user-select: none; }
+`)
 
 const extensions: Record<SourceLanguage, string> = { yaml: 'yaml', json: 'json', markdown: 'md', mermaid: 'mmd' }
 const severities = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info }
@@ -238,6 +245,18 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
       host.addEventListener('paste', paste, true)
       owned.push({ dispose: () => host.removeEventListener('paste', paste, true) })
     }
+    // The own caret for the host to share, and collaborators' carets as widgets: a bar as tall as a line and the name above it.
+    const onCaret = options.onCaret
+    if (onCaret) {
+      const report = () => {
+        const selection = mountedEditor.getSelection()
+        if (!selection || !mountedEditor.hasTextFocus()) return
+        onCaret({ anchor: mountedModel.getOffsetAt({ lineNumber: selection.selectionStartLineNumber, column: selection.selectionStartColumn }), head: mountedModel.getOffsetAt(selection.getPosition()) })
+      }
+      owned.push(mountedEditor.onDidChangeCursorSelection(report), mountedEditor.onDidFocusEditorText(report), mountedEditor.onDidBlurEditorText(() => onCaret(undefined)))
+    }
+    const peers = new Map<string, { widget: monaco.editor.IContentWidget; node: HTMLElement; label: HTMLElement; position: monaco.IPosition }>()
+    owned.push({ dispose: () => { for (const peer of peers.values()) mountedEditor.removeContentWidget(peer.widget); peers.clear() } })
     owned.push(mountedModel.onDidChangeContent(() => {
       if (programmatic) return
       changed = true
@@ -294,6 +313,28 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
       },
       setReadonly(readonly, message) {
         if (!destroyed) mountedEditor.updateOptions({ readOnly: readonly, readOnlyMessage: readonlyMessage(message) })
+      },
+      setPeers(list) {
+        if (destroyed) return
+        const ids = new Set(list.map(peer => peer.id))
+        for (const [id, peer] of peers) if (!ids.has(id)) { mountedEditor.removeContentWidget(peer.widget); peers.delete(id) }
+        for (const item of list) {
+          const position = mountedModel.getPositionAt(item.offset)
+          let peer = peers.get(item.id)
+          if (!peer) {
+            const node = host.ownerDocument.createElement('div'), label = host.ownerDocument.createElement('div')
+            node.className = 'md-source-peer'; label.className = 'md-source-peer-label'; node.append(label)
+            const shown = { node, label, position, widget: undefined as unknown as monaco.editor.IContentWidget }
+            // Over the editor's edge if need be: the name above a caret on the first line was cut off.
+            shown.widget = { getId: () => `atlas.source.peer.${item.id}`, getDomNode: () => node, allowEditorOverflow: true,
+              getPosition: () => ({ position: shown.position, preference: [monaco.editor.ContentWidgetPositionPreference.EXACT] }) }
+            peer = shown; peers.set(item.id, peer); mountedEditor.addContentWidget(peer.widget)
+          }
+          peer.position = position; peer.label.textContent = item.name
+          peer.node.style.setProperty('--caret-light', item.light); peer.node.style.setProperty('--caret-dark', item.dark)
+          peer.node.style.height = `${mountedEditor.getOption(monaco.editor.EditorOption.lineHeight)}px`
+          mountedEditor.layoutContentWidget(peer.widget)
+        }
       },
       revealLine(line, revealOptions = {}) {
         if (destroyed) return

@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownModuleContext, type MarkdownPlugin } from '../../core'
+import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownModuleContext, type MarkdownOutsideCaret, type MarkdownPlugin } from '../../core'
 import type { Editor } from '@tiptap/core'
 import { createDiagramNode, createDiagramsPlugin, insertDiagram, normalizeDiagram, type MarkdownDiagramData } from './index'
 import { diagramRuntime } from './runtime'
+import diagramStyles from './style.css?raw'
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(), parse: vi.fn() }))
 vi.mock('mermaid', () => ({ default: mermaid }))
+// The source editor (Monaco) mounts only where a fine pointer is (matchMedia, which jsdom lacks): a test that stubs it gets this double.
+const source = vi.hoisted(() => ({ ready: Promise.resolve(), options: undefined as undefined | Record<string, unknown>, setPeers: vi.fn() }))
+vi.mock('../../source', async original => ({ ...await original<typeof import('../../source')>(), mountSourceEditor: vi.fn(async (_host: HTMLElement, options: Record<string, unknown>) => {
+  source.options = options; await source.ready
+  return { getValue: () => options.value, setValue() {}, syncValue() {}, setLanguage() {}, setDiagnostics() {}, setReadonly() {}, setPeers: source.setPeers,
+    revealLine() {}, focus() {}, layout() {}, destroy() {} }
+}) }))
 const data: MarkdownDiagramData = { version: 1, source: 'flowchart LR\n A --> B', caption: 'Postup' }
 const controllers: MarkdownEditorController[] = []
 const aborts: AbortController[] = []
@@ -146,6 +154,10 @@ describe('diagram module', () => {
     expect(editor.state.doc.firstChild!.textContent).toBe('flowchart LR\n  A["Text (x)"] --> B')
     // Fixed, the sentence folds and its button no longer acts: pressed later it would undo what was typed since.
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.md-diagram-message')!.inert).toBe(true))
+    // Folded, its words leave the page too (once the fold has played): find, copy and readers of the page text met the fixed problem there.
+    const sheet = document.createElement('style'); sheet.textContent = diagramStyles; document.head.append(sheet)
+    expect(getComputedStyle(document.querySelector('.md-diagram-message')!).visibility).toBe('hidden')
+    sheet.remove()
     input('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
     fix.click()
     expect(editor.state.doc.firstChild!.textContent).toBe('flowchart LR\n  A["Text (x)"] --> B\n  B --> C')
@@ -612,8 +624,30 @@ describe('diagram module', () => {
     textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     expect(document.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
-    // Opened by a block click: Escape returns to the editor with the diagram still selected.
-    expect(document.activeElement).toBe(editor.view.dom); expect(editor.state.selection.from).toBe(0)
+    // Opened by a block click: Escape returns to the block's own „Otevřít diagram“, the diagram still selected in the editor.
+    expect(document.activeElement).toBe(host.querySelector('.md-diagram-foot .md-read-action')); expect(editor.state.selection.from).toBe(0)
+  })
+  // Esc closes the dialog in 160 ms: typing on meanwhile went into the leaving source unseen, and once it had left the browser gave the
+  // keyboard back to the page with the block selected, where the next key replaced or deleted the diagram.
+  it('takes no keys while it closes and gives the keyboard back to the block, where a key deletes nothing', async () => {
+    const { host, textarea, editor } = await mountedEditor()
+    let leave!: () => void
+    const animate = vi.fn(() => ({ finished: new Promise<void>(resolve => { leave = resolve }), cancel() {}, reverse() {} }))
+    Object.defineProperty(HTMLDialogElement.prototype, 'animate', { value: animate, configurable: true })
+    try {
+      const dialog = document.querySelector<HTMLDialogElement>('dialog.md-diagram-editor')!
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      expect(dialog.inert).toBe(true)
+      leave()
+      await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
+      const open = host.querySelector<HTMLElement>('.md-diagram-foot .md-read-action')!
+      expect(document.activeElement).toBe(open)
+      // The button is inside the editor: the browser types at the editor's selection (the selected block) wherever the focus is in it.
+      expect(document.getSelection()!.rangeCount).toBe(0)
+      for (const key of ['Backspace', 'Delete']) open.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      expect(editor.state.doc.firstChild!.textContent).toBe(data.source)
+      expect(host.querySelectorAll('.md-diagram')).toHaveLength(1)
+    } finally { delete (HTMLDialogElement.prototype as { animate?: unknown }).animate }
   })
   // A board of eleven large diagrams opened in one task of 13 s: the drawings ran back to back without the page answering in between.
   // Each is made in a task of its own, the ones in view first.
@@ -648,6 +682,39 @@ describe('diagram module', () => {
     expect(drawn(document)!.textContent).not.toContain('Old')
     pending[1]!.resolve({ svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>New</text></svg>' })
     await vi.waitFor(() => expect(drawn(document)!.textContent).toContain('New'))
+  })
+  // The source is written in Monaco in the dialog, outside the editor's view, which shares a caret only while it has the focus: a colleague
+  // saw nobody in the source. The source is the node's own text, so a caret in it is a document position after the node's start.
+  it('shares the caret in the source with collaborators and shows theirs that are in this diagram', async () => {
+    let heard = () => {}, ready!: () => void
+    source.ready = new Promise<void>(resolve => { ready = resolve })
+    const unwatch = vi.fn(), carets: MarkdownOutsideCaret[] = []
+    const shared = { publishOutside: vi.fn(), carets: () => carets, watch: vi.fn((listener: () => void) => { heard = listener; return unwatch }) }
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const { controller, editor } = await mountedEditor()
+      ;(editor.storage as unknown as Record<string, unknown>).collaborationCaret = shared
+      ready(); await vi.waitFor(() => expect(shared.watch).toHaveBeenCalled())
+      const onCaret = source.options!.onCaret as (caret?: { anchor: number; head: number }) => void
+      // The diagram is the document's first node (position 0): its text starts at 1.
+      onCaret({ anchor: 2, head: 5 })
+      expect(shared.publishOutside).toHaveBeenLastCalledWith({ anchor: 3, head: 6 })
+      // Bob is in this diagram's source, Ann in text further on.
+      carets.push({ id: 7, name: 'Bob', light: '#111111', dark: '#222222', anchor: 4, head: 4 }, { id: 8, name: 'Ann', light: '#333333', dark: '#444444', anchor: 40, head: 40 })
+      heard()
+      expect(source.setPeers).toHaveBeenLastCalledWith([{ id: '7', name: 'Bob', light: '#111111', dark: '#222222', offset: 3 }])
+      onCaret(undefined)
+      expect(shared.publishOutside).toHaveBeenLastCalledWith(undefined)
+      controller.destroy()
+      expect(unwatch).toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals(); source.ready = Promise.resolve() }
+  })
+  // Mermaid derives a pie's slices from the theme's pale surfaces: they could hardly be told apart. They take the chart palette.
+  it('colours a pie’s slices with the editor’s chart palette', async () => {
+    await mountedEditor()
+    const theme = (mermaid.initialize.mock.calls.at(-1)![0] as { themeVariables: Record<string, string> }).themeVariables
+    // As a chart's series: the palette starts over after its eighth colour.
+    expect([theme.pie1, theme.pie2, theme.pie8, theme.pie9, theme.pie12]).toEqual(['#3997a9', '#9b8ac4', '#81949a', '#3997a9', '#689c87'])
   })
   it('repaints for changed theme tokens without editing source or losing the inline editor', async () => {
     const { host, textarea, editor } = await mountedEditor()

@@ -1,8 +1,16 @@
 /* The diagram's own shadow root: Mermaid's SVG and the flowchart handles, out of reach of the page's styles (and the other way round). */
 :host { display: block; max-width: 100%; min-width: 0; }
 .stage { position: relative; display: flex; justify-content: center; }
-/* Natural size (the viewBox, see drawing.ts), never wider than the column; large diagrams fit it. A board stretches it (::part). */
+/* Natural size (the viewBox, see drawing.ts), fitted to the column and to 640 px of height, proportions kept. A board stretches it (::part).
+   Fitted so, a flow of 400 steps became a hairline: on the page a drawing never goes below half its natural size, and past that its
+   block scrolls (from its top and left: `safe`). */
 svg { display: block; width: auto; height: auto; max-width: 100%; max-height: 640px; }
+:host(:not([data-zoomed])) .stage { max-height: 640px; overflow: auto; justify-content: safe center; align-items: flex-start; }
+/* A scrolling block takes the keyboard (to scroll it): the one focus look, inside its edge. */
+:host(:not([data-zoomed])) .stage:focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: -2px; }
+/* The leaving drawing too: it keeps its size while it fades. */
+:host(:not([data-zoomed])) svg[data-natural] { flex-shrink: 0; max-width: none; max-height: none;
+  width: clamp(calc(var(--md-natural-width) * .5), min(100%, calc(640px * var(--md-natural-ratio))), var(--md-natural-width)); }
 /* The drawing takes the keyboard after a text of it was edited (Ctrl+Z, Esc): a container, not a control, so it shows no ring. */
 .stage > svg:focus { outline: none; }
 svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; pointer-events: none; }

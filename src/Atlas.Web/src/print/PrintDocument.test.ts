@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import PrintDocument from "./PrintDocument.vue";
 import type { PrintSnapshot } from "./main";
@@ -54,4 +55,16 @@ it("keeps Atlas links relative without a configured public origin (a recurring e
   await vi.waitFor(() => expect(ready.mock.calls.length + failure.mock.calls.length).toBe(1), { timeout: 10_000 });
   expect(failure).not.toHaveBeenCalled();
   expect(document.querySelector(".print-content a")?.getAttribute("href")).toBe("/spaces/x");
+});
+
+/*
+ * On the page a large diagram keeps half its natural size and its block scrolls (the editor's drawing.css). Paper cannot scroll: a wide
+ * flow printed clipped at the block's edge. In print it fits the column and 640 px of height again, as before.
+ */
+it("prints a large diagram whole, fitted to the column, not cut off at the edge of a scrolling block", () => {
+  // vitest runs in src/Atlas.Web, and a ?raw import of CSS comes back empty there.
+  const printCss = readFileSync("src/print/print.css", "utf8");
+  const rule = (selector: string) => printCss.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  expect(rule(".print-content .md-diagram-drawing::part(stage)")).toMatch(/max-height:\s*none;\s*overflow:\s*visible/);
+  expect(rule(".print-content .md-diagram-drawing::part(drawing)")).toMatch(/width:\s*auto;\s*max-width:\s*100%;\s*max-height:\s*640px/);
 });

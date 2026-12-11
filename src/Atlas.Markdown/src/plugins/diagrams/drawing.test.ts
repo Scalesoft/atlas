@@ -36,6 +36,16 @@ describe('inline diagram drawing', () => {
     expect(diagramDrawing('<html>no</html>', document)).toBeUndefined()
   })
 
+  // Fitted to the column and to 640 px of height, a flow of 400 steps (12 000 × 400 px) became a 30 px hairline on the page and a tall one a
+  // 19 px wide strip. On the page a drawing never goes below half its natural size; past that its block scrolls from its top and left.
+  it('keeps a large drawing on the page at a readable scale in a block that scrolls', () => {
+    const drawing = diagramDrawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12000 400"><text>A</text></svg>', document)!
+    expect([drawing.hasAttribute('data-natural'), drawing.style.getPropertyValue('--md-natural-width'), drawing.style.getPropertyValue('--md-natural-ratio')]).toEqual([true, '12000px', '30'])
+    const rule = (selector: string) => drawingStyles.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+    expect(rule(':host(:not([data-zoomed])) svg[data-natural]')).toMatch(/width:\s*clamp\(calc\(var\(--md-natural-width\) \* \.5\), min\(100%, calc\(640px \* var\(--md-natural-ratio\)\)\), var\(--md-natural-width\)\)/)
+    expect(rule(':host(:not([data-zoomed])) .stage')).toMatch(/max-height:\s*640px;\s*overflow:\s*auto;\s*justify-content:\s*safe center;\s*align-items:\s*flex-start/)
+  })
+
   // A drawing taller than the editor's preview (a flowchart of 400 nodes is 33 000 px) centred in it overflowed upwards, where no scroll
   // reaches: the preview opened on an empty area and the top of the drawing could never be seen. Centred only while it fits (`safe`).
   it('centres a drawing in the editor\'s preview only while it fits, so a larger one scrolls from its top and left', () => {
