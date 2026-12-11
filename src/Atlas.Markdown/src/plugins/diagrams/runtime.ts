@@ -502,7 +502,22 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (anchor?.localName === 'button') anchor.focus({ preventScroll: true })
         if (doc.activeElement !== anchor) foot.querySelector<HTMLElement>('.md-read-action')?.focus({ preventScroll: true })
         // A button inside the editor leaves the editor's selection (the selected block) where the browser types: without it a key types nowhere.
-        if (context.editor?.view.dom.contains(doc.activeElement)) doc.getSelection()?.removeAllRanges()
+        const view = context.editor?.view, button = doc.activeElement as HTMLElement | null
+        if (view && button && view.dom.contains(button)) {
+          doc.getSelection()?.removeAllRanges()
+          // Esc there goes back to the text: a selected block gives the caret back, as the second Esc after an edit does (P3), where the
+          // editor's Esc from a button inside a block would only select the block it already is; opened from its corner, the caret is
+          // where it was.
+          const leave = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented || view.isDestroyed) return
+            event.preventDefault(); event.stopPropagation()
+            const selected = 'node' in view.state.selection && view.state.selection.from === context.getPos?.()
+            view.focus()
+            if (selected) view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+          }
+          button.addEventListener('keydown', leave)
+          button.addEventListener('blur', () => button.removeEventListener('keydown', leave), { once: true })
+        }
         // A diagram alone in its editor (a board item) is edited in the dialog only: closing it ends that editing as Esc would, so the
         // item is at rest again and the board takes the pointer (it could not be dragged until a second Esc). Once the dialog has left:
         // while its overlay is registered the board leaves an Esc to it.

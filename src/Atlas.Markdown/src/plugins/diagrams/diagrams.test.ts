@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownModuleContext, type MarkdownOutsideCaret, type MarkdownPlugin } from '../../core'
 import type { Editor } from '@tiptap/core'
+import { NodeSelection } from '@tiptap/pm/state'
 import { createDiagramNode, createDiagramsPlugin, insertDiagram, normalizeDiagram, type MarkdownDiagramData } from './index'
 import { diagramRuntime } from './runtime'
 import diagramStyles from './style.css?raw'
@@ -647,6 +648,9 @@ describe('diagram module', () => {
       for (const key of ['Backspace', 'Delete']) open.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
       expect(editor.state.doc.firstChild!.textContent).toBe(data.source)
       expect(host.querySelectorAll('.md-diagram')).toHaveLength(1)
+      // The block is still the selected one: the next Esc gives the caret back to the text (contract P3), not a third.
+      open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      expect([document.activeElement, editor.state.selection instanceof NodeSelection]).toEqual([editor.view.dom, false])
     } finally { delete (HTMLDialogElement.prototype as { animate?: unknown }).animate }
   })
   // A board of eleven large diagrams opened in one task of 13 s: the drawings ran back to back without the page answering in between.
