@@ -1,5 +1,7 @@
 import { nextTick } from "vue";
 import type { Editor, JSONContent } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 import type { MarkdownEditorState } from "@atlas/markdown/core";
 
 /** The top-level blocks `other` changed against `base`: the base range [from, to) and what stands there now. Null when equal. */
@@ -101,4 +103,30 @@ export function createUnsentEdits(liveEditor: () => Pick<Editor, "state" | "isDe
       return kept;
     },
   };
+}
+
+/** A selection as places in the top-level blocks of the document it was made in: the block's index and the offset from its start. */
+export type KeptCaret = { doc: ProseMirrorNode; anchor: [number, number]; head: [number, number] };
+
+export function keepCaret(doc: ProseMirrorNode, selection: { anchor: number; head: number }): KeptCaret {
+  const place = (pos: number): [number, number] => {
+    const $pos = doc.resolve(pos), index = Math.min($pos.index(0), doc.childCount - 1);
+    return [index, pos - $pos.posAtIndex(index, 0)];
+  };
+  return { doc, anchor: place(selection.anchor), head: place(selection.head) };
+}
+
+/**
+ * A kept selection in another document (a replaced page's new session): in the same block wherever it moved (found as reapplyUnsent
+ * finds blocks), else in the block now at its place, as far into it as that block reaches.
+ */
+export function caretIn(kept: KeptCaret, doc: ProseMirrorNode) {
+  const keys = (node: ProseMirrorNode) => Array.from({ length: node.childCount }, (_, i) => JSON.stringify(node.child(i).toJSON()));
+  const before = keys(kept.doc), now = keys(doc);
+  const pos = ([index, offset]: [number, number]) => {
+    const found = locate(before, now, index, index + 1) ?? locate(before, now, index, index);
+    const block = Math.min(found?.from ?? index, doc.childCount - 1);
+    return doc.resolve(0).posAtIndex(block, 0) + Math.min(offset, doc.child(block).nodeSize - 1);
+  };
+  return TextSelection.between(doc.resolve(pos(kept.anchor)), doc.resolve(pos(kept.head)), -1);
 }

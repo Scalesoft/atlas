@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { reapplyUnsent } from "./unsentEdits";
+import { getSchema } from "@tiptap/core";
+import Document from "@tiptap/extension-document";
+import Paragraph from "@tiptap/extension-paragraph";
+import Text from "@tiptap/extension-text";
+import { caretIn, keepCaret, reapplyUnsent } from "./unsentEdits";
 
 const doc = (...texts: string[]) => ({ type: "doc", content: texts.map(text => ({ type: "paragraph", content: [{ type: "text", text }] })) });
 const texts = (value: ReturnType<typeof reapplyUnsent>) => value?.content?.map(block => block.content?.[0]?.text);
@@ -33,4 +37,31 @@ it("keeps both where the server changed the same place, and nothing when there i
   expect(reapplyUnsent(doc("A", "B"), doc("A", "B"), doc("A", "B by AI"))).toBeNull();
   // The server holds the same edit already.
   expect(reapplyUnsent(doc("A", "B"), doc("A typed", "B"), doc("A typed", "B"))).toBeNull();
+});
+
+const schema = getSchema([Document, Paragraph, Text]);
+const node = (...texts: string[]) => schema.nodeFromJSON({ type: "doc", content: texts.map(text => ({ type: "paragraph", content: text ? [{ type: "text", text }] : [] })) });
+/** The caret `offset` characters into the paragraph `text` of `value`. */
+const at = (value: ReturnType<typeof node>, text: string, offset: number) => {
+  let found = -1;
+  value.forEach((block, start) => { if (found < 0 && block.textContent === text) found = start + 1 + offset; });
+  return { anchor: found, head: found };
+};
+const where = (selection: ReturnType<typeof caretIn>) => [selection.$head.parent.textContent, selection.$head.parentOffset, selection.empty];
+
+it("puts the caret back into its block wherever the new document moved it", () => {
+  const before = node("A", "Beta", "C");
+  // The page started again with a block added above and the next one rewritten: the caret stays in „Beta“ after „Be“.
+  expect(where(caretIn(keepCaret(before, at(before, "Beta", 2)), node("New", "A", "Beta", "C changed")))).toEqual(["Beta", 2, true]);
+  // A selection keeps both ends.
+  const range = caretIn(keepCaret(before, { anchor: at(before, "A", 0).anchor, head: at(before, "Beta", 4).head }), node("New", "A", "Beta", "C"));
+  expect([range.$anchor.parent.textContent, range.$anchor.parentOffset, ...where(range)]).toEqual(["A", 0, "Beta", 4, false]);
+});
+
+it("puts the caret into the block now at its place when that block changed, as far into it as it reaches", () => {
+  const before = node("A", "Beta", "C");
+  expect(where(caretIn(keepCaret(before, at(before, "Beta", 4)), node("A", "Bx", "C")))).toEqual(["Bx", 2, true]);
+  expect(where(caretIn(keepCaret(before, at(before, "A", 1)), node("Alpha", "Beta", "C")))).toEqual(["Alpha", 1, true]);
+  // Past the end of a shorter document: its last block.
+  expect(where(caretIn(keepCaret(before, at(before, "C", 1)), node("Only")))).toEqual(["Only", 1, true]);
 });

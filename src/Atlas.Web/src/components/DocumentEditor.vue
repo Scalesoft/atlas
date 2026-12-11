@@ -83,7 +83,7 @@ import { createPageSource, createPeopleServices, type PageOrderSection } from ".
 import { lexiconSource } from "../linking/lexicon";
 import { useOpenApiDetail, type OpenApiDetailContext } from "../openApiDetail";
 import { historyApi } from "../history";
-import { createUnsentEdits } from "../editor/unsentEdits";
+import { caretIn, createUnsentEdits, keepCaret, type KeptCaret } from "../editor/unsentEdits";
 import OpenApiDetailPanels from "./OpenApiDetailPanels.vue";
 import { prefetchPageSource, type PageSourceSaveResult } from "../pageSource";
 import { pageSourceBackup } from "../editor/pageSourceBackup";
@@ -810,13 +810,29 @@ function observe(instance: MarkdownEditorController<"rich">) {
     const state = instance.state;
     sessionCheck(state.connection);
     if (state.lifecycle === 'failed' && state.error) providerFailed(state.error);
-    else { publishStatus(); settleHydration(state); unsentEdits.track(state); }
+    else { publishStatus(); settleHydration(state); unsentEdits.track(state); restoreCaret(state); }
   });
   if (instance.state.lifecycle === 'failed' && instance.state.error) providerFailed(instance.state.error);
-  else { publishStatus(); settleHydration(instance.state); unsentEdits.track(instance.state); }
+  else { publishStatus(); settleHydration(instance.state); unsentEdits.track(instance.state); restoreCaret(instance.state); }
 }
 /** What a session that ended (`[SUPERSEDED]`) left unsent: put back into the next session as text once it can be written. */
 const unsentEdits = createUnsentEdits(liveEditor);
+/** The caret of a writer whose session a replace ended: the next session mounts a new editor, which gets it back (typing goes on there). */
+let caret: KeptCaret | undefined;
+function restoreCaret(state: MarkdownEditorState) {
+  if (!caret || state.binding !== 'collaborative' || state.lifecycle !== 'ready' || !state.editable) return;
+  const kept = caret;
+  caret = undefined;
+  // Queued after unsentEdits.track's tick, so the caret lands in the document with the unsent edits put back.
+  void nextTick(() => {
+    const editor = liveEditor();
+    if (!editor || editor.isDestroyed || !editor.isEditable) return;
+    // Not when the writer went elsewhere meanwhile (the old editor's focus fell to <body>).
+    const active = document.activeElement;
+    if (!active || active === document.body || editorSurface.value?.contains(active))
+      editor.chain().command(({ tr }) => { tr.setSelection(caretIn(kept, tr.doc)); return true; }).focus(undefined, { scrollIntoView: false }).run();
+  });
+}
 /** The shared editor holds the document once it is ready: the local stand-in goes. */
 function settleHydration(state: MarkdownEditorState) {
   if (state.lifecycle === 'ready' && state.binding === 'collaborative') hydrated.value = true;
@@ -891,6 +907,8 @@ function providerFailed(error: NonNullable<MarkdownEditorState["error"]>) {
   if (unsentEdits.capture(replaced, controller?.state.pendingChanges ?? 0)) {
     try { value.value = controller!.getValue(); valueStale = false; } catch { /* the stand-in keeps the last value */ }
   }
+  const editor = liveEditor();
+  caret = replaced && rejoin && editor?.view.hasFocus() ? keepCaret(editor.state.doc, editor.state.selection) : undefined;
   detach();
   joining.value = false;
   // A new generation (a colleague restored a version, replaced the source) opens by itself; the host names who did it (`reopened`).
