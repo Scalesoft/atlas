@@ -40,17 +40,20 @@ test('a minor or major release since 3.5 has a codename, a wireframe mark and hi
   for (const version of versions) {
     const { mark } = header(read(`${notesDirectory}/${version}.md`));
     if (!mark) continue;
-    const svgPath = `${brand}/${mark}.svg`;
-    assert.ok(existsSync(new URL(svgPath, root)), `${svgPath} is missing: generate it with tooling/brand (wireframe-mark.mjs)`);
-    const svg = read(svgPath);
-    // Inside the SVG only transform, opacity and stroke-dashoffset animate, and reduced motion shows the final state.
-    for (const [, frames] of svg.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^}]*\})*)\}/g)) {
-      for (const [, property] of frames.matchAll(/([a-z-]+):/g)) assert.ok(['transform', 'opacity', 'stroke-dashoffset'].includes(property), `${svgPath} animates ${property}`);
+    assert.ok(existsSync(new URL(`${brand}/${mark}.svg`, root)), `${brand}/${mark}.svg is missing: generate it with tooling/brand (wireframe-mark.mjs)`);
+    // `<mark>-icon.svg`, when there is one, is what the small places (the 20 px icon, the changelog watermark) show instead (ReleaseMark).
+    for (const [svgPath, made] of [[`${brand}/${mark}.svg`, 'mark'], [`${brand}/${mark}-icon.svg`, 'icon']]) {
+      if (!existsSync(new URL(svgPath, root))) continue;
+      const svg = read(svgPath);
+      // Inside the SVG only transform, opacity and stroke-dashoffset animate, and reduced motion shows the final state.
+      for (const [, frames] of svg.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^}]*\})*)\}/g)) {
+        for (const [, property] of frames.matchAll(/([a-z-]+):/g)) assert.ok(['transform', 'opacity', 'stroke-dashoffset'].includes(property), `${svgPath} animates ${property}`);
+      }
+      assert.match(svg, /@media\(prefers-reduced-motion:reduce\)\{[^}]*animation:none/, `${svgPath} stops for reduced motion`);
+      assert.match(svg, /\[data-still\] [^{]*\{animation:none/, `${svgPath} stops under [data-still] (Atlas's own „Omezit animace“)`);
+      const generator = new URL(`brand/${mark}-mark.mjs`, import.meta.url);
+      if (existsSync(generator)) assert.equal(svg, (await import(generator))[made]?.(), `${svgPath} is not what tooling/brand/${mark}-mark.mjs writes: run it`);
     }
-    assert.match(svg, /@media\(prefers-reduced-motion:reduce\)\{[^}]*animation:none/, `${svgPath} stops for reduced motion`);
-    assert.match(svg, /\[data-still\] [^{]*\{animation:none/, `${svgPath} stops under [data-still] (Atlas's own „Omezit animace“)`);
-    const generator = new URL(`brand/${mark}-mark.mjs`, import.meta.url);
-    if (existsSync(generator)) assert.equal(svg, (await import(generator)).mark(), `${svgPath} is not what tooling/brand/${mark}-mark.mjs writes: run it`);
   }
 });
 

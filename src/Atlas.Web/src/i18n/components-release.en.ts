@@ -64,6 +64,13 @@ const en: ReleaseMessages = {
       columns: ["Planned", "Waiting for input", "In progress", "Done"], cards: ["Training", "Backups", "Access", "Printers", "Licences", "Data migration", "Firewall", "Documentation"], agent: "Assistant", name: "Jana",
     },
     cover: { title: "New colleague handbook", picker: "Header image", space: "From the space" },
+    mermaid: { request: "Request", approved: "Approved?", deploy: "Deploy", rework: "Rework", yes: "yes", no: "no", name: "Jana" },
+    sequence: { client: "Client", server: "Server", request: "Request", response: "Response" },
+    routing: { cards: ["Design", "Build", "Test", "Release"] },
+    source: {
+      document: "Document", source: "Source", title: "Deployment steps", text: "Approval first, then the test.", caption: "Steps",
+      items: ["Table", "Chart", "Diagram", "Contact"], nodes: ["Design", "Test"],
+    },
   },
 };
 export default en;

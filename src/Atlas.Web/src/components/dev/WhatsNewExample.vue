@@ -22,6 +22,16 @@ const futureHotfix = parseReleaseNote("4.2.1", "*16. 3. 2027*\n\n### Opravy\n- T
 const futureHotfix2 = parseReleaseNote("4.2.2", "*23. 3. 2027*\n\n### Opravy\n- **Kontakty:** fotka se po nahrání ukáže hned.\n"
   + "- **Tabule:** přesun karty klávesnicí drží fokus.\n- **Hledání:** první výsledek je vybraný i po filtru.\n- **Export PDF** zachová barvy štítků.\n");
 const futurePatches = [futureHotfix2, futureHotfix];
+// A draft of the 5.4 splash, before its notes are written (release-notes/5.4.0.md): the codename, the mark and the live demos are final.
+const wolfberry = parseReleaseNote("5.4.0", [
+  "codename: Woven Wolfberry", "mark: wolfberry", "demos: mermaid sequence routing source -", "", "*návrh*", "", "### Hlavně",
+  "Diagramy, které se kreslí i píšou, a čáry na tabuli, které se srovnají samy.",
+  "- **Diagram v náhledu** `F2`: tažením z bodu uzlu přidáte navazující uzel, klikem vyberete šipku a z její lišty ji změníte. Zdroj se mění s vámi a kolega může psát do téhož diagramu.",
+  "- **Sekvenční diagram:** zprávu natáhnete z účastníka k jinému ve výšce, kam patří, a z lišty ji obrátíte nebo přepnete na odpověď.",
+  "- **Čáry na tabuli:** lomené spojnice se vyhýbají sobě i kartám, kde se přesto kříží, mají přeskok, a při tažení karty se přetrasují plynule.",
+  "- **Zdroj stránky napovídá:** po ``` nabídne diagram, graf nebo tabulku s kostrou k vyplnění a rozepsaný zdroj přežije i zavřenou kartu.",
+  "- **Bloky na tabuli spolu:** diagram, graf nebo informační box na tabuli upravuje víc lidí zároveň jako stránku.", "",
+].join("\n"));
 // The renderer takes its theme from the host (App passes it); the gallery reads the mode it was opened in.
 const dark = document.documentElement.dataset.mode === "dark";
 
@@ -89,6 +99,16 @@ function announce(note = pear, release = note.version) {
       obrázek v záhlaví z prostoru a výběr jiného ve Vzhledu.
     </p>
     <WhatsNewPage :key="`v${run}`" current="5.3.0" since="5.2.2" :dark="dark" @close="log = 'Pokračovat do Atlasu.'" />
+
+    <h3>Živé ukázky v kartách: Atlas 5.4 Woven Wolfberry (návrh)</h3>
+    <p class="whats-new-example-note">
+      Diagramy a čáry (<code>demos: mermaid sequence routing source -</code>; texty jsou pracovní, dokud nevznikne popis verze).
+      Kustovnice jako technický výkres po krocích. Ukázky: editor diagramu se zdrojem vlevo a kresbou vpravo, kde tažení z bodu přidá
+      uzel, kolegyně do jeho řádku dopíše popisek a lišta šipky ji změní na tečkovanou; sekvenční diagram, kde se zpráva natáhne mezi
+      účastníky a z lišty se z ní stane odpověď; tabule, kde se při tažení karty spojnice přetrasují a v křížení dostanou přeskok;
+      zdroj stránky, který po <code>```</code> nabídne diagram a vloží jeho kostru.
+    </p>
+    <WhatsNewPage :key="`w${run}`" :notes="[wolfberry]" current="5.4.0" since="5.3.7" :dark="dark" @close="log = 'Pokračovat do Atlasu.'" />
 
     <h3>Vymyšlená budoucí verze: Atlas 4.2 Witty Watermelon</h3>
     <p class="whats-new-example-note">Stejné komponenty nad jiným popisem verze: jiné kódové jméno, značka, datum, zvýraznění i dvě opravné verze.</p>

@@ -65,6 +65,13 @@ const cs = {
       columns: ["Neřešeno", "Čeká na vstup", "Rozpracováno", "Hotovo"], cards: ["Školení", "Zálohy", "Přístupy", "Tiskárny", "Licence", "Migrace dat", "Firewall", "Dokumentace"], agent: "Asistent", name: "Jana",
     },
     cover: { title: "Příručka nového kolegy", picker: "Obrázek v záhlaví", space: "Podle prostoru" },
+    mermaid: { request: "Požadavek", approved: "Schváleno?", deploy: "Nasazení", rework: "Úprava", yes: "ano", no: "ne", name: "Jana" },
+    sequence: { client: "Klient", server: "Server", request: "Požadavek", response: "Odpověď" },
+    routing: { cards: ["Návrh", "Vývoj", "Test", "Vydání"] },
+    source: {
+      document: "Dokument", source: "Zdroj", title: "Postup nasazení", text: "Nejdřív schválení, pak test.", caption: "Postup",
+      items: ["Tabulka", "Graf", "Diagram", "Kontakt"], nodes: ["Návrh", "Test"],
+    },
   },
 };
 export type ReleaseMessages = typeof cs;
