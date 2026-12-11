@@ -17,6 +17,7 @@ registerMonacoStyle(`
 .monaco-editor .md-source-peer { --caret-color: var(--caret-light); position: relative; width: 0; margin-left: -1px; border-inline: 1px solid var(--caret-color); pointer-events: none; }
 .monaco-editor.vs-dark .md-source-peer { --caret-color: var(--caret-dark); }
 .monaco-editor .md-source-peer-label { position: absolute; bottom: 100%; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; font: 600 10px/1.4 var(--font-mono, monospace); white-space: nowrap; color: #fff; background-color: var(--caret-color); user-select: none; }
+.monaco-editor .md-source-peer[data-first-line] .md-source-peer-label { bottom: auto; top: 100%; border-radius: 0 4px 4px 4px; }
 `)
 
 const extensions: Record<SourceLanguage, string> = { yaml: 'yaml', json: 'json', markdown: 'md', mermaid: 'mmd' }
@@ -325,12 +326,13 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
             const node = host.ownerDocument.createElement('div'), label = host.ownerDocument.createElement('div')
             node.className = 'md-source-peer'; label.className = 'md-source-peer-label'; node.append(label)
             const shown = { node, label, position, widget: undefined as unknown as monaco.editor.IContentWidget }
-            // Over the editor's edge if need be: the name above a caret on the first line was cut off.
-            shown.widget = { getId: () => `atlas.source.peer.${item.id}`, getDomNode: () => node, allowEditorOverflow: true,
+            // Inside the editor: Monaco places an EXACT widget that may overflow relative to the editor, but fixedOverflowWidgets makes it
+            // position: fixed, so the caret landed off by the editor's own offset. The first line has no room above it; its name goes below.
+            shown.widget = { getId: () => `atlas.source.peer.${item.id}`, getDomNode: () => node,
               getPosition: () => ({ position: shown.position, preference: [monaco.editor.ContentWidgetPositionPreference.EXACT] }) }
             peer = shown; peers.set(item.id, peer); mountedEditor.addContentWidget(peer.widget)
           }
-          peer.position = position; peer.label.textContent = item.name
+          peer.position = position; peer.label.textContent = item.name; peer.node.toggleAttribute('data-first-line', position.lineNumber === 1)
           peer.node.style.setProperty('--caret-light', item.light); peer.node.style.setProperty('--caret-dark', item.dark)
           peer.node.style.height = `${mountedEditor.getOption(monaco.editor.EditorOption.lineHeight)}px`
           mountedEditor.layoutContentWidget(peer.widget)
