@@ -49,4 +49,18 @@ Vývojový diagram shora dolů se promění ve větvičku se čtyřmi bobulemi (
 
 ## Malé velikosti
 
-![20 px: A, B, C; ikona je C](prototypes/wolfberry-mark/small-20.png)
+![Malá značka C: ikona 20 px v hlášce o nové verzi (oříznutá jako v ReleaseMark), celá 16–64 px; světlý a tmavý motiv](prototypes/wolfberry-mark/small-20.png)
+
+## Úvodní obrazovka „Co je nového“ 5.4
+
+Čtyři živé ukázky v kartách (`src/Atlas.Web/src/components/release/demos/`, texty v `i18n/components-release*.ts`), stejně jako u 5.1–5.3:
+
+- `mermaid` (první, široká): zdroj vlevo, kresba vpravo. Tažení z bodu rozhodnutí do volného místa přidá uzel, jeho název se napíše na místě a ve zdroji přibude řádek. Jana do něj dopíše popisek `|ne|` a kresba ho hned ukáže. Klik vybere šipku, vyjede její lišta a udělá ji tečkovanou; `-->` ve zdroji se změní na `-.->`. V úzké kartě (telefon, malá karta webu) zůstane jen kresba.
+- `sequence`: zpráva se natáhne od serveru ke klientovi ve výšce, kam patří, napíše se její text a lišta vedle ní z ní udělá čárkovanou odpověď.
+- `routing`: kartu někdo táhne dolů a zase nahoru, lomené spojnice se průběžně přetrasují, konce na jedné straně karty se rozprostřou a v křížení má pozdější čára přeskok.
+- `source`: ve zdroji stránky po <code>```</code> vyjede nabídka komponent, šipkami se dojde k Diagramu, Enter vloží kostru a přepínač Dokument ukáže tentýž text jako nakreslený diagram s popiskem.
+
+Galerie `#/gallery/whats-new` ukazuje celou obrazovku s pracovními texty (`demos: mermaid sequence routing source -`). Do `release-notes/5.4.0.md` je převezme popis verze; nahrávky pro web (`node tooling/site-demos.mjs`) vzniknou, až bude popis hotový.
+
+![Úvodní obrazovka 5.4 s živými ukázkami](prototypes/wolfberry-mark/splash-5.4.png)
+![Ukázka mermaid v čase: snímky po 0,7 s, tmavý motiv webu](prototypes/wolfberry-mark/demo-mermaid.png)
