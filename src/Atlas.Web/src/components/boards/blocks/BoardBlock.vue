@@ -135,7 +135,8 @@ const presence = createCollaborationPresence({ onChange: () => {} });
 const shared = useLiveDocument({ join: signal => props.host.liveBlock!(props.itemId!, signal), editor: () => editor, single: true,
   peers: peers => presence.update(peers) });
 const sharedRequested = computed(() => editable.value && !props.insert && !!props.itemId && !!props.host.liveBlock);
-const collaborative = computed(() => sharedRequested.value && !!shared.session.value);
+// A closed editing's shared editor stays while the server still takes its typing (useLiveDocument `close`).
+const collaborative = computed(() => (sharedRequested.value || shared.draining.value) && !!shared.session.value);
 watch(sharedRequested, requested => { if (requested) void shared.open(); else shared.close(); }, { immediate: true });
 // The shared editor takes over: editing begins anew in it once it holds the document.
 watch(collaborative, () => { begun = false; });

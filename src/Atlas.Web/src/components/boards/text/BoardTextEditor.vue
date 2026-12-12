@@ -170,7 +170,7 @@ watch(() => shared?.failure.value, failure => {
 function focusEnd(tries = 60) {
   if (!props.active || done) return;
   // While a session is wanted, only the shared editor takes the caret, once it can be written.
-  if (sharing() && !sharedWritable()) return;
+  if (sharing() && !sharedWritable()) { if (tries > 0) requestAnimationFrame(() => focusEnd(tries - 1)); return; }
   if (editor && placeCaret(editor, props.at) && editor.view.hasFocus()) return;
   if (tries > 0) requestAnimationFrame(() => focusEnd(tries - 1));
   else working()?.focus();
@@ -384,7 +384,8 @@ function keydown(event: KeyboardEvent) {
   // The canvas must not also read it as „clear the selection“.
   event.preventDefault();
   event.stopPropagation();
-  finish(false, props.inline && !!initial && !clean(current()));
+  // Only an emptying of this person's own: a label a colleague emptied stays empty.
+  finish(false, props.inline && edited && !!initial && !clean(current()));
 }
 function outside(event: PointerEvent) {
   const target = event.target as Node | null;

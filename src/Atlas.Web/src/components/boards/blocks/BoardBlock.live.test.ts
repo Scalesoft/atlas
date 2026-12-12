@@ -62,6 +62,23 @@ describe("BoardBlock in its live document", () => {
     expect(shown()).toContain("const a = 2 // merged");
   });
 
+  it("keeps the shared editor after the editing ends until the server has the typing, which its going would drop", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    const { controller, move } = sharedEditor(code("const a = 2"));
+    wrapper!.getComponent({ name: "MarkdownEditor" }).vm.$emit("created", controller);
+    await flushPromises();
+    move({ pendingChanges: 1 });
+
+    await wrapper!.trigger("keydown", { key: "Escape" });
+    await wrapper!.setProps({ editing: false });
+    expect(wrapper!.getComponent({ name: "MarkdownEditor" }).props("collaboration")).toBeDefined();
+
+    move({ pendingChanges: 0 });
+    await flushPromises();
+    expect(wrapper!.getComponent({ name: "MarkdownEditor" }).props("collaboration")).toBeUndefined();
+  });
+
   it("ends without a change when it closes before the shared editor holds the document (nothing could be typed in it)", async () => {
     let joined!: (value: ReturnType<typeof session>) => void;
     edit(vi.fn(() => new Promise<ReturnType<typeof session>>(resolve => { joined = resolve; })));

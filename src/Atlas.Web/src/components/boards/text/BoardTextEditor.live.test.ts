@@ -153,6 +153,26 @@ describe("BoardTextEditor in its live document", () => {
     expect(binding.commit).not.toHaveBeenCalled();
   });
 
+  it("keeps the shared editor after the editing ends until the server has the typing, which its going would drop", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    const { controller, move } = sharedEditor("Ahoj světe");
+    sharedEditorOf().vm.$emit("created", controller);
+    sharedEditorOf().vm.$emit("change", paragraph("Ahoj světe"), { origin: "local" });
+    move({ pendingChanges: 2 });
+
+    await wrapper!.trigger("keydown", { key: "Escape" });
+    await wrapper!.setProps({ active: false }); // the board ends the editing (BoardText)
+    await flushPromises();
+    expect(sharedEditorOf()).toBeDefined();
+    expect(sharedEditorOf().props("readonly")).toBe(true);
+
+    move({ pendingChanges: 0 });
+    await flushPromises();
+    expect(wrapper!.findAllComponents({ name: "MarkdownEditor" }).some(found => found.props("collaboration"))).toBe(false);
+    expect(JSON.stringify(editor().props("modelValue"))).toContain("Ahoj světe");
+  });
+
   it("edits as before, never joining, when the binding offers no live document", async () => {
     const binding = edit(undefined);
     await flushPromises();

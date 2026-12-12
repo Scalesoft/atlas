@@ -277,12 +277,15 @@ const popoverShown = ref(false);
 watch(popover, on => { if (on) popoverShown.value = true; });
 // The label's layer as well: a label taken away (emptied) fades out before its layer goes.
 const labelShown = ref(!!label.value);
-watch(() => !!label.value || editing.value, on => { if (on) labelShown.value = true; });
+// A live editing's text (F3) until the board's label follows it (the server writes it a moment later): a new label does not blink out.
+const recorded = ref("");
+watch(label, () => { recorded.value = ""; });
+watch(() => !!label.value || editing.value || !!recorded.value, on => { if (on) labelShown.value = true; });
 // The label is inline Markdown, edited by the page editor in its one-line mode (Enter, Esc or a click outside end it); in its live document
 // where the board offers one (F3).
 const live = ctx.blockHost?.liveBlock;
 const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown),
-  ...(live && { live: (signal: AbortSignal) => live(props.id, signal), record: (before: string, after: string) => ctx.recordText(props.id, before, after) }) };
+  ...(live && { live: (signal: AbortSignal) => live(props.id, signal), record: (before: string, after: string) => { recorded.value = after; ctx.recordText(props.id, before, after); } }) };
 
 const labelBox = ref<HTMLElement>();
 /** The label of the one selected elbow or curve takes the arrows: its place along the line. */
@@ -357,7 +360,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
       </Transition>
     </div>
     <Transition name="board-edge-label" @after-leave="labelShown = !!label || editing">
-    <div v-if="label || editing" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': slidable && !editing }" v-bind="colorAttributes(data.item.color)"
+    <div v-if="label || editing || recorded" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': slidable && !editing }" v-bind="colorAttributes(data.item.color)"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
       :data-board-edge-label="id" :tabindex="placeable ? 0 : undefined" :role="placeable ? 'slider' : undefined"
       :aria-label="placeable ? t.edge.labelPlace : undefined" :aria-valuenow="placeable ? Math.round((props.data.item.props?.labelAt ?? 0.5) * 100) : undefined"

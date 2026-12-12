@@ -6,6 +6,8 @@ import { collaborationSessionCheck, type CollaborationLease } from "../collabora
 import { createUnsentEdits } from "./unsentEdits";
 
 export type LiveSession = { lease: CollaborationLease; adapter: MarkdownCollaborationAdapter };
+/** How long a closed editing waits for the server to acknowledge its typing before its session goes anyway. */
+const DRAIN_MS = 10_000;
 
 /**
  * One live document an editor edits while it is open (F2: a board block's), with a page editor's session rules (DocumentEditor): the
@@ -31,6 +33,9 @@ export function useLiveDocument(options: {
   const last = shallowRef<MarkdownRichValue>();
   const unsent = createUnsentEdits(options.editor, { single: options.single === true });
   let request: AbortController | undefined;
+  /** A closed editing whose typing the server has not acknowledged yet: its session stays until it has (`close`). */
+  const draining = ref(false);
+  let drain: { instance: MarkdownEditorController<"rich">; release: () => void } | undefined;
   let controller: MarkdownEditorController<"rich"> | undefined;
   let unsubscribe: (() => void) | undefined;
   let rejoins = false;
@@ -45,6 +50,9 @@ export function useLiveDocument(options: {
   }
 
   async function open() {
+    // Entered again while the last editing's typing still reaches the server: the editing goes on in that same session.
+    if (drain && controller === drain.instance && session.value) { endDrain(); return; }
+    endDrain();
     request?.abort();
     detach();
     const current = request = new AbortController();
@@ -60,6 +68,11 @@ export function useLiveDocument(options: {
     }
   }
 
+  /**
+   * The editing ended. The provider sends one update at a time and drops what it still holds when its editor goes, so typing the server
+   * has not acknowledged (a slow network, keys right before Esc) keeps the session, and the shared editor with it, until it has: at most
+   * `DRAIN_MS`, or until the session fails.
+   */
   function close() {
     request?.abort();
     request = undefined;
@@ -67,7 +80,23 @@ export function useLiveDocument(options: {
     rejoins = false;
     // An editing ended: what its document held goes with it (a later editing whose join fails starts from the host's value, not this).
     last.value = undefined;
-    detach();
+    endDrain();
+    const instance = controller;
+    if (!instance || instance.state.pendingChanges === 0 || instance.state.lifecycle === "failed") { detach(); return; }
+    const settled = () => {
+      if (drain?.instance !== instance) return;
+      endDrain();
+      if (controller === instance) detach();
+    };
+    const stop = instance.subscribe(() => { if (instance.state.pendingChanges === 0 || instance.state.lifecycle === "failed") settled(); });
+    const timer = setTimeout(settled, DRAIN_MS);
+    drain = { instance, release: () => { stop(); clearTimeout(timer); } };
+    draining.value = true;
+  }
+  function endDrain() {
+    drain?.release();
+    drain = undefined;
+    draining.value = false;
   }
 
   function ended(error: NonNullable<MarkdownEditorState["error"]>) {
@@ -105,5 +134,5 @@ export function useLiveDocument(options: {
     if (!controller && session.value) ended(error);
   }
 
-  return { session, failure, joining, ready, last, open, close, observe, failed };
+  return { session, failure, joining, ready, last, draining, open, close, observe, failed };
 }

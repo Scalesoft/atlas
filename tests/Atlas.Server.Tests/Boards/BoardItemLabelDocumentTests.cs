@@ -25,10 +25,14 @@ public sealed class BoardItemLabelDocumentTests
         => Assert.Equal(text, BoardItemText.FromProjection(kind, markdown));
 
     [Fact]
-    public void A_label_longer_than_a_label_is_not_written()
+    public void A_label_longer_than_a_label_is_not_written_and_a_frame_takes_what_the_board_takes()
     {
         Assert.Null(BoardItemText.FromProjection("connector", new string('a', 201)));
-        Assert.Equal(200, BoardItemText.FromProjection("frame", new string('a', 200))!.Length);
+        Assert.Null(BoardItemText.FromProjection("group", new string('a', 201)));
+        // A frame's name is one line, but as long as the board takes it (BoardEditing.Text): a name set by MCP never sticks.
+        Assert.Equal(300, BoardItemText.FromProjection("frame", new string('a', 300))!.Length);
+        // Only ASCII digits open a numbered item, as the web reads them (flattenInlineMarkdown).
+        Assert.Equal("٣. krok", BoardItemText.FromProjection("connector", "٣. krok"));
     }
 
     [PostgreSqlFact]

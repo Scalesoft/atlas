@@ -13,6 +13,15 @@ public static class BoardItemTextDocument
     private static readonly MergeContext Context = new(_ => PageLinkResolution.None, _ => true, () => Guid.NewGuid().ToString());
 
     /// <exception cref="ApiException">The text holds what a new document may not (a component placeholder, a password reference).</exception>
-    public static string Document(string markdown)
-        => JsonNode.Parse(RichMarkdownMerge.CreateDocument(markdown, Context).ContentJson)!["document"]!.ToJsonString();
+    /// <exception cref="InvalidDataException">The server reads the text otherwise than it is written (a link it keeps only as text, an image, a
+    /// warning of its reader): the document ends instead, and its editors read the text again with the editor's own reader.</exception>
+    public static string Document(string kind, string markdown)
+    {
+        var converted = RichMarkdownMerge.CreateDocument(markdown, Context);
+        if (converted.Warnings.Count > 0 || BoardItemText.FromProjection(kind, converted.Markdown) != BoardItemText.FromProjection(kind, markdown))
+        {
+            throw new InvalidDataException("The server reads this text otherwise than the editor does.");
+        }
+        return JsonNode.Parse(converted.ContentJson)!["document"]!.ToJsonString();
+    }
 }

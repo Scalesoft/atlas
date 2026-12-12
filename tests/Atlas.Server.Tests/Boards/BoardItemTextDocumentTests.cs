@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Atlas.Server.Tests.Collaboration;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
+using Microsoft.AspNetCore.SignalR.Client;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.LiveBlocks;
@@ -117,6 +120,45 @@ public sealed class BoardItemTextDocumentTests
         Assert.Equal("Kratší", await ProjectedAsync(site, session));
     }
 
+    /// <summary>Over the limit is also where an editor stands while shortening a pasted text: with someone in the document, a written text
+    /// would wipe what they are trimming, so it is refused as before (409) until they leave or shorten it.</summary>
+    [PostgreSqlFact]
+    public async Task A_note_someone_is_still_in_refuses_a_text_written_beside_its_typing_over_the_limit()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        var cookies = new CookieContainer();
+        var (admin, adminId, board, note) = await NoteAsync(site, "Ahoj", site.CreateDefaultClient(CollaborationContentGuardHttpTests.BaseAddress, new CookieContainerHandler(cookies)));
+        var session = await OpenAsync(admin, board, note);
+        await SeedAsync(site.Services, session, "Ahoj");
+        await TypeAsync(site.Services, session, adminId, new string('a', 4001));
+        await using var peer = CollaborationContentGuardHttpTests.Connect(site, cookies);
+        await peer.StartAsync();
+        await peer.InvokeAsync<JoinResult>("JoinDocumentWithSchema", session.DocumentId, Schema); // as the block editor joins it
+
+        var refused = await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: note, Text: "Kratší")]));
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal(new string('a', 4001), await ProjectedAsync(site, session));
+    }
+
+    /// <summary>A text the server would read otherwise than the editor (here a board link, which the server's reader keeps only as text) is
+    /// not written into the open document: the document ends as before, and its editors read the text again with the editor's reader.</summary>
+    [PostgreSqlFact]
+    public async Task A_text_the_server_reads_differently_ends_the_document_instead_of_changing_it()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        var (admin, adminId, board, note) = await NoteAsync(site, "Ahoj");
+        var session = await OpenAsync(admin, board, note);
+        await SeedAsync(site.Services, session, "Ahoj");
+        await TypeAsync(site.Services, session, adminId, "Ahoj 2");
+
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: note, Text: $"[Tabule](#/boards/{board})")])), HttpStatusCode.OK);
+
+        Assert.True(await site.Services.GetRequiredService<IDocumentStore>().HasExternalChangeAsync(session.DocumentId, default));
+    }
+
     /// <summary>The live document's text as its propagation would write it into the item.</summary>
     private static async Task<string?> ProjectedAsync(AtlasHttpSite site, BoardItemCollaborationSession session)
     {
@@ -128,9 +170,9 @@ public sealed class BoardItemTextDocumentTests
 
     private static BoardChange Item(Guid id, string kind, string text) => new("create", Item: new BoardItemInput(id, kind, 0, 0, 200, 200, 0, Text: text));
 
-    private static async Task<(HttpClient Admin, Guid AdminId, Guid Board, Guid Note)> NoteAsync(AtlasHttpSite site, string text)
+    private static async Task<(HttpClient Admin, Guid AdminId, Guid Board, Guid Note)> NoteAsync(AtlasHttpSite site, string text, HttpClient? client = null)
     {
-        var admin = site.Client();
+        var admin = client ?? site.Client();
         await site.CompleteSetupAsync(admin);
         var adminId = Guid.Parse((await AtlasHttpSite.Json(await admin.GetAsync("/api/auth/me"), HttpStatusCode.OK))["id"]!.GetValue<string>());
         var space = await AtlasHttpSite.OwnSpaceAsync(admin);

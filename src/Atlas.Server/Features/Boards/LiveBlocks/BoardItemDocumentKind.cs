@@ -85,11 +85,12 @@ public static partial class BoardItemText
             lines = string.Join(' ', lines.Split('\n').Select(line => BlockStart().Replace(line, "", 1).Trim()).Where(line => line.Length > 0));
         }
         var text = new string(lines.Replace("\t", "    ").Where(c => (c == '\n' || !char.IsControl(c)) && !Rules.IsBidiControl(c)).ToArray()).TrimEnd();
-        return text.Length <= (IsLine(kind) ? BoardEditing.MaxLabel : BoardEditing.MaxText) ? text : null;
+        // A frame's name is one line on the web, but the board takes as long a name as a text (BoardEditing.Text).
+        return text.Length <= (kind is BoardItemKinds.Connector or BoardItemKinds.Group ? BoardEditing.MaxLabel : BoardEditing.MaxText) ? text : null;
     }
 
     /// <summary>Block markup at a line's start (quotes, a heading, a list item and its task box), as flattenInlineMarkdown drops it.</summary>
-    [GeneratedRegex(@"^\s*(?:>\s?)*(?:#{1,6}\s+|(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?")]
+    [GeneratedRegex(@"^\s*(?:>\s?)*(?:#{1,6}\s+|(?:[-+*]|[0-9]+[.)])\s+(?:\[[ xX]\]\s+)?)?")]
     private static partial Regex BlockStart();
 }
 

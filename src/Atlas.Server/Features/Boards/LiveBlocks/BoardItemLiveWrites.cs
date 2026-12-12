@@ -58,7 +58,7 @@ public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor a
         var item = await session.GetAsync<BoardItem>(query.ItemId, ct);
         var document = item is not { IsDeleted: false } ? null
             : JsonNode.Parse(item.PropsJson)?["block"] is JsonObject block ? BoardProps.BlockDocument(block)
-            : BoardItemText.IsLive(item.Kind) ? BoardItemTextDocument.Document(item.Text ?? "")
+            : BoardItemText.IsLive(item.Kind) ? BoardItemTextDocument.Document(item.Kind, item.Text ?? "")
             : null;
         return new(document, (await session.GetAsync<BoardItemCollaboration>(query.ItemId, ct))?.SchemaJson);
     }
@@ -137,7 +137,9 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
             }
             foreach (var (id, hold) in holds)
             {
-                if (!await propagation.PropagateHeldAsync(hold, id, authority, ct) && !(texts.Contains(id.ItemId) && await UnstorableAsync(id, hold, authority, ct)))
+                // Typing over the limit gives way to a written text only with nobody in the document: an editor may be shortening it right now.
+                if (!await propagation.PropagateHeldAsync(hold, id, authority, ct)
+                    && !(texts.Contains(id.ItemId) && !writer.HasPeers(id.ToString()) && await UnstorableAsync(id, hold, authority, ct)))
                 {
                     throw new ApiException(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
                 }
