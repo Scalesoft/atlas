@@ -179,12 +179,12 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
         {
             var head = await bus.InvokeAsync<BoardItemHead?>(new GetBoardItemHead(id.ItemId, id.Generation), ct);
             var schema = hold.Schema ?? CollaborationSchema.Deserialize(head?.SchemaJson);
-            if (schema is null)
+            if (schema is null || head?.TextKind is not { } kind)
             {
                 return false;
             }
             var snapshot = await authority.CheckpointAsync(schema, hold.Snapshot, hold.Updates, hold.Sequence, ct);
-            return BoardItemText.FromProjection(snapshot.Projections.Markdown) is null;
+            return BoardItemText.FromProjection(kind, snapshot.Projections.Markdown) is null;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

@@ -25,8 +25,7 @@ public sealed class BoardItemTextDocumentTests
         await using var f = await BoardsFixture.SharedAsync();
         var board = await f.CreateBoardAsync();
         var note = Guid.NewGuid();
-        var frame = Guid.NewGuid();
-        await f.ApplyAsync(f.Writer, board, Item(note, "note", "Ahoj **světe**"), Item(frame, "frame", "Plán"));
+        await f.ApplyAsync(f.Writer, board, Item(note, "note", "Ahoj **světe**"));
 
         var session = await f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, note, Schema));
         await f.Host.Services.GetRequiredService<BoardItemSeeds>().EnsureAsync(session, Schema, default); // nothing for the server to seed
@@ -36,8 +35,6 @@ public sealed class BoardItemTextDocumentTests
         Assert.Null(unseeded.SeedEditorJson);
         Assert.Equal("Ahoj **světe**", unseeded.SeedMarkdown);
         Assert.True((await AuthorizeAsync(f, session.DocumentId, f.Writer))!.CanWrite);
-        // A frame's title is one line, edited as before.
-        Assert.Equal(404, (await Assert.ThrowsAsync<ApiException>(() => f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, frame, Schema)))).Status);
     }
 
     [PostgreSqlFact]
