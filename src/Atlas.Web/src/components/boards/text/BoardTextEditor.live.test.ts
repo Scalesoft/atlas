@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
-import type { MarkdownCollaborationAdapter } from "@atlas/markdown/core";
+import type { MarkdownCollaborationAdapter, MarkdownPlugin } from "@atlas/markdown/core";
 import type { LiveSession } from "../../../editor/liveDocument";
 import BoardTextEditor from "./BoardTextEditor.vue";
 import type { TextBinding } from "./textBinding";
@@ -122,6 +122,35 @@ describe("BoardTextEditor in its live document", () => {
 
     expect(editor().props("collaboration")).toBeUndefined();
     expect(editor().props("readonly")).toBe(false);
+  });
+
+  it("ends a live one-line label as one flattened line, and Esc on an emptied one brings its text back into the shared document", async () => {
+    const binding = { read: vi.fn(() => "Fáze 1"), commit: vi.fn(), save: vi.fn(), live: vi.fn().mockResolvedValue(session("g1")), record: vi.fn() } satisfies TextBinding;
+    wrapper = shallowMount(BoardTextEditor, { props: { binding, active: true, inline: true } });
+    await flushPromises();
+    const lines = sharedEditor("# Fáze 2\n\n- hotovo");
+    sharedEditorOf().vm.$emit("created", lines.controller);
+    sharedEditorOf().vm.$emit("change", paragraph("Fáze 2"), { origin: "local" });
+    await wrapper!.trigger("keydown", { key: "Enter" });
+    expect(binding.record).toHaveBeenCalledWith("Fáze 1", "Fáze 2 hotovo");
+
+    await wrapper!.setProps({ active: false });
+    await wrapper!.setProps({ active: true });
+    await flushPromises();
+    // The shared editor's ProseMirror editor, as the component's caret plugin receives it.
+    const chain: Record<string, unknown> = {};
+    Object.assign(chain, { command: () => chain, focus: () => chain, setTextSelection: () => chain, run: () => true });
+    const shared = { commands: { setContent: vi.fn() }, chain: () => chain, isDestroyed: false, schema: { marks: {} },
+      state: { doc: { content: { size: 1 } }, selection: { empty: true, $from: { marks: () => [] } } }, view: { hasFocus: () => true, posAtCoords: () => null } };
+    const caret = (sharedEditorOf().props("plugins") as MarkdownPlugin[]).find(plugin => plugin.id === "atlas-board-text-caret")!;
+    (caret.create as (context: unknown) => { onAttach(context: unknown): void })({}).onAttach({ editor: shared });
+    sharedEditorOf().vm.$emit("created", sharedEditor("").controller);
+    sharedEditorOf().vm.$emit("change", paragraph(""), { origin: "local" });
+    await wrapper!.trigger("keydown", { key: "Escape" });
+
+    expect(JSON.stringify(shared.commands.setContent.mock.calls[0]?.[0])).toContain("Fáze 2 hotovo");
+    expect(binding.record).toHaveBeenCalledTimes(1);
+    expect(binding.commit).not.toHaveBeenCalled();
   });
 
   it("edits as before, never joining, when the binding offers no live document", async () => {

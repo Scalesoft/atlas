@@ -278,8 +278,11 @@ watch(popover, on => { if (on) popoverShown.value = true; });
 // The label's layer as well: a label taken away (emptied) fades out before its layer goes.
 const labelShown = ref(!!label.value);
 watch(() => !!label.value || editing.value, on => { if (on) labelShown.value = true; });
-// The label is inline Markdown, edited by the page editor in its one-line mode (Enter, Esc or a click outside end it).
-const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown) };
+// The label is inline Markdown, edited by the page editor in its one-line mode (Enter, Esc or a click outside end it); in its live document
+// where the board offers one (F3).
+const live = ctx.blockHost?.liveBlock;
+const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown),
+  ...(live && { live: (signal: AbortSignal) => live(props.id, signal), record: (before: string, after: string) => ctx.recordText(props.id, before, after) }) };
 
 const labelBox = ref<HTMLElement>();
 /** The label of the one selected elbow or curve takes the arrows: its place along the line. */
