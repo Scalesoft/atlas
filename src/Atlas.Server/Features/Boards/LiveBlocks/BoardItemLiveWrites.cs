@@ -52,11 +52,16 @@ public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor a
             .Where(x => x.Block is not null)
             .ToDictionary(x => x.Id, x => x.Block!));
 
+    /// <summary>The item's live document content as the board holds it now: a block's node, or a text's Markdown read as the editor's (F3).</summary>
     public async Task<BoardItemBlockDocument> Handle(GetBoardItemBlockDocument query, CancellationToken ct)
-        => new(await session.GetAsync<BoardItem>(query.ItemId, ct) is { IsDeleted: false } item && JsonNode.Parse(item.PropsJson)?["block"] is JsonObject block
-                ? BoardProps.BlockDocument(block)
-                : null,
-            (await session.GetAsync<BoardItemCollaboration>(query.ItemId, ct))?.SchemaJson);
+    {
+        var item = await session.GetAsync<BoardItem>(query.ItemId, ct);
+        var document = item is not { IsDeleted: false } ? null
+            : JsonNode.Parse(item.PropsJson)?["block"] is JsonObject block ? BoardProps.BlockDocument(block)
+            : BoardItemText.IsLive(item.Kind) ? BoardItemTextDocument.Document(item.Text ?? "")
+            : null;
+        return new(document, (await session.GetAsync<BoardItemCollaboration>(query.ItemId, ct))?.SchemaJson);
+    }
 
     public async Task Handle(MarkBoardItemSaved command, CancellationToken ct)
     {
@@ -77,15 +82,17 @@ public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor a
 
 /// <summary>
 /// A batch that writes the props.block of a block someone is editing (the board's Zpět, a requirement's controls at rest, MCP, an older
-/// editor) writes into its live document instead of ending it (F2, analysis § 2.3), as LivePageWrites does a page's:
+/// editor), or the text of a note, text or shape someone types in (F3), writes into its live document instead of ending it (F2, analysis
+/// § 2.3), as LivePageWrites does a page's:
 /// <list type="number">
 /// <item>Only a batch the actor may make on the board, for the board's own blocks; anything else goes to its own refusal untouched.</item>
 /// <item>The document gate first, then the people's unsaved typing propagated as theirs; typing that cannot be saved refuses the write
-/// (409 <c>collaboration_unsaved</c>), never discarded.</item>
+/// (409 <c>collaboration_unsaved</c>), never discarded. Typing of a text the board could never store (longer than the item takes) does
+/// not refuse a write of that text: the written text replaces it (<see cref="UnstorableAsync"/>), else the note stayed shut to every write.</item>
 /// <item>The batch's block is taken as a change against the block the board held before the typing was saved (<see cref="BoardProps.MergeBlock"/>):
 /// a whole block from a view that lags the typing changes only what its author changed.</item>
-/// <item>After the commit, the block as one update of the document; when that cannot be made the document ends (its editors rejoin from
-/// the new block), and they are told once every gate is released.</item>
+/// <item>After the commit, the block (a text's Markdown read as the editor's, <see cref="BoardItemTextDocument"/>) as one update of the
+/// document; when that cannot be made the document ends (its editors rejoin from the new block), and they are told once every gate is released.</item>
 /// </list>
 /// </summary>
 public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus bus, BoardItemPropagation propagation, DocumentAccessCoordinator documents,
@@ -94,8 +101,7 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
     public async Task<T> RunAsync<T>(Guid boardId, Guid? operationId, IReadOnlyList<BoardChange>? changes, Func<IReadOnlyList<BoardChange>?, Task<T>> write,
         CancellationToken ct)
     {
-        // A block the batch also deletes is not held: its document ends with it, its editors told after the commit. A text (F3) is held
-        // so the typing is saved first; the written text then ends its document (BoardItemDocuments.SettleAsync), its editors rejoin from it.
+        // A block the batch also deletes is not held: its document ends with it, its editors told after the commit.
         var texts = (changes ?? []).Where(change => change is { Type: "set", ItemId: not null, Text: not null }).Select(change => change.ItemId!.Value).ToHashSet();
         var blocks = (changes ?? []).Where(BoardItemDocuments.Writes)
             .Select(change => change.ItemId!.Value)
@@ -131,7 +137,7 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
             }
             foreach (var (id, hold) in holds)
             {
-                if (!await propagation.PropagateHeldAsync(hold, id, authority, ct))
+                if (!await propagation.PropagateHeldAsync(hold, id, authority, ct) && !(texts.Contains(id.ItemId) && await UnstorableAsync(id, hold, authority, ct)))
                 {
                     throw new ApiException(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
                 }
@@ -140,7 +146,7 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
             var result = await write(merged);
             var author = new CollabUser(actor.Claimed().Id.ToString(), "");
             var current = channel.Current;
-            foreach (var (id, hold) in holds.Where(held => !texts.Contains(held.Id.ItemId)))
+            foreach (var (id, hold) in holds)
             {
                 // After the commit: not the request's token, or a client that left would leave the block and its document apart.
                 if (!await AppendAsync(id, hold, author, new UpdateOrigin(current.Code, current.ApiTokenId, current.ConversationId), authority))
@@ -162,6 +168,28 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
             {
                 await documents.RefreshDocumentsAsync(ended.Contains, CancellationToken.None);
             }
+        }
+    }
+
+    /// <summary>Whether the held text's typing is one the board can never store as the item's text (longer than it takes): then nothing
+    /// that could be saved is lost when a write of the text replaces it. False when that cannot be told (the write is refused then).</summary>
+    private async Task<bool> UnstorableAsync(BoardItemDocumentId id, LiveDocumentHold hold, ILiveWriteAuthority authority, CancellationToken ct)
+    {
+        try
+        {
+            var head = await bus.InvokeAsync<BoardItemHead?>(new GetBoardItemHead(id.ItemId, id.Generation), ct);
+            var schema = hold.Schema ?? CollaborationSchema.Deserialize(head?.SchemaJson);
+            if (schema is null)
+            {
+                return false;
+            }
+            var snapshot = await authority.CheckpointAsync(schema, hold.Snapshot, hold.Updates, hold.Sequence, ct);
+            return BoardItemText.FromProjection(snapshot.Projections.Markdown) is null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            log.LogWarning(error, "Whether the typing of board item {ItemId} can be stored could not be told; the write is refused", id.ItemId);
+            return false;
         }
     }
 

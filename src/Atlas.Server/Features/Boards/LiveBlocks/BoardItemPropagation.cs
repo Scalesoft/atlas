@@ -183,9 +183,10 @@ public static class BoardItemDocuments
     public static bool Writes(BoardChange change) => change is { Type: "set", ItemId: not null } && (change.Text is not null || change.Props?.ContainsKey("block") == true);
 
     /// <summary>
-    /// A block's document holds what its editors type; a props.block written beside it (an editor without one, a delete) ends it, so its
-    /// peers rejoin a document started from the new block: the row goes now and, after the commit, its peers are told (their access is
-    /// refreshed, the authorizer finds no generation). The document's own propagation only marks what it saved.
+    /// A block's document holds what its editors type; a props.block (or a text, F3) written beside it (an editor without one, a delete) ends
+    /// it, so its peers rejoin a document started from the new block: the row goes now and, after the commit, its peers are told (their access
+    /// is refreshed, the authorizer finds no generation). A live write keeps the documents it holds and writes into them. The document's own
+    /// propagation only marks what it saved.
     /// </summary>
     public static async Task SettleAsync(ISession session, AccessChanges access, DocumentAccessCoordinator documents, IReadOnlyList<BoardChange> changes,
         CancellationToken ct)
@@ -215,10 +216,9 @@ public static class BoardItemDocuments
                 state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
                 continue;
             }
-            // A text written beside its document ends it even under a live write, once the typing was saved: its editors rejoin from it.
-            if (live?.Holds(id) == true && !deleted && !changes.Any(change => change.ItemId == state.ItemId && change is { Type: "set", Text: not null }))
+            if (live?.Holds(id) == true && !deleted)
             {
-                continue; // the live write appends the batch's block to it after the commit
+                continue; // the live write appends the batch's block (or text) to it after the commit
             }
             dropped.Add(id.ToString());
             await session.DeleteAsync(state, ct);

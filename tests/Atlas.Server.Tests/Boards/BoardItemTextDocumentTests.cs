@@ -4,6 +4,7 @@ using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Boards.LiveBlocks.Commands;
+using Atlas.Server.Tests.Events;
 using Atlas.Server.Tests.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -61,9 +62,9 @@ public sealed class BoardItemTextDocumentTests
     }
 
     /// <summary>The board's Zpět, MCP or an editor without a session write a note someone types in: the typing is saved first, as theirs;
-    /// then the written text ends the document, and its editors rejoin from it (their unacknowledged keys go back in: createUnsentEdits).</summary>
+    /// then the written text reaches the document as one more collaborator's edit, and the document goes on.</summary>
     [PostgreSqlFact]
-    public async Task A_text_written_while_someone_types_in_the_note_saves_their_typing_first_and_ends_the_document()
+    public async Task A_text_written_while_someone_types_in_the_note_saves_their_typing_first_and_reaches_their_document_live()
     {
         await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
         var (admin, adminId, board, note) = await NoteAsync(site, "Ahoj");
@@ -76,11 +77,56 @@ public sealed class BoardItemTextDocumentTests
 
         var batches = (await AtlasHttpSite.Json(await admin.GetAsync($"/api/boards/{board}/operations?after=1"), HttpStatusCode.OK))["batches"]!.AsArray();
         Assert.Equal(["Ahoj 2", "Jiný"], batches.Select(batch => batch!["changes"]![0]!["text"]!.GetValue<string>()));
-        var store = site.Services.GetRequiredService<IDocumentStore>();
-        Assert.True(await store.HasExternalChangeAsync(session.DocumentId, default));
-        var next = await OpenAsync(admin, board, note);
-        Assert.NotEqual(session.Generation, next.Generation);
-        Assert.Equal("Jiný", (await store.LoadAsync(next.DocumentId, default))!.SeedMarkdown);
+        Assert.False(await site.Services.GetRequiredService<IDocumentStore>().HasExternalChangeAsync(session.DocumentId, default));
+        Assert.Equal("Jiný", await ProjectedAsync(site, session));
+        Assert.Equal(2L, await OutboxTests.ScalarAsync(site.ConnectionString,
+            $"""SELECT "LastSavedSequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{note}' AND "Generation" = '{session.Generation}'"""));
+    }
+
+    /// <summary>A text written beside the document is read as the editor writes board text: what the document projects is the text
+    /// as written, marks, highlights, lists, page links and contact chips alike, so its propagation writes it back unchanged.</summary>
+    [PostgreSqlFact]
+    public async Task A_text_written_beside_the_document_reaches_it_as_written()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        var (admin, adminId, board, note) = await NoteAsync(site, "Ahoj");
+        var session = await OpenAsync(admin, board, note);
+        await SeedAsync(site.Services, session, "Ahoj");
+        await TypeAsync(site.Services, session, adminId, "Ahoj!"); // someone types in it: the write reaches the document live
+        var text = $"# Plán\n\n**Tučně**, *kurzíva* a ==zvýraznění==\n\n- [Stránka](#/pages/{Guid.NewGuid()})\n- [Jana Nová](a-contact:?name=Jana%20Nová)";
+
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: note, Text: text)])), HttpStatusCode.OK);
+
+        Assert.Equal(text, await ProjectedAsync(site, session));
+    }
+
+    /// <summary>(5.4) Typing the board can never store (longer than the item takes) does not shut the note to every later write: a write
+    /// that replaces its text goes through, and the document takes the written text.</summary>
+    [PostgreSqlFact]
+    public async Task A_note_whose_typing_is_over_the_limit_takes_a_text_written_beside_it()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        var (admin, adminId, board, note) = await NoteAsync(site, "Ahoj");
+        var session = await OpenAsync(admin, board, note);
+        await SeedAsync(site.Services, session, "Ahoj");
+        await TypeAsync(site.Services, session, adminId, new string('a', 4001));
+
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: note, Text: "Kratší")])), HttpStatusCode.OK);
+
+        var batches = (await AtlasHttpSite.Json(await admin.GetAsync($"/api/boards/{board}/operations?after=1"), HttpStatusCode.OK))["batches"]!.AsArray();
+        Assert.Equal(["Kratší"], batches.Select(batch => batch!["changes"]![0]!["text"]!.GetValue<string>()));
+        Assert.Equal("Kratší", await ProjectedAsync(site, session));
+    }
+
+    /// <summary>The live document's text as its propagation would write it into the item.</summary>
+    private static async Task<string?> ProjectedAsync(AtlasHttpSite site, BoardItemCollaborationSession session)
+    {
+        var stored = await site.Services.GetRequiredService<IDocumentStore>().LoadAsync(session.DocumentId, default);
+        var snapshot = await site.Services.GetRequiredService<ILiveWriteAuthority>().CheckpointAsync(Schema, stored!.Snapshot!,
+            stored.Updates.Select(update => update.Update.ToArray()).ToArray(), stored.Seq, default);
+        return snapshot.Projections.Markdown.TrimEnd();
     }
 
     private static BoardChange Item(Guid id, string kind, string text) => new("create", Item: new BoardItemInput(id, kind, 0, 0, 200, 200, 0, Text: text));
