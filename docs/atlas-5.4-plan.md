@@ -243,9 +243,20 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
    původní text. Název rámu a skupiny a popisek spojnice zůstávají řádkové a upravují se jako dřív; třícestné sloučení (`mergeBoardText`)
    zůstává pro ně, pro pole kontaktu, osobní poznámky a jako záloha, když se relace nepřipojí. Ověřeno ve dvou oknech se dvěma uživateli
    (sloučení, kurzory, propsání, Zpět) a prohlížečovým testem dvou oken pro poznámku i blok (`collaboration-board-document.spec.ts`,
-   doplňuje chybějící test F2). Známé meze: text, který překročí 4000 znaků a úpravu někdo ukončí násilím (zavřená karta), server nepropíše
-   a zápis textu zvenku do té poznámky skončí 409, dokud ho někdo nezkrátí; propsání píše za posledního pisatele (jako u bloku); dávka,
-   která bloku nastaví `text`, jeho dokument ukončí.
+   doplňuje chybějící test F2). Propsání píše za posledního pisatele (jako u bloku); dávka, která bloku nastaví `text`, jeho dokument ukončí.
+   Doplněno týž den (vlastník „Ještě do 5.4“, dva paralelní forky a integrace):
+   - **Popisky živě:** název rámu a skupiny a popisek spojnice jsou živý řádkový text stejného druhu; server je propisuje jako jeden řádek
+     bez blokových značek (popisek a skupina nejvýš 200 znaků, rám jako text 4000; `BoardItemText.FromProjection` podle druhu), Enter úpravu
+     ukončí, Esc nad vlastním vyprázdněním vrátí text i ve sdíleném dokumentu (ne přes kolegovo). Třícestné sloučení zůstává jen pro pole
+     kontaktu, osobní poznámky a jako záloha, když se relace nepřipojí.
+   - **Zápis zvenku živě:** text zapsaný zvenku (Zpět tabule, editor bez relace, osobní API, MCP) do textu, který někdo upravuje, dorazí do
+     jeho dokumentu jako aktualizace Yjs (`BoardItemTextDocument`: parser Markdownu pro MCP); jen text, který server přečte jinak, než je
+     napsaný (odkaz na tabuli nebo prostor, obrázek, varování čtečky), dokument ukončí jako dřív a pisatelé ho přečtou znovu editorem.
+   - **Poznámka nad limitem:** psaní delší, než položka unese, zápis textu zvenku už neblokuje navždy: když v dokumentu nikdo není, zápis
+     projde a dokument převezme zapsaný text; s někým v dokumentu (může text právě zkracovat) skončí 409 jako dřív.
+   - **Konec úpravy čeká na server:** provider posílá úpravy po jedné a co ještě drží, s editorem zahodí, proto ukončená úprava textu i bloku
+     drží relaci (sdílený editor jen pro čtení), dokud server psaní nepotvrdí (nejvýš 10 s); návrat do úpravy mezitím pokračuje v ní.
+   - Zbývá: mezi uložením dávky a připsáním aktualizace (pád procesu) se zápis zvenku může vrátit dalším úhozem (stejně jako u bloku z F2).
 5. **F4 Kontakt ve stránce živě** — hotovo 2026-12-12: relace zobrazení `page:{id}` zná kontakty stránky (`PageObjectView`) z revize,
    kterou účastník čte: čtenáři z publikované (u živé stránky z pracovní), kontakty jen z pracovní revize dostane jen ten, kdo stránku smí
    upravovat (`IObjectView.MembershipAsync`, členové jen pro pisatele v `ViewSessions`; čtenář se o konceptu nedozví ani id), takže
