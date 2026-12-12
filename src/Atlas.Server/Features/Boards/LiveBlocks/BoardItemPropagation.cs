@@ -16,8 +16,8 @@ namespace Atlas.Server.Features.Boards.LiveBlocks;
 
 /// <param name="Author">Who typed last of what is unsaved (from the durable log: the document in memory drops what a snapshot covers);
 /// <paramref name="AuthorStamp"/> null when none, or that account is inactive.</param>
-/// <param name="Text">The document is the item's text (F3, <see cref="BoardItemText"/>), not its props.block.</param>
-public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, Guid? Author, string? AuthorStamp, bool Text = false);
+/// <param name="TextKind">The kind of the item whose text the document is (F3, <see cref="BoardItemText"/>); null for a block's props.block.</param>
+public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, Guid? Author, string? AuthorStamp, string? TextKind = null);
 
 // IServiceProvider, not IServiceScopeFactory: the generated handler holds Wolverine's own scope factory (LiveCheckpointsHandler).
 public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox, IServiceProvider services)
@@ -56,7 +56,7 @@ public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox,
                 .ListAsync<Guid>(ct)).Cast<Guid?>().FirstOrDefault()
             : null;
         var stamp = author is { } id && await session.GetAsync<UserAccount>(id, ct) is { IsActive: true } account ? account.SecurityStamp : null;
-        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, author, stamp, BoardItemText.IsLive(item.Kind));
+        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, author, stamp, BoardItemText.IsLive(item.Kind) ? item.Kind : null);
     }
 }
 
@@ -109,8 +109,8 @@ public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus 
             // A document nobody joined since it was loaded knows its schema from its row only.
             var schema = hold.Schema ?? CollaborationSchema.Deserialize(head.SchemaJson)!;
             var snapshot = await authority.CheckpointAsync(schema, hold.Snapshot, hold.Updates, hold.Sequence, ct);
-            var change = head.Text
-                ? BoardItemText.FromProjection(snapshot.Projections.Markdown) is { } text ? new BoardChange("set", ItemId: id.ItemId, Text: text) : null
+            var change = head.TextKind is { } kind
+                ? BoardItemText.FromProjection(kind, snapshot.Projections.Markdown) is { } text ? new BoardChange("set", ItemId: id.ItemId, Text: text) : null
                 : BoardProps.StoredNode(snapshot.Projections.EditorJson) is { } node ? new BoardChange("set", ItemId: id.ItemId, Props: new JsonObject { ["block"] = node }) : null;
             if (stamp is null || change is null)
             {

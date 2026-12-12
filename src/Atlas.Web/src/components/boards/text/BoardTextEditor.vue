@@ -294,7 +294,7 @@ watch(() => (props.active ? undefined : props.binding.read()), text => {
 
 function finish(force = false, restore = false) {
   if (done) return;
-  if (sharing() && finishShared(force)) return;
+  if (sharing() && finishShared(force, restore)) return;
   // Without the right to write any more (a lock, a lost right): what was typed waits as the draft for the next editing.
   if (force && props.host.canWrite?.() === false && props.draftKey && edited) {
     keep(props.draftKey, clean(current(), Infinity));
@@ -338,7 +338,7 @@ function finish(force = false, restore = false) {
  * document nothing could be typed (the keys wait in the board): it ends without a change. Otherwise the document holds everyone's typing
  * and the server writes it into the board: one history step of this person's editing, no batch. Always true: the editing is handled.
  */
-function finishShared(force: boolean) {
+function finishShared(force: boolean, restore: boolean) {
   if (!collaborative.value || !shared!.ready.value) {
     done = true;
     shared!.close();
@@ -350,7 +350,9 @@ function finishShared(force: boolean) {
   done = true;
   savePause.cancel();
   clearTimeout(measureTimer);
-  const text = clean(current(), Infinity);
+  // An emptied one-line text Esc ends gets its text back, in the shared document too: the editing changed nothing.
+  if (restore && editor && !editor.isDestroyed) editor.commands.setContent(boardTextDocument(initial).document, { emitUpdate: true });
+  const text = restore ? initial : clean(current(), Infinity);
   shared!.close();
   hold(false);
   shown = text;
@@ -382,7 +384,7 @@ function keydown(event: KeyboardEvent) {
   // The canvas must not also read it as „clear the selection“.
   event.preventDefault();
   event.stopPropagation();
-  finish(false, props.inline && !collaborative.value && !!initial && !clean(current()));
+  finish(false, props.inline && !!initial && !clean(current()));
 }
 function outside(event: PointerEvent) {
   const target = event.target as Node | null;

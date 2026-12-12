@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Domain;
 using Atlas.Server.Features.Boards.LiveBlocks.Commands;
@@ -60,22 +61,36 @@ public static class BoardItemDocumentKind
 }
 
 /// <summary>
-/// F3: the items whose text is a live document of this kind, several lines in the page editor (a note, a text, a shape). Its first editor
-/// seeds it from the item's Markdown, and what people type reaches the item's text (<see cref="BoardItemPropagation"/>). A frame's or a
-/// group's name and a connector's label stay one line, edited as before.
+/// F3: the items whose text is a live document of this kind. Its first editor seeds it from the item's Markdown, and what people type
+/// reaches the item's text (<see cref="BoardItemPropagation"/>): a note's, a text's and a shape's several lines, a frame's and a group's
+/// name and a connector's label one line, as the editor's one-line profile writes it.
 /// </summary>
-public static class BoardItemText
+public static partial class BoardItemText
 {
-    public static bool IsLive(string kind) => kind is BoardItemKinds.Note or BoardItemKinds.Text or BoardItemKinds.Shape;
+    public static bool IsLive(string kind) => kind is BoardItemKinds.Note or BoardItemKinds.Text or BoardItemKinds.Shape
+        or BoardItemKinds.Frame or BoardItemKinds.Group or BoardItemKinds.Connector;
 
-    /// <summary>A text document's Markdown as the board takes an item's text (the web's cleanBoardText): a tab is four spaces, CR LF and a
-    /// lone CR a line break, every other control and bidirectional character goes, the end is trimmed. Null when longer than an item's text.</summary>
-    public static string? FromProjection(string markdown)
+    /// <summary>A name or a label: one line, as the web's inline editor keeps it.</summary>
+    public static bool IsLine(string kind) => kind is BoardItemKinds.Frame or BoardItemKinds.Group or BoardItemKinds.Connector;
+
+    /// <summary>A text document's Markdown as the board takes the item's text (the web's cleanBoardText): a tab is four spaces, CR LF and a
+    /// lone CR a line break, every other control and bidirectional character goes, the end is trimmed; a name or a label is its lines
+    /// without their block markup, joined by spaces (flattenInlineMarkdown). Null when longer than the item's text may be (a label's
+    /// <see cref="BoardEditing.MaxLabel"/>, a text's <see cref="BoardEditing.MaxText"/> characters).</summary>
+    public static string? FromProjection(string kind, string markdown)
     {
-        var text = new string(markdown.Replace("\t", "    ").Replace("\r\n", "\n").Replace('\r', '\n')
-            .Where(c => (c == '\n' || !char.IsControl(c)) && !Rules.IsBidiControl(c)).ToArray()).TrimEnd();
-        return text.Length <= BoardEditing.MaxText ? text : null;
+        var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (IsLine(kind))
+        {
+            lines = string.Join(' ', lines.Split('\n').Select(line => BlockStart().Replace(line, "", 1).Trim()).Where(line => line.Length > 0));
+        }
+        var text = new string(lines.Replace("\t", "    ").Where(c => (c == '\n' || !char.IsControl(c)) && !Rules.IsBidiControl(c)).ToArray()).TrimEnd();
+        return text.Length <= (IsLine(kind) ? BoardEditing.MaxLabel : BoardEditing.MaxText) ? text : null;
     }
+
+    /// <summary>Block markup at a line's start (quotes, a heading, a list item and its task box), as flattenInlineMarkdown drops it.</summary>
+    [GeneratedRegex(@"^\s*(?:>\s?)*(?:#{1,6}\s+|(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?")]
+    private static partial Regex BlockStart();
 }
 
 /// <summary>Only a writer of the board joins a block's document; readers read its props.block (<see cref="AuthorizeBoardItemCollaborator"/>).</summary>
