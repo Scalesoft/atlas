@@ -1550,8 +1550,13 @@ html { scrollbar-gutter: stable; }
   width: min(960px, 100%);
   margin-inline: auto;
 }
-@media (max-width: 680px) {
+/* The phone (760 px, AGENTS.md): the drawer's width and the touch targets are the shell's, so they follow the viewport. */
+@media (max-width: 760px) {
   .atlas .sidebar:not(.md-editor):not(.md-editor *) { width: min(280px, calc(100vw - 32px)); }
+  .atlas [data-slot="button"]:not(.md-editor):not(.md-editor *) { min-height: 44px; min-width: 44px; }
+}
+/* The page's frame follows the room the workspace has (with the sidebar or the dock open or closed), not the screen. */
+@container workspace-content (max-width: 680px) {
   .atlas .document-header:not(.md-editor):not(.md-editor *) { padding: 24px 0 12px; }
   .atlas .document-header h1:not(.md-editor):not(.md-editor *),
   .atlas .document-title-input:not(.md-editor):not(.md-editor *),
@@ -1562,11 +1567,12 @@ html { scrollbar-gutter: stable; }
   .atlas .document-title-input:not(.md-editor):not(.md-editor *) { font-size: 28px; }
   .atlas .document-meta:not(.md-editor):not(.md-editor *) { align-items: flex-start; }
   .atlas .document-status { flex-basis: 100%; }
-  /* The page actions share the top bar; on a phone they wrap onto a second row and
+}
+@container workspace (max-width: 680px) {
+  /* The page actions share the top bar; in a narrow one they wrap onto a second row and
      the divider before "Nová stránka" goes away. */
   .atlas .bar-actions:not(.md-editor):not(.md-editor *) { flex-wrap: wrap; justify-content: flex-end; }
   .atlas .bar-actions .document-actions:not(.md-editor):not(.md-editor *) { padding-right: 0; margin-right: 0; border-right: 0; }
-  .atlas [data-slot="button"]:not(.md-editor):not(.md-editor *) { min-height: 44px; min-width: 44px; }
   .atlas .new-page-label-full:not(.md-editor):not(.md-editor *) { display: none; }
   .atlas .new-page-label-short:not(.md-editor):not(.md-editor *) { display: inline; }
   /* The lock says „Jen pro čtení“ by its icon alone here (EditLockToggle): a square. */
@@ -1580,7 +1586,10 @@ html { scrollbar-gutter: stable; }
 }
 /* The page bar's filled and outlined controls stay compact where the rules above would make them 40–44 px slabs: 32 px as on a desktop,
    all above the 24 px minimum target size. */
-@media (max-width: 680px), (pointer: coarse) {
+@media (pointer: coarse) {
+  .atlas .bar-actions .document-primary-actions { --control-h-sm: 32px; }
+}
+@container workspace (max-width: 680px) {
   .atlas .bar-actions .document-primary-actions { --control-h-sm: 32px; }
 }
 /* Too little vertical room for chrome and a footer both: drop the footer and
