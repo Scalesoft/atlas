@@ -103,8 +103,9 @@ export function keepObstacles<T extends Geometry & { id: string }>(previous: rea
 /** A router that remembers its routes between calls; each call answers every connector's route (the same object while it stays). */
 export function createRouter() {
   let entries = new Map<string, Entry>();
-  /** Where labels moved during a gesture: the labels near them are placed again once it ends. */
-  let movedDuring: Box[] = [];
+  /** Where labels moved during a gesture, per line its place before it and its last one: the labels near them are placed again once it ends. */
+  let movedDuring = new Map<string, { from?: Box; to?: Box }>();
+  const moveDuring = (id: string, from: Box | undefined, to: Box | undefined) => { const known = movedDuring.get(id); if (known) known.to = to; else movedDuring.set(id, { from, to }); };
   const stale = new Set<string>();
   /**
    * `budget` (ms) bounds a settled call: past it (a small board excepted, and after at least one line) the rest keep clear of cards only and stay stale;
@@ -126,9 +127,9 @@ export function createRouter() {
     }));
     const next = new Map<string, Entry>(), changed: Box[] = [];
     // A line gone frees its route and its label's place.
-    const movedLabels: Box[] = settled ? movedDuring : [];
-    if (settled) movedDuring = [];
-    for (const [id, entry] of entries) if (!base.has(id)) { changed.push(entry.box); if (entry.labelBox) (settled ? movedLabels : movedDuring).push(entry.labelBox); }
+    const movedLabels: Box[] = settled ? [...movedDuring.values()].flatMap(({ from, to }) => [from, to].filter(box => !!box)) : [];
+    if (settled) movedDuring = new Map();
+    for (const [id, entry] of entries) if (!base.has(id)) { changed.push(entry.box); if (entry.labelBox) { if (settled) movedLabels.push(entry.labelBox); else moveDuring(id, entry.labelBox, undefined); } }
     const laid: { from: Port; to: Port; entry: Entry }[] = [];
     for (const input of ordered) {
       const [baseFrom, baseTo] = base.get(input.id)!;
@@ -212,7 +213,9 @@ export function createRouter() {
       if (labelBox) labels.push(labelBox);
       const was = entry.labelBox;
       // During a gesture the other labels hold still: the ones near it are placed again once it ends.
-      if (!was !== !labelBox || (was && labelBox && !sameBox(was, labelBox))) (settled ? movedLabels : movedDuring).push(...(was ? [was] : []), ...(labelBox ? [labelBox] : []));
+      if (!was !== !labelBox || (was && labelBox && !sameBox(was, labelBox))) {
+        if (settled) movedLabels.push(...(was ? [was] : []), ...(labelBox ? [labelBox] : [])); else moveDuring(id, was, labelBox);
+      }
       entry.hops = hops; entry.labelAt = input.labelAt; entry.label = text; entry.labelBox = labelBox;
       // The same object while nothing an edge draws changed: the edge then renders nothing anew.
       const known = old?.result, draft = entry.result;

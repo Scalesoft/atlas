@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Geometry } from "./boardApi";
 import { autoSides } from "./boardFlow";
 import { curveThrough } from "./boardCurve";
-import { cardsNear, crossings, routeElbow, simplify, type Point } from "./boardRoute";
+import { cardsNear, crossings, roundedLine, routeElbow, simplify, type Point } from "./boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "./boardRouting";
 
 // As it is, watched: which lines look for the cards near them.
@@ -185,6 +185,10 @@ describe("curved and straight connectors routed with the others", () => {
     const c: Card = { id: "c", x: 320, y: -300, width: 80, height: 60 }, d: Card = { id: "d", x: 320, y: 300, width: 80, height: 60 };
     const routes = createRouter()([input("1", a, b, { route: "curved" }), input("2", c, d, { route: "straight" })], [a, b, c, d]);
     expect(routes.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+    // Nor on the middle point of a curve's wide corner round a card, a turn of 28°.
+    const corner = roundedLine([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], 48);
+    expect(corner).toContainEqual({ x: 188, y: 12 });
+    expect(crossings([{ x: 188, y: -50 }, { x: 188, y: 100 }], [corner])[0]).toHaveLength(1);
     // A line through an elbow's corner touches it there and does not jump.
     expect(crossings([{ x: 0, y: 50 }, { x: 100, y: 50 }], [[{ x: 50, y: 0 }, { x: 50, y: 50 }, { x: 80, y: 50 }]])).toEqual([[]]);
   });

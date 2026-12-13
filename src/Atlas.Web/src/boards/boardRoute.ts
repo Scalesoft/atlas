@@ -238,21 +238,24 @@ function cornerRadii(points: readonly Point[], radius: number): number[] {
  * it and its label sits. */
 export function roundedLine(points: readonly Point[], radius: number): Point[] {
   const radii = cornerRadii(points, radius);
-  return points.flatMap((b, index) => {
+  // Two corners that meet (a segment twice the radius long) share a point: once, so no segment has no length.
+  return simplifyPoints(points.flatMap((b, index) => {
     const r = radii[index]!;
     if (!r) return [{ x: b.x, y: b.y }];
     const a = points[index - 1]!, c = points[index + 1]!, into = length(a, b), away = length(b, c);
     const p = { x: b.x - ((b.x - a.x) / into) * r, y: b.y - ((b.y - a.y) / into) * r }, q = { x: b.x + ((c.x - b.x) / away) * r, y: b.y + ((c.y - b.y) / away) * r };
     return [0, 0.25, 0.5, 0.75, 1].map(t => ({ x: (1 - t) ** 2 * p.x + 2 * (1 - t) * t * b.x + t * t * q.x, y: (1 - t) ** 2 * p.y + 2 * (1 - t) * t * b.y + t * t * q.y }));
-  });
+  }));
 }
+const simplifyPoints = (points: Point[]) => points.filter((p, index) => !index || p.x !== points[index - 1]!.x || p.y !== points[index - 1]!.y);
 
-/** Whether the line runs on through its point `index` (a curve's sample), not turning there (an elbow's corner). */
+/** Whether the line runs on through its point `index` (a curve's sample, a point of a wide corner: up to 60°), not turning there (an
+ * elbow's right angle). */
 const smooth = (line: readonly Point[], index: number) => {
   const a = line[index - 1], b = line[index], c = line[index + 1];
   if (!a || !b || !c) return false;
   const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
-  return ux * vx + uy * vy > 0.9 * Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  return ux * vx + uy * vy > 0.5 * Math.hypot(ux, uy) * Math.hypot(vx, vy);
 };
 /**
  * Where `route` crosses `others`, strictly inside both segments: per segment of `route`, the distances from its start, in order.
