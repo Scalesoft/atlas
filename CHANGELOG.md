@@ -50,6 +50,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Oblá spojnice se tvaruje body na ní: tažení kdekoli po vybrané čáře nebo za bledý úchyt uprostřed úseku (Enter z klávesnice) přidá bod a táhne ho, kulatý úchyt bod posouvá (myší, šipkami po mřížce 8 px), dvojklik nebo Delete ho odebere; popisek se posouvá po křivce. Křivka vede body hladce (Catmull-Rom) a nově kreslená spojnice vypadá už při tažení, jak bude. Změna druhu čáry ruční body zahodí.
 - Popisek spojnice je široký jako jeho text (nejvýš 240 px, láme se mezi slovy, dřív písmeno na řádek), prázdný má místo pro nápovědu a jeho okraj má barvu spojnice. Vybraná spojnice si drží svou barvu a pod ní je bledý pruh zvýraznění; animovaný tok běží plynule bez skoku.
 - Spojnice jsou na Tab hned za kartou, ze které vedou, Delete je smaže a fokus klávesnice má obrys 2 px jako jinde. Bílá a černá spojnice se v tmavém motivu neslijí, výběr barvy zavře paletu a vrátí fokus na tlačítko, Esc nad vyprázdněným popiskem či názvem text vrátí.
+- Prvek tabule (i poznámka) mění velikost volně a Shift drží poměr stran, jako v jiných editorech; poznámka dřív bez Shiftu rostla jen jako čtverec. Nová poznámka je modrá.
 - Název rámu je široký jako jeho text na jednom řádku, u okraje rámu oříznutý trojtečkou (celý v `title`), v barvě a tloušťce písma rámu; dřív se lámal po písmenech.
 
 ### API ve stránce
