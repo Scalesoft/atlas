@@ -117,7 +117,8 @@ const props = withDefaults(defineProps<{
   preselect?: string | null;
   /** The surface's accessible description when it is not a board's (the relations graph); a board's own by default. */
   ariaLabel?: string;
-  /** Fitting never zooms out past this (a small read-only graph stays legible, its overflow is panned to). */
+  /** Fitting never zooms out past this (a small read-only graph stays legible, its overflow is panned to). Given, it also replaces the
+   * readable zoom a board opens at on a phone (the gallery's example opens whole at any width). */
   fitMinZoom?: number;
   /** The board's id: with it the view and selection are kept for the way back (boardPlace.ts). */
   placeKey?: string;
@@ -1480,7 +1481,7 @@ function fitOpened(instant: boolean) {
   }
   fittedSize = measured;
   // On a phone a whole board fitted into the width is unreadable (6 %): it opens at a readable zoom, the rest is panned to (3.6 review F30).
-  fit("content", 1, instant, compact.value ? Math.max(props.fitMinZoom ?? 0, OPEN_MIN_ZOOM_COMPACT) : props.fitMinZoom);
+  fit("content", 1, instant, compact.value ? props.fitMinZoom ?? OPEN_MIN_ZOOM_COMPACT : props.fitMinZoom);
 }
 const onPaneReady = () => fitOpened(false);
 

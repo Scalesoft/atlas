@@ -114,7 +114,8 @@ async function pickIssues() {
         <label class="boards-example-switch"><Switch v-model="showRemote" />Kolegyně na tabuli</label>
       </div>
       <div class="boards-example-stage">
-        <BoardCanvas class="boards-example-canvas" :items="items" label="Plánování vydání" :can-edit="canEdit" :remote="remote" :settings="settings"
+        <!-- It opens with the whole example in view at any width, a phone's too (a real board opens there at a readable zoom). -->
+        <BoardCanvas class="boards-example-canvas" :items="items" label="Plánování vydání" :can-edit="canEdit" :remote="remote" :settings="settings" :fit-min-zoom="0"
           :can-undo="model.canUndo" :can-redo="model.canRedo" :pick-page="pickPage" :pick-issues="pickIssues" :paste-context="{ origin: 'https://atlas.example' }"
           @change="(changes, coalesce) => confirm(model.apply(changes, coalesce))" @undo="confirm(model.undo())" @redo="confirm(model.redo())" @open-page="opened = targets.get($event)?.title ?? ''"
           @open-detail="openDetail" />
