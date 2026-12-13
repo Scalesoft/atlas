@@ -80,23 +80,29 @@ public sealed class PageLiveTests
         await using var f = await BoardsFixture.CreateAsync();
         var pages = new TestPages(f.Host);
         var page = await pages.CreateAsync(new CreatePageRequest(f.SpaceId, null, "Live", IndexFixture.Rich("first"), "x"), f.Writer, default);
+        // Published before the reader subscribes: a draft is its writers' alone, and the periodic sweep (LiveRelay.RefreshInterval)
+        // would revoke a reader's subscription to it before the second publication.
+        page = await pages.PublishAsync(page.Id, new PublishPageRequest(page.Version), f.Writer, default);
         var channel = PageLiveChannel.Name(page.Id);
         var reader = f.SubscribeTo(f.Reader, channel, canWrite: false);
         var writer = f.SubscribeTo(f.Writer, channel, canWrite: true);
         var first = await ListeningAsync(f, null);
 
-        // The creation's own announcement may reach the subscribers too; the relay keeps the database's order.
+        // The first publication's own announcement may reach the subscribers too; the relay keeps the database's order.
+        var mark = f.Hub.Sent.Count;
         var saved = await pages.SaveAsync(page.Id, new SavePageRequest("Live", IndexFixture.Rich("second"), null, page.Version), f.Writer, default);
-        var working = await HeardAsync(f, new PageChangedMessage(page.Id, "working", "Live"), 0);
+        var working = await HeardAsync(f, new PageChangedMessage(page.Id, "working", "Live"), mark);
         Assert.Equal((writer, "PageChanged"), (Assert.Single(working.Connections), working.Method));
+        // Heard after the save's announcement, which the first publication's precedes: only the second publication counts.
+        mark = f.Hub.Sent.Count;
         await pages.PublishAsync(page.Id, new PublishPageRequest(saved.Version), f.Writer, default);
-        var published = await HeardAsync(f, new PageChangedMessage(page.Id, "published"), 0);
+        var published = await HeardAsync(f, new PageChangedMessage(page.Id, "published"), mark);
         Assert.Equal(new[] { reader, writer }.Order(), published.Connections.Order());
 
         // The database ends the listener's session (a failover, a restart): it reconnects and relays again.
         await ListenerAsync(f, "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = current_database() AND application_name = @name");
         await ListeningAsync(f, first);
-        var mark = f.Hub.Sent.Count;
+        mark = f.Hub.Sent.Count;
         await pages.SaveAsync(page.Id, new SavePageRequest("Live", IndexFixture.Rich("third"), null, saved.Version), f.Writer, default);
         Assert.Equal(writer, Assert.Single((await HeardAsync(f, new PageChangedMessage(page.Id, "working", "Live"), mark)).Connections));
         Assert.DoesNotContain(f.Hub.Sent, sent => sent.Connections.Contains(reader) && sent.Payload is PageChangedMessage { Kind: "working" });
