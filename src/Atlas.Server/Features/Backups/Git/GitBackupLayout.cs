@@ -102,7 +102,7 @@ public static class GitBackupLayout
         {
             var (space, parent, folder) = queue.Dequeue();
             var taken = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var group in children[(space, parent)].GroupBy(x => Slug(x.Title)).OrderBy(x => x.Key, StringComparer.Ordinal))
+            foreach (var group in children[(space, parent)].GroupBy(x => Slug(Platform.Content.InlineMarkdownText.Plain(x.Title))).OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 // Only the name counts: after a moved parent or a renamed space the same page keeps it.
                 var ordered = group.OrderBy(x => state.TryGetValue(x.Id, out var s) && s.Path?[(s.Path.LastIndexOf('/') + 1)..] == group.Key ? 0 : 1)
@@ -126,7 +126,7 @@ public static class GitBackupLayout
     {
         var folder = page.ParentId is { } parent && paths.TryGetValue(parent, out var parentPath) ? parentPath
             : Slug(spaces.FirstOrDefault(x => x.Id == page.SpaceId)?.Name ?? "", "prostor");
-        return folder + "/" + Slug(page.Title) + "-" + Short(page.Id);
+        return folder + "/" + Slug(Platform.Content.InlineMarkdownText.Plain(page.Title)) + "-" + Short(page.Id);
     }
 
     /// <summary>File names of a revision's attachments in the page's .assets folder, unique regardless of letter case.</summary>

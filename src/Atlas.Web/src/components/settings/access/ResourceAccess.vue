@@ -17,6 +17,7 @@ import ResourceGrantFlow from "./ResourceGrantFlow.vue";
 import { targetName, useAccessChanges } from "./accessChanges";
 import type { AccessChangeDraft, AccessSource, AccessSubject, ResourceAccess, ResourceAccessView } from "./accessModel";
 import { searchesOnServer, type AccessRow } from "./accessView";
+import { plainTitle } from "../../../objects/relationsApi";
 
 /**
  * Kdo má přístup of one resource, wired to the API: GET /api/access/resources/{kind}/{id}?view= into ResourceAccessPanel,
@@ -98,7 +99,7 @@ const changes = useAccessChanges({
     emit("changed");
   },
 });
-const name = computed(() => (access.value ? targetName(props.kind, access.value.resource.title) : ""));
+const name = computed(() => (access.value ? targetName(props.kind, plainTitle(access.value.resource.title)) : ""));
 const target = computed(() => ({ kind: props.kind, id: props.id, name: name.value }));
 
 function toggle(row: AccessRow) {

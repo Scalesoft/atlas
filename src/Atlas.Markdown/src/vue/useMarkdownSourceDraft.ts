@@ -49,6 +49,16 @@ export interface MarkdownSourceDraftOptions {
    * next `open()` offers it back (`backup`, `restoreBackup`, `dropBackup`).
    */
   backup?: MarkdownSourceBackupStore
+  /**
+   * The host's pages (the `pages` plugin's source): `[[Název]]` typed in the source becomes a link to the one page of that title the
+   * reader may link, as Markdown written over MCP does. Without it the text stays as written.
+   */
+  pages?: MaybeRefOrGetter<MarkdownSourcePageLookup | undefined>
+}
+
+/** The part of the `pages` plugin's source (`MarkdownPageSource`) the draft uses: pages the reader may link, found by a query. */
+export interface MarkdownSourcePageLookup {
+  search(query: string, context: { signal: AbortSignal }): Promise<readonly { readonly id: string; readonly title: string; readonly url: string }[]>
 }
 
 /** An unsaved draft kept by the host: its text, the text of the page it was made from, and when (ms since the epoch). */

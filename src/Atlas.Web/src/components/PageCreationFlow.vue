@@ -9,6 +9,7 @@ import { emptyDocument, readDocument } from "../document";
 import { createPageTemplateContent, pageTemplates, projectorTemplate } from "../pageTemplates";
 import { pageTemplateApi, type PageTemplateSummary } from "../pageTemplateApi";
 import { boardApi } from "../boards/boardApi";
+import { plainTitle } from "../plainTitle";
 import CatalogPicker from "../projector/CatalogPicker.vue";
 import { projectorApi } from "../projector/projectorApi";
 import t from "../i18n/components-creation";
@@ -70,8 +71,8 @@ const options = computed<ChoiceOption[]>(() => [
   // A template with requirement blocks is a deployment preset (M4a): the page starts with them reset, as a copy of a deployment does.
   ...spaceTemplates.value.map(template => {
     const requirements = presets.value.get(template.id);
-    return requirements === undefined ? { value: template.id, label: template.title, description: t.flow.spaceTemplate, icon: "book-open" }
-      : { value: template.id, label: template.title, description: t.flow.preset(requirements), icon: "list-checks" };
+    return requirements === undefined ? { value: template.id, label: plainTitle(template.title), description: t.flow.spaceTemplate, icon: "book-open" }
+      : { value: template.id, label: plainTitle(template.title), description: t.flow.preset(requirements), icon: "list-checks" };
   }),
 ]);
 const currentName = computed(() => options.value.find(option => option.value === selected.value)?.label ?? t.flow.templateUnavailable);
@@ -81,7 +82,7 @@ const isDeployment = computed(() => props.projector && selected.value === projec
 const draft = useDeploymentDraft(() => props.space.id, () => isDeployment.value);
 // The deployment's name comes from the customer, the page it goes under („KBN — Portál pacienta“ → „KBN — nasazení“), until typed over.
 const nameTyped = ref(!!props.initialTitle);
-const customerName = (id: string) => props.pages.find(page => page.id === id)?.title.split(" — ")[0]?.trim();
+const customerName = (id: string) => plainTitle(props.pages.find(page => page.id === id)?.title).split(" — ")[0]?.trim();
 watch([isDeployment, parentId], ([deployment, parent]) => {
   if (!deployment || nameTyped.value) return;
   const customer = customerName(parent);

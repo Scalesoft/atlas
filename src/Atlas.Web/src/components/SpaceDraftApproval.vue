@@ -28,6 +28,8 @@ import { createPresenceRoster } from '../live/objectPresence';
 import { viewSessions } from '../live/viewSession';
 import { locale } from '../i18n';
 import LoadMoreButton from "./LoadMoreButton.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
+import { plainTitle } from "../objects/relationsApi";
 
 interface Draft {
   id: string;
@@ -202,8 +204,8 @@ async function approve() {
         if (disposed || props.spaceId !== batchSpace) break;
         const stale = reason instanceof ApiError && (reason.status === 409 || reason.status === 404);
         failure.value = { ...failure.value, [item.id]: stale
-          ? t.approval.staleFailure(item.title, errorMessage(reason))
-          : t.approval.uncertainFailure(item.title, errorMessage(reason)) };
+          ? t.approval.staleFailure(plainTitle(item.title), errorMessage(reason))
+          : t.approval.uncertainFailure(plainTitle(item.title), errorMessage(reason)) };
         selection.toggle(item.id, false);
         if (!stale) { requiresReload.value = true; break; }
         if (changedAgain(reason)) await reloadRow(batchSpace, item, summary);
@@ -229,7 +231,7 @@ async function reloadRow(space: string, seen: Draft, summary: string | null) {
     if (disposed || props.spaceId !== space || !row || !items.value.some(item => item.id === seen.id)) return;
     items.value = items.value.map(item => (item.id === row.id ? row : item));
     renewed.value = { ...renewed.value, [row.id]: { seen: seen.revisionId, summary } };
-    failure.value = { ...failure.value, [row.id]: t.approval.changedMeanwhile(row.title, seen.version, row.version) };
+    failure.value = { ...failure.value, [row.id]: t.approval.changedMeanwhile(plainTitle(row.title), seen.version, row.version) };
   } catch {
     // The row keeps its failure and "Obnovit seznam".
   }
@@ -257,7 +259,7 @@ async function approveRenewed() {
   } catch (reason) {
     if (disposed || props.spaceId !== space) return;
     closePreview(); forget(item.id);
-    failure.value = { ...failure.value, [item.id]: t.approval.staleFailure(item.title, errorMessage(reason)) };
+    failure.value = { ...failure.value, [item.id]: t.approval.staleFailure(plainTitle(item.title), errorMessage(reason)) };
     if (changedAgain(reason)) await reloadRow(space, item, state.summary);
   } finally {
     if (!disposed) busy.value = false;
@@ -296,11 +298,11 @@ void load();
       <LoadingRegion :loading="loading" :ready="loaded" :rows="4" row-height="64px" :label="t.approval.loading">
       <TransitionGroup v-if="items.length" tag="div" name="approval" class="approval-rows atlas-stagger" :class="{ 'bulk-selecting': selection.count > 0 }" @keydown="rowKeys($event, '.approval-row')">
         <article v-for="item in items" :key="item.id" class="approval-row bulk-row">
-          <span class="approval-check"><Checkbox :model-value="selection.has(item.id)" class="bulk-box" :aria-label="t.approval.select(item.title)" :disabled="busy || !!failure[item.id]" @update:model-value="selection.toggle(item.id)" /></span>
-          <div class="approval-identity"><strong>{{ item.title }}</strong><small><PersonLink :account-id="item.authorId">{{ item.authorName }}</PersonLink> · {{ formatDateTime(item.changedAt) }} · v{{ item.version }}</small></div>
+          <span class="approval-check"><Checkbox :model-value="selection.has(item.id)" class="bulk-box" :aria-label="t.approval.select(plainTitle(item.title))" :disabled="busy || !!failure[item.id]" @update:model-value="selection.toggle(item.id)" /></span>
+          <div class="approval-identity"><strong><InlineMarkdown :text="item.title" /></strong><small><PersonLink :account-id="item.authorId">{{ item.authorName }}</PersonLink> · {{ formatDateTime(item.changedAt) }} · v{{ item.version }}</small></div>
           <span class="approval-kind">{{ item.publishedRevisionId ? t.approval.kindChanges : t.approval.kindNew }}</span>
           <span v-if="beingEdited(item)" class="approval-live" data-being-edited>{{ t.approval.beingEdited }}</span>
-          <Button variant="outline" size="sm" :aria-label="t.approval.previewOf(item.title)" :disabled="busy" @click="showPreview(item)">{{ t.approval.preview }}</Button>
+          <Button variant="outline" size="sm" :aria-label="t.approval.previewOf(plainTitle(item.title))" :disabled="busy" @click="showPreview(item)">{{ t.approval.preview }}</Button>
           <p v-if="failure[item.id]" role="alert" class="approval-row-error">{{ failure[item.id] }} <Button v-if="renewed[item.id]" size="sm" data-approve-renewed :disabled="busy" @click="showPreview(item)">{{ t.approval.approveNew }}</Button> <Button variant="outline" size="sm" @click="load()">{{ t.approval.refreshList }}</Button></p>
         </article>
       </TransitionGroup>
@@ -311,7 +313,7 @@ void load();
         <div class="approval-confirm" role="group" :aria-label="t.approval.confirmLabel">
         <strong>{{ t.approval.publishQuestion(chosen.length) }}</strong>
         <p>{{ t.approval.confirmText }}</p>
-        <ul><li v-for="item in chosen" :key="item.id">{{ item.title }} · v{{ item.version }}</li></ul>
+        <ul><li v-for="item in chosen" :key="item.id"><InlineMarkdown :text="item.title" /> · v{{ item.version }}</li></ul>
         <ChangeSummaryField v-model="changeSummary" :error="summaryCheck.error" :disabled="busy" :help="chosen.length > 1 ? t.approval.sameSummary : undefined" />
         </div>
         <template #footer>
@@ -321,7 +323,7 @@ void load();
       </AppDialog>
       <p v-if="attempted" role="status" class="notice">{{ t.approval.progress(busy, completed, failedCount, attempted) }}</p>
     </template>
-    <AppDialog :open="!!previewItem" :title="previewItem?.title ?? t.approval.previewTitle" size="wide" @close="closePreview">
+    <AppDialog :open="!!previewItem" :title="previewItem ? plainTitle(previewItem.title) : t.approval.previewTitle" size="wide" @close="closePreview">
       <div class="approval-preview" :aria-label="t.approval.previewTitle">
       <p class="help">{{ t.approval.previewMeta(previewItem?.version) }}<span v-if="previewItem && beingEdited(previewItem)" class="approval-live" data-preview-being-edited>{{ t.approval.beingEditedDot }}</span></p>
       <LoadingSkeleton v-if="previewLoading" :rows="6" row-height="44px" :label="t.approval.loadingPreview" />

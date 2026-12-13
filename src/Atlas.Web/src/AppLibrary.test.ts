@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveTitle, titleField, titleText, typeTitle } from "./testing/documentTitle";
 import { defineComponent, h, onMounted, watch } from "vue";
 import { toast } from "vue-sonner";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
@@ -46,7 +47,7 @@ function button(app: VueWrapper, text: string) {
 }
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 /** The title field's text (a writer's title is a textarea, not a heading; 3.6-A). */
-const titleOf = (app: VueWrapper) => (app.get(".document-title-text").element as HTMLTextAreaElement).value;
+const titleOf = (app: VueWrapper) => titleText(app.element);
 /** The reader points into the text: the live editor attaches at once (3.6-F), no button to press. */
 async function startEditing(app: VueWrapper) {
   app.getComponent(DocumentEditor).vm.$emit("editIntent", "point"); await settle();
@@ -263,7 +264,7 @@ describe("personal navigation and exports", () => {
       if (path === "/api/pages/page-1" && init?.method === "PUT") { order.push("save"); return Promise.resolve(response({ ...page, ...JSON.parse(init.body as string), version: 2 })); }
       if (path === "/api/pages/page-1/export") { order.push("export"); return Promise.resolve(response({ detail: "Export právě připravuje jiný požadavek." }, 409)); }
     });
-    await app.get(".document-title-text").setValue("Uložený název"); await app.get(".document-title-text").trigger("blur"); await settle();
+    await typeTitle("Uložený název", app.element); leaveTitle(app.element); await settle();
     // The title is checkpointed on blur; exporting flushes whatever is still waiting, so make sure something is.
     await app.get(".edit-content").trigger("click");
     await app.get('[aria-label="Další akce stránky"][aria-expanded]').trigger('click');

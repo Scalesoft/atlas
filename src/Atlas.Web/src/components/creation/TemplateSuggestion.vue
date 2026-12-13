@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import type { TemplateSuggestion } from "../../creationSuggestions";
 import t from "../../i18n/components-creation";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import SuggestionChip, { type SuggestionState } from "../settings/SuggestionChip.vue";
 
 /**
@@ -15,5 +16,5 @@ const chip = ref<{ $el: HTMLElement }>();
 </script>
 
 <template>
-  <SuggestionChip ref="chip" layout="inline" icon="layout-template" :label="t.suggestions.template" :state="state" data-template-suggestion @apply="emit('apply', chip?.$el.querySelector('.suggestion-chip-value') ?? null)" @dismiss="emit('dismiss')">{{ suggestion.title }}</SuggestionChip>
+  <SuggestionChip ref="chip" layout="inline" icon="layout-template" :label="t.suggestions.template" :state="state" data-template-suggestion @apply="emit('apply', chip?.$el.querySelector('.suggestion-chip-value') ?? null)" @dismiss="emit('dismiss')"><InlineMarkdown :text="suggestion.title" /></SuggestionChip>
 </template>

@@ -11,6 +11,8 @@ import StatusBadge from "../StatusBadge.vue";
 import SubjectAvatar from "../SubjectAvatar.vue";
 import { formatDateTime, formatShortDate } from "../../../formatDate";
 import t from "../../../i18n/settings-access";
+import InlineMarkdown from "../../InlineMarkdown.vue";
+import { plainTitle } from "../../../objects/relationsApi";
 import AccessGrantEditor from "./AccessGrantEditor.vue";
 import { accessKind, allLevelOptions } from "./accessKinds";
 import type { AccessChangeDraft, AccessSource } from "./accessModel";
@@ -73,13 +75,14 @@ watch(() => props.editing, (now, before) => {
 </script>
 
 <template>
-  <SettingsListRow ref="entry" :title="row.title" :description="description" class="access-entry" :data-access-entry="row.key" :data-editing="editing || undefined">
+  <SettingsListRow ref="entry" :title="plainTitle(row.title)" :description="description" class="access-entry" :data-access-entry="row.key" :data-editing="editing || undefined">
     <template #leading>
       <SubjectAvatar v-if="row.subject" :kind="row.subject.kind" :name="row.title" :user-id="row.subject.id" />
       <span v-else class="st-icon-tile access-entry-icon" :data-level-color="row.level ?? undefined" :data-tone="row.level ? undefined : 'neutral'"><AtlasIcon :name="kind.icon" :size="17" /></span>
     </template>
-    <template v-if="row.href" #title><a class="access-entry-link" :href="row.href">{{ row.title }}</a></template>
+    <template v-if="row.href" #title><a class="access-entry-link" :href="row.href"><InlineMarkdown :text="row.title" /></a></template>
     <template v-else-if="row.subject?.kind === 'user'" #title><PersonLink :account-id="row.subject.id">{{ row.title }}</PersonLink></template>
+    <template v-else #title><InlineMarkdown :text="row.title" /></template>
     <template #meta>
       <StatusBadge v-if="kind.plugin" tone="neutral" icon="blocks" :label="kind.plugin" size="sm" />
       <StatusBadge v-if="row.locked" tone="neutral" icon="lock" :label="t.row.automatic" size="sm" />
@@ -95,12 +98,12 @@ watch(() => props.editing, (now, before) => {
     <!-- Actions show on hover or keyboard focus of the row; they keep their room, so nothing moves. -->
     <template v-if="hasActions" #actions>
       <template v-if="grant">
-        <Button variant="ghost" size="sm" type="button" :disabled="busy" :aria-expanded="editing" :aria-label="t.row.changeFor(row.title)" data-change-access @click="emit('change', row)"><AtlasIcon name="pencil" :size="15" />{{ t.row.change }}</Button>
-        <Button variant="ghost" size="sm" type="button" :disabled="busy" :aria-label="t.row.removeFor(row.title)" data-revoke-access @click="emit('revoke', row, grant)"><AtlasIcon name="trash" :size="15" />{{ t.row.remove }}</Button>
+        <Button variant="ghost" size="sm" type="button" :disabled="busy" :aria-expanded="editing" :aria-label="t.row.changeFor(plainTitle(row.title))" data-change-access @click="emit('change', row)"><AtlasIcon name="pencil" :size="15" />{{ t.row.change }}</Button>
+        <Button variant="ghost" size="sm" type="button" :disabled="busy" :aria-label="t.row.removeFor(plainTitle(row.title))" data-revoke-access @click="emit('revoke', row, grant)"><AtlasIcon name="trash" :size="15" />{{ t.row.remove }}</Button>
       </template>
       <Button v-else-if="viaGroup && viaGroupHref" variant="ghost" size="sm" as-child><a :href="viaGroupHref" data-open-group><AtlasIcon name="users" :size="15" />{{ t.row.group(viaGroup.label) }}</a></Button>
     </template>
-    <RowActionsMenu :items="rowActions" :label="t.row.actionsFor(row.title)" @select="id => (id === 'change' ? emit('change', row) : grant && emit('revoke', row, grant))" />
+    <RowActionsMenu :items="rowActions" :label="t.row.actionsFor(plainTitle(row.title))" @select="id => (id === 'change' ? emit('change', row) : grant && emit('revoke', row, grant))" />
     <template v-if="row.sources.length && !row.locked">
       <Button variant="ghost" size="sm" class="access-sources-toggle" :aria-expanded="sourcesOpen" :aria-controls="sourcesId" @click="sourcesOpen = !sourcesOpen"><AtlasIcon :name="sourcesOpen ? 'chevron-up' : 'chevron-down'" :size="14" />{{ t.row.why }}</Button>
       <InlineReveal :id="sourcesId" :open="sourcesOpen">
@@ -116,7 +119,7 @@ watch(() => props.editing, (now, before) => {
       </InlineReveal>
     </template>
     <InlineReveal v-if="grant && !readonly" :open="editing">
-      <AccessGrantEditor v-if="editing" :kind="row.kind" :grant="grant" :name="row.title" :busy="busy" @save="emit('save', row, grant, $event)" @cancel="emit('cancel', row)" />
+      <AccessGrantEditor v-if="editing" :kind="row.kind" :grant="grant" :name="plainTitle(row.title)" :busy="busy" @save="emit('save', row, grant, $event)" @cancel="emit('cancel', row)" />
     </InlineReveal>
   </SettingsListRow>
 </template>

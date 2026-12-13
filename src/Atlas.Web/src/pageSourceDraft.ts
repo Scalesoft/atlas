@@ -28,6 +28,8 @@ export interface PageSourceDraftOptions {
   save(value: MarkdownRichValue, text: string, context: { readonly signal: AbortSignal; readonly base: MarkdownRichValue }): Promise<PageSourceSaveResult>;
   /** Keeps an unsaved draft through a crash or a closed tab (`pageSourceBackup`). */
   backup?: PageSourceBackupStore;
+  /** The pages `[[Název]]` links to (the `pages` plugin's source). */
+  pages?: { search(query: string, context: { signal: AbortSignal }): Promise<readonly { readonly id: string; readonly title: string; readonly url: string }[]> };
 }
 
 // Through `unknown`: in source mode the editor's own declarations carry a second copy of Vue's ref and component

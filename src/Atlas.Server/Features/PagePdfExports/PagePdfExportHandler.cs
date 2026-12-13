@@ -143,7 +143,7 @@ public sealed class PagePdfExportHandler(ISession session, IContentAccess access
         {
             // A new export is named after the page and proposes the profile root; the dialog browses for another folder.
             var title = (await DesiredRevisionAsync(session, page, false, ct))?.Title;
-            return new(new(false, null, "", ContentExportNames.Stem(title, "document") + ".pdf", false, false, 0, PdfCoverDetails.All), available, "paused", null, null, "");
+            return new(new(false, null, "", ContentExportNames.Stem(Platform.Content.InlineMarkdownText.Plain(title), "document") + ".pdf", false, false, 0, PdfCoverDetails.All), available, "paused", null, null, "");
         }
         var revision = await DesiredRevisionAsync(session, page, rule.PublishedOnly, ct);
         var profile = await session.GetAsync<StorageProfile>(rule.StorageProfileId, ct);

@@ -1,3 +1,4 @@
+import { plainTitle } from "../plainTitle";
 import type { Edge, Node } from "@vue-flow/core";
 import type { BoardInsert } from "./boardBlockNodes";
 import { COLLAPSED_GROUP, collapsedOwners, copiedParents, depthOf } from "./boardGroups";
@@ -138,7 +139,7 @@ export function spokenText(markdown: string): string {
 export function itemLabel(item: BoardViewItem): string {
   const kind = kindNames[item.kind];
   if (!kind) return t.flow.item;
-  if (item.kind === "page") return item.target?.available === false ? t.flow.unavailablePage : `${kind}: ${pageTargetOf(item)?.title ?? t.flow.loading}`;
+  if (item.kind === "page") return item.target?.available === false ? t.flow.unavailablePage : `${kind}: ${pageTargetOf(item)?.title != null ? plainTitle(pageTargetOf(item)!.title) : t.flow.loading}`;
   if (item.kind === "block") return blockLabel(item.props?.block);
   if (item.kind === "object") return kind;
   if (item.kind === "links") return linksNames[item.props?.show ?? "people"] ?? kind;

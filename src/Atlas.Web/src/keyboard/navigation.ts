@@ -213,10 +213,11 @@ export function landFocus(container: HTMLElement | null | undefined): boolean {
   const active = document.activeElement;
   if (!container || (active && active !== document.body && active !== container && active.isConnected)) return false;
   const target = container.querySelector<HTMLElement>("[data-focus-landing]") ?? container.querySelector<HTMLElement>("h1") ?? container;
-  if (!target.hasAttribute("tabindex") && !target.matches("a[href], button, input, select, textarea")) target.tabIndex = -1;
+  if (!target.hasAttribute("tabindex") && !target.matches("a[href], button, input, select, textarea, [contenteditable=true]")) target.tabIndex = -1;
   focusQuietly(target);
   // A text field lands with the caret at its end (a page's title): typing continues the text instead of starting it anew.
   if (target instanceof HTMLTextAreaElement) target.setSelectionRange(target.value.length, target.value.length);
+  else if (target.getAttribute("contenteditable") === "true") document.getSelection()?.collapse(target, target.childNodes.length);
   return document.activeElement === target;
 }
 

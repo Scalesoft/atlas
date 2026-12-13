@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import type { PlacementSuggestion } from "../../creationSuggestions";
 import t from "../../i18n/components-creation";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import SuggestionChip, { type SuggestionState } from "../settings/SuggestionChip.vue";
 
 /**
@@ -22,5 +23,5 @@ const text = computed(() => {
 </script>
 
 <template>
-  <SuggestionChip ref="chip" layout="inline" icon="map-pin" :label="t.suggestions.placement" :state="state" data-placement-suggestion @apply="emit('apply', chip?.$el.querySelector('.suggestion-chip-value') ?? null)" @dismiss="emit('dismiss')">{{ text }}</SuggestionChip>
+  <SuggestionChip ref="chip" layout="inline" icon="map-pin" :label="t.suggestions.placement" :state="state" data-placement-suggestion @apply="emit('apply', chip?.$el.querySelector('.suggestion-chip-value') ?? null)" @dismiss="emit('dismiss')"><InlineMarkdown :text="text" /></SuggestionChip>
 </template>

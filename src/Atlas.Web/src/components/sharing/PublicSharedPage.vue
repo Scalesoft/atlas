@@ -9,6 +9,7 @@ import AtlasBrandLogo from "../AtlasBrandLogo.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import ErrorState from "../settings/ErrorState.vue";
 import { formatDateTime } from "../../formatDate";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import { atlasContentPlugins } from "../../documentWidgets";
 import { createOverviewReading } from "../../overview/overviewReading";
 import t from "../../i18n/components-sharing-public";
@@ -48,7 +49,7 @@ watch(() => props.state.kind === "ready" ? props.state.value.contentJson : null,
     <article v-else class="public-share-card">
       <header class="public-share-heading" :data-header-image="header ? '' : undefined">
         <PageHeaderCover v-if="header" :space="headerSpace" :image="header" />
-        <h1>{{ state.value.title }}</h1>
+        <h1><InlineMarkdown :text="state.value.title" /></h1>
         <p><template v-if="state.value.live">{{ t.live(formatDateTime(state.value.publishedAt)) }}</template><template v-else>{{ t.revision(state.value.revisionVersion) }}</template> · {{ t.validUntil(formatDateTime(state.value.expiresAt)) }}</p>
       </header>
       <p v-if="!value || failed" role="alert" class="notice error">{{ t.failed }}</p>

@@ -8,6 +8,7 @@ import { foldText } from "./lib/foldText";
 import { relatedPeople } from "./assist/relatedPeople";
 import { lexiconOf, lexiconReady } from "./linking/lexicon";
 import { objectApi } from "./objects/objectApi";
+import { plainTitle } from "./plainTitle";
 import { referenceAnswers, referencesOnTheWay } from "./linking/pageReferenceAnswers";
 import { buildShellHashEncoded } from "./shellRoute";
 import { verificationMark } from "./verification/verificationMark";
@@ -20,8 +21,8 @@ interface Found extends Titled { readonly spaceId?: string; readonly spaceName?:
 const markOf = (state: string | undefined) => { const mark = verificationMark(state); return mark ? { icon: mark.icon, ...(mark.warn ? { warn: true } : {}) } : {}; };
 const pageUrl = (id: string) => buildShellHashEncoded({ view: "page", pageId: id });
 const reference = (page: Titled): MarkdownPageReference => page.type === "board"
-  ? { id: page.id, title: page.title, url: buildShellHashEncoded({ view: "board", boardId: page.id }), icon: "layout-dashboard" }
-  : { id: page.id, title: page.title, url: pageUrl(page.id), ...markOf(page.verificationState) };
+  ? { id: page.id, title: plainTitle(page.title), url: buildShellHashEncoded({ view: "board", boardId: page.id }), icon: "layout-dashboard" }
+  : { id: page.id, title: plainTitle(page.title), url: pageUrl(page.id), ...markOf(page.verificationState) };
 /**
  * F2: a search result in the `[[` list shows its space and whether it is a draft („Provoz · Koncept“). `detail` is
  * display-only (editor 0.9.0): the inserted node and a resolved link never carry it.
@@ -66,10 +67,10 @@ const startsAWord = (text: string, term: string) => ` ${foldText(text).replace(/
  * Začínáme), then the rest (the server's body and fuzzy hits) in the order of the server.
  */
 function matchRank(page: Found, term: string) {
-  const title = foldText(page.title);
+  const plain = plainTitle(page.title), title = foldText(plain);
   if (title === term) return 0;
   if (title.startsWith(term)) return 1;
-  if (startsAWord(page.title, term)) return 2;
+  if (startsAWord(plain, term)) return 2;
   if (page.matchedAlias) return 3;
   return page.spaceName && startsAWord(page.spaceName, term) ? 4 : 5;
 }

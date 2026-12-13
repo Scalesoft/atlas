@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from "vue";
 import { animateAtlas, literalMs, meterFill, PROTOTYPE_MS, prefersReducedMotion } from "../motion/aiMotion";
+import { plainTitle } from "../plainTitle";
 import { pageLink } from "../pageLinks";
 import { matchPercent, type SimilarPage } from "../similarPages";
+import InlineMarkdown from "./InlineMarkdown.vue";
 import PageStatusBadge from "./PageStatusBadge.vue";
 import SuggestionChip from "./settings/SuggestionChip.vue";
 import { Button } from "./ui/button";
@@ -39,7 +41,7 @@ function meta(item: SimilarPage) {
 }
 function openLabel(item: SimilarPage) {
   const section = sectionOf(item);
-  return section ? t.similar.openSectionOf(section.title, item.title) : t.similar.openPageOf(item.title);
+  return section ? t.similar.openSectionOf(section.title, plainTitle(item.title)) : t.similar.openPageOf(plainTitle(item.title));
 }
 
 /** The meters of rows that have not filled yet. */
@@ -102,7 +104,7 @@ watch(() => props.items.map(item => item.id).join(), async () => {
     <ul class="similar-pages">
       <li v-for="item in items" :key="item.id" class="similar-row" :data-similar-page="item.id">
         <span class="similar-copy">
-          <span class="similar-title"><strong>{{ item.title }}</strong><PageStatusBadge v-if="item.isDraft" :is-published="false" :version="1" :published-version="null" /></span>
+          <span class="similar-title"><strong><InlineMarkdown :text="item.title" /></strong><PageStatusBadge v-if="item.isDraft" :is-published="false" :version="1" :published-version="null" /></span>
           <small>{{ meta(item) }}</small>
           <span v-if="matchPercent(item.score) !== null" class="similar-meter" role="img" :aria-label="t.similar.match(matchPercent(item.score)!)"><i :style="{ width: `${matchPercent(item.score)}%` }" /></span>
         </span>

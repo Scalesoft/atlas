@@ -8,6 +8,7 @@ import { suggestionTypes } from "../aiPreferences";
 import t from "../i18n/assist";
 import secrets from "../i18n/secrets";
 import { reportAiInteraction } from "../ai/interactions";
+import { plainTitle } from "../plainTitle";
 import { createModelIntentSource } from "./modelIntents";
 import { createWritingActions, undoApplied } from "./writing";
 import { writingApi } from "./writingApi";
@@ -369,7 +370,7 @@ class SuggestionBuilder {
     return [this.done({
       id: this.id(hit),
       kind: "page.link",
-      title: t.page.title(page.title),
+      title: t.page.title(plainTitle(page.title)),
       description: t.page.description,
       icon: "link",
       range: this.range(hit),

@@ -1,5 +1,6 @@
 import type { PasteItem } from "./boardPaste";
 import { refusedChars } from "./boardTargets";
+import { plainTitle } from "../plainTitle";
 
 /** The most items one paste or drop makes on a board. */
 export const maxPasteItems = 100;
@@ -46,7 +47,7 @@ export function startObjectDrag(event: Pick<DragEvent, "dataTransfer">, object: 
   if (options.bare) return;
   const pages = objects.filter(entry => entry.typeId === "atlas.page").map(entry => entry.id);
   if (pages.length) data.setData(atlasPageDragType, pages.join(" "));
-  const titles = objects.flatMap(entry => (entry.title ? [entry.title] : []));
+  const titles = objects.flatMap(entry => (entry.title ? [plainTitle(entry.title)] : []));
   if (titles.length) data.setData("text/plain", titles.join("\n"));
 }
 

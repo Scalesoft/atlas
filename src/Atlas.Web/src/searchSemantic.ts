@@ -1,5 +1,6 @@
 import type { SearchResult } from "./api";
 import { highlightSearch } from "./searchHighlight";
+import { plainTitle } from "./plainTitle";
 
 /** The passage a row shows instead of its snippet: sent with a hit, or (meaning-only) the snippet itself with its heading. */
 export interface RowPassage { text: string; headingTitle: string | null; headingId: string | null }
@@ -15,6 +16,6 @@ export function rowPassage(result: SearchResult, enabled: boolean): RowPassage |
 /** A heading row belongs to "Nadpisy"; a meaning-only hit or a passage stays an article row that links to its heading. A page
  * whose title or earlier title (alias) matches stays an article row too: the server ranks it above heading matches. */
 export const isHeadingRow = (result: SearchResult, enabled: boolean, query: string) => !!result.headingId && !rowPassage(result, enabled)
-  && !result.matchedAlias && !highlightSearch(result.title, query).some(part => part.matched);
+  && !result.matchedAlias && !highlightSearch(plainTitle(result.title), query).some(part => part.matched);
 
 export const isSemanticRow = (result: SearchResult, enabled: boolean) => enabled && result.semantic === true;

@@ -6,8 +6,9 @@ import { organizationApi } from "../../../organization";
 import { commentCountsKey } from "../../../comments/boardComments";
 import { readPageTarget, type BoardCardItem } from "../../../boards/boardTargets";
 import { boardLink, isPlainNavigationClick, pageLink } from "../../../pageLinks";
-import { typeInfo } from "../../../objects/relationsApi";
+import { plainTitle, typeInfo } from "../../../objects/relationsApi";
 import AtlasIcon from "../../AtlasIcon.vue";
+import InlineMarkdown from "../../InlineMarkdown.vue";
 import CardSwap from "./CardSwap.vue";
 import "./boardCard.css";
 
@@ -82,7 +83,7 @@ function open(event: MouseEvent) {
       <header class="bcard-head">
         <span class="bcard-icon" aria-hidden="true"><AtlasIcon :name="icon" :size="18" /></span>
         <span class="bcard-heading">
-          <strong class="bcard-title" :title="view.title ?? undefined">{{ view.title ?? t.pageCard.untitled }}</strong>
+          <strong class="bcard-title" :title="view.title ? plainTitle(view.title) : undefined"><InlineMarkdown v-if="view.title" :text="view.title" /><template v-else>{{ t.pageCard.untitled }}</template></strong>
           <small v-if="view.spaceTitle" class="bcard-muted" :title="view.spaceTitle">{{ view.spaceTitle }}</small>
         </span>
         <span v-if="comments" class="bcard-comments" data-board-card-comments><AtlasIcon name="quote" :size="12" /><span class="bcard-sr">{{ t.pageCard.comments }}</span>{{ comments }}</span>

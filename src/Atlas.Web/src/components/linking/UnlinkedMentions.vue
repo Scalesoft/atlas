@@ -3,9 +3,11 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { ApiError, errorMessage } from "../../api";
 import { useToast } from "../../composables/useToast";
 import { rowKeys } from "../../keyboard/navigation";
+import { plainTitle } from "../../plainTitle";
 import { unlinkedApi, type UnlinkedApi, type UnlinkedChoice, type UnlinkedMention } from "../../linking/unlinkedApi";
 import ActionMenu, { type ActionMenuItem } from "../ActionMenu.vue";
 import AtlasIcon from "../AtlasIcon.vue";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import RowActionsMenu from "../RowActionsMenu.vue";
 import EmptyState from "../settings/EmptyState.vue";
@@ -67,7 +69,7 @@ function inContext(row: UnlinkedMention) {
   return at < 0 ? { before: "", text: row.text, after: "" } : { before: row.context.slice(0, at), text: row.text, after: row.context.slice(at + row.text.length) };
 }
 const candidateItems = (row: UnlinkedMention): ActionMenuItem[] =>
-  row.candidates.map(candidate => ({ id: `link:${candidate.id}`, label: candidate.hint ? `${candidate.label} · ${candidate.hint}` : candidate.label, icon: kinds[row.kind].icon }));
+  row.candidates.map(candidate => ({ id: `link:${candidate.id}`, label: candidate.hint ? `${plainTitle(candidate.label)} · ${candidate.hint}` : plainTitle(candidate.label), icon: kinds[row.kind].icon }));
 const actionsOf = (row: UnlinkedMention): ActionMenuItem[] => [...candidateItems(row).map(item => ({ ...item, label: t.unlinked.linkTo(item.label), group: "link" })),
   { id: "text", label: t.unlinked.keepText, icon: "type", group: "leave" }];
 
@@ -75,7 +77,7 @@ const choiceOf = (id: string): UnlinkedChoice | null => (id.startsWith("link:") 
 // A decided row stays in the DOM while it fades out (TransitionGroup); its button must not take the keyboard.
 const primaries = () => [...(root.value?.querySelectorAll<HTMLElement>("[data-unlinked-row]:not(.unlinked-row-leave-active) [data-unlinked-primary]") ?? [])];
 const said = (row: UnlinkedMention, choice: UnlinkedChoice) => typeof choice === "object"
-  ? t.unlinked.linked(row.text, row.candidates.find(candidate => candidate.id === choice.targetId)?.label ?? row.text)
+  ? t.unlinked.linked(row.text, plainTitle(row.candidates.find(candidate => candidate.id === choice.targetId)?.label ?? row.text))
   : t.unlinked.staysText(row.text);
 
 /** One confirmation: the row goes at once, the next one takes the keyboard; the server's 409 brings the page's rows back as they are. */
@@ -100,7 +102,7 @@ async function decide(row: UnlinkedMention, id: string) {
   } catch (failure) {
     if (failure instanceof ApiError && failure.status === 409) {
       await reloadPage(row, at);
-      toaster.warning(t.unlinked.pageChanged(row.pageTitle));
+      toaster.warning(t.unlinked.pageChanged(plainTitle(row.pageTitle)));
     } else {
       // Back where it was, untouched.
       items.value.splice(Math.min(at, items.value.length), 0, row);
@@ -132,16 +134,16 @@ async function reloadPage(row: UnlinkedMention, at = items.value.length) {
     <ErrorState v-if="error" :title="t.unlinked.loadFailed" :text="error" :retry-label="t.unlinked.reload" :busy="loading" @retry="load()" />
     <LoadingSkeleton v-else-if="loading && !items.length" :rows="4" row-height="64px" :label="t.unlinked.loading" />
     <EmptyState v-else-if="!items.length" icon="link" :title="t.unlinked.allLinked" :text="t.unlinked.allLinkedText" />
-    <section v-for="group in groups" :key="group.pageId" class="unlinked-group" :aria-label="group.pageTitle">
-      <h4><button type="button" class="unlinked-page" data-unlinked-page @click="emit('open', group.pageId)"><AtlasIcon name="file-text" :size="15" />{{ group.pageTitle }}</button></h4>
-      <TransitionGroup tag="ul" name="unlinked-row" class="unlinked-items" :aria-label="t.unlinked.mentionsOn(group.pageTitle)">
+    <section v-for="group in groups" :key="group.pageId" class="unlinked-group" :aria-label="plainTitle(group.pageTitle)">
+      <h4><button type="button" class="unlinked-page" data-unlinked-page @click="emit('open', group.pageId)"><AtlasIcon name="file-text" :size="15" /><InlineMarkdown :text="group.pageTitle" /></button></h4>
+      <TransitionGroup tag="ul" name="unlinked-row" class="unlinked-items" :aria-label="t.unlinked.mentionsOn(plainTitle(group.pageTitle))">
         <li v-for="(row, index) in group.rows" :key="keyOf(row)" :style="{ '--i': Math.min(index, 8) }" :data-unlinked-row="keyOf(row)">
           <span class="unlinked-kind" :title="kinds[row.kind].label"><AtlasIcon :name="kinds[row.kind].icon" :size="16" /><span class="visually-hidden">{{ kinds[row.kind].label }}</span></span>
           <span class="unlinked-copy">
             <span class="unlinked-context">{{ inContext(row).before }}<mark>{{ inContext(row).text }}</mark>{{ inContext(row).after }}</span>
             <small v-if="row.candidates.length" class="unlinked-candidates">
-              <span class="unlinked-likely">{{ t.unlinked.likely }} {{ row.candidates[0]!.label }}<template v-if="row.candidates[0]!.hint"> ({{ row.candidates[0]!.hint }})</template></span>
-              <template v-for="candidate in row.candidates.slice(1, 3)" :key="candidate.id">{{ " " + t.unlinked.orCandidate(candidate.label) }}</template>
+              <span class="unlinked-likely">{{ t.unlinked.likely }} <InlineMarkdown :text="row.candidates[0]!.label" /><template v-if="row.candidates[0]!.hint"> ({{ row.candidates[0]!.hint }})</template></span>
+              <template v-for="candidate in row.candidates.slice(1, 3)" :key="candidate.id">{{ " " + t.unlinked.orCandidate(plainTitle(candidate.label)) }}</template>
               <template v-if="row.candidates.length > 3">{{ " " + t.unlinked.andMore(row.candidates.length - 3) }}</template>
             </small>
           </span>

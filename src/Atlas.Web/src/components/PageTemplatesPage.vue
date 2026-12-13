@@ -15,6 +15,8 @@ import SettingsPage from "./settings/SettingsPage.vue";
 import SettingsSection from "./settings/SettingsSection.vue";
 import UsagePanel from "./objects/UsagePanel.vue";
 import { Button } from "./ui/button";
+import InlineMarkdown from "./InlineMarkdown.vue";
+import { plainTitle } from "../objects/relationsApi";
 
 // Šablony stránek, a section of Nastavení prostoru: template pages are ordinary pages, so a row
 // only opens the page; creating one goes through the normal new-page flow. Each row folds out
@@ -59,7 +61,8 @@ onUnmounted(() => { mounted = false; request++; });
             <Button type="button" variant="outline" @click="emit('create')"><AtlasIcon name="plus" :size="16" />{{ t.templates.new }}</Button>
           </EmptyState>
           <SettingsList v-else :label="t.templates.spaceTemplates">
-            <SettingsListRow v-for="item in items" :key="item.id" :title="item.title" icon="page" :menu="[{ id: 'open', label: t.templates.open, icon: 'arrow-right' }]" @select="emit('select', item.id)">
+            <SettingsListRow v-for="item in items" :key="item.id" :title="plainTitle(item.title)" icon="page" :menu="[{ id: 'open', label: t.templates.open, icon: 'arrow-right' }]" @select="emit('select', item.id)">
+              <template #title><InlineMarkdown :text="item.title" /></template>
               <template #meta><PageStatusBadge :is-published="item.isPublished" :version="item.version" :published-version="item.isPublished ? item.version : null" /></template>
               <template #actions><Button type="button" variant="outline" size="sm" :data-select-template="item.id" @click="emit('select', item.id)">{{ t.templates.open }}<AtlasIcon name="arrow-right" :size="15" /></Button></template>
               <UsagePanel collapsible :object-id="item.id" @open="id => emit('select', id)" />

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveTitle, titleField, titleText, typeTitle } from "./testing/documentTitle";
 import { defineComponent, h, onMounted } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import type { Page } from "./api";
@@ -78,7 +79,7 @@ describe("shell request shape", () => {
     releaseSpaces(); await settle();
     // The linked page is fetched once: the start-up request is the one the page view uses.
     expect(fetchMock.mock.calls.filter(([path]) => String(path).startsWith("/api/pages/page-1?"))).toHaveLength(1);
-    expect((wrapper.get(".document-title-text").element as HTMLTextAreaElement).value).toContain("První článek");
+    expect(titleText(wrapper.element)).toContain("První článek");
   });
 
   it("requests the tree of a linked space together with the session check and reads it once", async () => {
@@ -137,7 +138,7 @@ describe("shell request shape", () => {
     await wrapper.findAll(".tree-page").find(link => link.text().includes("Druhý článek"))!.trigger("click"); await settle();
     // 3.6-G N7: the tree read a moment ago is not read again for the next page; the page is on screen, the shell no longer busy.
     expect(treeReads).toBe(1);
-    expect((wrapper.get(".document-title-text").element as HTMLTextAreaElement).value).toContain("Druhý článek");
+    expect(titleText(wrapper.element)).toContain("Druhý článek");
     expect(wrapper.get(".workspace-bar").attributes("aria-busy")).toBe("false");
   });
 
@@ -151,7 +152,7 @@ describe("shell request shape", () => {
     expect(reads()).toEqual(["/api/pages/page-2?bundle=true"]);
     await row.trigger("click"); await settle();
     expect(reads()).toHaveLength(1);
-    expect((wrapper.get(".document-title-text").element as HTMLTextAreaElement).value).toContain("Druhý článek");
+    expect(titleText(wrapper.element)).toContain("Druhý článek");
     expect(fetchMock.mock.calls.some(([path, init]) => path === "/api/pages/page-2/visit" && init?.method === "POST")).toBe(true);
   });
 
@@ -287,7 +288,7 @@ describe("deep link start-up", () => {
     expect(wrapper.find(".document-title").exists()).toBe(false);
     expect(editor.imports).toBe(1);
     spaces.answer(); await settleLazy();
-    expect((wrapper.get(".document-title-text").element as HTMLTextAreaElement).value).toContain("První článek");
+    expect(titleText(wrapper.element)).toContain("První článek");
     expect(wrapper.find(".document-stub").exists()).toBe(true);
     expect(editor.imports).toBe(1);
   });
@@ -335,7 +336,7 @@ describe("deep link start-up", () => {
     // A failed import is not remembered: opening the page asks again.
     spaces.answer(); await settleLazy();
     expect(editor.imports).toBe(2);
-    expect((wrapper.get(".document-title-text").element as HTMLTextAreaElement).value).toContain("První článek");
+    expect(titleText(wrapper.element)).toContain("První článek");
     expect(wrapper.find(".document-stub").exists()).toBe(true);
     expect(wrapper.find(".global-notice").exists()).toBe(false);
   });
@@ -350,7 +351,7 @@ describe("deep link start-up", () => {
     // It is asked after the two reads the first render needs, not before them.
     const asked = fetchMock.mock.calls.map(([path]) => String(path));
     expect(asked.indexOf("/api/admin/backups")).toBeGreaterThan(Math.max(asked.indexOf("/api/admin/setup"), asked.indexOf("/api/spaces")));
-    expect((wrapper.get(".document-title-text").element as HTMLTextAreaElement).value).toContain("První článek");
+    expect(titleText(wrapper.element)).toContain("První článek");
     expect(wrapper.get(".account .settings-nav").attributes("aria-label")).toBeUndefined();
     answerBackups("Zálohování není nastavené."); await settleLazy();
     expect(wrapper.get(".account .settings-nav").attributes("aria-label")).toContain("Zálohování není nastavené.");

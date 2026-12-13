@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { api } from "../api";
 import t from "../i18n/assist";
+import { plainTitle } from "../plainTitle";
 import { buildShellHash } from "../shellRoute";
 import { fnv1a, linkPhrases, type LinkPhrase, type TextSpan } from "./rules";
 import { spansOverlap } from "./rules/span";
@@ -167,8 +168,8 @@ const finished = new Set<MarkdownAssistTrigger>(["leave", "paste", "request"]);
 const pageUrl = (id: string) => buildShellHash({ view: "page", pageId: id });
 
 function reasonOf(page: LinkCandidate, phrase: string): string {
-  if (page.matchedBy === "alias") return t.link.alias(phrase, page.title);
-  if (page.matchedBy === "meaning") return t.link.meaning(phrase, page.title);
+  if (page.matchedBy === "alias") return t.link.alias(phrase, plainTitle(page.title));
+  if (page.matchedBy === "meaning") return t.link.meaning(phrase, plainTitle(page.title));
   return t.link.name(phrase);
 }
 
@@ -190,7 +191,7 @@ function suggestionsFor(block: MarkdownAssistBlock, mention: Mention, finish: Li
     return finish({
       id: `${linkMentionKind}:${fnv1a(phrase)}:${page.pageId}`,
       kind: linkMentionKind,
-      title: t.link.title(phrase, page.title),
+      title: t.link.title(phrase, plainTitle(page.title)),
       description: t.link.description(page.spaceName),
       icon: "link",
       range,
@@ -209,12 +210,12 @@ function suggestionsFor(block: MarkdownAssistBlock, mention: Mention, finish: Li
     id: `${linkMentionKind}.reference:${fnv1a(phrase)}:${top!.pageId}`,
     kind: linkMentionKind,
     title: t.link.replaceTitle,
-    description: t.link.replaceDescription(top!.title),
+    description: t.link.replaceDescription(plainTitle(top!.title)),
     icon: "file-text",
     range,
     reason: reasonOf(top!, phrase),
     apply: (apply: MarkdownAssistApplyContext) => !!apply.range
-      && apply.dispatch(insertPageReference({ id: top!.pageId, title: top!.title, url: pageUrl(top!.pageId) }), { replaceRange: apply.range }),
+      && apply.dispatch(insertPageReference({ id: top!.pageId, title: plainTitle(top!.title), url: pageUrl(top!.pageId) }), { replaceRange: apply.range }),
   }, t.link.replaceDone);
   return [link(top!), reference, ...others.map(link)];
 }

@@ -63,6 +63,17 @@ describe("notification inbox", () => {
     expect(wrapper.emitted("unread")?.at(-1)).toEqual([1]);
   });
 
+  it("draws the subject's Markdown title and names it in plain text", async () => {
+    const { api } = fakeApi([item("m", "2026-10-29T10:00:00Z", false, { subjectTitle: "Plán **vydání**" })]);
+    wrapper = mount(NotificationInbox, { props: { api, now }, attachTo: document.body });
+    await flushPromises();
+    const row = wrapper.get('[data-notification="m"]');
+    expect(row.get(".notification-subject strong").text()).toBe("vydání");
+    expect(row.get(".notification-subject").attributes("title")).toBe("Plán vydání");
+    expect(row.attributes("aria-label")).toContain("Plán vydání");
+    expect(row.attributes("aria-label")).not.toContain("**");
+  });
+
   it("marks everything read, shows the empty state, and lets a new event rise in on the live signal", async () => {
     const { api, state } = fakeApi([item("a", "2026-10-29T10:00:00Z")]);
     wrapper = mount(NotificationInbox, { props: { api, now, refreshKey: 0 }, attachTo: document.body });

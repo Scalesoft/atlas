@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import StatusBadge from "../settings/StatusBadge.vue";
 import { sourceLabel, sourceRoute } from "./aiAnswerText";
+import { plainTitle } from "../../plainTitle";
 import { cleanSnippet } from "../../searchHighlight";
 
 /**
@@ -29,7 +30,7 @@ const open = (event: MouseEvent) => emit("open-source", props.source, event.ctrl
         class="ai-cite"
         :class="{ 'is-hl': highlighted }"
         :data-cite="source.number"
-        :aria-label="t.citation.source(source.number, source.title)"
+        :aria-label="t.citation.source(source.number, plainTitle(source.title))"
         @mouseenter="emit('highlight', source.number)"
         @mouseleave="emit('highlight', null)"
         @focus="emit('highlight', source.number)"

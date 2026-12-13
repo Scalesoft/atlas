@@ -5,6 +5,8 @@ import { relationsOf, type BoardDetailTab } from "../../../boards/boardDetail";
 import { itemLabel, pageTargetOf } from "../../../boards/boardFlow";
 import type { BoardViewItem } from "../../../boards/boardSession";
 import AtlasIcon from "../../AtlasIcon.vue";
+import InlineMarkdown from "../../InlineMarkdown.vue";
+import { plainTitle } from "../../../plainTitle";
 import EmptyState from "../../settings/EmptyState.vue";
 import { Button } from "../../ui/button";
 import type { BoardBlockHost } from "../../../boards/editorBlocks";
@@ -66,7 +68,7 @@ function showAnchor(anchor: string) {
     <template v-if="tab === 'overview'">
       <header class="board-detail-head">
         <AtlasIcon :name="item ? 'page' : 'layout-dashboard'" :size="18" />
-        <h3 class="board-detail-title" :title="title">{{ title }}</h3>
+        <h3 class="board-detail-title" :title="plainTitle(title)"><InlineMarkdown :text="title" /></h3>
       </header>
       <dl class="board-detail-facts">
         <dt>{{ t.detailView.kind }}</dt><dd>{{ item ? t.detailView.pageOnBoard : t.detailView.board }}</dd>
@@ -98,7 +100,7 @@ function showAnchor(anchor: string) {
               <!-- A text of the board is Markdown: the other end's text is shown rendered, on one line. -->
               <BoardMarkdown v-if="relation.other.kind !== 'page' && relation.other.text" class="board-detail-row-title" :text="flattenInlineMarkdown(relation.other.text)" inline
                 :aria-label="itemLabel(relation.other)" />
-              <span v-else class="board-detail-row-title">{{ itemLabel(relation.other) }}</span>
+              <span v-else class="board-detail-row-title"><InlineMarkdown v-if="relation.other.kind === 'page'" :text="itemLabel(relation.other)" /><template v-else>{{ itemLabel(relation.other) }}</template></span>
               <BoardMarkdown v-if="relation.label" class="board-detail-row-label" :text="relation.label" inline :aria-label="t.detailView.relationLabel" />
             </span>
             <span v-if="relation.state" class="board-detail-state" :data-state="relation.state">{{ stateLabels[relation.state] }}</span>

@@ -14,6 +14,7 @@ import SummaryList from "../SummaryList.vue";
 import type { ChoiceOption, SummaryItem } from "../types";
 import ZipDropzone from "./ZipDropzone.vue";
 import { disclosureHooks } from "../disclosure";
+import InlineMarkdown from "../../InlineMarkdown.vue";
 
 /**
  * Importovat zálohu: add a portable backup ZIP as copies, or restore the matching archived pages.
@@ -145,7 +146,7 @@ function start() {
           <p class="backup-import-error" role="alert"><AtlasIcon name="triangle-alert" :size="15" />{{ t.importSection.invalid(preview.invalid) }}</p>
           <ul>
             <li v-for="item in preview.invalidDocuments" :key="`${item.pageId}:${item.version}`">
-              <strong>{{ item.title }}</strong> {{ t.importSection.versionWithId(item.version, item.pageId) }} <code v-if="item.path">{{ item.path }}</code> {{ item.reason }}
+              <strong><InlineMarkdown :text="item.title" /></strong> {{ t.importSection.versionWithId(item.version, item.pageId) }} <code v-if="item.path">{{ item.path }}</code> {{ item.reason }}
             </li>
             <li v-if="(preview.invalidDocuments?.length ?? 0) < preview.invalid">{{ t.importSection.andMore(preview.invalid - (preview.invalidDocuments?.length ?? 0)) }}</li>
           </ul>
@@ -154,7 +155,7 @@ function start() {
           <p class="st-note"><AtlasIcon name="info" :size="15" />{{ t.importSection.repaired(preview.repaired) }}</p>
           <ul>
             <li v-for="item in preview.repairedDocuments" :key="`${item.pageId}:${item.version}:${item.path}`">
-              <strong>{{ item.title }}</strong> {{ t.importSection.version(item.version) }} <code v-if="item.path">{{ item.path }}</code> {{ item.reason }}
+              <strong><InlineMarkdown :text="item.title" /></strong> {{ t.importSection.version(item.version) }} <code v-if="item.path">{{ item.path }}</code> {{ item.reason }}
             </li>
             <li v-if="(preview.repairedDocuments?.length ?? 0) < preview.repaired">{{ t.importSection.andMore(preview.repaired - (preview.repairedDocuments?.length ?? 0)) }}</li>
           </ul>

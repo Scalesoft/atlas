@@ -1,6 +1,7 @@
 import { foldText } from "../../../lib/foldText";
 import t from "../../../i18n/settings-access";
 import { locale } from "../../../i18n";
+import { plainTitle } from "../../../objects/relationsApi";
 import { accessKind, levelLabel, levelRank } from "./accessKinds";
 import type { AccessEntry, AccessLevel, AccessSource, AccessSubject, PrincipalAccess, ResourceAccess } from "./accessModel";
 
@@ -99,7 +100,7 @@ const kindIndex = (kind: string) => (kindOrder.includes(kind) ? kindOrder.indexO
 export function entryTitle(entry: AccessEntry) {
   if (entry.kind === "space") return t.view.wholeSpace;
   if (entry.kind === "youtrack") return t.view.youtrackTasks;
-  if (entry.kind === "page" && entry.parentTitle) return `${entry.parentTitle} › ${entry.title}`;
+  if (entry.kind === "page" && entry.parentTitle) return `${plainTitle(entry.parentTitle)} › ${plainTitle(entry.title)}`;
   return entry.title;
 }
 
@@ -132,7 +133,7 @@ export function principalGroups(access: PrincipalAccess): AccessRowGroup[] {
   const groups = new Map<string, AccessRowGroup>();
   const wiki: AccessRow[] = [];
   const outside: AccessRow[] = [];
-  const sorted = [...access.entries].sort((a, b) => kindIndex(a.kind) - kindIndex(b.kind) || entryTitle(a).localeCompare(entryTitle(b), locale));
+  const sorted = [...access.entries].sort((a, b) => kindIndex(a.kind) - kindIndex(b.kind) || plainTitle(entryTitle(a)).localeCompare(plainTitle(entryTitle(b)), locale));
   for (const entry of sorted) {
     const row: AccessRow = { key: entryKey(entry), kind: entry.kind, resourceId: entry.resourceId, title: entryTitle(entry), detail: entryDetail(entry), level: entry.level, sources: entry.sources };
     if (entry.kind === "wiki") wiki.push({ ...row, title: t.view.wikiAdmin, detail: t.view.wikiAdminDetail });

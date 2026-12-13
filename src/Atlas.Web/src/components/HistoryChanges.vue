@@ -11,6 +11,7 @@ import { scrollBehavior } from "../motion/aiMotion";
 import { Button } from "./ui/button";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
 import t from "../i18n/components-history";
+import InlineMarkdown from "./InlineMarkdown.vue";
 
 // The renderer loads with the editor package, like the full-version preview.
 const HistoryRenderedChanges = lazyComponent(() => import("./HistoryRenderedChanges.vue"));
@@ -88,7 +89,7 @@ defineExpose({ scrollToHeading });
       </div>
     </div>
     <p v-if="view === 'source' && difference?.coarse" class="help">{{ t.changes.coarse }}</p>
-    <div v-if="titleChanged" class="title-change" data-change tabindex="-1"><small>{{ t.changes.titleChange }}</small><del>{{ previous!.title }}</del><ins>{{ revision.title }}</ins></div>
+    <div v-if="titleChanged" class="title-change" data-change tabindex="-1"><small>{{ t.changes.titleChange }}</small><del><InlineMarkdown :text="previous!.title" /></del><ins><InlineMarkdown :text="revision.title" /></ins></div>
     <div v-if="apiChanges.length" class="api-changes" :aria-label="t.changes.apiChanges">
       <small>{{ t.changes.apiDefinitions }}</small>
       <ul><li v-for="(change, index) in apiChanges" :key="index" data-change tabindex="-1" :data-kind="change.kind"><strong>{{ change.title }}</strong><span v-if="change.title !== change.filename" class="api-file"> ({{ change.filename }})</span> — {{ change.label }}</li></ul>

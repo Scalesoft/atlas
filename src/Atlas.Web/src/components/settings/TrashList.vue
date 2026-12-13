@@ -15,6 +15,8 @@ import ErrorState from "./ErrorState.vue";
 import SettingsList from "./SettingsList.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import PersonLink from "../contacts/PersonLink.vue";
+import InlineMarkdown from "../InlineMarkdown.vue";
+import { plainTitle } from "../../objects/relationsApi";
 
 /**
  * One trash list for every kind (unified trash spec §2 rule 5, §3 UI): contacts, Můj prostor, the space's pages and boards, the
@@ -128,25 +130,26 @@ defineExpose({ focusRow });
     <LoadingSkeleton v-else-if="!loaded" :rows="3" :label="t.trash.loading" />
     <EmptyState v-else-if="!items.length" icon="trash" :title="emptyTitle ?? t.trash.emptyTitle" :text="emptyText" />
     <SettingsList v-if="items.length" :label="label" class="trash-list-items" @keydown="rowKeys($event, '[data-trash-row]')">
-      <SettingsListRow v-for="(item, index) in items" :key="item.id" :title="item.title" :icon="icon(item)" :description="detail(item, index)" :data-trash-row="item.id">
+      <SettingsListRow v-for="(item, index) in items" :key="item.id" :title="plainTitle(item.title)" :icon="icon(item)" :description="detail(item, index)" :data-trash-row="item.id">
+        <template #title><InlineMarkdown :text="item.title" /></template>
         <template v-if="by?.(item).name" #description>{{ detail(item, index) ? `${detail(item, index)} · ` : "" }}<PersonLink :account-id="by!(item).id" @open="emit('person')">{{ by!(item).name }}</PersonLink></template>
         <template #actions>
-          <Button variant="outline" size="sm" type="button" :disabled="!!busy" :aria-label="t.trash.restoreItem(item.title)" data-trash-restore @click="restore(item)">
+          <Button variant="outline" size="sm" type="button" :disabled="!!busy" :aria-label="t.trash.restoreItem(plainTitle(item.title))" data-trash-restore @click="restore(item)">
             <AtlasIcon :name="busy === item.id ? 'loader-circle' : 'undo-2'" :size="15" :class="{ 'atlas-spinner': busy === item.id }" />{{ t.trash.restore }}
           </Button>
-          <Button v-if="purge" variant="ghost" size="sm" type="button" :disabled="!!busy" :aria-label="t.trash.purgeItem(item.title)" data-trash-purge @click="askPurge(item)">
+          <Button v-if="purge" variant="ghost" size="sm" type="button" :disabled="!!busy" :aria-label="t.trash.purgeItem(plainTitle(item.title))" data-trash-purge @click="askPurge(item)">
             <AtlasIcon name="trash" :size="15" />{{ t.trash.purge }}
           </Button>
         </template>
         <p v-if="rowError?.id === item.id" class="trash-list-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ rowError.text }}</p>
-        <RowActionsMenu :items="rowActions" :label="t.trash.actions(item.title)" @select="id => (id === 'restore' ? restore(item) : askPurge(item))" />
+        <RowActionsMenu :items="rowActions" :label="t.trash.actions(plainTitle(item.title))" @select="id => (id === 'restore' ? restore(item) : askPurge(item))" />
       </SettingsListRow>
     </SettingsList>
     <slot />
     <ConfirmDialog v-if="purge" :open="!!purging" :title="purgeTitle ?? t.trash.purgeTitle" :confirm-label="t.trash.purge" confirm-icon="trash" :busy="purgeBusy" :error="purgeError"
       :confirm-disabled="!named" @confirm="purge" @cancel="cancelPurge" @closed="afterPurge">
       <slot v-if="purging" name="purge" :item="purging">
-        <p><strong>{{ purging.title }}</strong> {{ t.trash.purgeBody }}</p>
+        <p><strong><InlineMarkdown :text="purging.title" /></strong> {{ t.trash.purgeBody }}</p>
       </slot>
       <p v-if="purging" class="trash-list-backup" data-trash-backup-note>{{ t.trash.backupNote }}</p>
       <label v-if="purging && confirmName?.(purging)" class="trash-list-name">

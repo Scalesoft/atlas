@@ -5,6 +5,7 @@ import { detectSecrets } from "../assist/rules/secretDetector";
 import { sessionSecretExamples, type SecretExamples } from "../assist/rules/examples";
 import { spanText } from "../assist/rules/span";
 import type { RevealTarget } from "../editor/revealTarget";
+import { plainTitle } from "../plainTitle";
 import { buildShellHashEncoded } from "../shellRoute";
 import type { PublicationCheck, PublicationCheckRun } from "./publication";
 
@@ -158,7 +159,7 @@ function linkFinding(link: LinkFinding): PublicationCheck {
   if (link.state !== "unpublished") return { ...base, text: t.pub.linkUnavailable };
   return {
     ...base,
-    text: link.title ? t.pub.linkUnpublishedNamed(link.title) : t.pub.linkUnpublished,
+    text: link.title ? t.pub.linkUnpublishedNamed(plainTitle(link.title)) : t.pub.linkUnpublished,
     openHref: buildShellHashEncoded({ view: "page", pageId: link.targetPageId }),
   };
 }

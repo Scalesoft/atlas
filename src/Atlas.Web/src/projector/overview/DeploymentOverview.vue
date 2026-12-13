@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { afterPaint } from "../../idle";
 import { gridKeys, rovingInit } from "../../keyboard/navigation";
 import AtlasIcon from "../../components/AtlasIcon.vue";
+import InlineMarkdown from "../../components/InlineMarkdown.vue";
+import { plainTitle } from "../../plainTitle";
 import LoadingRegion from "../../components/LoadingRegion.vue";
 import EmptyState from "../../components/settings/EmptyState.vue";
 import ErrorState from "../../components/settings/ErrorState.vue";
@@ -143,7 +145,7 @@ const hiddenPages = computed(() => {
               </thead>
               <tbody>
                 <tr v-for="row in products.rows" :key="row.pageId">
-                  <th scope="row" class="overview-rowhead"><a :href="row.href" :title="row.title" class="overview-page">{{ row.title }}</a></th>
+                  <th scope="row" class="overview-rowhead"><a :href="row.href" :title="plainTitle(row.title)" class="overview-page"><InlineMarkdown :text="row.title" /></a></th>
                   <td v-for="(cell, index) in row.cells" :key="products.columns[index]!.key"><a :href="cell.href" class="overview-product" :data-product="productTone(cell)"
                     :aria-label="cell.label" :title="cell.label">{{ !cell.have ? "–" : cell.have < cell.total ? `${cell.have}/${cell.total}` : cell.done === cell.have ? "✓" : t.overview.has }}</a></td>
                 </tr>
@@ -173,7 +175,7 @@ const hiddenPages = computed(() => {
               <tbody>
                 <tr v-for="row in rows" :key="row.pageId">
                   <th scope="row" class="overview-rowhead">
-                    <a :href="row.href" :title="row.title" class="overview-page">{{ row.title }}</a>
+                    <a :href="row.href" :title="plainTitle(row.title)" class="overview-page"><InlineMarkdown :text="row.title" /></a>
                     <span class="overview-percent" data-percent>{{ t.overview.percentDone(row.percent) }}</span>
                     <span v-if="next(row).length" class="overview-next" data-overview-next>
                       <span v-for="chip in next(row)" :key="chip.tone" class="overview-chip" :data-readiness="chip.tone">{{ chip.label }}</span>

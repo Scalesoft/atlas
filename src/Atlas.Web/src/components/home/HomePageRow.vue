@@ -3,6 +3,8 @@ import AtlasIcon from "../AtlasIcon.vue";
 import RelativeTime from "../RelativeTime.vue";
 import { contentItemLink, isPlainNavigationClick } from "../../pageLinks";
 import type { LibraryItem } from "../../personalLibrary";
+import InlineMarkdown from "../InlineMarkdown.vue";
+import { plainTitle } from "../../objects/relationsApi";
 
 // A page or board of the dashboard's short lists (Naposledy navštívené, the drafts of Čeká na mě): the compact form of Knihovna's row
 // (PersonalLibraryPanel), which these cards link to with „Zobrazit vše“. Private to the dashboard.
@@ -18,7 +20,7 @@ function open(event: MouseEvent) {
 <template>
   <a class="home-page-row" :href="contentItemLink(item)" :aria-label="label" :data-library-type="item.type ?? 'page'" @click="open">
     <AtlasIcon :name="item.type === 'board' ? 'layout-dashboard' : 'page'" :size="18" />
-    <span class="home-page-copy"><strong :title="item.title">{{ item.title }}</strong><span :title="item.spaceName">{{ item.spaceName }}</span></span>
+    <span class="home-page-copy"><strong :title="plainTitle(item.title)"><InlineMarkdown :text="item.title" /></strong><span :title="item.spaceName">{{ item.spaceName }}</span></span>
     <RelativeTime v-if="at" :value="at" />
   </a>
 </template>

@@ -10,6 +10,7 @@ import SettingsSection from "../SettingsSection.vue";
 import type { ChoiceOption } from "../types";
 import AccessEntryRow from "./AccessEntryRow.vue";
 import LevelLegend from "./LevelLegend.vue";
+import { plainTitle } from "../../../objects/relationsApi";
 import { levelHierarchy } from "./accessKinds";
 import type { AccessChangeDraft, AccessSource, AccessSubject, ResourceAccess, ResourceAccessView } from "./accessModel";
 import { automaticRows, directSource, levelCounts, matchesQuery, resourceRows, searchesOnServer, type AccessRow } from "./accessView";
@@ -56,7 +57,7 @@ const viewOptions: ChoiceOption[] = [
   { value: "direct", label: t.panel.direct, icon: "key-round", description: t.panel.directHint },
 ];
 const viewModel = computed({ get: () => view.value, set: (value: string) => (view.value = value === "direct" ? "direct" : "effective") });
-const name = computed(() => props.access.resource.title);
+const name = computed(() => plainTitle(props.access.resource.title));
 const locked = computed(() => automaticRows(props.access));
 const rows = computed(() => resourceRows(props.access, props.subjectHref).filter((row) => view.value === "effective" || !!directSource(row.sources)));
 const counts = computed(() => levelCounts([...locked.value, ...rows.value]));

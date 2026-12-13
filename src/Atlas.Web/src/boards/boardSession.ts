@@ -7,6 +7,7 @@ import { pagePresenceHeartbeatMs } from "../composables/usePageViewPresence";
 import { throttleLatest } from "../live/throttleLatest";
 import { viewSessions, type ObjectListener, type ViewHandle, type ViewSessions } from "../live/viewSession";
 import { liveObjects, type LiveObjects } from "../objects/liveObjects";
+import { plainTitle } from "../plainTitle";
 import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
 import { boardApi, defaultBoardSettings, isObjectEdit, maxBatchChanges, writesBlock, type BoardApi, type BoardBatch, type BoardChange, type BoardEdit, type BoardSettings, type BoardSide, type Geometry } from "./boardApi";
 import t from "../i18n/boards";
@@ -261,7 +262,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     if (!via) return null;
     if (via === viewKey) return t.session.thisBoard;
     const [kind, id] = via.split(":");
-    if (kind === "page") { const title = id ? targets.get(id)?.title : null; return t.session.page(title ?? ""); }
+    if (kind === "page") { const title = id ? targets.get(id)?.title : null; return t.session.page(plainTitle(title)); }
     return kind === "board" ? t.session.otherBoard : null;
   }
   function editorsOf(objectId: string): CollaborationPeer[] | undefined {

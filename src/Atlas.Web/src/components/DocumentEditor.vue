@@ -537,6 +537,8 @@ const sourceDraft = usePageSourceDraft({
   plugins: () => (sourcePlugins ??= contentPlugins()),
   readonly: () => !sourceAllowed.value,
   backup: pageSourceBackup(() => props.accountId, () => props.pageId),
+  // `[[Název]]` links a page as it does over MCP.
+  pages: pageLinks,
   async save(next, _text, { signal, base }) {
     let markdown: string;
     try { markdown = markdownProjection(next, contentPlugins()); }

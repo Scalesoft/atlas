@@ -10,6 +10,7 @@ import type { LibraryView } from "../../shellRoute";
 import type { TreeNodeType } from "../../treeMove";
 import type { DashboardCardDefinition } from "./dashboardCards";
 import t from "../../i18n/components-home";
+import { plainTitle } from "../../objects/relationsApi";
 
 // Naposledy navštívené: the newest visits of Knihovna → Nedávné (the same list, the first six).
 defineProps<{ card: DashboardCardDefinition }>();
@@ -41,7 +42,7 @@ onBeforeUnmount(() => abort?.abort());
     :empty="loaded && !items.length" :empty-title="t.recent.emptyTitle" :empty-text="t.recent.emptyHint" empty-icon="recent" :rows="6" row-height="52px"
     @retry="load()" @navigate="emit('navigate', $event)">
     <ul class="home-rows atlas-stagger" :aria-label="card.title()" @keydown="listKeys">
-      <li v-for="item in items" :key="item.id"><HomePageRow :item="item" :at="item.visitedAt" :label="t.recent.openPage(item.title)"
+      <li v-for="item in items" :key="item.id"><HomePageRow :item="item" :at="item.visitedAt" :label="t.recent.openPage(plainTitle(item.title))"
         @open="emit('select', $event.id, $event.type === 'board' ? 'board' : 'page')" /></li>
     </ul>
   </DashboardCard>

@@ -19,6 +19,8 @@ import TileCard from "../settings/TileCard.vue";
 import type { SummaryItem } from "../settings/types";
 import { Button } from "../ui/button";
 import "../settings/settings.css";
+import InlineMarkdown from "../InlineMarkdown.vue";
+import { plainTitle } from "../../objects/relationsApi";
 
 /**
  * O prostoru (refresh 2.5, settings places): what a space is about, for everyone who can open it. The description,
@@ -72,11 +74,11 @@ const adminLinks = [
       <LoadingRegion :loading="!!templatesLoading" :ready="templates !== undefined" :rows="2" row-height="60px" note :label="t.about.loadingTemplates">
         <EmptyState v-if="!templates?.length" compact icon="page" :title="t.about.noTemplates" :text="t.about.noTemplatesText" />
         <SettingsList v-else :label="t.about.spaceTemplates">
-          <SettingsListRow v-for="item in templates" :key="item.id" :title="item.title" icon="page">
-            <template #title><span class="space-about-template" :title="item.title">{{ item.title }}</span></template>
+          <SettingsListRow v-for="item in templates" :key="item.id" :title="plainTitle(item.title)" icon="page">
+            <template #title><span class="space-about-template" :title="plainTitle(item.title)"><InlineMarkdown :text="item.title" /></span></template>
             <template #meta><PageStatusBadge :is-published="item.isPublished" :version="item.version" :published-version="item.isPublished ? item.version : null" /></template>
             <template #actions>
-              <Button type="button" variant="outline" size="sm" :data-open-template="item.id" :aria-label="t.about.openTemplate(item.title)" @click="emit('openPage', item.id)">{{ t.about.open }}<AtlasIcon name="arrow-right" :size="15" /></Button>
+              <Button type="button" variant="outline" size="sm" :data-open-template="item.id" :aria-label="t.about.openTemplate(plainTitle(item.title))" @click="emit('openPage', item.id)">{{ t.about.open }}<AtlasIcon name="arrow-right" :size="15" /></Button>
             </template>
           </SettingsListRow>
         </SettingsList>

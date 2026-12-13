@@ -29,6 +29,8 @@ import ChannelBadge from "./ChannelBadge.vue";
 import { channelSearchText, channelText } from "../channel";
 import { scrollBehavior } from "../motion/aiMotion";
 import LoadMoreButton from "./LoadMoreButton.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
+import { plainTitle } from "../objects/relationsApi";
 
 const HistoryRevisionPreview = lazyComponent(() => import("./HistoryRevisionPreview.vue"));
 const HistoryActivityChart = lazyComponent(() => import("./history/HistoryActivityChart.vue"));
@@ -265,7 +267,7 @@ async function exportPdf() {
   const pageId = props.page.id, generation = contextGeneration;
   exporting.value = true; exportError.value = "";
   // The cover states what this browser chose last for a manual PDF export.
-  try { await downloadContentExport("pages", pageId, "pdf", { name: t.panel.pdfName(revision.title, revision.version), revisionId: revision.id, coverDetails: rememberedCoverDetails() }); }
+  try { await downloadContentExport("pages", pageId, "pdf", { name: t.panel.pdfName(plainTitle(revision.title), revision.version), revisionId: revision.id, coverDetails: rememberedCoverDetails() }); }
   catch (failure) {
     if (!disposed && generation === contextGeneration && selectedId.value === revision.id) exportError.value = errorMessage(failure);
   } finally { if (!disposed && generation === contextGeneration) exporting.value = false; }
@@ -370,7 +372,7 @@ onBeforeUnmount(() => {
       <section class="history-preview" :aria-label="t.panel.selected" :aria-busy="previewLoading || busy">
         <div class="history-context"><AtlasIcon name="updates" :size="14" /><span>{{ t.panel.historic }}</span><span class="history-readonly">{{ t.panel.readOnly }}</span><LoadingNote inline class="history-context-note" :active="previewLoading && !!preview" :label="t.panel.loadingVersion" /></div>
         <div v-if="preview" class="history-preview-heading" :data-refreshing="previewLoading || undefined">
-          <div class="history-preview-identity"><h3>{{ preview.title }}</h3><p><PersonLink :account-id="selectedItem?.authorId" @open="close()">{{ preview.authorName }}</PersonLink> · <time :datetime="preview.activeFrom">{{ localDate(preview.activeFrom) }}</time> · v{{ preview.version }}</p><p v-if="selectedItem?.label" class="history-preview-label" data-preview-label>{{ selectedItem.label }}</p><p v-if="selectedItem?.isAi" class="history-preview-channel history-preview-ai" data-preview-ai><strong>AI</strong> {{ t.panel.aiChange(preview.authorName) }}</p><p v-if="channelText(preview.channel, null, true)" class="history-preview-channel" data-preview-channel>{{ t.panel.change }} <ChannelBadge :channel="preview.channel" :token="preview.apiToken" detailed /></p><p v-if="channelText(preview.publicationChannel, null, true)" class="history-preview-channel" data-preview-publication-channel>{{ t.panel.publication }} <ChannelBadge :channel="preview.publicationChannel" :token="preview.publicationApiToken" detailed /></p><p v-if="preview.changeSummary" class="history-preview-summary">{{ preview.changeSummary }}</p>
+          <div class="history-preview-identity"><h3><InlineMarkdown :text="preview.title" /></h3><p><PersonLink :account-id="selectedItem?.authorId" @open="close()">{{ preview.authorName }}</PersonLink> · <time :datetime="preview.activeFrom">{{ localDate(preview.activeFrom) }}</time> · v{{ preview.version }}</p><p v-if="selectedItem?.label" class="history-preview-label" data-preview-label>{{ selectedItem.label }}</p><p v-if="selectedItem?.isAi" class="history-preview-channel history-preview-ai" data-preview-ai><strong>AI</strong> {{ t.panel.aiChange(preview.authorName) }}</p><p v-if="channelText(preview.channel, null, true)" class="history-preview-channel" data-preview-channel>{{ t.panel.change }} <ChannelBadge :channel="preview.channel" :token="preview.apiToken" detailed /></p><p v-if="channelText(preview.publicationChannel, null, true)" class="history-preview-channel" data-preview-publication-channel>{{ t.panel.publication }} <ChannelBadge :channel="preview.publicationChannel" :token="preview.publicationApiToken" detailed /></p><p v-if="preview.changeSummary" class="history-preview-summary">{{ preview.changeSummary }}</p>
             <ul v-if="selectedLines.length" class="history-preview-changes" :aria-label="t.panel.componentChanges"><li v-for="line in selectedLines" :key="line">{{ line }}</li></ul>
             <div v-if="selectedChanges?.sections.length" class="history-sections" role="group" :aria-label="t.panel.changedSections"><button v-for="section in selectedChanges.sections" :key="section" class="history-section-chip" :title="t.panel.showSection(section)" @click="showSection(section)">{{ section }}</button></div></div>
           <Button variant="outline" size="sm" :disabled="previewLoading || busy || exporting" :aria-busy="exporting" data-history-pdf @click="exportPdf"><AtlasIcon name="download" :size="14" />{{ exporting ? t.panel.pdfBusy : t.panel.pdf }}</Button>

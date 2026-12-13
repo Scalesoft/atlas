@@ -48,7 +48,14 @@ describe("relationItems", () => {
 
 describe("plainTitle", () => {
   it("projects inline Markdown to its words", () => {
-    expect(plainTitle("## **Úvod** do `Atlasu` a [odkazů](https://x.cz) \\*")).toBe("Úvod do Atlasu a odkazů *");
+    // One line is a title: a start that would open a block is its text, as InlineMarkdown and the server draw it.
+    expect(plainTitle("## **Úvod** do `Atlasu` a [odkazů](https://x.cz) \\*")).toBe("## Úvod do Atlasu a odkazů *");
+    expect(plainTitle("1. Úvod")).toBe("1. Úvod");
+    expect(plainTitle("- odrážka")).toBe("- odrážka");
+    // Several lines (a comment, a note): their words, block prefixes gone.
+    expect(plainTitle("# Plán\n- úkol\n> citace")).toBe("Plán úkol citace");
+    // The editor writes < > & as entities: they read as the characters.
+    expect(plainTitle("A -&gt; B &amp; Vector&lt;T&gt; &#x2014; &#8212;")).toBe("A -> B & Vector<T> — —");
     expect(plainTitle("snake_case_name a *kurzíva*")).toBe("snake_case_name a kurzíva");
     expect(plainTitle(null)).toBe("");
   });

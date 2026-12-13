@@ -1,4 +1,5 @@
 import type { AiSourceView } from "../../ai/assistantApi";
+import { plainTitle } from "../../plainTitle";
 import { buildShellHashEncoded } from "../../shellRoute";
 import t from "../../i18n/ai";
 
@@ -32,7 +33,7 @@ export function sourceRoute(source: Pick<AiSourceView, "pageId" | "headingId">):
 
 /** „Název › Nadpis“, the label of a source wherever it is named. */
 export function sourceLabel(source: Pick<AiSourceView, "title" | "headingTitle">): string {
-  return source.headingTitle ? `${source.title} › ${source.headingTitle}` : source.title;
+  return source.headingTitle ? `${plainTitle(source.title)} › ${source.headingTitle}` : plainTitle(source.title);
 }
 
 /** „1 zdroj“, „2 zdroje“, „5 zdrojů“ (in English „1 source“, „2 sources“). */

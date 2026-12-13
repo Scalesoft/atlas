@@ -22,6 +22,8 @@ import type { SettingsTab } from "../types";
 import { useSettingsRoute } from "../useSettingsRoute";
 import t from "../../../i18n/settings-global";
 import { locale } from "../../../i18n";
+import InlineMarkdown from "../../InlineMarkdown.vue";
+import { plainTitle } from "../../../objects/relationsApi";
 
 /**
  * Nastavení wiki → Co → a plugin's kind (`access/{kind}[/{id}[/{tab}]]`), generic for every kind the registry knows:
@@ -66,7 +68,7 @@ watch(query, () => {
 onBeforeUnmount(() => clearTimeout(timer));
 
 const resource = computed(() => resources.value.find((item) => item.id === resourceId.value));
-const detail = (item: AccessResource) => [item.spaceName, item.parentTitle, item.note].filter(Boolean).join(" · ") || undefined;
+const detail = (item: AccessResource) => [item.spaceName, plainTitle(item.parentTitle), item.note].filter(Boolean).join(" · ") || undefined;
 const tabs = computed<SettingsTab[]>(() => [
   { id: "access", label: t.access.whoHasAccess, icon: "users", href: router.href(`${base.value}/${resourceId.value}`) },
   ...(kind.value.tabs ?? []).map((extra) => ({ id: extra.id, label: extra.label, icon: extra.icon, href: router.href(`${base.value}/${resourceId.value}/${extra.id}`) })),
@@ -85,7 +87,7 @@ const groupHref = (id: string) => router.href(`people/groups/${id}`);
   <SettingsPage
     v-else-if="resourceId"
     :key="`${kindId}-${resourceId}`"
-    :title="resource?.title ?? kind.one"
+    :title="resource ? plainTitle(resource.title) : kind.one"
     :icon="kind.icon"
     :description="[kind.one, resource ? detail(resource) : undefined].filter(Boolean).join(' · ')"
     :back="{ href: router.href(base), label: kind.many }"
@@ -104,9 +106,10 @@ const groupHref = (id: string) => router.href(`people/groups/${id}`);
     <LoadingSkeleton v-else-if="!loaded" :label="t.access.loading(kind.many)" />
     <SettingsSection v-else :label="t.access.section(kind.many, resources.length)">
       <SettingsList v-if="resources.length" :label="kind.many">
-        <SettingsListRow v-for="item in resources" :key="item.id" :title="item.title" :description="detail(item)" :icon="kind.icon" icon-tone="neutral" :data-kind-resource="item.id" :menu="[{ id: 'access', label: t.access.whoHasAccess, icon: 'users' }]" @select="router.navigate(`${base}/${item.id}`)">
+        <SettingsListRow v-for="item in resources" :key="item.id" :title="plainTitle(item.title)" :description="detail(item)" :icon="kind.icon" icon-tone="neutral" :data-kind-resource="item.id" :menu="[{ id: 'access', label: t.access.whoHasAccess, icon: 'users' }]" @select="router.navigate(`${base}/${item.id}`)">
+          <template #title><InlineMarkdown :text="item.title" /></template>
           <template #actions>
-            <Button variant="ghost" size="sm" as-child><a :href="router.href(`${base}/${item.id}`)" :aria-label="t.access.whoHasAccessFor(item.title)"><AtlasIcon name="users" :size="15" />{{ t.access.whoHasAccess }}</a></Button>
+            <Button variant="ghost" size="sm" as-child><a :href="router.href(`${base}/${item.id}`)" :aria-label="t.access.whoHasAccessFor(plainTitle(item.title))"><AtlasIcon name="users" :size="15" />{{ t.access.whoHasAccess }}</a></Button>
           </template>
         </SettingsListRow>
       </SettingsList>

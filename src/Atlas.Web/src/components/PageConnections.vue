@@ -9,6 +9,7 @@ import { boardLink, pageLink } from "../pageLinks";
 import { plainTitle } from "../objects/relationsApi";
 import { Button } from "./ui/button";
 import AtlasIcon from "./AtlasIcon.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
 import EmptyState from "./settings/EmptyState.vue";
 import t from "../i18n/components-search";
@@ -260,7 +261,7 @@ onBeforeUnmount(() => { request?.abort(); outgoingRequest?.abort(); graphObserve
         <component :is="hrefOf(item) ? 'a' : 'span'" class="connections-list-card" :href="hrefOf(item)">
           <AtlasIcon :name="item.icon" :size="15" aria-hidden="true" />
           <span class="connections-list-copy">
-            <span class="connections-list-title" :title="item.title">{{ item.title }}</span>
+            <span class="connections-list-title" :title="plainTitle(item.title)"><InlineMarkdown :text="item.title" /></span>
             <small :title="relationLine(item)">{{ relationLine(item) }}</small>
           </span>
         </component>
@@ -273,8 +274,8 @@ onBeforeUnmount(() => { request?.abort(); outgoingRequest?.abort(); graphObserve
   <section v-else-if="layout === 'graph' && loaded && (graphNodes.length > 0 || hasRelated)" class="page-connections page-connections-graph" :aria-label="t.connections.label">
     <div class="connections-bar">
       <ul ref="relatedList" class="connections-tags" :aria-label="t.connections.relatedPages">
-        <li v-for="item in graphNodes.slice(0, 6)" :key="`${item.relation}-${item.id}`"><component :is="hrefOf(item) ? 'a' : 'span'" class="links-here-card" :href="hrefOf(item)" :title="item.relation"><AtlasIcon :name="item.icon ?? 'link'" :size="12" aria-hidden="true" /><span>{{ item.title }}</span></component></li>
-        <li v-for="item in hasRelated ? related : []" :key="`related-${item.id}`"><a class="links-here-card" :href="pageLink(item.id)" :title="t.connections.similarIn(item.spaceName)"><AtlasIcon name="page" :size="12" aria-hidden="true" /><span>{{ item.title }}</span></a></li>
+        <li v-for="item in graphNodes.slice(0, 6)" :key="`${item.relation}-${item.id}`"><component :is="hrefOf(item) ? 'a' : 'span'" class="links-here-card" :href="hrefOf(item)" :title="item.relation"><AtlasIcon :name="item.icon ?? 'link'" :size="12" aria-hidden="true" /><InlineMarkdown :text="item.title" /></component></li>
+        <li v-for="item in hasRelated ? related : []" :key="`related-${item.id}`"><a class="links-here-card" :href="pageLink(item.id)" :title="t.connections.similarIn(item.spaceName)"><AtlasIcon name="page" :size="12" aria-hidden="true" /><InlineMarkdown :text="item.title" /></a></li>
       </ul>
       <details v-if="graphNodes.length" :key="pageId" class="connections-map" @toggle="drawGraph()">
       <summary><AtlasIcon name="network" :size="14" aria-hidden="true" />{{ t.connections.map }}<span>{{ graphNodes.length }}</span></summary>
@@ -284,12 +285,12 @@ onBeforeUnmount(() => { request?.abort(); outgoingRequest?.abort(); graphObserve
           <li v-for="item in graphNodes.filter((_, index) => index % 2 === side)" :key="`${item.relation}-${item.id}`">
             <component :is="hrefOf(item) ? 'a' : 'div'" class="connections-graph-node" :href="hrefOf(item)" :data-node="`${item.relation}-${item.id}`">
               <small class="connections-graph-kind">{{ item.relation }}</small>
-              <span>{{ item.title }}</span>
+              <InlineMarkdown :text="item.title" />
               <small v-if="item.spaceName && (!spaceId || item.spaceId !== spaceId)" class="links-here-space">{{ item.spaceName }}</small>
             </component>
           </li>
         </ul>
-        <div ref="graphCenter" class="connections-graph-center"><small>{{ t.connections.reading }}</small>{{ pageTitle || t.connections.thisPage }}</div>
+        <div ref="graphCenter" class="connections-graph-center"><small>{{ t.connections.reading }}</small><InlineMarkdown v-if="pageTitle" :text="pageTitle" /><template v-else>{{ t.connections.thisPage }}</template></div>
       </div>
 
       <p v-if="total > items.length" class="connections-graph-description">{{ t.connections.graphLimit(items.length, total) }}</p>

@@ -27,6 +27,7 @@ import AtlasIcon from "./AtlasIcon.vue";
 import LoadingSkeleton from "./LoadingSkeleton.vue";
 import EmptyState from "./settings/EmptyState.vue";
 import ErrorState from "./settings/ErrorState.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
 import { isPlainNavigationClick, pageLink } from "../pageLinks";
 /**
  * The recent and favourite pages under the empty search. The first row is preselected and Enter opens it (F13); `activeIndex` -1 says
@@ -90,7 +91,7 @@ void load();
       <section v-for="group in indexedGroups" :key="group.title" class="search-group" :class="{ 'atlas-stagger': !earlier }" role="group" :aria-label="group.title">
         <h3 class="search-group-title">{{ group.title }}<span>{{ group.items.length }}</span></h3>
         <a v-for="item in group.items" :key="item.id" class="search-result" :id="`suggested-result-${item.index}`" role="option" :aria-selected="item.index === Math.max(props.activeIndex, 0)" :tabindex="item.index === Math.max(props.activeIndex, 0) ? 0 : -1" :class="{ active: item.index === Math.max(props.activeIndex, 0) }" @pointermove="pointerSelect($event, item.index)" @focus="emit('select', item.index)" @mousedown.prevent :href="pageLink(item.id)" @click="open($event, item.id)">
-          <span class="space-icon" data-color="blue"><AtlasIcon :name="group.icon" :size="18" /></span><span><strong>{{ item.title }}</strong><small>{{ item.spaceName }}<template v-if="!item.isPublished"> · {{ t.suggestions.draft }}</template></small></span>
+          <span class="space-icon" data-color="blue"><AtlasIcon :name="group.icon" :size="18" /></span><span><strong><InlineMarkdown :text="item.title" /></strong><small>{{ item.spaceName }}<template v-if="!item.isPublished"> · {{ t.suggestions.draft }}</template></small></span>
         </a>
       </section>
     </div>

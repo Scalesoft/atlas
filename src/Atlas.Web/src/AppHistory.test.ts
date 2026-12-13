@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { leaveTitle, titleField, titleText, typeTitle } from "./testing/documentTitle";
 import { defineComponent, h, onMounted, watch } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
@@ -39,7 +40,7 @@ async function startEditing(app: VueWrapper) {
   app.getComponent(DocumentEditor).vm.$emit("editIntent", "point"); await flushPromises();
 }
 /** A writer's title is a field, not a heading (3.6-A). */
-const titleOf = (app: VueWrapper) => (app.get(".document-title-text").element as HTMLTextAreaElement).value;
+const titleOf = (app: VueWrapper) => titleText(app.element);
 async function start(role = "Writer", custom?: Route) {
   counters.mounts = 0; counters.hydratedMarkdown = ""; counters.resolveDetailDraft.mockClear(); counters.discardDetailDraft.mockClear();
   const team: Route = path => {
@@ -121,15 +122,15 @@ describe("history integration", () => {
       if (path === "/api/pages/page-1/publish") return new Promise(resolve => { resolvePublish = resolve; });
     });
     await startEditing(app);
-    await app.get(".document-title-text").setValue("Saved revision");
-    await app.get(".document-title-text").trigger("blur");
+    await typeTitle("Saved revision", app.element);
+    leaveTitle(app.element);
     await vi.dynamicImportSettled(); await flushPromises();
     await app.get(".document-primary-actions .publish-button").trigger("click");
     await flushPromises();
     expect(resolvePublish).toBeTypeOf("function");
     // A change typed while the publication is on its way is a new change, waiting for the next checkpoint.
     await app.get(".editor-test-change").trigger("click");
-    await app.get(".document-title-text").setValue("Later unsaved revision");
+    await typeTitle("Later unsaved revision", app.element);
     resolvePublish(response({ ...page, title: "Saved revision", version: 3, publishedVersion: 3 }));
     await flushPromises();
     expect(titleOf(app)).toBe("Later unsaved revision");

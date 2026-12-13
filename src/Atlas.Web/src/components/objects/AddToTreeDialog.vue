@@ -7,6 +7,7 @@ import t from "../../i18n/components-objects";
 import { organizationApi, treeReferenceApi, type OrganizationTreeItem } from "../../organization";
 import { isPageNode } from "../../treeMove";
 import AppDialog from "../AppDialog.vue";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import PageLocationPicker from "../PageLocationPicker.vue";
 import { Button } from "../ui/button";
 
@@ -58,7 +59,7 @@ async function add() {
 <template>
   <AppDialog :title="t.addToTree.title" :open="open" @close="emit('close')">
     <form id="add-to-tree-form" class="add-to-tree" @submit.prevent="add">
-      <p v-if="object?.title">{{ object.title }}</p>
+      <p v-if="object?.title"><InlineMarkdown :text="object.title" /></p>
       <label v-if="spaces.length > 1" class="add-to-tree-space">{{ t.addToTree.space }}
         <select v-model="spaceId" data-add-to-tree-space><option v-for="space in spaces" :key="space.id" :value="space.id">{{ space.name }}</option></select>
       </label>

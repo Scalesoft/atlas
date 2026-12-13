@@ -18,6 +18,8 @@ import TrashList from "./settings/TrashList.vue";
 import InlineReveal from "./settings/InlineReveal.vue";
 import SearchableChoiceList from "./settings/SearchableChoiceList.vue";
 import LoadMoreButton from "./LoadMoreButton.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
+import { plainTitle } from "../objects/relationsApi";
 
 const props = defineProps<{
   spaceId: string;
@@ -261,7 +263,7 @@ onBeforeUnmount(() => {
   <ConfirmDialog v-if="page && (startWithTrash || confirmTrash)" :open="dialogOpen && confirmTrash" :title="t.org.trashPageTitle" :confirm-label="t.org.moveToTrash" confirm-icon="trash"
     :busy="busy" :error="error || (!allowed ? t.org.orgAvailable : undefined)"
     :confirm-disabled="!allowed || loading || conflict || !tree || (hasChildren && !includeSubtree)" @confirm="trash" @cancel="close" @closed="startWithTrash && emit('close')">
-    <p><strong>{{ page.title }}</strong> {{ t.org.trashNoteTitled }}<template v-if="boardsBelow">{{ " " + t.org.trashBoards(boardsBelow) }}</template></p>
+    <p><strong><InlineMarkdown :text="page.title" /></strong> {{ t.org.trashNoteTitled }}<template v-if="boardsBelow">{{ " " + t.org.trashBoards(boardsBelow) }}</template></p>
     <template v-if="hasChildren">
       <Label class="organization-check"><input v-model="includeSubtree" type="checkbox" />{{ t.org.includeSubtree(excluded.size - 1, excluded.size) }}</Label>
       <p class="help">{{ t.org.hasSubpages }}</p>
@@ -291,13 +293,13 @@ onBeforeUnmount(() => {
             <Button v-if="conflict || error" variant="outline" class="organization-refresh" :disabled="loading || busy" @click="load()">{{ conflict ? t.org.reloadList : t.org.retry }}</Button>
           </InlineReveal>
         </div>
-        <div v-if="page || board" class="organization-context"><span class="organization-page-icon"><AtlasIcon :name="board ? 'layout-dashboard' : 'page'" :size="22" /></span><div><strong>{{ (page ?? board)!.title }}</strong><small>{{ sourceName }}</small></div></div>
+        <div v-if="page || board" class="organization-context"><span class="organization-page-icon"><AtlasIcon :name="board ? 'layout-dashboard' : 'page'" :size="22" /></span><div><strong><InlineMarkdown :text="(page ?? board)!.title" /></strong><small>{{ sourceName }}</small></div></div>
         <fieldset v-if="page || board" :disabled="mutationsDisabled" class="organization-fields">
           <form class="organization-section" :aria-label="board ? t.org.moveBoard : t.org.movePage" @submit.prevent="move">
             <h3>{{ t.org.locationInSpace }}</h3>
             <PageLocationPicker id="organization-parent" v-model="parentId" :items="pageItems" :excluded="excluded" :root-label="sourceName" :disabled="mutationsDisabled" :label="t.org.underPage" />
             <div class="organization-position">
-              <button type="button" class="organization-disclosure" aria-controls="organization-position-reveal" :aria-expanded="positionOpen" @click="positionOpen = !positionOpen">{{ t.org.order(beforeId ? siblings.find(item => item.id === beforeId)?.title ?? '' : undefined) }}</button>
+              <button type="button" class="organization-disclosure" aria-controls="organization-position-reveal" :aria-expanded="positionOpen" @click="positionOpen = !positionOpen">{{ t.org.order(beforeId ? plainTitle(siblings.find(item => item.id === beforeId)?.title) : undefined) }}</button>
               <InlineReveal id="organization-position-reveal" v-model:open="positionOpen">
                 <PageLocationPicker id="organization-before" v-model="beforeId" :items="positionOptions" :disabled="mutationsDisabled" :label="t.org.placeBefore" :root-label="t.org.endOfLevel" />
               </InlineReveal>
@@ -331,12 +333,12 @@ onBeforeUnmount(() => {
             :empty-title="t.org.trashEmpty" :empty-text="t.org.trashEmptyText" @left="purged" @person="close">
             <LoadMoreButton v-if="hasMore" class="organization-more" :busy="loading" :disabled="busy" @click="load(true)" />
             <template #purge="{ item }">
-              <p v-if="item.type === 'board'">{{ t.org.board }} <strong>{{ item.title }}</strong> {{ t.org.purgeBoard }}</p>
-              <p v-else>{{ t.org.page }} <strong>{{ item.title }}</strong> {{ t.org.purgePage }}</p>
+              <p v-if="item.type === 'board'">{{ t.org.board }} <strong><InlineMarkdown :text="item.title" /></strong> {{ t.org.purgeBoard }}</p>
+              <p v-else>{{ t.org.page }} <strong><InlineMarkdown :text="item.title" /></strong> {{ t.org.purgePage }}</p>
             </template>
           </TrashList>
           <form v-if="selectedTrash" class="organization-section organization-restore" @submit.prevent="untrash">
-            <h3>{{ t.org.restoreTitle(selectedTrash.title) }}</h3>
+            <h3>{{ t.org.restoreTitle(plainTitle(selectedTrash.title)) }}</h3>
             <fieldset class="organization-fields" :disabled="busy || loading || conflict || !tree">
               <PageLocationPicker id="organization-restore-parent" v-model="restoreParent" :items="pageItems" :disabled="mutationsDisabled" :label="t.org.restoreLocation" />
               <Label v-if="selectedTrash.type !== 'board'" class="organization-check"><input v-model="restoreSubtree" type="checkbox" />{{ t.org.restoreSubpages }}</Label>
