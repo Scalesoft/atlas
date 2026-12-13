@@ -25,12 +25,11 @@ public static class InstallationModules
     private static string Queue(string jobId) => "INSERT INTO \"JobRun\"(\"JobId\",\"Trigger\",\"Reason\",\"State\") "
         + $"VALUES ('{jobId}','event','Obnova zálohy','queued') ON CONFLICT DO NOTHING";
 
-    /// <summary>The pages' derived rows after a restore. The search documents of every page are rebuilt from its revisions
-    /// (SearchDocuments, in C# since migration 2026110935); the page links and the contact mentions, derived by code, are requested
-    /// as rebuild jobs; contributions are the newest revision of each author, as a written revision keeps them
+    /// <summary>The pages' derived rows after a restore. The search documents of every page, the page links and the contact mentions,
+    /// derived by code (SearchDocuments computes a page's body in code since 5.4), are requested as rebuild jobs, which Úlohy shows; contributions are the newest revision of each author, as a written revision keeps them
     /// (ContentRowEffects). The 3.4 and 3.6 content conversions are requested again: a backup taken before or during its run brings
     /// pages in the 3.3 shape back, and a run over converted content reads nothing.</summary>
-    public static readonly string PagesRebuild = Search.SearchDocuments.RebuildAllSql + "; "
+    public static readonly string PagesRebuild = Queue(Search.SearchDocumentsRebuildJob.JobId) + "; "
         + Queue(PageLinks.PageLinkRebuildJob.JobId) + "; "
         + Queue(Contacts.PageObjectMentionRebuildJob.JobId) + "; "
         + "INSERT INTO \"PageContribution\"(\"UserId\",\"PageId\",\"LastRevisionVersion\") "

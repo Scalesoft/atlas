@@ -120,8 +120,11 @@ public sealed class SearchWithoutDatabaseLogicMigrationTests
     }
 
     /// <summary>What search.documents-rebuild and the boards' and comments' restore rebuilds write.</summary>
-    private static Task RebuildAsync(string connectionString) => ExecuteAsync(connectionString, SearchDocuments.RebuildAllSql + ";\n"
-        + BoardSearch.RefreshSql("IN (SELECT \"Id\" FROM \"Board\")") + ";\n" + CommentWrites.SearchRefreshSql("IN (SELECT \"Id\" FROM \"Comment\")"));
+    private static async Task RebuildAsync(string connectionString)
+    {
+        await SearchRebuild.AllAsync(connectionString);
+        await ExecuteAsync(connectionString, BoardSearch.RefreshSql("IN (SELECT \"Id\" FROM \"Board\")") + ";\n" + CommentWrites.SearchRefreshSql("IN (SELECT \"Id\" FROM \"Comment\")"));
+    }
 
     /// <summary>
     /// Pages that exercise every rule of the documents: headings in and out of code fences, duplicate titles with their anchors, links

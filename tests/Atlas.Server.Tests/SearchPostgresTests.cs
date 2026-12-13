@@ -113,6 +113,7 @@ public sealed class SearchPostgresTests
             Assert.Contains(cpp, await Find(connection, actor, "cpp"));
             // New publications are written by the code since 2026110935 (SearchDocuments: AddPage with a channel) and include aliases in body text.
             var bodyOnly = await AddPage(connection, actor, space, "Typový systém", "Pravidla typů v C# a .NET.", true, ContentChannels.Web);
+            await Search.SearchRebuild.AllAsync(settings.ConnectionString);
             Assert.Contains(bodyOnly, await Find(connection, actor, "C#"));
             Assert.DoesNotContain(bodyOnly, await Find(connection, actor, "C++"));
             foreach (var sample in new[] { "C#", "C++", "c sharp", "cpp", "C++/CLI a C# na .NET", "C++20 a C#12", "abc# abc++ cppcheck", "PŘÍSTUPY uživatelů", "OpenID / .NET", "\" OR 1=1 --" })
@@ -189,7 +190,6 @@ public sealed class SearchPostgresTests
             INSERT INTO "Page"("Id","SpaceId","OwnerId","Version") VALUES (@id,@space,@actor,1);
             {revisionInsert}
             UPDATE "Page" SET "PublishedRevisionId" = CASE WHEN @published THEN @revision ELSE NULL END WHERE "Id" = @id;
-            {(channel is null ? "" : Atlas.Server.Features.Search.SearchDocuments.RebuildAllSql)}
             """, connection);
         command.Parameters.AddWithValue("id", id); command.Parameters.AddWithValue("revision", revision); command.Parameters.AddWithValue("actor", actor);
         command.Parameters.AddWithValue("space", space); command.Parameters.AddWithValue("title", title); command.Parameters.AddWithValue("body", body); command.Parameters.AddWithValue("published", published);

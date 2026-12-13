@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Atlas.Server.Platform.Content;
 
@@ -266,10 +268,10 @@ public static partial class SearchText
     }
 
     /// <summary>
-    /// A specification (```a-openapi, 5.4; behind a quote's or a list's prefix, or in a table cell's a-YAML too) as its file name and its
-    /// source, as its source read before: no fence, uploader or mode. One pass over the lines.
+    /// A specification (```a-openapi, 5.4; behind a quote's or a list's prefix, or in a table cell's a-YAML too) as its file name and,
+    /// with <paramref name="source"/>, its source, as its source read before: no fence, uploader or mode. One pass over the lines.
     /// </summary>
-    private static string OpenApiFences(string markdown)
+    private static string OpenApiFences(string markdown, bool source = true)
     {
         if (!markdown.Contains("a-openapi", StringComparison.Ordinal))
         {
@@ -291,6 +293,10 @@ public static partial class SearchText
                 case 1 when body.TrimEnd(" \t") is "---":
                     state = 2;
                     continue;
+                case 1 when run >= size && body[0] == close && body[run..].TrimEnd(" \t").IsEmpty:
+                    // A fence without its separator (a syntax example) ends here as well.
+                    state = 0;
+                    continue;
                 case 1:
                     // The header: its file name stays, the uploader and the mode go.
                     if (body.StartsWith("filename:", StringComparison.Ordinal))
@@ -304,11 +310,94 @@ public static partial class SearchText
                         state = 0;
                         continue;
                     }
+                    if (!source)
+                    {
+                        continue;
+                    }
                     break;
             }
             result.Append(line).Append('\n');
         }
         return result.ToString(0, Math.Max(0, result.Length - 1));
+    }
+
+    /// <summary>The longest specification text one page adds to its body, in characters (code points, as PostgreSQL's <c>left</c> counted).</summary>
+    public const int MaxComponentText = 300_000;
+
+    /// <summary>
+    /// The searchable body of a revision (the search documents' <c>Body</c>): its Markdown without password references, then the source of
+    /// every OpenAPI specification of its document, at most <see cref="MaxComponentText"/> characters. Markdown written since 5.4 carries
+    /// a specification in its ```a-openapi fence (MarkdownDialect.OpenApiMarkdown), which stays in the body as its file name only, so the
+    /// specification is indexed once and as far as before; Markdown written before carries none, and its body is the one the database
+    /// computed (SearchBodyTests).
+    /// </summary>
+    public static string Body(string markdown, string contentJson)
+    {
+        var text = StripSecretDirectives(markdown);
+        if (!contentJson.Contains("\"openapi\"", StringComparison.Ordinal))
+        {
+            return text;
+        }
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(contentJson, documentOptions: new JsonDocumentOptions { MaxDepth = 512 });
+        }
+        catch (JsonException)
+        {
+            return text;
+        }
+        var sources = new List<string>();
+        void Visit(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject value:
+                    if (value["type"] is JsonValue type && type.TryGetValue(out string? name) && name == "openapi"
+                        && value["attrs"]?["data"] is JsonObject data && data["source"] is JsonValue source && source.TryGetValue(out string? specification))
+                    {
+                        sources.Add(specification);
+                    }
+                    foreach (var (_, child) in value)
+                    {
+                        Visit(child);
+                    }
+                    break;
+                case JsonArray array:
+                    foreach (var child in array)
+                    {
+                        Visit(child);
+                    }
+                    break;
+            }
+        }
+        try
+        {
+            Visit(root);
+        }
+        catch (ArgumentException)
+        {
+            // A key twice: the reader refuses the document lazily; its text is still indexed.
+            return text;
+        }
+        var component = string.Join("\n\n", sources);
+        // No source or only empty ones: the text alone, as the database's body was (CASE WHEN c.text='').
+        return component.Length == 0 ? text : OpenApiFences(text, source: false) + "\n\n" + LeftCodePoints(component, MaxComponentText);
+    }
+
+    /// <summary>The first <paramref name="count"/> code points of <paramref name="value"/> (PostgreSQL's <c>left</c>).</summary>
+    private static string LeftCodePoints(string value, int count)
+    {
+        if (value.Length <= count)
+        {
+            return value;
+        }
+        var end = 0;
+        for (var points = 0; points < count && end < value.Length; points++)
+        {
+            end += char.IsHighSurrogate(value[end]) && end + 1 < value.Length && char.IsLowSurrogate(value[end + 1]) ? 2 : 1;
+        }
+        return value[..end];
     }
 
     /// <summary>Password references out of an author's working text before it may reach a model (E2, E4): the exact rule of
