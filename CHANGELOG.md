@@ -36,6 +36,9 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Ve zdroji diagramu je vidět kurzor kolegy se jménem, jako v textu stránky, a váš kurzor vidí kolegové ve svém zdroji.
 - Velký diagram je na stránce čitelný: zmenší se nejvýš na polovinu, místo aby se vešel celý, a blok se pak posouvá (do výšky nejvýš 640 px). Dlouhý vývojový diagram byl dřív tenká čárka.
 - Výseče koláče mají barvy grafů editoru, dřív téměř splývaly.
+- Kurzor kolegy ve zdroji diagramu sedí na svém znaku (dřív byl posunutý o polohu editoru v okně); na prvním řádku je jméno pod ním.
+- Velké diagramy (vývojový se 400 uzly, třídy 100, ER 60) se v dialogu otevřou nahoře, ne mimo dosah posuvníku; jejich kreslení nezastaví tažení na tabuli ani v náhledu, Mermaid neměří žádnou čáru dvakrát a tah čáry ve velkém diagramu stojí každým pohybem stejně jako v malém. Lišta vybrané části a puštění do volného místa platí i v náhledu posunutém do strany.
+- Klávesnice zůstane v kresbě i po Zpět a Znovu, které odeberou nebo vymění část, na které byla; Ctrl+Z a Ctrl+Shift+Z fungují i s klávesnicí na samotném dialogu. Esc na tlačítku „Otevřít diagram“ po zavření dialogu vrátí kurzor do textu napoprvé.
 - Blok na tabuli (diagram, graf, informační box, kód…) upravuje víc lidí zároveň jako stránku: každý vidí text a kurzor ostatních hned, nic se nepřepíše a tabule dostane jejich úpravy pár sekund po napsání (ostatní diváci je uvidí tehdy, pisatelé hned). Když blok mezitím změní někdo jiný (Zpět na tabuli, AI přes MCP), změna dorazí do otevřeného editoru jako úprava kolegy a rozepsaný text zůstane. Tlačítko Zpět tabule při úpravě bloku vrací poslední krok v bloku.
 
 ### Vedení čar na tabuli
@@ -44,6 +47,10 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Ruční vedení lomené spojnice: úseky se posouvají tažením i šipkami, dvojklik úsek rozdělí, srovnané úseky se slijí; body napojení (strana, čtvrtiny, rohy) a popisek posuvný po čáře. Nepovinné vlastnosti spojnice `points`, `fromAt`, `toAt`, `labelAt` (ověřené na serveru, v dávce i v `atlas_edit_board`); bez nich dnešní chování. „Automatické vedení“ v liště vrátí spojnici k automatické trase.
 - Spojnice karty, kterou posunul kolega, vrácení nebo zarovnání, se na nové trase plynule objeví spolu s kartou a nezůstanou viset na jejím starém místě.
 - Psaní v kartě tabule s mnoha spojnicemi už znovu nehledá karty kolem každé spojnice.
+- Oblá spojnice se tvaruje body na ní: tažení kdekoli po vybrané čáře nebo za bledý úchyt uprostřed úseku (Enter z klávesnice) přidá bod a táhne ho, kulatý úchyt bod posouvá (myší, šipkami po mřížce 8 px), dvojklik nebo Delete ho odebere; popisek se posouvá po křivce. Křivka vede body hladce (Catmull-Rom) a nově kreslená spojnice vypadá už při tažení, jak bude. Změna druhu čáry ruční body zahodí.
+- Popisek spojnice je široký jako jeho text (nejvýš 240 px, láme se mezi slovy, dřív písmeno na řádek), prázdný má místo pro nápovědu a jeho okraj má barvu spojnice. Vybraná spojnice si drží svou barvu a pod ní je bledý pruh zvýraznění; animovaný tok běží plynule bez skoku.
+- Spojnice jsou na Tab hned za kartou, ze které vedou, Delete je smaže a fokus klávesnice má obrys 2 px jako jinde. Bílá a černá spojnice se v tmavém motivu neslijí, výběr barvy zavře paletu a vrátí fokus na tlačítko, Esc nad vyprázdněným popiskem či názvem text vrátí.
+- Název rámu je široký jako jeho text na jednom řádku, u okraje rámu oříznutý trojtečkou (celý v `title`), v barvě a tloušťce písma rámu; dřív se lámal po písmenech.
 
 ### API ve stránce
 - Tabulky v popisech operací a schémat v dokumentaci API (Scalar) už nezužují sloupce na pár písmen: sloupec je široký aspoň jako jeho nejdelší slovo či kód, kód a slova se uvnitř nelámou, dlouhý text se zalamuje a tabulka širší než sloupec se posouvá ve vlastním rámečku.
@@ -67,6 +74,24 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Obsah dokumentu se ve zdroji píše jako blok ```` ```a-toc ```` a jde v něm upravit název a rozsah úrovní nadpisů (dosud byl chráněný). Stejně ho zapisuje export, API a MCP.
 - Nadpis s odkazem na stránku se ve zdroji dá upravovat (dosud byl chráněný) a odkaz zůstane odkazem na stránku. Text jako `:secret{…}` v tabulce už nebrání otevření zdroje.
 - Každý uzel a značka editoru má deklarovaný tvar v Markdownu a test shody ho ověřuje ve všech kontextech (odstavec, nadpis, seznamy, citace, informační box, buňka tabulky) se záludnými texty, v editoru, na serveru i na cestě MCP. Nová komponenta bez tvaru, nebo taková, kterou by zdroj zbytečně zamkl, neprojde sestavením.
+
+### Jedna synchronizace
+- Co se píše editorem, se slučuje po znacích v jednom živém dokumentu Yjs i mimo text stránky; co se vybírá nebo posouvá, zůstává záznamem (dávky tabule). Živé dokumenty mají druhy (první část id: `page`, `board-item`), každý se svým úložištěm, autorizací, strážcem hesel, barvami a limitem velikosti; stránky se chovají beze změny.
+- Text poznámky, textu a tvaru na tabuli je živý dokument jako blok: dva lidé píšou zároveň, vidí kurzory a nic se nepřepíše. Naplní ho první pisatel z Markdownu položky, server propisuje text do položky jako dávku posledního pisatele (nejvýš 4000 znaků) a konec úpravy je jeden krok Zpět tabule. Než sdílený editor dokument převezme, píše se do záskoku a klávesy nepropadnou.
+- Název rámu a skupiny a popisek spojnice jsou živý řádkový text téhož druhu (popisek a skupina nejvýš 200 znaků): Enter úpravu ukončí, Esc vrátí vlastní vyprázdnění, ne kolegovu úpravu. Třícestné sloučení textu zbývá jen pro pole kontaktu, osobní poznámky a jako záloha, když se relace nepřipojí.
+- Text zapsaný zvenku (Zpět tabule, editor bez relace, osobní API, MCP) do bloku nebo textu, který někdo upravuje, dorazí do jeho dokumentu jako úprava kolegy a rozepsané zůstane. Jen text, který server přečte jinak, než je napsaný (odkaz na tabuli či prostor, obrázek), dokument ukončí a pisatelé se připojí znovu i se svými nepotvrzenými úpravami.
+- Poznámka delší, než položka unese, už neblokuje zápis zvenku navždy: když v dokumentu nikdo není, zápis projde a dokument převezme jeho text.
+- Ukončená úprava textu i bloku na tabuli drží relaci (sdílený editor jen pro čtení), dokud server psaní nepotvrdí (nejvýš 10 s); dřív mohl provider zahodit poslední úhozy.
+- Kontakt ve stránce se mění živě: změna kontaktu kdekoli (adresář, jiná stránka, MCP) se ve všech otevřených stránkách, které ho ukazují, objeví hned, místo po 30 s. Relace stránky zná její kontakty podle verze, kterou účastník čte; kontakt jen z konceptu se dozví jen ten, kdo stránku smí upravovat. Nejvýš 200 kontaktů na stránku.
+- Kurzor zůstane, kde pisatel byl, když se stránka nahrazená jinde (Použít ze zdroje, obnova verze) tiše znovu připojí; dřív skočil na začátek stránky.
+- Text napsaný hned po nahrazení stránky někým jiným se uloží, nikdy falešné „Uloženo“: dopíše se i úprava z doby, kdy se čekalo na projekci, a napsané bloky se vrátí na své místo, ne podruhé.
+
+### Provoz
+- Migrace `2026120910_diagram_source_text` a úloha „Převod zdroje diagramů na text“ (`pages.diagram-source`, pracovní i publikované verze) převedou zdroj diagramů do textu uzlu; do jejího konce kód čte oba tvary. Migrace `2026121010_board_item_collaboration` přidá tabulky živých dokumentů bloků a textů tabule (smažou se s položkou, zálohy je vynechávají).
+- `POST /boards/{id}/items/{itemId}/collaboration` otevře pisateli tabule živý dokument bloku nebo textu.
+- Perzistence serveru přešla z nativního SQL a HQL na mapované entity, QueryOver a LINQ (bez změny chování; zbylé nativní dotazy jsou zdůvodněné).
+- Závislost `Microsoft.Bcl.Cryptography` je připnutá na opravenou 10.0.16 (GHSA-jhxf-6qff-p2jg, přes OpenIddict a `Microsoft.IdentityModel.Tokens`).
+- Záloha do gitu řekne, proč git nešel spustit (kód a zpráva systému), místo vždy „není nainstalován“.
 
 ## 5.3 · Vivid Vanilla
 
