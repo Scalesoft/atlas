@@ -3,14 +3,23 @@ import { describe, expect, it } from 'vitest'
 import mermaid from 'mermaid'
 import { cleanPaste, describeParseError, originalLine, secondDiagramLine, twoDiagramsProblem, unsafeProblem, withoutFetches } from './problems'
 
+const parses = (text: string) => mermaid.parse(text).then(() => true, () => false)
 const failure = async (source: string) => { try { await mermaid.parse(source) } catch (cause) { return cause } throw new Error('parsed') }
 
 describe('diagram source problems', () => {
-  it('finds the second diagram of the owner\'s pasted-twice source and keeps only the first', () => {
+  it('finds the second diagram of the owner\'s pasted-twice source and keeps only the first', async () => {
     const first = 'flowchart LR\n  A --> B\n  class D,F,M done'
     const source = `${first}\nDiagram (Mermaid):\nflowchart LR\n  A --> B`
     expect(secondDiagramLine(source)).toBe(4)
-    expect(twoDiagramsProblem(source)).toMatchObject({ line: 4, fix: { source: first } })
+    expect(await twoDiagramsProblem(source, parses)).toMatchObject({ line: 4, fix: { source: first } })
+    // The caption a copied block carried above its „Diagram (Mermaid):“ goes with the second diagram: Mermaid reads the first one
+    // without that line and not with it. A last statement Mermaid reads stays.
+    expect(await twoDiagramsProblem(`${first}\nPostup objednávky\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ line: 5, fix: { source: first } })
+    expect(await twoDiagramsProblem(`${first}\n\nPostup\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ fix: { source: first } })
+    expect(await twoDiagramsProblem(`${first}\n  B --> C\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ fix: { source: `${first}\n  B --> C` } })
+    // A second header is no copy: nothing above it is a caption.
+    expect(await twoDiagramsProblem('flowchart LR\n  A --> B\nPostup objednávky\nsequenceDiagram\n  A->>B: x', parses))
+      .toMatchObject({ line: 4, fix: { source: 'flowchart LR\n  A --> B\nPostup objednávky' } })
     expect(secondDiagramLine('flowchart LR\n  A --> B\nsequenceDiagram\n  A->>B: x')).toBe(3)
     // A node named like a diagram type is no second diagram.
     expect(secondDiagramLine('flowchart LR\n  pie --> graph\n  block')).toBeUndefined()
