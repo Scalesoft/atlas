@@ -8,8 +8,11 @@ body {
    the dock over the page) moves by the bar's width or half of it. Overlay scrollbars take no room and change nothing. */
 html { scrollbar-gutter: stable; }
 /* That room, empty on a short page, continues the workspace beside it: the surface where the workspace reaches the edge, the canvas
-   around the islands. */
-:root[data-layout="connected"] { background: var(--surface); }
+   around the islands. On screen only: print paints its own page. (A modal dialog's backdrop does not cover the room.) */
+@media screen {
+  html { background: var(--canvas); }
+  html[data-layout="connected"] { background: var(--surface); }
+}
 .atlas:not(.md-editor):not(.md-editor *),
 .atlas *:not(.md-editor):not(.md-editor *):not(.md-editor):not(.md-editor *) {
   box-sizing: border-box;

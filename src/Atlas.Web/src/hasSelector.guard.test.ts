@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const sourceRoot = resolve(process.cwd(), "src");
 const roots = [sourceRoot, resolve(process.cwd(), "../Atlas.Markdown/src")];
-const EDITOR_ANCESTORS = ["workspace", "workspace-content", "workspace-body", "document-body", "document-editor-surface", "atlas-document-editor", "md-editor", "editor-body", "paper", "paper-inner", "ProseMirror"];
+const EDITOR_ANCESTORS = ["atlas", "workspace", "workspace-content", "workspace-body", "document-body", "document-editor-surface", "atlas-document-editor", "md-editor", "editor-body", "paper", "paper-inner", "ProseMirror"];
 
 /** Every remaining `:has(` per file (relative to src/Atlas.Web), measured cheap. Lower a count when one goes; never raise one. */
 const ALLOWED: Record<string, number> = {
@@ -65,6 +65,8 @@ const ALLOWED: Record<string, number> = {
   "../Atlas.Markdown/src/plugins/diagrams/drawing.css": 3,
   "../Atlas.Markdown/src/plugins/secrets/style.css": 1,
   "../Atlas.Markdown/src/styles/drag.css": 2,
+  // On a table's wrapper (its column count, its controls' state, a drag): within the noise on a page with 40 tables once the cell
+  // selection's `.tableWrapper:has(.selectedCell) *::selection` went (that one alone: 1.9 ms instead of 0.5 ms per change).
   "../Atlas.Markdown/src/styles/tables.css": 6,
 };
 
@@ -94,7 +96,7 @@ describe(":has() selectors", () => {
       // item (boardBlockLayouts.css), measured cheap on a board.
       const selector = text.slice(0, match.index).split(/[{};]/).at(-1)!;
       const block = /(?<!\.board-block )\.ProseMirror(?::not\([^)]*\))*\s*>/.test(selector);
-      if (block || classes.some(each => EDITOR_ANCESTORS.includes(each)) || /:root|(^|[^\w-])(html|body|main)$/.test(compound))
+      if (block || classes.some(each => EDITOR_ANCESTORS.includes(each)) || /:root|^(html|body|main)(?![\w-])/.test(compound))
         findings.push(`${name}: ${match[0]}`);
     }
     expect(findings).toEqual([]);

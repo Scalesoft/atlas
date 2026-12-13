@@ -83,7 +83,7 @@
 
 /* The Kanban takes the workspace's width (level K, kanban/workspaceBleed.ts): its block of the page, and only that one, lets it reach past
    the reading measure (every top-level block contains its paint, which would clip it, and is skipped while off screen). The block carries
-   `data-workspace-bleed` (workspaceBleed.ts), not a :has() over the editor's blocks. */
+   `data-workspace-bleed` (the overview's own node view: workspaceBleed.ts; a block holding it deeper: overviewNode.ts), not a :has(). */
 .md-editor.paper .editor-body .ProseMirror > [data-workspace-bleed] { contain: style; content-visibility: visible; }
 
 /* The reader's view of the page (requirementViewMode.ts): the state filter and the level NONE as classes on every top-level block of a section
