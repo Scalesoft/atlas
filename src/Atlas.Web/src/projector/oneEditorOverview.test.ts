@@ -351,8 +351,15 @@ describe("the requirements overview in the one editor", () => {
     await vi.waitFor(() => expect([...block(2).classList, ...block(3).classList]).toEqual(expect.arrayContaining(["is-opened"])));
     expect(block(2).title).toBe("");
     expect(block(4).classList).toContain("is-filtered-out");
+    // The rest of the page steps back by the root's class (requirements.css): it holds exactly while an opened block shows, also in the
+    // moment after Esc before the view lays out again, so the page never brightens a frame early (5.4).
+    const dims = () => expect(editor.view.dom.classList.contains("rq-has-opened")).toBe(!!editor.view.dom.querySelector(":scope > .is-opened"));
+    expect(editor.view.dom.classList).toContain("rq-has-opened");
     editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    dims();
     await vi.waitFor(() => expect(block(2).classList).toContain("is-filtered-out"));
+    dims();
+    expect(editor.view.dom.classList).not.toContain("rq-has-opened");
     expect(editor.state.selection.from).toBe(at(0));
   });
 
