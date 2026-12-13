@@ -62,11 +62,15 @@ data/type changes update it through `setOption`, and removing the block disposes
 the instance and resize observers. Size changes follow the chart container.
 
 Editing happens where the chart is shown. The title is edited in place (click or
-Enter; Enter or blur saves, Esc cancels). The chart type is a chip next to it that
-opens the type picker and applies at once. A click on the data table under the
-chart (or Enter on the block) opens the data editor: the grid stays a draft with
-**Použít** because it has many cells, the first cell is focused and Ctrl+Enter
-applies. For a linked chart the editor offers **Upravit data**, which moves the
+Enter; Enter or blur saves, Esc cancels). The chart type is changed in one way, the
+block toolbar's „Chart type“ button, which opens the type picker and applies at once; the
+chart itself carries no second control. The „Chart data“ disclosure under the chart unfolds
+in height and opacity (a button and an inert region, reversible midway). A click on the data
+table (or Enter on the block) opens the data editor under the block's toolbar, never over
+it and never flipped above the block (`chartPanelAnchor`; the block is scrolled up when it
+stands low, the panel scrolls when short of room, so **Použít** is always in reach): the
+grid stays a draft with **Použít** because it has many cells, the title is focused first and
+Ctrl+Enter applies. For a linked chart the editor offers **Upravit data**, which moves the
 caret into the first source cell (scrolled into view); **Odpojit od tabulky** stays.
 
 The type picker shows labelled SVG previews. Selecting a type preserves the

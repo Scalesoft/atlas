@@ -11,10 +11,6 @@
 .md-chart-title[tabindex] { cursor: text; border-radius: 4px; transition: background-color var(--md-motion-fast); }
 .md-chart-title[tabindex]:hover, .md-chart-title[tabindex]:focus-visible { background: var(--accent-soft, #e3f4f7); }
 .md-chart-title-input { width: 100%; box-sizing: border-box; font: inherit; }
-/* Laid over the end of the header: the type chip adds no height or width to it (3.6-0, same geometry for a reader and an editor). */
-.md-chart-kind-chip { position: absolute; inset-inline-end: 0; inset-block-start: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 11px; border-radius: 999px; border: 1px solid var(--line, #d4e4e7); background: var(--bg, #fff); cursor: pointer; transition: background-color var(--md-motion-fast) var(--md-motion-ease), border-color var(--md-motion-fast) var(--md-motion-ease); }
-.md-chart-kind-chip:hover { border-color: var(--accent, #58a9b9); background: var(--accent-soft, #e3f4f7); }
-.md-chart-kind-chip svg { width: 14px; height: 14px; }
 [data-editable] .md-chart-data { cursor: pointer; }
 .md-chart-status { color: var(--text-dim, #49676e); font-size: 11px; margin: .4rem 0; }
 .md-chart-status:empty { display: none; }
@@ -22,7 +18,7 @@
 .md-chart-inspector form { display: grid; gap: 12px; }
 .md-chart-inspector label { display: grid; gap: 6px; font-size: 12px; font-weight: 550; }
 .md-chart-help { color: var(--text-dim, #49676e); font-size: 11px; line-height: 1.5; margin: 0; }
-.md-chart-inspector .md-chart-grid-scroll { border: 1px solid var(--line, #d4e4e7); border-radius: 8px; max-height: 240px; }
+.md-chart-inspector .md-chart-grid-scroll { border: 1px solid var(--line, #d4e4e7); border-radius: 8px; max-height: min(240px, 32vh); }
 .md-chart-inspector .md-chart-data { font-size: 12px; }
 .md-chart-inspector .md-chart-data caption { padding: 8px 10px; font-size: 11px; background: var(--bg-3, #e2eef0); font-weight: 500; }
 .md-chart-inspector .md-chart-data td, .md-chart-inspector .md-chart-data th { padding: 0; position: relative; }
@@ -49,7 +45,17 @@
 .md-chart-types .md-chart-type-card[aria-checked=true] { background: var(--accent-soft, #e3f4f7); border-color: var(--accent, #58a9b9); box-shadow: inset 0 0 0 1px var(--accent, #58a9b9); }
 .md-chart-type-card[aria-checked=true] .md-chart-type-check { visibility: visible; }
 .md-chart-type-error { margin: 12px 0 0; line-height: 1.5; }
-@media (prefers-reduced-motion: reduce) { .md-chart-types .md-chart-type-card, .md-chart-title[tabindex], .md-chart-kind-chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .md-chart-types .md-chart-type-card, .md-chart-title[tabindex] { transition: none; } }
+
+/* The data disclosure unfolds in height and opacity, reversible midway; reduced motion keeps the fade (the tokens shorten it). */
+.md-chart-data-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; border-radius: 4px; }
+.md-chart-data-toggle::before { content: ''; width: 0; height: 0; border-block: 4px solid transparent; border-inline-start: 6px solid currentColor; transition: transform var(--md-motion-base) var(--md-motion-ease); }
+.md-chart-data-toggle[aria-expanded=true]::before { transform: rotate(90deg); }
+.md-chart-data-toggle:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
+.md-chart-data-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease), visibility var(--md-motion-base) var(--md-motion-ease); }
+.md-chart-data-reveal[data-open=true] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.md-chart-data-inner { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .md-chart-data-reveal { grid-template-rows: 1fr; } .md-chart-data-toggle::before { transition: none; } }
 
 /* The read actions sit at the end of the data disclosure line. */
 .md-chart-foot { position: relative; min-height: 26px; }

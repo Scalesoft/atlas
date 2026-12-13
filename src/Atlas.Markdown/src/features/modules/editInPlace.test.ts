@@ -86,7 +86,7 @@ describe('editing where a component is shown, in an editor', { timeout: 60_000 }
     const { host, controller } = mount(createChartsPlugin(), 'charts', { type: 'chart', attrs: { data: { version: 1, kind: 'bar', title: 'T', grid: [['a', 'b'], ['x', '1']] } } })
     await vi.waitFor(() => expect(host.querySelector('.md-chart-title')).not.toBeNull(), { timeout: 30_000 })
     controller.setEditable(false)
-    await vi.waitFor(() => expect(host.querySelector('.md-chart-kind-chip')).toBeNull(), { timeout: 30_000 })
+    await vi.waitFor(() => expect(host.querySelector('.md-chart-data-toggle')).not.toBeNull(), { timeout: 30_000 })
     expect(host.querySelector('.md-chart-title')?.getAttribute('tabindex')).toBeNull()
   })
   it('a heading range picked in the TOC menu applies, by click and by keyboard', async () => {
