@@ -137,7 +137,9 @@ test('space identity, article navigation, API reference and access history work 
   await expect(event).toHaveCount(1);
   await page.screenshot({ path: '../../artifacts/atlas-finishing-access-audit.png', fullPage: true, animations: 'disabled' });
 
-  const readerContext = await browser.newContext({ baseURL: process.env.ATLAS_URL });
+  // A wide screen, where the dock opens by itself (App.vue pageDockHasRoom: a workspace of 1000 px): at 1280 px the scrollbar's room the
+  // root keeps (shell.css) leaves the workspace 993 px, as a 1280 px window with a scrollbar always did.
+  const readerContext = await browser.newContext({ baseURL: process.env.ATLAS_URL, viewport: { width: 1440, height: 900 } });
   try {
     const readerPage = await readerContext.newPage(); await login(readerPage, 'browser-reader', process.env.ATLAS_E2E_READER_PASSWORD ?? `${process.env.ATLAS_E2E_PASSWORD!}-reader`);
     await readerPage.goto(`/#/spaces/${space.id}`);
