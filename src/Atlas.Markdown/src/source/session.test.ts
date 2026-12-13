@@ -1015,7 +1015,12 @@ describe('Markdown source session: a protected item or cell (P7)', () => {
     const value = rich([p('Úvod.'), { type: 'orderedList', attrs: { start: 12 }, content: [{ type: 'listItem', content: [empty(), nested(12, 'vnitřní')] }] }])
     const session = open(value)
     expect(session.text).toContain('12. \n    12. vnitřní')
+    // And it reads back as that item: the source edits it as text (it was protected whole before 5.4).
+    expect(session.blocks.size).toBe(0)
     expectNoOp(session, value)
+    const edited = contentOf(session.apply(session.text.replace('vnitřní', 'upravená')))[1]!
+    expect(edited.content![0]!.content!.map(node => node.type)).toEqual(['paragraph', 'orderedList'])
+    expect(JSON.stringify(edited)).toContain('upravená')
   })
 
   it('keeps a protected cell as it was when a row with layout before it is deleted (review)', () => {

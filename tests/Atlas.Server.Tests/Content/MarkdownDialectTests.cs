@@ -564,6 +564,20 @@ public sealed class MarkdownDialectTests
         Assert.Empty(projection.Components);
     }
 
+    /// <summary>An item whose paragraph is empty and whose nested list counts from 12 reads back as that one item, as in the editor (5.4).</summary>
+    [Fact]
+    public void An_item_with_an_empty_paragraph_and_a_nested_list_reads_back_as_one_item()
+    {
+        var nested = RichNodes.Node("orderedList", [RichNodes.Node("listItem", [RichNodes.Node("paragraph", RichNodes.Text("vnitřní"))])], new JsonObject { ["start"] = 12 });
+        var list = RichNodes.Node("orderedList", [RichNodes.Node("listItem", [RichNodes.Node("paragraph"), nested])], new JsonObject { ["start"] = 12 });
+        var markdown = EditorMarkdownWriter.Write(Doc([list]));
+        Assert.Equal("12. \n    12. vnitřní", markdown);
+
+        var parsed = MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins, strict: true);
+
+        Assert.True(RichDocument.StructurallyEqual(list, Assert.Single(parsed.Blocks)), parsed.Blocks.ToJsonString());
+    }
+
     /// <summary>
     /// OpenAPI and concealed content (5.4, P8): ```a-openapi and the quote [!a-concealed] read back as the same blocks, a specification with
     /// CRLF keeps its summary text, and invalid settings, an unknown [!a-…] or a fence without --- are refused on their line.

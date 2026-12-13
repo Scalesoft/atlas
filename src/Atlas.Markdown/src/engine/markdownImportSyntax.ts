@@ -598,10 +598,36 @@ function foldLevel(tokens: MdToken[], index: number): number {
   return 3
 }
 
+/**
+ * An item that starts with a block other than a paragraph (`12.` and an indented list below it, as the writers write an item whose
+ * paragraph is empty) holds an empty paragraph first, as the editor's items do (`paragraph block*`): the HTML parser would otherwise
+ * lift that block out of the item and the list would come back as two.
+ */
+function itemParagraphs(state: MdCoreState): void {
+  const { tokens } = state
+  for (let index = tokens.length - 2; index >= 0; index--) {
+    const item = tokens[index]!, next = tokens[index + 1]!.type
+    if (item.type !== 'list_item_open' || next === 'paragraph_open' || next === 'list_item_close') continue
+    const paragraph = (type: string, nesting: number) => Object.assign(new state.Token(type, type === 'inline' ? '' : 'p', nesting),
+      { level: item.level + 1, block: type !== 'inline', map: item.map, meta: { itemParagraph: true }, children: type === 'inline' ? [] : null })
+    tokens.splice(index + 1, 0, paragraph('paragraph_open', 1), paragraph('inline', 0), paragraph('paragraph_close', -1))
+    // The paragraph is written out (an empty <p>), so a tight list says it is tight (tiptap-markdown reads a list with a <p> as loose).
+    let open = index
+    while (open > 0 && !(tokens[open]!.nesting === 1 && tokens[open]!.level === item.level - 1)) open--
+    let tight = true
+    for (let at = open + 1; at < tokens.length && tokens[at]!.level >= item.level; at++) {
+      const token = tokens[at]!
+      if (token.type === 'paragraph_open' && token.level === item.level + 1 && !token.hidden && !(token.meta as { itemParagraph?: boolean } | null)?.itemParagraph) tight = false
+    }
+    if (tight) tokens[open]!.attrSet('data-tight', 'true')
+  }
+}
+
 export function installImportSyntax(md: MarkdownIt): void {
   if (installed.has(md)) return
   installed.add(md)
   const escape = (value: string) => md.utils.escapeHtml(value)
+  md.core.ruler.after('block', 'import_items', itemParagraphs)
   md.core.ruler.after('block', 'import_alerts', mapAlerts)
   md.core.ruler.after('inline', 'import_endnotes', appendEndnotes)
   // The `a-` component rules join once the dialect loads (markdownInput); until then Markdown with a component fails.
