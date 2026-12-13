@@ -9,11 +9,14 @@ namespace Atlas.Server.Platform.Content;
 /// </summary>
 public static partial class InlineMarkdownText
 {
+    // As the editor reads a line: no raw HTML (`Optional<T>` is text), strike (`~~a~~`) is a mark.
+    private static readonly Markdig.MarkdownPipeline Pipeline = Markdig.MarkdownExtensions.UseEmphasisExtras(Markdig.MarkdownExtensions.DisableHtml(new Markdig.MarkdownPipelineBuilder())).Build();
+
     public static string Plain(string? line)
     {
         line ??= "";
         var escaped = ThematicBreak().IsMatch(line) ? "\\" + line : OrderedStart().Replace(BlockStart().Replace(line, "$1\\$2"), "$1\\$2");
-        return Whitespace().Replace(Markdig.Markdown.ToPlainText(escaped), " ").Trim();
+        return Whitespace().Replace(Markdig.Markdown.ToPlainText(escaped, Pipeline), " ").Trim();
     }
 
     [GeneratedRegex(@"^(\s*)(#{1,6}(?=\s|$)|>|[-+*](?=\s)|```|~~~)")]

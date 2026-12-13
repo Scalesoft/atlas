@@ -405,16 +405,37 @@ describe('useMarkdownSourceDraft', () => {
     const scope = effectScope(); scopes.push(scope)
     const draft = scope.run(() => useMarkdownSourceDraft({ value: ref(page('Úvod')), readonly: ref(false), plugins: [createPagesPlugin({ source })], pages: source, save }))!
     expect(await draft.open()).toBe(true)
-    draft.text.value = 'Viz [[tabulky]], \\[\\[Tabulky\\]\\], [[Grafy]] a [[Nic]].\n\n`[[Tabulky]]`\n\n```\n[[Tabulky]]\n```\n'
+    draft.text.value = 'Viz [[tabulky]], \\[\\[Tabulky\\]\\], [[Grafy]] a [[Nic]].\n\n`[[Tabulky]]`\n\n```\n[[Tabulky]]\n```\n\n> ```\n> [[Tabulky]]\n> ```\n'
     expect(await draft.apply()).toBe(true)
     const paragraph = (save.mock.calls[0]![0].document.content as { content: unknown[] }[])[0]!.content
     expect(paragraph[1]).toEqual({ type: 'pageReference', attrs: found[0] && { id: found[0].id, title: 'Tabulky', url: found[0].url } })
     // Escaped, two pages of the title, none and inside code: text, as the server leaves them.
     expect(JSON.stringify(paragraph)).toContain(', [[Tabulky]], [[Grafy]] a [[Nic]].')
     expect(JSON.stringify((save.mock.calls[0]![0].document.content as unknown[]).slice(1))).not.toContain('pageReference')
+    // Code is written as it was: the code span, the fenced block and the fenced block in a quote.
+    expect(JSON.stringify((save.mock.calls[0]![0].document.content as unknown[]).slice(1)).split('[[Tabulky]]')).toHaveLength(4)
     expect(draft.diagnostics.value.map(item => [item.severity, item.message])).toEqual([
       ['warning', expect.stringContaining('[[Grafy]]')], ['warning', expect.stringContaining('[[Nic]]')],
     ])
+  })
+
+  it('says a [[Název]] it could not look up stays text, and links a title of the dialect\'s characters', async () => {
+    const { createPagesPlugin } = await import('../plugins/pages')
+    const target = { id: '6b0f3c1e-2a4d-4c8e-9f10-000000000004', title: 'Cena == 5 $ :ok:', url: '#/pages/6b0f3c1e-2a4d-4c8e-9f10-000000000004' }
+    let offline = true
+    const source = { search: vi.fn(async () => { if (offline) throw new Error('offline'); return [target] }) }
+    const save = vi.fn(async (_value: MarkdownRichValue) => ({ ok: true as const }))
+    const scope = effectScope(); scopes.push(scope)
+    const draft = scope.run(() => useMarkdownSourceDraft({ value: ref(page('Úvod')), readonly: ref(false), plugins: [createPagesPlugin({ source })], pages: source, save }))!
+    expect(await draft.open()).toBe(true)
+    draft.text.value = 'Viz [[Cena == 5 $ :ok:]].\n'
+    expect(await draft.apply()).toBe(true)
+    expect(draft.diagnostics.value.map(item => item.severity)).toEqual(['warning'])
+    offline = false
+    draft.text.value = 'Znovu [[Cena == 5 $ :ok:]].\n'
+    expect(await draft.apply()).toBe(true)
+    const paragraph = (save.mock.calls[1]![0].document.content as { content: unknown[] }[])[0]!.content
+    expect(paragraph[1]).toEqual({ type: 'pageReference', attrs: { id: target.id, title: target.title, url: target.url } })
   })
 })
 

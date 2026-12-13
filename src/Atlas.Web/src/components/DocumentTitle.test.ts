@@ -77,6 +77,26 @@ describe("document title", () => {
     expect(emitted().at(-1)).toContain("druhý");
   });
 
+  it("takes no line break: Shift+Enter or Ctrl+Enter put nothing into the title", async () => {
+    const { field, editor } = await title("Návod");
+    expect(press(field, "Enter", { shiftKey: true }).defaultPrevented).toBe(true);
+    press(field, "Enter", { ctrlKey: true });
+    expect(editor.getJSON().content).toHaveLength(1);
+    expect(JSON.stringify(editor.getJSON())).not.toContain("hardBreak");
+    editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("y").run();
+    expect(emitted().at(-1)).toBe("Návody");
+  });
+
+  it("keeps its maxlength: a change past it is not taken, as a field's maxlength refuses the character", async () => {
+    const { field, editor } = await title("Plán", { maxlength: "6" });
+    editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("ek").run();
+    expect(emitted().at(-1)).toBe("Plánek");
+    editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent(" dlouhý").run();
+    await flushPromises();
+    expect(emitted().at(-1)).toBe("Plánek");
+    expect(field.textContent).toBe("Plánek");
+  });
+
   it("shows a title changed from outside (a rename elsewhere, Esc) and says nothing back", async () => {
     const { view, field } = await title("Původní");
     await view.setProps({ modelValue: "Jiný **název**" });

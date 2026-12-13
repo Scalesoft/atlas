@@ -14,8 +14,9 @@ import { plainTitle } from "../plainTitle";
  */
 const props = defineProps<{ text: string }>();
 
-// Any character that could start markup, an escape, an entity, a component or the dialect (==, :emoji:, $math$).
-const markup = /[\\*_`~[\]<>&=:!@$|#]/;
+// What can draw differently from its characters: an escape, a mark, a link, an entity, raw HTML, the dialect (==, :emoji:, $math$).
+// A colon, an ampersand or a hash alone („Projekt: X“, „Q&A“, „#12“) are text: such a title loads no editor.
+const markup = /[\\*_`~[<$]|==|:[\w+-]+:|&(?:#\d+|#x[\da-f]+|[a-z]+);/i;
 
 const MARKS: Record<string, string> = { bold: "strong", italic: "em", strike: "s", code: "code", highlight: "mark", underline: "u" };
 

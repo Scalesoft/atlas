@@ -21,6 +21,7 @@ const rootAttrs = computed(() => ({ class: attrs.class, style: attrs.style }));
 const listeners = computed(() => Object.fromEntries(Object.entries(attrs).filter(([name]) => /^on[A-Z]/.test(name))));
 const fieldAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filter(([name]) => /^(aria-|data-)/.test(name))));
 const disabled = computed(() => attrs.disabled === true || attrs.disabled === "" || attrs.disabled === "true");
+const max = computed(() => (attrs.maxlength === undefined ? undefined : Number(attrs.maxlength)));
 
 // `label`: the field's name where the title is not a page's (a board's, „Název tabule“).
 const props = withDefaults(defineProps<{ modelValue: string; readonly?: boolean; decoration?: PageDecoration | null; label?: string;
@@ -47,6 +48,7 @@ defineExpose({ focusEnd: () => field.value?.focusEnd() });
     :model-value="modelValue"
     :label="label"
     :disabled="disabled"
+    :max="max"
     :field-attrs="{ ...fieldAttrs, role: 'textbox', 'aria-multiline': 'false', 'data-document-title-field': '', 'data-focus-landing': landing || undefined }"
     @update:model-value="emit('update:modelValue', $event)"
     @continue="emit('continue')"

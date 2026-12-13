@@ -17,6 +17,11 @@ public sealed class InlineMarkdownTextTests
     [InlineData("Plán [vydání](https://example.test/plan) \\*hvězda\\*", "Plán vydání *hvězda*")]
     [InlineData("# Není nadpis", "# Není nadpis")]
     [InlineData("C_funkce a C#", "C_funkce a C#")]
+    // The editor reads no raw HTML (html: false) and writes < > & as entities; strike is one of the line's marks.
+    [InlineData("Optional<T> a Vector<int>", "Optional<T> a Vector<int>")]
+    [InlineData("A -&gt; B &amp; C", "A -> B & C")]
+    [InlineData("~~starý~~ název", "starý název")]
+    [InlineData("1. Úvod", "1. Úvod")]
     public void A_title_reads_as_its_text(string title, string plain) => Assert.Equal(plain, InlineMarkdownText.Plain(title));
 
     [Fact]

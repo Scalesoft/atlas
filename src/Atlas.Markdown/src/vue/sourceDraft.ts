@@ -223,7 +223,8 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
         const page = found[0]!
         pageReferences.push({ type: 'pageReference', attrs: { id: page.id, title: page.title, url: page.url } })
         const address = /^[^\s()<>]+$/u.test(page.url) ? page.url : `<${page.url}>`
-        result += `[${page.title.replace(/[\\`*_~<>&[\]!]/g, '\\$&')}](${address})`
+        // Every character the editor's dialect reads (marks, ==, $math$, :emoji:) escaped: the link's text is the title as it is.
+        result += `[${page.title.replace(/[\\`*_~<>&[\]!=$:]/g, '\\$&')}](${address})`
       } else {
         result += source.slice(link.index, at)
         warnings.push({ line: link.line, severity: 'warning',
@@ -242,7 +243,11 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
       const controller = saving = new AbortController()
       busy.value = true
       try { linked = await linkPageTitles(typed, controller.signal) }
-      catch { linked = { text: typed, pageReferences: [], warnings: [] } }
+      catch {
+        // The pages could not be asked (offline): the links stay text, and the source says so on their lines.
+        linked = { text: typed, pageReferences: [], warnings: session.pageTitleLinks(typed).map(link => ({ line: link.line, severity: 'warning' as const,
+          message: sourceStrings.pageLinkUnchecked(link.title) })) }
+      }
       finally { if (saving === controller) saving = undefined; busy.value = false }
       if (controller.signal.aborted || token !== generation || !session || text.value !== typed) return false
     } else linked = { text: typed, pageReferences: [], warnings: [] }

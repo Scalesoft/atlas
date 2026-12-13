@@ -33,6 +33,8 @@ const props = withDefaults(defineProps<{
   host?: BoardBlockHost;
   /** Attributes of the editable element (aria-invalid, aria-describedby, data-focus-landing). */
   fieldAttrs?: Record<string, unknown>;
+  /** The longest value, as a field's maxlength: a change past it is not taken. */
+  max?: number;
 }>(), { disabled: false, host: () => inertBlockHost, fieldAttrs: () => ({}) });
 const emit = defineEmits<{ "update:modelValue": [value: string]; continue: []; focus: [event: FocusEvent]; blur: [event: FocusEvent]; ready: [] }>();
 
@@ -73,6 +75,11 @@ function changed(_value: MarkdownRichValue, { origin }: { origin: "local" | "rem
   if (origin !== "local" || !controller.value) return;
   const markdown = flattenInlineMarkdown(controller.value.getProjection().markdown);
   if (markdown === last) return;
+  if (props.max !== undefined && markdown.length > props.max) {
+    // Refused, as maxlength refuses the character: the field goes back to what it held.
+    draft.value = read(last);
+    return;
+  }
   last = markdown;
   emit("update:modelValue", markdown);
   // A host that takes the value back at once (an emptied title restored, Esc) leaves the prop as it was: no watch sees it.
@@ -91,7 +98,15 @@ function hostKeydown(event: KeyboardEvent) {
   for (const each of Array.isArray(handler) ? handler : handler ? [handler] : []) each(event);
 }
 function keydownCapture(event: KeyboardEvent) {
-  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || overlayOpen()) return;
+  if (event.isComposing || overlayOpen()) return;
+  if (event.key === "Enter" && (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) {
+    // No line break in one line (Shift+Enter would write a hard break, `\` in the Markdown); the host still hears the key.
+    event.stopPropagation();
+    hostKeydown(event);
+    event.preventDefault();
+    return;
+  }
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key !== "Enter" && !(event.key === "ArrowDown" && atEnd())) return;
   // One line: the key never reaches the editor (no new paragraph); the host may take it, else the caret goes on.
   event.stopPropagation();

@@ -80,7 +80,7 @@ public sealed class PlaceNames(ISession session, PageListing listing)
             .SetParameter("space", spaceId).SetMaxResults(Cap + 1).ListAsync<object[]>(ct);
         IReadOnlyList<(Guid Id, string Title)> pages = reader is null
             ? (await PublishedPagesAsync(spaceId, ct)).Select(row => ((Guid)row[0], Content.InlineMarkdownText.Plain((string)row[1]))).ToArray()
-            : (await SpacePageList.ReadAsync(session, reader, spaceId, 0, Cap + 1, ct)).Select(page => (page.Id, page.Title)).ToArray();
+            : (await SpacePageList.ReadAsync(session, reader, spaceId, 0, Cap + 1, ct)).Select(page => (page.Id, Content.InlineMarkdownText.Plain(page.Title))).ToArray();
 
         // How often the place's content links each person and page (the graph): candidates best first. A count only, never shown.
         var uses = (await session.CreateSQLQuery("""

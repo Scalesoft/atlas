@@ -37,6 +37,8 @@ export interface SourceStrings {
   pageLinkMissing: (title: string) => string
   /** `[[Název]]` that names several pages, kept as text. */
   pageLinkAmbiguous: (title: string) => string
+  /** `[[Název]]` whose pages could not be looked up (offline), kept as text. */
+  pageLinkUnchecked: (title: string) => string
   /** "Výsledný dokument není platný: {message}" when the edited source no longer parses back. */
   invalidResultDocument: (message: string) => string
   /** "Markdown nelze načíst: {message}" for a segment that fails to parse. */
@@ -116,6 +118,7 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   sourceTooLarge: 'Zdroj stránky je příliš velký (nejvýše 5 MiB).',
   pageLinkMissing: title => `Odkaz [[${title}]] nebyl převeden: stránka nebyla nalezena. Zůstane textem.`,
   pageLinkAmbiguous: title => `Odkaz [[${title}]] nebyl převeden: názvu odpovídá více stránek. Zůstane textem; vložte odkaz přes nabídku po [[.`,
+  pageLinkUnchecked: title => `Odkaz [[${title}]] nebyl převeden: stránky se nepodařilo vyhledat. Zůstane textem; zkuste Použít znovu.`,
   invalidResultDocument: message => `Výsledný dokument není platný: ${message}`,
   markdownParseFailed: message => `Markdown nelze načíst: ${message}`,
   protectedBlockInsideUnclosedCode: (id, fenceLine, fenceMarker) =>

@@ -112,6 +112,8 @@ export interface MarkdownSourcePageTitleLink { readonly index: number; readonly 
  * without brackets inside, at most 200 characters. An escaped bracket (`\[\[`, as writers put every bracket of text) and code (a
  * fenced block, a code span) are text.
  */
+const QUOTED_FENCE = /^([ \t>]*)(`{3,}|~{3,})(.*)$/
+
 export function pageTitleLinks(text: string): MarkdownSourcePageTitleLink[] {
   const found: MarkdownSourcePageTitleLink[] = []
   let fence: { char: string; length: number } | null = null
@@ -119,7 +121,8 @@ export function pageTitleLinks(text: string): MarkdownSourcePageTitleLink[] {
   text.split('\n').forEach((line, index) => {
     const start = offset
     offset += line.length + 1
-    const mark = FENCE_OPEN.exec(line)
+    // A fence behind a quote's or a callout's prefix is a fence as well.
+    const mark = QUOTED_FENCE.exec(line)
     if (fence) {
       if (mark && mark[2]![0] === fence.char && mark[2]!.length >= fence.length && !mark[3]!.trim()) fence = null
       return
