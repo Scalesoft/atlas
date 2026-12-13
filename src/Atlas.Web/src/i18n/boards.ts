@@ -341,11 +341,11 @@ const cs = {
     merged: (count: number) => `Sloučené spojnice (${count})`,
     /** A segment of a selected elbow connector, moved across itself by the pointer or the arrows, split by a double-click. */
     segment: (index: number, across: boolean) => `Úsek ${index} spojnice, ${across ? "vodorovný" : "svislý"}`,
-    segmentHelp: (splits: boolean) => `Šipky ho posunou${splits ? ", Enter nebo dvojklik ho rozdělí" : ""}.`,
+    segmentHelp: (splits: boolean) => `Šipky ho posunou${splits ? ", Enter nebo dvojklik ho rozdělí" : ""}, Page Down a Page Up přejdou na další a předchozí úchyt.`,
     autoRoute: "Automatické vedení",
     /** A point of a selected curved connector: dragged or moved by the arrows, taken out by Delete or a double-click. */
     point: (index: number, x: number, y: number) => `Bod ${index} křivky (${x}, ${y})`,
-    pointHelp: "Šipky ho posunou, Delete nebo dvojklik ho odebere.",
+    pointHelp: "Šipky ho posunou, Delete nebo dvojklik ho odebere, Page Down a Page Up přejdou na další a předchozí úchyt.",
     /** The ghost handle in the middle of a piece of a selected curve: Enter or a drag adds a point there. */
     addPoint: (index: number) => `Přidat bod do ${index}. části křivky`,
     labelPlace: "Poloha popisku na čáře v procentech; šipky ho posunou",

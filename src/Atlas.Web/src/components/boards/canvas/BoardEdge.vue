@@ -164,8 +164,21 @@ function nudge(event: KeyboardEvent, index: number) {
   // Moving an end segment adds a stub before it, so its handle has another number now: the focus follows the segment, not the number.
   void nextTick(() => nextTick(() => {
     const at = handles.value.findIndex(handle => handle.across === across && (across ? handle.a.y === value && handle.b.y === value : handle.a.x === value && handle.b.x === value));
-    if (at >= 0) handleGroup.value?.querySelectorAll<SVGRectElement>("[data-board-edge-handle]")[at]?.focus();
+    if (at >= 0) { roving.value = at; handleGroup.value?.querySelectorAll<SVGRectElement>("[data-board-edge-handle]")[at]?.focus(); }
   }));
+}
+/**
+ * The handles of the one selected connector are one Tab stop (roving): Tab from the connector reaches the current one, Page Down and
+ * Page Up move to the next or previous one (the arrows move a handle), Tab goes on to the next item. Walking the board, a connector
+ * costs one more Tab, not one per segment. Segments come first, then a curve's ghosts and points.
+ */
+const roving = ref(0);
+const stops = computed(() => handles.value.length + ghosts.value.length + points.value.length);
+const stop = computed(() => Math.min(roving.value, Math.max(0, stops.value - 1)));
+function rove(by: number) {
+  if (!stops.value) return;
+  roving.value = (stop.value + by + stops.value) % stops.value;
+  void nextTick(() => group.value?.querySelector<SVGElement>(".board-edge-handle[tabindex='0']")?.focus());
 }
 // Bending a curve (the one selected curved connector of a writer): a handle per point, a ghost one in the middle of each piece.
 const bendable = computed(() => curved.value && ctx.canEdit.value && ctx.per.single(props.id));
@@ -175,8 +188,20 @@ const ghosts = computed(() => {
   const [source, target] = ports.value;
   // Without points of its own, the middle of the line as drawn (round a card, it is not the plain curve's).
   const middles = waypoints.value.length || !routed.value ? pieceMiddles(source, target, waypoints.value) : [alongCurve(routed.value.line, 0.5)];
-  return middles.map((point, index) => ({ index, x: point.x, y: point.y }));
+  return middles.map((point, index) => ({ index, ...offLabel(point) }));
 });
+/** A ghost handle under the label (both sit in a piece's middle) moves along the line beside it: the label takes the press there. */
+function offLabel(point: Point): Point {
+  const route = routed.value, text = label.value;
+  if (!route || !text) return point;
+  // The label's half width as the router reckons it (7 px a letter, at most 240 px wide) and room for the handle.
+  const half = Math.min(120, 9 + 3.5 * text.length) + 12;
+  if (Math.abs(point.x - route.label.x) > half || Math.abs(point.y - route.label.y) > 18) return point;
+  const line = route.line, total = line.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0);
+  if (!total) return point;
+  const at = fractionOnCurve(line, route.label).at, away = fractionOnCurve(line, point).at >= at ? 1 : -1;
+  return alongCurve(line, Math.min(0.97, Math.max(0.03, at + (away * (half + 6)) / total)));
+}
 const snap = (point: Point): Point => ({ x: Math.round(point.x / GRID) * GRID, y: Math.round(point.y / GRID) * GRID });
 /** Drags point `index` of the curve (on the grid), saved as one change when let go. */
 function dragPoint(event: PointerEvent, index: number) {
@@ -236,6 +261,10 @@ function slideLabel(event: PointerEvent) {
     at = Math.min(0.95, Math.max(0.05, along(point)));
     ctx.draftRoute(props.id, { labelAt: at });
   }, () => { if (at !== undefined) commit({ labelAt: Math.round(at * 1000) / 1000 }); });
+}
+/** A click on the label selects the connector, as one on its line does (a slide ends selected too); not while it is written. */
+function pick(event: MouseEvent) {
+  if (!editing.value && !merged.value) ctx.selectItem(props.id, event.shiftKey);
 }
 /** Where the label sits along the line: slid there, or (never slid) where it is drawn, perhaps off the middle out of the cards' and other labels' way. */
 const labelPlace = computed(() => props.data.item.props?.labelAt ?? (routed.value ? fractionOnCurve(routed.value.line, routed.value.label).at : 0.5));
@@ -318,22 +347,25 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
       <line v-for="handle in handles" :key="`s${handle.index}`" :x1="handle.a.x" :y1="handle.a.y" :x2="handle.b.x" :y2="handle.b.y" class="board-edge-segment"
         :class="handle.across ? 'is-across' : 'is-down'" @pointerdown="dragSegment($event, handle.index)" />
       <rect v-for="(handle, order) in handles" :key="handle.index" :x="handle.x - (handle.across ? 10 : 4)" :y="handle.y - (handle.across ? 4 : 10)" :width="handle.across ? 20 : 8" :height="handle.across ? 8 : 20" rx="4"
-        class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" tabindex="0" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
+        class="board-edge-handle" :class="handle.across ? 'is-across' : 'is-down'" :tabindex="stop === order ? 0 : -1" role="slider" :aria-orientation="handle.across ? 'vertical' : 'horizontal'"
         :aria-valuenow="Math.round(handle.across ? handle.y : handle.x)" :aria-valuetext="`${Math.round(handle.across ? handle.y : handle.x)} px`" aria-valuemin="-1000000" aria-valuemax="1000000" :aria-label="t.edge.segment(order + 1, handle.across)"
         :aria-description="t.edge.segmentHelp(canSplit)" data-board-edge-handle
         @pointerdown="dragSegment($event, handle.index)" @dblclick.stop="split(handle.index, ctx.toBoard($event.clientX, $event.clientY))"
-        @keydown.enter.prevent.stop="split(handle.index, { x: handle.x, y: handle.y })" @keydown="nudge($event, handle.index)" />
+        @keydown.enter.prevent.stop="split(handle.index, { x: handle.x, y: handle.y })" @keydown.page-down.prevent.stop="rove(1)" @keydown.page-up.prevent.stop="rove(-1)"
+        @keydown="nudge($event, handle.index)" />
     </g>
     </Transition>
     <!-- Bending a curve: a handle on each point, a ghost one in the middle of each piece (where a new point goes). -->
     <Transition name="board-edge-handles">
     <g v-if="bendable" class="board-edge-handles nodrag nopan" data-board-edge-points>
-      <circle v-for="ghost in ghosts" :key="`g${ghost.index}`" :cx="ghost.x" :cy="ghost.y" r="4" class="board-edge-handle is-ghost" tabindex="0" role="button"
+      <circle v-for="ghost in ghosts" :key="`g${ghost.index}`" :cx="ghost.x" :cy="ghost.y" r="4" class="board-edge-handle is-ghost" :tabindex="stop === ghost.index ? 0 : -1" role="button"
         :aria-label="t.edge.addPoint(ghost.index + 1)" data-board-edge-ghost
-        @pointerdown="bendAt($event, { x: ghost.x, y: ghost.y })" @keydown.enter.prevent.stop="addPoint(ghost)" @keydown.space.prevent.stop="addPoint(ghost)" />
-      <circle v-for="(point, order) in points" :key="point.index" :cx="point.x" :cy="point.y" r="6" class="board-edge-handle is-point" tabindex="0" role="button"
+        @pointerdown="bendAt($event, { x: ghost.x, y: ghost.y })" @keydown.enter.prevent.stop="addPoint(ghost)" @keydown.space.prevent.stop="addPoint(ghost)"
+        @keydown.page-down.prevent.stop="rove(1)" @keydown.page-up.prevent.stop="rove(-1)" />
+      <circle v-for="(point, order) in points" :key="point.index" :cx="point.x" :cy="point.y" r="6" class="board-edge-handle is-point" :tabindex="stop === ghosts.length + order ? 0 : -1" role="button"
         :aria-label="t.edge.point(order + 1, Math.round(point.x), Math.round(point.y))" :aria-description="t.edge.pointHelp" data-board-edge-point
-        @pointerdown="dragPoint($event, point.index)" @dblclick.stop="removePoint(point.index)" @keydown="nudgePoint($event, point.index)" />
+        @pointerdown="dragPoint($event, point.index)" @dblclick.stop="removePoint(point.index)" @keydown.page-down.prevent.stop="rove(1)" @keydown.page-up.prevent.stop="rove(-1)"
+        @keydown="nudgePoint($event, point.index)" />
     </g>
     </Transition>
     <!-- Over the handles: a press on an end always takes the end (reconnecting), never the segment beside it. -->
@@ -357,9 +389,9 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
     <Transition name="board-edge-label" @after-leave="labelShown = !!label || editing">
     <div v-if="label || editing || recorded" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': slidable && !editing }" v-bind="colorAttributes(data.item.color)"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
-      :data-board-edge-label="id" :tabindex="placeable ? 0 : undefined" :role="placeable ? 'slider' : undefined"
+      :data-board-edge-label="id" :data-highlight="mark" :tabindex="placeable ? 0 : undefined" :role="placeable ? 'slider' : undefined"
       :aria-label="placeable ? t.edge.labelPlace : undefined" :aria-valuenow="placeable ? Math.round(labelPlace * 100) : undefined"
-      aria-valuemin="5" aria-valuemax="95" @pointerdown="slideLabel" @dblclick.stop="ctx.startEdit(id)" @keydown="nudgeLabel">
+      aria-valuemin="5" aria-valuemax="95" @pointerdown="slideLabel" @click.stop="pick" @dblclick.stop="ctx.startEdit(id)" @keydown="nudgeLabel">
       <BoardText :id="id" :editing="editing" :binding="binding" :text="label" editor-class="board-edge-field" inline :placeholder="t.edge.placeholder" :aria-label="t.edge.label" />
     </div>
     </Transition>
@@ -408,7 +440,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 .board-edge:is([data-highlight="up"], [data-highlight="path"]) { --board-edge: var(--accent); }
 .board-edge[data-highlight="down"] { --board-edge: var(--warning); }
 .board-edge { transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
-.board-canvas[data-highlighting] .board-edge:not([data-highlight]) { opacity: var(--board-dim-edge, .18); }
+.board-canvas[data-highlighting] :is(.board-edge, .board-edge-label):not([data-highlight]) { opacity: var(--board-dim-edge, .18); }
 .board-edge:is([data-highlight="up"], [data-highlight="down"], [data-highlight="path"]) .board-edge-line { stroke-width: 2.5; }
 .board-edge[data-merged] .board-edge-line { stroke-width: 2.5; }
 /* A merged edge appears as its group collapses: it fades in while the members tuck into the card. */
@@ -417,7 +449,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
    looked at (hovered, focused, selected, highlighted) or animated on purpose: dozens of waiting or blocked ones moving at once repainted
    the whole board on every frame. */
 .board-edge-flow { fill: none; stroke: var(--surface); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 2 9; opacity: .9; pointer-events: none;
-  animation: atlas-dash-flow var(--atlas-motion-loop) linear infinite paused; }
+  animation: atlas-dash-flow var(--atlas-motion-loop) var(--atlas-ease-linear) infinite paused; }
 .board-edge:is(.is-selected, [data-highlight], [data-animated]) .board-edge-flow, .vue-flow__edge:is(:hover, :focus-visible) .board-edge-flow { animation-play-state: running; }
 .board-edge.is-backward .board-edge-flow { animation-direction: reverse; }
 @media (prefers-reduced-motion: reduce) { .board-edge-flow { animation: none; } }
@@ -441,7 +473,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 /* As wide as its text (the label layer has no width of its own), wrapped between words at its widest; the surface masks the line. */
 .board-edge-label { position: absolute; width: max-content; max-width: 240px; padding: 2px 8px; border: 1px solid var(--board-edge-label-line, var(--line)); border-radius: 6px;
   background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.4; text-align: center; pointer-events: all; cursor: default;
-  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
+  transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-fast) var(--atlas-ease-out); }
 /* A label takes its text's width, which the page's editor gives none: its body is a size container (tables.css, the tables' container
    queries) and its blocks are skipped off screen (content.css, content-visibility), both 0 wide to a box sized by its content, so the
    label was its padding and its text a letter a line. Its text breaks between words (a card's breaks anywhere, in its narrow column). */

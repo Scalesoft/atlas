@@ -348,11 +348,12 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 <style>
 /* Vue Flow's own elements inside a board node: handles that fade in on hover in room they already have, resize handles. */
 .board-node .board-handle { width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 999px; background: var(--surface); opacity: 0;
-  transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), scale var(--atlas-motion-fast) var(--atlas-ease-out); }
+  transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-node .board-handle-auto { inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; transform: none; border: 0; border-radius: inherit; background: transparent; opacity: 0; cursor: crosshair; }
 @media (hover: hover) and (pointer: fine) {
   .vue-flow__node:hover .board-node .board-handle { opacity: 1; }
-  .board-node .board-handle:hover { scale: 1.25; }
+  /* Hover never resizes its target (AGENTS.md): the handle fills with the accent, as a diagram's port does. */
+  .board-node .board-handle:hover { background: var(--accent); }
 }
 /* Shown on the only selected item, as its resize handles are: on every item of a select all (450) they faded in by the thousand,
    most of the cost of selecting (UX SB4-3); hover still shows them on any item. */

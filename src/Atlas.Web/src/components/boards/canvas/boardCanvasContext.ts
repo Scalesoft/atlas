@@ -43,6 +43,8 @@ export interface BoardCanvasContext {
   /** The radius of the circle a connector's end is grabbed by (larger for a finger). */
   endRadius: Readonly<Ref<number>>;
   startEdit(id: string): void;
+  /** Selects an item as a click on it does (a connector by its label, which lies over the edges); Shift adds it or takes it away. */
+  selectItem(id: string, toggle: boolean): void;
   /** Saves `text` of `id` as one `set` while its edit goes on (a pause in typing, the page hidden). */
   saveText(id: string, text: string): void;
   /** Saves `text` of `id` as one `set`, unless it did not change, and ends its edit. */

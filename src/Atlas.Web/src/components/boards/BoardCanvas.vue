@@ -27,7 +27,7 @@ import { boardClipboardType, copyPayload, pasteChanges, readPayload } from "../.
 import { contactRemoved, contactsRestored, repeatedContact } from "../../contacts/contactLinking";
 import {
   alignChanges, blockLayoutOf, boundsOf, connectChanges, connectToNewNoteChanges, createChange, defaultProps, deleteChanges, distributeChanges, duplicateChanges, fitGeometry,
-  drawnOf, insertChanges, itemLabel, minSizeOf, moveChanges, nearestSide, noteToPageChanges, previewSides, propsOf, reconnectChanges, reorderChanges, reuseUnchanged, sideMiddle, styleChanges, textChanges, toFlowEdges, toFlowNodes, topZ,
+  connectorLabel, drawnOf, insertChanges, itemLabel, minSizeOf, moveChanges, nearestSide, noteToPageChanges, previewSides, propsOf, reconnectChanges, reorderChanges, reuseUnchanged, sideMiddle, styleChanges, textChanges, toFlowEdges, toFlowNodes, topZ,
   type Alignment, type BoardEdge as FlowEdge, type BoardNode as FlowNode, type Point,
 } from "../../boards/boardFlow";
 import type { MarkdownIntention, MarkdownIntentionsMenu } from "@atlas/markdown/core";
@@ -219,9 +219,14 @@ function toneOf(item: BoardViewItem): BoardColor | undefined {
  * while none of them moved, so a change of a card's text looks for no line's cards again. */
 const obstacles = computed<readonly (Geometry & { id: string })[]>(previous => {
   const hidden = collapsedOwners(items.value);
-  return keepObstacles(previous, items.value.filter(item => item.kind !== "connector" && item.kind !== "frame" && !(item.kind === "group" && !item.props?.collapsed) && !hidden.has(item.id))
-    .map(item => ({ id: item.id, ...geometryOf(item), ...(item.kind === "group" && COLLAPSED_GROUP) })));
+  // A frame's name above it is one too (a line ran through it), under the frame's id: a connector of the frame itself leaves past it.
+  return keepObstacles(previous, items.value.filter(item => item.kind !== "connector" && !(item.kind === "group" && !item.props?.collapsed) && !hidden.has(item.id))
+    .map(item => (item.kind === "frame" ? frameTitleBox(item) : { id: item.id, ...geometryOf(item), ...(item.kind === "group" && COLLAPSED_GROUP) })));
 });
+/** The box of a frame's name over its top left corner: its swatch, gap and text at 14 px semibold (about 8.5 px a letter). */
+function frameTitleBox(frame: BoardViewItem): Geometry & { id: string } {
+  return { id: frame.id, x: frame.x, y: frame.y - TITLE_ROOM, width: Math.min(frame.width, 16 + 8.5 * plainTitle(frame.text ?? "").length), height: TITLE_ROOM - 6 };
+}
 /** The look the next new connector takes: the last one this person gave a connector (per browser). */
 let connectorStyle = loadConnectorStyle();
 /** An object card is named after its object („Kontakt: Jana Nováková“); none while the object has not come. */
@@ -1495,7 +1500,7 @@ const typing = (target: EventTarget | null) => !!(target as Element | null)?.clo
 const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** The controls of a component at rest (a link, a disclosure, a reveal, a download): Tab reaches them from their item. */
 // Not a live requirement: its check, chip and pencil keep their own way through Tab (BoardBlock `live`).
-const innerControls = (node: Element) => [...node.querySelectorAll<HTMLElement>(":is([data-board-block]:not(.is-editing, [data-block-type=requirement]), [data-deployment-card]) :is(a[href], button, summary, [tabindex='0']), [data-board-edge-handle]")]
+const innerControls = (node: Element) => [...node.querySelectorAll<HTMLElement>(":is([data-board-block]:not(.is-editing, [data-block-type=requirement]), [data-deployment-card]) :is(a[href], button, summary, [tabindex='0']), .board-edge-handle[tabindex='0']")]
   .filter(control => !control.matches(":disabled") && control.getClientRects().length > 0);
 /** Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y: on the surface and in the selection's context toolbar alike (P6). */
 function undoKeys(event: KeyboardEvent) {
@@ -1582,7 +1587,7 @@ function onKeydown(event: KeyboardEvent) {
   if (editing.value && byId.value.get(editing.value)?.kind === "page") { event.preventDefault(); if (event.key === "Escape") endEdit(editing.value); return; }
   const target = event.target as HTMLElement | null;
   // Linking (L) owns the keys until it ends: no control inside a component takes them meanwhile.
-  // A selected connector's segment handles are its controls as a component's are a node's: Tab reaches them.
+  // A selected connector's handles are its controls as a component's are a node's: Tab reaches the current one (BoardEdge, roving).
   const nodeElement = linking.value ? null : target?.closest?.<HTMLElement>(".vue-flow__node, .vue-flow__edge") ?? null;
   // A control inside a component keeps its own Enter and Space (open the link, open the disclosure, reveal).
   // Ctrl+Enter is the item's „Otevřít“ wherever its focus is (a control inside it would take it as its own Enter).
@@ -1799,6 +1804,11 @@ const linkPreview = computed(() => {
   const over = flow.findNode(state.to), anchor = linkAnchor.value;
   return over ? previewOf(look, flow.findNode(state.from), over, sideMiddle(nodeBox(over), "top"), anchor?.side, anchor?.at) : null;
 });
+/** An item's name for the live region: a connector by its ends and label, as its own accessible name (boardFlow connectorLabel). */
+function spokenName(item: BoardViewItem): string {
+  const from = item.kind === "connector" ? byId.value.get(item.from ?? "") : undefined, to = item.kind === "connector" ? byId.value.get(item.to ?? "") : undefined;
+  return from && to ? connectorLabel(item, from, to) : itemLabel(item);
+}
 /** What the live region says: connecting from the keyboard, else the selection. */
 const sizeNote = ref("");
 let sizeNoteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1818,7 +1828,7 @@ const announcement = computed(() => {
     if (state.edge) return t.canvas.reconnecting(state.end ?? "target", to ? itemLabel(to) : undefined) + anchor;
     return t.canvas.connecting(from ? itemLabel(from) : undefined, to ? itemLabel(to) : undefined) + anchor;
   }
-  return selectedItems.value.length === 1 ? itemLabel(selectedItems.value[0]!) : selectedItems.value.length ? t.canvas.selected(selectedItems.value.length) : "";
+  return selectedItems.value.length === 1 ? spokenName(selectedItems.value[0]!) : selectedItems.value.length ? t.canvas.selected(selectedItems.value.length) : "";
 });
 function onKeyup(event: KeyboardEvent) {
   if (event.key === " " && !typing(event.target)) {
@@ -2010,7 +2020,8 @@ const links = computed(() => restingEdges.value.map(edge => (edge.data?.merged
   ? { id: edge.id, from: edge.source, to: edge.target }
   : linkOf({ id: edge.id, from: edge.source, to: edge.target, props: edge.data?.item.props }))));
 const highlight = steady<Highlight | null>(() => {
-  if (dragging.value || dragActive.value || connecting.value) return null;
+  // Connecting (by the pointer or the keys): the target must not dim.
+  if (dragging.value || dragActive.value || connecting.value || linking.value) return null;
   if (hovered.value) {
     const around = neighbourhood(links.value, hovered.value, keys.value.shift);
     return around.links.size ? around : null;
@@ -2107,13 +2118,20 @@ const toolbarAt = computed(() => {
 /** The toolbar's own width, so that it stays inside the canvas. */
 const toolbarWidth = ref(320);
 let toolbarObserver: ResizeObserver | undefined;
+let toolbarElement: HTMLElement | undefined;
 function measureToolbar(el: unknown) {
   toolbarObserver?.disconnect();
+  toolbarElement = el instanceof HTMLElement ? el : undefined;
   if (!(el instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
   toolbarObserver = new ResizeObserver(() => { toolbarWidth.value = el.offsetWidth || toolbarWidth.value; });
   toolbarObserver.observe(el);
 }
 onBeforeUnmount(() => toolbarObserver?.disconnect());
+// Under reduced motion the toolbar does not glide to another selection (its transition is off): it fades in where it now stands.
+watch(() => [...selected.value].join(" "), () => {
+  const el = toolbarElement;
+  if (el?.isConnected && prefersReducedMotion(el)) animateAtlas(el, [{ opacity: 0 }, { opacity: 1 }], { duration: motionMs(el, "--atlas-motion-fast") });
+}, { flush: "post" });
 
 /** The board-wide state the nodes and edges read for themselves (perItem): a hover, a selection or an edit wakes only those it concerns. */
 function perItemState(): BoardCanvasContext["per"] {
@@ -2127,6 +2145,7 @@ function perItemState(): BoardCanvasContext["per"] {
 /** The radius of a connector end's grab circle: 44 px for a finger (A7). */
 const endRadius = computed(() => (touching.value ? 22 : 12));
 provide(boardCanvasKey, {
+  selectItem: (id, toggle) => { const next = new Set(toggle ? selected.value : []); if (toggle && next.has(id)) next.delete(id); else next.add(id); select(next); },
   flowId, canEdit: computed(() => props.canEdit), tool: activeTool, editing, editPoint, entering, single, overview, storedHeight: id => storedHeights.value.get(id), shift: computed(() => keys.value.shift), highlight, hoveredEdge, dropTarget: landing,
   per: perItemState(),
   startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, recordText, remove: removeItem, editedObject,
@@ -2258,6 +2277,8 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 /* Capped by the canvas, not the viewport (contextToolbar.css): on a narrow canvas its buttons wrap instead of being clipped. */
 .board-canvas-toolbar :deep(.board-toolbar) { flex-wrap: wrap; max-width: 100%; }
 .board-canvas-toolbar.is-below { translate: -50% 0; }
+@media (prefers-reduced-motion: reduce) { .board-canvas-toolbar { transition: none; } }
+:global([data-atlas-reduced-motion]) .board-canvas-toolbar { transition: none; }
 .board-command-leave-active { animation: st-fade-out var(--atlas-motion-surface) var(--atlas-ease-out) both; }
 .board-minimap { margin: 0 12px 64px 0; border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
 .board-canvas[data-tool="hand"] .board-flow :deep(.vue-flow__pane), .board-canvas[data-panning] .board-flow :deep(.vue-flow__pane) { cursor: grab; }
