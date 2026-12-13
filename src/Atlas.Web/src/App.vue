@@ -79,6 +79,7 @@ import { PagePrefetchMap } from "./lib/pagePrefetchMap";
 import { badgePlaceholder, dialogSkeleton, formSkeleton, skeletonOf } from "./components/loadingPlaceholders";
 const PageCreationFlow = lazyComponent(() => import("./components/PageCreationFlow.vue"), { loading: formSkeleton });
 import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure, type PageSourceSaveResult } from "./pageSource";
+import { forgetBoardBatches } from "./boards/boardBatchStore";
 import { searchRequestPath as buildSearchRequestPath } from "./searchRequest";
 import { loadBatchesTogether } from "./searchPaging";
 import { orderSearchGroups } from "./searchGroupOrder";
@@ -1695,8 +1696,9 @@ async function logout() {
   if (!confirmLeave(false, () => void logout())) return;
   await run(async () => {
     await post("/auth/logout");
-    // A deliberate sign-out leaves nothing typed in this browser; a session the server ended keeps the kept source drafts for its account.
+    // A deliberate sign-out leaves nothing typed in this browser; a session the server ended keeps the kept source drafts and board batches for its account.
     forgetPageSourceBackups();
+    forgetBoardBatches();
     await crossFade(resetSessionState);
   });
 }
@@ -5072,7 +5074,7 @@ onUnmounted(() => {
         <div v-show="!profileOpen" ref="readingContent" class="workspace-content">
         <WhatsNewPage v-if="whatsNewOpen" :key="`whats-new-${whatsNewSince ?? ''}`" :current="releaseOf(status?.version)" :since="whatsNewSince"
           :dark="dark" :accent="appearance.accent" @close="home()" />
-        <BoardView v-else-if="boardId && boardsEnabled" ref="boardView" :key="`board:${user.id}:${boardId}`" :board-id="boardId" :open-locked="touchScreen || !!user.appearance.openLocked" @meta="boardMeta" @peers="boardPeers = $event" @open-page="(id: string, heading?: string, block?: string) => openPage(id, false, false, heading, undefined, block)" @open-object="(id: string, typeId: string) => typeId === 'atlas.board' && openBoard(id)" @session-expired="refreshSession" />
+        <BoardView v-else-if="boardId && boardsEnabled" ref="boardView" :key="`board:${user.id}:${boardId}`" :board-id="boardId" :account-id="user.id" :open-locked="touchScreen || !!user.appearance.openLocked" @meta="boardMeta" @peers="boardPeers = $event" @open-page="(id: string, heading?: string, block?: string) => openPage(id, false, false, heading, undefined, block)" @open-object="(id: string, typeId: string) => typeId === 'atlas.board' && openBoard(id)" @session-expired="refreshSession" />
         <CreateSpaceForm v-else-if="showSpaceForm && canCreateSpace" key="new-space" :disabled="pending" @created="spaceCreated" @cancel="cancelSpaceCreation" @busy="pending = $event" @dirty="templateDirty = $event" />
         <PageCreationFlow v-else-if="templateView && currentSpace && (templateView !== 'new-board' || boardsEnabled) && (templateView !== 'new-deployment' || projectorEnabled)" :key="`create:${user.id}:${currentSpace.id}:${templateView}`"
           :space="currentSpace" :pages="spacePages[currentSpace.id] ?? []" :initial-parent-id="initialPageParent" :initial-title="initialPageTitle"

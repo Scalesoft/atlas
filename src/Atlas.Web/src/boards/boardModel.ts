@@ -360,6 +360,12 @@ export function createBoardModel(snapshot: BoardSnapshot, options: { newId?: () 
       pending = pending.filter(batch => batch.acknowledged === undefined || batch.acknowledged > next.sequence);
       changed();
     },
+    /** Batches an earlier visit did not have confirmed (boardBatchStore), pending in their order under their own ids, without an undo
+     *  step: the server answers one it already applied as a duplicate. One already pending stays as it is. */
+    restore(batches: readonly PendingBatch[]) {
+      for (const { operationId, changes } of batches) if (!pending.some(batch => batch.operationId === operationId)) pending.push({ operationId, changes });
+      changed();
+    },
     undo: () => travel(undoStack, redoStack, "after", "before"),
     redo: () => travel(redoStack, undoStack, "before", "after"),
   };

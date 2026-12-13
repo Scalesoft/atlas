@@ -13,6 +13,7 @@ import { api, errorMessage, post } from "../../api";
 import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 import type { YouTrackIssue } from "@atlas/markdown/plugins/youtrack";
 import { loadMarkdownDialect } from "@atlas/markdown/core";
+import { boardBatchStore } from "../../boards/boardBatchStore";
 import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { editorUndo } from "../../boards/editorUndo";
@@ -56,13 +57,15 @@ const BoardPageEditor = lazyComponent(() => import("./preview/BoardPageEditor.vu
  * carries the breadcrumbs through the tree, the actions and the avatars of who else is here (`meta`, `peers`, `goToPeer`);
  * this view the title, renamed in place like a page's, the state of saving, and the canvas filling the rest.
  */
-const props = defineProps<{ boardId: string; deps?: BoardSessionDeps; comments?: CommentApi; /** Opened locked (a touch screen, the profile's „Stránky otevírat: jen pro čtení“), as a page. */ openLocked?: boolean }>();
+const props = defineProps<{ boardId: string; deps?: BoardSessionDeps; comments?: CommentApi; /** Opened locked (a touch screen, the profile's „Stránky otevírat: jen pro čtení“), as a page. */ openLocked?: boolean;
+  /** The signed-in account, whose unconfirmed batches of this board outlive the tab (boardBatchStore). */ accountId?: string }>();
 interface BoardFrameMeta { spaceId: string; title: string; canEdit: boolean }
 /** `sessionExpired`: a save was answered 401; the shell checks the session and, if it is over, shows the sign-in as it does everywhere. */
 const emit = defineEmits<{ meta: [meta: BoardFrameMeta]; peers: [peers: readonly CollaborationPeer[]]; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; sessionExpired: [] }>();
 
 const state = shallowRef<BoardSessionState>();
-const session = createBoardSession(props.boardId, () => { state.value = session.state; }, props.deps);
+const session = createBoardSession(props.boardId, () => { state.value = session.state; },
+  { ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
 state.value = session.state;
 // The lock of editing (3.6-F, contract K13): the page's lock on a board. Locked, the board reads as for a reader (its texts and blocks
 // read-only in place, no tools) until it is unlocked; only who may write has it.

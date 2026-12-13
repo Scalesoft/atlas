@@ -9,11 +9,13 @@ import { viewSessions, type ObjectListener, type ViewHandle, type ViewSessions }
 import { liveObjects, type LiveObjects } from "../objects/liveObjects";
 import { boardApi, defaultBoardSettings, isObjectEdit, maxBatchChanges, type BoardApi, type BoardBatch, type BoardEdit, type BoardSettings, type BoardSide, type Geometry } from "./boardApi";
 import t from "../i18n/boards";
+import type { BoardBatchStore } from "./boardBatchStore";
 import { createBoardModel, fromBoardDto, type BoardItem, type BoardModel, type UndoStep } from "./boardModel";
 
 /**
  * One open board: loads it, keeps the model in step with the server (spec §6, §7) and tells the view when to render again.
- * Local batches go out one at a time in their order, so the server orders them as the view already shows them. A batch that
+ * Local batches go out one at a time in their order, so the server orders them as the view already shows them; those not yet
+ * confirmed are kept beyond the tab (`store`, boardBatchStore.ts) and the next visit sends them again under their ids. A batch that
  * cannot reach the server (no answer, 408, 429, 5xx) stays pending and is sent again with the same operation id; a refused
  * one is dropped and the board reloaded. A batch the server keeps failing on (5xx) stops the queue after a few attempts and
  * leaves the choice to the user: send again (everything kept) or reload the board, which drops it and those behind it. A 401 stops sending and keeps the
@@ -82,6 +84,8 @@ export interface BoardSessionDeps {
   presenceTtlMs?: number;
   /** A colleague at a card's object without news for this long is gone (a page repeats its presence while edited). */
   objectPresenceTtlMs?: number;
+  /** Where the unconfirmed batches outlive the tab (boardBatchStore); none keeps them in memory only. */
+  store?: BoardBatchStore;
   /** Runs once before the next frame is drawn (requestAnimationFrame): what others do is told to the view at that pace. */
   frame?: (run: () => void) => void;
 }
@@ -130,7 +134,6 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   // Lower case, as the server names the view (the address may spell the id in capitals).
   const viewKey = `board:${boardId.toLowerCase()}`;
 
-  // shortcut: pending batches live in memory only, so closing the tab while offline loses them; move them to the WorkspaceSession's durable queue (plan §11).
   let model: BoardModel | undefined;
   let status: BoardSessionState["status"] = "loading";
   let error = "", rejected = "", spaceId = "", ownerPageId = "";
@@ -154,7 +157,16 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   // A page edited live saves often: its cards' titles are read at most once a second.
   const restale = throttleLatest<void>(1000, () => resolveTargets());
   const remote = new Map<string, RemoteDrag & { timer: ReturnType<typeof setTimeout> }>();
-  const emit = () => { if (!disposed) changed(); };
+  // Kept after the board is left too: its queue still runs to its end, and what it had confirmed must not be sent again.
+  const emit = () => { persist(); if (!disposed) changed(); };
+  let kept = "";
+  /** The unconfirmed batches into the store whenever they changed. */
+  function persist() {
+    if (!deps.store || !model) return;
+    const batches = unsent().map(({ operationId, changes }) => ({ operationId, changes }));
+    const json = JSON.stringify(batches);
+    if (json !== kept) { kept = json; deps.store.save(batches); }
+  }
   const frame = deps.frame ?? (typeof requestAnimationFrame === "function" ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16));
   let framed = false;
   /** What others do (their batches, drag previews, presence) is told once per frame: 30 people send more often than a screen draws (COL2-1). */
@@ -287,7 +299,11 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         spaceId = board.spaceId;
         ownerPageId = board.ownerPageId ?? "";
         if (model) model.reset(fromBoardDto(board));
-        else model = createBoardModel(fromBoardDto(board), { readObject: (id, key) => (objects.get(id)?.data as Record<string, unknown> | undefined)?.[key] ?? null });
+        else {
+          model = createBoardModel(fromBoardDto(board), { readObject: (id, key) => (objects.get(id)?.data as Record<string, unknown> | undefined)?.[key] ?? null });
+          // What an earlier visit (a reload, a crashed or a closed tab) did not have confirmed shows at once and goes first.
+          model.restore(deps.store?.load() ?? []);
+        }
         status = "ready";
         revokedReload = false;
         if (!view) {
@@ -408,6 +424,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     if (!model || status !== "ready" || signedOut || blocked || disposed) return;
     const waiting = unsent().filter(batch => batch.operationId !== inFlight && !sentEarly.has(batch.operationId)).map(batch => batch.operationId);
     const merged = model.coalesce(waiting, maxBatchChanges);
+    persist();
     // Nothing in flight: the queue sends its head itself (setting `inFlight` before it awaits).
     if (!inFlight) void flush();
     for (const batch of merged.filter(entry => entry.operationId !== inFlight)) {

@@ -79,6 +79,29 @@ describe("board session", () => {
     expect(session.state).toMatchObject({ pending: 0, saving: false });
   });
 
+  it("keeps the batches the server has not confirmed beyond the tab and sends them again with their operation ids", async () => {
+    vi.useFakeTimers();
+    let kept: { operationId: string; changes: readonly BoardChange[] }[] = [];
+    const store = { load: vi.fn(() => kept), save: vi.fn((batches: typeof kept) => { kept = [...batches]; }) };
+    const first = harness({ submit: mock(() => Promise.reject(new Error("offline"))) }, { store });
+    await settle();
+    first.session.apply([move("a", 10)]);
+    await settle();
+    expect(kept).toEqual([{ operationId: expect.any(String), changes: [move("a", 10)] }]);
+    const sent = kept[0]!.operationId;
+    first.session.dispose();
+
+    // The tab is reloaded (or it crashed): the next visit shows the change at once and sends it under the same id.
+    let answer!: (value: { sequence: number; duplicate: boolean }) => void;
+    const again = harness({ submit: mock(() => new Promise(resolve => { answer = resolve; })) }, { store });
+    await settle();
+    expect(again.api.submit).toHaveBeenCalledWith("b1", sent, [move("a", 10)]);
+    expect(again.session.state.items[0]!.x).toBe(10);
+    answer({ sequence: 11, duplicate: true }); // it had reached the server: confirmed as it was
+    await settle();
+    expect(kept).toEqual([]);
+  });
+
   it("undoes a contact card's field edit through the object path, in the board's one undo stack, sending the server nothing (P6)", async () => {
     vi.useFakeTimers();
     let data: Record<string, unknown> = { name: "Jana Novák" };
