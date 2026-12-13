@@ -135,6 +135,8 @@ const cs = {
     deleted: (count: number) => (count === 1 ? "Prvek smazán" : `Smazáno prvků: ${count}`),
     converted: "Poznámka převedena na stránku; Zpět vrátí poznámku, stránka v prostoru zůstane",
     connecting: (from: string | undefined, to: string | undefined) => `Spojit z ${from ?? "prvku"}. ${to ? `Cíl: ${to}. Shift a šipky vyberou bod napojení, Enter spojí, Esc zruší.` : "Šipkami vyberte cíl, Enter spojí, Esc zruší."}`,
+    /** A colleague writes the text of a card (its mark on the board). */
+    typing: (name: string) => `${name} píše`,
     reconnecting: (end: "source" | "target", to: string | undefined) => `Přepojit ${end === "source" ? "začátek" : "konec"} spojnice${to ? ` na ${to}` : ""}. Šipkami vyberte prvek, Shiftem a šipkami bod napojení, Enter přepojí, Esc zruší.`,
     /** A connection point chosen from the keyboard (boardRoute.stepConnection: a corner is the side it starts clockwise). */
     anchor: (side: "top" | "right" | "bottom" | "left", at: number) => {

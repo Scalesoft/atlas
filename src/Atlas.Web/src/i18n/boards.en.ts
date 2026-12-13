@@ -135,6 +135,7 @@ const en: BoardsMessages = {
     deleted: (count: number) => (count === 1 ? "Item deleted" : `Items deleted: ${count}`),
     converted: "Note converted to a page; Undo brings the note back, the page stays in the space",
     connecting: (from: string | undefined, to: string | undefined) => `Connect from ${from ?? "the item"}. ${to ? `Target: ${to}. Shift and the arrow keys choose the connection point, Enter connects, Esc cancels.` : "Choose a target with the arrow keys, Enter connects, Esc cancels."}`,
+    typing: (name: string) => `${name} is writing`,
     reconnecting: (end: "source" | "target", to: string | undefined) => `Move the connector's ${end === "source" ? "start" : "end"}${to ? ` to ${to}` : ""}. Choose an item with the arrow keys, its connection point with Shift and the arrow keys, Enter moves it, Esc cancels.`,
     anchor: (side: "top" | "right" | "bottom" | "left", at: number) => {
       const corner = { top: at === 0 && "top left", right: at === 0 && "top right", bottom: at === 1 && "bottom right", left: at === 1 && "bottom left" }[side];

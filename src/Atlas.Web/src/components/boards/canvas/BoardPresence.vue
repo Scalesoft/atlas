@@ -9,6 +9,7 @@ import { createPointerGlide } from "../../../live/pointerGlide";
 import { isAgentUser } from "../../../live/agentUser";
 import { themedCollaboratorColor } from "../../../live/collaboratorColors";
 import CollaborationPointer from "../../CollaborationPointer.vue";
+import t from "../../../i18n/boards";
 
 /**
  * Other people on the board (spec §3.5): their pointer with their name, and the boxes they drag, in screen space. Each person has
@@ -21,13 +22,15 @@ import CollaborationPointer from "../../CollaborationPointer.vue";
  * --atlas-motion-surface after its person stops; each mark follows its person on its own, the list changes only when one starts or stops.
  */
 const props = defineProps<{ remote: readonly RemoteDrag[]; viewport: Viewport; boxOf?: (id: string) => Geometry | undefined }>();
-interface Mark { key: string; userId: string; itemId?: string }
+/** `typing`: the card whose text the person writes in (its box, outlined, with their name), not a box they drag. */
+interface Mark { key: string; userId: string; itemId?: string; typing?: boolean }
 const root = ref<HTMLElement>();
 const screen = (x: number, y: number) => ({ x: x * props.viewport.zoom + props.viewport.x, y: y * props.viewport.zoom + props.viewport.y });
 const live = computed<readonly Mark[]>(previous => {
   const next = props.remote.flatMap(user => [
     ...user.dragging.map(drag => ({ key: `${user.userId}:${drag.itemId}`, userId: user.userId, itemId: drag.itemId })),
     ...(user.cursor ? [{ key: `${user.userId}:cursor`, userId: user.userId }] : []),
+    ...(user.typing ? [{ key: `${user.userId}:typing:${user.typing}`, userId: user.userId, itemId: user.typing, typing: true }] : []),
   ]);
   return previous && previous.length === next.length && next.every((mark, index) => mark.key === previous[index]!.key) ? previous : next;
 });
@@ -74,6 +77,12 @@ function lookOf(mark: Mark): Look | null {
     if (!user?.cursor) return null;
     return { name: user.displayName, agent: isAgentUser(user.userId), style: { "--collaboration-color": themedCollaboratorColor(user.color) }, at: { x: user.cursor.x, y: user.cursor.y } };
   }
+  if (mark.typing) {
+    const box = user?.typing === mark.itemId ? props.boxOf?.(mark.itemId) : undefined;
+    if (!user || !box) return null;
+    const at = screen(box.x, box.y), zoom = props.viewport.zoom;
+    return { name: user.displayName, style: { "--collaboration-color": themedCollaboratorColor(user.color), width: `${box.width * zoom}px`, height: `${box.height * zoom}px`, transform: `translate(${at.x}px, ${at.y}px)` } };
+  }
   const drag = user?.dragging.find(entry => entry.itemId === mark.itemId);
   if (!user || !drag) return null;
   const at = screen(drag.x, drag.y), zoom = props.viewport.zoom;
@@ -98,7 +107,9 @@ const PresenceMark = defineComponent({
       return mark.mark.itemId === undefined
         // An AI at work, as in the promo film: its arrow in the AI gradient, its stars writing in its name pill while it is on the board.
         ? h(CollaborationPointer, { ref: pointer, name: look.name ?? "", agent: look.agent, class: leavingClass.trim() || undefined, "data-board-cursor": "", style: look.style })
-        : h("div", { class: `board-ghost${leavingClass}`, "data-board-ghost": "", style: look.style });
+        : mark.mark.typing
+          ? h("div", { class: `board-typing${leavingClass}`, "data-board-typing": "", style: look.style }, [h("span", { class: "board-typing-name" }, t.canvas.typing(look.name ?? ""))])
+          : h("div", { class: `board-ghost${leavingClass}`, "data-board-ghost": "", style: look.style });
     };
   },
 });
@@ -119,6 +130,11 @@ const PresenceMark = defineComponent({
 .board-presence :deep(.board-ghost) { position: absolute; top: 0; left: 0; animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out);
   transition: transform var(--atlas-motion-fast) var(--atlas-ease-out), opacity var(--atlas-motion-surface) var(--atlas-ease-out); }
 .board-presence :deep(.is-leaving) { opacity: 0; }
+/* A card a colleague writes in: its outline in their colour and their name over its corner, as a caret's label in a page. */
+.board-presence :deep(.board-typing) { position: absolute; top: 0; left: 0; border: 2px solid var(--collaboration-color); border-radius: var(--atlas-radius-md);
+  animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); transition: opacity var(--atlas-motion-surface) var(--atlas-ease-out); }
+.board-presence :deep(.board-typing-name) { position: absolute; bottom: 100%; left: -2px; margin-bottom: 2px; padding: 1px 6px; border-radius: 6px 6px 6px 0;
+  background: var(--collaboration-color); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
 .board-presence-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .board-presence-line { stroke: var(--collaboration-color); stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-presence :deep(.board-ghost) { transition: border-color var(--atlas-motion-base) var(--atlas-ease-out), background-color var(--atlas-motion-base) var(--atlas-ease-out); border: 2px dashed var(--collaboration-color); border-radius: var(--atlas-radius-md); background: color-mix(in oklab, var(--collaboration-color) 10%, transparent); }

@@ -60,6 +60,8 @@ describe("BoardBlock at rest", () => {
       show({ block: contact });
       await new Promise(resolve => setTimeout(resolve, 100));
       expect(wrapper!.find("[data-board-block-preview]").exists()).toBe(true);
+      // Close enough to read, it waits as the module's own loading stub looks (one placeholder), not as the overview's name tile.
+      expect(wrapper!.get("[data-board-block-preview]").classes()).toContain("is-waiting");
       expect(wrapper!.find(".ProseMirror").exists()).toBe(false);
       observers.at(-1)!([{ isIntersecting: true, boundingClientRect: { left: 0, top: 0, right: 100, bottom: 100 } as DOMRectReadOnly }]);
       await vi.waitFor(() => expect(wrapper!.text()).toContain("Jana Nováková"));

@@ -51,10 +51,10 @@ it("does not call a board offline when only its live view is refused, and clears
   const badge = () => wrapper!.get("[data-board-status]").text();
   expect(badge()).toBe("Bez živých změn");
   expect(badge()).not.toContain("Offline");
-  // A reconnect joins the view again; a refusal would come again after it.
+  // A reconnect joins the view again; a refusal would come again after it. Nothing was saved in this view: it says nothing then.
   opener.status!("online");
   await flushPromises();
-  expect(badge()).toBe("Uloženo");
+  expect(wrapper.find("[data-board-status]").exists()).toBe(false);
 });
 it("says whether changes are saved, waiting offline or refused, next to the board", async () => {
   const { views, opener } = fakeViews();
@@ -71,7 +71,8 @@ it("says whether changes are saved, waiting offline or refused, next to the boar
   await flushPromises();
   const badge = () => wrapper!.get("[data-board-status]").text();
   expect((wrapper.get(".board-view-title textarea").element as HTMLTextAreaElement).value).toBe("Plán");
-  expect(badge()).toBe("Uloženo");
+  // Opened, nothing changed yet (only its visit was sent): no „Uloženo“, as a page says it only once it changed in this view.
+  expect(wrapper.find("[data-board-status]").exists()).toBe(false);
 
   await wrapper.get('[data-board-item="a"]').trigger("keydown", { key: "Delete" });
   expect(badge()).toBe("Ukládám…");

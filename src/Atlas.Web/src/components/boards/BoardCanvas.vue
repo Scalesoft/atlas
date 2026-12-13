@@ -553,8 +553,17 @@ function presence() {
   if (!props.canEdit) return;
   const dragged = [...local.value].slice(0, 50).map(([itemId, g]) => ({ itemId, ...fitGeometry(g) }));
   const line = connectingNow();
-  emit("preview", { ...(cursor && { cursor }), dragging: dragged, ...(line && { connecting: line }) });
+  emit("preview", { ...(cursor && { cursor }), dragging: dragged, ...(line && { connecting: line }), ...(editing.value && { typing: editing.value }) });
 }
+// The item whose text is written here (a card, a label, a block): the others mark it (BoardPresence), and keep the mark while it is
+// written, a presence well within their 5 s (boardSession presenceTtl) even with the pointer still.
+let typingBeat: ReturnType<typeof setInterval> | undefined;
+watch(() => editing.value, id => {
+  clearInterval(typingBeat);
+  typingBeat = id ? setInterval(presence, 2000) : undefined;
+  presence();
+});
+onBeforeUnmount(() => clearInterval(typingBeat));
 /** The connector I am drawing, for the others (A8): its fixed end and side, and where its free end is (the item it would land at). */
 function connectingNow(): PresencePayload["connecting"] {
   const state = drawing.value, link = linking.value;
