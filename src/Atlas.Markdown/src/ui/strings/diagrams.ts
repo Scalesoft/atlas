@@ -187,7 +187,8 @@ export interface DiagramsStrings {
   zoomIn: string
   zoomOut: string
   zoomFit: string
-  zoomActual: (percent: number) => string
+  /** `percent` is formatted in the interface's locale. */
+  zoomActual: (percent: string) => string
   fullscreenLeave: string
   curveLabel: string
   curveBasis: string

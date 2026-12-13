@@ -145,7 +145,7 @@ export const diagramsStrings: MarkdownStrings['diagrams'] = registerMarkdownStri
   zoomIn: 'Přiblížit (Ctrl + kolečko)',
   zoomOut: 'Oddálit (Ctrl + kolečko)',
   zoomFit: 'Přizpůsobit oknu',
-  zoomActual: percent => `Skutečná velikost (100 %), teď ${percent} %`,
+  zoomActual: percent => `Skutečná velikost, teď ${percent}`,
   fullscreenLeave: 'Obnovit velikost editoru',
   curveLabel: 'Čáry',
   curveBasis: 'Oblé',

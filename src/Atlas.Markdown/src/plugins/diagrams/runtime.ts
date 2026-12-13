@@ -334,8 +334,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     figure.append(visual, caption, message, foot, panel); container.append(style, figure)
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const current = () => drawing.stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
-    // Fit, out, natural size, in (and Ctrl with the wheel) in the dialog's preview: it opens with the preview's own fitting.
-    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current, zoomed: () => handles?.refresh() })
+    // Fit, out, natural size, in (and Ctrl with the wheel) in the dialog's preview: it opens with the drawing fitted.
+    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current, zoomed: () => handles?.refresh(), withDrawing: [hint] })
     previewPane.append(previewZoom.controls)
     const zoom = (opener: HTMLElement) => {
       const drawn = current(); if (!drawn) return
@@ -499,7 +499,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         if (closing !== finish) return
         closing = reopen = undefined
         leaving.release(); leaving.dialog.close?.(); leaving.dialog.remove()
-        drawing.host.toggleAttribute('data-zoomed', false)
+        drawing.host.toggleAttribute('data-zoomed', false); previewZoom.release()
         if (leaving.still.parentNode === figure) figure.replaceChild(visual, leaving.still); else figure.prepend(visual)
         figure.insertBefore(message, foot); panel.hidden = true; figure.append(panel)
         handles?.refresh()

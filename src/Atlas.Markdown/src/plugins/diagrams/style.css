@@ -60,7 +60,8 @@
 .md-diagram-code { position: absolute; inset: 0; overflow: hidden; background: var(--paper, #fff); }
 .md-diagram-editor-preview { position: relative; min-width: 0; min-height: 0; overflow: auto; display: grid; place-items: safe center; background: var(--bg-2, #f4f8f9); }
 /* Centred while it fits; a drawing larger than the preview starts at its top and left, where its scroll begins (centred, it overflowed above it). */
-.md-diagram-editor-preview > .md-diagram-visual { box-sizing: border-box; width: 100%; height: 100%; padding: 28px; align-items: safe center; justify-content: safe center; }
+/* In the one cell with the zoom over it (auto-placed, it took a row of its own under the zoom and sat below the middle). */
+.md-diagram-editor-preview > .md-diagram-visual { grid-area: 1 / 1; box-sizing: border-box; width: 100%; height: 100%; padding: 28px; align-items: safe center; justify-content: safe center; }
 .md-diagram-editor-preview .md-diagram-drawing { width: 100%; }
 /* The zoom stays in the preview's top right corner while the drawing scrolls under it (sticky in the one cell the drawing fills). */
 .md-diagram-zoom { grid-area: 1 / 1; align-self: start; justify-self: end; position: sticky; top: 10px; right: 10px; z-index: 2; display: flex; align-items: center; gap: 2px; margin: 10px; padding: 3px;

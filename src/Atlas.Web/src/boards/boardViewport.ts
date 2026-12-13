@@ -1,3 +1,4 @@
+import { clampZoom, MAX_ZOOM, MIN_ZOOM, zoomStep } from "@atlas/markdown/core";
 import type { Geometry } from "./boardApi";
 import type { BoardItem } from "./boardModel";
 
@@ -9,13 +10,11 @@ import type { BoardItem } from "./boardModel";
 export interface Viewport { x: number; y: number; zoom: number }
 export interface WheelInput { deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }
 
-export const MIN_ZOOM = 0.05, MAX_ZOOM = 4;
+// The limits and round levels are the editor's, shared with a diagram's preview zoom.
+export { MAX_ZOOM, MIN_ZOOM, zoomStep };
 const LINE = 16, PAGE = 800;
 /** Zoom per wheel pixel: a mouse notch (100 px) is 2^0.2 ≈ 15 %; a pinch sends small deltas and gets five times as much. */
 const PER_PIXEL = 0.002, PER_PINCH_PIXEL = 0.01;
-const STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
-
-const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
 /** Zoom to `zoom`, keeping the board point under `at` (canvas px) where it is. */
 export function zoomAt(v: Viewport, zoom: number, at: { x: number; y: number }): Viewport {
@@ -44,12 +43,6 @@ export function visibleObjects(items: readonly BoardItem[], area: Geometry): str
     if (targetResourceId && !deleted && x < area.x + area.width && x + width > area.x && y < area.y + area.height && y + height > area.y) ids.add(targetResourceId.toLowerCase());
   }
   return [...ids];
-}
-
-/** The next round zoom level up or down from `zoom` (the − and + buttons). */
-export function zoomStep(zoom: number, direction: 1 | -1): number {
-  const next = direction > 0 ? STEPS.find(step => step > zoom + 1e-6) : [...STEPS].reverse().find(step => step < zoom - 1e-6);
-  return next ?? (direction > 0 ? MAX_ZOOM : MIN_ZOOM);
 }
 
 /** The view that shows `bounds` whole with a margin, centred, at most at `maxZoom` (100 % when a board opens, spec §2). */
