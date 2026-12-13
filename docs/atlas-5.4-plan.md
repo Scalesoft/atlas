@@ -1,6 +1,8 @@
-# Atlas 5.4 — roadmapa (rozpracováno)
+# Atlas 5.4 — roadmapa (hotovo, připraveno k vydání)
 
-Stav: **postaveno 2026-12-04** na větvi `claude/atlas-5-4-306e26` (§ 1 kroky 1–9, § 2); odchylky a co zbývá je v § 3. Do develop se slučuje po schválení vlastníkem.
+Stav: **hotovo 2026-12-13** na větvi `claude/atlas-5-4-306e26`: § 1 (kroky 1–9), § 2, § 4 (P1–P6) a § 5 (F0–F4); odchylky v § 3,
+co se přesunulo, v „Do 5.5“ a „Později“. Před vydáním automatické kontroly (celá sada, e2e v Podmanu, upgrade dat z 5.3.7) a
+proklikání vlastníkem; do develop a main až po něm.
 
 Kódové jméno: **Woven Wolfberry** (kustovnice, goji). Značka: `wolfberry` — větvička s bobulemi a motivem diagramu
 (prototyp v session `codename-54`, větev `claude/atlas-5-4-mark-8d944f`).
@@ -221,8 +223,9 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
    se registrují pod jeho jménem (klíčované služby) a hub je vybírá podle id (`CollaborationDocumentKind`), dokument neznámého
    druhu odmítne jako dřív neznámé id; stránkový kód pod `PageDocumentKind` beze změny chování a schématu (testy spolupráce
    stránek beze změny); limit velikosti podle dokumentu v `Atlas.Markdown.Sync` (`DocumentByteLimit`, strop `MaxDocumentBytes`).
-   Pro F2 zbývá: plot generací a barvy podle druhu a limit i u stavu, který dodá hostitel (naplnění `SeedAsync`, převzetí),
-   jinak by blok naplněný nad svým limitem odmítl každou úpravu.
+   Co F1 nechalo na F2, F2 doplnilo: plot generací pro druh `board-item` (`BoardItemDocuments.SettleAsync` po uložení obnoví přístup
+   účastníkům ukončené generace, jako `CollaborationGenerationFence` u stránky), barvy podle druhu (`ColorScope`) a limit i u stavu, který
+   dodá hostitel (`LiveDocumentWriter`: naplnění, připsání i převzetí).
 3. **F2 Dokument bloku na tabuli** — hotovo 2026-12-10: `board-item:{ItemId}:{Generation}` jako druh vedle stránky (`Features/Boards/LiveBlocks`),
    tabulky `BoardItemCollaboration` a `BoardItemCollaborationUpdate` přes mapované entity (cizí klíč na položku, smaže se s ní; zálohy je
    vynechávají, obnovený blok začne z `props.block`). `POST /boards/{id}/items/{itemId}/collaboration` otevře dokument pisateli tabule a server
@@ -234,14 +237,11 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
    vkládání a bez relace beze změny. Ověřeno ve dvou oknech (sloučení, kurzory, propsání, živý zápis zvenku).
    Barvy a limit velikosti podle druhu. Prohlížečový test dvou oken: `collaboration-board-document.spec.ts` (s F3).
 4. **F3 Text poznámky a tvaru na tabuli** — hotovo 2026-12-12: text poznámky, textu a tvaru je živý dokument druhu `board-item` jako blok.
-   Naplní ho první pisatel z Markdownu položky čtečkou editoru (hub, `SeedMarkdown`; serverový parser Markdownu je MCP pro stránky a text
-   tabule by nečetl stejně), server propisuje projekci Markdownu do `Text` jako dávku posledního pisatele (čištění jako `cleanBoardText`,
-   nejvýš 4000 znaků). Zápis textu zvenku (Zpět tabule, MCP, editor bez relace) nejdřív uloží rozepsané a pak dokument ukončí, pisatelé se
-   připojí znovu z nového textu a jejich nepotvrzené úpravy se vrátí (`createUnsentEdits`); převod textu na aktualizaci Yjs na serveru není.
-   Web: `BoardTextEditor` s vazbou `live` (sdílené `useLiveDocument`), záskok jen pro čtení, dokud sdílený editor nedrží dokument (klávesy
-   mezitím čekají v tabuli, `typedAhead`), konec úpravy jeden krok historie bez dávky (`recordText`), Zpět ještě před propsáním zapíše
-   původní text. Název rámu a skupiny a popisek spojnice zůstávají řádkové a upravují se jako dřív; třícestné sloučení (`mergeBoardText`)
-   zůstává pro ně, pro pole kontaktu, osobní poznámky a jako záloha, když se relace nepřipojí. Ověřeno ve dvou oknech se dvěma uživateli
+   Naplní ho první pisatel z Markdownu položky čtečkou editoru (hub, `SeedMarkdown`), server propisuje projekci Markdownu do `Text` jako
+   dávku posledního pisatele (čištění jako `cleanBoardText`, nejvýš 4000 znaků). Web: `BoardTextEditor` s vazbou `live` (sdílené
+   `useLiveDocument`), záskok jen pro čtení, dokud sdílený editor nedrží dokument (klávesy mezitím čekají v tabuli, `typedAhead`), konec
+   úpravy jeden krok historie bez dávky (`recordText`), Zpět ještě před propsáním zapíše původní text. Třícestné sloučení (`mergeBoardText`)
+   zůstává jen pro pole kontaktu, osobní poznámky a jako záloha, když se relace nepřipojí. Ověřeno ve dvou oknech se dvěma uživateli
    (sloučení, kurzory, propsání, Zpět) a prohlížečovým testem dvou oken pro poznámku i blok (`collaboration-board-document.spec.ts`,
    doplňuje chybějící test F2). Propsání píše za posledního pisatele (jako u bloku); dávka, která bloku nastaví `text`, jeho dokument ukončí.
    Doplněno týž den (vlastník „Ještě do 5.4“, dva paralelní forky a integrace):
