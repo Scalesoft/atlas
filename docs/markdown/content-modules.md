@@ -212,6 +212,19 @@ strict. HTML a konfigurační direktivy ve zdroji nejsou povolené. SVG se vklá
 inline do stínového DOM (označitelný text, Ctrl+F, čtečky) přes allowlist prvků
 a atributů bez skriptů, událostí, cizích odkazů a `url()` mimo kresbu; při
 syntaktické chybě zůstane poslední platný náhled a česká chyba u řádku zdroje.
+Náhled v dialogu diagramu se přibližuje a oddaluje (tlačítka, Ctrl+kolečko,
+sevření touchpadu) a „Přizpůsobit oknu“ ho vejde celý; zvolené přiblížení je
+podíl přirozené velikosti kresby, takže platí i pro kresby při dalším psaní.
+Tahátka (přímá úprava v náhledu) mají vývojový, stavový, třídní, ER a sekvenční
+diagram a myšlenková mapa; každé gesto zapíše jednu minimální textovou úpravu
+zdroje (vlastní krok Zpět, slučuje se se souběžným psaním jako text).
+Server Mermaid nespouští: zápis přes MCP (`atlas_create_draft`,
+`atlas_insert_section`, `atlas_update_section`, `atlas_replace_page`,
+`atlas_edit_board`) zkontroluje zdroj na nejčastější chyby
+(`MermaidSourceCheck`: typ diagramu, dva diagramy v jednom bloku, závorka
+v textu bez uvozovek, uzel `end`) a vrátí je jako upozornění s řádkem; diagram
+se uloží i tak. Případy jsou sdílené s testem editoru, který je drží proti
+samotnému Mermaidu (`tests/fixtures/content/mermaid-check.json`).
 Matematika podporuje blok i inline výraz v LaTeXu; KaTeX vytváří nativní
 MathML bez globálního stylesheetu a bez důvěry v příkazy načítající zdroje.
 
