@@ -44,13 +44,13 @@ public static partial class RichMarkdownProjection
     {
         "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "taskList", "timedList", "listItem", "taskItem", "timedItem",
         "codeBlock", "horizontalRule", "table", "tableRow", "tableHeader", "tableCell", "image", "mathBlock", "diagram", "contactCard", "chart", "overview",
-        "openapi", "concealedContent",
+        "openapi", "concealedContent", "tableOfContents",
     };
 
     private static readonly HashSet<string> TopLevelText = new(StringComparer.Ordinal)
     {
         "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "taskList", "timedList", "codeBlock", "horizontalRule", "table", "image",
-        "mathBlock", "diagram", "contactCard", "chart", "overview", "openapi", "concealedContent",
+        "mathBlock", "diagram", "contactCard", "chart", "overview", "openapi", "concealedContent", "tableOfContents",
     };
 
     /// <summary>

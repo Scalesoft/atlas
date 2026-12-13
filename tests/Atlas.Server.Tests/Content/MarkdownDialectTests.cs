@@ -558,6 +558,10 @@ public sealed class MarkdownDialectTests
         Assert.True(JsonNode.DeepEquals(toc["attrs"]!["data"], parsed.Blocks[0]!["attrs"]!["data"]));
         Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nmaxLevel: 7\n```").Single(), StringComparison.Ordinal);
         Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nlevel: 2\n```").Single(), StringComparison.Ordinal);
+        // MCP reads it as the text it writes (5.4): no placeholder.
+        var projection = Project(toc);
+        Assert.Equal(markdown, projection.Markdown.TrimEnd('\n'));
+        Assert.Empty(projection.Components);
     }
 
     /// <summary>

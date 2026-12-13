@@ -262,9 +262,18 @@ public static class MarkdownSyntaxReference
                 new("Heslo ve skrytém obsahu", "Heslo patří do trezoru; na stránce je jen odkaz na něj (značka `⟦c:N⟧`)."),
             ],
         },
-        new("toc", "Obsah dokumentu", SyntaxSupport.ReadOnly, ["tableOfContents"], "Automatický obsah podle nadpisů.")
+        new("toc", "Obsah dokumentu", SyntaxSupport.Write, ["tableOfContents"], "Automatický obsah stránky podle jejích nadpisů.")
         {
-            Syntax = "Z Markdownu ji vytvořit nelze; na stránce je značka `⟦c:N⟧`. Obsah vytvoří a nastaví editor ve webu.",
+            Syntax = "Blok ```` ```a-toc ```` s klíči `title`, `minLevel` a `maxLevel`. Seznam nadpisů se nepíše: počítá se z nadpisů stránky.",
+            Options = "`title`: název obsahu, nejvýše 200 znaků (prázdný = bez názvu); `minLevel` a `maxLevel`: rozsah úrovní nadpisů 1–6, `minLevel` nejvýše `maxLevel`. " +
+                "Chybějící klíč má výchozí hodnotu (`minLevel: 1`, `maxLevel: 3`).",
+            Minimal = new("```a-toc\ntitle: Obsah dokumentu\nminLevel: 1\nmaxLevel: 3\n```"),
+            Full = new("```a-toc\ntitle: Kapitoly\nminLevel: 2\nmaxLevel: 4\n```"),
+            Mistakes =
+            [
+                new("Ručně psaný seznam odkazů na nadpisy", "```` ```a-toc ````: seznam se vytvoří a aktualizuje sám."),
+                new("`maxLevel: 7` nebo `minLevel` větší než `maxLevel`", "Úrovně 1–6, `minLevel` ≤ `maxLevel`."),
+            ],
         },
         new("youtrack", "Úkol YouTrack", SyntaxSupport.ReadOnly, ["youtrackIssue"], "Karta úkolu YouTrack se stavem.")
         {
