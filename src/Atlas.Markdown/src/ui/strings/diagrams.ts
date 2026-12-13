@@ -171,6 +171,11 @@ export interface DiagramsStrings {
   elkTooLarge: (edges: number, limit: number) => string
   /** The editor's maximize toggle. */
   fullscreenEnter: string
+  zoomLabel: string
+  zoomIn: string
+  zoomOut: string
+  zoomFit: string
+  zoomActual: (percent: number) => string
   fullscreenLeave: string
   curveLabel: string
   curveBasis: string

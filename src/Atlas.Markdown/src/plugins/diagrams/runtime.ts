@@ -7,6 +7,7 @@ import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, with
 import { diagramDrawing, themeCss } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
 import { attachDiagramHandles } from './diagramHandles'
+import { attachPreviewZoom } from './previewZoom'
 import { readClasses } from './classDiagram'
 import { readSequence } from './sequence'
 import { readState } from './state'
@@ -306,6 +307,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     figure.append(visual, caption, message, foot, panel); container.append(style, figure)
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const current = () => drawing.stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
+    // Fit, out, natural size, in (and Ctrl with the wheel) in the dialog's preview: it opens with the preview's own fitting.
+    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current })
+    previewPane.append(previewZoom.controls)
     const zoom = (opener: HTMLElement) => {
       const drawn = current(); if (!drawn) return
       zoomMarkdownBlock({ opener, editor: context.editor, signal, label: context.data.caption || diagramsStrings.title, render(body) {
@@ -440,7 +444,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const still = stillCopy(); figure.replaceChild(still, visual)
         previewPane.prepend(visual); sourceSide.append(message)
         panel.hidden = false; dialog.append(panel); doc.body.append(dialog)
-        drawing.host.toggleAttribute('data-zoomed', true)
+        drawing.host.toggleAttribute('data-zoomed', true); previewZoom.reset()
         const unregister = registerMarkdownOverlay(context.editor!, dialog, { modal: true })
         const release = () => { unlisten(); unregister() }
         dialog.addEventListener('cancel', event => { event.preventDefault(); showEditor(false); returnFocus() })
@@ -835,7 +839,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
       composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
       if (handles) handlesOnPage.delete(handles)
-      handles?.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
+      handles?.destroy(); previewZoom.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
     }
     signal.addEventListener('abort', stop, { once: true })
     if (signal.aborted) stop(); else paint(0)

@@ -202,7 +202,9 @@ export async function twoDiagramsProblem(source: string, parses: (text: string) 
   const lines = source.split('\n'), before = lines.slice(0, second - 1)
   let first = before.join('\n').trimEnd()
   if (projection.test(lines[second - 1]!)) {
-    const above = before.findLastIndex(line => line.trim()), without = before.slice(0, above).join('\n').trimEnd()
+    let above = before.length - 1
+    while (above >= 0 && !before[above]!.trim()) above--
+    const without = before.slice(0, above).join('\n').trimEnd()
     const paragraph = above > 0 && !before[above - 1]!.trim()
     if (above > 0 && without.split('\n').some(line => !comment.test(line)) && (paragraph || (!(await parses(first)) && await parses(without)))) first = without
   }
