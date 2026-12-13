@@ -465,17 +465,29 @@ describe("BoardCanvas: connecting", () => {
     end.setAttribute("data-type", "target");
     // Vue Flow starts the move of an end as a connection from the end that stays.
     flow().vm.$emit("edgeUpdateStart", { event: { target: end }, edge: { id: "c" } });
+    const classes = board.get("[data-board-canvas]").attributes("class");
     flow().vm.$emit("connectStart", { nodeId: "a", handleId: "right", handleType: "source" });
     await nextTick();
-    expect(board.get("[data-board-canvas]").classes()).toContain("is-connecting");
+    // A gesture marks the canvas by an attribute, not a class: the diagrams on it re-read their theme when an ancestor's class changes.
+    expect(board.get("[data-board-canvas]").attributes("data-connecting")).toBe("");
+    expect(board.get("[data-board-canvas]").attributes("class")).toBe(classes);
     flow().vm.$emit("edgeUpdate", { edge: { id: "c" }, connection: { source: "a", target: "d", sourceHandle: "right", targetHandle: "top" } });
     flow().vm.$emit("connectEnd", new MouseEvent("mouseup"));
     flow().vm.$emit("edgeUpdateEnd", { event: new MouseEvent("mouseup"), edge: { id: "c" } });
     await nextTick();
     // Its unset start stays unset (facing sides), as the preview drew it.
     expect(changes()).toEqual([[{ type: "set", itemId: "c", to: "d", props: { toSide: "top" } }]]);
-    expect(board.get("[data-board-canvas]").classes()).not.toContain("is-connecting");
+    expect(board.get("[data-board-canvas]").attributes("data-connecting")).toBeUndefined();
     expect(board.emitted("selection")?.at(-1)).toEqual([["c"]]);
+  });
+
+  it("marks a drag on the canvas by an attribute, leaving its classes as they were", async () => {
+    const board = canvas();
+    const classes = board.get("[data-board-canvas]").attributes("class");
+    await drag("a", ["a"], { x: 40, y: 40 });
+    expect(board.get("[data-board-canvas]").attributes("data-dragging")).toBe("");
+    expect(board.get("[data-board-canvas]").attributes("class")).toBe(classes);
+    await stop();
   });
 });
 

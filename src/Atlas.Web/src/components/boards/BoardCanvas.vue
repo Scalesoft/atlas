@@ -2169,7 +2169,10 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 </script>
 
 <template>
-  <section class="board-canvas" :data-highlighting="highlight ? '' : undefined" :class="{ 'is-readonly': !canEdit, 'is-panning': panning, 'is-connecting': connecting, 'is-dragging': dragging, 'is-refocused': fading }" :aria-label="t.canvas.board(label)"
+  <!-- A gesture's state is an attribute, never a class: a diagram on the board reads its theme again whenever an ancestor's class
+       changes (all of them at once, a style recalculation of each, at the start and the end of every drag). -->
+  <section class="board-canvas" :data-highlighting="highlight ? '' : undefined" :class="{ 'is-readonly': !canEdit }" :data-panning="panning ? '' : undefined"
+    :data-connecting="connecting ? '' : undefined" :data-dragging="dragging ? '' : undefined" :data-refocused="fading ? '' : undefined" :aria-label="t.canvas.board(label)"
     data-board-canvas :data-tool="activeTool" @wheel="onWheel">
     <div ref="surface" class="board-surface" tabindex="0" :aria-label="surfaceLabel" data-board-surface data-focus-landing :data-board-selection="selected.size ? '' : undefined"
       :style="{ '--board-edge-z': edgeLevel }"
@@ -2241,7 +2244,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 .board-surface { position: absolute; inset: 0; outline: none; touch-action: none; }
 .board-surface:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .board-flow { position: absolute; inset: 0; }
-.board-canvas.is-refocused .board-flow :deep(.vue-flow__transformationpane) { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
+.board-canvas[data-refocused] .board-flow :deep(.vue-flow__transformationpane) { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-canvas-rail { position: absolute; top: 12px; left: 12px; z-index: 6; }
 .board-canvas-inserting { position: absolute; top: 50%; left: 50%; z-index: 7; width: min(360px, calc(100cqi - 32px)); translate: -50% -50%;
   border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); box-shadow: var(--refresh-card-shadow-hover); animation: st-fade-in var(--atlas-motion-menu) var(--atlas-ease-out); }
@@ -2253,7 +2256,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 .board-canvas-toolbar.is-below { translate: -50% 0; }
 .board-command-leave-active { animation: st-fade-out var(--atlas-motion-surface) var(--atlas-ease-out) both; }
 .board-minimap { margin: 0 12px 64px 0; border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
-.board-canvas[data-tool="hand"] .board-flow :deep(.vue-flow__pane), .board-canvas.is-panning .board-flow :deep(.vue-flow__pane) { cursor: grab; }
+.board-canvas[data-tool="hand"] .board-flow :deep(.vue-flow__pane), .board-canvas[data-panning] .board-flow :deep(.vue-flow__pane) { cursor: grab; }
 .board-canvas:is([data-tool="note"], [data-tool="text"], [data-tool="shape"], [data-tool="frame"]) .board-flow :deep(.vue-flow__pane) { cursor: crosshair; }
 .board-flow :deep(.vue-flow__selection) { border: 1px solid var(--accent); border-radius: 2px; background: color-mix(in oklab, var(--accent) 8%, transparent); animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-link-preview { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
