@@ -10,7 +10,7 @@ import { liveObjects, type LiveObjects } from "../objects/liveObjects";
 import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
 import { boardApi, defaultBoardSettings, isObjectEdit, maxBatchChanges, writesBlock, type BoardApi, type BoardBatch, type BoardChange, type BoardEdit, type BoardSettings, type BoardSide, type Geometry } from "./boardApi";
 import t from "../i18n/boards";
-import type { BoardBatchStore } from "./boardBatchStore";
+import type { BoardBatchStore, KeptBatch } from "./boardBatchStore";
 import { createBoardModel, fromBoardDto, type BoardItem, type BoardModel, type UndoStep } from "./boardModel";
 
 /**
@@ -173,8 +173,32 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   function persist() {
     if (!deps.store || !model) return;
     const batches = unsent().map(({ operationId, changes }) => { const schema = schemaOf(operationId, changes); return { operationId, changes, ...(schema && { schema }) }; });
-    const json = JSON.stringify(batches);
-    if (json !== kept) { kept = json; deps.store.save(batches); }
+    const json = JSON.stringify(batches), after = model.sequence;
+    // The confirmed sequence is no batch of these yet (an echo or an answer takes one out of the queue): the server's batches after it say which arrived.
+    if (json !== kept) { kept = json; deps.store.save(batches.map(batch => ({ ...batch, after }))); }
+  }
+
+  /**
+   * The kept batches of an earlier visit that may still go: one the server already applied (among its batches after the kept
+   * sequence) goes, as does one whose fate it can no longer tell (past its window of batches, resync_required: sent again it could
+   * overwrite newer changes of colleagues) or one of another editor's schema (refused anyway); that much is said once.
+   */
+  async function resendable(sequence: number): Promise<KeptBatch[]> {
+    const kept = deps.store?.load() ?? [];
+    if (!kept.length) return [];
+    let applied = new Set<string>();
+    try {
+      const since = Math.min(...kept.map(batch => batch.after));
+      if (since < sequence) applied = new Set((await http.after(boardId, since)).batches.map(batch => batch.operationId));
+    } catch {
+      rejected = t.session.keptDropped;
+      return [];
+    }
+    const current = JSON.stringify(deps.blockSchema?.() ?? null);
+    const waiting = kept.filter(batch => !applied.has(batch.operationId));
+    const fits = waiting.filter(batch => !batch.schema || !writesBlock(batch.changes) || JSON.stringify(batch.schema) === current);
+    if (fits.length < waiting.length) rejected = t.session.keptDropped;
+    return fits;
   }
   const frame = deps.frame ?? (typeof requestAnimationFrame === "function" ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16));
   let framed = false;
@@ -295,6 +319,8 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         clearTimeout(reloadRetry);
         const board = await http.get(boardId);
         if (disposed) return;
+        const restored = model ? [] : await resendable(board.sequence);
+        if (disposed) return;
         reloadAttempt = 0;
         signedOut = false;
         for (const { target } of board.items) {
@@ -311,7 +337,6 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         else {
           model = createBoardModel(fromBoardDto(board), { readObject: (id, key) => (objects.get(id)?.data as Record<string, unknown> | undefined)?.[key] ?? null });
           // What an earlier visit (a reload, a crashed or a closed tab) did not have confirmed shows at once and goes first.
-          const restored = deps.store?.load() ?? [];
           for (const batch of restored) keptSchemas.set(batch.operationId, batch.schema);
           model.restore(restored);
         }
@@ -405,7 +430,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         rejected = `${(failure.code && rejections[failure.code]) || errorMessage(failure)} ${t.session.reloaded}`;
         if (!disposed) void load();
       } else {
-        // shortcut: a left board does not retry a batch that did not get through; retry it after dispose too if losing it shows up.
+        // A left board does not retry a batch that did not get through: it stays kept (boardBatchStore) and the next visit sends it.
         if (disposed) return;
         inFlight = undefined;
         if (outcome === "signedOut") { signedOut = true; offline = false; }

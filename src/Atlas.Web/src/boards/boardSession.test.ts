@@ -81,13 +81,13 @@ describe("board session", () => {
 
   it("keeps the batches the server has not confirmed beyond the tab and sends them again with their operation ids", async () => {
     vi.useFakeTimers();
-    let kept: { operationId: string; changes: readonly BoardChange[] }[] = [];
+    let kept: { operationId: string; changes: readonly BoardChange[]; after: number }[] = [];
     const store = { load: vi.fn(() => kept), save: vi.fn((batches: typeof kept) => { kept = [...batches]; }) };
     const first = harness({ submit: mock(() => Promise.reject(new Error("offline"))) }, { store });
     await settle();
     first.session.apply([move("a", 10)]);
     await settle();
-    expect(kept).toEqual([{ operationId: expect.any(String), changes: [move("a", 10)] }]);
+    expect(kept).toEqual([{ operationId: expect.any(String), changes: [move("a", 10)], after: 10 }]);
     const sent = kept[0]!.operationId;
     first.session.dispose();
 
@@ -100,6 +100,35 @@ describe("board session", () => {
     answer({ sequence: 11, duplicate: true }); // it had reached the server: confirmed as it was
     await settle();
     expect(kept).toEqual([]);
+  });
+
+  it("sends again only the kept batches the server has not got: one it applied, one too old to tell or of an older editor goes, and that is said", async () => {
+    vi.useFakeTimers();
+    const schema = { version: 7 as const, profile: "rich" as const, plugins: [{ id: "diagrams", version: 3 }] };
+    const block: BoardChange = { type: "set", itemId: "a", props: { block: { type: "paragraph" } } };
+    let kept: { operationId: string; changes: readonly BoardChange[]; after: number; schema?: typeof schema }[] = [
+      { operationId: "applied", changes: [move("a", 5)], after: 8 },
+      { operationId: "waiting", changes: [move("a", 10)], after: 8 },
+      { operationId: "older", changes: [block], after: 8, schema: { ...schema, plugins: [{ id: "diagrams", version: 2 }] } },
+    ];
+    const store = { load: () => kept, save: (batches: typeof kept) => { kept = [...batches]; } };
+    const recent = harness({
+      after: mock(async () => ({ sequence: 10, batches: [{ sequence: 9, operationId: "applied", changes: [move("a", 5)] }] })),
+      submit: mock(() => new Promise(() => {})),
+    }, { store, blockSchema: () => schema });
+    await settle();
+    expect(recent.api.after).toHaveBeenCalledWith("b1", 8);
+    expect(recent.api.submit.mock.calls.map(call => call[1])).toEqual(["waiting"]);
+    expect(recent.session.state.rejected).not.toBe("");
+    recent.session.dispose();
+
+    // Past the server's window it cannot tell what it has: replaying could overwrite colleagues' newer changes.
+    kept = [{ operationId: "old", changes: [move("a", 3)], after: 1 }];
+    const old = harness({ after: mock(async () => { throw new ApiError(409, "Načtěte znovu", "resync_required"); }) }, { store });
+    await settle();
+    expect(old.api.submit).not.toHaveBeenCalled();
+    expect(kept).toEqual([]);
+    expect(old.session.state.rejected).not.toBe("");
   });
 
   it("names the block editor's schema with a batch that writes a block, and offers a page reload when the server has a newer one", async () => {

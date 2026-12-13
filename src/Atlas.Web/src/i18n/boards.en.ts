@@ -100,6 +100,7 @@ const en: BoardsMessages = {
     otherBoard: "another board",
     colleague: "Colleague",
     reloaded: "The board was reloaded.",
+    keptDropped: "Some unsaved changes from your last visit to the board could no longer be saved safely (the board changed in the meantime or is open in a newer version of Atlas); the board is loaded without them.",
   },
   timeline: {
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],

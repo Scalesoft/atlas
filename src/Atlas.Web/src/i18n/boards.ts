@@ -100,6 +100,7 @@ const cs = {
     otherBoard: "jinou tabuli",
     colleague: "Kolega",
     reloaded: "Tabule je načtená znovu.",
+    keptDropped: "Některé neuložené změny z minulé návštěvy tabule už nešlo bezpečně uložit (tabule se mezitím změnila nebo je otevřená v novější verzi Atlasu); tabule je načtená bez nich.",
   },
   timeline: {
     months: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"],
