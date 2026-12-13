@@ -58,6 +58,7 @@ function gestures(source: string) {
       [`remove message ${index}`, same(removeMessage(source, index))],
       [`text ${index}`, same(renameMessage(source, index, 'a: b; #c'))],
       [`add above ${index}`, same(addMessage(source, first, last, index, 'Nová')?.source)],
+      [`add above the blocks above ${index}`, same(addMessage(source, first, last, index, 'Nová', 2)?.source)],
       ...ids.flatMap(id => (['from', 'to'] as const).map(end => [`reconnect ${index} ${end} ${id}`, same(reconnectMessage(source, index, end, id))] as const)),
     ] as const),
     ['add at the end', same(addMessage(source, last, first, undefined, 'Nová')?.source)],

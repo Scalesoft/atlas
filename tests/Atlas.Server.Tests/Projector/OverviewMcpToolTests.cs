@@ -71,15 +71,19 @@ public sealed class OverviewMcpToolTests
         Assert.Equal(["connector", "page", "page"], board["items"]!.AsArray().Select(x => x!["kind"]!.GetValue<string>()).Order(StringComparer.Ordinal));
 
         // The board as one document: an overview block, an issue block, and the cards' requirements counted once.
-        ProjectorMcpToolTests.Ok(await CallAsync(agent, "atlas_edit_board", new
+        var edited = ProjectorMcpToolTests.Ok(await CallAsync(agent, "atlas_edit_board", new
         {
             boardId,
             changes = new object[]
             {
                 new { type = "create", item = new { kind = "block", x = 1000, y = 0, width = 400, height = 300, z = 10, props = new { block = new { type = "overview", attrs = new { kind = "issues" } } } } },
                 new { type = "create", item = new { kind = "block", x = 1000, y = 400, width = 300, height = 40, z = 11, props = new { block = Issue("YT-9", "Open") } } },
+                // A diagram Mermaid would refuse is placed all the same, and the result says why at the line of its source.
+                new { type = "create", item = new { kind = "block", x = 1500, y = 0, width = 300, height = 200, z = 12, props = new { block = new {
+                    type = "diagram", attrs = new { data = new { version = 1, caption = "" } }, content = new[] { new { type = "text", text = "flowchart LR\n  A --> end" } } } } } },
             },
         }));
+        Assert.Contains("Upozornění (změna 2): diagram Mermaid se nejspíš nenakreslí, řádek 2: Uzel „end“", Text(edited), StringComparison.Ordinal);
         var onBoard = Structured(ProjectorMcpToolTests.Ok(await CallAsync(agent, "atlas_get_overview", new { kind = "requirements", boardId })));
         Assert.StartsWith("**Stav nasazení:** 50 % hotovo (1 z 2)", onBoard["summary"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("YT-9", Structured(ProjectorMcpToolTests.Ok(await CallAsync(agent, "atlas_get_overview", new { kind = "issues", boardId })))["keys"]!.GetValue<string>());

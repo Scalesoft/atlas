@@ -59,6 +59,10 @@ const destroy = new RegExp(String.raw`^\s*destroy\s+(${id})\s*$`, 'u')
 const comment = /^\s*(?:%%|#)/
 const openingStatement = /^\s*(?:autonumber|title|accTitle|accDescr)\b/
 // Statements that neither name a participant nor send a message (blocks, activations, numbering).
+const blockOpening = /^\s*(?:loop|alt|opt|par|par_over|critical|break|rect)\b/i
+// A line the drawing marks with an edge of a block: its opening, a new section of it, its end.
+const blockEdge = /^\s*(?:loop|alt|opt|par|par_over|critical|break|rect|else|and|option|end)\b/i
+const activation = /^\s*(?:activate|deactivate)\b/i
 const known = /^\s*(?:loop|alt|else|opt|par|and|critical|option|break|rect|end|autonumber|title|accTitle|accDescr|activate|deactivate)\b/i
 
 const readings = remembered(parseSequence)
@@ -199,20 +203,30 @@ function moveLine(source: string, index: number, by: -1 | 1): { source: string; 
 
 /**
  * The source with a new message from `from` to `to` (one participant: to itself), drawn just above the message `before` (its index;
- * undefined: after all of them), and that message's index.
+ * undefined: after all of them), and that message's index. `outside`: how many edges of blocks (an opening such as `loop`, an `else`,
+ * an `end`) the drawing has between where it was dropped and that message (or the end): it goes above as many of their lines, out of a
+ * block above its first message or into one below its last.
  */
-function addLine(source: string, from: string, to: string, before: number | undefined, said: string): { source: string; index: number } | undefined {
+function addLine(source: string, from: string, to: string, before: number | undefined, said: string, outside = 0): { source: string; index: number } | undefined {
   const sequence = readSequence(source)
   if (!sequence) return undefined
   const next = before === undefined ? undefined : sequence.messages[before]
-  // shortcut: a message dropped above a block (`loop`) whose first message is the one below lands inside the block; upgrade when the
-  // drawing's block outlines are read too.
   const lines = source.split('\n')
   while (!next && lines.length && !lines[lines.length - 1]!.trim()) lines.pop()
-  // After all of them it follows the last line (an `end` closing a block), not a message inside the block.
-  const indent = next ? indentAt(source, next.line) : lines.length - 1 > 0 ? indentAt(source, lines.length - 1) : '  '
   // Above a message that makes or ends a participant it goes above that `create`/`destroy` line, which the message has to follow.
-  lines.splice(next ? next.lifecycle ?? next.line : lines.length, 0, `${indent}${from}->>${to}: ${diagramText(said)}`)
+  const place = next ? next.lifecycle ?? next.line : lines.length
+  let at = place
+  for (let line = at - 1, left = outside; left > 0 && line >= sequence.topEnd; line--) {
+    const text = lines[line]!
+    if (!text.trim() || comment.test(text) || note.test(text) || activation.test(text)) continue
+    if (!blockEdge.test(text)) break
+    at = line; left--
+  }
+  // Above a message it takes its indent; out of a block above its opening the opening's; else the line's above it (after all, an `end`
+  // closing a block, not a message in it; into a block above its `end`, its last line).
+  const indent = next && at === place ? indentAt(source, next.line) : at < lines.length && blockOpening.test(lines[at]!) ? indentAt(source, at)
+    : at - 1 > 0 ? indentAt(source, at - 1) : '  '
+  lines.splice(at, 0, `${indent}${from}->>${to}: ${diagramText(said)}`)
   return { source: lines.join('\n'), index: next ? before! : sequence.messages.length }
 }
 
@@ -333,8 +347,8 @@ export const removeMessage = (source: string, index: number) => keepingOrder(sou
 /** The source with a message one line up or down (`by` -1 or 1), and its new index; see moveLine. */
 export const moveMessage = (source: string, index: number, by: -1 | 1) => keepingOrder(source, next => moveLine(next, index, by), moved => moved.source)
 /** The source with a new message from `from` to `to` above the message `before` (undefined: after all), and its index; see addLine. */
-export const addMessage = (source: string, from: string, to: string, before: number | undefined, said: string) =>
-  keepingOrder(source, next => addLine(next, from, to, before, said), added => added.source)
+export const addMessage = (source: string, from: string, to: string, before: number | undefined, said: string, outside = 0) =>
+  keepingOrder(source, next => addLine(next, from, to, before, said, outside), added => added.source)
 /**
  * The source without a participant, its messages, notes and activations (removeParticipantLines); the others stay, in their order,
  * even one that appeared only in its messages.

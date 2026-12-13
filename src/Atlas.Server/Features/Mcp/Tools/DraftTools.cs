@@ -55,7 +55,12 @@ public sealed partial class McpDraftTools
         "role je místní role nebo poznámka na stránce, údaje kontaktu se mění jen v adresáři. Graf jako blok ```a-chart s hlavičkou (title, kind: bar|line|pie|doughnut), " +
         "řádkem --- a tabulkou Markdownu (první řádek řady, první sloupec kategorie, čísla s desetinnou čárkou). " + OverviewHelp +
         " Časová odrážka (poznámky s datem a časem zápisu) je odrážkový seznam, jehož první položka začíná datem: - 3. 11. 2026 17:19 — text." + " Neplatná komponenta (i jiný blok ```a-…) je chyba invalid_document " +
-        "s řádkem a sloupcem a nic se neuloží.";
+        "s řádkem a sloupcem a nic se neuloží. " + MermaidHelp;
+
+    /// <summary>What the server checks of a Mermaid source (MermaidSourceCheck): shared by the page and board tools.</summary>
+    public const string MermaidHelp = "Zdroj diagramu Mermaid server zkontroluje na nejčastější chyby (typ diagramu na prvním řádku, dva diagramy v jednom bloku, " +
+        "text se závorkou bez uvozovek, uzel „end“): co najde, vrátí jako upozornění s řádkem a návrhem opravy a diagram se přesto uloží; opravte ho dalším zápisem. " +
+        "Úplnou kontrolu dělá až editor, který diagram kreslí.";
 
     /// <summary>The overview in the dialect (src/Atlas.Web/src/overview/overviewNode.ts), shared by the page and board tools.</summary>
     public const string OverviewHelp = "Přehled (souhrn komponent jednoho druhu na celé stránce nebo tabuli) jako blok ```a-overview s jediným řádkem kind: requirements " +
@@ -115,7 +120,7 @@ public sealed partial class McpDraftTools
             // changes nothing, and an actor who may not create there was refused by the read.
             var (create, warnings) = PageMarkdownCreate.Convert(request, text, prepared.Template, prepared.Links.Context(m_headingIds.Next));
             var written = await m_bus.InvokeAsync<McpWriteResult>(new CreateMcpDraft(create.Request, create.TemplateContentJson, linking), ct);
-            return Written(template is null ? "Koncept stránky založen." : "Koncept stránky založen ze šablony.", written, warnings,
+            return Written(template is null ? "Koncept stránky založen." : "Koncept stránky založen ze šablony.", written, [.. warnings, .. MermaidSourceCheck.MarkdownWarnings(text)],
                 await SimilarPagesAsync(name, written, ct));
         }, ct);
 
@@ -238,7 +243,7 @@ public sealed partial class McpDraftTools
         var merged = merge(document, projection, edit.Links.Context(m_headingIds.Next));
         var written = await m_bus.InvokeAsync<McpWriteResult>(
             new SaveMcpDraft(id, new SavePageRequest(edit.Title, merged.ContentJson, merged.Markdown, expectedVersion), linking), ct);
-        return Written(written.Version == expectedVersion ? "Obsah je beze změny." : done, written, merged.Warnings);
+        return Written(written.Version == expectedVersion ? "Obsah je beze změny." : done, written, [.. merged.Warnings, .. inputs.SelectMany(MermaidSourceCheck.MarkdownWarnings)]);
     }
 
     /// <summary>

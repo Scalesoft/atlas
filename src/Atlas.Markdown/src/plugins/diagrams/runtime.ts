@@ -7,7 +7,10 @@ import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, with
 import { diagramDrawing, themeCss } from './drawing'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
 import { attachDiagramHandles } from './diagramHandles'
+import { attachPreviewZoom } from './previewZoom'
 import { readClasses } from './classDiagram'
+import { readEr } from './er'
+import { readMindmap } from './mindmap'
 import { readSequence } from './sequence'
 import { readState } from './state'
 import styles from './style.css?inline'
@@ -306,6 +309,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     figure.append(visual, caption, message, foot, panel); container.append(style, figure)
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const current = () => drawing.stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
+    // Fit, out, natural size, in (and Ctrl with the wheel) in the dialog's preview: it opens with the preview's own fitting.
+    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current, zoomed: () => handles?.refresh() })
+    previewPane.append(previewZoom.controls)
     const zoom = (opener: HTMLElement) => {
       const drawn = current(); if (!drawn) return
       zoomMarkdownBlock({ opener, editor: context.editor, signal, label: context.data.caption || diagramsStrings.title, render(body) {
@@ -382,7 +388,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let open: { dialog: HTMLDialogElement; release: () => void; still: HTMLElement } | undefined
     const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart
       : readSequence(context.data.source) ? diagramsStrings.editHintSequence : readState(context.data.source) ? diagramsStrings.editHintState
-      : readClasses(context.data.source) ? diagramsStrings.editHintClass : diagramsStrings.editHint
+      : readClasses(context.data.source) ? diagramsStrings.editHintClass : readEr(context.data.source) ? diagramsStrings.editHintEr
+      : readMindmap(context.data.source) ? diagramsStrings.editHintMindmap : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
     const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : context.data.caption || diagramsStrings.title)
@@ -440,7 +447,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const still = stillCopy(); figure.replaceChild(still, visual)
         previewPane.prepend(visual); sourceSide.append(message)
         panel.hidden = false; dialog.append(panel); doc.body.append(dialog)
-        drawing.host.toggleAttribute('data-zoomed', true)
+        drawing.host.toggleAttribute('data-zoomed', true); previewZoom.reset()
         const unregister = registerMarkdownOverlay(context.editor!, dialog, { modal: true })
         const release = () => { unlisten(); unregister() }
         dialog.addEventListener('cancel', event => { event.preventDefault(); showEditor(false); returnFocus() })
@@ -622,7 +629,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
                 // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays. Asked only
                 // once drawing failed: render parses the source itself, and a parse first made every drawing parse twice.
                 try { await mermaid.parse(drawable) } catch (cause) {
-                  if (!stopped && !signal.aborted && current === generation) sayProblem(twoDiagramsProblem(data.source) ?? describeParseError(cause, data.source))
+                  const two = await twoDiagramsProblem(data.source, text => mermaid.parse(text).then(() => true, () => false))
+                  if (!stopped && !signal.aborted && current === generation) sayProblem(two ?? describeParseError(cause, data.source))
                   return false
                 }
                 throw failure
@@ -834,7 +842,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
       composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
       if (handles) handlesOnPage.delete(handles)
-      handles?.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
+      handles?.destroy(); previewZoom.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
     }
     signal.addEventListener('abort', stop, { once: true })
     if (signal.aborted) stop(); else paint(0)

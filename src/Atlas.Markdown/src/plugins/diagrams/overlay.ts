@@ -91,6 +91,10 @@ export function createOverlay(host: DiagramHandleHost) {
   wire.innerHTML = '<defs><marker id="md-wire-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1L9,5L0,9z"/></marker></defs>'
     + '<line marker-end="url(#md-wire-head)"/>' + '<circle r="4.5"/>'.repeat(4)
   layer.append(wire, field)
+  // A hidden handle waits at the origin once its fade is over: left where a larger drawing had a part (before a zoom or a smaller new
+  // drawing), it would stretch a preview that scrolls.
+  const park = (handle: HTMLElement) => { handle.style.left = handle.style.top = '0px' }
+  layer.addEventListener('transitionend', event => { const handle = event.target as HTMLElement; if (handle.parentElement === layer && !handle.hasAttribute('data-shown')) park(handle) })
   // The ends of a selected edge or message: pressed and dragged onto another node or participant, they move that end there.
   const grips = (['from', 'to'] as const).map(end => {
     const grip = doc.createElement('button'); grip.type = 'button'; grip.className = 'grip'; grip.tabIndex = -1; grip.dataset.end = end
@@ -516,6 +520,7 @@ export function createOverlay(host: DiagramHandleHost) {
       if (lost) note(diagramsStrings.partChanged)
       if (source !== undefined) drawnFrom = source
       if (!layer.isConnected) stage.append(layer)
+      for (const handle of layer.children as HTMLCollectionOf<HTMLElement>) if (!handle.hasAttribute('data-shown') && !handle.getAnimations?.().length) park(handle)
       // A part with the keyboard in a drawing that is leaving (an undo, a collaborator, the theme): its successor takes the focus.
       const active = root.activeElement as Element | null, focused = active?.closest?.('[data-handle]')
       if (!lost && pending.focus === undefined && focused?.closest('svg[data-leaving]')) { pending.focus = focused.getAttribute('data-handle') ?? undefined; pending.from = focused }

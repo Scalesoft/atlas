@@ -22,6 +22,8 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 :host([data-zoomed]) svg:not([data-leaving]) { flex-shrink: 0; max-width: max(100%, calc(var(--md-natural-width, 0px) * .8)); }
 :host([data-zoomed]) .stage { justify-content: safe center; }
 :host([data-zoomed]) .stage { height: 100%; align-items: safe center; }
+/* Zoomed by the reader (previewZoom.ts): a share of its natural size, whatever room the preview has. */
+:host([data-zoomed][data-scaled]) svg:not([data-leaving]) { max-width: none; width: calc(var(--md-natural-width, 0px) * var(--md-preview-scale, 1)); height: auto; }
 
 /* While the source is open, what a click finds in the source answers like a list row: colour, never size. */
 :host([data-interactive]) :is(.node, .edgeLabel, .actor, .messageText, .classGroup, .er.entityBox, text) { cursor: pointer; }

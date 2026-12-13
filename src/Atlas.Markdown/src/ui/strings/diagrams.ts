@@ -123,6 +123,18 @@ export interface DiagramsStrings {
   relationName: (from: string, to: string, label: string) => string
   relationKinds: Record<'inheritance' | 'composition' | 'aggregation' | 'association' | 'dependency' | 'realization' | 'link' | 'dashed', string>
   classInSource: string
+  /** An ER diagram's handles: the hint line, the bar of an entity (a relationship's is the class diagram's), what is left to the source. */
+  editHintEr: string
+  entityBar: string
+  entityLabel: (label: string) => string
+  newEntity: string
+  entityInSource: string
+  /** A mindmap's handles: the hint line, a branch's name, what is left to the source. */
+  editHintMindmap: string
+  branchBar: string
+  branchName: (from: string, to: string, label: string) => string
+  newBranch: string
+  mindmapInSource: string
   /** A double click on a text of another kind of diagram that is no label written once in the source (a name, a keyword, a number). */
   textInSource: string
   /** A gesture on a part the source no longer has as the drawing shows it (typed on, changed by a colleague): nothing is written. */
@@ -171,6 +183,11 @@ export interface DiagramsStrings {
   elkTooLarge: (edges: number, limit: number) => string
   /** The editor's maximize toggle. */
   fullscreenEnter: string
+  zoomLabel: string
+  zoomIn: string
+  zoomOut: string
+  zoomFit: string
+  zoomActual: (percent: number) => string
   fullscreenLeave: string
   curveLabel: string
   curveBasis: string

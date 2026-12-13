@@ -84,6 +84,8 @@ export interface GraphAdapter {
   leavesTexts?: boolean
   /** A line just drawn between two nodes opens its text at once. */
   labelsNewEdge?: boolean
+  /** A node gets new nodes only under it (a mindmap's branches): every point on its sides adds one there, none comes before it. */
+  branchesOnly?: boolean
 }
 
 /** A kind's adapter, made once the overlay is there; `selected` says what is selected now (the edge as the source has it, or nothing). */
@@ -227,12 +229,12 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
     const now = current(), id = node && idOf(node), chosen = id !== undefined ? now?.model.nodes.get(id) : undefined
     if (!node || !chosen || overlay.editing()) { for (const port of ports) overlay.shown(port, false); return }
     node.setAttribute('data-active', '')
-    const box = overlay.local(node.getBoundingClientRect()), before = upstream(now!.model.direction)
+    const box = overlay.local(node.getBoundingClientRect()), before = now!.adapter.branchesOnly ? undefined : upstream(now!.model.direction)
     for (const port of ports) {
       const side = port.dataset.side as Side, at = sidePoint(box, side)
       overlay.place(port, at.x, at.y); port.setAttribute('aria-label', side === before ? diagramsStrings.addNodeBefore : diagramsStrings.addNode)
       // A `[*]` (a start only begins lines, an end has no points) is small: one point, on the side the diagram goes to.
-      overlay.shown(port, chosen.role === 'end' ? false : chosen.role ? side === opposite[before] : true)
+      overlay.shown(port, chosen.role === 'end' ? false : chosen.role ? side === opposite[before!] : true)
     }
   }
   /** Renames a node, or names an edge (an empty name removes its label). */
@@ -411,7 +413,7 @@ export function attachGraphHandles(overlay: Overlay, factories: readonly GraphAd
       const side = port.dataset.side as Side, start = sidePoint(overlay.local(active!.getBoundingClientRect()), side)
       // A press without a drag is a click.
       const spec = connectSpec(from, start), adapter = current()?.adapter
-      overlay.gesture.drag(event, spec, () => add(from, side === upstream(model()?.direction), adapter))
+      overlay.gesture.drag(event, spec, () => add(from, !adapter?.branchesOnly && side === upstream(model()?.direction), adapter))
     })
   }
 
