@@ -3,8 +3,6 @@
  * and both wearing `board-menu`. reka-ui lights a row with `data-highlighted` for the pointer and the keyboard alike: one highlight, the
  * ring belongs to the keyboard. Not scoped: reka-ui portals the menu out of both components.
  */
-/* The wiki's typeface: the editor's themes (:where(.md-editor), .md-editor.md-theme-*) set their own (Inter) on every .md-editor. */
-.md-editor.md-context-popover.board-menu { --font-sans: var(--atlas-font-sans); }
 .board-menu [role^="menuitem"] { box-sizing: border-box; width: 100%; outline: none; }
 /* The editor theme's --bg-3 arrives with the editor; until then the shell's hover tint. */
 .board-menu [role^="menuitem"][data-highlighted] { background: var(--bg-3, var(--state-hover-bg)); }

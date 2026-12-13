@@ -389,7 +389,7 @@ function resetWidth() { width.value = fallback.value; persist(); }
           <span v-if="indicator.shown" class="workspace-panel-tab-pill" :class="{ 'is-ready': indicator.ready }" aria-hidden="true" :style="{ transform: `translateX(${indicator.left}px)`, width: `${indicator.width}px` }" />
           <button v-for="tab in tabs" :id="tabId(tab.id)" :key="tab.id" type="button" role="tab" class="workspace-panel-tab"
             :aria-selected="tab.id === activeTab" :aria-controls="bodyId" :tabindex="tab.id === activeTab ? 0 : -1" :data-tab="tab.id"
-            @click="select(tab.id)"><CommandIcon v-if="tab.icon" :name="tab.icon" :size="14" /><span class="workspace-panel-tab-label" :data-label="tab.label">{{ tab.label }}</span></button>
+            :title="tab.label" @click="select(tab.id)"><CommandIcon v-if="tab.icon" :name="tab.icon" :size="14" /><span class="workspace-panel-tab-label" :data-label="tab.label"><span class="workspace-panel-tab-text">{{ tab.label }}</span></span></button>
         </div>
         <div v-else :id="titleId" class="workspace-panel-title"><slot name="header">{{ label }}</slot></div>
         <button type="button" class="workspace-panel-close" :aria-label="closeLabel" @click="close"><AtlasIcon name="close" :size="16" /></button>
@@ -416,13 +416,15 @@ function resetWidth() { width.value = fallback.value; persist(); }
 .workspace-panel.has-tabs .workspace-panel-header { min-height: 44px; padding: 0 6px; box-sizing: border-box; border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); font-weight: 400; }
 .workspace-panel-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .workspace-panel-tabs { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 0; overflow-x: auto; scrollbar-width: none; }
-.workspace-panel-tab { position: relative; z-index: 1; display: inline-flex; flex: none; align-items: center; gap: 5px; height: 30px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out); }
+/* A narrow dock (a board's six tabs at 400 px) shrinks the names to an ellipsis instead of cutting the last one off; the title has it whole. */
+.workspace-panel-tab { position: relative; z-index: 1; display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 5px; height: 30px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out); }
 @media (hover: hover) and (pointer: fine) { .workspace-panel-tab:hover { color: var(--text); } }
 .workspace-panel-tab[aria-selected="true"] { color: var(--accent); font-weight: 650; }
 /* 6 px a side (and in the header): the five tabs of a page in DM Sans fit the dock's default width of 400 px without scrolling.
    The label keeps the room of its selected (bolder) form, so choosing a tab does not push its neighbours. */
-.workspace-panel-tab-label { display: inline-flex; flex-direction: column; }
-.workspace-panel-tab-label::after { content: attr(data-label); content: attr(data-label) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 650; pointer-events: none; user-select: none; }
+.workspace-panel-tab-label { display: inline-flex; flex-direction: column; min-width: 0; }
+.workspace-panel-tab-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-panel-tab-label::after { content: attr(data-label); content: attr(data-label) / ""; min-width: 0; height: 0; overflow: hidden; visibility: hidden; font-weight: 650; pointer-events: none; user-select: none; }
 .workspace-panel-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .workspace-panel-tab-pill { position: absolute; top: 50%; left: 0; height: 30px; margin-top: -15px; border-radius: 8px; background: var(--accent-soft); }
 /* Placed without motion first (a panel that opens does not slide its pill in from the corner), then it glides. */

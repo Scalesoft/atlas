@@ -1462,21 +1462,25 @@ function fit(what: "content" | "selection", maxZoom = 2, instant = false, minZoo
   if (!box.width || !box.height) return;
   // On a narrow board the rail is a bar along the bottom: the content is fitted into the room above it; on a wide one the margin
   // keeps the content clear of the rail at the left.
-  const room = compact.value ? { width: box.width, height: Math.max(1, box.height - RAIL_BAR) } : box;
+  // The rail's own height (wrapped to two rows on a phone), else the one-row bar.
+  const rail = surface.value?.querySelector<HTMLElement>("[data-board-rail]")?.offsetHeight;
+  const room = compact.value ? { width: box.width, height: Math.max(1, box.height - (rail ? rail + 16 : RAIL_BAR)) } : box;
   const next = fitViewport(boxes.length ? boundsOf(boxes) : null, room, { maxZoom, minZoom, padding: compact.value ? 24 : 72 });
   if (instant) void flow.setViewport(next); else travelTo(next);
 }
 /**
  * A board opens fitted to its content, at most at 100 % (spec §2), and is fitted again, at once, when its pane gets its real size
- * or another one before the person first touches the board (a pointer, a key, the wheel); never after.
+ * while it opens (the shell settling, within SETTLE_MS of the first fit) before the person first touches the board (a pointer, a key,
+ * the wheel); never after. A later size (the dock opening beside it, the window resized) keeps the view: fitted again, the board
+ * jumped in one frame.
  */
-const OPEN_MIN_ZOOM_COMPACT = 0.4;
-let touched = false, fittedSize = "", placeTaken = false;
+const OPEN_MIN_ZOOM_COMPACT = 0.4, SETTLE_MS = 1000;
+let touched = false, fittedSize = "", placeTaken = false, firstFit = 0;
 function fitOpened(instant: boolean) {
   const box = rect(), measured = `${box.width}x${box.height}`;
   // Whatever happens below, the view is the opening one once this returns.
   queueMicrotask(() => { opened.value = true; });
-  if (touched || !box.width || !box.height || measured === fittedSize) return;
+  if (touched || !box.width || !box.height || measured === fittedSize || (firstFit && performance.now() - firstFit > SETTLE_MS)) return;
   // Back on a board the person left (BD2-3): its view and selection, the key on the first selected item; no fitting after that.
   const place = !placeTaken && props.placeKey ? readBoardPlace(props.placeKey) : undefined;
   placeTaken = true;
@@ -1488,6 +1492,7 @@ function fitOpened(instant: boolean) {
     return;
   }
   fittedSize = measured;
+  firstFit ||= performance.now();
   // On a phone a whole board fitted into the width is unreadable (6 %): it opens at a readable zoom, the rest is panned to (3.6 review F30).
   fit("content", 1, instant, compact.value ? props.fitMinZoom ?? OPEN_MIN_ZOOM_COMPACT : props.fitMinZoom);
 }
@@ -2244,7 +2249,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
       <div v-if="toolbarAt" :ref="measureToolbar" class="board-canvas-toolbar" :class="{ 'is-below': !toolbarAt.above }" :style="{ transform: `translate(${toolbarAt.x}px, ${toolbarAt.y}px)` }"
         @keydown.esc.exact.prevent="backToSelection" @keydown="onToolbarKeydown">
         <!-- An action that changes the selection takes its button away: the focus goes on with the selection, not to the page (BD-4). -->
-        <BoardContextToolbar :items="selectedItems" :can-edit="canEdit" :arrangeable="canArrange" @layout="layOut" @style="restyle" @reorder="reorder" @duplicate="duplicate" @remove="removeSelection"
+        <BoardContextToolbar :items="selectedItems" :can-edit="canEdit" :arrangeable="canArrange" :below="!toolbarAt.above" @layout="layOut" @style="restyle" @reorder="reorder" @duplicate="duplicate" @remove="removeSelection"
           @open="selectedItems[0] && open(selectedItems[0])" @edit-text="single && startEdit(single)" @align="align" @distribute="distribute"
           @group="group(); backToSelection()" @ungroup="ungroup(); backToSelection()" @collapse="setCollapsed" @detail="single && emit('openDetail', single)"
           @select-members="selectMembers(); backToSelection()" />
@@ -2275,7 +2280,8 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 .board-canvas-settings { border: 1px solid var(--line); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
 .board-canvas-toolbar { position: absolute; top: 0; left: 0; z-index: 7; max-width: calc(100cqi - 16px); translate: -50% -100%; transition: transform var(--atlas-motion-base) var(--atlas-ease-travel); }
 /* Capped by the canvas, not the viewport (contextToolbar.css): on a narrow canvas its buttons wrap instead of being clipped. */
-.board-canvas-toolbar :deep(.board-toolbar) { flex-wrap: wrap; max-width: 100%; }
+/* On a narrow board the toolbar keeps one row and scrolls in itself: wrapped to two rows it grew over the items above it. */
+.board-canvas-toolbar :deep(.board-toolbar) { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .board-canvas-toolbar.is-below { translate: -50% 0; }
 @media (prefers-reduced-motion: reduce) { .board-canvas-toolbar { transition: none; } }
 :global([data-atlas-reduced-motion]) .board-canvas-toolbar { transition: none; }

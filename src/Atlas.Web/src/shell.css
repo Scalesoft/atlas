@@ -41,6 +41,11 @@ html { scrollbar-gutter: stable; }
   --on-accent: #fff;
   --shadow: 0 1px 2px 0 #18181b0d, 0 1px 3px 0 #18181b0f;
 }
+/* Every editor surface of the app takes its typeface: the editor's themes name Inter (ocean under :where(.md-editor), forest and
+   midnight under .md-editor.md-theme-*, the midnight renderer one class more), so a surface that did not set it itself drew in Inter
+   (the board's selection toolbar, palette, settings and menus). Important: above every theme, whatever its specificity. Overlays copy
+   it from their editor. */
+.md-editor { --font-sans: var(--atlas-font-sans) !important; }
 /* Dimension tokens (spec D2/D3). The editor declares the same names with its own
    defaults, so a value set here reaches the editor surfaces and its portals. */
 :root {

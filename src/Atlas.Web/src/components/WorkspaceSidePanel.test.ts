@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
 import { defineComponent, nextTick, ref } from "vue";
 import WorkspaceSidePanel from "./WorkspaceSidePanel.vue";
@@ -381,6 +383,14 @@ it("animates a panel already open when mounted by its owner", () => {
 });
 describe("WorkspaceSidePanel tabs (page dock)", () => {
   const tabs = [{ id: "outline", label: "Obsah" }, { id: "assistant", label: "Asistent", icon: "sparkles" }, { id: "history", label: "Historie" }];
+  it("lets a tab's name shrink to an ellipsis in a narrow dock, its whole name in its title (six of a board's at 400 px)", () => {
+    const wrapper = mount(WorkspaceSidePanel, { props: { open: true, label: "Panel", tabs, activeTab: "outline" }, attachTo: document.body });
+    expect(wrapper.findAll("[role=tab]").map(tab => tab.attributes("title"))).toEqual(["Obsah", "Asistent", "Historie"]);
+    const css = readFileSync(resolve(process.cwd(), "src/components/WorkspaceSidePanel.vue"), "utf8");
+    expect(css).toMatch(/\.workspace-panel-tab \{[^}]*flex: 0 1 auto[^}]*min-width: 0/);
+    expect(css).toMatch(/\.workspace-panel-tab-text \{[^}]*text-overflow: ellipsis/);
+    wrapper.unmount();
+  });
   it('keeps one content fade when tabs are switched before the previous fade finishes', async () => {
     const fades: { cancel: ReturnType<typeof vi.fn>; frames: Keyframe[] }[] = [];
     Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: function(this: HTMLElement, frames: Keyframe[]) {
