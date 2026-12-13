@@ -23,7 +23,8 @@ function readOpenApiFence(element: HTMLElement): OpenApiData {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(markdownStrings.input.dialectInvalidShape)
   const unknown = Object.keys(value).find(key => !(OPENAPI_KEYS as readonly string[]).includes(key))
   if (unknown) throw new TypeError(markdownStrings.input.dialectUnknownKey(unknown))
-  return normalizeOpenApiShape({ version: 1, ...value, source: lines.slice(separator + 1).join('\n') })
+  // A key with no value is absent, as every dialect reader takes it (MarkdownDialect.cs `Known`).
+  return normalizeOpenApiShape({ version: 1, ...Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null)), source: lines.slice(separator + 1).join('\n') })
 }
 
 export interface OpenApiPluginOptions {

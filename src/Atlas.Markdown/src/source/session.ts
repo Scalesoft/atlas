@@ -243,12 +243,45 @@ function pageKey(url: unknown, title: unknown): string {
 // chart ever links to such a table from the source.
 const LAYOUT = ['textAlign', 'colwidth', 'backgroundColor', 'height', 'chartRef'] as const
 
-/** `read` with the layout of `original` where it has none of its own, node by node in the same places. */
-function withLayout(read: JSONContent, original: JSONContent): JSONContent {
+/** A node's types and text without attributes or marks: what pairs a read child with the page's one. */
+const skeleton = (node: JSONContent): string => `${node.type}(${node.text ?? ''}${(node.content ?? []).map(skeleton).join(',')})`
+
+/**
+ * The children of `read` paired with those of `original`: by their text in order (`skeleton`), and those left between two pairs by
+ * place when as many stand on each side. A deleted row's layout goes with it; an edited row keeps its own.
+ */
+function pairChildren(read: readonly JSONContent[], original: readonly JSONContent[]): Array<[number, number]> {
+  const pairs: Array<[number, number]> = []
+  let i = 0, j = 0
+  for (const [a, b] of [...align(read.map(skeleton), original.map(skeleton)), [read.length, original.length] as [number, number]]) {
+    if (a - i === b - j) for (let offset = 0; offset < a - i; offset++) pairs.push([i + offset, j + offset])
+    if (a < read.length) pairs.push([a, b])
+    i = a + 1
+    j = b + 1
+  }
+  return pairs
+}
+
+/**
+ * `read` with the layout of `original` where it has none of its own, child by paired child (`pairChildren`). A cell's alignment its
+ * column says (the table's first row, GFM's `:---:`) is the text's to change: only one apart from its column is carried.
+ */
+function withLayout(read: JSONContent, original: JSONContent, columns?: readonly unknown[], column?: unknown): JSONContent {
   if (read.type !== original.type) return read
   let attrs = read.attrs
-  for (const key of LAYOUT) if (original.attrs?.[key] != null && read.attrs?.[key] == null) attrs = { ...attrs, [key]: original.attrs[key] }
-  const content = read.content?.map((child, index) => original.content?.[index] ? withLayout(child, original.content[index]!) : child)
+  for (const key of LAYOUT) {
+    if (original.attrs?.[key] == null || read.attrs?.[key] != null) continue
+    if (key === 'textAlign' && columns && original.attrs[key] === (column ?? null)) continue
+    attrs = { ...attrs, [key]: original.attrs[key] }
+  }
+  const columnsHere = read.type === 'table' ? (original.content?.[0]?.content ?? []).map(cell => cell.attrs?.textAlign ?? null) : columns
+  let content = read.content
+  if (read.content && original.content) {
+    content = [...read.content]
+    for (const [r, o] of pairChildren(read.content, original.content)) {
+      content[r] = withLayout(read.content[r]!, original.content[o]!, columnsHere, read.type === 'tableRow' ? columnsHere?.[o] : undefined)
+    }
+  }
   return { ...read, ...(attrs ? { attrs } : {}), ...(content ? { content } : {}) }
 }
 /** The layout of a block and its descendants by place: what `withLayout` carries. */
@@ -406,7 +439,7 @@ class SourceSession implements MarkdownSourceSession {
   private readonly linkedTables = new Map<string, JSONContent>()
   private readonly cellIds = new Map<string, string>()
   /** Items and cells protected inside an editable list or table (P7), by id: the marker's text, the type it is read as, the original. */
-  private readonly markers = new Map<string, { readonly text: string; readonly type: string; readonly node: JSONContent }>()
+  private readonly markers = new Map<string, { readonly text: string; readonly type: string; readonly node: JSONContent; said?: string }>()
   /** The markers `restore` gave back in the block being read, and those it found changed or out of place (by id, the message). */
   private markersRead: string[] = []
   private markerIssues = new Map<string, string>()
@@ -714,7 +747,16 @@ class SourceSession implements MarkdownSourceSession {
         return !lossy([alone]) && this.roundTrip(alone, this.key(alone)) !== undefined
       } catch { return false }
     }
-    const kept = children.filter(child => !text(child.node))
+    // One reading of the whole block tells which items or cells do not come back; read in another shape, each is checked alone.
+    const shape = (block: JSONContent | undefined) => table ? block?.content?.map(row => row.content?.length ?? 0).join() : String(block?.content?.length)
+    let read: JSONContent[] | undefined
+    try {
+      const parsed = this.parse(this.key(node))
+      const whole = node.toJSON() as JSONContent
+      const block = parsed.childCount === 1 ? this.withDefaults(withLayout(this.restore(parsed.child(0).toJSON() as JSONContent, true), whole)) : undefined
+      if (block && shape(block) === shape(whole)) read = table ? block.content!.flatMap(row => row.content ?? []) : block.content
+    } catch { read = undefined }
+    const kept = children.filter((child, index) => read ? !sameJson(comparable(read[index]), comparable(child.node.toJSON())) : !text(child.node))
     if (!kept.length || kept.length === children.length) return undefined
     const substitute = structuredClone(json)
     const ids: string[] = []
@@ -815,9 +857,12 @@ class SourceSession implements MarkdownSourceSession {
       const id = MARKER_AT_START.exec(text)?.[1]
       const known = id ? this.markers.get(id) : undefined
       if (!known) return
-      if (text !== known.text) this.markerIssues.set(id!, sourceStrings.protectedBlockContentChanged(id!, known.text))
+      // What its line says beside the marker (a task's box, a cell's span in ```a-table) is the item's too: it stays as first read.
+      const said = JSON.stringify(Object.entries(child.attrs ?? {}).filter(([key, item]) => item != null && key !== 'align' && !(LAYOUT as readonly string[]).includes(key)).sort())
+      if (text !== known.text) this.markerIssues.set(id!, sourceStrings.protectedBlockContentChanged(id!, this.protectedMap.get(id!)?.text ?? known.text))
       else if (child.type !== known.type) this.markerIssues.set(id!, sourceStrings.protectedItemMisplaced(id!))
-      else { this.markersRead.push(id!); found.push({ path, node: known.node }) }
+      else if (known.said !== undefined && known.said !== said) this.markerIssues.set(id!, sourceStrings.protectedItemStateChanged(id!))
+      else { known.said ??= said; this.markersRead.push(id!); found.push({ path, node: known.node }) }
     }
     if (read.type === 'table') read.content?.forEach((row, r) => row.content?.forEach((cell, c) => visit(cell, [r, c])))
     else read.content?.forEach((item, index) => visit(item, [index]))
@@ -938,7 +983,8 @@ class SourceSession implements MarkdownSourceSession {
       if (!read) return undefined
       const key = this.key(parsed.child(0), read.attrs)
       const known = this.layouts.get(key)
-      return sameJson(comparable(known ? withLayout(read, known) : read), comparable(node.toJSON())) ? key : undefined
+      // A protected item or cell (P7) comes back as stored: compared with every attribute's default, as the page's node.
+      return sameJson(comparable(this.withDefaults(known ? withLayout(read, known) : read)), comparable(node.toJSON())) ? key : undefined
     } catch { return undefined }
   }
 

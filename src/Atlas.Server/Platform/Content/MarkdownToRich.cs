@@ -73,8 +73,9 @@ public static partial class MarkdownToRich
         ["NOTE"] = "note", ["TIP"] = "tip", ["WARNING"] = "warning", ["IMPORTANT"] = "important", ["CAUTION"] = "caution",
     };
 
-    // The dialect's own quote, [!a-concealed] {…}: <text> is what follows the marker on its line.
-    [GeneratedRegex(@"^\[!(?<name>a-[a-z][a-z0-9-]*)\](?<text>.*)$")]
+    // The dialect's own quote, [!a-concealed] {…}, as the editor's ALERT_MARKER reads it: <fold> a foldable marker (refused), <text>
+    // what follows after a blank. Any [!a-…] is the dialect's name, in any case.
+    [GeneratedRegex(@"^\[!(?<name>[Aa]-[A-Za-z0-9_-]*)\](?<fold>[+-]?)(?:[ \t]+(?<text>.*?))?[ \t]*$")]
     private static partial Regex DialectAlert();
 
     // The marker of a GitHub alert; <text> is what follows it on the line (the editor writes none: its text starts the next line).
@@ -1027,7 +1028,8 @@ public static partial class MarkdownToRich
             {
                 var name = named.Groups["name"].Value;
                 var (line, column) = Position(head.Line, "[!");
-                var settings = name == MarkdownDialect.Concealed && dialect.Concealed ? MarkdownDialect.ReadConcealedSettings(named.Groups["text"].Value) : null;
+                var settings = name == MarkdownDialect.Concealed && dialect.Concealed && named.Groups["fold"].Length == 0
+                    ? MarkdownDialect.ReadConcealedSettings(named.Groups["text"].Value) : null;
                 if (settings is not null)
                 {
                     var content = new JsonArray();

@@ -412,6 +412,7 @@ const core: Core = {
       "The language “md-protected” is reserved for protected blocks. A protected block starts at the beginning of a line exactly as ```md-protected <id>; choose another language for a code sample.",
     unknownProtectedBlock: (id) => `Unknown protected block “${id}”. Protected blocks cannot be created or renamed.`,
     protectedItemMisplaced: (id) => `The protected item “${id}” may only stand alone as a whole item of a list or a cell of a top-level table of its kind. Put it back there, or delete the whole item.`,
+    protectedItemStateChanged: (id) => `The protected item “${id}” changes only as a whole: its box or a cell's span cannot be edited in the text. Put them back, or delete the item and write it again.`,
     duplicateProtectedBlock: (id, firstLine) =>
       `The protected block “${id}” appears in the text a second time (first on line ${firstLine}). A protected block can be moved or deleted, not duplicated.`,
     protectedBlockContentChanged: (id, label) =>

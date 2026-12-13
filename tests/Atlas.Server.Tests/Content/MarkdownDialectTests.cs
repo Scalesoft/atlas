@@ -584,6 +584,9 @@ public sealed class MarkdownDialectTests
         Assert.Contains("Neplatná komponenta a-openapi", StrictErrors("```a-openapi\nfilename: api.yaml\n```").Single(), StringComparison.Ordinal);
         Assert.Contains("Neplatná komponenta a-concealed", StrictErrors("> [!a-concealed] {reveal=blur}\n> Text").Single(), StringComparison.Ordinal);
         Assert.Contains("a-tajne", StrictErrors("> [!a-tajne]\n> Text").Single(), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-concealed", StrictErrors("> [!a-concealed]- {reveal=button}\n> Text").Single(), StringComparison.Ordinal);
+        // Without a blank after the marker the editor reads a plain quote: so does the server.
+        Assert.Equal("blockquote", RichDocument.TypeOf(MarkdownToRich.Parse("> [!a-concealed]{reveal=button}\n> Text", MarkdownToRich.PagePlugins, strict: true).Blocks[0]));
     }
 
     /// <summary>The overview (src/Atlas.Web/src/overview/overviewNode.ts, overview.test.ts): a kind without a line is the fence ```a-overview, read back

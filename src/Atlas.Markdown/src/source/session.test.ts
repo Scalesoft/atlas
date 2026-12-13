@@ -302,6 +302,24 @@ describe('Markdown source session: protection', () => {
     expect(refs(edited)).toEqual(refs(original))
   })
 
+  it('lets the text remove a column alignment GFM says, and carries layout only to the rows and items that stay (review)', () => {
+    // A column centred by its alignment row: removing `:---:` removes it (the cells say nothing apart from their column).
+    const centred = { textAlign: 'center', align: 'center' }
+    const aligned = table(tr(th('A', centred), th('B')), tr(td('1', centred), td('2')))
+    const session = open(rich([p('Před.'), aligned]))
+    expect(session.blocks.size).toBe(0)
+    const plain = contentOf(session.apply(session.text.replace('| :---: |', '| --- |').replace('| 2 |', '| 3 |')))[1]!
+    expect(JSON.stringify(plain)).not.toContain('"center"')
+    // A deleted row takes its colour along; the row after it does not get it.
+    const coloured = table(tr(th('A')), tr(td('x', { backgroundColor: 'amber' })), tr(td('y')), tr(td('z')))
+    const rows = open(rich([p('Před.'), coloured]))
+    const after = contentOf(rows.apply(rows.text.replace('| x |\n', '')))[1]!
+    expect(JSON.stringify(after)).not.toContain('amber')
+    // An edited row keeps its own.
+    const edited = contentOf(rows.apply(rows.text.replace('| x |', '| x2 |')))[1]!
+    expect(JSON.stringify(edited.content![1])).toContain('amber')
+  })
+
   it('protects a block whose text the page shows with another layout too: its identity is ambiguous', () => {
     const value = rich([aligned('Stejný text'), p('Stejný text'), aligned('Jiný text')])
     const session = open(value)
@@ -860,6 +878,8 @@ describe('Markdown source session: diagnostics', () => {
     const content = contentOf(session.apply(session.text.replace("version: '1.0'", "version: '2.0'").replace('reconcealAfterMs=null', 'reconcealAfterMs=5000').replace('Kód trezoru.', 'Kód je jinde.')))
     expect(content[1]!.attrs!.data).toEqual({ ...defaultOpenApi, mode: 'reference', uploadedBy: 'Jana Nováková', source: defaultOpenApi.source.replace("'1.0'", "'2.0'") })
     expect(content[2]).toEqual({ ...concealed, attrs: { ...concealed.attrs, reconcealAfterMs: 5000 }, content: [{ ...p('Kód je jinde.'), attrs: { textAlign: null } }] })
+    // A key with no value is absent, as the server reads it.
+    expect(contentOf(session.apply(session.text.replace('mode: reference', 'mode: null')))[1]!.attrs!.data).toEqual({ ...defaultOpenApi, uploadedBy: 'Jana Nováková' })
     for (const [text, line] of [['> [!a-concealed] {reveal=blur}\n> Text.', 3], ['> [!a-tajne]\n> Text.', 3], ['```a-openapi\nfilename: a.yaml\n```', 3]] as const) {
       const diagnostics = errors(session.apply(`Úvod.\n\n${text}`))
       expect(diagnostics, text).toHaveLength(1)
@@ -987,6 +1007,44 @@ describe('Markdown source session: a protected item or cell (P7)', () => {
     // A task moved into a bullet list is no longer a task: it would lose its box.
     const intoBullets = session.text.replace(`- [x] ${markerOf(task!.id)}\n`, '').replace('- třetí', `- třetí\n- ${markerOf(task!.id)}`)
     expect(errors(intoBullets)).toEqual([[lineOf(task!.id, intoBullets), expect.stringContaining(task!.id)]])
+  })
+
+  it('keeps a protected cell as it was when a row with layout before it is deleted (review)', () => {
+    const coloured: JSONContent = { type: 'table', content: [
+      { type: 'tableRow', content: [cell('tableHeader', p('A')), cell('tableHeader', p('B'))] },
+      { type: 'tableRow', content: [{ type: 'tableCell', attrs: { backgroundColor: 'amber' }, content: [p('x')] }, cell('tableCell', p('y'))] },
+      { type: 'tableRow', content: [cell('tableCell', underlined('jedna')), cell('tableCell', p('z'))] },
+    ] }
+    const session = open(rich([p('Úvod.'), coloured]))
+    expect([...session.blocks.values()].map(block => block.kind)).toEqual(['tableCell'])
+    const result = contentOf(session.apply(session.text.replace('| x | y |\n', '')))[1]!
+    expect(result.content![1]!.content![0]).toEqual(coloured.content![2]!.content![0])
+  })
+
+  it('refuses a change of what the line says beside the marker: the box of a protected task (review)', () => {
+    const session = open(rich([p('Úvod.'), list('taskList', 'taskItem')]))
+    const [task] = [...session.blocks.values()]
+    const result = session.apply(session.text.replace(`- [x] ${task!.text}`, `- [ ] ${task!.text}`))
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics.map(item => item.message).join()).toContain(task!.id)
+  })
+
+  it('protects only the item in a page stored without default attributes, next to a list of its kind (review)', () => {
+    const bare = (text: string): JSONContent => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+    const value = rich([p('Úvod.'), { type: 'bulletList', content: [bare('a'), { type: 'listItem', content: [underlined('b')] }] }, { type: 'bulletList', content: [bare('c')] }])
+    const session = open(value)
+    expect([...session.blocks.values()].map(block => block.kind)).toEqual(['listItem'])
+    expect(session.text).toContain('<!-- -->')
+    expectNoOp(session, value)
+  })
+
+  it('names the marker as written in the message about a changed one (review)', () => {
+    const session = open(rich([p('Úvod.'), list('bulletList', 'listItem', 'a*b*')]))
+    const [item] = [...session.blocks.values()]
+    expect(item!.text).toContain('a\\*b\\*')
+    const result = session.apply(session.text.replace(item!.text, item!.text.replace('a', 'á')))
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics[0]!.message).toContain(item!.text)
   })
 
   it('names a protected item of a draft on an older text by its marker (merge)', () => {

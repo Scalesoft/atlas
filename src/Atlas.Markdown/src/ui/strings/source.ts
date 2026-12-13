@@ -48,6 +48,8 @@ export interface SourceStrings {
   unknownProtectedBlock: (id: string) => string
   /** A protected item or cell's marker that no longer stands as the whole item or cell of a list or table (P7). */
   protectedItemMisplaced: (id: string) => string
+  /** The line of a protected item or cell changed beside its marker: a task's box, a cell's span. */
+  protectedItemStateChanged: (id: string) => string
   /** A protected fence id repeated a second time in the text. */
   duplicateProtectedBlock: (id: string, firstLine: number) => string
   /** A protected fence whose label line no longer matches the block. */
@@ -119,6 +121,7 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   protectedLanguageReserved: 'Jazyk „md-protected“ je vyhrazen pro chráněné bloky. Chráněný blok začíná na začátku řádku přesně jako ```md-protected <id>; pro ukázku kódu zvolte jiný jazyk.',
   unknownProtectedBlock: id => `Neznámý chráněný blok „${id}“. Chráněné bloky nelze vytvářet ani přejmenovávat.`,
   protectedItemMisplaced: id => `Chráněná položka „${id}“ smí stát jen sama jako celá položka seznamu nebo buňka tabulky nejvyšší úrovně stejného druhu. Vraťte ji tam, nebo smažte celou položku.`,
+  protectedItemStateChanged: id => `Chráněná položka „${id}“ se mění jen celá: její zaškrtnutí ani rozpětí buňky nelze upravit v textu. Vraťte je, nebo položku smažte a napište znovu.`,
   duplicateProtectedBlock: (id, firstLine) => `Chráněný blok „${id}“ je v textu podruhé (poprvé na řádku ${firstLine}). Chráněný blok lze přesunout nebo smazat, ne duplikovat.`,
   protectedBlockContentChanged: (id, label) => `Obsah chráněného bloku „${id}“ byl změněn. Vraťte původní řádek „${label}“, nebo smažte celý blok.`,
   mergeYours: 'Váš návrh',
