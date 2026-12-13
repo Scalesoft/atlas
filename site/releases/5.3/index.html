@@ -37,7 +37,7 @@
     <header class="page-hero rv">
       <span class="mark" data-mark="vanilla" aria-hidden="true"></span>
       <div>
-        <div class="ver"><span class="badge">Latest</span><span>1 December 2026</span></div>
+        <div class="ver"><span>1 December 2026</span></div>
         <h1 class="vnum"><span>Atlas</span> 5.3</h1>
         <p class="codename">Vivid Vanilla</p>
         <p class="say">See at a glance how work moves, who knows what, and what depends on what.</p>
@@ -70,6 +70,46 @@
     <section class="page-block rv">
       <h2 class="block-title">Patch releases</h2>
       <div class="patch-list">
+        <details class="fold patch glass" id="v5.3.7">
+          <summary><span class="patch-name"><b>5.3.7</b><small>3 December 2026</small></span><i class="chev" aria-hidden="true"></i></summary>
+          <div class="fold-body"><div class="notes">
+            <h4>Fixes</h4>
+<ul><li><b>Code blocks stay as written:</b> some browser extensions that colour code on web pages rewrote a code block in the editor as soon as the page opened, and the page was then saved with text like „[object Object]“. The editor no longer gives them a way in. A page that was already damaged can be fixed by restoring its earlier version from the history.</li></ul>
+            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.7">5.3.7 on GitHub <span aria-hidden="true">↗</span></a></p>
+          </div></div>
+        </details>
+        <details class="fold patch glass" id="v5.3.6">
+          <summary><span class="patch-name"><b>5.3.6</b><small>3 December 2026</small></span><i class="chev" aria-hidden="true"></i></summary>
+          <div class="fold-body"><div class="notes">
+            <h4>Fixes</h4>
+<ul><li><b>Zooming a board:</b> Ctrl + mouse wheel (and a trackpad pinch) zooms the board even over a page preview, a link card or text being edited, and no longer zooms the whole browser page. A plain wheel still scrolls inside those items.</li></ul>
+            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.6">5.3.6 on GitHub <span aria-hidden="true">↗</span></a></p>
+          </div></div>
+        </details>
+        <details class="fold patch glass" id="v5.3.5">
+          <summary><span class="patch-name"><b>5.3.5</b><small>2 December 2026</small></span><i class="chev" aria-hidden="true"></i></summary>
+          <div class="fold-body"><div class="notes">
+            <h4>Fixes</h4>
+<ul><li><b>Fewer interruptions:</b> patch releases no longer announce &quot;What's new&quot; after sign-in. The notice comes only with a new version that brings new features; fixes are listed on the What's new page.</li></ul>
+            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.5">5.3.5 on GitHub <span aria-hidden="true">↗</span></a></p>
+          </div></div>
+        </details>
+        <details class="fold patch glass" id="v5.3.4">
+          <summary><span class="patch-name"><b>5.3.4</b><small>2 December 2026</small></span><i class="chev" aria-hidden="true"></i></summary>
+          <div class="fold-body"><div class="notes">
+            <h4>Fixes</h4>
+<ul><li><b>A longer search query:</b> the query field shared its row with the four filters, so only a few words of a longer query or a question for the AI were visible. The filters now sit beneath the field, the query has the whole width and a long one wraps to a second and third line.</li></ul>
+            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.4">5.3.4 on GitHub <span aria-hidden="true">↗</span></a></p>
+          </div></div>
+        </details>
+        <details class="fold patch glass" id="v5.3.3">
+          <summary><span class="patch-name"><b>5.3.3</b><small>2 December 2026</small></span><i class="chev" aria-hidden="true"></i></summary>
+          <div class="fold-body"><div class="notes">
+            <h4>Fixes</h4>
+<ul><li><b>A heading on a long page:</b> a click on a heading in &quot;On this page&quot;, in the page panel's Contents, in a document's table of contents, or a link to a heading (also from search) went only part of the way and stopped the heading far below the screen; only a second click arrived. The page now reaches the heading on the first click and keeps it below the bar. When you scroll yourself while it moves, it lets you.</li></ul>
+            <p class="rel-link"><a href="https://github.com/Scalesoft/atlas/releases/tag/v5.3.3">5.3.3 on GitHub <span aria-hidden="true">↗</span></a></p>
+          </div></div>
+        </details>
         <details class="fold patch glass" id="v5.3.2">
           <summary><span class="patch-name"><b>5.3.2</b><small>1 December 2026</small></span><i class="chev" aria-hidden="true"></i></summary>
           <div class="fold-body"><div class="notes">
@@ -98,15 +138,19 @@
 
     <nav class="pager rv" aria-label="Previous and next release">
       <a class="glass" rel="prev" href="../5.2/"><small>← Before</small><b>5.2</b><span>Unerring Ume</span></a>
-      <span></span>
+      <a class="glass next" rel="next" href="../5.4/"><small>After →</small><b>5.4</b><span>Woven Wolfberry</span></a>
     </nav>
 
     <section class="page-block rv">
       <h2 class="block-title">All named releases</h2>
       <nav class="shortcuts" aria-label="All named releases">
+        <div class="cut">
+          <a class="cut-main" href="../5.4/"><span class="mark" data-mark="wolfberry" data-still aria-hidden="true"></span><span><b>5.4</b><em>Woven Wolfberry</em><small>13 Dec 2026</small></span></a>
+          
+        </div>
         <div class="cut is-current">
           <a class="cut-main" href="../5.3/" aria-current="page"><span class="mark" data-mark="vanilla" data-still aria-hidden="true"></span><span><b>5.3</b><em>Vivid Vanilla</em><small>1 Dec 2026</small></span></a>
-          <span class="cut-patches"><a href="../5.3/#v5.3.2">5.3.2</a><a href="../5.3/#v5.3.1">5.3.1</a></span>
+          <span class="cut-patches"><a href="../5.3/#v5.3.7">5.3.7</a><a href="../5.3/#v5.3.6">5.3.6</a><a href="../5.3/#v5.3.5">5.3.5</a><a href="../5.3/#v5.3.4">5.3.4</a><a href="../5.3/#v5.3.3">5.3.3</a><a href="../5.3/#v5.3.2">5.3.2</a><a href="../5.3/#v5.3.1">5.3.1</a></span>
         </div>
         <div class="cut">
           <a class="cut-main" href="../5.2/"><span class="mark" data-mark="ume" data-still aria-hidden="true"></span><span><b>5.2</b><em>Unerring Ume</em><small>26 Nov 2026</small></span></a>

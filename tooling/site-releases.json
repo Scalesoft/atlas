@@ -1,5 +1,15 @@
 {
   "$comment": "Visitor wording for the promo page (tooling/site-releases.mjs): per named release a lead sentence and its highlights in plain words, in the order of the notes. `demo` names a recording in site/assets/demos (the notes' `demos:` line). A release missing here shows its notes' own highlights.",
+  "5.4": {
+    "lead": "Draw a diagram as well as write it, let board lines sort themselves out, and write together without overwriting anyone.",
+    "highlights": [
+      { "demo": "mermaid", "title": "Edit a diagram in its picture", "text": "Drag from a node to add the next one, click an arrow and change it. The diagram's text changes with you, and a colleague can type into it at the same time." },
+      { "demo": "sequence", "title": "Sequence diagrams by hand", "text": "Drag a message from one participant to another at the height where it belongs, then turn it into a reply with one click." },
+      { "demo": "routing", "title": "Tidy lines on a board", "text": "Connectors keep clear of each other and of cards, hop where they still cross, and follow a card smoothly while you drag it." },
+      { "demo": "source", "title": "A page's text that helps you", "text": "Start a code block and pick a diagram, a chart or a table, filled in for you. Unsaved text survives a closed tab." },
+      { "title": "Together without overwriting", "text": "Several people edit a diagram, a note, a shape or a label at once and see each other's cursors. Changes by AI and a changed contact show up right away." }
+    ]
+  },
   "5.3": {
     "lead": "See at a glance how work moves, who knows what, and what depends on what.",
     "highlights": [
