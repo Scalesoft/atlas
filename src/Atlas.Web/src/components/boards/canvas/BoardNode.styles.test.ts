@@ -12,6 +12,12 @@ const unscoped = node.slice(node.indexOf("<style>"));
 const declared = (selector: RegExp, css = style) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, head]) => selector.test(head!.trim())).map(([, , body]) => body).join();
 
 describe("BoardNode styles", () => {
+  it("answers a hover on a card's connection handle with colour, never with its size (AGENTS.md: hover never moves or resizes)", () => {
+    const hover = declared(/\.board-handle:hover$/);
+    expect(hover).toMatch(/background/);
+    expect(hover).not.toMatch(/scale|transform|width|height|padding|border-width/);
+  });
+
   it("gives a frame's or group's name its text's width, on one line ending in an ellipsis within the frame", () => {
     // The editor's body is a size container and its blocks skip their layout off screen: both 0 wide to a name sized by its content
     // (the name was a letter a line, 10 px wide).

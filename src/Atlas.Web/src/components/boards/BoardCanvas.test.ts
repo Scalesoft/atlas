@@ -432,6 +432,28 @@ describe("BoardCanvas: arranging", () => {
   });
 });
 
+describe("BoardCanvas: presence", () => {
+  it("says which card's text it writes, keeps saying it when the pointer leaves the board, and never for a connector's label", async () => {
+    const board = canvas({ items: [...twoNotes(), link("c", "a", "b", { text: "vede" })] });
+    await select("a");
+    key(board.get("[data-board-surface]").element, { key: "Enter" });
+    await nextTick();
+    expect(board.emitted("preview")!.at(-1)![0]).toMatchObject({ typing: "a" });
+    board.get("[data-board-canvas]").element.dispatchEvent(new PointerEvent("pointerleave"));
+    board.get("[data-board-surface]").element.dispatchEvent(new PointerEvent("pointerleave"));
+    await nextTick();
+    expect(board.emitted("preview")!.at(-1)![0]).toMatchObject({ typing: "a" });
+    key(document.activeElement ?? board.get("[data-board-surface]").element, { key: "Escape" });
+    flow().vm.$emit("nodesChange", [{ id: "a", type: "select", selected: false }]);
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    await nextTick();
+    key(board.get("[data-board-surface]").element, { key: "Enter" });
+    await nextTick();
+    // A label has no box of its own on the board (a connector is 8 px at the origin): no mark the others would draw there.
+    expect(board.emitted("preview")!.at(-1)![0]).not.toHaveProperty("typing");
+  });
+});
+
 describe("BoardCanvas: connecting", () => {
   it("connects from a handle to another item's handle with both sides, in one batch", async () => {
     canvas();
@@ -534,6 +556,9 @@ describe("BoardCanvas: connector preview (A3, A9)", () => {
     await nextTick();
     expect(board.get("[data-board-announcement]").text()).toContain("Přepojit začátek spojnice na Poznámka: a");
     key(surface, { key: "Escape" });
+    await nextTick();
+    // Given up, it names the selected connector by its ends, as its own name does (not „Spojnice: prázdná“).
+    expect(board.get("[data-board-announcement]").text()).toBe("Spojnice z Poznámka: a do Poznámka: b");
     key(surface, { key: "l" });
     await nextTick();
     key(surface, { key: "ArrowLeft" });
@@ -1247,8 +1272,21 @@ describe("BoardCanvas: command panel (objects spec §5.2)", () => {
 });
 
 describe("BoardCanvas: neighbours and detail (objects spec §5.3, §6)", () => {
+  it("highlights no neighbours while the keys connect: the target the arrows chose never dims", async () => {
+    const board = canvas({ items: [note("a"), note("b", { x: 250 }), note("c", { x: 500 }), link("ab", "a", "b")] });
+    await flushPromises();
+    await select("a");
+    flow().vm.$emit("nodeMouseEnter", { node: { id: "a" } });
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await nextTick();
+    expect(document.querySelector(".board-canvas")?.hasAttribute("data-highlighting")).toBe(true);
+    key(board.get("[data-board-surface]").element, { key: "l" });
+    await nextTick();
+    expect(document.querySelector(".board-canvas")?.hasAttribute("data-highlighting")).toBe(false);
+  });
+
   it("marks the hovered node's relations and dims the rest, and nothing for a node without any", async () => {
-    canvas({ items: [note("a"), note("b", { x: 250 }), note("c", { x: 500 }), note("lone", { x: 750 }), link("ab", "a", "b"), link("bc", "b", "c")] });
+    canvas({ items: [note("a"), note("b", { x: 250 }), note("c", { x: 500 }), note("lone", { x: 750 }), link("ab", "a", "b", { text: "vede" }), link("bc", "b", "c")] });
     await flushPromises();
     flow().vm.$emit("nodeMouseEnter", { node: { id: "b" } });
     await nextTick();
@@ -1258,6 +1296,8 @@ describe("BoardCanvas: neighbours and detail (objects spec §5.3, §6)", () => {
     await nextTick();
     const marks = () => ["a", "b", "c", "lone"].map(id => node(id).get(".board-node").attributes("data-highlight"));
     expect(marks()).toEqual(["up", "self", "down", undefined]);
+    // A connector's label is marked with its line, so the rest of them dim with theirs.
+    expect(document.querySelector('[data-board-edge-label="ab"]')?.getAttribute("data-highlight")).toBe("up");
     // The rest dims by one mark on the canvas, not one on each of its items.
     expect(document.querySelector(".board-canvas")?.hasAttribute("data-highlighting")).toBe(true);
     flow().vm.$emit("nodeMouseLeave", { node: { id: "b" } });
@@ -1466,6 +1506,22 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     expect(toast.success).toHaveBeenLastCalledWith("Odebráno z tabule", expect.anything());
   });
 
+  it("puts one handle of a selected connector in the Tab order, and Page Down and Page Up move among its handles", async () => {
+    canvas({ items: [note("a"), note("b", { x: 600, y: 500, z: 2 }), link("c", "a", "b", { props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid", points: [{ x: 400, y: 100 }, { x: 400, y: 600 }] } })] });
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    await vi.waitFor(() => expect(document.querySelectorAll("[data-board-edge-handle]").length).toBeGreaterThan(1));
+    const handles = () => [...document.querySelectorAll<SVGElement>("[data-board-edge-handle]")];
+    expect(handles().filter(handle => handle.getAttribute("tabindex") === "0")).toEqual([handles()[0]]);
+    handles()[0]!.focus();
+    key(handles()[0]!, { key: "PageDown" });
+    await nextTick();
+    expect(document.activeElement).toBe(handles()[1]);
+    expect(handles().filter(handle => handle.getAttribute("tabindex") === "0")).toEqual([handles()[1]]);
+    key(handles()[1]!, { key: "PageUp" });
+    await nextTick();
+    expect(document.activeElement).toBe(handles()[0]);
+  });
+
   it("splits a hand-routed segment from the keyboard and keeps the keyboard on the connector when it returns to the automatic route", async () => {
     canvas({ items: [note("a"), note("b", { x: 600, y: 500, z: 2 }), link("c", "a", "b", { props: { route: "elbow", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } })] });
     flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
@@ -1483,6 +1539,30 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     await vi.waitFor(() => expect(document.querySelector("[data-board-auto-route]")).not.toBeNull());
     document.querySelector<HTMLButtonElement>("[data-board-auto-route]")!.click();
     expect(document.activeElement).toBe(document.querySelector('.vue-flow__edge[data-id="c"]'));
+  });
+
+  it("leads a connector around a frame's name above the frame, not through it", async () => {
+    const frame: BoardViewItem = { id: "f", kind: "frame", x: 0, y: 100, width: 600, height: 300, z: 0, text: "Rám s dlouhým názvem" };
+    // Two cards level with the name (its box 28 px above the frame): the plain line between them ran through it.
+    canvas({ items: [frame, note("a", { x: -400, y: 50, height: 60, z: 2 }), note("b", { x: 800, y: 50, height: 60, z: 2 }), link("c", "a", "b")] });
+    const line = await vi.waitFor(() => document.querySelector('.vue-flow__edge[data-id="c"] .board-edge-line') ?? Promise.reject(new Error("no line")));
+    const numbers = (line.getAttribute("d") ?? "").match(/-?[\d.]+/g)!.map(Number);
+    const ys = numbers.filter((_, index) => index % 2 === 1);
+    // It leaves its level to pass the name: some point of it lies above or below the name's box (y 72 to 94).
+    expect(ys.some(y => y < 72 || y > 94)).toBe(true);
+  });
+
+  it("selects a connector by a click on its label, and keeps a selected curve's ghost handle off its label", async () => {
+    canvas({ items: [note("a"), note("b", { x: 600, y: 0, z: 2 }), link("c", "a", "b", { text: "Popisek", props: { route: "curved", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } })] });
+    const label = await vi.waitFor(() => document.querySelector<HTMLElement>('[data-board-edge-label="c"]') ?? Promise.reject(new Error("no label")));
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTick();
+    expect(wrapper!.emitted("selection")?.at(-1)).toEqual([["c"]]);
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    const ghost = await vi.waitFor(() => document.querySelector<SVGCircleElement>("[data-board-edge-ghost]") ?? Promise.reject(new Error("no ghost")));
+    const [, x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)$/.exec(label.style.transform)!;
+    expect(Math.abs(Number(ghost.getAttribute("cx")) - Number(x))).toBeGreaterThan(40);
+    expect(Number(y)).toBeCloseTo(100, 0);
   });
 
   it("bends a selected curve through points: a ghost handle adds one, the arrows move it in one undo step, Delete takes it out", async () => {

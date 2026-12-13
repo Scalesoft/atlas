@@ -65,3 +65,14 @@ it("draws a colleague's connector in progress as a dashed line in their colour, 
   expect([line.attributes("x1"), line.attributes("y1"), line.attributes("x2"), line.attributes("y2")]).toEqual(["110", "50", "310", "50"]);
   expect(line.attributes("style")).toContain("--collaboration-color");
 });
+
+it("marks the card a colleague writes in with their colour and name, over the card's own box, until they stop", async () => {
+  const box = { x: 100, y: 50, width: 200, height: 120 };
+  const marks = mount(BoardPresence, { attachTo: document.body, props: { remote: [{ userId: "u2", displayName: "Jana", color: "#2a9d8f", dragging: [], typing: "n1" }], viewport: { x: 10, y: 0, zoom: 2 }, boxOf: (id: string) => (id === "n1" ? box : undefined) } });
+  const mark = marks.get("[data-board-typing]");
+  expect(mark.text()).toBe("Jana píše");
+  expect(mark.attributes("style")).toContain("translate(210px, 100px)");
+  expect(mark.attributes("style")).toContain("width: 400px");
+  await marks.setProps({ remote: [] });
+  expect(marks.find("[data-board-typing]").classes()).toContain("is-leaving");
+});

@@ -329,7 +329,7 @@ export function toFlowEdges(items: readonly BoardViewItem[], ui: FlowUi): BoardE
 }
 /** A connector's spoken name, kept while it and both its ends stay the same objects (a changed item is a new one). */
 const connectorLabels = new WeakMap<BoardViewItem, { from: BoardViewItem; to: BoardViewItem; label: string }>();
-function connectorLabel(item: BoardViewItem, from: BoardViewItem, to: BoardViewItem): string {
+export function connectorLabel(item: BoardViewItem, from: BoardViewItem, to: BoardViewItem): string {
   const known = connectorLabels.get(item);
   if (known && known.from === from && known.to === to) return known.label;
   const label = t.flow.connector(itemLabel(from), itemLabel(to), item.text ? spokenText(item.text) : "");

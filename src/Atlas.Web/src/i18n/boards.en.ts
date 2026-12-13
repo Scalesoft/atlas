@@ -135,6 +135,7 @@ const en: BoardsMessages = {
     deleted: (count: number) => (count === 1 ? "Item deleted" : `Items deleted: ${count}`),
     converted: "Note converted to a page; Undo brings the note back, the page stays in the space",
     connecting: (from: string | undefined, to: string | undefined) => `Connect from ${from ?? "the item"}. ${to ? `Target: ${to}. Shift and the arrow keys choose the connection point, Enter connects, Esc cancels.` : "Choose a target with the arrow keys, Enter connects, Esc cancels."}`,
+    typing: (name: string) => `${name} is writing`,
     reconnecting: (end: "source" | "target", to: string | undefined) => `Move the connector's ${end === "source" ? "start" : "end"}${to ? ` to ${to}` : ""}. Choose an item with the arrow keys, its connection point with Shift and the arrow keys, Enter moves it, Esc cancels.`,
     anchor: (side: "top" | "right" | "bottom" | "left", at: number) => {
       const corner = { top: at === 0 && "top left", right: at === 0 && "top right", bottom: at === 1 && "bottom right", left: at === 1 && "bottom left" }[side];
@@ -339,10 +340,10 @@ const en: BoardsMessages = {
     placeholder: "Label",
     merged: (count: number) => `Merged connectors (${count})`,
     segment: (index: number, across: boolean) => `Connector segment ${index}, ${across ? "horizontal" : "vertical"}`,
-    segmentHelp: (splits: boolean) => `The arrows move it${splits ? ", Enter or a double-click splits it" : ""}.`,
+    segmentHelp: (splits: boolean) => `The arrows move it${splits ? ", Enter or a double-click splits it" : ""}, Page Down and Page Up go to the next and previous handle.`,
     autoRoute: "Automatic route",
     point: (index: number, x: number, y: number) => `Curve point ${index} (${x}, ${y})`,
-    pointHelp: "The arrows move it, Delete or a double-click removes it.",
+    pointHelp: "The arrows move it, Delete or a double-click removes it, Page Down and Page Up go to the next and previous handle.",
     addPoint: (index: number) => `Add a point to part ${index} of the curve`,
     labelPlace: "Place of the label along the line in percent; the arrows move it",
   },

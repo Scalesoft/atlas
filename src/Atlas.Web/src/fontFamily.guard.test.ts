@@ -33,6 +33,12 @@ describe("typeface", () => {
     expect(tailwind).toMatch(/:root\s*\{[^}]*--font-sans:\s*var\(--atlas-font-sans\)/);
   });
 
+  it("is the font of every editor surface: the editor's themes name Inter (at no specificity), the app gives them its token once", () => {
+    // The board's selection toolbar, palette, settings and menus are editor surfaces too (.md-editor): they drew in Inter.
+    const shell = readFileSync(join(sourceRoot, "shell.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(shell).toMatch(/(^|\n)\.md-editor\s*\{[^}]*--font-sans:\s*var\(--atlas-font-sans\)/);
+  });
+
   it("is never named by a family nobody registers", () => {
     const findings: string[] = [];
     for (const file of files(sourceRoot)) {

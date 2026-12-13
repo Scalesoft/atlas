@@ -556,7 +556,7 @@ defineExpose({ finish });
       :class="[theme, 'atlas-document-editor', 'board-text']" @created="created" />
     <!-- @vue-generic {'rich'} -->
     <!-- Hidden from a reader: the item itself carries the component's name. -->
-    <div v-else-if="renderable && !drawn" class="board-block-preview" aria-hidden="true" :style="{ '--board-block-preview-height': previewHeight ? `${previewHeight}px` : undefined }"
+    <div v-else-if="renderable && !drawn" class="board-block-preview" :class="{ 'is-waiting': !overview }" aria-hidden="true" :style="{ '--board-block-preview-height': previewHeight ? `${previewHeight}px` : undefined }"
       data-board-block-preview>{{ previewName }}</div>
     <!-- An overview over the whole board (its items, host.board), not over this one block. -->
     <OverviewReadCard v-else-if="renderable && overviewKind !== undefined && host.board" :kind="overviewKind" :scope="host.board.id" :board="host.board" data-board-overview />
@@ -588,6 +588,10 @@ defineExpose({ finish });
 .board-block-preview { display: grid; place-items: center; width: 100%; height: 100%; min-height: var(--board-block-preview-height, 48px); padding: 8px;
   border: 1px dashed color-mix(in oklab, var(--board-block-fg, var(--muted)) 30%, transparent); border-radius: var(--atlas-radius-md);
   color: var(--board-block-fg, var(--muted)); font-size: 14px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+/* Close enough to read, waiting for its editor (blockMounting.ts): the module's own loading stub (modules.css .md-module-stub), so the block
+   goes from it to its drawing through one placeholder, not a name tile first. */
+.board-block-preview.is-waiting { border: 0; border-radius: 8px; background: color-mix(in oklab, var(--line) 45%, transparent); color: transparent;
+  animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out) var(--atlas-motion-defer) backwards; }
 .board-block-fallback { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 13px; }
 .board-block-fallback-text { display: grid; gap: 4px; min-width: 0; }
 .board-block-fallback strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }

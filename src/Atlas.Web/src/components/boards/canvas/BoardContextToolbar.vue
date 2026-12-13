@@ -32,7 +32,8 @@ import "./boardPopover.css";
  * event, which the canvas turns into one batch.
  */
 /** `arrangeable`: the host lays out cards of the selection („Uspořádat jako architekturu“, a deployment board). */
-const props = defineProps<{ items: readonly BoardViewItem[]; canEdit: boolean; arrangeable?: boolean }>();
+/** `below`: the toolbar stands below the selection (no room above it); above it by default. */
+const props = defineProps<{ items: readonly BoardViewItem[]; canEdit: boolean; arrangeable?: boolean; below?: boolean }>();
 const emit = defineEmits<{
   /** `run`: the palette's opening; the colours tried in it (arrows walk the swatches and set each) are one undo step. */
   style: [patch: { color?: BoardColor | null; props?: BoardPropsPatch }, run?: string];
@@ -76,14 +77,18 @@ const colorTitle = computed(() => `${paletteLabel.value}: ${current.value ? colo
 // The picker of a component's background (the spaces' AppearanceColorPicker): its leading options come first in the quick row; „none“ is „Bez pozadí“.
 const backgroundLeading = [{ value: "none", label: t.toolbar.noBackground }, { value: "white", label: colorLabel("white") }, { value: "black", label: colorLabel("black") }];
 let paletteRun = 0;
-// Beside the toolbar where there is room for it; on a phone below it, where the popover can shift along the screen's width.
-const paletteSide = ref<"left" | "bottom">("left");
+// Beside the toolbar where there is room for it, on a phone over or under it, where the popover can shift along the screen's width;
+// either way away from the selection (its end at the toolbar's edge on the selection's side), so the colours never cover what they colour.
+const paletteSide = ref<"left" | "top" | "bottom">("left");
+const paletteAlign = ref<"start" | "center" | "end">("end");
 const paletteOpen = ref(false);
 function paletteOpened(open: boolean) {
   paletteOpen.value = open;
   if (!open) return;
   paletteRun++;
-  paletteSide.value = window.innerWidth < 768 ? "bottom" : "left";
+  const phone = window.innerWidth < 768;
+  paletteSide.value = phone ? (props.below ? "bottom" : "top") : "left";
+  paletteAlign.value = phone ? "center" : props.below ? "start" : "end";
 }
 const background = computed({
   get: () => current.value ?? "none",
@@ -172,7 +177,7 @@ function walk(event: KeyboardEvent) {
         </PopoverTrigger>
         <PopoverPortal>
           <!-- Beside the toolbar (left of its first button), over neither the selection it colours nor the other buttons; on a phone below it. -->
-          <PopoverContent class="md-editor atlas-document-editor md-context-popover board-palette nodrag nopan nowheel" :class="theme" :side="paletteSide" align="center" :side-offset="8" :collision-padding="8"
+          <PopoverContent class="md-editor atlas-document-editor md-context-popover board-palette nodrag nopan nowheel" :class="theme" :side="paletteSide" :align="paletteAlign" :side-offset="8" :collision-padding="8"
             :aria-label="paletteLabel" data-positioned @open-auto-focus="focusCurrent">
             <!-- Not the editor's popover body: its button reset would take the shared tiles' colours. -->
             <div v-if="backgrounds" class="board-background-body">

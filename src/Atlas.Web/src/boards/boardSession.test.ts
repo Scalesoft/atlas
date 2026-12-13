@@ -296,6 +296,18 @@ describe("board session", () => {
     expect(view.presence).toHaveBeenCalledWith("b1", { dragging: [], connecting: { from: "a", side: "right", to: "b", x: 2, y: 2 } });
   });
 
+  it("shows which item a colleague writes in (an editing mark on the card) and sends the one written here", async () => {
+    vi.useFakeTimers();
+    const { session, view, cursor } = harness();
+    await settle();
+    cursor({ userId: "u2", displayName: "Jana", payload: { typing: "n1" } });
+    expect(session.state.remote).toEqual([{ userId: "u2", displayName: "Jana", color: "#2a9d8f", dragging: [], typing: "n1" }]);
+    cursor({ userId: "u2", displayName: "Jana", payload: { typing: 7 } });
+    expect(session.state.remote).toEqual([]);
+    session.presence({ dragging: [], typing: "n2" });
+    expect(view.presence).toHaveBeenCalledWith("b1", { dragging: [], typing: "n2" });
+  });
+
   it("shows other people's cursors until they leave the board or fall silent", async () => {
     vi.useFakeTimers();
     const { session, cursor } = harness();

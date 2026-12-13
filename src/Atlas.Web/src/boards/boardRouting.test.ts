@@ -232,6 +232,14 @@ describe("connector labels", () => {
     expect(again([two], [a, b]).get("2")!.label.x).toBe(360);
   });
 
+  it("moves off another connector's line too, when a free spot along its own is there", () => {
+    // A vertical line laid through the middle of the first line's label.
+    const c: Card = { id: "c", x: 320, y: -300, width: 80, height: 60 }, d: Card = { id: "d", x: 320, y: 300, width: 80, height: 60 };
+    const routes = createRouter()([input("1", a, b, { route: "straight", label: "schváleno" }), input("2", c, d, { route: "straight" })], [a, b, c, d]);
+    const at = routes.get("1")!.label;
+    expect(Math.abs(at.x - 360)).toBeGreaterThan(40);
+  });
+
   it("stays in the middle without a text", () => {
     const sitting: Card = { id: "m", x: 320, y: 20, width: 80, height: 40 };
     expect(createRouter()([input("1", a, b, { route: "straight" })], [a, b, sitting]).get("1")!.label).toEqual({ x: 360, y: 40 });

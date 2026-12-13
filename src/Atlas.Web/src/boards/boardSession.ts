@@ -37,8 +37,9 @@ export interface DraggedItem extends Geometry { itemId: string }
 /** Another user on the board: their pointer (board coordinates) and what they drag right now. */
 /** A connector someone is drawing: its fixed end (and side), the item its free end would land at, and where that end is. */
 export interface ConnectingPresence { from: string; side?: BoardSide; to?: string; x: number; y: number }
-export interface RemoteDrag { userId: string; displayName: string; color: string; dragging: DraggedItem[]; cursor?: { x: number; y: number }; connecting?: ConnectingPresence }
-export interface PresencePayload { cursor?: { x: number; y: number }; dragging?: DraggedItem[]; connecting?: ConnectingPresence }
+/** `typing`: the item whose text the person writes in (its live document): the others see a mark on the card, its text a moment later. */
+export interface RemoteDrag { userId: string; displayName: string; color: string; dragging: DraggedItem[]; cursor?: { x: number; y: number }; connecting?: ConnectingPresence; typing?: string }
+export interface PresencePayload { cursor?: { x: number; y: number }; dragging?: DraggedItem[]; connecting?: ConnectingPresence; typing?: string }
 
 export interface BoardSessionState {
   status: "loading" | "ready" | "missing" | "failed" | "revoked";
@@ -108,9 +109,10 @@ const maxPreviewed = 18;
 
 const sides: readonly (BoardSide | undefined)[] = ["top", "right", "bottom", "left"];
 /** Presence within the server's size: whole board pixels and the first dragged items. */
-function compact({ cursor, dragging, connecting }: PresencePayload): Record<string, unknown> {
+function compact({ cursor, dragging, connecting, typing }: PresencePayload): Record<string, unknown> {
   const round = Math.round;
   return {
+    ...(typing && { typing }),
     ...(cursor && { cursor: { x: round(cursor.x), y: round(cursor.y) } }),
     ...(connecting && { connecting: { ...connecting, x: round(connecting.x), y: round(connecting.y) } }),
     ...(dragging && { dragging: dragging.slice(0, maxPreviewed).map(({ itemId, x, y, width, height }) => ({ itemId, x: round(x), y: round(y), width: round(width), height: round(height) })) }),
@@ -497,8 +499,9 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     const connecting: ConnectingPresence | undefined = line && typeof line.from === "string" && Number.isFinite(line.x) && Number.isFinite(line.y) ? {
       from: line.from, x: line.x, y: line.y, ...(typeof line.to === "string" && { to: line.to }), ...(sides.includes(line.side!) && { side: line.side }),
     } : undefined;
-    if (!dragging.length && !cursor && !connecting) remote.delete(userId);
-    else remote.set(userId, { userId, displayName, color, dragging, ...(cursor && { cursor }), ...(connecting && { connecting }), timer: setTimeout(() => { remote.delete(userId); emitSoon(); }, presenceTtl) });
+    const typing = typeof payload?.typing === "string" ? payload.typing : undefined;
+    if (!dragging.length && !cursor && !connecting && !typing) remote.delete(userId);
+    else remote.set(userId, { userId, displayName, color, dragging, ...(cursor && { cursor }), ...(connecting && { connecting }), ...(typing && { typing }), timer: setTimeout(() => { remote.delete(userId); emitSoon(); }, presenceTtl) });
     emitSoon();
   }
 
