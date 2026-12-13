@@ -1519,6 +1519,17 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     expect(document.activeElement).toBe(document.querySelector('.vue-flow__edge[data-id="c"]'));
   });
 
+  it("leads a connector around a frame's name above the frame, not through it", async () => {
+    const frame: BoardViewItem = { id: "f", kind: "frame", x: 0, y: 100, width: 600, height: 300, z: 0, text: "Rám s dlouhým názvem" };
+    // Two cards level with the name (its box 28 px above the frame): the plain line between them ran through it.
+    canvas({ items: [frame, note("a", { x: -400, y: 50, height: 60, z: 2 }), note("b", { x: 800, y: 50, height: 60, z: 2 }), link("c", "a", "b")] });
+    const line = await vi.waitFor(() => document.querySelector('.vue-flow__edge[data-id="c"] .board-edge-line') ?? Promise.reject(new Error("no line")));
+    const numbers = (line.getAttribute("d") ?? "").match(/-?[\d.]+/g)!.map(Number);
+    const ys = numbers.filter((_, index) => index % 2 === 1);
+    // It leaves its level to pass the name: some point of it lies above or below the name's box (y 72 to 94).
+    expect(ys.some(y => y < 72 || y > 94)).toBe(true);
+  });
+
   it("selects a connector by a click on its label, and keeps a selected curve's ghost handle off its label", async () => {
     canvas({ items: [note("a"), note("b", { x: 600, y: 0, z: 2 }), link("c", "a", "b", { text: "Popisek", props: { route: "curved", arrowStart: "none", arrowEnd: "arrow", dash: "solid" } })] });
     const label = await vi.waitFor(() => document.querySelector<HTMLElement>('[data-board-edge-label="c"]') ?? Promise.reject(new Error("no label")));
