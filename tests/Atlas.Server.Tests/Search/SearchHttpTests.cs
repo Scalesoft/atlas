@@ -10,11 +10,19 @@ namespace Atlas.Server.Tests.Search;
 
 public sealed class SearchHttpTests
 {
+    /// <summary>
+    /// A site of this class: a search waits for the content lock shared (AtlasLocks.AcquireContentSharedAsync) under its 2 s
+    /// statement timeout, and on the default site other tests' administration takes that database-wide lock exclusively; under a full
+    /// parallel run they held it past the timeout (logged 57014 "waiting for ShareLock on advisory lock", 2026-12-13), and a search
+    /// answered 503 or no similar pages.
+    /// </summary>
+    private const string Site = "search-http";
+
     [Trait("Category", "Smoke")]
     [PostgreSqlFact]
     public async Task Prefix_pass_excludes_fuzzy_only_hits_and_full_search_still_returns_them()
     {
-        await using var site = await AtlasHttpSite.CreateAsync("atlas_search_prefix_");
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_search_prefix_", sharedAs: Site);
         using var admin = site.Client();
         await site.CompleteSetupAsync(admin);
         // The test's own space, searched by it: a wiki administrator of the shared site reads every test's pages.
@@ -39,7 +47,7 @@ public sealed class SearchHttpTests
     [PostgreSqlFact]
     public async Task Search_json_is_unchanged_without_ai()
     {
-        await using var site = await AtlasHttpSite.CreateAsync("atlas_search_json_");
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_search_json_", sharedAs: Site);
         using var admin = site.Client();
         await site.CompleteSetupAsync(admin);
         // Searched in the test's own space: other tests' hits may carry fields (resources, relaxed) this contract has no case for.
@@ -70,7 +78,7 @@ public sealed class SearchHttpTests
     [PostgreSqlFact]
     public async Task Similar_pages_endpoint_binds_parameters_and_answers_signed_in_users()
     {
-        await using var site = await AtlasHttpSite.CreateAsync("atlas_similar_http_");
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_similar_http_", sharedAs: Site);
         using var admin = site.Client();
         await site.CompleteSetupAsync(admin);
         var spaceId = await AtlasHttpSite.OwnSpaceAsync(admin);
