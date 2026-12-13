@@ -18,6 +18,7 @@ import { createTocNode, createTocPlugin } from '../plugins/toc'
 import { createYouTrackPlugin } from '../plugins/youtrack'
 import { createPagesPlugin, pageReferenceNode } from '../plugins/pages'
 import { createEmojiPlugin } from '../plugins/emoji'
+import { createConcealedContentPlugin } from '../plugins/concealed'
 import { alignItems, createMarkdownSourceSession, MAX_ALIGNMENT_CELLS, type MarkdownSourceApplyResult, type MarkdownSourceSession, type SessionItem } from './session'
 import { createProtectedFenceGuard } from './monaco/protectedBlocks'
 import { protectedFence } from './protectedFence'
@@ -29,6 +30,7 @@ const importedPages = import.meta.glob<MarkdownRichValue>('./fixtures/*.json', {
 const plugins = (): MarkdownPlugin[] => [
   createHeadingAnchorsPlugin(), createChartsPlugin(), createContactsPlugin(), createAttachmentsPlugin(), createOpenApiPlugin(),
   createMathPlugin(), createDiagramsPlugin(), createTocPlugin(), createYouTrackPlugin({ client: { search: async () => [] } }), createPagesPlugin(), createEmojiPlugin(),
+  createConcealedContentPlugin(),
 ]
 
 // One detached editor builds test documents from Markdown, as the value loader does.
@@ -328,9 +330,10 @@ describe('Markdown source session: protection', () => {
     const labels = Object.fromEntries([...session.blocks.values()].map(block => [block.kind === 'paragraph' ? block.label.slice(0, 40) : block.kind, block.label]))
     expect(labels).toEqual({
       chart: 'Chráněný blok: Graf „Tržby 2025“',
-      openapi: 'Chráněný blok: API „New API“',
       attachment: 'Chráněný blok: Příloha „smlouva.pdf“',
     })
+    // 5.4 (P8): the specification is a ```a-openapi fence.
+    expect(session.text).toContain('```a-openapi\nfilename: openapi.yaml\n---\nopenapi: 3.1.0\n')
     // 5.4: a YouTrack issue is a link the source reads back, so its paragraph is text.
     expect(session.text).toContain('Úkol [ATLAS-17')
     expect([...session.blocks.values()].every(block => block.reason === 'lossy')).toBe(true)
@@ -825,6 +828,24 @@ describe('Markdown source session: diagnostics', () => {
       expect(diagnostics[0]!.line).toBe(3)
     }
     expect(ok(session.apply(['Úvod.', '', '```a-toc', 'title: Obsah', 'minLevel: 2', 'maxLevel: 4', '```'].join('\n'))).changed).toBe(true)
+  })
+
+  it('edits an OpenAPI specification and a concealed block as text, and refuses an invalid one on its line (P8)', () => {
+    const concealed: JSONContent = { type: 'concealedContent', attrs: { reveal: 'button', reconcealAfterMs: null, completeAtPercent: 70 }, content: [p('Kód trezoru.')] }
+    const value = rich([p('Úvod.'), openApiNode({ ...defaultOpenApi, mode: 'reference', uploadedBy: 'Jana Nováková' }), concealed])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expectNoOp(session, value)
+    expect(session.text).toContain('```a-openapi\nfilename: openapi.yaml\nmode: reference\nuploadedBy: Jana Nováková\n---\nopenapi: 3.1.0\n')
+    expect(session.text).toContain('> [!a-concealed] {reveal=button reconcealAfterMs=null}\n> Kód trezoru.\n')
+    const content = contentOf(session.apply(session.text.replace("version: '1.0'", "version: '2.0'").replace('reconcealAfterMs=null', 'reconcealAfterMs=5000').replace('Kód trezoru.', 'Kód je jinde.')))
+    expect(content[1]!.attrs!.data).toEqual({ ...defaultOpenApi, mode: 'reference', uploadedBy: 'Jana Nováková', source: defaultOpenApi.source.replace("'1.0'", "'2.0'") })
+    expect(content[2]).toEqual({ ...concealed, attrs: { ...concealed.attrs, reconcealAfterMs: 5000 }, content: [{ ...p('Kód je jinde.'), attrs: { textAlign: null } }] })
+    for (const [text, line] of [['> [!a-concealed] {reveal=blur}\n> Text.', 3], ['> [!a-tajne]\n> Text.', 3], ['```a-openapi\nfilename: a.yaml\n```', 3]] as const) {
+      const diagnostics = errors(session.apply(`Úvod.\n\n${text}`))
+      expect(diagnostics, text).toHaveLength(1)
+      expect(diagnostics[0]!.line, text).toBe(line)
+    }
   })
 
   it('refuses a code block that swallows the rest of the page or a fence with a language', () => {

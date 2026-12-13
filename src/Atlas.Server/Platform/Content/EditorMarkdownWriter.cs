@@ -953,6 +953,11 @@ public sealed partial class EditorMarkdownWriter
                     CloseBlock(node);
                 }
                 break;
+            case "openapi" when MarkdownDialect.OpenApiMarkdown(node["attrs"]?["data"] as JsonObject) is { } openApi:
+                // The dialect's ```a-openapi (5.4, plugins/openapi/index.ts openApiMarkdown).
+                Text(openApi, false);
+                CloseBlock(node);
+                break;
             case "contactCard" or "contactInline" or "chart" or "attachment" or "openapi":
                 // A module atom (the editor's defineMarkdownModule): its readable text, escaped; a block closes.
                 Text(ModuleText(node));
@@ -992,8 +997,22 @@ public sealed partial class EditorMarkdownWriter
                 Write(EditorComponentText.SecretDirective(node["attrs"] as JsonObject, block: false));
                 break;
             case "concealedContent":
-                RenderContent(node);
-                CloseBlock(node);
+                // The dialect's quote (5.4, concealed plugin): `> [!a-concealed] {…}`, written as a callout is.
+                WrapBlock("> ", null, node, () =>
+                {
+                    Write("[!" + MarkdownDialect.Concealed + "]" + MarkdownDialect.ConcealedSettings(node["attrs"] as JsonObject));
+                    var first = Children(node).FirstOrDefault();
+                    if (first is not null && Type(first) == "paragraph" && !SetextUnderline().IsMatch(TextContent(first)))
+                    {
+                        EnsureNewLine();
+                        Write();
+                    }
+                    else
+                    {
+                        CloseBlock(node);
+                    }
+                    RenderContent(node);
+                });
                 break;
             case "requirement":
                 Requirement(node);

@@ -5,7 +5,8 @@ import type {
 } from '../core/types'
 import { inputStrings } from '../ui/strings/input'
 import { MARKDOWN_IMAGE_PROTOCOLS, MARKDOWN_LINK_PROTOCOLS, safeMarkdownUrl } from '../core/safeUrl'
-import { MARKDOWN_DIALECT_SOURCE, markdownDialect } from './markdownDialectLoader'
+import { loadedMarkdownDialect, MARKDOWN_DIALECT_SOURCE, markdownDialect } from './markdownDialectLoader'
+import { CONCEALED_ALERT, readConcealedSettings, type ConcealedMarkdownSettings } from '../core/concealedMarkdown'
 
 /**
  * Foreign-wiki syntax (GitHub, Obsidian, Wiki.js) mapped onto existing document nodes while
@@ -171,7 +172,7 @@ function pushText(state: MdInlineState, content: string): void {
 // ---------------------------------------------------------------------------
 
 type CalloutVariant = 'note' | 'tip' | 'warning' | 'important' | 'caution'
-interface Alert { variant: CalloutVariant; title?: string; foldable?: boolean }
+interface Alert { variant: CalloutVariant; title?: string; foldable?: boolean; concealed?: ConcealedMarkdownSettings }
 const calloutLabels: Record<CalloutVariant, string> = {
   get note() { return inputStrings.calloutNote },
   get tip() { return inputStrings.calloutTip },
@@ -206,13 +207,23 @@ function closingIndex(tokens: MdToken[], open: number): number {
   return -1
 }
 
-function githubAlert(tokens: MdToken[], open: number): Alert | null {
+function githubAlert(md: MarkdownIt, tokens: MdToken[], open: number): Alert | null {
   const paragraph = tokens[open + 1], inline = tokens[open + 2]
   if (paragraph?.type !== 'paragraph_open' || inline?.type !== 'inline') return null
   const match = ALERT_MARKER.exec(inline.content)
   if (!match) return null
+  // The dialect's own quote (5.4): `[!a-concealed] {…}` is a concealed block; any other `a-` name is unknown and stays a quote.
+  let concealed: ConcealedMarkdownSettings | undefined
+  if (/^a-/i.test(match[1]!)) {
+    const report = (kind: 'invalid', message: string) => loadedMarkdownDialect()?.reportMarkdownDialectIssue(kind, {
+      line: (tokens[open]!.map?.[0] ?? 0) + 1, column: 1, construct: match[1]!, message })
+    if (match[1] !== CONCEALED_ALERT || !schemaHas(md, 'nodes', 'concealedContent')) { report('invalid', inputStrings.dialectUnknownComponent?.(match[1]!) ?? match[1]!); return null }
+    concealed = match[2] ? undefined : readConcealedSettings(match[3] ?? '')
+    if (!concealed) { report('invalid', inputStrings.concealedSettingsInvalid); return null }
+  }
   inline.content = inline.content.slice(match[0].length)
   if (!inline.content.trim()) tokens.splice(open + 1, 3)
+  if (concealed) return { variant: 'note', concealed }
   const title = text(match[3])
   return { variant: alertVariant(match[1]!), ...(title ? { title } : {}), ...(match[2] ? { foldable: true } : {}) }
 }
@@ -245,7 +256,7 @@ function mapAlerts(state: MdCoreState): void {
     if (tokens[open]!.type !== 'blockquote_open') continue
     const close = closingIndex(tokens, open)
     if (close < 0) continue
-    const alert = githubAlert(tokens, open) ?? (active ? wikiJsAlert(tokens, open, close) : null)
+    const alert = githubAlert(state.md, tokens, open) ?? (active ? wikiJsAlert(tokens, open, close) : null)
     if (!alert) continue
     tokens[open]!.meta = { alert }
     tokens[closingIndex(tokens, open)]!.meta = { alert }
@@ -626,6 +637,11 @@ export function installImportSyntax(md: MarkdownIt): void {
   rules.blockquote_open = (tokens, index, options, env, self) => {
     const alert = alertOf(tokens[index]!)
     if (!alert) return fallback(quoteOpen)(tokens, index, options, env, self)
+    const concealed = alert.concealed
+    if (concealed) {
+      const value = (number: number | null, none: string) => number === null ? none : String(number)
+      return `<div data-md-concealed="" data-reveal="${concealed.reveal}" data-reconceal="${value(concealed.reconcealAfterMs, 'never')}" data-complete="${value(concealed.completeAtPercent, 'off')}">`
+    }
     const title = alert.title ?? calloutLabels[alert.variant]
     // Markdown-safe has no callout: a quote headed by the label keeps the meaning in plain Markdown.
     if (!schemaHas(md, 'nodes', 'callout')) return `<blockquote><p><strong>${escape(title)}</strong></p>`
@@ -638,6 +654,7 @@ export function installImportSyntax(md: MarkdownIt): void {
   rules.blockquote_close = (tokens, index, options, env, self) => {
     const alert = alertOf(tokens[index]!)
     if (!alert) return fallback(quoteClose)(tokens, index, options, env, self)
+    if (alert.concealed) return '</div>'
     if (!schemaHas(md, 'nodes', 'callout')) return '</blockquote>'
     return '</aside>'
   }

@@ -560,6 +560,32 @@ public sealed class MarkdownDialectTests
         Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nlevel: 2\n```").Single(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// OpenAPI and concealed content (5.4, P8): ```a-openapi and the quote [!a-concealed] read back as the same blocks, a specification with
+    /// CRLF keeps its summary text, and invalid settings, an unknown [!a-…] or a fence without --- are refused on their line.
+    /// </summary>
+    [Fact]
+    public void OpenApi_and_concealed_content_read_back_from_their_dialect_forms()
+    {
+        var spec = new JsonObject { ["version"] = 1, ["filename"] = "api.yaml", ["source"] = "openapi: 3.1.0\ninfo:\n  title: A\n  version: '1'\npaths: {}\n", ["mode"] = "interactive" };
+        var openApi = RichNodes.Node("openapi", null, new JsonObject { ["data"] = spec });
+        var concealed = RichNodes.Node("concealedContent", [RichNodes.Node("paragraph", RichNodes.Text("Tajenka"))],
+            new JsonObject { ["reveal"] = "button", ["reconcealAfterMs"] = null, ["completeAtPercent"] = 70 });
+        var markdown = EditorMarkdownWriter.Write(Doc([openApi, concealed]));
+        Assert.Equal("```a-openapi\nfilename: api.yaml\nmode: interactive\n---\nopenapi: 3.1.0\ninfo:\n  title: A\n  version: '1'\npaths: {}\n\n```\n\n"
+            + "> [!a-concealed] {reveal=button reconcealAfterMs=null}\n> Tajenka", markdown);
+
+        var parsed = MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins, strict: true);
+
+        Assert.True(RichDocument.StructurallyEqual(openApi, parsed.Blocks[0]), parsed.Blocks.ToJsonString());
+        Assert.True(RichDocument.StructurallyEqual(concealed, parsed.Blocks[1]), parsed.Blocks.ToJsonString());
+        spec["source"] = "openapi: 3.1.0\r\n";
+        Assert.DoesNotContain("a-openapi", EditorMarkdownWriter.Write(Doc([openApi])), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-openapi", StrictErrors("```a-openapi\nfilename: api.yaml\n```").Single(), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-concealed", StrictErrors("> [!a-concealed] {reveal=blur}\n> Text").Single(), StringComparison.Ordinal);
+        Assert.Contains("a-tajne", StrictErrors("> [!a-tajne]\n> Text").Single(), StringComparison.Ordinal);
+    }
+
     /// <summary>The overview (src/Atlas.Web/src/overview/overviewNode.ts, overview.test.ts): a kind without a line is the fence ```a-overview, read back
     /// as the same overview (its id is the editor's, kept by the merge); the requirements kind keeps its readable line and stays a placeholder.</summary>
     [Fact]

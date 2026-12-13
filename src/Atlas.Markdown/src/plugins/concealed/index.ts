@@ -8,6 +8,7 @@ import {
 } from '../../core'
 import { concealedStrings } from './strings'
 import { observeMarkdownEditability } from '../../core'
+import { CONCEALED_ALERT, writeConcealedSettings } from '../../core/concealedMarkdown'
 import type { ConcealedContent } from '../../concealment'
 import {
   DEFAULTS, NAME, reconcealSummary, settingsOf, validateComplete, validateMode, validateReconceal,
@@ -148,11 +149,20 @@ export function createConcealedContentPlugin(options: ConcealedContentPluginOpti
             parseHTML: (element: HTMLElement) => { const value = element.dataset.complete; if (value === 'off') return null; const share = Number(value); return Number.isInteger(share) && share >= 10 && share <= 100 ? share : DEFAULTS.completeAtPercent },
             renderHTML: (attributes: Record<string, unknown>) => ({ 'data-complete': attributes.completeAtPercent === null ? 'off' : String(attributes.completeAtPercent) }) },
         }),
-        parseHTML: () => [{ tag: 'div[data-md-concealed]' }],
+        // tiptap reads an attribute's `null` from its own parseHTML as absent (the default): `never` and `off` are given here.
+        parseHTML: () => [{ tag: 'div[data-md-concealed]', getAttrs: element => typeof element === 'string' ? {} : {
+          ...element.dataset.reconceal === 'never' ? { reconcealAfterMs: null } : {}, ...element.dataset.complete === 'off' ? { completeAtPercent: null } : {} } }],
         renderHTML: ({ HTMLAttributes }) => ['div', { ...HTMLAttributes, 'data-md-concealed': '', class: 'md-concealed-block' }, 0],
-        // Markdown has no concealment: the content is kept, the wrapper is reported as lossy.
-        addStorage: () => ({ markdown: { serialize(state: { renderContent(node: PMNode): void; closeBlock(node: PMNode): void }, node: PMNode) {
-          state.renderContent(node); state.closeBlock(node)
+        // The dialect's quote (5.4, spec §4.9): `> [!a-concealed] {…}` with the settings that differ from the defaults, read back by
+        // engine/markdownImportSyntax.ts; written as a callout is (ContentBlocks.ts), and as EditorMarkdownWriter writes it.
+        addStorage: () => ({ markdown: { serialize(state: { wrapBlock(delim: string, firstDelim: string | null, node: PMNode, f: () => void): void
+          write(content?: string): void; ensureNewLine(): void; renderContent(node: PMNode): void; closeBlock(node: PMNode): void }, node: PMNode) {
+          state.wrapBlock('> ', null, node, () => {
+            state.write(`[!${CONCEALED_ALERT}]${writeConcealedSettings(settingsOf(node.attrs))}`)
+            const first = node.firstChild
+            if (first?.type.name === 'paragraph' && !/^\s*=+\s*$/.test(first.textContent)) { state.ensureNewLine(); state.write() } else state.closeBlock(node)
+            state.renderContent(node)
+          })
         } } }),
         addNodeView: () => ({ node: initial, editor, getPos, view }) => {
           let node = initial
@@ -243,7 +253,8 @@ export function createConcealedContentPlugin(options: ConcealedContentPluginOpti
           // Next to Quote in the bubble over a selection: hide the selected text or section under invisible ink.
           selection: [{ id: 'concealed.toggle', label: concealedStrings.selectionLabel, icon: 'svg:eye-off', command: toggleConcealedContent() }],
         },
-        markdownLossy(document) { let found = false; document.descendants(item => { found ||= item.type.name === NAME }); return found },
+        // `> [!a-concealed]` carries the block and its settings (5.4); what it holds answers for itself.
+        markdownLossy: () => false,
         onRender({ container, document }) {
           // Settings come from the validated document, in order, not from the rendered markup.
           const stored: ConcealedContentSettings[] = []

@@ -377,7 +377,7 @@
         }
       ]
     },
-    "markdown": "```a-chart\ntitle: Tržby *2026*\n---\n| Měsíc | Tržby | Náklady |\n| --- | --- | --- |\n| Leden | 12 | 1 234,5 |\n| Únor | 18 | -3 |\n```\n\nsmlouva.pdf · 1,5 KiB · Podepsaná verze · /api/attachments/0b6b1c38-6b8c-4d9f-9d1e-1b2c3d4e5f60/download\n\nvelký.zip · 1\u00A0023 MiB · /api/attachments/6a1c0c38-6b8c-4d9f-9d1e-1b2c3d4e5f61/download\n\nmalý.txt · 10 B\n\nPetstore · v2.1 · petstore.yaml\n\nPrázdné API · v1.0 · openapi.json"
+    "markdown": "```a-chart\ntitle: Tržby *2026*\n---\n| Měsíc | Tržby | Náklady |\n| --- | --- | --- |\n| Leden | 12 | 1 234,5 |\n| Únor | 18 | -3 |\n```\n\nsmlouva.pdf · 1,5 KiB · Podepsaná verze · /api/attachments/0b6b1c38-6b8c-4d9f-9d1e-1b2c3d4e5f60/download\n\nvelký.zip · 1\u00A0023 MiB · /api/attachments/6a1c0c38-6b8c-4d9f-9d1e-1b2c3d4e5f61/download\n\nmalý.txt · 10 B\n\n```a-openapi\nfilename: petstore.yaml\n---\nopenapi: 3.1.0\ninfo:\n  title: Petstore\n  version: '2.1'\n  contact:\n    name: API tým\npaths:\n  /pets:\n    get:\n      responses:\n        '200':\n          description: ok\n    POST:\n      responses: {}\n  /pets/{id}:\n    delete:\n      responses: {}\n    parameters: []\ncomponents:\n  schemas:\n    Pet:\n      type: object\n    Error:\n      type: object\n\n```\n\n```a-openapi\nfilename: openapi.json\nuploadedBy: Eva Malá\n---\n{\"openapi\": \"3.0.3\", \"info\": {\"title\": \"Prázdné API\", \"version\": \"1.0\"}, \"paths\": {}}\n```"
   },
   {
     "name": "dialect",
@@ -807,6 +807,6 @@
         }
       ]
     },
-    "markdown": "Před\n\nSkrytý **text**\n\n- bod\n\nPo"
+    "markdown": "Před\n\n> [!a-concealed] {reveal=button}\n> Skrytý **text**\n>\n> - bod\n\nPo"
   }
 ]

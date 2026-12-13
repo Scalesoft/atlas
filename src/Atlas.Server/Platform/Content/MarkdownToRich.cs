@@ -73,6 +73,10 @@ public static partial class MarkdownToRich
         ["NOTE"] = "note", ["TIP"] = "tip", ["WARNING"] = "warning", ["IMPORTANT"] = "important", ["CAUTION"] = "caution",
     };
 
+    // The dialect's own quote, [!a-concealed] {…}: <text> is what follows the marker on its line.
+    [GeneratedRegex(@"^\[!(?<name>a-[a-z][a-z0-9-]*)\](?<text>.*)$")]
+    private static partial Regex DialectAlert();
+
     // The marker of a GitHub alert; <text> is what follows it on the line (the editor writes none: its text starts the next line).
     [GeneratedRegex(@"^\[!\s*(?<kind>[A-Za-z]+)\s*[:!]?\s*\](?<text>.*)$")]
     private static partial Regex AlertMarker();
@@ -160,6 +164,7 @@ public static partial class MarkdownToRich
         var dialect = new Dialect(plugins?.Contains("math") == true, plugins?.Contains("diagrams") == true)
         {
             Components = plugins is not null, Contacts = plugins?.Contains("contacts") == true, Charts = plugins?.Contains("charts") == true, Tocs = plugins?.Contains("toc") == true,
+            OpenApis = plugins?.Contains("openapi") == true, Concealed = plugins?.Contains("concealed") == true,
             Overviews = plugins?.Contains("atlas-requirements") == true, Requirements = plugins?.Contains("atlas-requirements") == true,
         };
         var headings = new Dictionary<int, JsonObject>();
@@ -782,7 +787,8 @@ public static partial class MarkdownToRich
                 line += offset;
                 var fallback = Code(info);
                 if (!MarkdownDialect.Name().IsMatch(info) || !(info == MarkdownDialect.Table || (info == MarkdownDialect.Contact ? dialect.Contacts
-                    : info == MarkdownDialect.Overview ? dialect.Overviews : info == MarkdownDialect.Toc ? dialect.Tocs : info == MarkdownDialect.Chart && dialect.Charts)))
+                    : info == MarkdownDialect.Overview ? dialect.Overviews : info == MarkdownDialect.Toc ? dialect.Tocs : info == MarkdownDialect.OpenApi ? dialect.OpenApis
+                    : info == MarkdownDialect.Chart && dialect.Charts)))
                 {
                     Issue(true, line, column, info, MarkdownDialect.UnknownComponent(info));
                     return fallback;
@@ -821,6 +827,24 @@ public static partial class MarkdownToRich
                         Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, error.Message));
                         return fallback;
                     }
+                }
+                if (info == MarkdownDialect.OpenApi)
+                {
+                    // The specification (5.4): its file name, mode and uploader, and the source after ---.
+                    try
+                    {
+                        var data = MarkdownDialect.ReadOpenApi(text);
+                        if (Component("openapi", data) is { } openApi)
+                        {
+                            return openApi;
+                        }
+                        Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, Refusal("openapi", data) ?? ""));
+                    }
+                    catch (MarkdownDialect.DialectException error)
+                    {
+                        Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, error.Message));
+                    }
+                    return fallback;
                 }
                 if (info == MarkdownDialect.Chart)
                 {
@@ -997,6 +1021,28 @@ public static partial class MarkdownToRich
 
         private JsonObject Quote(QuoteBlock quote, int depth)
         {
+            // The dialect's concealed block (5.4): the quote's first line is [!a-concealed] with its settings {…}, the content on the lines
+            // after it, as the editor writes it (concealed plugin; core/concealedMarkdown.ts). Any other [!a-…] is an unknown component.
+            if (dialect.Components && quote.FirstOrDefault() is ParagraphBlock head && DialectAlert().Match(FirstLine(head)) is { Success: true } named)
+            {
+                var name = named.Groups["name"].Value;
+                var (line, column) = Position(head.Line, "[!");
+                var settings = name == MarkdownDialect.Concealed && dialect.Concealed ? MarkdownDialect.ReadConcealedSettings(named.Groups["text"].Value) : null;
+                if (settings is not null)
+                {
+                    var content = new JsonArray();
+                    var rest = (head.Inline ?? []).SkipWhile(x => x is not LineBreakInline).Skip(1).ToList();
+                    if (rest.Count > 0)
+                    {
+                        Paragraphs(rest, depth, content);
+                    }
+                    RichNodes.Append(content, Blocks(quote.Skip(1), depth + 1));
+                    return RichNodes.Node("concealedContent", RichNodes.NonEmpty(content), settings);
+                }
+                Issue(true, line, column, name, name == MarkdownDialect.Concealed && dialect.Concealed
+                    ? MarkdownDialect.InvalidComponent(name, "nastavení je {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null}.")
+                    : MarkdownDialect.UnknownComponent(name));
+            }
             // A GitHub alert: the quote's first line is [!NOTE] … [!CAUTION], as the editor writes a callout (its text starts the next
             // line). Agents also write the text after the marker on the same line; that reads as the same callout, with a warning.
             if (quote.FirstOrDefault() is ParagraphBlock first
@@ -1585,6 +1631,12 @@ public static partial class MarkdownToRich
 
         /// <summary>The table of contents (the toc plugin): <c>```a-toc</c>.</summary>
         public bool Tocs { get; init; }
+
+        /// <summary>The OpenAPI specification: <c>```a-openapi</c> (5.4).</summary>
+        public bool OpenApis { get; init; }
+
+        /// <summary>Concealed content: <c>&gt; [!a-concealed] {…}</c> (5.4).</summary>
+        public bool Concealed { get; init; }
 
         /// <summary>The overview block (Atlas's requirements plugin registers it): <c>```a-overview</c>.</summary>
         public bool Overviews { get; init; }

@@ -7,7 +7,8 @@ import '../ui/strings/inputDialect'
 
 /**
  * The `a-` part of the editor's Markdown dialect (Atlas dialect spec §2): block fences ```` ```a-<name> ```` with an
- * a-YAML body and inline links `[label](a-<name>:<path>?<query>)`. Only `a-contact`, `a-chart`, `a-overview` and `a-table` (core tables) exist; any other
+ * a-YAML body and inline links `[label](a-<name>:<path>?<query>)`. Only `a-contact`, `a-chart`, `a-overview`, `a-toc`, `a-openapi` and `a-table` (core
+ * tables) exist, and the quote `> [!a-concealed]` (markdownImportSyntax.ts); any other
  * `a-` name is unknown. Plugins own their data: they write and read these forms through the helpers below and validate
  * with their own normalizers. Reading has two modes: lenient (every parse; an unknown or invalid construct stays a code
  * block or literal text) and strict (`parseMarkdownDialect`; the same construct is an error with its position).
@@ -16,7 +17,7 @@ import '../ui/strings/inputDialect'
 
 // `a-overview` is Atlas's own overview block (the host's `overview` node, outside this package): the host's parse rule reads its `kind`.
 /** Block fences of the dialect and the node each becomes. */
-export const MARKDOWN_DIALECT_FENCES: Readonly<Record<string, string>> = Object.freeze({ 'a-contact': 'contactCard', 'a-chart': 'chart', 'a-overview': 'overview', 'a-table': 'table', 'a-toc': 'tableOfContents' })
+export const MARKDOWN_DIALECT_FENCES: Readonly<Record<string, string>> = Object.freeze({ 'a-contact': 'contactCard', 'a-chart': 'chart', 'a-overview': 'overview', 'a-table': 'table', 'a-toc': 'tableOfContents', 'a-openapi': 'openapi' })
 /** Inline link schemes of the dialect and the node each becomes. */
 export const MARKDOWN_DIALECT_LINKS: Readonly<Record<string, string>> = Object.freeze({ 'a-contact': 'contactInline' })
 /** A name in the reserved `a-` namespace; `a-code <language>` is a code block whose language starts with `a-`. */

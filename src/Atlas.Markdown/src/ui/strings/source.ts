@@ -70,6 +70,7 @@ export interface SourceCompletionLabels {
   codeBlock: string; language: string; table: string; chart: string; contact: string; overview: string; toc: string; diagram: string
   math: string; callout: string; note: string; tip: string; important: string; warning: string; caution: string; heading: string
   bulletList: string; orderedList: string; taskList: string; timedList: string; quote: string; rule: string; page: string
+  openapi: string; concealed: string
 }
 
 export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
@@ -124,6 +125,6 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
     toc: 'Obsah dokumentu', diagram: 'Diagram', math: 'Vzorec', callout: 'Informační box', note: 'Poznámka', tip: 'Tip',
     important: 'Důležité', warning: 'Upozornění', caution: 'Pozor', heading: 'Nadpis', bulletList: 'Odrážky',
     orderedList: 'Číslovaný seznam', taskList: 'Úkoly', timedList: 'Časová odrážka', quote: 'Citace', rule: 'Vodorovná čára',
-    page: 'Odkaz na stránku',
+    page: 'Odkaz na stránku', openapi: 'Specifikace OpenAPI', concealed: 'Skrytý obsah',
   },
 } satisfies SourceStrings)

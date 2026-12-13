@@ -229,17 +229,38 @@ public static class MarkdownSyntaxReference
         {
             Syntax = "Z Markdownu ji vytvořit nelze; na stránce je značka `⟦c:N⟧`. Odkaz ke stažení souboru napíšete jako běžný odkaz `[název](/api/attachments/{attachmentId}/download)`.",
         },
-        new("openapi", "Specifikace OpenAPI", SyntaxSupport.ReadOnly, ["openapi"], "Vložená specifikace API.")
+        new("openapi", "Specifikace OpenAPI", SyntaxSupport.Write, ["openapi"], "Vložená specifikace API s dokumentací v prohlížeči.")
         {
-            Syntax = "Z Markdownu ji vytvořit nelze; na stránce je značka `⟦c:N⟧`. Značku neměňte a nepřesouvejte.",
+            Syntax = "Blok ```` ```a-openapi ````: hlavička a-YAML s `filename` (volitelně `mode` a `uploadedBy`), pak řádek `---` a pod ním celá specifikace " +
+                "OpenAPI 3.0 nebo 3.1 (YAML, nebo JSON) beze změny. Specifikaci upravujete v textu pod `---`.",
+            Options = "`filename`: název souboru, nejvýše 255 znaků bez lomítek (`*.json` je JSON, jinak YAML). `mode`: `download` (jen ke stažení), `reference` (dokumentace) " +
+                "nebo `interactive` (dokumentace s vyzkoušením dotazů). `uploadedBy`: kdo specifikaci nahrál. Specifikace má nejvýše 512 KiB a odkazuje jen sama do sebe (`$ref: '#/…'`).",
+            Minimal = new("```a-openapi\nfilename: api.yaml\n---\nopenapi: 3.1.0\ninfo:\n  title: Ukázka\n  version: '1.0'\npaths: {}\n```"),
+            Full = new("```a-openapi\nfilename: billing.yaml\nmode: reference\nuploadedBy: Jana Nováková\n---\nopenapi: 3.1.0\ninfo:\n  title: Fakturace\n  version: '2.1'\npaths:\n" +
+                "  /invoices:\n    get:\n      summary: Seznam faktur\n      responses:\n        '200':\n          description: OK\n```"),
+            Mistakes =
+            [
+                new("Specifikace v bloku ```` ```yaml ```` nebo bez řádku `---`", "```` ```a-openapi ````, hlavička s `filename`, řádek `---`, pod ním specifikace."),
+                new("Odkaz `$ref` na jiný soubor nebo adresu", "Jen odkazy uvnitř specifikace (`$ref: '#/components/schemas/…'`)."),
+            ],
         },
         new("secret", "Odkaz na heslo", SyntaxSupport.ReadOnly, ["secretReference", "secretInlineReference"], "Odkaz na heslo z trezoru.")
         {
             Syntax = "Z Markdownu ji vytvořit nelze (zápis s direktivou `:secret` server odmítne); na stránce je značka `⟦c:N⟧`. Heslo nikdy nepište do textu.",
         },
-        new("concealed", "Skrytý obsah", SyntaxSupport.ReadOnly, ["concealedContent"], "Obsah skrytý za zobrazením na požádání.")
+        new("concealed", "Skrytý obsah", SyntaxSupport.Write, ["concealedContent"], "Obsah, který čtenář uvidí až po setření nebo tlačítku Zobrazit (tajenka, řešení úlohy).")
         {
-            Syntax = "Z Markdownu ji vytvořit nelze; na stránce je značka `⟦c:N⟧`.",
+            Syntax = "Citace, jejíž **první řádek je jen značka** `[!a-concealed]`, za ní volitelně nastavení ve složených závorkách; obsah je na dalších řádcích citace " +
+                "(odstavce, seznamy, kód), každý řádek začíná `> `. Je to jen vizuální zakrytí, ne řízení přístupu: text je součástí stránky.",
+            Options = "`reveal=scratch` (setřít, výchozí) nebo `reveal=button` (tlačítko Zobrazit); `reconcealAfterMs` 0–600000 nebo `null` (znovu nezakrýt), výchozí 1500; " +
+                "`completeAtPercent` 10–100 nebo `null` (jen při setření: od kolika procent se odkryje celý), výchozí 70. Výchozí hodnoty se nepíšou.",
+            Minimal = new("> [!a-concealed]\n> Odpověď je 42."),
+            Full = new("> [!a-concealed] {reveal=button reconcealAfterMs=5000}\n> **Řešení**\n>\n> - krok jedna\n> - krok dva"),
+            Mistakes =
+            [
+                new("`> [!a-concealed] Text na stejném řádku jako značka`", "Za značkou jen nastavení `{…}`, text na dalším řádku: `> [!a-concealed]` a pod ním `> Text`."),
+                new("Heslo ve skrytém obsahu", "Heslo patří do trezoru; na stránce je jen odkaz na něj (značka `⟦c:N⟧`)."),
+            ],
         },
         new("toc", "Obsah dokumentu", SyntaxSupport.ReadOnly, ["tableOfContents"], "Automatický obsah podle nadpisů.")
         {

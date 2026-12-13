@@ -28,6 +28,14 @@ public static partial class MarkdownDialect
     /// <summary>A table GFM cannot carry (§4.12): cells of several blocks, merged cells, unequal rows.</summary>
     public const string Table = "a-table";
 
+    /// <summary>An OpenAPI specification (<c>openapi</c>, 5.4): <c>```a-openapi</c> with <c>filename</c>, <c>mode</c>, <c>uploadedBy</c>, <c>---</c> and the source.</summary>
+    public const string OpenApi = "a-openapi";
+
+    /// <summary>Concealed content (<c>concealedContent</c>, 5.4): the quote <c>&gt; [!a-concealed] {…}</c> with its settings other than the defaults.</summary>
+    public const string Concealed = "a-concealed";
+
+    private const int MaxOpenApiSourceBytes = 512 * 1024;
+
     private static readonly string[] TableCellKeys = ["header", "colspan", "rowspan", "align", "content"];
 
     private const int MaxDepth = 4;
@@ -770,6 +778,164 @@ public static partial class MarkdownDialect
             if (item is not null)
             {
                 result[key] = item.DeepClone();
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The OpenAPI specification as the editor writes it (plugins/openapi/index.ts <c>openApiMarkdown</c>, spec §4.6): its file name, mode and
+    /// uploader in the header, the source after <c>---</c> as it is. Null for data the editor's <c>normalizeOpenApiShape</c> refuses and for a
+    /// source with a CR or NUL, which Markdown does not read back: those keep the summary text.
+    /// </summary>
+    public static string? OpenApiMarkdown(JsonObject? data)
+    {
+        if (data?["source"] is not JsonValue sourceValue || !sourceValue.TryGetValue(out string? source) || source.Contains('\r') || source.Contains('\0')
+            || data["version"] is not JsonValue version || !version.TryGetValue(out int number) || number != 1)
+        {
+            return null;
+        }
+        try
+        {
+            var valid = ReadOpenApiData(data["filename"], data["mode"], data["uploadedBy"], source);
+            var header = new JsonObject { ["filename"] = valid["filename"]!.DeepClone() };
+            foreach (var key in new[] { "mode", "uploadedBy" })
+            {
+                if (valid[key] is { } value)
+                {
+                    header[key] = value.DeepClone();
+                }
+            }
+            return Fence(OpenApi, WriteYaml(header) + "\n---\n" + source);
+        }
+        catch (DialectException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The specification of a ```a-openapi body (plugins/openapi/index.ts <c>readOpenApiFence</c>), validated as <c>normalizeOpenApiShape</c>.</summary>
+    public static JsonObject ReadOpenApi(string body)
+    {
+        var lines = body.Split('\n');
+        var separator = Array.IndexOf(lines, "---");
+        if (separator < 0)
+        {
+            throw new DialectException(InvalidShape);
+        }
+        var header = Known(ParseYaml(string.Join('\n', lines[..separator]), path => path is not ["mode"]), ["filename", "mode", "uploadedBy"]);
+        return ReadOpenApiData(header["filename"], header["mode"], header["uploadedBy"], string.Join('\n', lines[(separator + 1)..]));
+    }
+
+    private static JsonObject ReadOpenApiData(JsonNode? filename, JsonNode? mode, JsonNode? uploadedBy, string source)
+    {
+        static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+        var name = Text(filename);
+        if (name is null || name.Trim().Length == 0 || name.Length > 255 || name.Any(x => x is '\\' or '/' || x < ' '))
+        {
+            throw new DialectException("Název souboru je povinný, nejvýše 255 znaků bez lomítek.");
+        }
+        if (mode is not null && Text(mode) is not ("download" or "reference" or "interactive"))
+        {
+            throw new DialectException("Režim je download, reference, nebo interactive.");
+        }
+        if (uploadedBy is not null && (Text(uploadedBy) is not { } uploader || uploader.Trim().Length == 0 || uploader.Length > 255))
+        {
+            throw new DialectException("Kdo specifikaci nahrál, je neprázdný text nejvýše 255 znaků.");
+        }
+        if (Encoding.UTF8.GetByteCount(source) > MaxOpenApiSourceBytes)
+        {
+            throw new DialectException("Specifikace má nejvýše 512 KiB.");
+        }
+        var data = new JsonObject { ["version"] = 1, ["filename"] = name, ["source"] = source };
+        if (uploadedBy is not null)
+        {
+            data["uploadedBy"] = Text(uploadedBy);
+        }
+        if (mode is not null)
+        {
+            data["mode"] = Text(mode);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The settings of a concealed block as the editor writes them after <c>[!a-concealed]</c> (core/concealedMarkdown.ts
+    /// <c>writeConcealedSettings</c>): <c> {reveal=button reconcealAfterMs=5000 completeAtPercent=null}</c>, the defaults left out.
+    /// </summary>
+    public static string ConcealedSettings(JsonObject? attrs)
+    {
+        var parts = new List<string>();
+        if (attrs?["reveal"] is JsonValue reveal && reveal.TryGetValue(out string? mode) && mode == "button")
+        {
+            parts.Add("reveal=button");
+        }
+        foreach (var (key, fallback) in new[] { ("reconcealAfterMs", 1500L), ("completeAtPercent", 70L) })
+        {
+            if (attrs is null || !attrs.TryGetPropertyValue(key, out var value))
+            {
+                continue;
+            }
+            if (value is null)
+            {
+                parts.Add(key + "=null");
+            }
+            // A parsed document holds a JsonElement, a node built in code an int: read whichever number it is.
+            else if (value is JsonValue number && (number.TryGetValue(out int small) ? small : number.TryGetValue(out long whole) ? whole : (long?)null) is { } amount && amount != fallback)
+            {
+                parts.Add(key + "=" + amount.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+        return parts.Count == 0 ? "" : " {" + string.Join(' ', parts) + "}";
+    }
+
+    /// <summary>The settings of the text after <c>[!a-concealed]</c> (core/concealedMarkdown.ts <c>readConcealedSettings</c>), or null when invalid.</summary>
+    public static JsonObject? ReadConcealedSettings(string text)
+    {
+        var result = new JsonObject { ["reveal"] = "scratch", ["reconcealAfterMs"] = 1500, ["completeAtPercent"] = 70 };
+        var body = text.Trim();
+        if (body.Length == 0)
+        {
+            return result;
+        }
+        if (body.Length < 2 || body[0] != '{' || body[^1] != '}' || body[1..^1].IndexOfAny(['{', '}']) >= 0)
+        {
+            return null;
+        }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in body[1..^1].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var equals = part.IndexOf('=');
+            var key = equals > 0 ? part[..equals] : "";
+            var value = equals > 0 ? part[(equals + 1)..] : "";
+            if (!seen.Add(key) || value.Length == 0)
+            {
+                return null;
+            }
+            switch (key)
+            {
+                case "reveal" when value is "scratch" or "button":
+                    result["reveal"] = value;
+                    break;
+                case "reconcealAfterMs" or "completeAtPercent":
+                {
+                    var (min, max) = key == "reconcealAfterMs" ? (0, 600000) : (10, 100);
+                    if (value == "null")
+                    {
+                        result[key] = null;
+                    }
+                    else if (value.Length <= 6 && value.All(char.IsAsciiDigit) && int.Parse(value, CultureInfo.InvariantCulture) is var number && number >= min && number <= max)
+                    {
+                        result[key] = number;
+                    }
+                    else
+                    {
+                        return null;
+                    }
+                    break;
+                }
+                default:
+                    return null;
             }
         }
         return result;

@@ -361,6 +361,7 @@ const core: Core = {
     calloutImportant: "Important",
     calloutCaution: "Caution",
     tablePasteRejected: "The content cannot be pasted: it exceeds the allowed table size or contains unsupported attributes.",
+    concealedSettingsInvalid: "Only the settings {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null} may follow [!a-concealed].",
     dialectUnknownComponent: (name) => `Unknown component ${name}.`,
     dialectInvalidComponent: (name, reason) => `Invalid component ${name}: ${reason}`,
     dialectInvalidLink: "Invalid link target of the component.",
@@ -427,7 +428,7 @@ const core: Core = {
       toc: "Table of contents", diagram: "Diagram", math: "Formula", callout: "Callout", note: "Note", tip: "Tip",
       important: "Important", warning: "Warning", caution: "Caution", heading: "Heading", bulletList: "Bullets",
       orderedList: "Numbered list", taskList: "Tasks", timedList: "Timed entry", quote: "Quote", rule: "Horizontal rule",
-      page: "Page link",
+      page: "Page link", openapi: "OpenAPI specification", concealed: "Concealed content",
     },
   },
   collaboration: {
