@@ -79,7 +79,7 @@ import { PagePrefetchMap } from "./lib/pagePrefetchMap";
 import { badgePlaceholder, dialogSkeleton, formSkeleton, skeletonOf } from "./components/loadingPlaceholders";
 const PageCreationFlow = lazyComponent(() => import("./components/PageCreationFlow.vue"), { loading: formSkeleton });
 import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure, type PageSourceSaveResult } from "./pageSource";
-import { forgetBoardBatches } from "./boards/boardBatchStore";
+import { forgetBoardBatches } from "./boards/boardBatchSignOut";
 import { searchRequestPath as buildSearchRequestPath } from "./searchRequest";
 import { loadBatchesTogether } from "./searchPaging";
 import { orderSearchGroups } from "./searchGroupOrder";

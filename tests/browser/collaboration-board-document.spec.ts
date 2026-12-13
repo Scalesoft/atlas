@@ -85,10 +85,25 @@ async function editOnBoard(page: Page, cardId: string, display: "card" | "previe
   await expect(page.locator(`${BOARD_EDITOR}[contenteditable="true"]`)).toBeVisible({ timeout: 20_000 });
   if (display === "card") await expect(page.locator("[data-board-page-editor-state]")).toHaveText("Změny sdílíte živě", { timeout: 20_000 });
 }
-/** The caret at the end of the paragraph holding `text`; waits until the editor really has the focus (tiptap focuses in a rAF). */
+/**
+ * The caret at the end of the paragraph holding `text`; waits until the editor really has the focus (tiptap focuses in a rAF). Not
+ * End: it goes to the end of the visual line, and in a narrow card the paragraph wraps (after „T-“ of „T-hotel“ in DM Sans).
+ */
 async function caretAfter(page: Page, editor: string, text: string) {
   await page.locator(editor).locator("p", { hasText: text }).first().click();
-  await page.keyboard.press("End");
+  await page.evaluate(([selector, wanted]) => {
+    type Node = { type: { name: string }; textContent: string; nodeSize: number };
+    const view = (document.querySelector(selector) as unknown as { editor: {
+      state: { doc: { descendants(visit: (node: Node, pos: number) => boolean): void } };
+      commands: { setTextSelection(position: number): boolean } } }).editor;
+    let end = -1;
+    view.state.doc.descendants((node, pos) => {
+      if (end < 0 && node.type.name === "paragraph" && node.textContent.includes(wanted)) end = pos + node.nodeSize - 1;
+      return end < 0;
+    });
+    if (end < 0) throw new Error(`No paragraph holds ${wanted}`);
+    view.commands.setTextSelection(end);
+  }, [editor, text] as const);
   await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), editor);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 }

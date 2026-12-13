@@ -1,9 +1,9 @@
-import { readStored, removeStored, removeStoredByPrefix, writeStored } from "../lib/browserStorage";
+import { readStored, removeStored, writeStored } from "../lib/browserStorage";
 import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
 import type { BoardChange } from "./boardApi";
+import { BOARD_BATCHES_PREFIX, boardBatchEpoch } from "./boardBatchSignOut";
 
-/** The key prefix of the kept batches: a sign-out finds them all by it. */
-export const BOARD_BATCHES_PREFIX = "atlas.boardBatches:";
+export { forgetBoardBatches } from "./boardBatchSignOut";
 
 /** A local batch the server has not confirmed, as it is sent again: under its own operation id, with the board's confirmed sequence
  *  when it was kept (`after`: the server's batches after it tell whether it arrived) and the block editor's schema it was written with
@@ -15,8 +15,6 @@ export interface BoardBatchStore { load(): Promise<KeptBatch[]>; save(batches: r
 type Stored = KeptBatch & { readonly tab: string };
 const isStored = (value: unknown): value is Stored => !!value && typeof (value as Stored).operationId === "string"
   && typeof (value as Stored).tab === "string" && typeof (value as Stored).after === "number" && Array.isArray((value as Stored).changes);
-/** Raised by a sign-out: a store made before it keeps nothing more (a board the sign-out closes still writes its queue as it goes). */
-let epoch = 0;
 const lockManager = (): LockManager | undefined => { try { return globalThis.navigator?.locks; } catch { return undefined; } };
 
 /**
@@ -29,7 +27,7 @@ const lockManager = (): LockManager | undefined => { try { return globalThis.nav
  * A sign-out removes them all (`forgetBoardBatches`). Blocked or full storage keeps them in memory only.
  */
 export function boardBatchStore(accountId: string, boardId: string, tab: string = crypto.randomUUID()): BoardBatchStore {
-  const key = `${BOARD_BATCHES_PREFIX}${accountId}:${boardId.toLowerCase()}`, born = epoch;
+  const key = `${BOARD_BATCHES_PREFIX}${accountId}:${boardId.toLowerCase()}`, born = boardBatchEpoch();
   const adopted = new Set<string>();
   const owner = (of: string) => `${key}:${of}`;
   let closed = false, release: (() => void) | undefined;
@@ -53,7 +51,8 @@ export function boardBatchStore(accountId: string, boardId: string, tab: string 
       });
     },
     save(batches) {
-      if (born !== epoch) return;
+      // A store made before a sign-out keeps nothing more (a board the sign-out closes still writes its queue as it goes).
+      if (born !== boardBatchEpoch()) return;
       const mine = new Set(batches.map(batch => batch.operationId));
       const next = [...read().filter(batch => batch.tab !== tab && !adopted.has(batch.operationId) && !mine.has(batch.operationId)),
         ...batches.map(batch => ({ ...batch, tab }))];
@@ -64,10 +63,4 @@ export function boardBatchStore(accountId: string, boardId: string, tab: string 
       release?.();
     },
   };
-}
-
-/** Sign-out: no change made under an account waits in this browser for whoever uses it next. */
-export function forgetBoardBatches() {
-  epoch++;
-  removeStoredByPrefix(BOARD_BATCHES_PREFIX);
 }
