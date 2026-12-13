@@ -133,9 +133,40 @@ public sealed class BoardItemLiveWriteTests
                 new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const old = 0").Item!.Props!.DeepClone())))).Status);
         }
 
-        using var scope = BoardItemLiveWriteScope.Use([]);
+        using var scope = BoardItemLiveWriteScope.Use();
         await f.ApplyAsync(f.Writer, board, new BoardChange("delete", ItemId: ended));
         Assert.Equal([session.DocumentId], scope.Dropped);
+    }
+
+    /// <summary>The batch of a live write and its update of the held document commit together: a process that dies right after the
+    /// commit, before the update reaches the document in memory, leaves a durable document that already holds the written block, so
+    /// the next keystroke cannot write the older block back.</summary>
+    [PostgreSqlFact]
+    public async Task A_live_writes_batch_and_its_update_of_the_document_commit_together()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        var board = await f.CreateBoardAsync();
+        var item = Guid.NewGuid();
+        await f.ApplyAsync(f.Writer, board, Code(item, "const a = 1"));
+        var session = await f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, item, Schema));
+        await f.Host.Services.GetRequiredService<BoardItemSeeds>().EnsureAsync(session, Schema, default);
+        var id = BoardItemDocumentId.Parse(session.DocumentId);
+
+        await using (var hold = await f.Host.Services.GetRequiredService<LiveDocumentWriter>().HoldAsync(session.DocumentId, default))
+        using (var scope = BoardItemLiveWriteScope.Use(f.Writer.Id, f.Host.Services.GetRequiredService<ILiveWriteAuthority>()))
+        {
+            scope.Hold(id, hold!);
+            await f.ApplyAsync(f.Writer, board, new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 9").Item!.Props!.DeepClone()));
+            // The process ends here: the update never reaches the document in memory.
+        }
+
+        var stored = await Store(f).LoadAsync(session.DocumentId, default);
+        var materialized = await f.Host.Services.GetRequiredService<ILiveWriteAuthority>().CheckpointAsync(Schema, stored!.Snapshot!,
+            stored.Updates.Select(update => update.Update.ToArray()).ToArray(), stored.Seq, default);
+        Assert.Contains("const b = 9", materialized.Projections.EditorJson.GetRawText());
+        Assert.Equal((1L, 1L), ((long)(await OutboxTests.ScalarAsync(f.Host.ConnectionString,
+            $"""SELECT "Sequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}'"""))!, (long)(await OutboxTests.ScalarAsync(f.Host.ConnectionString,
+            $"""SELECT "LastSavedSequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}'"""))!));
     }
 
     [PostgreSqlFact]

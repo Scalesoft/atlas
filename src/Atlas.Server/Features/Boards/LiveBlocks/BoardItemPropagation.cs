@@ -6,6 +6,7 @@ using Atlas.Server.Features.Boards.Domain;
 using Atlas.Server.Features.Boards.LiveBlocks.Commands;
 using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Platform.Events;
+using Atlas.Server.Platform.Objects;
 using NHibernate.Linq;
 using Wolverine;
 using ISession = NHibernate.ISession;
@@ -14,13 +15,14 @@ namespace Atlas.Server.Features.Boards.LiveBlocks;
 
 
 
-/// <param name="Author">Who typed last of what is unsaved (from the durable log: the document in memory drops what a snapshot covers);
-/// <paramref name="AuthorStamp"/> null when none, or that account is inactive.</param>
+/// <param name="Author">Who typed last of what is unsaved and may still write the board (from the durable log: the document in memory drops
+/// what a snapshot covers); one who lost the board meanwhile hands it to the next of the tail, as LiveCheckpoints does a page's.
+/// <paramref name="AuthorStamp"/> null when nobody of the tail may.</param>
 /// <param name="TextKind">The kind of the item whose text the document is (F3, <see cref="BoardItemText"/>); null for a block's props.block.</param>
 public sealed record BoardItemHead(Guid BoardId, long Sequence, long LastSavedSequence, string? SchemaJson, Guid? Author, string? AuthorStamp, string? TextKind = null);
 
 // IServiceProvider, not IServiceScopeFactory: the generated handler holds Wolverine's own scope factory (LiveCheckpointsHandler).
-public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox, IServiceProvider services)
+public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox, BoardObjectType boards, IServiceProvider services)
 {
     /// <summary>A block's edits reach its viewers this long after the first unsaved one (its writers see them at once).</summary>
     internal static readonly TimeSpan Delay = TimeSpan.FromSeconds(3);
@@ -47,16 +49,24 @@ public sealed class BoardItemPropagationHandler(ISession session, Outbox outbox,
         {
             return null;
         }
-        var author = state.Sequence > state.LastSavedSequence
-            ? (await session.QueryOver<BoardItemCollaborationUpdate>()
+        var authors = state.Sequence > state.LastSavedSequence
+            ? await session.Query<BoardItemCollaborationUpdate>()
                 .Where(x => x.ItemId == query.ItemId && x.Generation == query.Generation && x.Sequence > state.LastSavedSequence)
-                .OrderBy(x => x.Sequence).Desc
-                .Select(x => x.UserId)
-                .Take(1)
-                .ListAsync<Guid>(ct)).Cast<Guid?>().FirstOrDefault()
-            : null;
-        var stamp = author is { } id && await session.GetAsync<UserAccount>(id, ct) is { IsActive: true } account ? account.SecurityStamp : null;
-        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, author, stamp, BoardItemText.IsLive(item.Kind) ? item.Kind : null);
+                .GroupBy(x => x.UserId).Select(group => new { Author = group.Key, Last = group.Max(x => x.Sequence) })
+                .OrderByDescending(x => x.Last).Select(x => x.Author).ToListAsync(ct)
+            : [];
+        UserAccount? author = null;
+        foreach (var id in authors)
+        {
+            if (await session.GetAsync<UserAccount>(id, ct) is { IsActive: true } account
+                && await boards.AuthorizeAsync(new ObjectActor(account), item.BoardId, ct) == ObjectAccess.Write)
+            {
+                author = account;
+                break;
+            }
+        }
+        return new BoardItemHead(item.BoardId, state.Sequence, state.LastSavedSequence, state.SchemaJson, author?.Id ?? authors.Cast<Guid?>().FirstOrDefault(),
+            author?.SecurityStamp, BoardItemText.IsLive(item.Kind) ? item.Kind : null);
     }
 }
 
@@ -101,8 +111,6 @@ public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus 
         {
             return true;
         }
-        // shortcut: the newest author only, not the next one of the tail when that one lost the board meanwhile (LiveCheckpoints does);
-        // the tail waits for the next edit or open of the block.
         var (author, stamp) = (head.Author ?? Guid.Empty, head.AuthorStamp);
         try
         {
@@ -114,7 +122,7 @@ public sealed class BoardItemPropagation(LiveDocumentWriter writer, IMessageBus 
                 : BoardProps.StoredNode(snapshot.Projections.EditorJson) is { } node ? new BoardChange("set", ItemId: id.ItemId, Props: new JsonObject { ["block"] = node }) : null;
             if (stamp is null || change is null)
             {
-                log.LogInformation("The live edits of board item {ItemId} were not propagated (author {Author} inactive, the document not one block or a text longer than the board takes)",
+                log.LogInformation("The live edits of board item {ItemId} were not propagated (no author of the tail active and a writer of the board (newest {Author}), the document not one block or a text longer than the board takes)",
                     id.ItemId, author);
                 return false;
             }
@@ -216,9 +224,9 @@ public static class BoardItemDocuments
                 state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
                 continue;
             }
-            if (live?.Holds(id) == true && !deleted)
+            if (live?.Holds(id) == true && !deleted && await live.WriteAsync(session, state, ct))
             {
-                continue; // the live write appends the batch's block (or text) to it after the commit
+                continue; // the batch's block (or text) is the document's next update, in this transaction
             }
             dropped.Add(id.ToString());
             await session.DeleteAsync(state, ct);

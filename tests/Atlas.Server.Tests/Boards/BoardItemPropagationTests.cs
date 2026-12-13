@@ -5,6 +5,9 @@ using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Boards.LiveBlocks.Commands;
+using Atlas.Server.Features.Boards.LiveBlocks.Queries;
+using Atlas.Server.Platform.Identity;
+using Atlas.Server.Platform.Validation;
 using Atlas.Server.Tests.Events;
 using Atlas.Server.Tests.Platform;
 using Microsoft.Extensions.DependencyInjection;
@@ -106,6 +109,27 @@ public sealed class BoardItemPropagationTests
         Assert.Contains("const b = 9", materialized.Projections.EditorJson.GetRawText());
         Assert.Equal(2L, await OutboxTests.ScalarAsync(site.ConnectionString,
             $"""SELECT "LastSavedSequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}' AND "Generation" = '{session.Generation}'"""));
+    }
+
+    /// <summary>As LiveCheckpoints: the newest author who lost the board meanwhile hands the propagation to the next one of the tail.</summary>
+    [PostgreSqlFact]
+    public async Task The_propagation_writes_as_the_newest_author_of_the_tail_who_may_still_write_the_board()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        var (first, last) = (await f.Host.SeedUserAsync("first"), await f.Host.SeedUserAsync("last"));
+        var space = await f.Host.SeedSpaceAsync("Tail", (first, SpaceRole.Writer), (last, SpaceRole.Writer));
+        var board = await f.CreateBoardAsync(first, space);
+        var item = Guid.NewGuid();
+        await f.ApplyAsync(first, board, Code(item, "const a = 1"));
+        var session = await f.As<BoardItemCollaborationSession>(first, new OpenBoardItemCollaboration(board, item, Schema));
+        await Store(f).AppendUpdateAsync(session.DocumentId, Guid.NewGuid(), first.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 1 }, default);
+        await Store(f).AppendUpdateAsync(session.DocumentId, Guid.NewGuid(), last.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 2 }, default);
+
+        Assert.Equal(last.Id, (await f.Host.InvokeAsync<BoardItemHead?>(new GetBoardItemHead(item, session.Generation)))!.Author);
+        await f.Host.CloseAccessAsync(AccessAuditLog.SpaceGrant, "\"UserId\"=:id", last.Id);
+
+        var head = await f.Host.InvokeAsync<BoardItemHead?>(new GetBoardItemHead(item, session.Generation));
+        Assert.Equal((first.Id, first.SecurityStamp), (head!.Author, head.AuthorStamp));
     }
 
     private static async Task<BoardItemCollaborationSession> OpenSeededAsync(BoardsFixture f, Guid board, Guid item)
