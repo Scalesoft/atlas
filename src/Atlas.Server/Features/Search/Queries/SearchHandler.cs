@@ -7,7 +7,7 @@ namespace Atlas.Server.Features.Search.Queries;
 
 public sealed class SearchHandler
 {
-    private readonly IContentAccess m_access;
+    private readonly SnapshotActor m_actor;
     private readonly SearchSql m_sql;
     private readonly Atlas.Server.Features.Ai.Access.AiPolicyResolver m_policy;
     private readonly ISearchMissRecorder m_misses;
@@ -15,10 +15,10 @@ public sealed class SearchHandler
     private readonly PageVerifications.PageVerificationReader m_verifications;
     private readonly IRequestChannel m_channel;
 
-    public SearchHandler(IContentAccess access, SearchSql sql, ISearchMissRecorder misses, Atlas.Server.Features.Ai.Access.AiPolicyResolver policy,
+    public SearchHandler(SnapshotActor actor, SearchSql sql, ISearchMissRecorder misses, Atlas.Server.Features.Ai.Access.AiPolicyResolver policy,
         ContentParticipants participants, PageVerifications.PageVerificationReader verifications, IRequestChannel channel)
     {
-        m_access = access;
+        m_actor = actor;
         m_channel = channel;
         m_verifications = verifications;
         m_sql = sql;
@@ -31,19 +31,17 @@ public sealed class SearchHandler
     {
         // G5: on a channel whose content may go to a model the AI scope applies whatever the caller asked (RequestChannel.IsAiBound).
         query = query with { Options = query.Options with { AiScopeOnly = query.Options.AiScopeOnly || m_channel.Current.IsAiBound } };
-        // The whole body runs under the 57014 guard: legacy set the GUCs, took the advisory lock and locked the
-        // actor row inside its try, so a lock wait past statement_timeout answers 503 rather than a driver error.
+        // The whole body runs under the 57014 guard: a statement past statement_timeout answers 503 rather than a driver error.
         try
         {
-            // S1/S2: a query vector made by the endpoint (never here: this handler runs in a transaction and holds the actor
-            // lock). Drafts and the prefix pass stay lexical; ISemanticQuery gives them no vector in the first place.
+            // S1/S2: a query vector made by the endpoint (never here: this handler runs in a transaction). Drafts and the prefix pass stay lexical; ISemanticQuery gives them no vector in the first place.
             var hybrid = query.Semantic is not null && query.Fuzzy && query.Options.Content is "all" or "published";
             await m_sql.PrepareAsync(ct, hybrid);
-            // Keep account revocation/reset serialized until results have been assembled.
-            // Space ACL is checked in each retrieval statement's current MVCC snapshot.
+            // One snapshot (ISnapshotRead) instead of the content lock: the account, the access filters of every statement and the
+            // texts of the hits are read as of the same moment, and no administration holding the content lock holds up a search.
             // The actor comes first because legacy resolved it in the endpoint argument: a revoked credential
             // answers 401 before an unsupported filter answers 400 or a too-short query returns an empty page.
-            var actor = await m_access.LockActorAsync(null, ct);
+            var actor = await m_actor.ReadAsync(ct);
             var changedSince = ValidateOptions(query.Options);
             var normalized = NormalizeQuery(query.Query, query.Offset, query.Limit);
             if (!SearchText.IsSearchable(normalized))

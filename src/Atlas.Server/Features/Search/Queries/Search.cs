@@ -3,7 +3,7 @@ using Atlas.Server.Features.Search.Domain;
 
 namespace Atlas.Server.Features.Search.Queries;
 
-public sealed record Search(string? Query, Guid? SpaceId, int Offset, int Limit, SearchOptions Options)
+public sealed record Search(string? Query, Guid? SpaceId, int Offset, int Limit, SearchOptions Options) : ISnapshotRead
 {
     public bool Fuzzy { get; init; } = true;
     /// <summary>G2: set only by the omnisearch full pass. A zero-result search is then offered to the miss recorder.</summary>

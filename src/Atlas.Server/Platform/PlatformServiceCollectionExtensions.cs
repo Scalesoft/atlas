@@ -54,6 +54,7 @@ public static class PlatformServiceCollectionExtensions
         services.AddScoped<ICurrentActor, HttpCurrentActor>();
         services.AddScoped<IRequestChannel, HttpRequestChannel>();
         services.AddScoped<IContentAccess, ContentAccessService>();
+        services.AddScoped<SnapshotActor>();
         services.AddScoped<PageGate>();
         services.AddScoped<SpaceRoles>();
         services.AddScoped<ResourceGrantSnapshots>();

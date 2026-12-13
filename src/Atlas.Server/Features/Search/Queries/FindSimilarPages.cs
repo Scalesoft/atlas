@@ -5,7 +5,7 @@ namespace Atlas.Server.Features.Search.Queries;
 
 /// <summary>SpaceId only ranks pages of the creation's space first; every readable space is searched.
 /// ExcludePageId leaves out the page being checked (phase 2: "possible duplicate" before publication).</summary>
-public sealed record FindSimilarPages(string? Title, Guid? SpaceId, Guid? ExcludePageId, int Limit = FindSimilarPages.DefaultLimit)
+public sealed record FindSimilarPages(string? Title, Guid? SpaceId, Guid? ExcludePageId, int Limit = FindSimilarPages.DefaultLimit) : ISnapshotRead
 {
     public const int DefaultLimit = 3;
 

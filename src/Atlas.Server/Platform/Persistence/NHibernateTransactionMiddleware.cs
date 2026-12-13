@@ -31,7 +31,9 @@ public sealed class NHibernateTransactionMiddleware
         m_intent.Begin(envelope.Message);
         m_accessChanges.Discard();
         m_outbox.Begin(messages);
-        m_transaction = m_session.BeginTransaction();
+        // A snapshot read writes back no entity it loads: a dirty check that saw a change would otherwise fail on a concurrent update.
+        m_session.DefaultReadOnly = m_intent.IsSnapshot;
+        m_transaction = m_intent.IsSnapshot ? m_session.BeginTransaction(System.Data.IsolationLevel.RepeatableRead) : m_session.BeginTransaction();
         return NHibernateEnvelopeTransaction.EnlistAsync(m_session, m_transaction, messages);
     }
 

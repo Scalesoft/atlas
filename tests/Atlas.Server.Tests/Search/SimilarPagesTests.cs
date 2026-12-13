@@ -109,20 +109,27 @@ public sealed class SimilarPagesTests
         Assert.Equal(400, (await Assert.ThrowsAsync<ApiException>(() => Similar(f, f.Reader, "Zálohování serveru", limit: 6))).Status);
     }
 
+    /// <summary>A revocation holding the account row holds up nothing: the lookup reads the account in its snapshot (ISnapshotRead). A
+    /// statement past the time limit (here waiting for the search documents a migration holds) answers nothing at once.</summary>
     [PostgreSqlFact]
     public async Task Similar_pages_answer_nothing_instead_of_waiting_past_the_time_limit()
     {
-        await using var f = await SearchFixture.CreateAsync();
+        // Isolated: the test locks the whole SearchDocument table, which every search of a shared database reads.
+        await using var f = await SearchFixture.CreateAsync(isolated: true);
         await Published(f, "Zálohování serveru");
         await using var connection = new NpgsqlConnection(f.ConnectionString);
         await connection.OpenAsync();
         await using (var transaction = await connection.BeginTransactionAsync())
         {
-            // A revocation holding the account row: the lookup's FOR SHARE read waits until statement_timeout.
             await using var hold = new NpgsqlCommand("SELECT 1 FROM \"UserAccount\" WHERE \"Id\"=@id FOR UPDATE", connection, transaction);
             hold.Parameters.AddWithValue("id", f.Reader.Id);
             await hold.ExecuteScalarAsync();
             var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Single((await Similar(f, f.Reader, "Zálohování serveru")).Items);
+            Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+            await using var table = new NpgsqlCommand("LOCK TABLE \"SearchDocument\" IN ACCESS EXCLUSIVE MODE", connection, transaction);
+            await table.ExecuteNonQueryAsync();
+            watch.Restart();
             Assert.Empty((await Similar(f, f.Reader, "Zálohování serveru")).Items);
             Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
         }

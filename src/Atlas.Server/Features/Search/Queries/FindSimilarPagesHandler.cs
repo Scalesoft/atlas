@@ -4,30 +4,30 @@ using Atlas.Server.Features.Search.Domain;
 namespace Atlas.Server.Features.Search.Queries;
 
 /// <summary>P1: suggestions while a title is typed. Access is decided in SearchQueries.Similar exactly as in search
-/// (actor locked here, ACL in SQL); the lookup never holds up creating the page, so a timeout answers an empty list.</summary>
+/// (the actor and the ACL in one snapshot, ISnapshotRead); the lookup never holds up creating the page, so a timeout answers an empty list.</summary>
 public sealed class FindSimilarPagesHandler
 {
     public const string MatchedByMeaning = "meaning";
     private static readonly SimilarPagesResponse Nothing = new([]);
-    private readonly IContentAccess m_access;
+    private readonly SnapshotActor m_actor;
     private readonly SearchSql m_sql;
     private readonly Atlas.Server.Features.Ai.Access.AiPolicyResolver m_policy;
 
-    public FindSimilarPagesHandler(IContentAccess access, SearchSql sql, Atlas.Server.Features.Ai.Access.AiPolicyResolver policy)
+    public FindSimilarPagesHandler(SnapshotActor actor, SearchSql sql, Atlas.Server.Features.Ai.Access.AiPolicyResolver policy)
     {
-        m_access = access;
+        m_actor = actor;
         m_sql = sql;
         m_policy = policy;
     }
 
     public async Task<SimilarPagesResponse> Handle(FindSimilarPages query, CancellationToken ct)
     {
-        // Same order as SearchHandler: a revoked credential answers 401 before a bad argument answers 400, and a lock
-        // wait past statement_timeout is caught like a slow query.
+        // Same order as SearchHandler: a revoked credential answers 401 before a bad argument answers 400, and a statement past
+        // statement_timeout is caught like a slow query.
         try
         {
             await m_sql.PrepareSimilarAsync(ct, query.Semantic is not null);
-            var actor = await m_access.LockActorAsync(null, ct);
+            var actor = await m_actor.ReadAsync(ct);
             if (query.Limit is < 1 or > 5)
             {
                 throw new ApiException(400, "Počet podobných stránek musí být 1–5.");
