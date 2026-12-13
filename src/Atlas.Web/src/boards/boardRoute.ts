@@ -282,6 +282,11 @@ export function crossings(route: readonly Point[], others: readonly (readonly Po
 
 /** Whether a line (a polyline) runs through the inside of any of the boxes: along an outline or from one is not through. */
 export function runsThrough(line: readonly Point[], boxes: readonly Geometry[]): boolean {
+  // The line's own box first: of the cards near a line, few are anywhere near it, and each polyline test walks every segment.
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const p of line) { if (p.x < x1) x1 = p.x; if (p.x > x2) x2 = p.x; if (p.y < y1) y1 = p.y; if (p.y > y2) y2 = p.y; }
+  boxes = boxes.filter(box => box.x < x2 && box.x + box.width > x1 && box.y < y2 && box.y + box.height > y1);
+  if (!boxes.length) return false;
   for (let index = 1; index < line.length; index++) {
     const a = line[index - 1]!, b = line[index]!, dx = b.x - a.x, dy = b.y - a.y;
     for (const box of boxes) {

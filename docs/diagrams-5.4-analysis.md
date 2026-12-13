@@ -303,6 +303,14 @@ Dlouhé úlohy (> 50 ms) z `PerformanceObserver`:
 - **Vedení spojnic** (Node, deska 240 karet a 312 spojnic z `boardRouting.test.ts`, medián 7 běhů): všechny lomené otevření
   25 ms, snímek tažení 0,6 ms, puštění 7 ms; všechny oblé s popisky 15 ms / 0,7 ms / 4 ms; rovné 3 ms / 0,5 ms / 1,5 ms.
   Rozpočet snímku zůstává 8 ms (`ROUTE_BUDGET`).
+- **Tažení a puštění velkého výběru** (Hustá tabule s popisky: 6 rámů, 558 prvků, 40 vybraných karet taženo daleko a puštěno; Chromium
+  new headless, 1× a 4× CPU). Přepočet popisků po puštění stál dlouhé úlohy: profil puštění ukázal, že směrovač spotřeboval 642 ms,
+  z toho `placeLabel` 231 ms (skoro vše `runsThrough`: každý popisek zkoušel každou blízkou čáru), kreslení oblých čar 109 ms
+  (`curveRoute`), a popisky byly mimo rozpočet snímku. Teď: `runsThrough` nejdřív porovná obdélník čáry (a obdélníky čar u popisku),
+  popisek se klade bez ohledu na ostatní čáry ve snímku tažení a po puštění v rámci rozpočtu průchodu (jedna čára vždy, zbytek
+  v dalších průchodech: `pending()` hlásí i je). Směrovač po puštění 257 ms (popisky 19 ms, `runsThrough` 6 ms, oblé čáry 11 ms),
+  dlouhé úlohy při puštění 128–239 ms → 73 ms při prvním puštění a pak žádná při 1× i 4× CPU; snímek tažení 4,7 → 3,1 ms
+  (lomené) a 10,4 → 4,0 ms (oblé) v Node, desky 240 karet a 312 čar s popisky: puštění celkem 76 → 36 ms, nejdelší volání 28 → 17 ms.
 - „Popisek mimo karty a jiné popisky“ (plán § 2, Později) znamená jedno: popisek se klade podél čáry tak, aby nezakrýval
   karty ani popisky dříve vedených spojnic (`placeLabel` v `boardRouting.ts`, desetiny délky čáry od poloviny); ručně
   posunutý popisek (`labelAt`) zůstává, kde je. Analýza ani plán jiný druh popisků (např. popisky u konců) neuvádějí.
