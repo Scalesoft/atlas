@@ -35,9 +35,15 @@ async function shellRules(page: Page): Promise<ShellRule[]> {
   )
 }
 
+// The invariants are the signed-in shell's (its search, menus, sidebar): without an account '/' is the sign-in page, which has none.
 test.beforeEach(async ({ page }) => {
+  test.skip(process.env.ATLAS_E2E_ALLOW_COLLAB !== '1' || !process.env.ATLAS_E2E_PASSWORD,
+    'Requires the initialized acceptance wiki and its test credentials.')
   await page.goto('/')
-  await page.locator(SHELL).waitFor()
+  await page.getByLabel('Uživatelské jméno', { exact: true }).fill(process.env.ATLAS_E2E_USER ?? 'browser-admin')
+  await page.getByLabel('Heslo', { exact: true }).fill(process.env.ATLAS_E2E_PASSWORD!)
+  await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click()
+  await page.locator('.search-launch').waitFor()
 })
 
 test('the shell paints exactly one focus ring', async ({ page }) => {
@@ -51,7 +57,15 @@ test('the shell paints exactly one focus ring', async ({ page }) => {
     .filter((value): value is string => Boolean(value))
     .filter((value) => !/^(none|0|0px)$/.test(value))
   expect(painted.length, 'no focus-visible rule paints a ring at all').toBeGreaterThan(0)
-  expect([...new Set(painted)]).toHaveLength(1)
+  // Written through the tokens (--focus-ring, --state-focus-ring) or literally: what counts is the ring they paint, 2 px of the accent.
+  const rings = await page.evaluate((values) => {
+    const probe = document.querySelector('.atlas')!.appendChild(document.createElement('i'))
+    const out = values.map((value) => { probe.style.outline = value; return getComputedStyle(probe).outline })
+    probe.remove()
+    return [...new Set(out)]
+  }, painted)
+  expect(rings).toHaveLength(1)
+  expect(rings[0]).toMatch(/ solid 2px$/)
 })
 
 test('the shell defines exactly one disabled treatment', async ({ page }) => {
@@ -66,7 +80,8 @@ test('the shell defines exactly one disabled treatment', async ({ page }) => {
 test('every shell icon comes from the shared registry, at one stroke and one viewBox', async ({ page }) => {
   const icons = await page.$$eval(`${SHELL} svg`, (svgs) =>
     svgs
-      .filter((svg) => !svg.closest('.md-editor') && !svg.closest('.ProseMirror'))
+      // The brand's logo is a drawing of its own (AtlasBrandLogo), not an icon.
+      .filter((svg) => !svg.closest('.md-editor') && !svg.closest('.ProseMirror') && !svg.closest('.atlas-brand-logo'))
       .map((svg) => ({
         stamped: svg.hasAttribute('data-icon'),
         stroke: svg.getAttribute('stroke-width'),
@@ -119,7 +134,10 @@ test('no overlay outlives a route change', async ({ page }) => {
 test('no menu outlives a route change either', async ({ page }) => {
   // Opened for real: asserting a count of zero without opening one first would
   // pass whether or not the behaviour holds.
-  const trigger = page.locator('[aria-haspopup="menu"]').first()
+  // A space's actions in the sidebar: revealed when the pointer is over its row, as a person opens them.
+  const row = page.locator('.sidebar-space-row').first()
+  await row.hover()
+  const trigger = row.locator('[aria-haspopup="menu"]').first()
   await trigger.click()
   await expect(page.locator('[role="menu"]')).toHaveCount(1)
   await page.evaluate(() => { location.hash = '#/' })

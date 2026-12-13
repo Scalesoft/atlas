@@ -83,8 +83,9 @@ test('slash and page menus inherit editor styling and accept pointer input', asy
 
   await page.keyboard.insertText('Stejný symbol odkazu');
   await editor.press('Control+a');
+  // No shortcut in its name: Ctrl+K is Atlas's search, the editor binds none for links (core/keyboardShortcuts.ts).
   const editorLink = page.getByRole('group', { name: 'Formátování textu', exact: true })
-    .getByRole('button', { name: 'Odkaz (Ctrl+K)', exact: true });
+    .getByRole('button', { name: 'Odkaz', exact: true });
   await expect(editorLink).toBeVisible();
   const [pageLinkPaths, editorLinkPaths] = await Promise.all([
     page.getByRole('button', { name: 'Kopírovat odkaz na stránku', exact: true }).locator('svg path').evaluateAll(paths => paths.map(path => path.getAttribute('d'))),
@@ -120,15 +121,19 @@ test('Insert tools open at the document text column', async ({ page, context }) 
   // Fullscreen is a focus mode without the page menu: the slash menu is how one inserts there.
   for (const fullscreen of [false, true]) {
     if (fullscreen) await page.getByRole('button', { name: 'Celá obrazovka', exact: true }).click();
-    await editor.press('Control+End');
-    await editor.press('Enter');
+    // Fullscreen moves the editor's surface over the page (a Teleport to the body, EditorSurface.vue), out of .document-body.
+    const live = fullscreen ? page.locator('.md-editor[data-fullscreen="true"] .ProseMirror[contenteditable="true"]') : editor;
+    await live.press('Control+End');
+    await live.press('Enter');
     await page.keyboard.insertText('/');
     await expect(slash).toBeVisible();
     // The caret stands at the start of an empty line, so its x is the text column's.
     const column = await page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().x);
-    const editorBounds = (await editor.boundingBox())!;
+    const editorBounds = (await live.boundingBox())!;
     expect(column).toBeGreaterThanOrEqual(editorBounds.x);
-    expect(Math.abs((await slash.boundingBox())!.x - column), fullscreen ? 'fullscreen' : 'page').toBeLessThanOrEqual(1);
+    // The menu's frame (the popup) starts at the column; its list lies inside the frame's 1 px border.
+    const frame = page.locator('.md-suggestion-popup').filter({ has: slash });
+    expect(Math.abs((await frame.boundingBox())!.x - column), fullscreen ? 'fullscreen' : 'page').toBeLessThanOrEqual(1);
     await page.keyboard.press('Escape');
     await expect(slash).toBeHidden();
   }
