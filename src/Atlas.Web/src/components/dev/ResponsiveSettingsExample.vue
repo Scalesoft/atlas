@@ -12,7 +12,9 @@ const value = ref("");
 </script>
 
 <template>
-  <SettingsSection title="Nastavení v úzkém prostoru" description="Stejné řádky formuláře a seznamu v bočním panelu, na notebooku i ve zvětšeném zobrazení. Dlouhé údaje a akce zůstávají dostupné bez vodorovného posouvání.">
+  <!-- Flush: the card below stands on its own at the chosen width, as in a side panel; inside another card it would be that card's band
+       (settings.css) and reach past this stage into the outer card's insets. -->
+  <SettingsSection title="Nastavení v úzkém prostoru" flush description="Stejné řádky formuláře a seznamu v bočním panelu, na notebooku i ve zvětšeném zobrazení. Dlouhé údaje a akce zůstávají dostupné bez vodorovného posouvání.">
     <label class="responsive-settings-width">Šířka ukázky nastavení
       <select v-model="width" aria-label="Šířka ukázky nastavení"><option value="1000">Široká · 1000 px</option><option value="480">Kompaktní · 480 px</option><option value="280">Úzká · 280 px</option></select>
     </label>

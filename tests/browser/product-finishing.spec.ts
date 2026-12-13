@@ -96,7 +96,9 @@ test('space identity, article navigation, API reference and access history work 
   });
   expect(documentShowsThroughMenu, 'The mobile sidebar and its backdrop must cover the document.').toEqual([false, false]);
   await page.screenshot({ path: '../../artifacts/atlas-finishing-mobile-menu.png', fullPage: true, animations: 'disabled' });
-  await page.locator('.sidebar-backdrop').click({ position: { x: 350, y: 20 } });
+  // Beside the drawer, near the backdrop's right edge: the page's room, left of the scrollbar's room the root keeps (shell.css).
+  const backdrop = page.locator('.sidebar-backdrop');
+  await backdrop.click({ position: { x: (await backdrop.boundingBox())!.width - 10, y: 20 } });
   await page.setViewportSize({ width: 1440, height: 900 });
   // Back on a wide screen the dock returns with its outline; choosing a heading scrolls to it and focuses it.
   await expect(toc).toBeVisible();
