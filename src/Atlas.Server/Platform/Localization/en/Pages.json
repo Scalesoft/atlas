@@ -4,7 +4,7 @@
   "Podstránku můžete vytvořit jen pod stránkou, kterou smíte upravovat.": "You can create a subpage only under a page you may edit.",
   "Rodičovská stránka není dostupná v tomto prostoru.": "The parent page is not available in this space.",
   "markdown je povinné: celý text stránky z GET /api/v1/pages/{id}?format=markdown se značkami ⟦c:N⟧.": "markdown is required: the whole page text from GET /api/v1/pages/{id}?format=markdown with the ⟦c:N⟧ markers.",
-  "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků. Upravte stránku po sekcích.": "The Markdown is too long: at most 1,000,000 characters. Edit the page by sections.",
+  "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků (specifikace OpenAPI se nepočítají). Upravte stránku po sekcích.": "The Markdown is too long: at most 1,000,000 characters (OpenAPI specifications do not count). Edit the page by sections.",
   "Koncepty může schvalovat pouze správce wiki.": "Only a wiki admin can approve drafts.",
   "Stránka již není v tomto prostoru. Obnovte seznam konceptů.": "The page is no longer in this space. Refresh the list of drafts.",
   "Koncept se od načtení změnil. Před schválením zkontrolujte novou verzi.": "The draft has changed since it was loaded. Review the new version before approving.",
