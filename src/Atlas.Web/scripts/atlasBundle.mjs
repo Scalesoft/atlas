@@ -128,7 +128,11 @@ export function atlasBundle(options = {}) {
   // over (324.9 of 324.8 KiB); the palette is part of the shell, so it cannot load later. Raised by 0.5 KiB.
   // 5.4 (2026-12-11, Woven Wolfberry mark): the shell's mark loaders (whatsNew/brandMarks, the new-release notice) gain the mark and its
   // small icon, and ReleaseMark picks the icon for small places; 0.1 KiB over (325.4 of 325.3 KiB). The SVGs stay lazy. Raised by 0.5 KiB.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 2;
+  // 5.4 (2026-12-13, the shell audit's fixes): the shell's eager set was 333 591 bytes gzip on the merged tip (93b33e934), 61 under its budget;
+  // the audit's fixes add 307 (CSS 223: the typeface tokens, the page frame's container queries, the menus' exit, the root's dimming
+  // under a modal; script 84: AppDialog's handover of a lazy dialog's frame, the Tooltip and the avatars' announcements). All of it is
+  // the shell's own (nothing loads later). 333 898 bytes: 0.25 KiB over. Raised by 0.25 KiB.
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 2.25;
   let chunks = new Map();
   let root = process.cwd();
   return {
