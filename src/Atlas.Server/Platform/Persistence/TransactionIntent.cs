@@ -15,8 +15,12 @@ public sealed class TransactionIntent
 {
     public bool IsRead { get; private set; }
 
+    /// <summary>The message answers from one snapshot without locks (<see cref="ISnapshotRead"/>).</summary>
+    public bool IsSnapshot { get; private set; }
+
     public void Begin(object? message)
     {
         IsRead = message?.GetType().Namespace?.EndsWith(".Queries", StringComparison.Ordinal) == true;
+        IsSnapshot = message is ISnapshotRead;
     }
 }

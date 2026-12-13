@@ -72,6 +72,12 @@ Celý server je v tomto tvaru; vzor je `Features/SpaceSettings` a `Platform/`.
   výjimkou: `CreateMcpDraft` ze šablony s připojeným textem čte stránku, kterou vložil, zpět `FOR SHARE` a sdílené uložení ji hned
   zamkne `FOR UPDATE`. Řádek je do commitu vidět jen té transakci, takže na něm nemůže nikdo čekat a povýšení nemůže skončit
   zablokováním (40P01); test ho eviduje jako výjimku.
+- Hledání a podobné stránky (`Search`, `FindSimilarPages`) zámky neberou: jsou `ISnapshotRead`, middleware jim zahájí transakci
+  REPEATABLE READ a účet čte `SnapshotActor` v jejím snímku (neaktivní účet, jiné razítko a odhlášená relace dávají 401 jako
+  `LockActorAsync`). Účet, filtry přístupu všech příkazů i texty zásahů tak vidí databázi v jednom okamžiku a odpověď je táž, jakou by
+  dalo čtení dokončené před pozdější změnou. Na správu, která drží advisory zámek výlučně (obnova instalace a import zálohy po celou
+  dobu běhu, změny uživatelů, skupin a oprávnění), hledání nečeká; dřív po 2 s odpovídalo 503 (`SearchDuringAdministrationTests`).
+  Čtení ve snímku nic nezapisuje: zápis v REPEATABLE READ může selhat na souběžné změně.
 - Stránku otevírá `PageGate` (`Platform/Identity`, scoped jako session, jedna instance na zprávu). Bere obsahové zámky v pořadí
   výše, načte stránku tak, jak je pod zámkem jejího řádku, a rozhodne o ní pro účet požadavku (`IContentAccess.AuthorizePageAsync`).
   - `ReadAsync(id, operace)`: prostor i stránka `FOR SHARE`; stránka se rozhoduje pro zadanou operaci (historie, návrhy editoru
