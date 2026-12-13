@@ -356,7 +356,7 @@ Odhad je z čtení kódu, ne z měření; první dávky ho zpřesní a po dávce
    k vlastníkovi.
 3. **Nejmenší kontrola, která změnu prokáže:** `pwsh tests/changed.ps1` (dotčené složky serverových testů, Smoke pro
    sdílený kód); plné sady běží v CI, lokálně ne.
-4. **Ráčna:** stropy snížené ve stejném commitu; nové `Justified` jen s důvodem, u výkonu s měřícím testem a se souhlasem vlastníka (zvýšení stropu).
+4. **Ráčna:** stropy snížené ve stejném commitu; nové `Justified` jen s důvodem, u výkonu s měřícím testem; zvýšení stropu pro odůvodněnou výjimku přijímá od 11. 12. 2026 posouzení rodičovské session, ne vlastník jednotlivě (§ 11).
 5. **Měření** u dávek, které se dotýkají výpisů, hledání, AI, odvozených indexů a práv: měřící testy z § 8 před a po,
    čísla v popisu commitu.
 6. **Review:** nezávislý subagent porovná dávku s tímto plánem, pravidlem a kódem (u dávek 3, 11 a 12 zvlášť práva
@@ -459,9 +459,9 @@ Převedená místa horké cesty mají před převodem i po něm jeden příkaz n
    - **Stav:** schválila rodičovská session, vlastník potvrdil 10. 12. 2026.
 11. **Přijetí odkazu na heslo do živé generace zůstává nativní** (`CollaborationSecretReferences.RecordAsync`, dávka Collaboration po F2): `INSERT … SELECT` z aktuální generace s `ON CONFLICT DO NOTHING`. Přijetí běží v nezávislých transakcích bez zámku stránky (`SecretReferenceNodeGuard`, jedna na každou příchozí změnu), takže dvojí přijetí téhož odkazu naráz nesmí selhat. Entita po čtení by se srazila na primárním klíči a druhou změnu odmítla; zámek `PageCollaboration` by přijímání serializoval s appendem na horké cestě. Stejný vzor jako 9a–9c a 10c.
    - **Strop výjimek:** 169 → 170 (1 volání).
-   - **Stav:** schválila rodičovská session, čeká na potvrzení vlastníka. Když ho vlastník nepotvrdí, vrátí se jako dluh dávky 7 pro 5.5.
+   - **Stav:** odůvodněno, přijato podle pravidla vlastníka z 11. 12. 2026 (odůvodněné výjimky schvaluje posouzení, ne vlastník jednotlivě).
 
-Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026, zvýšení 112 → 169 pro případy 7–10 tentýž den. `GuidList` je od dávky Collaboration a Boards (po F2) smazaný i se svou výjimkou ATLAS0001 v `.editorconfig`.
+Strop výjimek po dávce 2: 106 → 109 (případy 1–3), po dávce 5: 112 (případy 4–6). Vlastník zvýšení 106 → 112 pro případy 1–6 potvrdil 10. 12. 2026, zvýšení 112 → 169 pro případy 7–10 tentýž den. Od 11. 12. 2026 vlastník jednotlivá zvýšení nepotvrzuje: výjimku odůvodněnou podle pravidel persistence (souběh a `ON CONFLICT`, FTS, pgvector, rekurze, zámky přes `AtlasLocks`…) přijímá senior posouzení rodičovské session, neodůvodněnou ne. `GuidList` je od dávky Collaboration a Boards (po F2) smazaný i se svou výjimkou ATLAS0001 v `.editorconfig`.
 
 ## 12. Stav po 5.4
 
