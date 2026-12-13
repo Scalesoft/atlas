@@ -376,6 +376,49 @@ Dokument nese jen referenci na heslo: uzel `secretReference` (karta) nebo `secre
 - **API pro editor:** `GET /api/secrets/search?q=&spaceId=` (picker: jen hesla, která volající vidí, s titulkem, cestou, trezorem, dostupnými poli a úrovní) a `GET /api/secrets/{id}/reference` (metadata jedné reference, 404 bez Vidí); obě `no-store` na citlivé cestě `/api/secrets`. Vydání hodnoty (`POST /api/secrets/{id}/release`, 403 `reauth_required` s krokem opakovaného přihlášení), žádosti a audit jsou V5, čerstvé přihlášení V4.
 - **Web:** plugin `secrets` je registrovaný ve všech kontextech dokumentu (`createDocumentWidgets`); hostitelské služby (`src/secrets/secretsHost.ts`) má jen editor a čtecí pohled stránky, historie a veřejný pohled reference vykreslí skryté. Odkrytí i kopírování jde po jednom poli přes vydání (titulek a cesta jsou metadata), 403 `reauth_required` s členem `reauth` otevře sdílený `ConfirmWithReauth` (heslo účtu nebo Hub v popupu) a vydání se jednou zopakuje s důkazem; `fresh_auth_unsupported` vydání zablokuje. 403 bez těchto kódů znamená chybějící Čte. Hodnota žije jen v textu elementů předaných pluginu, nejdéle `expiresInSeconds` ze serveru; nikdy v dokumentu, Yjs, konceptu, úložišti prohlížeče ani v konzoli. Událost `secretAccessRevoked` na vlastním kanálu účtu `user:{id}` jediného živého spojení `/hubs/live` (odebíraný s první referencí na stránce) vymaže vydané hodnoty, referenci okamžitě zakryje (`plugin.conceal(id, { immediate: true })`) a znovu ji vyhodnotí (`plugin.refresh(id)`), takže ukáže, co nová úroveň dovolí; 403/404 při vydání a každá změna žádosti (`accessRequestChanged`) referenci jen znovu vyhodnotí, bez přemountování. Žádost o přístup posílá důvod zadaný v panelu pluginu (`requestReason: 'optional'`) následovaný názvem stránky. Picker (lomítko, vkládání bloků, akce stránky) a dialog ověření se načítají až při použití; plugin se načítá s editorovým chunkem, eager bundle se nemění.
 
+### 4.4.3 Text a záznamy: kontrakt synchronizace (5.4)
+
+Atlas synchronizuje obsah dvěma mechanismy a žádným třetím ([collaboration-unification-analysis.md](collaboration-unification-analysis.md) § 2).
+**Text, který se píše editorem, je dokument Yjs; hodnota, kterou člověk vybírá nebo posouvá, je záznam.** Třícestné sloučení
+textu zůstává jen pro pole objektů (kontakt, osobní poznámka) a jako záloha, když se relace dokumentu nepřipojí.
+
+| Co | Mechanismus | Kde je trvale |
+|---|---|---|
+| tělo stránky | dokument `page:{PageId}:{Generation}` (§ 4.4.2) | revize stránky, živý log v `CollaborationUpdate` |
+| obsah bloku na tabuli | při úpravě dokument `board-item:{ItemId}:{Generation}` (F2) | `props.block` položky, do kterého server propisuje |
+| text poznámky, textu a tvaru, název rámu a skupiny, popisek spojnice | dokument `board-item` (F3) | `Text` položky (projekce Markdownu) |
+| poloha, velikost, pořadí, barva, styl, rodič, konce spojnic, název a nastavení tabule | záznam: dávka tabule | `BoardItem`, `Board`, log `BoardOperation` |
+| pole kontaktu a jiného objektu | záznam: změna objektu (cesta objektů) | obálka `ContentResource` |
+| kontakt nebo stránka ve stránce či na tabuli | odkaz (`objectId`, `targetResourceId`); obsah patří odkazovanému | – |
+
+**Kontrakt záznamu.** Dávky tabule (`ApplyBoardBatch`) a změny objektů (`ApplyObjectChange`) jsou dvě implementace téhož kontraktu;
+nový záznamový typ se staví na cestě objektů.
+
+1. *Id změny od klienta je klíč opakování.* Opakování se stejným obsahem odpoví původním pořadím (`duplicate`), s jiným obsahem 409.
+2. *Pořadí určuje server* (sekvence tabule pod zámkem jejího řádku, verze objektu). Klient ukazuje své změny hned a srovná je
+   s pořadím serveru: potvrzení, dočtení mezery (`operations?after=`), nebo nové načtení (`resync_required`).
+3. *Novější vyhrává po vlastnostech:* `set` mění jen vlastnosti, které uvádí.
+4. *Doručení až po commitu* přes `/hubs/live`: relace zobrazení (`board:{id}`, `page:{id}`) zná objekty, které pohled ukazuje,
+   a pošle změnu každému, kdo ji smí číst (`ViewSessions`). Členové jen pro pisatele (kontakty konceptu stránky) dostane jen ten, kdo
+   objekt pohledu smí upravovat podle posledního rozhodnutí relay; změna práva i režimu publikace členy přepočte hned.
+5. *Neodeslané dávky tabule přežijí kartu:* prohlížeč je drží po účtu a tabuli v localStorage (`boardBatchStore`) a další návštěva je
+   pošle znovu se stejným id; odhlášení je smaže.
+6. *Dávka z webu, která píše uzel bloku, nese schéma editoru bloku;* bez něj nebo s jiným než současným server odpoví 409
+   `schema_mismatch` a karta se má znovu načíst (`BoardBlockSchemaGuard`), jako stránka dostane `SCHEMA_MISMATCH`.
+
+**Hranice mezi dokumentem a záznamem** (položka tabule, jejíž obsah je v dokumentu `board-item`):
+
+- Jediná cesta zápisu do `props.block` a `Text` je dávka (`BoardBatchWriter`). Dokument se do položky *propisuje* jako dávka
+  nejnovějšího autora neuloženého ocasu, který je aktivní a smí tabuli upravovat (jako `LiveCheckpoints` u stránky); transakce
+  dávky posune `LastSavedSequence`.
+- Dávka, která obsah položky přepíše, když dokument nikdo nemá otevřený ani v něm nic neuloženého není, dokument ukončí;
+  pisatelé se připojí k nové generaci naplněné z nové hodnoty.
+- Dávka do položky, kterou někdo upravuje, je *živý zápis* (`BoardItemLiveWrites`): zámek dokumentu, uložení rozepsaného textu
+  jako dávky jeho autora, pak dávka, a **v její transakci** další aktualizace Yjs v logu dokumentu (`BoardItemLiveWriteScope`). Položka
+  a dokument se tak potvrdí spolu a pád procesu mezi nimi nenechá dokument za položkou (další úhoz by jinak zapsal starší obsah zpět).
+  Po commitu stejná aktualizace se stejným id doběhne do dokumentu v paměti a k pisatelům. Když ji udělat nejde, dokument skončí.
+- Pořadí zámků je všude dokument → databáze; připisování do dokumentu zamyká řádek položky, ne tabule.
+
 ### 4.5 Rozsah časového modelu a ověření
 
 Implementovaná změnová historie pokrývá pracovní obsah článku, publikace, osobní vzhled, metadata účtů/skupin a členství/granty. Administrační toky mají CAS, sousední UTC intervaly a integrační ověření souběhu; úplná produktová přejímka zůstává otevřená. Metadata prostoru mají od 023 skutečné časové verze s aktérem; metadata Workspace zůstávají pouze při prvním setupu, jejich změnový endpoint nevystavujeme. Změny rodiče, pořadí a koše již eviduje PageOrganizationRevision; historie publikace již existuje samostatně v `PagePublication`. Sessions, cache, indexy a provozní stav neobalujeme univerzálním temporal frameworkem.
