@@ -4,7 +4,7 @@
  * padding rules (`.md-editor.paper:not(.readonly) .paper-inner`) without !important.
  */
 .board-text.board-text.md-editor.paper {
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-sans: var(--atlas-font-sans);
   width: 100%;
   min-width: 0;
   border: 0;

@@ -147,10 +147,10 @@ export function editorSourceDeclarations(editor) {
  * Editor source directories whose imports go through `editorSourceRewrites`: the OpenAPI plugin (Scalar,
  * JSON/YAML workers, schema setup) and the shared Monaco source editor (slim Monaco, base worker).
  */
-export const editorRewriteDirectories = Object.freeze(["src/plugins/openapi", "src/source"]);
+export const editorRewriteDirectories = Object.freeze(["src/plugins/openapi", "src/plugins/diagrams", "src/source"]);
 
 /**
- * The OpenAPI plugin and the source editor import Scalar and Monaco through aliases that exist only in the
+ * The OpenAPI plugin, the diagrams' render frame and the source editor import Scalar, Mermaid's browser bundle and Monaco through aliases that exist only in the
  * editor's own vite.config.ts. Mirrors those aliases: `from` is the specifier as written in the editor
  * source, `to` its replacement (a file with query, or a `$1` pattern) exactly as the editor build uses it.
  */
@@ -158,6 +158,7 @@ export function editorSourceRewrites(editor) {
   const modules = resolve(editor, "node_modules");
   return [
     { from: /^\.\/scalar-standalone\?url$/, to: `${resolve(modules, "@scalar/api-reference/dist/browser/standalone.js")}?url&no-inline` },
+    { from: /^\.\/mermaid-standalone\?url$/, to: `${resolve(modules, "mermaid/dist/mermaid.min.js")}?url&no-inline` },
     { from: /^\.\/monaco-editor\.worker\?worker$/, to: `${resolve(modules, "monaco-editor/esm/vs/editor/editor.worker.js")}?worker` },
     { from: /^\.\/monaco-json\.worker\?worker$/, to: `${resolve(modules, "monaco-editor/esm/vs/language/json/json.worker.js")}?worker` },
     { from: /^\.\/monaco-yaml\.worker\?worker$/, to: `${resolve(editor, "src/plugins/openapi/yaml.worker.ts")}?worker` },
@@ -168,6 +169,7 @@ export function editorSourceRewrites(editor) {
 /** Keep the source Scalar URL identical to the packaged plugin asset identity.
  * CSP acceptance recognizes only this vendor's caught Zod JIT capability probe. */
 export function editorAssetFileName(asset) {
-  const scalar = asset.originalFileNames.some(path => path.replaceAll("\\", "/").endsWith("/@scalar/api-reference/dist/browser/standalone.js"));
-  return scalar ? "assets/scalar-standalone-[hash][extname]" : "assets/[name]-[hash][extname]";
+  const from = (end) => asset.originalFileNames.some(path => path.replaceAll("\\", "/").endsWith(end));
+  if (from("/@scalar/api-reference/dist/browser/standalone.js")) return "assets/scalar-standalone-[hash][extname]";
+  return from("/mermaid/dist/mermaid.min.js") ? "assets/mermaid-standalone-[hash][extname]" : "assets/[name]-[hash][extname]";
 }

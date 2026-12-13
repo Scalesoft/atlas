@@ -1,4 +1,8 @@
-import { beforeAll } from 'vitest'
+import { beforeAll, vi } from 'vitest'
+
+// The diagrams' render frame names Mermaid's browser bundle by URL (vite.config.ts alias); the test server refuses to serve a file of
+// the package store, and jsdom never loads it.
+vi.mock('./mermaid-standalone?url', () => ({ default: '/assets/mermaid-standalone.js' }))
 
 // jsdom lays nothing out and has no Range rects; ProseMirror's scrollToSelection asks for them when a focused editor dispatches
 // (an undo from a toolbar button), which then threw outside the test as an unhandled error. Empty rects, as a browser off screen.
