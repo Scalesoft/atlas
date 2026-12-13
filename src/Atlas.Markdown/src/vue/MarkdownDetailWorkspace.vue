@@ -146,7 +146,7 @@ onBeforeUnmount(() => { clearTimers(); themeObserver?.disconnect(); followViewpo
   background:linear-gradient(105deg, color-mix(in oklab, var(--green,#137b70) 20%, var(--bg-2,#edf5f6)), var(--accent-soft,#e3f4f7) 52%, color-mix(in oklab, var(--amber,#b66b12) 20%, var(--bg-2,#edf5f6)));
   box-shadow:var(--shadow-1,0 1px 2px rgb(21 43 38 / .06)); }
 .md-detail-tabs button { border:0; background:transparent; color:var(--text-dim,#49676e); padding:8px 22px; border-radius:20px; font:inherit; font-size:12px; white-space:nowrap; cursor:pointer; }
-.md-detail-tabs button:hover:not([aria-selected=true]):not(:disabled) { color:var(--text,#102f36); }
+@media (hover: hover) and (pointer: fine) { .md-detail-tabs button:hover:not([aria-selected=true]):not(:disabled) { color:var(--text,#102f36); } }
 .md-detail-tabs button[aria-selected=true] { background:var(--review-paper); color:var(--review-mode); box-shadow:var(--shadow-1,0 1px 2px rgb(21 43 38 / .06)), 0 0 0 1px var(--line,#d4e4e7); }
 .md-detail-tabs button:focus-visible { outline:var(--focus-ring,2px solid var(--review-mode)); outline-offset:1px; }
 .promoted .md-detail-pages { position:relative; height:var(--workspace-height); overflow:hidden; border-radius:12px; background:var(--paper,#fff); }
@@ -156,7 +156,7 @@ onBeforeUnmount(() => { clearTimers(); themeObserver?.disconnect(); followViewpo
 /* Timing follows the motion tokens, so a host's slowdown and reduced motion apply (styles/motion.css: reduced motion
    keeps only opacity and colour transitions here, no travel in the keyframes). The close timers in the script derive
    from the same tokens: fold = slow, close = fold + base + 1.5 × slow. */
-.promoted .md-detail-page { transition:transform var(--md-motion-slow) var(--md-motion-ease),visibility var(--md-motion-slow); }
+.promoted .md-detail-page { transition:transform var(--md-motion-slow) var(--md-motion-ease),visibility var(--md-motion-slow) var(--md-motion-ease); }
 .promoted .md-detail-header { animation:detail-open var(--md-motion-slow) var(--md-motion-ease); }
 .closing .md-detail-tabs button:not(:first-child) { animation:detail-tab-fold var(--md-motion-slow) var(--md-motion-ease) both; }
 .closing .md-detail-title,.closing .md-detail-header > .md-btn { transition:opacity var(--md-motion-base) var(--md-motion-ease); opacity:0; }

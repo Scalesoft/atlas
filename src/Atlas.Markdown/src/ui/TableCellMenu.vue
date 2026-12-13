@@ -160,15 +160,18 @@ onBeforeUnmount(() => {
 }
 .tt-cell-dot {
   position: absolute; width: 3px; height: 3px; border-radius: 50%; background: white; opacity: 0;
-  transition: transform var(--md-motion-fast) var(--md-motion-ease), opacity var(--md-motion-fast);
+  transition: transform var(--md-motion-fast) var(--md-motion-ease), opacity var(--md-motion-fast) var(--md-motion-ease);
 }
 .dot-1 { transform: translate(calc(-1 * var(--spread)), calc(-1 * var(--spread))); }
 .dot-2 { transform: translate(var(--spread), calc(-1 * var(--spread))); }
 .dot-3 { transform: translate(calc(-1 * var(--spread)), var(--spread)); }
 .dot-4 { transform: translate(var(--spread), var(--spread)); }
-.tt-cell-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) { --spread: 3px; }
-.tt-cell-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) .tt-cell-orb { transform: scale(3); }
-.tt-cell-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) .tt-cell-dot { opacity: 1; }
+.tt-cell-trigger:is(:focus-visible, [aria-expanded="true"]) { --spread: 3px; }
+@media (hover: hover) and (pointer: fine) { .tt-cell-trigger:hover { --spread: 3px; } }
+.tt-cell-trigger:is(:focus-visible, [aria-expanded="true"]) .tt-cell-orb { transform: scale(3); }
+@media (hover: hover) and (pointer: fine) { .tt-cell-trigger:hover .tt-cell-orb { transform: scale(3); } }
+.tt-cell-trigger:is(:focus-visible, [aria-expanded="true"]) .tt-cell-dot { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .tt-cell-trigger:hover .tt-cell-dot { opacity: 1; } }
 .tt-cell-trigger:focus-visible, .tt-cell-panel button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 .tt-cell-panel { position: absolute; width: 216px; max-width: calc(100vw - 16px); z-index: 10; }
 .tt-cell-panel-content { padding: 10px; }
@@ -177,10 +180,11 @@ onBeforeUnmount(() => {
 .tt-cell-align button, .tt-cell-clear {
   display: flex; align-items: center; justify-content: center; min-height: 32px;
   border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer;
-  transition: background-color var(--md-motion-fast);
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease);
 }
 .tt-cell-align button { flex: 1; }
-.tt-cell-align button[aria-pressed="true"], .tt-cell-panel button:hover { background: var(--accent-soft, #e3f4f7); }
+.tt-cell-align button[aria-pressed="true"] { background: var(--accent-soft, #e3f4f7); }
+@media (hover: hover) and (pointer: fine) { .tt-cell-panel button:hover { background: var(--accent-soft, #e3f4f7); } }
 .tt-cell-panel svg { width: 16px; height: 16px; }
 .tt-cell-clear { width: 100%; justify-content: flex-start; gap: 8px; font-size: 12px; }
 .tt-cell-panel button:disabled { opacity: .5; cursor: not-allowed; }

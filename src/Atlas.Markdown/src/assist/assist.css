@@ -47,7 +47,8 @@
   fill: var(--paper, #fffefe); stroke: var(--line-2, #bdd5da); stroke-width: 1.2; stroke-dasharray: 3 2.4;
   transition: stroke var(--md-assist-fast) var(--md-assist-ease);
 }
-.md-assist-marker:hover .md-assist-ring circle, .md-assist-marker[aria-expanded=true] .md-assist-ring circle { stroke: var(--accent, #58a9b9); }
+.md-assist-marker[aria-expanded=true] .md-assist-ring circle { stroke: var(--accent, #58a9b9); }
+@media (hover: hover) and (pointer: fine) { .md-assist-marker:hover .md-assist-ring circle { stroke: var(--accent, #58a9b9); } }
 .md-assist-marker-icon { position: relative; display: grid; place-items: center; }
 /* Warning (moment 7): a filled amber ring and one ripple. */
 .md-assist-marker[data-tone=warning] { color: var(--chip-amber-fg, #955109); }
@@ -79,7 +80,7 @@
   padding: 0; border: 0; background: none; color: var(--text-dim, #49676e); font: inherit; font-size: 12px; cursor: pointer;
   text-decoration: underline dotted; text-underline-offset: 3px;
 }
-.md-assist-menu-footer button:hover:not(:disabled) { color: var(--text, #102f36); }
+@media (hover: hover) and (pointer: fine) { .md-assist-menu-footer button:hover:not(:disabled) { color: var(--text, #102f36); } }
 .md-assist-menu-footer button:disabled { opacity: .5; cursor: default; }
 .md-assist-reason { margin: 4px 8px 2px; color: var(--text-dim, #49676e); font-size: 12px; }
 .md-assist-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

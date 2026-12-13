@@ -5,11 +5,12 @@ import { bindSegmentedThumb, useSegmentedThumb } from "./segmentedThumb";
 
 // jsdom has no layout: the chosen option sits at 3 px (A) or 79 px (B), 74 and 89 px wide, or has no box at all.
 let visible = true;
+let first = 74;
 const left = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft");
 const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
 const isB = (element: HTMLElement) => element.dataset.option === "b";
 Object.defineProperty(HTMLElement.prototype, "offsetLeft", { configurable: true, get() { return isB(this) ? 79 : 3; } });
-Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get() { return !visible ? 0 : isB(this) ? 89 : 74; } });
+Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get() { return !visible ? 0 : isB(this) ? 89 : first; } });
 const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 const Switch = defineComponent({
@@ -25,7 +26,7 @@ const Switch = defineComponent({
 });
 
 afterEach(() => {
-  visible = true;
+  visible = true; first = 74;
   document.documentElement.removeAttribute("data-atlas-reduced-motion");
   document.body.innerHTML = "";
 });
@@ -39,9 +40,26 @@ describe("useSegmentedThumb", () => {
     expect(track.attributes("data-segmented")).toBeDefined();
     expect(track.attributes("style")).toContain("--thumb-x: 3px");
     expect(track.attributes("style")).toContain("--thumb-w: 74px");
+    // The thumb is drawn at the width it was first measured at and only ever scaled to the option's (transform, never width).
+    expect(track.attributes("style")).toContain("--thumb-b: 74px");
+    expect(track.attributes("style")).toContain("--thumb-s: 1");
     expect(track.attributes("data-thumb")).toBe("placed");
     await frame(); await frame(); await flushPromises();
     expect(track.attributes("data-thumb")).toBe("ready");
+    wrapper.unmount();
+  });
+
+  it("draws the thumb at the width a later option is closer to, when the first measurement was a placeholder far from it", async () => {
+    first = 20; // a label that has not been filled in yet
+    const wrapper = mount(Switch, { attachTo: document.body });
+    await flushPromises(); await frame(); await frame(); await flushPromises();
+    const track = wrapper.get(".switch");
+    expect(track.attributes("style")).toContain("--thumb-b: 20px");
+    await wrapper.get('[data-option="b"]').trigger("click");
+    await flushPromises();
+    // 89 / 20 is a stretch of more than 4: the base is taken anew rather than scaled so far.
+    expect(track.attributes("style")).toContain("--thumb-b: 89px");
+    expect(track.attributes("style")).toContain("--thumb-s: 1");
     wrapper.unmount();
   });
 
@@ -62,6 +80,8 @@ describe("useSegmentedThumb", () => {
     const track = wrapper.get(".switch");
     expect(track.attributes("style")).toContain("--thumb-x: 79px");
     expect(track.attributes("style")).toContain("--thumb-w: 89px");
+    expect(track.attributes("style")).toContain("--thumb-b: 74px");
+    expect(track.attributes("style")).toContain(`--thumb-s: ${89 / 74}`);
     expect(track.attributes("data-thumb")).toBe("ready");
     await wrapper.get('[data-option="a"]').trigger("click");
     await flushPromises();

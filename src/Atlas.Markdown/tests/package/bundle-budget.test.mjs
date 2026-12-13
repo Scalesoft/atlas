@@ -34,7 +34,11 @@ export const budgets = {
   // The package's global stylesheet (`./style.css`). Measured again 2026-12-04 (Atlas 5.4): develop had used the margin to the last
   // bytes, and the shared pressed state of `.md-btn` (OpenAPI's display mode and a diagram's choices, one rule instead of two copies)
   // went over. Before: 2026-11-03 (Atlas 3.6), when 3.6-G's editor styles had used the margin.
-  globalCss: measured(176890, 30602),
+  // Measured again 2026-12-13 (Atlas 5.4, the interaction contract of the UI audits): 182.4 KiB raw / 30.7 KiB gzip, so the cap is now
+  // 191.5 KiB raw (it was 181.4 KiB, and about 1 KiB short for that work): every :hover rule now sits in `@media (hover: hover) and (pointer: fine)` (82 rules, a wrapper
+  // each, and a selector that also named a focus state is split in two), every transition names its easing token, and a disabled
+  // `.md-btn` and a press scale were added. Nothing it adds is a feature.
+  globalCss: measured(186767, 31471),
   // Loaders a host imports up front, `./source` (types, skeleton and a cached `import()` of Monaco) and `./match` (the slash
   // menu's matching for a host's own pickers): fixed caps, since their absolute size matters and 5 % of 2 KiB is one line.
   sourceEntry: { raw: 4 * KiB, gzip: 2 * KiB },

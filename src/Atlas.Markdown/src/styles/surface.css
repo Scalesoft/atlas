@@ -5,7 +5,7 @@
   border: 1px solid var(--line, #d4e4e7);
   color: var(--text, #102f36);
   position: relative;
-  transition: border-color var(--md-motion-fast), box-shadow var(--md-motion-menu);
+  transition: border-color var(--md-motion-fast) var(--md-motion-ease), box-shadow var(--md-motion-menu) var(--md-motion-ease);
   overflow: visible;
 }
 /* Frame and halo on focus belong to the editor as a FORM FIELD (compact: dialogs, comments, board blocks).

@@ -53,7 +53,7 @@
 /* A person's avatar in the media slot (the contact mention's initials or photo on the user's colour). */
 .md-chip--mention > .md-chip-media { width: 18px; height: 18px; flex-basis: 18px; }
 .md-chip-mark { flex: none; color: var(--md-chip-detail-ink); font-weight: 600; }
-.md-chip:hover { background: var(--md-chip-hover-bg); border-color: var(--md-chip-hover-border); }
+@media (hover: hover) and (pointer: fine) { .md-chip:hover { background: var(--md-chip-hover-bg); border-color: var(--md-chip-hover-border); } }
 .md-chip:focus-visible { outline: 2px solid var(--md-chip-ring); outline-offset: 2px; }
 /* Selected: the node (ProseMirror) or a chip a first Backspace armed (requirement facts). */
 .md-chip:is(.ProseMirror-selectednode, [data-chip-selected]) { background: color-mix(in srgb, var(--md-chip-ring) 16%, transparent); box-shadow: 0 0 0 2px var(--md-chip-ring); outline: none; }

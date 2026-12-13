@@ -54,7 +54,7 @@
    segmented keyframes, text movement, document transaction or collaborative edit. */
 .md-outline-document .ProseMirror :is(h1,h2,h3,h4,h5,h6) { position: relative; isolation: isolate; scroll-margin-top: 40px; }
 .md-outline-document .ProseMirror :is(h1,h2,h3,h4,h5,h6)::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 8px; pointer-events: none; background: linear-gradient(270deg,color-mix(in srgb,var(--accent) 24%,transparent),color-mix(in srgb,var(--accent) 12%,transparent)); opacity: 0; transform: scaleX(.035); transform-origin: right center; transition: opacity var(--md-motion-slow) var(--md-motion-ease),transform var(--md-motion-slow) var(--md-motion-ease); }
-.md-outline-document .ProseMirror :is(h1,h2,h3,h4,h5,h6)::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 8px; background: linear-gradient(270deg,color-mix(in srgb,var(--accent) 20%,transparent),transparent 15%); opacity: 0; transition: opacity var(--md-motion-slow); }
+.md-outline-document .ProseMirror :is(h1,h2,h3,h4,h5,h6)::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 8px; background: linear-gradient(270deg,color-mix(in srgb,var(--accent) 20%,transparent),transparent 15%); opacity: 0; transition: opacity var(--md-motion-slow) var(--md-motion-ease); }
 .md-outline-document .ProseMirror [data-md-outline-target]::before { opacity: 1; transform: scaleX(1); transition: opacity var(--md-motion-fast) var(--md-motion-ease),transform var(--md-motion-glow) var(--md-motion-ease); }
 .md-outline-document .ProseMirror [data-md-outline-target]::after { opacity: 1; transition-duration: var(--md-motion-fast); }
 @container (max-width: 650px) {

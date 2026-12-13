@@ -28,6 +28,6 @@ function svgIconFor(icon: string | undefined): MarkdownIconName | null {
 <style scoped>
 .md-plugin-action { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; color: var(--text); background: var(--paper, var(--bg-2)); border: 1px solid var(--line); border-radius: var(--radius-sm, 6px); padding: 0 10px; height: var(--control-h-sm, 32px); cursor: pointer; }
 .md-plugin-action-icon, .md-plugin-action-icon :deep(svg) { display: inline-grid; place-items: center; width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); }
-.md-plugin-action:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+@media (hover: hover) and (pointer: fine) { .md-plugin-action:hover { background: var(--accent-soft); border-color: var(--accent-line); } }
 .md-plugin-action:disabled { opacity: .5; cursor: not-allowed; }
 </style>

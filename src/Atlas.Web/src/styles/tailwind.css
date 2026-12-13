@@ -24,6 +24,12 @@
 
 
 
+/* Tailwind's theme names a system stack `--font-sans`, and the editor's toolbars and menus, which live in the body outside the app's
+   shell, read that token from the root: the app's typeface goes there too (the `font-sans` utility follows it). */
+:root {
+  --font-sans: var(--atlas-font-sans);
+}
+
 /* shadcn components read a bare `--radius` for their own derived radii. */
 :root {
   --radius: var(--atlas-radius-md);

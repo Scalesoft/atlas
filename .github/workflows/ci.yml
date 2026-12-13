@@ -63,6 +63,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build:editor
           node ../Atlas.Markdown/tests/contracts/architecture.mjs
+          node --test ../Atlas.Markdown/tests/contracts/styles.test.mjs
           node --test ../Atlas.Markdown/tests/package/bundle-budget.test.mjs
           pnpm --filter @atlas/markdown run typecheck
           pnpm run typecheck

@@ -36,6 +36,24 @@ describe('inline diagram drawing', () => {
     expect(diagramDrawing('<html>no</html>', document)).toBeUndefined()
   })
 
+  // A line focused from the keyboard wears a ring with a gap (as a board connector does, BoardEdge.vue), not a tint: the line's wide hit stroke
+  // is drawn 11 px wide in the accent and a filter cuts its middle out, so what is left is a rim of 2 px and the line shows through the gap.
+  it('carries the filter that cuts a focused line\'s ring out of its hit stroke, over the whole drawing, and the stylesheet uses it', () => {
+    const drawing = diagramDrawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80"><g class="edgePaths"><path d="M0 40L300 40"/></g></svg>', document)!
+    const filter = drawing.querySelector('filter#md-edge-ring')!
+    expect(filter.getAttribute('filterUnits')).toBe('userSpaceOnUse')
+    // A horizontal line has a bounding box of no height: the region is the drawing's, with room around it.
+    expect(['x', 'y', 'width', 'height'].map(name => Number(filter.getAttribute(name)))).toEqual([-20, -20, 340, 120])
+    expect(filter.getAttribute('color-interpolation-filters')).toBe('sRGB')
+    expect(filter.querySelector('feMorphology')?.getAttribute('operator')).toBe('erode')
+    expect(filter.querySelector('feMorphology')?.getAttribute('radius')).toBe('2')
+    expect(filter.querySelector('feComposite')?.getAttribute('operator')).toBe('out')
+    const rule = drawingStyles.match(/\.md-edge-hit:focus-visible\s*\{([^}]*)\}/)![1]!
+    expect(rule).toContain('filter: url(#md-edge-ring)')
+    expect(rule).toMatch(/stroke:\s*var\(--accent/)
+    expect(rule).toContain('stroke-width: 11px')
+  })
+
   // Fitted to the column and to 640 px of height, a flow of 400 steps (12 000 × 400 px) became a 30 px hairline on the page and a tall one a
   // 19 px wide strip. On the page a drawing never goes below half its natural size; past that its block scrolls from its top and left.
   it('keeps a large drawing on the page at a readable scale in a block that scrolls', () => {

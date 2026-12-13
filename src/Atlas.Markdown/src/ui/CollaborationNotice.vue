@@ -79,7 +79,7 @@ const tone = computed(() => presentation.value.level === 'failed' ? 'error'
 @media (prefers-reduced-motion: no-preference) {
   .md-collaboration-notice[data-level="offline"] .md-collaboration-notice-icon svg {
     /* keep: functional (O7) — a slow, unobtrusive status indicator, not work in progress; it stands still under reduced motion */
-    animation: md-collaboration-breathe 3.6s ease-in-out infinite;
+    animation: md-collaboration-breathe var(--md-motion-breathe) var(--md-motion-ease-io) infinite;
   }
 }
 @keyframes md-collaboration-enter { from { opacity: 0; transform: translateY(calc(var(--md-motion-rise) * -1)); } }

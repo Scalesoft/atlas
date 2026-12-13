@@ -40,6 +40,7 @@
 .md-concealed__skeleton span { width: 72%; height: .75rem; border-radius: 5px; background: color-mix(in srgb, var(--concealed-ink-deep) 65%, var(--text, #2f2d29)); }
 .md-concealed__skeleton span:nth-child(2) { width: 52%; }
 .md-concealed__skeleton span:nth-child(3) { width: 63%; }
+/* The rightmost button arrives first, the others follow like a small wave. */
 .md-concealed[data-concealed-kind="secret"] .md-concealed__skeleton span { width: 38%; height: .5rem; }
 .md-concealed[data-concealed-kind="image"] .md-concealed__skeleton {
   min-height: 7rem; display: block; filter: blur(20px); opacity: .55;
@@ -71,8 +72,9 @@
 /* While its canvas holds pixels (near the viewport) the clouds are a layer of their own: with hundreds of surfaces
    on a page the browser then re-layers it far faster as it scrolls. Far off screen neither costs a layer. */
 .md-concealed__particles[data-concealed-backed]::before { will-change: transform; }
-.md-concealed[data-concealed-aurora] .md-concealed__particles::before { animation: concealed-aurora var(--md-conceal-aurora) ease-in-out infinite alternate paused; }
-.md-concealed[data-concealed-aurora]:is(:hover, :focus-within) .md-concealed__particles::before { animation-play-state: running; }
+.md-concealed[data-concealed-aurora] .md-concealed__particles::before { animation: concealed-aurora var(--md-conceal-aurora) var(--md-motion-ease-io) infinite alternate paused; }
+.md-concealed[data-concealed-aurora]:focus-within .md-concealed__particles::before { animation-play-state: running; }
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-aurora]:hover .md-concealed__particles::before { animation-play-state: running; } }
 /* The former background-position path (0% 0% → 70% 35% → 100% 100%) in the layer's own size: a shift of 0.7 of
    the surface is 0.7 / 1.7 of the layer. */
 @keyframes concealed-aurora { from { transform: none; } 50% { transform: translate(-28.82%, -14.41%); } to { transform: translate(-41.18%, -41.18%); } }
@@ -106,9 +108,9 @@
   color: var(--concealed-control-fg); background-color: var(--concealed-control-bg);
   box-shadow: 0 1px 2px #0000001c, 0 8px 20px -10px #00000066;
   -webkit-backdrop-filter: blur(10px) saturate(1.3); backdrop-filter: blur(10px) saturate(1.3);
-  transition: background-color var(--md-conceal-fast), box-shadow var(--md-conceal-fast), opacity var(--md-conceal-fast) var(--md-conceal-ease);
+  transition: background-color var(--md-conceal-fast) var(--md-conceal-ease), box-shadow var(--md-conceal-fast) var(--md-conceal-ease), opacity var(--md-conceal-fast) var(--md-conceal-ease);
 }
-.md-concealed__button:hover { background-color: var(--paper, #ffffff); box-shadow: 0 1px 2px #0000001f, 0 10px 24px -10px #00000077; }
+@media (hover: hover) and (pointer: fine) { .md-concealed__button:hover { background-color: var(--paper, #ffffff); box-shadow: 0 1px 2px #0000001f, 0 10px 24px -10px #00000077; } }
 .md-concealed__button:focus-visible { outline: 2px solid var(--accent, #288ca3); outline-offset: 3px; }
 .md-concealed__button:disabled { cursor: wait; opacity: .7; }
 .md-concealed__button svg { flex: 0 0 auto; opacity: .75; }
@@ -240,26 +242,29 @@
 .md-concealed[data-concealed-kind="secret"][data-concealed-layout="inline"] .md-concealed__actions > .md-concealed__button {
   border-color: transparent; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-.md-concealed[data-concealed-kind="secret"][data-concealed-layout="inline"] .md-concealed__actions > .md-concealed__button:hover { background-color: var(--concealed-veil); }
-.md-concealed[data-concealed-kind="secret"]:is(:hover, :focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions {
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-kind="secret"][data-concealed-layout="inline"] .md-concealed__actions > .md-concealed__button:hover { background-color: var(--concealed-veil); } }
+.md-concealed[data-concealed-kind="secret"]:is(:focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions {
   opacity: 1; visibility: visible; transform: none; transition-delay: var(--md-conceal-stagger), var(--md-conceal-stagger), 0s;
 }
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-kind="secret"]:hover .md-concealed__actions { opacity: 1; visibility: visible; transform: none; transition-delay: var(--md-conceal-stagger), var(--md-conceal-stagger), 0s; } }
 .md-concealed[data-concealed-kind="secret"] .md-concealed__actions > :is(.md-concealed__button, .md-concealed__status) {
   opacity: 0; transform: translateX(1.4rem) scale(.96);
-  transition: opacity var(--md-conceal-enter) var(--md-conceal-ease), transform var(--md-conceal-enter) var(--md-conceal-ease-rail), background-color var(--md-conceal-fast), box-shadow var(--md-conceal-fast);
+  transition: opacity var(--md-conceal-enter) var(--md-conceal-ease), transform var(--md-conceal-enter) var(--md-conceal-ease-rail), background-color var(--md-conceal-fast) var(--md-conceal-ease), box-shadow var(--md-conceal-fast) var(--md-conceal-ease);
 }
-.md-concealed[data-concealed-kind="secret"]:is(:hover, :focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions > :is(.md-concealed__button, .md-concealed__status) {
+.md-concealed[data-concealed-kind="secret"]:is(:focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions > :is(.md-concealed__button, .md-concealed__status) {
   opacity: 1; transform: none; transition-delay: calc(var(--md-conceal-stagger) * 2);
 }
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-kind="secret"]:hover .md-concealed__actions > :is(.md-concealed__button, .md-concealed__status) { opacity: 1; transform: none; transition-delay: calc(var(--md-conceal-stagger) * 2); } }
 /* A status in the rail is a quiet glass label, not a button; it slides in with the wave and never blinks in. */
 .md-concealed[data-concealed-kind="secret"] .md-concealed__actions > .md-concealed__status:not(:empty) { animation: none; white-space: nowrap; }
 .md-concealed[data-concealed-kind="secret"] .md-concealed__actions > .md-concealed__status:empty { display: none; }
 .md-concealed[data-concealed-kind="secret"][data-concealed-layout="inline"] .md-concealed__actions > .md-concealed__status:not(:empty) {
   padding: 0 .65em; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-/* The rightmost button arrives first, the others follow like a small wave. */
-.md-concealed[data-concealed-kind="secret"]:is(:hover, :focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions > .md-concealed__button:nth-last-child(2) { transition-delay: calc(var(--md-conceal-stagger) * 3); }
-.md-concealed[data-concealed-kind="secret"]:is(:hover, :focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions > .md-concealed__button:nth-last-child(3) { transition-delay: calc(var(--md-conceal-stagger) * 4); }
+.md-concealed[data-concealed-kind="secret"]:is(:focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions > .md-concealed__button:nth-last-child(2) { transition-delay: calc(var(--md-conceal-stagger) * 3); }
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-kind="secret"]:hover .md-concealed__actions > .md-concealed__button:nth-last-child(2) { transition-delay: calc(var(--md-conceal-stagger) * 3); } }
+.md-concealed[data-concealed-kind="secret"]:is(:focus-within, [data-concealed-actions-open="true"]) .md-concealed__actions > .md-concealed__button:nth-last-child(3) { transition-delay: calc(var(--md-conceal-stagger) * 4); }
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-kind="secret"]:hover .md-concealed__actions > .md-concealed__button:nth-last-child(3) { transition-delay: calc(var(--md-conceal-stagger) * 4); } }
 .md-concealed[data-concealed-kind="secret"] [data-concealed-action="request"] {
   color: color-mix(in srgb, var(--concealed-denied) 70%, var(--concealed-control-fg));
   border-color: color-mix(in srgb, var(--concealed-denied) 25%, var(--concealed-control-bg));
@@ -338,7 +343,8 @@
   position: absolute; inset-block-end: calc(100% + 6px); inset-inline-end: 0; padding: .3em .75em; pointer-events: none;
   background: var(--concealed-control-bg); box-shadow: 0 6px 16px -8px #00000066; opacity: 0; transition: opacity var(--md-conceal-enter) var(--md-conceal-ease);
 }
-.md-concealed[data-concealed-layout=inline][data-concealed-request-state=idle]:is(:hover, :focus-within) .md-concealed__status { opacity: 1; }
+.md-concealed[data-concealed-layout=inline][data-concealed-request-state=idle]:focus-within .md-concealed__status { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .md-concealed[data-concealed-layout=inline][data-concealed-request-state=idle]:hover .md-concealed__status { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .md-concealed[data-concealed-request-state] .md-concealed__status:not(:empty) { animation-name: concealed-fade-only; }
 }

@@ -371,14 +371,20 @@ function onAddBlockBelow(ev: MouseEvent) {
   color: var(--text-dimmer);
   font-size: 14px;
   cursor: grab;
-  transition: background var(--md-motion-fast), color var(--md-motion-fast);
+  transition: background var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease);
 }
 .dh-wrap:is([data-keyboard=true], [data-touch=true]):not(.dh-suppressed) { visibility: visible !important; pointer-events: auto !important; opacity: 1; transition: none; }
-.dh-grip:hover,
 .dh-grip:focus-visible {
   background: var(--bg-3);
   background: color-mix(in oklab, var(--text) 8%, transparent);
   color: var(--text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dh-grip:hover {
+    background: var(--bg-3);
+    background: color-mix(in oklab, var(--text) 8%, transparent);
+    color: var(--text);
+  }
 }
 .dh-grip:focus-visible,
 .dh-add:focus-visible {
@@ -401,13 +407,19 @@ function onAddBlockBelow(ev: MouseEvent) {
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 5px;
   cursor: pointer;
-  transition: background var(--md-motion-fast), color var(--md-motion-fast);
+  transition: background var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease);
 }
-.dh-add:hover,
 .dh-add:focus-visible {
   background: var(--bg-3);
   background: color-mix(in oklab, var(--text) 8%, transparent);
   color: var(--text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dh-add:hover {
+    background: var(--bg-3);
+    background: color-mix(in oklab, var(--text) 8%, transparent);
+    color: var(--text);
+  }
 }
 .dh-add :deep(svg), .dh-grip :deep(svg) { width: 16px; height: 16px; }
 </style>

@@ -12,18 +12,20 @@
   /* Keep the control discoverable on touch screens, which have no hover
      state. It can stay quiet without becoming an invisible hit target. */
   opacity: 0.55;
-  transition: opacity var(--md-motion-fast), color var(--md-motion-fast), border-color var(--md-motion-fast), background var(--md-motion-fast);
+  transition: opacity var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease), border-color var(--md-motion-fast) var(--md-motion-ease), background var(--md-motion-fast) var(--md-motion-ease);
   z-index: 6;
   padding: 0;
 }
-.md-editor:hover .md-fullscreen-toggle,
 .md-editor .md-fullscreen-toggle:focus-visible {
   opacity: 1;
 }
-.md-editor .md-fullscreen-toggle:hover {
-  color: var(--text, #102f36);
-  border-color: var(--accent-line, #9dcbd6);
-  background: var(--bg-3, #e2eef0);
+@media (hover: hover) and (pointer: fine) { .md-editor:hover .md-fullscreen-toggle { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) {
+  .md-editor .md-fullscreen-toggle:hover {
+    color: var(--text, #102f36);
+    border-color: var(--accent-line, #9dcbd6);
+    background: var(--bg-3, #e2eef0);
+  }
 }
 .md-editor .md-fullscreen-toggle svg { width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); }
 
@@ -39,14 +41,18 @@
   border-color: transparent;
   opacity: 0.35;
 }
-.md-editor.is-fullscreen:hover .md-fullscreen-toggle {
-  opacity: 0.55;
-}
-.md-editor.is-fullscreen .md-fullscreen-toggle:hover,
+@media (hover: hover) and (pointer: fine) { .md-editor.is-fullscreen:hover .md-fullscreen-toggle { opacity: 0.55; } }
 .md-editor.is-fullscreen .md-fullscreen-toggle:focus-visible {
   opacity: 1;
   background: var(--bg-2, #edf5f6);
   border-color: var(--line, #d4e4e7);
+}
+@media (hover: hover) and (pointer: fine) {
+  .md-editor.is-fullscreen .md-fullscreen-toggle:hover {
+    opacity: 1;
+    background: var(--bg-2, #edf5f6);
+    border-color: var(--line, #d4e4e7);
+  }
 }
 
 /* Paper-mode toggle nested into the footer alongside the word count. */
@@ -60,13 +66,19 @@
   cursor: pointer;
   border-radius: var(--radius-sm, 6px);
   padding: 0;
-  transition: color var(--md-motion-fast), background var(--md-motion-fast);
+  transition: color var(--md-motion-fast) var(--md-motion-ease), background var(--md-motion-fast) var(--md-motion-ease);
 }
-.md-editor .paper-footer-fs:hover,
 .md-editor .paper-footer-fs:focus-visible {
   color: var(--text, #102f36);
   background: var(--bg-3, #e2eef0);
   background: color-mix(in oklab, var(--text, #102f36) 6%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .md-editor .paper-footer-fs:hover {
+    color: var(--text, #102f36);
+    background: var(--bg-3, #e2eef0);
+    background: color-mix(in oklab, var(--text, #102f36) 6%, transparent);
+  }
 }
 .md-editor .paper-footer-fs svg { width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); }
 

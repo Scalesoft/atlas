@@ -681,7 +681,13 @@ component's own stylesheet must not declare a second one.
 | `--md-motion-loop` / `-spin` / `-pulse` | 1600 / 800 / 1000ms | 0s (stands still) | work in progress only |
 | `--md-motion-ease` / `-ease-io` | `cubic-bezier(.22,1,.36,1)` / `cubic-bezier(.65,0,.35,1)` | `linear` | every curve |
 | `--md-motion-rise` / `-pop-from` | 4px / .8 | 0px / 1 | travel and scale of entrances |
+| `--md-motion-press` (alias, resolved on `.md-editor`) | .98 | 1 | the scale of a pressed control (the app's `--atlas-press` wins where a host has it); a press scales, never travels |
+| `--md-motion-breathe` | 3600ms | 3600ms (the animation only runs without a reduced-motion preference) | the slow breath of a status that waits |
 | `--md-motion-time-scale` | 1 | — | multiplies only fixed literals in JavaScript |
+
+The interaction contract is checked against the stylesheet text by `node --test tests/contracts/styles.test.mjs` (CI, `tests/changed.ps1`,
+`tests/full.ps1`): one focus ring, every `:hover` rule inside `@media (hover: hover) and (pointer: fine)`, every transition with an easing
+token and no bare `ease` keyword or literal duration, a press that scales, a disabled control at opacity .5.
 
 The invisible ink and the secrets vault keep their own long timing (a signature, not the editor's quick motion) in the
 `--md-conceal-*` group of the same file: durations `-fast` 200ms, `-enter` 520ms, `-unfold` 900ms, `-roll` 2800ms,

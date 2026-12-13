@@ -12,7 +12,7 @@
 .md-history-navigation { display:flex; align-items:center; gap:5px; font-size:12px; font-variant-numeric:tabular-nums; }
 .md-history-controls button { display:grid; place-items:center; min-width:25px; height:25px; padding:0 4px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; font-size:17px; cursor:pointer; }
 .md-history-controls button:disabled { opacity:.5; cursor:default; }
-.md-history-controls button:hover:not(:disabled) { background:var(--bg-2, #f0f6f7); }
+@media (hover: hover) and (pointer: fine) { .md-history-controls button:hover:not(:disabled) { background:var(--bg-2, #f0f6f7); } }
 .md-history-zoom { display:flex; align-items:center; gap:4px; margin-left:auto; }
 .md-history-zoom input { width:76px; height:24px; margin:0; accent-color:var(--history-blue); }
 .md-history-track { height:56px; position:relative; margin:0 18px; }

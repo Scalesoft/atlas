@@ -26,11 +26,12 @@
 .md-suggestion-list .row {
   display: flex; gap: 10px; align-items: center; min-height: var(--control-h, 36px); padding: 6px 10px; width: 100%; text-align: left;
   border-radius: var(--radius-sm, 6px); border: none; background: transparent; cursor: pointer; color: var(--text); font-size: 13px;
-  transition: background-color var(--md-motion-fast), color var(--md-motion-fast);
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease);
 }
 /* The action menu (P2, also on a board) is pointed at as often as tapped: its rows take the 44 px target of §2.3. */
 .md-intentions-menu .row { min-height: 44px; }
-.md-suggestion-list .row:hover:not(:disabled), .md-suggestion-list .row.on { background: var(--bg-3, var(--state-hover-bg)); }
+.md-suggestion-list .row.on { background: var(--bg-3, var(--state-hover-bg)); }
+@media (hover: hover) and (pointer: fine) { .md-suggestion-list .row:hover:not(:disabled) { background: var(--bg-3, var(--state-hover-bg)); } }
 .md-suggestion-list .row:disabled { opacity: .5; cursor: not-allowed; }
 .md-suggestion-list .row.on { color: var(--chip-accent-fg); }
 .md-suggestion-list .ic { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--icon-sm, 16px); width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); color: var(--text-dim); font-size: 13px; }
