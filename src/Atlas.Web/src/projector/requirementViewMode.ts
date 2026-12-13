@@ -137,6 +137,8 @@ export const requirementIds = (doc: PMNode) => sectionsOf(doc).filter(section =>
 type Pinned = { readonly id: string; readonly state: RequirementState | null; readonly party: string; readonly pos: number };
 /** `removed`: what the reader's last own change removed, requirements and how many of them the view hid (model §3), for the notice. */
 type ViewState = { prefs: RequirementViewPrefs; level: string; layout: DecorationSet; propped: boolean; pinned: Pinned | null; stale: "" | "local" | "remote";
+  /** The layout opens a requirement (K): its blocks carry `is-opened`, the root `rq-has-opened` (requirements.css). */
+  opened?: boolean;
   removed?: { readonly all: number; readonly hidden: number; readonly blocks: number; readonly cards: number }; ownEdit?: boolean };
 /** The reader's own document changes so far: the notice's Zpět undoes only while there was none since (a colleague's do not count). */
 const ownEdits = new WeakMap<EditorView, number>();
@@ -184,15 +186,17 @@ function hiddenSections(sections: readonly Section[], shows: (section: Section) 
  * The view's classes on every top-level block of a section it hides; the pinned section shows, quietly marked when the view would hide it
  * without the pin. `propped`: the pin keeps something shown, so the caret leaving lays the view out again.
  */
-function layout(doc: PMNode, view: RequirementViewPrefs, level: string, pinned: Pinned | null = null): { set: DecorationSet; propped: boolean } {
+function layout(doc: PMNode, view: RequirementViewPrefs, level: string, pinned: Pinned | null = null): { set: DecorationSet; propped: boolean; opened: boolean } {
   const none = hidesRequirements(level);
-  if (!filters(view) && !none) return { set: DecorationSet.empty, propped: false };
+  if (!filters(view) && !none) return { set: DecorationSet.empty, propped: false, opened: false };
   const shows = (section: Section) => !none && matches(view, section);
   const sections = sectionsOf(doc), hidden = hiddenSections(sections, shows, !none, pinned);
   const bare = pinned ? hiddenSections(sections, shows, !none, null) : hidden;
   const decorations: Decoration[] = [];
+  let opened = false;
   sections.forEach((section, index) => {
     const pin = pinned?.id === section.id && bare[index];
+    opened ||= !!pin && level === "kanban";
     if (!hidden[index] && !pin) return;
     // At K the pin is the requirement a card opened (requirements.css `is-opened`: raised, the rest of the page dimmed).
     const look = pin ? { class: level === "kanban" ? "is-pinned is-opened" : "is-pinned" } : { class: "is-filtered-out" };
@@ -202,7 +206,7 @@ function layout(doc: PMNode, view: RequirementViewPrefs, level: string, pinned: 
       return false;
     });
   });
-  return { set: DecorationSet.create(doc, decorations), propped: bare.some((value, index) => value !== hidden[index]) };
+  return { set: DecorationSet.create(doc, decorations), propped: bare.some((value, index) => value !== hidden[index]), opened };
 }
 
 /**
@@ -353,7 +357,7 @@ function applyView(tr: Transaction, value: ViewState, after: EditorState): ViewS
   const pinned = tr.getMeta(unpinMeta) ? null : tr.selectionSet || value.pinned ? caretPin(after, value.pinned) : null;
   const next = tr.getMeta(viewKey) as RequirementViewPrefs | undefined, prefs = next ?? value.prefs;
   const level = (tr.getMeta(levelMeta) as string | undefined) ?? value.level;
-  const laid = (stale: ViewState["stale"]): ViewState => { const { set, propped } = layout(tr.doc, prefs, level, pinned); return { prefs, level, layout: set, propped, pinned, stale }; };
+  const laid = (stale: ViewState["stale"]): ViewState => { const { set, propped, opened } = layout(tr.doc, prefs, level, pinned); return { prefs, level, layout: set, propped, opened, pinned, stale }; };
   if (next || level !== value.level || tr.getMeta(refreshMeta)) return laid("");
   // A rule's transaction appended to the removal (e.g. a dependency line losing its flag) keeps its notice.
   const changed = reshapesSections(tr), kept = tr.getMeta("appendedTransaction") ? value.removed : undefined;
@@ -368,7 +372,9 @@ function applyView(tr: Transaction, value: ViewState, after: EditorState): ViewS
   const was = value.pinned && sectionsOf(after.doc).find(section => section.id === value.pinned!.id);
   const left = !!value.pinned && pinned?.id !== value.pinned.id && (value.propped || was?.state !== value.pinned.state || was?.party !== value.pinned.party);
   const stale = changed ? (isRemote(tr) && value.stale !== "local" ? "remote" : "local") : left ? "local" : value.stale;
-  return { ...value, prefs, level, layout: mapped, pinned, stale, removed };
+  // An opened block the change removed (its section deleted here or by a colleague) closes the opening at once, not at the relayout.
+  const opened = !!value.opened && (mapped === value.layout || mapped.find(undefined, undefined, spec => spec.hidden === false).length > 0);
+  return { ...value, prefs, level, layout: mapped, opened, pinned, stale, removed };
 }
 
 /**
@@ -383,8 +389,8 @@ export function requirementViewPlugin(pageId: () => string | undefined) {
     state: {
       init: (_config, state) => {
         const current = viewPrefs(pageId() ?? "").value, level = levelOf();
-        const { set, propped } = layout(state.doc, current, level);
-        return { prefs: current, level, layout: set, propped, pinned: null, stale: "" };
+        const { set, propped, opened } = layout(state.doc, current, level);
+        return { prefs: current, level, layout: set, propped, opened, pinned: null, stale: "" };
       },
       // Whether the reader changed the document (a colleague's change is not theirs): the removal notice's Zpět counts these.
       // A transaction appended to it without a change (the word boundary that closes an undo step) keeps the reader's edit theirs.
@@ -394,6 +400,9 @@ export function requirementViewPlugin(pageId: () => string | undefined) {
     props: {
       // Without a page (a board's block, a catalog) no view: every section shows as written.
       decorations: state => pageId() ? viewKey.getState(state)!.layout : null,
+      // A requirement opened at K dims the rest of the page (requirements.css): a class on the root, not a :has() over its blocks. It
+      // follows the opened blocks themselves (the pin's decorations, which outlive the pin until the view lays out again), never ahead.
+      attributes: (state): Record<string, string> => pageId() && viewKey.getState(state)?.opened ? { class: "rq-has-opened" } : {},
       // At K a requirement opened from its card (pinned, the page dimmed around it: requirements.css) closes with Esc: the caret goes to
       // the Přehled card with the board, the section hides again.
       handleKeyDown(view, event) {

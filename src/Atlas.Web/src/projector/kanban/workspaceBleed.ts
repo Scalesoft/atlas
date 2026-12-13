@@ -9,8 +9,13 @@ import { onBeforeUnmount, shallowRef, watch, type Ref } from "vue";
 export function useWorkspaceBleed(element: Ref<HTMLElement | undefined>, active: Ref<boolean>) {
   const style = shallowRef<Record<string, string>>({});
   let observer: ResizeObserver | undefined;
+  let marked: Element | null | undefined;
+  // Its overview lets it reach out (requirements.css, OverviewView.vue): an attribute on the overview's node view, which ProseMirror
+  // ignores (a top-level block it does not: overviewNode.ts marks one that holds the overview), not a :has() over the editor's blocks.
+  const mark = (block: Element | null | undefined) => { if (block === marked) return; marked?.removeAttribute("data-workspace-bleed"); block?.setAttribute("data-workspace-bleed", ""); marked = block; };
   const measure = () => {
     const self = element.value, parent = self?.parentElement, room = self?.closest<HTMLElement>(".workspace-content");
+    mark(active.value ? self?.closest(".atlas-overview-node") : null);
     if (!active.value || !self || !parent || !room) { style.value = {}; return; }
     const box = room.getBoundingClientRect(), from = parent.getBoundingClientRect(), gutter = Math.min(48, Math.max(16, box.width * 0.03));
     const width = Math.max(from.width, box.width - 2 * gutter), left = box.left + gutter - from.left;
@@ -27,6 +32,6 @@ export function useWorkspaceBleed(element: Ref<HTMLElement | undefined>, active:
     }
     measure();
   }, { flush: "post", immediate: true });
-  onBeforeUnmount(() => observer?.disconnect());
+  onBeforeUnmount(() => { observer?.disconnect(); mark(null); });
   return style;
 }

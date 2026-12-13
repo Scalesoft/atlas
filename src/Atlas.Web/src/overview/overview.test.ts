@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import { Editor } from "@tiptap/core";
+import { Editor, Node } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
@@ -187,6 +187,24 @@ describe("the level: one state per page or board and kind (owner, 2. 11.)", () =
       await vi.waitFor(() => expect(editor.view.dom.getAttribute("data-overview-test-first")).toBe("xl"));
       expect(played.first).not.toHaveBeenCalled();
     } finally { editor.destroy(); host.remove(); }
+  });
+
+  // 5.4: a summary inside a quote or a list lets the board reach out from the top-level block holding it, by a decoration: an attribute
+  // written on that block by hand made ProseMirror rebuild the block without it (a :has() over the page's blocks before).
+  it("marks the top-level block that holds a requirements summary while its level is K, and only then", () => {
+    const Quote = Node.create({ name: "quote", group: "block", content: "block+", parseHTML: () => [{ tag: "blockquote" }], renderHTML: () => ["blockquote", 0] });
+    const editor = new Editor({ element: document.body.appendChild(document.createElement("div")), extensions: [Document, Paragraph, Text, Quote, OverviewNode.configure({ host: { pageId: () => "page-bleed" } })],
+      content: { type: "doc", content: [{ type: "paragraph" }, { type: "quote", content: [{ type: "overview", attrs: { kind: "requirements" } }] }] } });
+    try {
+      const quote = () => editor.view.dom.querySelector(":scope > blockquote")!;
+      setOverviewLevel("requirements", "page-bleed", "kanban");
+      editor.view.dispatch(editor.state.tr);
+      expect(quote().hasAttribute("data-workspace-bleed")).toBe(true);
+      expect(editor.view.dom.querySelector(":scope > p")!.hasAttribute("data-workspace-bleed")).toBe(false);
+      setOverviewLevel("requirements", "page-bleed", "m");
+      editor.view.dispatch(editor.state.tr);
+      expect(quote().hasAttribute("data-workspace-bleed")).toBe(false);
+    } finally { editor.destroy(); }
   });
 
   // 5.3: the level last chosen is the reader's default; a page with a choice of its own keeps it.

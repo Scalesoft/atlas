@@ -96,7 +96,9 @@ test('space identity, article navigation, API reference and access history work 
   });
   expect(documentShowsThroughMenu, 'The mobile sidebar and its backdrop must cover the document.').toEqual([false, false]);
   await page.screenshot({ path: '../../artifacts/atlas-finishing-mobile-menu.png', fullPage: true, animations: 'disabled' });
-  await page.locator('.sidebar-backdrop').click({ position: { x: 350, y: 20 } });
+  // Beside the drawer, near the backdrop's right edge: the page's room, left of the scrollbar's room the root keeps (shell.css).
+  const backdrop = page.locator('.sidebar-backdrop');
+  await backdrop.click({ position: { x: (await backdrop.boundingBox())!.width - 10, y: 20 } });
   await page.setViewportSize({ width: 1440, height: 900 });
   // Back on a wide screen the dock returns with its outline; choosing a heading scrolls to it and focuses it.
   await expect(toc).toBeVisible();
@@ -135,7 +137,9 @@ test('space identity, article navigation, API reference and access history work 
   await expect(event).toHaveCount(1);
   await page.screenshot({ path: '../../artifacts/atlas-finishing-access-audit.png', fullPage: true, animations: 'disabled' });
 
-  const readerContext = await browser.newContext({ baseURL: process.env.ATLAS_URL });
+  // A wide screen, where the dock opens by itself (App.vue pageDockHasRoom: a workspace of 1000 px): at 1280 px the scrollbar's room the
+  // root keeps (shell.css) leaves the workspace 993 px, as a 1280 px window with a scrollbar always did.
+  const readerContext = await browser.newContext({ baseURL: process.env.ATLAS_URL, viewport: { width: 1440, height: 900 } });
   try {
     const readerPage = await readerContext.newPage(); await login(readerPage, 'browser-reader', process.env.ATLAS_E2E_READER_PASSWORD ?? `${process.env.ATLAS_E2E_PASSWORD!}-reader`);
     await readerPage.goto(`/#/spaces/${space.id}`);

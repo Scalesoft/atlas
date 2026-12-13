@@ -16,6 +16,7 @@ import { ConnectionMode, SelectionMode, useVueFlow, VueFlow, type Connection, ty
 import { MiniMap } from "@vue-flow/minimap";
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useId, watch, type Ref } from "vue";
 import { landFocus, opensActions } from "../../keyboard/navigation";
+import { useToastLift } from "../ui/sonner/toastLift";
 import { objectCardViews } from "../../boards/objectViews";
 import { liveObjects } from "../../objects/liveObjects";
 import { plainTitle } from "../../objects/relationsApi";
@@ -129,6 +130,8 @@ const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; pr
 
 const flowId = `board-${useId()}`;
 const flow = useVueFlow(flowId);
+// The toasts sit above the zoom corner (Sonner.vue).
+useToastLift("board");
 const surface = ref<HTMLElement>();
 // Their props are the part of Vue Flow's node and edge props they read.
 const nodeTypes = { board: markRaw(BoardNode) } as unknown as NodeTypesObject;

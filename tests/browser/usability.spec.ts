@@ -114,10 +114,7 @@ test('all appearance combinations preserve the live editor, narrow navigation an
     }).toPass();
     await page.screenshot({ path: `../../artifacts/workspace-wide-table-${width}.png`, fullPage: true });
   }
-  // A narrow document lays the table's row and column controls over its edge (5823b2c87), where startEditing would press into
-  // the first cell: the editing starts in the text after the table instead.
-  await page.locator(PAGE_TEXT).getByText('Obsah za tabulkou.', { exact: true }).click({ position: { x: 3, y: 6 } });
-  await expect(page.locator(LIVE_EDITOR)).toBeFocused();
+  await startEditing(page);
   const tableViewport = page.locator(`${PAGE_TEXT} .tableWrapper`);
   await tableViewport.evaluate(element => { element.scrollLeft = 0; });
   await page.locator(`${PAGE_TEXT} td`).first().hover();

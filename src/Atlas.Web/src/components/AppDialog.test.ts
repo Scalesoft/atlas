@@ -37,6 +37,22 @@ it("opens a modal dialog labelled by its single title", () => {
   expect(wrapper!.text()).toContain("Obsah");
 });
 
+// 5.4: while a dialog is open the root dims the scrollbar's room no backdrop reaches (shell.css), and stops when the last one closes,
+// also one the browser closed itself (a second Esc while the owner keeps it open) before the owner lowers the prop.
+it("marks the root while it is open, also when the browser closed it first", async () => {
+  const dialog = open();
+  expect(document.documentElement.hasAttribute("data-backdrop")).toBe(true);
+  dialog.close();
+  dialog.dispatchEvent(new Event("close"));
+  await wrapper!.setProps({ open: false });
+  await flushPromises();
+  expect(document.documentElement.hasAttribute("data-backdrop")).toBe(false);
+  await wrapper!.setProps({ open: true });
+  expect(document.documentElement.hasAttribute("data-backdrop")).toBe(true);
+  wrapper!.unmount(); wrapper = undefined;
+  expect(document.documentElement.hasAttribute("data-backdrop")).toBe(false);
+});
+
 it("asks to close through one icon button with the shared label", async () => {
   const dialog = open();
   const close = wrapper!.get('.app-dialog-header button[aria-label="Zavřít"]');

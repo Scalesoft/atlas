@@ -15,6 +15,8 @@ import t from "../i18n/shell-more";
  */
 
 const TOGGLE = "atlas-heading-fold";
+// A heading with a chevron makes room for it (headingFold.css): a class, not `:has(> .atlas-heading-fold)` over the page's blocks.
+const FOLDABLE = "atlas-heading-foldable";
 // The chevron sits in its heading (its place, its fold): the heading names itself, so its name is its text, not „Sbalit sekci: …“ too.
 const LABEL = "aria-label";
 
@@ -63,7 +65,7 @@ function decorations(state: EditorState, page?: string | null) {
     if (by[index]! >= 0) found.push(Decoration.node(pos, pos + node.nodeSize, { class: FOLDED }, { folded: true }));
     else if (key !== null && hasSection(levels, index)) {
       const collapsed = isFolded(key);
-      found.push(Decoration.node(pos, pos + node.nodeSize, { [LABEL]: node.textContent }));
+      found.push(Decoration.node(pos, pos + node.nodeSize, { [LABEL]: node.textContent, class: FOLDABLE }));
       // At the heading's end, after a requirement's chips (side 1): the DOM, and so Tab, goes as drawn: checkbox, chips, chevron.
       found.push(Decoration.widget(pos + node.nodeSize - 1, view => Object.assign(createToggle(view.dom.ownerDocument, collapsed, node.textContent, key), { tabIndex: toggleTabIndex(view, node.attrs.state != null) }), { side: 10, key: `${TOGGLE}:${key}:${node.textContent}`, ignoreSelection: true, stopEvent: () => true }));
     }
@@ -241,9 +243,10 @@ function renderFolds(container: HTMLElement, doc: Document, signal: AbortSignal,
     blocks.forEach((block, index) => {
       block.classList.toggle(FOLDED, by[index]! >= 0);
       const key = keys[index], existing = block.querySelector<HTMLButtonElement>(`:scope > .${TOGGLE}`);
-      if (!key || !hasSection(levels, index)) { if (existing) { existing.remove(); block.removeAttribute(LABEL); } return; }
+      if (!key || !hasSection(levels, index)) { if (existing) { existing.remove(); block.removeAttribute(LABEL); block.classList.remove(FOLDABLE); } return; }
       const title = (block.textContent ?? "").trim(), collapsed = isFolded(key);
       block.setAttribute(LABEL, title);
+      block.classList.add(FOLDABLE);
       if (!existing) block.prepend(createToggle(doc, collapsed, title, key));
       else { drawToggle(existing, collapsed, title); existing.dataset.key = key; }
     });
@@ -253,7 +256,7 @@ function renderFolds(container: HTMLElement, doc: Document, signal: AbortSignal,
   return () => {
     stop();
     container.querySelectorAll(`:scope > .${FOLDED}`).forEach(block => block.classList.remove(FOLDED));
-    container.querySelectorAll(`:scope > * > .${TOGGLE}`).forEach(toggle => { toggle.parentElement?.removeAttribute(LABEL); toggle.remove(); });
+    container.querySelectorAll(`:scope > * > .${TOGGLE}`).forEach(toggle => { toggle.parentElement?.removeAttribute(LABEL); toggle.parentElement?.classList.remove(FOLDABLE); toggle.remove(); });
   };
 }
 

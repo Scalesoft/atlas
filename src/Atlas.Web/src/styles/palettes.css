@@ -195,7 +195,9 @@
   --shadow: 0 1px 3px rgb(0 0 0 / 0.18);
   --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.32);
   --shadow-modal: 0 20px 64px rgb(0 0 0 / 0.48);
-  --backdrop: oklch(14% 0.004 var(--atlas-hue) / 0.6);
+  --backdrop-tone: oklch(14% 0.004 var(--atlas-hue));
+  --backdrop-alpha: 60%;
+  --backdrop: color-mix(in oklab, var(--backdrop-tone) var(--backdrop-alpha), transparent);
   --error: #df9ba4;
   --error-bg: oklch(35% 0.045 10);
   --success: #9bc4ac;

@@ -82,8 +82,9 @@
 }
 
 /* The Kanban takes the workspace's width (level K, kanban/workspaceBleed.ts): its block of the page, and only that one, lets it reach past
-   the reading measure (every top-level block contains its paint, which would clip it, and is skipped while off screen). */
-.md-editor.paper .editor-body .ProseMirror > :has(.summary.is-kanban) { contain: style; content-visibility: visible; }
+   the reading measure (every top-level block contains its paint, which would clip it, and is skipped while off screen). The block carries
+   `data-workspace-bleed` (the overview's own node view: workspaceBleed.ts; a block holding it deeper: overviewNode.ts), not a :has(). */
+.md-editor.paper .editor-body .ProseMirror > [data-workspace-bleed] { contain: style; content-visibility: visible; }
 
 /* The reader's view of the page (requirementViewMode.ts): the state filter and the level NONE as classes on every top-level block of a section
    they hide (a requirement heading and what follows it, model §2); the order is only the Přehled card's list, the document keeps its own. */
@@ -93,9 +94,10 @@
 /* At K a card opens its requirement as that piece of the page (5.3): the section shows exactly as at M (with the pin's stripe), and the
    rest of the page (the board too) steps back until the caret leaves it or Esc returns to the board. No surface of its own: its heading,
    line widgets and text are boxes of different widths, and edges drawn on each of them never met. */
-.ProseMirror:has(> .is-opened) > * { transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out); }
-/* Its line widgets (Kdo, Závisí na, Blokuje, Blokováno: right after a block of it) stay with it. */
-.ProseMirror:has(> .is-opened) > :not(.is-opened, .is-opened + .rq-line, .is-opened + .rq-line + .rq-line, .is-opened + .rq-line + .rq-line + .rq-line,
+.ProseMirror.rq-has-opened > * { transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out); }
+/* Its line widgets (Kdo, Závisí na, Blokuje, Blokováno: right after a block of it) stay with it. The root's class is the view plugin's
+   (requirementViewMode.ts), not `:has(> .is-opened)`, which made every DOM change of the page restyle it. */
+.ProseMirror.rq-has-opened > :not(.is-opened, .is-opened + .rq-line, .is-opened + .rq-line + .rq-line, .is-opened + .rq-line + .rq-line + .rq-line,
   .is-opened + .rq-line + .rq-line + .rq-line + .rq-line) { opacity: .3; }
 /* A heading a reader's jump focused (navigateToHeading: tabindex -1) shows where the focus is. */
 .ProseMirror > :is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible { outline: var(--state-focus-ring); outline-offset: var(--state-focus-offset); border-radius: 4px; }

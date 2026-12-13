@@ -76,12 +76,14 @@ test.describe('gallery', () => {
       await expect(panel).toBeVisible();
       await expect.poll(() => panel.evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length)).toBe(0);
       await expect(panel.locator('.workspace-panel-surface')).not.toHaveAttribute('inert');
-      // 340 px: the example opens at the dock's default width, where its four tabs (Obsah, Asistent, Historie, Přístup) fit.
-      await expect(panel).toHaveCSS('width', '340px');
+      // 392 px: the example opens at the dock's default width for its five tabs (Obsah, Hledat, Asistent, Historie, Přístup), as the
+      // page's dock does with more than four (App.vue).
+      await expect(panel).toHaveCSS('width', '392px');
       await page.screenshot({ path: resolve(shots, `panel-${reducedMotion}.png`) });
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(panel).toHaveAttribute('data-mode', 'overlay');
-      await expect(panel).toHaveCSS('width', '390px');
+      // The whole room of the page: the window less the scrollbar's room the root keeps (shell.css; headless reserves it too).
+      await expect(panel).toHaveCSS('width', `${await page.evaluate(() => document.body.getBoundingClientRect().width)}px`);
       await panel.getByRole('button', { name: 'Zavřít panel', exact: true }).press('Escape');
       await expect(panel).toHaveCount(0);
     });
@@ -216,7 +218,8 @@ test('article and dock share available width with a widened rail in both themes'
         await expect(dock).toHaveAttribute('data-mode', 'overlay');
         await expect.poll(() => dock.evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length)).toBe(0);
         const box = (await dock.boundingBox())!, bar = (await page.locator('.workspace-bar').boundingBox())!;
-        expect(Math.abs(box.x + box.width - width)).toBeLessThan(2);
+        // At the room's right edge, left of the scrollbar's room the root keeps (shell.css).
+        expect(Math.abs(box.x + box.width - await page.evaluate(() => document.body.getBoundingClientRect().right))).toBeLessThan(2);
         expect(Math.abs(box.y - bar.y - bar.height)).toBeLessThan(2);
         expect(Math.abs((await text.boundingBox())!.width - textWidth)).toBeLessThan(2);
         await page.screenshot({ path: resolve(shots, `article-${mode}-overlay.png`) });

@@ -3,6 +3,8 @@ import t from "../i18n/components-b";
 import shell from "../i18n/shell";
 import AtlasIcon from "./AtlasIcon.vue";
 import CommandIcon from "./CommandIcon.vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useToastLift } from "./ui/sonner/toastLift";
 
 /**
  * The page's actions at the thumb on a phone (refresh 2.5, board 13): Číst · Diskuse · Asistent · Oblíbené · Zámek. Diskuse carries the count of
@@ -27,10 +29,16 @@ const props = withDefaults(defineProps<{
 }>(), { canAsk: false, lockable: false, locked: false, favorite: false, favoriteBusy: false, discussion: null, unread: 0 });
 const emit = defineEmits<{ read: []; ask: []; favorite: []; lock: []; discussion: [] }>();
 const badge = () => props.unread || props.discussion || 0;
+useToastLift("mobile-bar");
+// Its room lays the bar at the screen's bottom (shell.css): an attribute on the room, not `:has(> .page-mobile-bar)` over the workspace.
+const bar = ref<HTMLElement>();
+let room: HTMLElement | null = null;
+onMounted(() => { room = bar.value?.parentElement ?? null; room?.setAttribute("data-page-mobile-bar", ""); });
+onBeforeUnmount(() => room?.removeAttribute("data-page-mobile-bar"));
 </script>
 
 <template>
-  <nav class="page-mobile-bar" :aria-label="t.mobile.actions">
+  <nav ref="bar" class="page-mobile-bar" :aria-label="t.mobile.actions">
     <button type="button" class="page-mobile-action" aria-current="page" @click="emit('read')"><AtlasIcon name="book" :size="20" /><span>{{ t.mobile.read }}</span></button>
     <button v-if="discussion !== null" type="button" class="page-mobile-action" :aria-label="shell.common.discussionCount(discussion, unread)" data-page-mobile-discussion @click="emit('discussion')">
       <span class="page-mobile-icon"><AtlasIcon name="quote" :size="20" /><Transition name="page-mobile-count" mode="out-in"><span v-if="badge()" :key="badge()" class="page-mobile-count discussion-count" :data-fresh="unread > 0 || undefined" aria-hidden="true">{{ badge() }}</span></Transition></span><span>{{ t.mobile.discussion }}</span></button>
@@ -66,7 +74,7 @@ const badge = () => props.unread || props.discussion || 0;
 .page-mobile-action[aria-pressed="true"]:not([data-page-mobile-lock]) :deep(svg) { fill: currentColor; }
 .page-mobile-action:active:not(:disabled) { transform: scale(var(--atlas-press)); }
 .page-mobile-action:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.page-mobile-action:disabled { opacity: .55; cursor: default; }
+.page-mobile-action:disabled { opacity: .5; cursor: default; }
 /* The count sits over the icon's corner (as on the top bar's discussion button), so a new number never moves the label. */
 .page-mobile-icon { position: relative; display: inline-flex; }
 .page-mobile-count { position: absolute; top: -5px; left: calc(100% - 7px); }

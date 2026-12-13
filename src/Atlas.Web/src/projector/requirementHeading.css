@@ -108,8 +108,10 @@
   background: radial-gradient(ellipse 45% 56px at 0 0, color-mix(in srgb, var(--rq-tone) var(--rq-glow, 8%), transparent), transparent),
     linear-gradient(to right, var(--rq-fill), transparent 88%);
 }
-/* The card paints far below its heading: a tinted heading is never clipped nor skipped (content.css contains the editor's blocks). */
-.md-editor.paper .editor-body .ProseMirror > [data-state]:has(> .rq-tint) { contain: none; content-visibility: visible; }
+/* The card paints far below its heading: a tinted heading is never clipped nor skipped (content.css contains the editor's blocks). By the
+   heading's own state (the states `tints` draws a card for), not `:has(> .rq-tint)`: a :has() over the editor's blocks made every DOM
+   change of a big page restyle it (14 ms of 43 ms per change on a 175 kB page). */
+.md-editor.paper .editor-body .ProseMirror > :is(h1, h2, h3, h4, h5, h6):is([data-state="blocked"], [data-state="waiting_for_input"], [data-state="in_progress"]) { contain: none; content-visibility: visible; }
 [data-state="blocked"] > .rq-tint { --rq-tone: var(--error, #c53030); --rq-strength: 8%; }
 [data-state="waiting_for_input"] > .rq-tint { --rq-tone: var(--warning, #975a16); }
 [data-state="in_progress"] > .rq-tint { --rq-tone: var(--accent); --rq-strength: 7%; }

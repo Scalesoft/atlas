@@ -36,7 +36,7 @@ const current = computed(() => EFFORT_STEPS[level.value]!);
 .ai-effort-pick { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
 @media (hover: hover) and (pointer: fine) { .ai-effort-pick:hover { background: var(--ai-wash); color: var(--text); } }
 .ai-effort-pick[data-state="open"] { background: var(--ai-wash-strong); color: var(--text); }
-.ai-effort-pick:disabled { opacity: .45; cursor: default; }
+.ai-effort-pick:disabled { opacity: .5; cursor: default; }
 .ai-effort-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Five rising blocks: the chosen step and those below it lit, in the meter's colours (styles/ai.css, .ai-effort-pick). */
 .ai-effort-pick-bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 12px; }

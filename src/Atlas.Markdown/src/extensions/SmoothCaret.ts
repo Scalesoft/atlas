@@ -65,7 +65,9 @@ export const SmoothCaret = Extension.create({
         let frame = 0, blink = 0, shown = false, last = { x: 0, y: 0, h: 0 }
         // A timer, not a CSS animation: restarting an animation at every key kept the main thread drawing frames while typing.
         const lit = () => { win.clearInterval(blink); caret.classList.remove('is-off'); blink = win.setInterval(() => caret.classList.toggle('is-off'), CARET_BLINK_MS) }
-        const hide = () => { if (shown) { shown = false; win.clearInterval(blink); caret.classList.remove('is-shown', 'is-off') } }
+        // A hidden mark gives its place up: left where the caret last stood, it overflowed a page the window then narrowed (a
+        // horizontal scrollbar at 360 px, usability.spec.ts). It reappears at once where the caret is (`is-jump`), so nothing glides from 0.
+        const hide = () => { if (shown) { shown = false; win.clearInterval(blink); caret.classList.remove('is-shown', 'is-off'); caret.style.transform = '' } }
         const standing = () => smoothCaretShown(view.state, { editable: view.editable, focused: view.hasFocus() && doc.hasFocus() })
         const draw = () => {
           frame = 0

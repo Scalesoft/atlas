@@ -52,6 +52,8 @@
 .atlas .document-body > .document-editor-surface > .loading-skeleton { padding-top: var(--article-top); }
 /* The editor's 32 px gutter for the block grip and its "+" at every width, read too: the first click into a page rewraps no line (3.6). */
 .atlas .document-body .md-editor.paper .paper-inner { padding-left: max(var(--article-gutter), 32px); }
+/* Those margins (at least 32 px left, 20 px right) hold a table's controls on a narrow page, and the table lines up with the text (tables.css). */
+.atlas .document-body .md-editor.paper .paper-inner { --md-table-reach: 1; }
 /* An empty line is a line read too, as the editor's trailing break makes it. */
 .atlas .document-body .md-editor .ProseMirror p:empty { min-height: 1lh; }
 /* The first block sits on the reading line under the metadata, whatever it is. */
@@ -271,8 +273,9 @@
 }
 @media (max-width: 680px) {
   .atlas { --article-gutter: 20px; }
-  /* The shell insets the header items by 20 px; the header itself has no side padding. */
-  .atlas[data-document-open="true"] .workspace-content > .document-header:not(.md-editor *) { padding: 20px 0 0; }
+  /* The shell insets the header items by 20 px; the header's own 12 px on the left start them where the text does, as the editor
+     keeps its 32 px gutter for the block grip at every width (section A: title and body share the left edge). */
+  .atlas[data-document-open="true"] .workspace-content > .document-header:not(.md-editor *) { padding: 20px 0 0 12px; }
   .atlas[data-document-open="true"] .document-header :is(h1.document-title, .document-title-input):not(.md-editor *) { margin-bottom: 12px; font-size: 27px; line-height: 1.2; letter-spacing: -0.01em; }
   .atlas[data-document-open="true"] .document-header .document-meta:not(.md-editor *) { gap: 6px; }
   .atlas[data-document-open="true"] .document-header .document-status:not(.md-editor *) { flex: none; }

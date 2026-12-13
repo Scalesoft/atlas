@@ -126,6 +126,30 @@ export function touchesOverview(tr: Transaction): boolean {
  * a change of the kind's one state is one dispatch and one motion, however many overviews of the kind the page holds; the same
  * level set again does not change the state (setOverviewLevel), so nothing runs. `shown` leaves kinds out (a requirement catalog page).
  */
+/**
+ * A top-level block that holds a requirements overview deeper down (a quote, a list), while its level is K: the board reaches past the
+ * reading measure from there (requirements.css). A decoration, as ProseMirror rebuilds a block whose attributes anything else changes;
+ * an overview at the top level marks its own node view (kanban/workspaceBleed.ts).
+ */
+const bleedKey = new PluginKey<DecorationSet>("overviewBleed");
+function holdersOf(doc: PMNode) {
+  const found: Decoration[] = [];
+  doc.forEach((block, pos) => {
+    let holds = false;
+    if (!isOverview(block) && !block.isTextblock) block.descendants(node => {
+      holds ||= kindOfNode(node.type.name, node.attrs) === "requirements";
+      return !holds && !node.isTextblock;
+    });
+    if (holds) found.push(Decoration.node(pos, pos + block.nodeSize, { "data-workspace-bleed": "" }));
+  });
+  return DecorationSet.create(doc, found);
+}
+const bleedPlugin = (pageId: () => string | undefined) => new Plugin<DecorationSet>({
+  key: bleedKey,
+  state: { init: (_config, state) => holdersOf(state.doc), apply: (tr, set) => !tr.docChanged ? set : touchesOverview(tr) ? holdersOf(tr.doc) : set.map(tr.mapping, tr.doc) },
+  props: { decorations: state => { const page = pageId(); return page && overviewLevel("requirements", page).value === "kanban" ? bleedKey.getState(state) : null; } },
+});
+
 export const levelPlugin = (pageId: () => string | undefined, shown?: (kind: string) => boolean) => new Plugin<ReadonlySet<string>>({
   key: levelKey,
   state: { init: (_config, state) => kindsShown(state.doc), apply: (tr, kinds) => tr.docChanged && touchesOverview(tr) ? kindsShown(tr.doc) : kinds },
@@ -180,9 +204,12 @@ const OverviewArrows = Extension.create({
   // A card inside a range selected across it shows it is in it: the card takes no text selection of its own (user-select: none), so the
   // range looked as if it stopped at the card, although Delete, cut and Ctrl+Z take the card along.
   addProseMirrorPlugins: () => [new Plugin({ props: { decorations: ({ selection, doc }) => {
-    if (!(selection instanceof TextSelection) || selection.empty) return null;
-    const cards: Decoration[] = [];
-    doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+    const cards: Decoration[] = [], first = doc.firstChild, last = doc.lastChild;
+    // The empty line after a lone requirements summary shows the way in (shell.css): a class, not `p:last-child:has(> br…)` over the
+    // page's blocks, which made every DOM change of the page restyle them.
+    if (doc.childCount === 2 && first && kindOfNode(first.type.name, first.attrs) === "requirements" && last?.type.name === "paragraph" && !last.content.size)
+      cards.push(Decoration.node(first.nodeSize, doc.content.size, { class: "atlas-modules-hint" }));
+    if (selection instanceof TextSelection && !selection.empty) doc.nodesBetween(selection.from, selection.to, (node, pos) => {
       if (isOverview(node) && pos >= selection.from && pos + node.nodeSize <= selection.to) cards.push(Decoration.node(pos, pos + node.nodeSize, { "data-in-selection": "" }));
       return !node.isTextblock;
     });
@@ -264,7 +291,7 @@ export const OverviewNode = Node.create<{ host?: OverviewHost }>({
     };
   },
   addExtensions: () => [OverviewArrows],
-  addProseMirrorPlugins() { return [levelPlugin(() => this.options.host?.pageId())]; },
+  addProseMirrorPlugins() { return [levelPlugin(() => this.options.host?.pageId()), bleedPlugin(() => this.options.host?.pageId())]; },
   addStorage: () => ({ label: t.nodeLabel, markdown: { serialize(this: { editor?: Editor }, state: MarkdownTextState & { write(text: string): void; closeBlock(node: PMNode): void },
     node: PMNode, parent: PMNode) {
     // A kind with a line (requirements) writes its readable line; any other the dialect's fence, which reads back. As the server (EditorMarkdownWriter).

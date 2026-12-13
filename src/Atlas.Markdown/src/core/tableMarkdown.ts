@@ -2,7 +2,8 @@ import { Table } from '@tiptap/extension-table'
 import { Fragment, type Node } from '@tiptap/pm/model'
 import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { isRemoteTransaction } from './recognition/gate'
-import { fixTables, tableEditingKey } from '@tiptap/pm/tables'
+import { CellSelection, fixTables, tableEditingKey } from '@tiptap/pm/tables'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { MarkdownNodeSpec } from 'tiptap-markdown'
 import { loadedMarkdownDialect, MARKDOWN_DIALECT_ID, markdownDialect } from '../engine/markdownDialectLoader'
 import type { MarkdownDialectYaml } from '../engine/markdownDialect'
@@ -190,9 +191,24 @@ export function chartSourceRectangle(document: Node, source: { readonly tableId:
 
 // tiptap-markdown's default table serializer drops alignment and replaces
 // unsupported table shapes with "[table]" when HTML is disabled.
+/**
+ * The table of a cell selection carries `tt-cell-selection` (on its outer element, the wrapper), where the editor hides the native
+ * selection (engine/editorFactory.ts): a class, not `.tableWrapper:has(.selectedCell)`, which made every DOM change of a page with
+ * tables restyle them (1.9 ms instead of 0.5 ms per change on a page with 40 tables).
+ */
+const cellSelectionTable = new Plugin({
+  props: {
+    decorations({ doc, selection }) {
+      if (!(selection instanceof CellSelection)) return null
+      const table = selection.$anchorCell.before(-1)
+      return DecorationSet.create(doc, [Decoration.node(table, table + doc.nodeAt(table)!.nodeSize, { class: 'tt-cell-selection' })])
+    },
+  },
+})
+
 export const MarkdownTable = Table.extend({
   addProseMirrorPlugins() {
-    return (this.parent?.() ?? []).map(plugin => {
+    return [...(this.parent?.() ?? []).map(plugin => {
       const append = plugin.spec.appendTransaction
       if (plugin.spec.key !== tableEditingKey || !append) return plugin
       return new Plugin({
@@ -207,7 +223,7 @@ export const MarkdownTable = Table.extend({
           return append.call(plugin, transactions, oldState, state)
         },
       })
-    })
+    }), cellSelectionTable]
   },
   addStorage() {
     return {

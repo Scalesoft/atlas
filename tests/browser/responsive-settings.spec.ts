@@ -59,13 +59,14 @@ test('library tabs keep the underline on their row and scroll focused tabs into 
   await example.getByLabel('Šířka ukázky knihovny').selectOption('480px');
   const nav = example.getByRole('navigation', { name: 'Části knihovny' });
   const links = nav.getByRole('link');
-  await expect(links).toHaveCount(5);
+  // The library's parts (LibraryPage.vue): Prostory, Moje, Sdílené, Nedávné, Oblíbené, Koncepty, Novinky, Lidé, Oznámení.
+  await expect(links).toHaveCount(9);
   await page.evaluate(() => document.fonts.ready);
   expect(await nav.evaluate(el => el.scrollWidth)).toBeGreaterThan(await nav.evaluate(el => el.clientWidth));
   const tops = await links.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().top));
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
   await links.first().focus();
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Tab');
   await expect(links.last()).toBeFocused();
   const navBox = await nav.boundingBox(), lastBox = await links.last().boundingBox();
   expect(lastBox!.x + lastBox!.width).toBeLessThanOrEqual(navBox!.x + navBox!.width + 1);

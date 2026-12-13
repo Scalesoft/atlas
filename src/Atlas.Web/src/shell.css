@@ -3,6 +3,20 @@
 body {
   margin: 0;
 }
+/* The page scrolls on the root, and the room of its scrollbar stays when the bar comes and goes (a page that grows or shrinks under an
+   open dialog, a route change): nothing centred in the viewport (a dialog, the search palette) or held to its right edge (a drawer,
+   the dock over the page) moves by the bar's width or half of it. Overlay scrollbars take no room and change nothing. */
+html { scrollbar-gutter: stable; }
+/* That room, empty on a short page, continues the workspace beside it: the surface where the workspace reaches the edge, the canvas
+   around the islands. Nothing of the page paints there, a backdrop neither: under a modal dialog (AppDialog) or the menu drawer the
+   root's own background takes the backdrop's tone. It switches in the frame the dialog opens or closes, without a transition: the
+   root's background repaints the whole page, and fading it held every frame of the dialog's motion at 100+ ms on a 175 kB page.
+   On screen only: print paints its own page. */
+@media screen {
+  html { background-color: color-mix(in srgb, var(--atlas-root-bg, var(--canvas)), var(--backdrop-tone) var(--atlas-root-dim, 0%)); }
+  html[data-layout="connected"] { --atlas-root-bg: var(--surface); }
+  html:is([data-backdrop], [data-menu-backdrop]) { --atlas-root-dim: var(--backdrop-alpha); }
+}
 .atlas:not(.md-editor):not(.md-editor *),
 .atlas *:not(.md-editor):not(.md-editor *):not(.md-editor):not(.md-editor *) {
   box-sizing: border-box;
@@ -56,7 +70,10 @@ body {
   --focus-offset: 2px;
   --shadow-menu: 0 4px 6px -1px #18181b12, 0 10px 15px -3px #18181b1a;
   --shadow-modal: 0 10px 15px -3px #18181b1a, 0 25px 50px -12px #18181b40;
-  --backdrop: rgb(24 24 27 / 0.5);
+  /* The backdrop: its tone and strength apart, as the root's scrollbar room mixes them itself (html below). */
+  --backdrop-tone: rgb(24 24 27);
+  --backdrop-alpha: 50%;
+  --backdrop: color-mix(in srgb, var(--backdrop-tone) var(--backdrop-alpha), transparent);
 }
 /* Touch: one 44 px control height for everything sized by the shell tokens. */
 @media (pointer: coarse) { :root { --control-h: 44px; --control-h-sm: 40px; } }
@@ -378,7 +395,7 @@ body {
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) { .atlas .sidebar-space-pin:hover:not(:disabled) { background: var(--accent-soft); } }
-.atlas .sidebar-space-pin:disabled { opacity: .6; cursor: default; }
+.atlas .sidebar-space-pin:disabled { opacity: .5; cursor: default; }
 .atlas .sidebar-space-row:not(.md-editor):not(.md-editor *) {
   position: relative;
   display: flex;
@@ -1355,10 +1372,10 @@ body {
      than the screen: the view takes the workspace's whole height and what is left of it lies between the content and
      the bar, never less than 24 px. Following the content, the bar hung in the middle of a short page (at 390 × 844
      with 171 px of nothing under it). */
-  .atlas .workspace-content:has(> .page-mobile-bar) { align-self: stretch; }
-  .atlas .workspace-content:has(> .page-mobile-bar)::after { content: ""; order: 1; flex: 1 0 24px; }
+  .atlas .workspace-content[data-page-mobile-bar] { align-self: stretch; }
+  .atlas .workspace-content[data-page-mobile-bar]::after { content: ""; order: 1; flex: 1 0 24px; }
   /* The article keeps its own height, so that the leftover goes under „Odtud dál“ and not between it and the text. */
-  .atlas .workspace-content:has(> .page-mobile-bar) > .document-body:not(.md-editor):not(.md-editor *) { flex: none; }
+  .atlas .workspace-content[data-page-mobile-bar] > .document-body:not(.md-editor):not(.md-editor *) { flex: none; }
   .atlas .breadcrumbs:not(.md-editor):not(.md-editor *) {
     flex: 1 1 140px;
     gap: 6px;
@@ -1937,12 +1954,12 @@ body {
 
 /* A deployment page as its template starts it (U3-3): the empty line after a lone summary says how the requirements come in, as the
    editor's placeholder does, never as text of the page. Shown only while editing, laid out for readers too (J7.1: a hidden affordance holds
-   its place); it takes no pointer. The summary by its wrapper's attribute, not `:first-child:has([data-requirement-summary-view])`: that
-   :has() re-matched every paragraph of the page on each change (3.6 Přehled budgets). */
-.atlas-document-editor .ProseMirror > [data-overview-kind="requirements"]:first-child + p:last-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+   its place); it takes no pointer. The line by the class the overview node gives it (overviewNode.ts), not `:has()`: a :has() over the
+   page's blocks re-matched them on each change (3.6 Přehled budgets, 5.4). */
+.atlas-document-editor .ProseMirror > p.atlas-modules-hint::before {
   content: "Napište / a zvolte „Moduly produktu“"; float: left; height: 0; color: var(--text-dim, var(--muted)); pointer-events: none;
 }
-.atlas-document-editor .ProseMirror:not([contenteditable="true"]) > [data-overview-kind="requirements"]:first-child + p:last-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+.atlas-document-editor .ProseMirror:not([contenteditable="true"]) > p.atlas-modules-hint::before {
   visibility: hidden;
 }
 /* Unread notifications on the phone's menu button, whose drawer holds the rail's count: a dot on the icon's corner, the button keeps its size. */

@@ -386,6 +386,24 @@ describe("navigation responses belong to the authenticated account", () => {
     // The preferred width is capped to leave 640 px of workspace on this viewport.
     expect(bounded.get('[role="separator"]').attributes('aria-valuenow')).toBe(String(Math.min(480, window.innerWidth - 640)));
   });
+  // 5.4: the tree filter's shortcut on a wide screen shows the filter in the rail; the phone's drawer made the workspace inert there and
+  // dimmed the scrollbar's room under a backdrop that a wide screen never draws.
+  it("the tree filter's shortcut on a wide screen opens the filter in the rail, not the phone's drawer", async () => {
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ matches: query === "(min-width: 1025px)", media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+    try {
+      const app = await mountApp(requestMock());
+      await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await flushPromises();
+      expect(app.find('.sidebar-tree-filter input, [data-tree-filter] input, .sidebar input[type="search"]').exists()).toBe(true);
+      expect(app.get('.sidebar').classes()).not.toContain('mobile-open');
+      // jsdom has no inert property, so Vue writes the binding as the attribute's text.
+      expect(app.get('main.workspace').attributes('inert')).not.toBe('true');
+      expect(document.documentElement.hasAttribute('data-menu-backdrop')).toBe(false);
+    } finally {
+      vi.mocked(window.matchMedia).mockImplementation(query => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+    }
+  });
   it("closes the mobile navigation with Escape and restores focus", async () => {
     const app = await mountApp(requestMock());
     const trigger = app.get('.mobile-menu[aria-label="Zobrazit boční navigaci"]');
@@ -744,7 +762,8 @@ describe("navigation responses belong to the authenticated account", () => {
     // against waitFor's 1 s wall-clock budget.
     await app.get('.profile-launch').trigger('click'); await settleLazyViews();
     expect(app.find('[data-profile-logout]').exists()).toBe(true);
-    await app.get('[data-profile-logout]').trigger('click'); await flushPromises();
+    // The sign-out loads the boards' store (its kept batches go with the account), a lazy chunk too.
+    await app.get('[data-profile-logout]').trigger('click'); await settleLazyViews();
     await app.get('input[autocomplete="username"]').setValue('reader');
     await app.get('input[autocomplete="current-password"]').setValue('test-password');
     await app.get('input[autocomplete="username"]').element.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -846,6 +865,18 @@ describe("navigation responses belong to the authenticated account", () => {
     expect(drafts.size).toBe(1);
     await switchToReader(app);
     expect(drafts.size).toBe(0);
+  });
+  it("forgets the board batches the server has not confirmed on sign-out (the boards' store loads only for it)", async () => {
+    const fetchMock = requestMock(path => {
+      if (path === "/api/auth/logout") return Promise.resolve(new Response(null, { status: 204 }));
+      if (path === "/api/auth/methods") return Promise.resolve(response({ builtinEnabled: true, providers: [] }));
+      if (path === "/api/auth/login") return Promise.resolve(response(reader));
+    });
+    const app = await mountApp(fetchMock);
+    storageValues.set("atlas.boardBatches:user-1:board-1", JSON.stringify([{ operationId: "op-1", tab: "t", after: 0, changes: [] }]));
+    onTestFinished(() => { storageValues.delete("atlas.boardBatches:user-1:board-1"); });
+    await switchToReader(app);
+    expect(storageValues.has("atlas.boardBatches:user-1:board-1")).toBe(false);
   });
   it("shows none of the previous account's personal state or backup warning to the next account", async () => {
     const second = { id: "user-2", username: "second", displayName: "Second Admin", isWikiAdmin: true, appearance: { layout: "connected", accent: "blue", mode: "system" } };
