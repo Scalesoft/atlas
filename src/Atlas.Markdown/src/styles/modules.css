@@ -5,9 +5,9 @@
 span.md-module { display: inline-flex; align-items: center; gap: .25rem; margin: 0 .1rem; padding: 0 2px; vertical-align: baseline; border-radius: 5px; max-width: calc(100% - .2rem); box-sizing: border-box; }
 /* At most the line (P17, 375 px): an inline element's chip ellipsizes inside it instead of running past the page. */
 span.md-module > * { min-width: 0; }
-.ProseMirror[contenteditable=true] .md-module:hover { border-color: var(--line, #dce2e8); }
 /* A click on the block opens its edit (block.ts), so it reads as clickable. */
-.ProseMirror[contenteditable=true] .md-module-editable:not([data-md-module=contactCard]):hover { cursor: pointer; background: color-mix(in srgb, var(--accent-soft, #e3f4f7) 14%, transparent); }
+@media (hover: hover) and (pointer: fine) { .ProseMirror[contenteditable=true] .md-module:hover { border-color: var(--line, #dce2e8); } }
+@media (hover: hover) and (pointer: fine) { .ProseMirror[contenteditable=true] .md-module-editable:not([data-md-module=contactCard]):hover { cursor: pointer; background: color-mix(in srgb, var(--accent-soft, #e3f4f7) 14%, transparent); } }
 .md-module.ProseMirror-selectednode { outline: 2px solid var(--accent, #58a9b9); outline-offset: var(--focus-offset, 2px); background: color-mix(in srgb, var(--accent-soft, #e3f4f7) 22%, transparent); }
 .md-module h3, .md-module p { margin: .3rem 0 .6rem; }
 /* A chip (a contact mention is a button) keeps its own look (chip.css); :where keeps this rule's weight for every other button. */
@@ -20,7 +20,7 @@ span.md-module > * { min-width: 0; }
 .md-module[data-md-module=tableOfContents] nav strong { display: block; font-size: 11px; font-weight: 600; color: var(--text-dim, #49676e); letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
 .md-module[data-md-module=tableOfContents] nav ul { list-style: none; padding: 0; margin: 0; }
 .md-module[data-md-module=tableOfContents] nav button { background: transparent; border: 0; font-size: 13px; padding: 4px 0; text-align: left; color: var(--text, #233044); }
-.md-module[data-md-module=tableOfContents] nav button:hover { color: var(--accent-ink, #164f5a); text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .md-module[data-md-module=tableOfContents] nav button:hover { color: var(--accent-ink, #164f5a); text-decoration: underline; } }
 .md-module .md-diagram { margin: 0; }
 .md-module .md-diagram figcaption { color: var(--text-dim, #49676e); font-size: 12px; margin-top: 10px; }
 .md-module-dialog { width: min(560px, calc(100vw - 32px)); max-height: 85vh; box-sizing: border-box; overflow: auto; border: 1px solid var(--md-border, #dce2e8); border-radius: var(--radius-lg, 12px); padding: 24px; background: var(--paper, var(--md-surface, #fff)); color: var(--md-text, #233044); box-shadow: var(--shadow-modal, 0 20px 90px rgb(16 32 57 / .2)); }
@@ -67,7 +67,7 @@ span.md-module > * { min-width: 0; }
   padding: 6px 10px; border: none; border-radius: var(--radius-sm, 6px); background: transparent;
   color: var(--text, #102f36); font-size: 13px; text-align: left; cursor: pointer;
 }
-.md-context-choices button:hover { background: var(--bg-3, #e2eef0); }
+@media (hover: hover) and (pointer: fine) { .md-context-choices button:hover { background: var(--bg-3, #e2eef0); } }
 .md-context-choices button[aria-checked=true] { background: var(--accent-soft, #e3f4f7); color: var(--accent-ink, #164f5a); }
 .md-context-choices .md-context-choice-swatch { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; }
 .md-context-choices button[data-variant=note] .md-context-choice-swatch { background: #5684c4; }
@@ -87,7 +87,6 @@ span.md-module > * { min-width: 0; }
   background: var(--bg-2, #fff); color: var(--text-dim, #667085); cursor: pointer; transition: color var(--md-motion-fast) var(--md-motion-ease), border-color var(--md-motion-fast) var(--md-motion-ease);
 }
 @media (hover: hover) and (pointer: fine) { .md-read-action:hover { color: var(--text, #233044); border-color: var(--accent, #58a9b9); } }
-.md-read-action:focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #58a9b9)); outline-offset: 2px; }
 .md-read-action[data-state=copied] { color: var(--accent, #2f7f90); }
 @media (hover: none) { .md-read-actions { opacity: 1; } .md-read-actions > .md-read-action { width: 44px; height: 44px; } }
 .md-block-zoom-body { display: flex; justify-content: center; align-items: center; min-height: 40vh; }
@@ -106,7 +105,7 @@ span.md-module > * { min-width: 0; }
 /* The pulse only while it is being drawn (nothing moves outside the view or once it waits for the viewport). */
 .md-module:is([data-md-render-state=queued], [data-md-render-state=loading]) .md-module-stub::before {
   animation: md-fade-in var(--atlas-motion-fast, var(--md-motion-fast)) var(--atlas-ease-out, ease-out) var(--atlas-motion-defer, var(--md-motion-fast)) backwards,
-    md-module-stub-pulse var(--md-motion-loop) ease-in-out calc(var(--atlas-motion-defer, var(--md-motion-fast)) + var(--atlas-motion-fast, var(--md-motion-fast))) infinite;
+    md-module-stub-pulse var(--md-motion-loop) var(--md-motion-ease-io) calc(var(--atlas-motion-defer, var(--md-motion-fast)) + var(--atlas-motion-fast, var(--md-motion-fast))) infinite;
 }
 .md-module-stub ~ [data-module-runtime] { opacity: 0; }
 [data-module-runtime] { transition: opacity var(--atlas-motion-fast, var(--md-motion-fast)) var(--atlas-ease-out, ease-out); }

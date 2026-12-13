@@ -17,7 +17,7 @@
 }
 .md-picker-heading { margin: 0 0 16px; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .md-picker-close { width: var(--control-h-sm, 32px); height: var(--control-h-sm, 32px); padding: 0; border: 0; background: transparent; color: var(--text-dim, #49676e); }
-.md-picker-close:hover { background: var(--bg-3, #e2eef0); color: var(--text, #102f36); }
+@media (hover: hover) and (pointer: fine) { .md-picker-close:hover { background: var(--bg-3, #e2eef0); color: var(--text, #102f36); } }
 .md-picker-label { display: block; color: var(--text-dim, #49676e); font-size: 12px; }
 .md-picker-input { display: block; margin-top: 6px; }
 .md-picker-input::placeholder { color: var(--text-dimmer, #71878c); opacity: 1; }

@@ -12,7 +12,7 @@
 .md-attachment-body .md-attachment-empty { margin-top: 3px; font-style: italic; }
 .md-attachment > a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex-shrink: 0; white-space: nowrap; font-size: 12px; font-weight: 550; text-decoration: none !important; color: var(--accent-ink, #26758a); border: 1px solid var(--line, #d8e7eb); border-radius: 8px; padding: 8px 11px; background: var(--paper, #fff); }
 .md-attachment-download > svg { width: 16px; height: 16px; }
-.md-attachment > a:hover { background: var(--accent-soft, #e5f5f8); border-color: var(--accent-line, #9dcbd6); }
+@media (hover: hover) and (pointer: fine) { .md-attachment > a:hover { background: var(--accent-soft, #e5f5f8); border-color: var(--accent-line, #9dcbd6); } }
 .md-attachment > a:focus-visible { outline: 2px solid var(--accent, #4f9fb1); outline-offset: 3px; }
 .md-attachment-file-picker { display: grid; gap: 12px; padding: 18px; border: 1px dashed var(--accent-line, #9dcbd6); border-radius: 9px; background: var(--accent-soft, #e5f5f8); text-align: center; }
 .md-attachment-file-picker input { width: 100%; min-width: 0; font: inherit; font-size: 12px; }
@@ -24,7 +24,7 @@
 /* The body needs a basis to wrap at: with flex-basis 0 the buttons kept the row and squeezed the name to one letter a line. */
 @media (max-width: 480px) { .md-attachment { gap: 12px; padding: 13px; flex-wrap: wrap; } .md-attachment-body { flex-basis: 10rem; } .md-attachment > a { margin-left: auto; } }
 .md-attachment-body [data-editable] { cursor: text; border-radius: 4px; outline-offset: 2px; transition: background var(--md-motion-fast) var(--md-motion-ease); }
-.md-attachment-body [data-editable]:hover { background: var(--accent-soft, #e5f5f8); }
+@media (hover: hover) and (pointer: fine) { .md-attachment-body [data-editable]:hover { background: var(--accent-soft, #e5f5f8); } }
 .md-attachment-body [data-editable]:focus-visible { outline: 2px solid var(--accent, #4f9fb1); }
 .md-attachment-body [data-editing] { display: none; }
 .md-attachment-description:empty::before { content: attr(data-placeholder); color: var(--text-dim, #657b80); font-style: italic; }

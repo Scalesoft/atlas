@@ -242,7 +242,6 @@ const motionLiteralAllowlist = new Map([
   ['assist/assist.css|380ms', 'keep: assist-own duration (--md-assist-morph), the morph of the module has no editor token'],
   ['assist/assist.css|360ms', 'keep: assist-own duration (--md-assist-solidify)'],
   ['concealment/style.css|180ms', 'keep: functional — the hold-progress thread follows the gesture, not a style'],
-  ['ui/CollaborationNotice.vue|3.6s', 'keep: functional status indicator (O7), slow breathing, stands still under reduced motion'],
 ])
 const motionLiteralUsed = new Set()
 for (const file of sourceFiles(source).filter(file => /\.(css|vue)$/.test(file) && file !== motionSource)) {

@@ -59,7 +59,7 @@ const badge = computed<Badge>(() => {
   letter-spacing: 0.04em;
   white-space: nowrap;
   color: var(--text-dimmer);
-  transition: color var(--md-motion-fast);
+  transition: color var(--md-motion-fast) var(--md-motion-ease);
 }
 .collab-ic { font-size: 10px; }
 .tone-ok { color: var(--chip-green-fg); }

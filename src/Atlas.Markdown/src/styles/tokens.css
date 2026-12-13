@@ -37,7 +37,7 @@
    any button, menu item, field or link inside one of these containers gets the same ring, so a
    keyboard user tabbing from the host shell into the editor never sees the outline change shape,
    width, offset or colour. Component stylesheets must not declare their own outline/outline-offset. */
-:where(.md-editor, .md-context-popover, .md-suggestion-popup, .md-picker, .md-module-dialog, .md-module, .md-document-history, .md-section-review)
+:where(.md-editor, .md-context-popover, .md-suggestion-popup, .md-picker, .md-module-dialog, .md-module, .md-document-history, .md-section-review, .md-image-zoom)
   :is(button, [role^="menuitem"], input, textarea, select, a, summary, [tabindex]):focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);

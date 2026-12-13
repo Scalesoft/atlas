@@ -96,7 +96,7 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .port::before, .grip::before { transition: background-color var(--md-motion-fast) var(--md-motion-ease), scale var(--md-motion-fast) var(--md-motion-ease); }
 .port:active::before, .grip:active::before { scale: calc(.9 + var(--md-motion-pop-from, .8) * .1); }
 .bar > button[aria-pressed=true] { background: var(--accent-soft, #e3f4f7); color: var(--accent-ink, #123f49); }
-.bar > button:disabled { opacity: .45; cursor: default; }
+.bar > button:disabled { opacity: .5; cursor: default; }
 .bar[data-for=node] { translate: -50% calc(-100% - 20px); }
 .bar[data-below] { translate: -50% 10px; }
 .bar[data-beside=right] { translate: 0 -50%; }
@@ -108,6 +108,10 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 .bar > .separator { width: 1px; height: 18px; margin: 0 3px; background: var(--line, #d7dee6); }
 :is(.bar > button, .rename):focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
 /* An edge answers along its whole line: a wide invisible stroke over it (handles.ts) shows a halo of the accent under the pointer,
+   and the selected edge keeps a stronger one and draws its line in the accent; focus is a ring with a gap around the line, as a board's
+   connector has (2 px accent, 2 px off it), never animated: the hit stroke is 11 px wide in the accent and the filter of drawing.ts cuts
+   its middle out (an outline would frame the whole box of a slanted line). Same specificity, in this order: focus over selection over hover. */
+/* An edge answers along its whole line: a wide invisible stroke over it (handles.ts) shows a halo of the accent under the pointer,
    and the selected edge keeps a stronger one and draws its line in the accent; focus is the strongest halo, never animated (an
    outline would frame the whole box of a slanted line). Same specificity, in this order: focus over selection over hover. */
 .md-edge-hit { fill: none !important; stroke: transparent !important; stroke-width: 14px !important; stroke-linecap: round; pointer-events: stroke; cursor: pointer;
@@ -115,7 +119,7 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
 @media (hover: hover) and (pointer: fine) { :host([data-interactive]) .md-edge-hit:hover { stroke: color-mix(in srgb, var(--accent, #58a9b9) 18%, transparent) !important; } }
 :host([data-interactive]) .md-edge-hit[data-selected] { stroke: color-mix(in srgb, var(--accent, #58a9b9) 28%, transparent) !important; }
 :host([data-interactive]) .md-edge-hit:focus { outline: none; }
-:host([data-interactive]) .md-edge-hit:focus-visible { stroke: color-mix(in srgb, var(--accent, #58a9b9) 45%, transparent) !important; transition: none; }
+:host([data-interactive]) .md-edge-hit:focus-visible { stroke: var(--accent, #58a9b9) !important; stroke-width: 11px !important; filter: url(#md-edge-ring); transition: none; }
 :host([data-interactive]) .edgePaths path { transition: stroke var(--md-motion-fast) var(--md-motion-ease); }
 :host([data-interactive]) .edgePaths path[data-selected] { stroke: var(--accent, #58a9b9) !important; }
 .rename { box-sizing: border-box; min-width: 80px; border: 1px solid var(--accent, #58a9b9); border-radius: 6px; padding: 3px 6px; font: 14px/1.3 var(--font-sans, sans-serif); color: var(--text, #102f36); background: var(--paper, #ffffff); text-align: center; box-shadow: 0 4px 14px rgb(0 0 0 / .12); }
@@ -152,7 +156,8 @@ svg[data-leaving] { position: absolute; top: 0; left: 50%; translate: -50% 0; po
   box-shadow: 0 0 0 2px var(--paper, #ffffff), 0 1px 4px rgb(0 0 0 / .25); transition: background-color var(--md-motion-fast) var(--md-motion-ease); }
 .grip[data-end=from]::before { background: var(--paper, #ffffff); }
 @media (hover: hover) and (pointer: fine) { .grip:hover::before { background: var(--accent-soft, #e3f4f7); } }
-.grip[data-origin]::before, .grip[data-origin]:hover::before { background: var(--accent, #176b77); }
+.grip[data-origin]::before { background: var(--accent, #176b77); }
+@media (hover: hover) and (pointer: fine) { .grip[data-origin]:hover::before { background: var(--accent, #176b77); } }
 .grip[data-origin], .grip:active { cursor: grabbing; }
 /* While a line is dragged or an end is chosen, the drawing's lines let the pointer through to the nodes under them, and it shows the
    cursor of a drawn line; a participant a message may end on is outlined like a node. */

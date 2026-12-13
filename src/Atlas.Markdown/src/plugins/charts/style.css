@@ -8,8 +8,9 @@
 .md-chart-data button { font-size: .75em; margin-block-start: .3rem; }
 .md-chart-head { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .md-chart-title { font-size: 15px; font-weight: 650; letter-spacing: -.015em; margin: 0; flex: 1 1 auto; min-width: 0; }
-.md-chart-title[tabindex] { cursor: text; border-radius: 4px; transition: background-color var(--md-motion-fast); }
-.md-chart-title[tabindex]:hover, .md-chart-title[tabindex]:focus-visible { background: var(--accent-soft, #e3f4f7); }
+.md-chart-title[tabindex] { cursor: text; border-radius: 4px; transition: background-color var(--md-motion-fast) var(--md-motion-ease); }
+.md-chart-title[tabindex]:focus-visible { background: var(--accent-soft, #e3f4f7); }
+@media (hover: hover) and (pointer: fine) { .md-chart-title[tabindex]:hover { background: var(--accent-soft, #e3f4f7); } }
 .md-chart-title-input { width: 100%; box-sizing: border-box; font: inherit; }
 [data-editable] .md-chart-data { cursor: pointer; }
 .md-chart-status { color: var(--text-dim, #49676e); font-size: 11px; margin: .4rem 0; }
@@ -26,7 +27,7 @@
 .md-chart-inspector .md-chart-data th input { font-weight: 600; padding-right: 26px; }
 .md-chart-inspector .md-chart-data .md-chart-remove { padding: 0; width: 22px; height: 24px; border: 0; background: transparent; font-size: 16px; opacity: .45; margin: 0; }
 .md-chart-inspector .md-chart-data th .md-chart-remove { position: absolute; right: 2px; top: 5px; }
-.md-chart-inspector .md-chart-data .md-chart-remove:hover { opacity: 1; color: var(--red, #b54b67); }
+@media (hover: hover) and (pointer: fine) { .md-chart-inspector .md-chart-data .md-chart-remove:hover { opacity: 1; color: var(--red, #b54b67); } }
 .md-chart-inspector .md-module-actions { flex-wrap: wrap; }
 .md-chart-type-popover { width: min(348px, calc(100vw - 24px)); }
 .md-chart-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -34,9 +35,9 @@
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
   min-width: 0; padding: 12px; border-radius: 9px; text-align: start;
   border: 1px solid var(--line, #d4e4e7); background: var(--bg, #fff);
-  transition: background-color var(--md-motion-fast), border-color var(--md-motion-fast), box-shadow var(--md-motion-fast);
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease), border-color var(--md-motion-fast) var(--md-motion-ease), box-shadow var(--md-motion-fast) var(--md-motion-ease);
 }
-.md-chart-types .md-chart-type-card:hover { border-color: var(--accent-line, #b8d8de); }
+@media (hover: hover) and (pointer: fine) { .md-chart-types .md-chart-type-card:hover { border-color: var(--accent-line, #b8d8de); } }
 .md-chart-type-preview { display: flex; align-items: center; height: 38px; margin-bottom: 5px; color: var(--accent-ink, #246979); }
 .md-chart-type-preview svg { width: 34px; height: 34px; }
 .md-chart-type-label { font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--text, #102f36); }

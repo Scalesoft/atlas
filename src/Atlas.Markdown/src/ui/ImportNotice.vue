@@ -43,6 +43,6 @@ const title = computed(() => degradedNoticeTitle(props.parts.reduce((sum, part) 
   flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -3px -5px 0 0; padding: 0;
   border: 0; border-radius: var(--radius-sm, 6px); background: transparent; color: var(--text-dim, #64748b); cursor: pointer;
 }
-.md-import-notice-dismiss:hover { background: var(--accent-soft, rgb(14 56 66 / 6%)); color: var(--text, #1f2933); }
+@media (hover: hover) and (pointer: fine) { .md-import-notice-dismiss:hover { background: var(--accent-soft, rgb(14 56 66 / 6%)); color: var(--text, #1f2933); } }
 .md-import-notice-dismiss svg { width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); }
 </style>

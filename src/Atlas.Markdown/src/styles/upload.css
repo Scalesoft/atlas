@@ -19,10 +19,10 @@
   color: inherit; cursor: pointer; opacity: 0.7;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.md-editor .md-upload-err-x:hover,
 .md-editor .md-upload-err-x:focus-visible { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .md-editor .md-upload-err-x:hover { opacity: 1; } }
 .md-editor .md-err-enter-active,
-.md-editor .md-err-leave-active { transition: opacity var(--md-motion-fast), transform var(--md-motion-fast) var(--md-motion-ease); }
+.md-editor .md-err-leave-active { transition: opacity var(--md-motion-fast) var(--md-motion-ease), transform var(--md-motion-fast) var(--md-motion-ease); }
 .md-editor .md-err-enter-from,
 .md-editor .md-err-leave-to { opacity: 0; transform: translateY(-4px); }
 

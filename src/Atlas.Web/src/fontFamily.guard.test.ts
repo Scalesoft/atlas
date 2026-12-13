@@ -28,6 +28,11 @@ describe("typeface", () => {
     expect(shell).toMatch(new RegExp(`--atlas-font-sans:\\s*"${registered}",`));
   });
 
+  it("is also what the root's --font-sans carries: Tailwind's theme sets it to a system stack, which the editor's body-level toolbars and menus inherit", () => {
+    const tailwind = readFileSync(join(sourceRoot, "styles/tailwind.css"), "utf8");
+    expect(tailwind).toMatch(/:root\s*\{[^}]*--font-sans:\s*var\(--atlas-font-sans\)/);
+  });
+
   it("is never named by a family nobody registers", () => {
     const findings: string[] = [];
     for (const file of files(sourceRoot)) {

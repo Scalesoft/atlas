@@ -35,6 +35,10 @@ export interface SuggestionPopupOptions {
   maxHeight?: number
 }
 
+/** The leave is as long as --md-motion-fast (120 ms); a portal still there after this is removed anyway. */
+const LEAVE_LIMIT_MS = 400
+const LEAVE_ANIMATION = 'md-popover-leave'
+
 export function createSuggestionPopup(opts: SuggestionPopupOptions): SuggestionPopup {
   const placement = opts.placement ?? 'bottom-start'
   let getReferenceRect = opts.getReferenceRect
@@ -131,7 +135,22 @@ export function createSuggestionPopup(opts: SuggestionPopupOptions): SuggestionP
     releaseOverlay()
     releasePopover()
     ownerDocument.removeEventListener('pointerdown', outside)
-    wrap.remove()
+    leave()
+  }
+
+  /**
+   * A menu that was shown leaves the way it came (nothing disappears abruptly): its list fades out (suggestions.css, a fade only under
+   * reduced motion) while the portal is inert, and goes when that animation has ended (a safety timeout beside it). One that was never
+   * shown, or where nothing animates, goes at once.
+   */
+  function leave() {
+    if (wrap.dataset.positioned !== 'true') { wrap.remove(); return }
+    wrap.inert = true; wrap.style.pointerEvents = 'none'; wrap.dataset.leaving = ''
+    // The leave itself (the rows' transitions end on their own); a browser without animations goes at once.
+    const leaving = (wrap.getAnimations?.({ subtree: true }) ?? []).filter(animation => (animation as CSSAnimation).animationName === LEAVE_ANIMATION)
+    if (!leaving.length) { wrap.remove(); return }
+    const timer = view.setTimeout(() => wrap.remove(), LEAVE_LIMIT_MS)
+    void Promise.allSettled(leaving.map(animation => animation.finished)).then(() => { view.clearTimeout(timer); wrap.remove() })
   }
 
   return {

@@ -121,6 +121,7 @@ export function createSuggestionList(options: {
       if (next === undefined) return false
       selected = enabled[next]!; active(); reveal(); return true
     },
-    destroy() { clear(); element.remove() },
+    // A popup that is fading this list out (popup.ts) removes it itself when the fade is over.
+    destroy() { clear(); if (!element.closest('[data-leaving]')) element.remove() },
   }
 }

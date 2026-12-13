@@ -55,10 +55,12 @@
   background: color-mix(in srgb, var(--accent, #58a9b9) 16%, transparent);
   transition: background-color var(--md-motion-target) var(--md-motion-ease);
 }
-.md-block-inserter:has(button:hover)::before, .md-block-inserter:has(button:hover)::after,
-.md-block-inserter:focus-within::before, .md-block-inserter:focus-within::after {
+.md-block-inserter:focus-within::before,
+.md-block-inserter:focus-within::after {
   background: color-mix(in srgb, var(--accent, #58a9b9) 28%, transparent);
 }
+@media (hover: hover) and (pointer: fine) { .md-block-inserter:has(button:hover)::before,
+  .md-block-inserter:has(button:hover)::after { background: color-mix(in srgb, var(--accent, #58a9b9) 28%, transparent); } }
 .md-block-inserter button {
   width: 28px; height: 24px; padding: 4px 6px; border: 0; border-radius: 6px;
   background: transparent; color: inherit; cursor: pointer; pointer-events: auto;
@@ -69,9 +71,10 @@
 .md-block-inserter-fade-leave-active { transition: opacity var(--md-motion-fast) var(--md-motion-ease); }
 .md-block-inserter-fade-enter-from, .md-block-inserter-fade-leave-to { opacity: 0; }
 .md-block-inserter[inert] button { pointer-events: none; }
-.md-block-inserter button:hover, .md-block-inserter button:focus-visible {
+.md-block-inserter button:focus-visible {
   color: var(--accent, #58a9b9); background: color-mix(in srgb, var(--accent, #58a9b9) 8%, transparent);
 }
+@media (hover: hover) and (pointer: fine) { .md-block-inserter button:hover { color: var(--accent, #58a9b9); background: color-mix(in srgb, var(--accent, #58a9b9) 8%, transparent); } }
 .md-block-inserter svg { width: 14px; height: 14px; }
 /* Follows the pointer by `translate` on its own layer (dragCard.ts); the lift keeps animating `transform`. */
 .md-drag-preview-clone {

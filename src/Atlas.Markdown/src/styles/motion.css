@@ -11,6 +11,8 @@
   --md-motion-glow: 1600ms; --md-motion-loop: 1600ms; --md-motion-spin: 800ms; --md-motion-pulse: 1000ms;
   --md-motion-ease: cubic-bezier(.22, 1, .36, 1); --md-motion-ease-io: cubic-bezier(.65, 0, .35, 1);
   --md-motion-rise: 4px; --md-motion-pop-from: .8;
+  /* The slow breath of a status that waits (an offline notice): one signature length, never work in progress, still under reduced motion. */
+  --md-motion-breathe: 3600ms;
   --md-motion-time-scale: 1;
   /* The invisible ink and the secrets vault (O6): their own long signature timing, never the quick editor one. */
   --md-conceal-fast: 200ms; --md-conceal-enter: 520ms; --md-conceal-unfold: 900ms; --md-conceal-roll: 2800ms;
@@ -18,7 +20,7 @@
   --md-conceal-ease: cubic-bezier(.22, 1, .36, 1); --md-conceal-ease-rail: cubic-bezier(.2, 1.2, .4, 1); --md-conceal-ease-roll: cubic-bezier(.45, .05, .3, 1);
 }
 /* An alias resolves where a host may remap the token it points to. */
-:where(:root, .md-editor) { --md-motion-surface: var(--md-motion-target); }
+:where(:root, .md-editor) { --md-motion-surface: var(--md-motion-target); --md-motion-press: calc(.9 + var(--md-motion-pop-from, .8) * .1); }
 /* The one plain fade-in the editor's surfaces share (stubs, drop guides, the picker backdrop, the history's loading note, the secrets under reduced motion). */
 @keyframes md-fade-in { from { opacity: 0; } }
 /*

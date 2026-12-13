@@ -122,6 +122,24 @@ function parse(svg: string, view: Window & typeof globalThis) {
   return root?.localName === 'svg' && root.namespaceURI === SVG ? root : undefined
 }
 
+/**
+ * The ring of a line focused from the keyboard (drawing.css): the line's wide hit stroke, drawn 11 px wide, loses its middle to this filter,
+ * which leaves a rim of 2 px, so a gap of 2 px each side of the line shows between the ring and the line (the board's connectors wear the
+ * same). The region is the drawing's own: a horizontal line has a bounding box of no height, and the default region (the box) would be empty.
+ */
+function ringFilter(root: Element) {
+  const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  if (box.length !== 4 || !box.every(Number.isFinite)) return
+  const doc = root.ownerDocument, filter = doc.createElementNS(SVG, 'filter')
+  const [x, y, width, height] = [box[0]! - 20, box[1]! - 20, box[2]! + 40, box[3]! + 40]
+  for (const [name, value] of Object.entries({ id: 'md-edge-ring', filterUnits: 'userSpaceOnUse', x, y, width, height, 'color-interpolation-filters': 'sRGB' })) filter.setAttribute(name, String(value))
+  const erode = doc.createElementNS(SVG, 'feMorphology'), cut = doc.createElementNS(SVG, 'feComposite')
+  for (const [name, value] of Object.entries({ in: 'SourceGraphic', operator: 'erode', radius: 2, result: 'inner' })) erode.setAttribute(name, String(value))
+  for (const [name, value] of Object.entries({ in: 'SourceGraphic', in2: 'inner', operator: 'out' })) cut.setAttribute(name, String(value))
+  filter.append(erode, cut)
+  const defs = doc.createElementNS(SVG, 'defs'); defs.append(filter); root.prepend(defs)
+}
+
 /** Mermaid's SVG as a node of `doc`: naturally sized and with nothing in it that runs or fetches. Undefined when it is no SVG. */
 export function diagramDrawing(svg: string, doc: Document): SVGSVGElement | undefined {
   const view = doc.defaultView
@@ -135,5 +153,6 @@ export function diagramDrawing(svg: string, doc: Document): SVGSVGElement | unde
   }
   clean(root)
   roundBoxes(root)
+  ringFilter(root)
   return doc.importNode(root, true) as unknown as SVGSVGElement
 }

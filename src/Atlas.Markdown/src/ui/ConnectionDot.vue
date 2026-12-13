@@ -123,10 +123,10 @@ const outages = computed(() => {
   cursor: pointer;
   /* A healthy link should be findable but never demand attention. */
   opacity: .32;
-  transition: opacity var(--md-motion-fast), color var(--md-motion-fast);
+  transition: opacity var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease);
 }
-.md-link-dot:hover .md-link-dot-button,
 .md-link-dot-button:focus-visible { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .md-link-dot:hover .md-link-dot-button { opacity: 1; } }
 .md-link-dot:not([data-level="live"]) .md-link-dot-button { opacity: 1; }
 
 /* Segments dim from the top down, so the meter reads as strength without swapping drawings.

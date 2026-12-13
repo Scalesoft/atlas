@@ -188,6 +188,8 @@ if ($editorChanged) {
         Set-Location $editor
         node tests/contracts/architecture.mjs
         if ($LASTEXITCODE) { "__EXIT__=$LASTEXITCODE"; return }
+        node --test tests/contracts/styles.test.mjs
+        if ($LASTEXITCODE) { "__EXIT__=$LASTEXITCODE"; return }
         node --test tests/package/bundle-budget.test.mjs
         "__EXIT__=$LASTEXITCODE"
     }

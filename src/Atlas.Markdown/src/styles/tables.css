@@ -37,7 +37,7 @@
   border: 0;
   border-right: 1px solid color-mix(in oklab, var(--accent-line, #9dcbd6) 48%, #e1ecef);
   border-bottom: 1px solid color-mix(in oklab, var(--accent-line, #9dcbd6) 48%, #e1ecef);
-  transition: background-color var(--md-motion-fast), box-shadow var(--md-motion-fast);
+  transition: background-color var(--md-motion-fast) var(--md-motion-ease), box-shadow var(--md-motion-fast) var(--md-motion-ease);
 }
 .md-editor .editor-body .tableWrapper > table th {
   color: color-mix(in oklab, var(--text, #12333a) 88%, #416d77);
@@ -47,12 +47,10 @@
 }
 .md-editor .editor-body .tableWrapper > table tr:last-child > * { border-bottom: 0; }
 .md-editor .editor-body .tableWrapper > table tr > *:last-child { border-right: 0; }
-.md-editor .editor-body .tableWrapper > table td:hover,
-.md-editor .editor-body .tableWrapper > table th:hover {
-  background: color-mix(in oklab, var(--accent-soft, #e5f5f8) 48%, var(--paper, #ffffff));
-}
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tableWrapper > table td:hover,
+  .md-editor .editor-body .tableWrapper > table th:hover { background: color-mix(in oklab, var(--accent-soft, #e5f5f8) 48%, var(--paper, #ffffff)); } }
 .md-editor .editor-body .tableWrapper > table :is(td, th) {
-  transition: box-shadow var(--md-motion-base);
+  transition: box-shadow var(--md-motion-base) var(--md-motion-ease);
 }
 .md-editor .editor-body .tableWrapper > table .selectedCell {
   background: var(--tt-selected-bg, transparent);
@@ -66,7 +64,7 @@
      wrapper made every frame's layerization cost ~190 ms on an 846-row page (3.6-G open trace). */
   pointer-events: none;
   background: color-mix(in oklab, var(--accent, #4f9fb1) 7%, transparent);
-  opacity: 0; transition: opacity var(--md-motion-base);
+  opacity: 0; transition: opacity var(--md-motion-base) var(--md-motion-ease);
 }
 .md-editor .editor-body .tableWrapper > table .selectedCell::after { opacity: 1; }
 /* The selected table is a selected component (P12): the shared outline, as .md-component-selected draws it. */
@@ -97,16 +95,16 @@
   transition: opacity var(--md-motion-target) var(--md-motion-ease);
   z-index: 4;
 }
-/* Overlay is surfaced when the cursor sits anywhere over the table OR over
-   one of the chips/inserts (they live geometrically outside the wrapper
-   rect, so the wrapper's `:hover` doesn't catch them — `:has()` does). */
-.md-editor .editor-body .tableWrapper:hover .tt-table-controls,
-.md-editor .editor-body .tt-table-controls:hover,
 .md-editor .editor-body .tt-table-controls:focus-within,
 .md-editor .editor-body .tableWrapper:has(.tt-table-controls [data-selected]) .tt-table-controls,
 .md-editor .editor-body .tableWrapper:has(.tt-table-controls [data-active]) .tt-table-controls {
   opacity: 1;
 }
+/* Overlay is surfaced when the cursor sits anywhere over the table OR over
+   one of the chips/inserts (they live geometrically outside the wrapper
+   rect, so the wrapper's `:hover` doesn't catch them — `:has()` does). */
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tableWrapper:hover .tt-table-controls,
+  .md-editor .editor-body .tt-table-controls:hover { opacity: 1; } }
 .md-editor .editor-body .tt-table-col-rail,
 .md-editor .editor-body .tt-table-row-rail {
   position: absolute;
@@ -131,7 +129,7 @@
      and made it hard to spot which row/col an action targets. */
   opacity: 0;
   transform: scale(0.96);
-  transition: opacity var(--md-motion-target) var(--md-motion-ease), transform var(--md-motion-target) var(--md-motion-ease), background var(--md-motion-fast), color var(--md-motion-fast);
+  transition: opacity var(--md-motion-target) var(--md-motion-ease), transform var(--md-motion-target) var(--md-motion-ease), background var(--md-motion-fast) var(--md-motion-ease), color var(--md-motion-fast) var(--md-motion-ease);
   font-family: inherit;
   padding: 0;
 }
@@ -201,12 +199,17 @@
   width: 24px;
   border-radius: 6px 2px 2px 6px;
 }
-.md-editor .editor-body .tt-table-col-chip:hover,
-.md-editor .editor-body .tt-table-row-chip:hover,
 .md-editor .editor-body .tt-table-col-chip:focus-visible,
 .md-editor .editor-body .tt-table-row-chip:focus-visible {
   background: color-mix(in oklab, var(--accent-soft, #e5f5f8) 90%, #ffffff);
   color: var(--accent-ink, #123f49);
+}
+@media (hover: hover) and (pointer: fine) {
+  .md-editor .editor-body .tt-table-col-chip:hover,
+  .md-editor .editor-body .tt-table-row-chip:hover {
+    background: color-mix(in oklab, var(--accent-soft, #e5f5f8) 90%, #ffffff);
+    color: var(--accent-ink, #123f49);
+  }
 }
 .md-editor .editor-body .tt-table-handle-grip {
   display: inline-flex;
@@ -230,21 +233,23 @@
   color: var(--chip-red-fg, var(--red, #b83e46));
   cursor: pointer;
   opacity: 0;
-  transition: background var(--md-motion-fast), opacity var(--md-motion-fast);
+  transition: background var(--md-motion-fast) var(--md-motion-ease), opacity var(--md-motion-fast) var(--md-motion-ease);
 }
 .md-editor .editor-body .tt-table-row-chip .tt-table-handle-del {
   right: calc(50% - 10px);
   bottom: 2px;
 }
-.md-editor .editor-body .tt-table-col-chip:hover .tt-table-handle-del,
 .md-editor .editor-body .tt-table-col-chip:focus .tt-table-handle-del,
-.md-editor .editor-body .tt-table-row-chip:hover .tt-table-handle-del,
 .md-editor .editor-body .tt-table-row-chip:focus .tt-table-handle-del {
   opacity: 1;
 }
-.md-editor .editor-body .tt-table-handle-del:hover {
-  background: var(--accent-soft, #e3f4f7);
-  background: color-mix(in oklab, var(--red, #b83e46) 14%, transparent);
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tt-table-col-chip:hover .tt-table-handle-del,
+  .md-editor .editor-body .tt-table-row-chip:hover .tt-table-handle-del { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) {
+  .md-editor .editor-body .tt-table-handle-del:hover {
+    background: var(--accent-soft, #e3f4f7);
+    background: color-mix(in oklab, var(--red, #b83e46) 14%, transparent);
+  }
 }
 .md-editor .editor-body .tt-table-handle-del::after { content: ""; width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); background: currentColor; mask: var(--tt-ic-trash) center / contain no-repeat; }
 .md-editor .editor-body .tt-table-handle-grip { background: currentColor; mask: var(--tt-ic-grip) center / contain no-repeat; }
@@ -265,9 +270,9 @@
   opacity: 0;
   filter: drop-shadow(0 3px 8px rgba(19, 63, 73, 0.05));
   transition:
-    opacity var(--md-motion-fast),
-    background-color var(--md-motion-fast),
-    border-color var(--md-motion-fast);
+    opacity var(--md-motion-fast) var(--md-motion-ease),
+    background-color var(--md-motion-fast) var(--md-motion-ease),
+    border-color var(--md-motion-fast) var(--md-motion-ease);
   padding: 0;
 }
 .md-editor .editor-body .tt-table-col-insert::before,
@@ -277,7 +282,7 @@
   border-radius: 999px;
   background: color-mix(in oklab, var(--accent-line, #9dcbd6) 66%, transparent);
   opacity: .72;
-  transition: opacity var(--md-motion-fast), background-color var(--md-motion-fast), transform var(--md-motion-target) var(--md-motion-ease);
+  transition: opacity var(--md-motion-fast) var(--md-motion-ease), background-color var(--md-motion-fast) var(--md-motion-ease), transform var(--md-motion-target) var(--md-motion-ease);
 }
 .md-editor .editor-body .tt-table-col-insert::before {
   top: 0;
@@ -322,23 +327,22 @@
 .md-editor .editor-body .tt-table-row-insert[data-active] {
   transform: translateY(calc(var(--tt-insert-offset, 0px) - 50%)) scaleX(1);
 }
-.md-editor .editor-body .tt-table-col-insert:hover,
-.md-editor .editor-body .tt-table-row-insert:hover {
-  background: transparent;
-}
-.md-editor .editor-body .tt-table-col-insert:hover::before,
-.md-editor .editor-body .tt-table-row-insert:hover::before,
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tt-table-col-insert:hover,
+  .md-editor .editor-body .tt-table-row-insert:hover { background: transparent; } }
 .md-editor .editor-body .tt-table-col-insert:focus-visible::before,
 .md-editor .editor-body .tt-table-row-insert:focus-visible::before {
   opacity: 1;
   background: var(--accent, #58a9b9);
 }
-.md-editor .editor-body .tt-table-row-insert:hover {
-  transform: translateY(calc(var(--tt-insert-offset, 0px) - 50%)) scaleX(1);
+@media (hover: hover) and (pointer: fine) {
+  .md-editor .editor-body .tt-table-col-insert:hover::before,
+  .md-editor .editor-body .tt-table-row-insert:hover::before {
+    opacity: 1;
+    background: var(--accent, #58a9b9);
+  }
 }
-.md-editor .editor-body .tt-table-col-insert:hover {
-  transform: translateX(calc(var(--tt-insert-offset, 0px) - 50%)) scaleY(1);
-}
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tt-table-row-insert:hover { transform: translateY(calc(var(--tt-insert-offset, 0px) - 50%)) scaleX(1); } }
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tt-table-col-insert:hover { transform: translateX(calc(var(--tt-insert-offset, 0px) - 50%)) scaleY(1); } }
 .md-editor .editor-body .tt-table-col-insert .tt-insert-icon,
 .md-editor .editor-body .tt-table-row-insert .tt-insert-icon {
   position: absolute;
@@ -356,7 +360,7 @@
   border-radius: 50%;
   background: color-mix(in oklab, var(--paper, #ffffff) 88%, var(--accent-soft, #e5f5f8));
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent-line, #9dcbd6) 64%, transparent);
-  transition: transform var(--md-motion-fast) var(--md-motion-ease), background-color var(--md-motion-fast), box-shadow var(--md-motion-fast);
+  transition: transform var(--md-motion-fast) var(--md-motion-ease), background-color var(--md-motion-fast) var(--md-motion-ease), box-shadow var(--md-motion-fast) var(--md-motion-ease);
 }
 /* Keep the col-inserter's hit-region inside the wrapper's reserved 30px top gutter
    (see the .tableWrapper padding comment above), clear of the table itself. At the
@@ -374,13 +378,19 @@
 .md-editor .editor-body .tt-table-row-insert .tt-insert-icon { left: -10px; }
 .md-editor .editor-body .tt-table-col-insert,
 .md-editor .editor-body .tt-table-row-insert { z-index: 6; }
-.md-editor .editor-body .tt-table-col-insert:hover .tt-insert-icon,
-.md-editor .editor-body .tt-table-row-insert:hover .tt-insert-icon,
 .md-editor .editor-body .tt-table-col-insert:focus-visible .tt-insert-icon,
 .md-editor .editor-body .tt-table-row-insert:focus-visible .tt-insert-icon {
   transform: scale(1.08);
   background: #ffffff;
   box-shadow: 0 0 0 1px var(--accent, #58a9b9), 0 4px 12px rgba(16, 63, 73, .12);
+}
+@media (hover: hover) and (pointer: fine) {
+  .md-editor .editor-body .tt-table-col-insert:hover .tt-insert-icon,
+  .md-editor .editor-body .tt-table-row-insert:hover .tt-insert-icon {
+    transform: scale(1.08);
+    background: #ffffff;
+    box-shadow: 0 0 0 1px var(--accent, #58a9b9), 0 4px 12px rgba(16, 63, 73, .12);
+  }
 }
 
 /* V25 Phase 7 — column resize affordance. ProseMirror's tableColumnResizing
@@ -425,27 +435,27 @@ body.resize-cursor * {
   height: 4px;
   cursor: row-resize;
   background: transparent;
-  transition: background var(--md-motion-fast);
+  transition: background var(--md-motion-fast) var(--md-motion-ease);
   z-index: 5;
   /* Disable browser scroll/zoom gestures on touch so pointermove keeps
      firing instead of pointercancel. Without this, touch resize cancels
      on the first vertical move because the browser claims the gesture. */
   touch-action: none;
 }
-.md-editor .editor-body .tt-table-row-resize:hover,
 body.tt-row-resizing .md-editor .editor-body .tt-table-row-resize {
   background: var(--accent, #58a9b9);
 }
+@media (hover: hover) and (pointer: fine) { .md-editor .editor-body .tt-table-row-resize:hover { background: var(--accent, #58a9b9); } }
 body.tt-row-resizing {
   cursor: row-resize !important;
   user-select: none;
 }
 
 .md-editor .bubble-menu.table-menu .bb-danger { color: var(--chip-red-fg, #a62d38); }
-.md-editor .bubble-menu.table-menu .bb-danger:hover,
 .md-editor .bubble-menu.table-menu .bb-danger:focus-visible { background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 12%, transparent); }
-.md-editor .bubble-menu .bb-danger-hover:hover,
+@media (hover: hover) and (pointer: fine) { .md-editor .bubble-menu.table-menu .bb-danger:hover { background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 12%, transparent); } }
 .md-editor .bubble-menu .bb-danger-hover:focus-visible { color: var(--chip-red-fg, #a62d38); background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 10%, transparent); }
+@media (hover: hover) and (pointer: fine) { .md-editor .bubble-menu .bb-danger-hover:hover { color: var(--chip-red-fg, #a62d38); background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 10%, transparent); } }
 .md-editor .bubble-menu.table-menu {
   width: max-content;
   box-sizing: border-box;
@@ -472,10 +482,10 @@ body.tt-row-resizing {
   cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
   padding: 0;
-  transition: transform var(--md-motion-fast), border-color var(--md-motion-fast);
+  transition: transform var(--md-motion-fast) var(--md-motion-ease), border-color var(--md-motion-fast) var(--md-motion-ease);
 }
-.md-editor .bb-bg-swatch:hover,
 .md-editor .bb-bg-swatch:focus-visible { transform: scale(1.08); border-color: var(--text-dim, #49676e); }
+@media (hover: hover) and (pointer: fine) { .md-editor .bb-bg-swatch:hover { transform: scale(1.08); border-color: var(--text-dim, #49676e); } }
 .md-editor .bb-bg-swatch .bb-bg-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
 .md-editor .bb-bg-swatch.tone-none .bb-bg-dot {
   background: transparent;
@@ -509,7 +519,8 @@ body.tt-row-resizing {
   background: color-mix(in oklab, var(--red, #b83e46) 12%, transparent);
 }
 
-.md-editor .bb-table-actions hr { width: 100%; border: 0; border-top: 1px solid var(--border, #dbe8eb); margin: 4px 0; }
+/* The menu sits inside .editor-body, whose own hr rule (a 17 px line with 16 px of margin on the paper, and the host's) would give it a band of 56 px: out-ranked here. */
+.md-editor .editor-body .bb-popover.bb-table-actions hr { width: 100%; height: 0; border: 0; border-top: 1px solid var(--border, #dbe8eb); margin: 4px 0; background: none; }
 
 /* The same quiet selection and content preview as document block dragging. */
 .md-editor .tt-axis-drop-label {

@@ -2,7 +2,10 @@
    The track brings its look through --thumb-inset (its padding), --thumb-radius (its radius − border − padding),
    --thumb-bg and --thumb-shadow; the options lie above it. data-segmented makes the track the containing block of its
    options from the first render (the first measurement is relative to it), data-thumb says that the thumb is drawn
-   (placed) and, once it is ready, that it glides on the base token and the move curve like the underline of the tabs. */
+   (placed) and, once it is ready, that it glides on the base token and the move curve like the underline of the tabs. The thumb keeps
+   the width it was first measured at (--thumb-b) and is scaled to the chosen option's (--thumb-s) from its left edge, so a glide
+   animates transform alone; its corners are the track's radius, elliptical by the inverse of the scale, so they stay round once
+   the scale is applied. */
 [data-segmented] { position: relative; }
 [data-segmented] > * { position: relative; z-index: 1; }
 [data-thumb]::before {
@@ -12,11 +15,12 @@
   top: var(--thumb-inset, 0px);
   bottom: var(--thumb-inset, 0px);
   left: 0;
-  width: var(--thumb-w, 0px);
-  border-radius: var(--thumb-radius, 0px);
+  width: var(--thumb-b, var(--thumb-w, 0px));
+  border-radius: calc(var(--thumb-radius, 0px) / var(--thumb-s, 1)) / var(--thumb-radius, 0px);
   background: var(--thumb-bg, var(--surface));
   box-shadow: var(--thumb-shadow, var(--shadow));
-  transform: translateX(var(--thumb-x, 0px));
+  transform: translateX(var(--thumb-x, 0px)) scaleX(var(--thumb-s, 1));
+  transform-origin: 0 50%;
   pointer-events: none;
 }
-[data-thumb="ready"]::before { transition: transform var(--atlas-motion-base) var(--atlas-ease-inout), width var(--atlas-motion-base) var(--atlas-ease-inout); }
+[data-thumb="ready"]::before { transition: transform var(--atlas-motion-base) var(--atlas-ease-inout); }

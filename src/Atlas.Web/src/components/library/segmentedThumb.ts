@@ -13,7 +13,8 @@ export interface SegmentedThumbAttributes { "data-segmented"?: string; "data-thu
  * Bind the result on the track (`v-bind="thumb"`): `data-segmented` from the first render on (it makes the track the
  * containing block of its options, so the very first measurement is relative to the track and not to some ancestor),
  * `data-thumb="placed"` and the place of the thumb (`--thumb-x`, `--thumb-w`) once the chosen option has a box, and
- * `data-thumb="ready"` once gliding is allowed. The track brings its own look through `--thumb-inset` (its padding),
+ * `data-thumb="ready"` once gliding is allowed. The thumb is drawn at the width it was first measured at (`--thumb-b`) and scaled to
+ * the chosen option's (`--thumb-s`, from the left edge): a glide animates `transform` alone, never `width`. The track brings its own look through `--thumb-inset` (its padding),
  * `--thumb-radius` (concentric: its radius − border − padding) and, where they differ, `--thumb-bg` and `--thumb-shadow`
  * (segmentedThumb.css), and drops the chip of the chosen option while `data-thumb` is on, so the switch looks the same at
  * rest and only a change of choice moves.
@@ -26,7 +27,11 @@ export function useSegmentedThumb(track: Ref<HTMLElement | null | undefined>, cu
   const indicator = useTabIndicator(track, current, source);
   // The helper's `ready` turns true a frame after the first placement even when that placement measured nothing.
   const measured = ref(false);
+  // The width the thumb is drawn at: the first one measured (a later width is a scale of it, within a factor of two).
+  const base = ref(0);
   watch(() => indicator.value.width, (width) => {
+    // A width more than twice or less than half of it (a placeholder measured first) is a new base, not a stretch of it.
+    if (width > 0 && (!base.value || width / base.value > 2 || width / base.value < 0.5)) base.value = width;
     if (width > 0 && !measured.value) requestAnimationFrame(() => { measured.value = true; });
   }, { immediate: true });
   return computed<SegmentedThumbAttributes>(() => {
@@ -36,7 +41,7 @@ export function useSegmentedThumb(track: Ref<HTMLElement | null | undefined>, cu
     return {
       "data-segmented": "",
       "data-thumb": ready && measured.value ? "ready" : "placed",
-      style: { "--thumb-x": `${left}px`, "--thumb-w": `${width}px` },
+      style: { "--thumb-x": `${left}px`, "--thumb-w": `${width}px`, "--thumb-b": `${base.value || width}px`, "--thumb-s": String(width / (base.value || width)) },
     };
   });
 }
@@ -55,7 +60,7 @@ export function bindSegmentedThumb(track: Ref<HTMLElement | null | undefined>, c
     if (!element) return;
     element.toggleAttribute("data-segmented", "data-segmented" in attributes);
     if (attributes["data-thumb"]) element.setAttribute("data-thumb", attributes["data-thumb"]); else element.removeAttribute("data-thumb");
-    for (const name of ["--thumb-x", "--thumb-w"]) {
+    for (const name of ["--thumb-x", "--thumb-w", "--thumb-b", "--thumb-s"]) {
       const value = attributes.style?.[name];
       if (value === undefined) element.style.removeProperty(name); else element.style.setProperty(name, value);
     }
