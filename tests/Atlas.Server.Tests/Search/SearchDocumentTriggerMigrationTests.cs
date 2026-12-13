@@ -60,12 +60,14 @@ public sealed class SearchDocumentTriggerMigrationTests(ITestOutputHelper output
             output.WriteLine("after:\n" + plan);
             Assert.Equal(migrated, await ScalarAsync(connectionString, Document));
             Assert.DoesNotContain("TR_Page_SearchDocument", (string)plan!);
-            // The restore's rebuild (InstallationModules, pages) asks for every document again.
+            // The restore's rebuild (InstallationModules, pages) asks for every document again: it queues the job that writes them.
             await ExecuteAsync(connectionString, "BEGIN; DELETE FROM \"PageContribution\"; " + Atlas.Server.Features.Backups.Installation.InstallationModules.PagesRebuild + "; COMMIT;");
+            Assert.Equal(1L, await ScalarAsync(connectionString, "SELECT count(*) FROM \"JobRun\" WHERE \"JobId\"='search.documents-rebuild' AND \"State\"='queued'"));
+            await SearchRebuild.AllAsync(connectionString);
             Assert.NotEqual(migrated, await ScalarAsync(connectionString, Document));
             // Since migration 2026110935 the code that publishes writes the document (SearchDocuments, as its rebuild here).
-            await ExecuteAsync(connectionString, $"UPDATE \"Page\" SET \"PublishedRevisionId\"='{Second}' WHERE \"Id\"='{Page}'; "
-                + Atlas.Server.Features.Search.SearchDocuments.RebuildAllSql);
+            await ExecuteAsync(connectionString, $"UPDATE \"Page\" SET \"PublishedRevisionId\"='{Second}' WHERE \"Id\"='{Page}'");
+            await SearchRebuild.AllAsync(connectionString);
             Assert.EndsWith(Second, (string)(await ScalarAsync(connectionString, Document))!);
         }
         finally

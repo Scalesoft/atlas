@@ -188,7 +188,8 @@ public static class Rules
     {
         // "" names no directive and fits the limit, so only the JSON is checked, and the writer only sees a document it accepts.
         var referenced = ValidateDocument(json, "");
-        var markdown = EditorMarkdownWriter.Write(RichDocument.Parse(json!).Document);
+        var document = RichDocument.Parse(json!).Document;
+        var markdown = EditorMarkdownWriter.Write(document);
         RequireMarkdownSize(markdown);
         return (referenced, markdown);
     }
@@ -196,11 +197,48 @@ public static class Rules
     /// <summary>Which limit, how far over it and what helps: the save error is the only place the author learns it.</summary>
     public static void RequireMarkdownSize(string markdown)
     {
-        if (markdown.Length > MaxDocumentMarkdownLength)
+        var length = TextLength(markdown);
+        if (length > MaxDocumentMarkdownLength)
         {
             throw new ApiException(400, "Stránka je příliš velká: text stránky má {size}, limit je {limit}. Rozdělte obsah do více stránek.", "document_too_large",
-                args: new Dictionary<string, object?> { ["size"] = Megabytes(markdown.Length), ["limit"] = Megabytes(MaxDocumentMarkdownLength) });
+                args: new Dictionary<string, object?> { ["size"] = Megabytes(length), ["limit"] = Megabytes(MaxDocumentMarkdownLength) });
         }
+    }
+
+    /// <summary>
+    /// The length of a page's text against <see cref="MaxDocumentMarkdownLength"/>: the lines of an OpenAPI specification (```a-openapi,
+    /// 5.4; behind a quote's or a list's prefix too) count in its own limit and in the JSON's, not here. src/Atlas.Web/src/savePage.ts
+    /// counts the same. Linear: one pass over the lines.
+    /// </summary>
+    public static int TextLength(string markdown)
+    {
+        var length = markdown.Length;
+        var close = '\0';
+        var size = 0;
+        for (var start = 0; start < markdown.Length;)
+        {
+            var end = markdown.IndexOf('\n', start);
+            end = end < 0 ? markdown.Length : end;
+            var line = markdown.AsSpan(start, end - start).TrimStart(" \t>");
+            var run = line.Length > 0 && line[0] is '`' or '~' ? line.Length - line.TrimStart(line[0]).Length : 0;
+            if (size == 0)
+            {
+                if (run >= 3 && line[run..].StartsWith("a-openapi", StringComparison.Ordinal))
+                {
+                    (close, size) = (line[0], run);
+                }
+            }
+            else if (run >= size && line[0] == close && line[run..].TrimEnd(" \t").IsEmpty)
+            {
+                size = 0;
+            }
+            else
+            {
+                length -= end - start + (end < markdown.Length ? 1 : 0);
+            }
+            start = end + 1;
+        }
+        return length;
     }
 
     /// <summary>"2,3 MB" (millions of characters, Czech decimal comma), rounded up so that a size over a limit never reads as the limit.</summary>

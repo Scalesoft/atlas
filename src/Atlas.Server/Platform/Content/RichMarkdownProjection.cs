@@ -12,7 +12,7 @@ namespace Atlas.Server.Platform.Content;
 /// (<see cref="RichDocument.StructurallyEqual"/>), and an inline component inside such a block is an inline placeholder,
 /// so a paragraph mentioning a contact stays editable. Every other block is one block placeholder.
 /// <para>
-/// The output never exposes what Markdown cannot guard: no password directive (<c>:secret</c> anywhere makes the block a
+/// The output never exposes what Markdown cannot guard: no password directive (<c>:secret{</c> anywhere makes the block a
 /// placeholder), no unescaped placeholder bracket outside a real placeholder (code that holds one is a placeholder), no
 /// link outside <see cref="MarkdownToRich.SafeHref"/> (it fails the round trip). Labels carry no password metadata, URL or
 /// unreadable page title. Empty paragraphs have no Markdown form and are left out. Pure and deterministic; references the
@@ -44,12 +44,14 @@ public static partial class RichMarkdownProjection
     {
         "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "taskList", "timedList", "listItem", "taskItem", "timedItem",
         "codeBlock", "horizontalRule", "table", "tableRow", "tableHeader", "tableCell", "image", "mathBlock", "diagram", "contactCard", "chart", "overview",
+        "openapi", "tableOfContents",
     };
 
     private static readonly HashSet<string> TopLevelText = new(StringComparer.Ordinal)
     {
         "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "taskList", "timedList", "codeBlock", "horizontalRule", "table", "image",
-        "mathBlock", "diagram", "contactCard", "chart", "overview",
+        // Concealed content stays a placeholder: a model never reads it (OutboundDocument's AI audience leaves it out); it may write one.
+        "mathBlock", "diagram", "contactCard", "chart", "overview", "openapi", "tableOfContents",
     };
 
     /// <summary>
@@ -143,7 +145,7 @@ public static partial class RichMarkdownProjection
             try
             {
                 var markdown = Write(prepared);
-                if (Guarded(markdown, item.Inline.Count) && Parse(markdown) is [var parsed] && RichDocument.StructurallyEqual(parsed, prepared))
+                if (Guarded(markdown, item.Inline.Count) && Parse(markdown) is [var parsed] && ReadsAs(parsed, prepared))
                 {
                     return prepared;
                 }
@@ -267,7 +269,7 @@ public static partial class RichMarkdownProjection
     /// </summary>
     private static bool Guarded(string markdown, int placeholders)
     {
-        if (markdown.Contains(":secret", StringComparison.OrdinalIgnoreCase))
+        if (RichMarkdownMerge.SecretDirective().IsMatch(markdown))
         {
             return false;
         }
@@ -313,7 +315,7 @@ public static partial class RichMarkdownProjection
                 continue;
             }
             var pair = Parse(Write(previous.Prepared) + "\n\n" + Write(current.Prepared));
-            if (pair.Count != 2 || !RichDocument.StructurallyEqual(pair[0], previous.Prepared) || !RichDocument.StructurallyEqual(pair[1], current.Prepared))
+            if (pair.Count != 2 || !ReadsAs(pair[0], previous.Prepared) || !ReadsAs(pair[1], current.Prepared))
             {
                 current.Prepared = null;
                 current.Inline.Clear();
@@ -380,11 +382,69 @@ public static partial class RichMarkdownProjection
         throw new InvalidOperationException("The Markdown projection did not stabilize.");
     }
 
+    /// <summary>
+    /// Whether Markdown read back as the block: compared as the writer writes it, a space at the edge of bold or italic outside the
+    /// mark (<c>** a**</c> is not Markdown), which nobody sees, as the page source compares (session.ts <c>expelWhitespace</c>).
+    /// </summary>
+    private static bool ReadsAs(JsonNode? parsed, JsonNode block)
+    {
+        return RichDocument.StructurallyEqual(parsed, WithSpacesOutsideMarks(block));
+    }
+
+    /// <summary>A copy of the node whose bold and italic text has its leading and trailing whitespace outside those marks.</summary>
+    public static JsonNode WithSpacesOutsideMarks(JsonNode node)
+    {
+        var copy = node.DeepClone();
+        if (copy["content"] is not JsonArray content)
+        {
+            return copy;
+        }
+        var children = new JsonArray();
+        foreach (var child in content)
+        {
+            var text = RichDocument.TypeOf(child) == "text" ? child!["text"]?.GetValue<string>() : null;
+            var marks = child!["marks"] as JsonArray;
+            var kept = marks?.Where(mark => RichDocument.TypeOf(mark) is not ("bold" or "italic")).ToArray() ?? [];
+            var core = text?.Trim();
+            if (text is null || marks is null || kept.Length == marks.Count || core == text)
+            {
+                children.Add(WithSpacesOutsideMarks(child));
+                continue;
+            }
+            JsonObject Outside(string value)
+            {
+                var outside = new JsonObject { ["type"] = "text", ["text"] = value };
+                if (kept.Length > 0)
+                {
+                    outside["marks"] = new JsonArray(kept.Select(mark => mark!.DeepClone()).ToArray());
+                }
+                return outside;
+            }
+            var lead = text[..(text.Length - text.TrimStart().Length)];
+            if (lead.Length > 0)
+            {
+                children.Add(Outside(lead));
+            }
+            if (core!.Length > 0)
+            {
+                var inside = child.DeepClone();
+                inside["text"] = core;
+                children.Add(inside);
+                if (text[(lead.Length + core.Length)..] is { Length: > 0 } trail)
+                {
+                    children.Add(Outside(trail));
+                }
+            }
+        }
+        copy["content"] = children;
+        return copy;
+    }
+
     private static bool Matches(Item item, JsonNode? parsed)
     {
         if (item.Prepared is not null)
         {
-            return RichDocument.StructurallyEqual(parsed, item.Prepared);
+            return ReadsAs(parsed, item.Prepared);
         }
         return parsed?["content"] is JsonArray { Count: 1 } content && content[0] is JsonObject slot && RichDocument.TypeOf(parsed) == "paragraph"
             && RichDocument.TypeOf(slot) == MarkdownToRich.SlotNodeType && slot["marks"] is null

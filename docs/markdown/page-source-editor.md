@@ -53,7 +53,7 @@ Správce prostoru (v Atlasu space Admin + WikiAdmin) opraví špatně importovan
 - Vzhled (5.4): editor zdroje se nemá poznat jako cizí komponenta. Monaco dostane téma `atlas-source`, které `monaco/editor.ts` sestaví z barev hostitele (`--paper`, `--text`, `--text-dim`, `--line`, `--accent`: pozadí, okraj, čísla řádků, aktuální řádek, výběr, kurzor, posuvník, našeptávač); barvy syntaxe zůstávají Monaca. Téma sleduje přepnutí světlého a tmavého režimu za běhu. Písmo je hostitelovo `--font-mono` 13/20 px s odsazením 12 px; skeleton (`skeleton.ts`) je vysázený stejně (čísla řádků, okraj, zalamování), takže Monaco se do něj jen prolne (`--md-motion-base`) a nic se neposune.
 - Lišta panelu: jeden řádek stavu (`role=status`: načítání, ukládání, uloženo, jen pro čtení, „Neuložené změny“) a Zahodit změny / Použít nahoře; výstrahy (konflikt, změna stránky, chyba) jsou karta nad textem. Hostitel smí lištu vykreslit sám slotem `toolbar` (`MarkdownSourceToolbar`); Atlas ji tak dává do řádku přepínače Dokument | Zdroj (stav vlevo, akce vpravo, tlačítka Atlasu) a kartu zdroje staví do sloupce nadpisu stránky. Načítání delší než 300 ms ukáže proužek u horního okraje.
 - Záloha rozepsaného návrhu (5.4): volba `backup` (`MarkdownSourceBackupStore`: `load`/`save`) drží neuložený text přes pád prohlížeče nebo zavřenou kartu. Rozepsaný návrh se zapíše 400 ms po poslední změně, při `close()` a při `pagehide`. `Použít` a `Zahodit` zálohu smažou. Další `open()` ji nabídne (`backup`: čas a `current`). Záloha z téže verze stránky se obnoví jako běžný návrh. Záloha ze starší verze se obnoví jako zastaralý návrh (`changed`), který nejde použít, aby nepřepsal cizí změny, dokud se nesloučí s aktuální verzí; do té doby si v záloze drží svůj původní základ. Dokud čtenář o nabídnuté záloze nerozhodne, psaní ji nepřepíše. Atlas ji drží v localStorage prohlížeče podle účtu a stránky (`editor/pageSourceBackup.ts`, načítá se až s editorem); ruční odhlášení zálohy smaže (`forgetPageSourceBackups`), relace ukončená serverem je ponechá.
-- Napovídání (5.4, `source/markdownCompletion.ts`, v líném chunku Monaca, bez workeru): po ohraničení ```` ``` ```` nabídne prázdný blok kódu (první, takže Enter hned za ohraničením udělá blok s kurzorem uvnitř), komponenty Atlasu ve tvaru, jaký píše writer (`a-table`, `a-chart`, `a-contact`, `a-overview`, `a-toc`, `mermaid`) a běžné jazyky; po `> [` pět druhů informačního boxu; po `[[` stránky hostitele (volba `pages` = `MarkdownPageSource`, v Atlasu `createPageSource`) a vloží `[název](adresa)`. Nový odkaz je obyčejný odkaz; odkazem na stránku zůstává jen ten, který stránka už měla (viz „Co zdroj přenáší sám“). Ctrl+Mezerník na začátku řádku nabídne začátky bloků (nadpis, seznamy, úkol, časová odrážka s dnešním datem, tabulka, citace, box, kód, vzorec, čára, komponenty). Uvnitř bloku kódu nenabízí nic, ani pro jeho uzavírací ohraničení. Slova seznamu jsou ve slovníku `markdownStrings.source.completion`.
+- Napovídání (5.4, `source/markdownCompletion.ts`, v líném chunku Monaca, bez workeru): po ohraničení ```` ``` ```` nabídne prázdný blok kódu (první, takže Enter hned za ohraničením udělá blok s kurzorem uvnitř), komponenty Atlasu ve tvaru, jaký píše writer (`a-table`, `a-chart`, `a-contact`, `a-overview`, `a-toc`, `a-openapi`, `mermaid`) a běžné jazyky; po `> [` pět druhů informačního boxu a skrytý obsah `[!a-concealed]`; po `[[` stránky hostitele (volba `pages` = `MarkdownPageSource`, v Atlasu `createPageSource`) a vloží `[název](adresa)`. Nový odkaz je obyčejný odkaz; odkazem na stránku zůstává jen ten, který stránka už měla (viz „Co zdroj přenáší sám“). Ctrl+Mezerník na začátku řádku nabídne začátky bloků (nadpis, seznamy, úkol, časová odrážka s dnešním datem, tabulka, citace, box, kód, vzorec, čára, komponenty). Uvnitř bloku kódu nenabízí nic, ani pro jeho uzavírací ohraničení. Slova seznamu jsou ve slovníku `markdownStrings.source.completion`.
 
 
 Formát chráněného bloku (sloupec 0, prázdný řádek před a za):
@@ -63,6 +63,20 @@ Formát chráněného bloku (sloupec 0, prázdný řádek před a za):
 Chráněný blok: Graf „Tržby 2025“
 ```
 ````
+
+Chráněná položka nebo buňka (5.4, P7): seznam (odrážky, číslovaný, úkoly, časová odrážka) nebo tabulka, jejíž ostatní položky či buňky jsou text, chrání jen tu položku nebo buňku, která Markdownem neprojde. Na jejím místě stojí značka, zbytek seznamu nebo tabulky se upravuje jako text:
+
+```
+- první položka
+- ⟦md-protected b7 Položka seznamu „podtržená“⟧
+- [x] ⟦md-protected b8 Úkol „hotovo“⟧
+| ⟦md-protected b9 Buňka „jedna“⟧ | x |
+```
+
+- Značka je text odstavce položky nebo buňky; `apply` za ni vrátí původní položku nebo buňku beze změny (i stav úkolu). Položku se značkou lze smazat (s řádkem) nebo přesunout v rámci seznamu i do jiného seznamu stejného druhu; buňku v rámci tabulky.
+- Chyba na řádku, Použít se neprovede: změněná značka, tatáž značka dvakrát, značka mimo celou položku nebo buňku seznamu či tabulky nejvyšší úrovně, úkol přesunutý do odrážek.
+- Položka je text, když se seznam jen s ní přečte zpět jako ona; buňka, když se zpět přečtou její bloky. Celý seznam nebo tabulka zůstane chráněný blok, když textem není žádná jeho položka, nebo když se ani se značkami nepřečte zpět (třeba tabulka bez řádku záhlaví).
+- Guard Monaca chrání jen úsek značky (`startColumn`, `endColumn` v `MarkdownSourceProtectedRange`); odrážka položky a ostatní buňky řádku se upravují. Ctrl+Shift+B na značce vybere značku. Zastaralý návrh (`mergeDraft`) pozná značku podle jejího textu bez id.
 
 ### Co zdroj přenáší sám (doplněk 11. 11. 2026)
 
@@ -77,6 +91,8 @@ Ochrana je výjimka: měření nad skutečnou wiki (352 stránek, 11 068 bloků)
 
 | Seznamy stejného druhu hned za sebou | Mezi nimi je řádek `<!-- -->`; bez něj by je Markdown přečetl jako jeden seznam. Řádek lze i napsat nebo smazat. Jinde než samostatně mezi dvěma seznamy je to obyčejný text. |
 | Tabulka, kterou GFM neunese (spojené buňky, víc bloků v buňce) | Píše se jako ```` ```a-table ```` a o ochraně rozhoduje skutečný round trip. |
+| Rozvržení bloku (5.4): zarovnání odstavce a nadpisu, šířky sloupců, barva buňky, výška řádku, zarovnání buňky jiné než sloupce | Nese ho identita bloku, jako adresa nese prezentaci obrázku: blok se stejným textem kdekoli na stránce (přesunutý, zkopírovaný) má rozvržení toho původního, upravený blok na svém místě rozvržení toho místa (po pozicích, jako id buněk) a tabulka, na kterou odkazuje graf, rozvržení podle svého `{#id}`. Zarovnání sloupce napsané v textu (`:---:`) má přednost. Dva bloky se stejným textem a jiným rozvržením se nepřenášejí: ten s rozvržením zůstane chráněný. |
+| Vnořený číslovaný seznam, který nezačíná od 1 | Oba writery ho po odstavci položky oddělí prázdným řádkem (CommonMark nechá odstavec přerušit jen seznam od 1). |
 
 Přenáší se jen to, co text na stránce určuje jednoznačně: adresa obrázku ve dvou velikostech, nebo odkaz, který je jinde na stránce obyčejným odkazem se stejnou adresou i textem, se nepřenáší (blok, který by tím ztratil, zůstane chráněný). Odkaz s vlastním popiskem (`"tip"`) zůstává odkazem. Mezery se drží jen uvnitř řádku: text bloku začíná a končí bez nich, jak ho čte editor dokumentu.
 
@@ -105,14 +121,28 @@ Nadpis, který nese víc než text, se ve zdroji píše se svým ID, jak ho pí�
 
 Pod popiskem je ve fenci celý text bloku tak, jak ho píše Markdown writer (každá položka, buňka, adresa odkazu, text komponenty): dá se číst i hledat (Ctrl+F), ale nikdy se nečte zpět; `apply` vrací původní uzel a jakoukoli změnu uvnitř hlásí jako chybu na daném řádku. Řádek textu, který by začínal fencí, se ukáže s vlnovkami (`~~~`), aby blok nemohl uzavřít. `MarkdownSourceBlock.text` a `MarkdownSourceProtectedRange.text` nesou tento text, `endLine` už není `startLine + 2`.
 
-Chráněné zůstává (měření po úpravách: 108 bloků mimo staré bloky požadavků, na 57 z 352 stránek):
+Chráněné zůstává (měření po úpravách: 108 bloků mimo staré bloky požadavků, na 57 z 352 stránek; po P7 a P8 viz „Měření 5.4“ níže):
 
 - nadpis s aliasy uvnitř citace, informačního boxu nebo seznamu (zápis `{#id}` platí jen pro nadpis nejvyšší úrovně) a řádek závislostí pod požadavkem (odkazy `atlas://…` s vlastním tvarem);
 - přehled požadavků: oba writery ho píší jako vypočtený řádek „Stav nasazení: …“, který se nečte zpět (```` ```a-overview ```` mají jen ostatní druhy přehledu);
-- tabulka, na kterou odkazuje graf: čtení dává buňkám nová id (dialekt N4), samostatně upravená tabulka by se od grafu odpojila;
-- tabulka bez řádku záhlaví nebo se záhlavím v těle a s jiným zarovnáním buňky než sloupce: writery pro ni volí GFM, které to neunese;
-- komponenty bez zápisu, který by se četl zpět (OpenAPI, skrytý obsah, YouTrack úkol, graf s tabulkou mimo stránku), podtržení, zarovnání odstavce a nadpisu, šířky sloupců, barvy buněk, výšky řádků;
+- tabulka bez řádku záhlaví nebo se záhlavím v těle: writery pro ni volí GFM, které to neunese;
+- položka seznamu nebo buňka tabulky, která Markdownem neprojde, jako značka uvnitř jinak upravitelného seznamu či tabulky (P7);
+- komponenty bez zápisu, který by se četl zpět (příloha, graf s tabulkou mimo stránku), podtržení;
 - text s mezerou na začátku nebo konci bloku a adresa, kterou čtení přepíše (znaky mimo ASCII v odkazu).
+
+### Měření 5.4 (13. 12. 2026)
+
+Snímek skutečné wiki z 2. 11. 2026 (384 stránek, 12 986 bloků), zdroj s obsahovými pluginy Atlasu bez pluginu požadavků (staré bloky požadavků, 2 047, a přehledy požadavků, 39, jsou proto chráněné v obou měřeních a nepočítají se). Před P7, P8 a přenosem rozvržení: 165 chráněných bloků na 66 stránkách. Po nich: 124 bloků a 9 chráněných položek či buněk na 61 stránkách.
+
+| Chráněné | Před | Po | Proč zůstává |
+| --- | --- | --- | --- |
+| odstavec | 70 | 70 | mezera na začátku nebo konci bloku (text z PDF), odkaz na stránku, který je jinde obyčejným odkazem |
+| tabulka | 47 | 12 | první řádek nejsou buňky záhlaví; ostatní chránila hlavně id, která v nich nechal smazaný graf (teď je nese identita), v jedné zůstala chráněná jen buňka |
+| obrázek | 32 | 32 | tatáž adresa ve dvou velikostech |
+| seznam | 11 | 9 + 8 položek | položka s nejednoznačným odkazem nebo s prázdným odstavcem a vnořeným seznamem |
+| OpenAPI, skrytý obsah | 4 | 1 | skrytý obsah s mezerou na začátku odstavce |
+| nadpis | 1 | 0 | zarovnání nese identita |
+| buňka tabulky | – | 1 | |
 
 ### Markdown dialekt editoru (doplněk 28. 9. 2026)
 
@@ -125,8 +155,10 @@ Zdroj píše stejný Markdown jako editor ve všech cestách (načtení hodnoty,
 | `==text==` | Zvýraznění; ne v inline kódu, cíli odkazu, autolinku ani holé URL (ani ve zdroji, kde holá URL zůstává textem). |
 | ```` ```mermaid ```` | Diagram (plugin `diagrams`); popisek je volba na řádku: ```` ```mermaid caption="…" ````. |
 | `$$` … `$$`, ```` ```math ````, `$…$` | Blok / řádková matematika (plugin `math`). Výraz, který tyto zápisy nepřenesou beze změny, zůstává chráněný. |
+| ```` ```a-openapi ```` | Specifikace OpenAPI (5.4, plugin `openapi`): hlavička `filename`, `mode`, `uploadedBy`, řádek `---` a pod ním specifikace beze změny; upravuje se jako text. Specifikace s `\r` nebo NUL (Markdown konce řádků sjednotí) zůstává chráněná. Její řádky (i za prefixem citace nebo seznamu) se do limitu textu stránky (1 MB) nepočítají, má vlastní (512 KiB) a počítá se do limitu JSON; stejně počítá zápis přes MCP a API (`Rules.TextLength`, `savePage.ts textLength`). Úryvky hledání ji ukazují jako název souboru a zdroj, bez nahrávajícího. Text pro AI nese dál jen souhrn a oddíly operací a schémat (`WriteForModel`). Hledání ji indexuje jednou a v rozsahu jako dřív: tělo vyhledávacího dokumentu počítá kód (`SearchText.Body`, 5.4; příkaz SQL ho dostane jako parametr), z ohraničení v něm zůstane jen název souboru a zdroje specifikací stránky následují za textem, nejvýše 300 000 znaků. Existující instalace dostane nové tělo přestavbou vyhledávání (úloha `search.documents-rebuild` v Úlohách), kterou zařadí migrace 2026121310 tam, kde aktuální revize nese ohraničení `a-openapi`; obnova zálohy ji zařadí vždy. Změřeno (12. 2026, syntetická data): 10 000 stránek s pracovní i publikovanou revizí, 1 % se specifikací 300 KB, za 59 s v 200 dávkách po 50 stránkách, dávka v mediánu 0,23 s, nejvýš 0,65 s; dávka 50 stránek se specifikací 1 MB v obou revizích 9 s. |
+| `> [!a-concealed] {reveal=button reconcealAfterMs=5000 completeAtPercent=null}` + citovaný obsah | Skrytý obsah (5.4, plugin `concealed`); nastavení jen s hodnotami jinými než výchozí (`scratch`, `1500`, `70`), bez nich jen `> [!a-concealed]`. Neplatné nastavení nebo neznámý `[!a-…]` je chyba na řádku. Odkaz na heslo a příloha uvnitř zůstávají tokenem (vlastník 2026-12-08). Model existující skrytý obsah ze stránky nečte (`atlas_get_page`, asistent, AI shrnutí změn): projekce ho ukazuje jako značku `⟦c:N⟧`, jako ho vynechává index AI; napsat ho může. Úryvky hledání (i `atlas_search`) skrytý text ukazují jako před 5.4, bez značky a nastavení. |
 
-Text, který dialekt jen připomíná, se escapuje (5.4, oba writery stejně, `core/markdownText.ts` a `EditorMarkdownWriter`): `&` entity se píše `&amp;` (`&amp;lt;yyyy&amp;gt;`), `==`, které by otevřelo zvýraznění, jako `\==` (ne ve slově, které začíná `https://`, `ftp://` nebo `www.`; to čtení nechává textem), a `$`, které by otevřelo vzorec, jako `\$`. Escapuje se jen to, co by se jinak přečetlo jako značka: `a == b` nebo `$ 5` zůstanou, jak jsou, a bez zvýraznění či matematiky ve schématu se nic z toho neescapuje. Mezera na okraji tučného textu, kurzívy, přeškrtnutí nebo zvýraznění se píše vně značky (`** a**` Markdown není); u tučného textu a kurzívy tuto neviditelnou změnu kontrola round tripu nebere jako rozdíl, takže blok zůstane upravitelný. Zvýrazněná nebo přeškrtnutá mezera je vidět, proto takový blok zůstává chráněný. Řádek ve vzorci `$$`, který začíná jako ohraničení (`~~~` je v TeXu mezera), se píše do ```` ```math ````. Dřívější blok kódu s jazykem `mermaid` nebo `math` by se po zpětném načtení změnil, proto ho chrání kontrola round tripu jako celý blok (`round-trip`). Wiki.js třídy, wiki odkazy, poznámky pod čarou a další zápisy cizích wiki platí dál jen pro vložení a přetažení souboru. Text `:secret{` se píše `\:secret{` (jinak by se četl jako odkaz na heslo, nebo ho čtení odmítlo).
+Text, který dialekt jen připomíná, se escapuje (5.4, oba writery stejně, `core/markdownText.ts` a `EditorMarkdownWriter`): `&` entity se píše `&amp;` (`&amp;lt;yyyy&amp;gt;`), `==`, které by otevřelo zvýraznění, jako `\==` (ne ve slově, které začíná `https://`, `ftp://` nebo `www.`; to čtení nechává textem), a `$`, které by otevřelo vzorec, jako `\$`. Escapuje se jen to, co by se jinak přečetlo jako značka: `a == b` nebo `$ 5` zůstanou, jak jsou, a bez zvýraznění či matematiky ve schématu se nic z toho neescapuje. Mezera na okraji tučného textu, kurzívy, přeškrtnutí nebo zvýraznění se píše vně značky (`** a**` Markdown není); u tučného textu a kurzívy tuto neviditelnou změnu kontrola round tripu nebere jako rozdíl, takže blok zůstane upravitelný. Zvýrazněná nebo přeškrtnutá mezera je vidět, proto takový blok zůstává chráněný. Řádek ve vzorci `$$`, který začíná jako ohraničení (`~~~` je v TeXu mezera), se píše do ```` ```math ````. Dřívější blok kódu s jazykem `mermaid` nebo `math` by se po zpětném načtení změnil, proto ho chrání kontrola round tripu jako celý blok (`round-trip`). Wiki.js třídy, wiki odkazy, poznámky pod čarou a další zápisy cizích wiki platí dál jen pro vložení a přetažení souboru. Text `:secret{` se píše `\:secret{` (jinak by se četl jako odkaz na heslo, nebo ho čtení odmítlo); text jako `:secret(` direktivou není a MCP ho čte i píše jako text. Podtržítko zůstává bez escapu jen mezi dvěma písmeny nebo číslicemi (`snake_case`); vedle dalšího podtržítka se escapuje také (`___` je `\_\_\_`), jinak by se zbylé podtržítko spárovalo s dalším v odstavci jako kurzíva. Server čte `==` uvnitř holé adresy jako text, stejně jako editor: adresu, doménu i e-mail pozná podle stejných vzorů, jaké používá linkify editoru (`src/Atlas.Markdown/schema/linkify-patterns.json`, generuje je `src/schema/linkify.test.ts` i s případy, na kterých se server kontroluje, `BareLinksTests`).
 
 ### Smlouva Markdownu a test shody (5.4)
 

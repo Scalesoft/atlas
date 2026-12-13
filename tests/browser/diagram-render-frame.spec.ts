@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // Mermaid draws in a frame of its own (src/Atlas.Markdown/src/plugins/diagrams/frame.ts): a sandboxed frame with an opaque origin,
 // which Chrome runs in a process of its own. In the page, a flowchart of 400 nodes held the main thread for 1.2 s when the page
 // opened and 2.1 s after each typing pause; in the frame no task of the page's takes more than about 100 ms (Chrome, 2026-12-13).
-// The frame takes the host's own Mermaid chunks (the server lets its opaque origin read fingerprinted assets), so the first diagram
-// downloads no more than the page itself would (about 220 KiB brotli for a flowchart, against 1.16 MB of Mermaid's one-file bundle).
+// Chrome keeps no HTTP cache for the frame's opaque origin, so the page fetches Mermaid's bundle (into its own cache: once) and hands
+// the bytes over; the next opening takes it from the cache and still draws off the main thread.
 // Creates one page and trashes it afterwards.
 // The full Chromium: Playwright's default headless shell keeps a sandboxed frame in the page's process, as an old browser would.
 test.use({ trace: "off", screenshot: "off", video: "off", channel: "chromium" });
@@ -33,8 +33,6 @@ test("a diagram of 400 nodes draws in its frame without holding the page's main 
     const tasks: number[] = (window as unknown as { longTasks: number[] }).longTasks = [];
     new PerformanceObserver(list => { for (const entry of list.getEntries()) tasks.push(Math.round(entry.duration)); }).observe({ type: "longtask", buffered: true });
   });
-  const bundles: string[] = [];
-  context.on("request", request => { if (/mermaid-standalone/.test(request.url())) bundles.push(request.url()); });
   const page = await context.newPage();
   let headers: Record<string, string> = {};
   let fixture: string | undefined;
@@ -63,7 +61,17 @@ test("a diagram of 400 nodes draws in its frame without holding the page's main 
     await expect(page.locator("iframe.md-diagram-frame")).toHaveAttribute("sandbox", "allow-scripts");
     await page.waitForTimeout(500);
     expect(Math.max(0, ...await longTasks(page)), "the page's longest task while the diagram drew (ms)").toBeLessThan(LONG_TASK_BUDGET_MS);
-    expect(bundles, "Mermaid's one-file bundle (the frame's fallback) was downloaded").toEqual([]);
+    /** What the page's fetch of Mermaid's bundle took from the network (0: from its HTTP cache). */
+    const bundleTransfer = () => page.evaluate(() => (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter(entry => /mermaid-standalone-[\w-]+\.js$/.test(entry.name)).map(entry => entry.transferSize));
+    expect((await bundleTransfer())[0], "the first opening downloads Mermaid's bundle once").toBeGreaterThan(500_000);
+
+    // Opened again: the bundle comes from the page's cache, and drawing still holds no long task.
+    await page.reload();
+    await drawing(page);
+    await page.waitForTimeout(500);
+    expect(Math.max(0, ...await longTasks(page)), "the page's longest task while the diagram drew again (ms)").toBeLessThan(LONG_TASK_BUDGET_MS);
+    expect(await bundleTransfer(), "the second opening takes Mermaid's bundle from the cache").toEqual([0]);
   } finally {
     if (fixture) {
       const current = await (await context.request.get(`/api/pages/${fixture}`)).json();

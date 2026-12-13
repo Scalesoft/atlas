@@ -27,6 +27,8 @@ export interface InputStrings {
   calloutCaution: string
   /** Shown when a table paste exceeds the supported dimensions or attributes. */
   tablePasteRejected: string
+  /** `> [!a-concealed]` followed by anything but its settings `{…}`, or by an invalid one. */
+  concealedSettingsInvalid: string
   /** Markdown dialect (`a-` components): an `a-` fence or link name the editor does not know. */
   dialectUnknownComponent: (name: string) => string
   /** Markdown dialect: a component whose data failed validation, with the validator's reason. */
@@ -67,4 +69,5 @@ export const inputStrings: InputStrings = registerMarkdownStrings('input', {
   calloutImportant: 'Důležité',
   calloutCaution: 'Pozor',
   tablePasteRejected: 'Obsah nelze vložit: překračuje povolené rozměry tabulky nebo obsahuje nepodporované atributy.',
+  concealedSettingsInvalid: 'Za značkou [!a-concealed] smí stát jen nastavení {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null}.',
 } satisfies Omit<InputStrings, DialectStringKey>)

@@ -76,7 +76,8 @@ describe("BoardBlock in its live document", () => {
 
     move({ pendingChanges: 0 });
     await flushPromises();
-    expect(wrapper!.getComponent({ name: "MarkdownEditor" }).props("collaboration")).toBeUndefined();
+    // The block's own editor at rest takes its turn (blockMounting.ts: a frame).
+    await vi.waitFor(() => expect(wrapper!.getComponent({ name: "MarkdownEditor" }).props("collaboration")).toBeUndefined());
   });
 
   it("ends without a change when it closes before the shared editor holds the document (nothing could be typed in it)", async () => {

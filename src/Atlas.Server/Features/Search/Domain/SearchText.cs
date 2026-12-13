@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Atlas.Server.Platform.Content;
 
@@ -244,7 +246,7 @@ public static partial class SearchText
     private static string PlainText(string markdown)
     {
         // A component of the dialect (```a-contact …) reads as its values: no fence, key or id; a fragment cut inside one as well.
-        markdown = IndentedDialectKey().Replace(DialectFence().Replace(markdown, fence =>
+        markdown = IndentedDialectKey().Replace(DialectFence().Replace(OpenApiFences(markdown), fence =>
             DialectItem().Replace(DialectKey().Replace(fence.Groups["body"].Value, DialectValue), "")), DialectValue);
         // A diagram's fence line (5.4) reads as its caption: no language, option or escape.
         markdown = DiagramFenceLine().Replace(markdown, line => MarkdownToRich.DiagramOptions(line.Groups["options"].Value, out _).Caption);
@@ -252,6 +254,8 @@ public static partial class SearchText
         var plain = Escape().Replace(markdown, match => ((char)(0xE000 + match.Groups[1].Value[0])).ToString());
         // A backslash at the end of a line is a hard break, not text.
         plain = HardBreak().Replace(plain, " ");
+        // The marker of a concealed block and its settings (> [!a-concealed] {reveal=button}, 5.4) are no text.
+        plain = DialectAlert().Replace(plain, " ");
         plain = SecretDirective().Replace(plain, " ");
         plain = PartialSecretDirectiveEnd().Replace(PartialSecretDirectiveStart().Replace(plain, " "), " ");
         plain = HeadingAttributes().Replace(PartialHeadingAttributesStart().Replace(plain, " "), "");
@@ -261,6 +265,139 @@ public static partial class SearchText
         plain = UnderscoreEmphasis().Replace(plain, "$1").Replace('|', ' ');
         plain = new string(plain.Select(c => c is >= '\uE000' and <= '\uE0FF' ? (char)(c - 0xE000) : c).ToArray());
         return Whitespace().Replace(plain, " ").Trim();
+    }
+
+    /// <summary>
+    /// A specification (```a-openapi, 5.4; behind a quote's or a list's prefix, or in a table cell's a-YAML too) as its file name and,
+    /// with <paramref name="source"/>, its source, as its source read before: no fence, uploader or mode. One pass over the lines.
+    /// </summary>
+    private static string OpenApiFences(string markdown, bool source = true)
+    {
+        if (!markdown.Contains("a-openapi", StringComparison.Ordinal))
+        {
+            return markdown;
+        }
+        var result = new StringBuilder(markdown.Length);
+        var (state, close, size) = (0, '\0', 0);
+        foreach (var line in markdown.Split('\n'))
+        {
+            var body = line.AsSpan().TrimStart(" \t>");
+            var run = body.Length > 0 && body[0] is '`' or '~' ? body.Length - body.TrimStart(body[0]).Length : 0;
+            switch (state)
+            {
+                case 0 when run >= 3 && body[run..].StartsWith("a-openapi", StringComparison.Ordinal):
+                    (state, close, size) = (1, body[0], run);
+                    continue;
+                case 0:
+                    break;
+                case 1 when body.TrimEnd(" \t") is "---":
+                    state = 2;
+                    continue;
+                case 1 when run >= size && body[0] == close && body[run..].TrimEnd(" \t").IsEmpty:
+                    // A fence without its separator (a syntax example) ends here as well.
+                    state = 0;
+                    continue;
+                case 1:
+                    // The header: its file name stays, the uploader and the mode go.
+                    if (body.StartsWith("filename:", StringComparison.Ordinal))
+                    {
+                        result.Append(line.AsSpan(0, line.Length - body.Length)).Append(body["filename:".Length..].Trim().Trim('"')).Append('\n');
+                    }
+                    continue;
+                default:
+                    if (run >= size && body[0] == close && body[run..].TrimEnd(" \t").IsEmpty)
+                    {
+                        state = 0;
+                        continue;
+                    }
+                    if (!source)
+                    {
+                        continue;
+                    }
+                    break;
+            }
+            result.Append(line).Append('\n');
+        }
+        return result.ToString(0, Math.Max(0, result.Length - 1));
+    }
+
+    /// <summary>The longest specification text one page adds to its body, in characters (code points, as PostgreSQL's <c>left</c> counted).</summary>
+    public const int MaxComponentText = 300_000;
+
+    /// <summary>
+    /// The searchable body of a revision (the search documents' <c>Body</c>): its Markdown without password references, then the source of
+    /// every OpenAPI specification of its document, at most <see cref="MaxComponentText"/> characters. Markdown written since 5.4 carries
+    /// a specification in its ```a-openapi fence (MarkdownDialect.OpenApiMarkdown), which stays in the body as its file name only, so the
+    /// specification is indexed once and as far as before; Markdown written before carries none, and its body is the one the database
+    /// computed (SearchBodyTests).
+    /// </summary>
+    public static string Body(string markdown, string contentJson)
+    {
+        var text = StripSecretDirectives(markdown);
+        if (!contentJson.Contains("\"openapi\"", StringComparison.Ordinal))
+        {
+            return text;
+        }
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(contentJson, documentOptions: new JsonDocumentOptions { MaxDepth = 512 });
+        }
+        catch (JsonException)
+        {
+            return text;
+        }
+        var sources = new List<string>();
+        void Visit(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject value:
+                    if (value["type"] is JsonValue type && type.TryGetValue(out string? name) && name == "openapi"
+                        && value["attrs"]?["data"] is JsonObject data && data["source"] is JsonValue source && source.TryGetValue(out string? specification))
+                    {
+                        sources.Add(specification);
+                    }
+                    foreach (var (_, child) in value)
+                    {
+                        Visit(child);
+                    }
+                    break;
+                case JsonArray array:
+                    foreach (var child in array)
+                    {
+                        Visit(child);
+                    }
+                    break;
+            }
+        }
+        try
+        {
+            Visit(root);
+        }
+        catch (ArgumentException)
+        {
+            // A key twice: the reader refuses the document lazily; its text is still indexed.
+            return text;
+        }
+        var component = string.Join("\n\n", sources);
+        // No source or only empty ones: the text alone, as the database's body was (CASE WHEN c.text='').
+        return component.Length == 0 ? text : OpenApiFences(text, source: false) + "\n\n" + LeftCodePoints(component, MaxComponentText);
+    }
+
+    /// <summary>The first <paramref name="count"/> code points of <paramref name="value"/> (PostgreSQL's <c>left</c>).</summary>
+    private static string LeftCodePoints(string value, int count)
+    {
+        if (value.Length <= count)
+        {
+            return value;
+        }
+        var end = 0;
+        for (var points = 0; points < count && end < value.Length; points++)
+        {
+            end += char.IsHighSurrogate(value[end]) && end + 1 < value.Length && char.IsLowSurrogate(value[end + 1]) ? 2 : 1;
+        }
+        return value[..end];
     }
 
     /// <summary>Password references out of an author's working text before it may reach a model (E2, E4): the exact rule of
@@ -295,7 +432,9 @@ public static partial class SearchText
     [GeneratedRegex(@" · klíč: [a-z0-9][a-z0-9.-]*", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)] private static partial Regex RequirementKey();
     // The summary as RequirementText writes it ("**Stav nasazení:** …", RequirementText.SummaryLabel), whole lines.
     private static string DialectValue(Match key) => HiddenDialectKey().IsMatch(key.Groups["key"].Value) ? "" : key.Groups["value"].Value;
-    [GeneratedRegex(@"^ {0,3}(?<fence>`{3,}|~{3,})a-[\w-]*[^\n]*(?:\n(?<body>.*?))?(?:\n {0,3}\k<fence>[ \t]*(?=\n|\z)|\z)",
+    [GeneratedRegex(@"\[![Aa]-[A-Za-z0-9_-]*\][+-]?(?:[ \t]+\{[^{}\n]*\})?", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex DialectAlert();
+    [GeneratedRegex(@"^ {0,3}(?<fence>`{3,}|~{3,})(?<name>a-[\w-]*)[^\n]*(?:\n(?<body>.*?))?(?:\n {0,3}\k<fence>[ \t]*(?=\n|\z)|\z)",
         RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex DialectFence();
     [GeneratedRegex(@"^[ \t]*(?:-[ \t]+)?(?<key>[A-Za-z][\w-]*)[ \t]*:[ \t]*(?<value>.*)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]

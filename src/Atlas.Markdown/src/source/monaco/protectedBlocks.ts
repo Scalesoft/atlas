@@ -7,6 +7,9 @@
 //     …the block's text, to read and search (Ctrl+F finds it)…
 //     ```
 //
+// A list item or table cell protected alone (P7) is its marker `⟦md-protected <id> …⟧`, a span of one line: the rest of the line
+// (the item's bullet, the other cells of the row) stays editable.
+//
 // It may be deleted or moved only as a whole. Every user edit path of Monaco (typing, IME, paste, cut,
 // drop, multi-cursor, move lines, replace-all, snippets, `executeEdits`) ends in the model's
 // `pushEditOperations`, so this module wraps it on this one model instance: an edit that touches no
@@ -28,11 +31,12 @@ import { registerMonacoStyle } from './styles'
 /** A protected block found in the current text; lines are 1-based and include both fences. */
 type ProtectedRange = Omit<MarkdownSourceProtectedRange, 'text'>
 
-/** The exact text a known block must keep, line by line. */
+/** The exact text a known block must keep, line by line; an item or cell's marker (P7) as its one `span`. */
 export interface KnownBlock {
   readonly id: string
   readonly label: string
   readonly lines: readonly string[]
+  readonly span?: string
 }
 
 /** One replacement in Monaco coordinates (1-based lines and columns, end exclusive). */
@@ -46,7 +50,19 @@ export interface SourceEdit {
 
 export type GuardVerdict = { readonly allowed: true } | { readonly allowed: false; readonly block: ProtectedRange }
 
-interface Fence { readonly id: string; readonly startLine: number; readonly endLine: number }
+interface Fence { readonly id: string; readonly startLine: number; readonly endLine: number; readonly startColumn?: number; readonly endColumn?: number }
+
+/** Every item or cell's marker in the text, in order: a span of its line. */
+function scanMarkers(lines: readonly string[], fence: ProtectedFenceSyntax): Fence[] {
+  const markers: Fence[] = []
+  lines.forEach((line, index) => {
+    if (!line.includes('⟦md-protected ')) return
+    for (const match of line.matchAll(fence.marker)) {
+      markers.push({ id: match[1]!, startLine: index + 1, endLine: index + 1, startColumn: match.index + 1, endColumn: match.index + 1 + match[0].length })
+    }
+  })
+  return markers
+}
 
 /** Every complete `md-protected` fence in the text, in order. */
 function scanFences(lines: readonly string[], fence: ProtectedFenceSyntax): Fence[] {
@@ -77,8 +93,16 @@ const sameLines = (lines: readonly string[], start: number, expected: readonly s
 function resolveKnownBlocks(lines: readonly string[], blocks: readonly SourceProtectedBlock[], syntax: ProtectedFenceSyntax): Map<string, KnownBlock> {
   const known = new Map<string, KnownBlock>()
   const fences = scanFences(lines, syntax)
+  const markers = scanMarkers(lines, syntax)
   for (const block of blocks) {
     if (!block.id || known.has(block.id)) continue
+    if (block.startColumn !== undefined) {
+      // An item or cell's marker: the span the session wrote (its text), or as the text still holds it.
+      const marker = markers.find(item => item.id === block.id && item.startLine === block.startLine && item.startColumn === block.startColumn) ?? markers.find(item => item.id === block.id)
+      const span = block.text ?? (marker ? lines[marker.startLine - 1]!.slice(marker.startColumn! - 1, marker.endColumn! - 1) : undefined)
+      if (span) known.set(block.id, { id: block.id, label: block.label ?? span, lines: [span], span })
+      continue
+    }
     const hinted = block.startLine && block.endLine
       ? fences.find(fence => fence.id === block.id && fence.startLine === block.startLine && fence.endLine === block.endLine)
       : undefined
@@ -98,11 +122,15 @@ function findProtectedRanges(lines: readonly string[], known: ReadonlyMap<string
   const ranges: ProtectedRange[] = []
   for (const fence of scanFences(lines, syntax)) {
     const block = known.get(fence.id)
-    if (block && fence.endLine - fence.startLine + 1 === block.lines.length && sameLines(lines, fence.startLine - 1, block.lines, syntax)) {
+    if (block && !block.span && fence.endLine - fence.startLine + 1 === block.lines.length && sameLines(lines, fence.startLine - 1, block.lines, syntax)) {
       ranges.push({ id: block.id, label: block.label, startLine: fence.startLine, endLine: fence.endLine })
     }
   }
-  return ranges
+  for (const marker of [...known.values()].some(block => block.span) ? scanMarkers(lines, syntax) : []) {
+    const block = known.get(marker.id)
+    if (block?.span === lines[marker.startLine - 1]!.slice(marker.startColumn! - 1, marker.endColumn! - 1)) ranges.push({ ...marker, label: block.label })
+  }
+  return ranges.sort((a, b) => a.startLine - b.startLine || (a.startColumn ?? 0) - (b.startColumn ?? 0))
 }
 
 const compare = (lineA: number, columnA: number, lineB: number, columnB: number) => lineA - lineB || columnA - columnB
@@ -114,8 +142,8 @@ const compare = (lineA: number, columnA: number, lineB: number, columnB: number)
  * it, cannot.
  */
 export function touchesRange(edit: SourceEdit, range: ProtectedRange, endLineLength: number): boolean {
-  return compare(edit.endLine, edit.endColumn, range.startLine, 1) >= 0
-    && compare(edit.startLine, edit.startColumn, range.endLine, endLineLength + 1) <= 0
+  return compare(edit.endLine, edit.endColumn, range.startLine, range.startColumn ?? 1) >= 0
+    && compare(edit.startLine, edit.startColumn, range.endLine, range.endColumn ?? endLineLength + 1) <= 0
 }
 
 /** Applies non-overlapping edits (Monaco's contract for one `pushEditOperations` call) to a copy. */
@@ -138,6 +166,17 @@ export function applySourceEdits(lines: readonly string[], edits: readonly Sourc
 /** Intact occurrences of the block and opening fences of its id whose body was damaged. */
 function census(lines: readonly string[], block: KnownBlock, fence: ProtectedFenceSyntax): { intact: number; broken: number } {
   let intact = 0, broken = 0
+  if (block.span) {
+    // A marker is intact as its whole span; what is left of one (its id still there) is damaged.
+    const id = `⟦md-protected ${block.id}`
+    for (const line of lines) {
+      for (let at = line.indexOf(id); at >= 0; at = line.indexOf(id, at + id.length)) {
+        if (/[A-Za-z0-9_-]/.test(line[at + id.length] ?? '')) continue
+        if (line.startsWith(block.span, at)) intact++; else broken++
+      }
+    }
+    return { intact, broken }
+  }
   for (let index = 0; index < lines.length; index++) {
     const match = fence.open.exec(lines[index]!)
     if (!match || match[1] !== block.id) continue
@@ -151,12 +190,12 @@ function covered(edits: readonly SourceEdit[], range: ProtectedRange, endLineLen
   const spans = edits.filter(edit => compare(edit.startLine, edit.startColumn, edit.endLine, edit.endColumn) < 0)
     .map(edit => [edit.startLine, edit.startColumn, edit.endLine, edit.endColumn] as const)
     .sort((a, b) => compare(a[0], a[1], b[0], b[1]))
-  let reachLine = range.startLine, reachColumn = 1
+  let reachLine = range.startLine, reachColumn = range.startColumn ?? 1
   for (const [startLine, startColumn, endLine, endColumn] of spans) {
     if (compare(startLine, startColumn, reachLine, reachColumn) > 0) break
     if (compare(endLine, endColumn, reachLine, reachColumn) > 0) { reachLine = endLine; reachColumn = endColumn }
   }
-  return compare(reachLine, reachColumn, range.endLine, endLineLength + 1) >= 0
+  return compare(reachLine, reachColumn, range.endLine, range.endColumn ?? endLineLength + 1) >= 0
 }
 
 /**
@@ -260,13 +299,17 @@ export function attachProtectedBlocks(monaco: typeof Monaco, editor: Monaco.edit
   // Clearing first makes screen readers repeat an identical message.
   const announce = (region: HTMLElement, text: string) => { region.textContent = ''; later(() => { region.textContent = text }, 30) }
 
-  const rangeAt = (line: number | undefined) => line === undefined ? undefined : ranges.find(range => line >= range.startLine && line <= range.endLine)
-  const publicBlock = (range: ProtectedRange): SourceProtectedBlock => ({ id: range.id, label: range.label, startLine: range.startLine, endLine: range.endLine })
+  // On a line with a marker (P7) only the marker is the block: the caret beside it is in the item's or row's text.
+  const rangeAt = (line: number | undefined, column?: number) => line === undefined ? undefined : ranges.find(range => line >= range.startLine && line <= range.endLine
+    && (range.startColumn === undefined || column === undefined || (column >= range.startColumn && column <= range.endColumn!)))
+  const publicBlock = (range: ProtectedRange): SourceProtectedBlock => ({ id: range.id, label: range.label, startLine: range.startLine, endLine: range.endLine,
+    ...(range.startColumn !== undefined ? { startColumn: range.startColumn, endColumn: range.endColumn } : {}) })
 
   let cursorBlock: string | undefined
   let cursorTimer: ReturnType<typeof setTimeout> | undefined
   const updateCursor = () => {
-    const block = rangeAt(editor.getPosition()?.lineNumber)
+    const position = editor.getPosition()
+    const block = rangeAt(position?.lineNumber, position?.column)
     inBlock.set(Boolean(block))
     const key = block && `${block.id}:${block.startLine}`
     if (key === cursorBlock) return
@@ -283,11 +326,11 @@ export function attachProtectedBlocks(monaco: typeof Monaco, editor: Monaco.edit
     decorations.set(ranges.map(range => {
       const hover = { value: options.labels?.protectedBlockHover?.(markdownText(shortLabel(range.label)), markdownText(shortcut)) ?? `**Chráněný blok** · ${markdownText(shortLabel(range.label))}\n\nLze ho jen celý smazat nebo přesunout. ${markdownText(shortcut)} vybere celý blok.` }
       return {
-        range: new monaco.Range(range.startLine, 1, range.endLine, model.getLineMaxColumn(range.endLine)),
+        range: new monaco.Range(range.startLine, range.startColumn ?? 1, range.endLine, range.endColumn ?? model.getLineMaxColumn(range.endLine)),
         options: {
           description: 'atlas-protected-block',
           stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-          isWholeLine: true,
+          isWholeLine: range.startColumn === undefined,
           className: 'md-source-protected',
           hoverMessage: hover,
           glyphMarginClassName: 'codicon codicon-lock md-source-protected-glyph',
@@ -334,8 +377,9 @@ export function attachProtectedBlocks(monaco: typeof Monaco, editor: Monaco.edit
   model.pushEditOperations = guarded
 
   const select = (range: ProtectedRange) => {
-    // Including the following newline makes cut/paste move whole lines.
-    const selection = range.endLine < model.getLineCount()
+    // Including the following newline makes cut/paste move whole lines; a marker is its span.
+    const selection = range.startColumn !== undefined ? new monaco.Selection(range.startLine, range.startColumn, range.endLine, range.endColumn!)
+      : range.endLine < model.getLineCount()
       ? new monaco.Selection(range.startLine, 1, range.endLine + 1, 1)
       : new monaco.Selection(range.startLine, 1, range.endLine, model.getLineMaxColumn(range.endLine))
     editor.setSelection(selection)
@@ -360,7 +404,7 @@ export function attachProtectedBlocks(monaco: typeof Monaco, editor: Monaco.edit
       precondition: 'atlasInProtectedBlock',
       contextMenuGroupId: '9_cutcopypaste',
       contextMenuOrder: 0,
-      run: () => { const block = rangeAt(editor.getPosition()?.lineNumber); if (block) select(block) },
+      run: () => { const position = editor.getPosition(); const block = rangeAt(position?.lineNumber, position?.column); if (block) select(block) },
     }),
   ]
 

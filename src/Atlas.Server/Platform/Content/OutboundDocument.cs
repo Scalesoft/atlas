@@ -65,15 +65,15 @@ public static class OutboundDocument
 
     /// <summary>
     /// The Markdown a model reads of a stored envelope (<see cref="OutboundAudience.Ai"/>): the one text every AI path sends. The OpenAPI
-    /// specifications follow the page's text as sections of their own (the Markdown carries only their summary), read from the same
-    /// filtered copy, so a concealed one stays out too.
+    /// specifications follow the page's text as sections of their own (the text carries only their summary, <see cref="EditorMarkdownWriter.WriteForModel"/>),
+    /// read from the same filtered copy, so a concealed one stays out too.
     /// </summary>
     /// <exception cref="InvalidDataException">The document is not JSON.</exception>
     public static string AiText(string contentJson)
     {
         var envelope = Parse(contentJson);
         Apply(envelope, OutboundAudience.Ai, FrozenDictionary<Guid, string>.Empty);
-        return (envelope["document"] is JsonObject document ? EditorMarkdownWriter.Write(document) : "")
+        return (envelope["document"] is JsonObject document ? EditorMarkdownWriter.WriteForModel(document) : "")
             + OpenApiSearchText.Of(envelope.ToJsonString(RichDocument.JsonWrite));
     }
 

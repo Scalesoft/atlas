@@ -57,6 +57,32 @@ public sealed class HttpHostingTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// The diagrams' render frame (src/Atlas.Markdown/src/plugins/diagrams/diagramFrame.html) is a document of the page, not a page: its own
+    /// policy in the document runs its script by hash and Mermaid from a blob: URL, which the document policy would refuse, and the page
+    /// may frame it (only the page: frame-ancestors 'self').
+    /// </summary>
+    [Fact]
+    public async Task The_diagram_frame_document_keeps_its_own_policy_and_may_be_framed_by_the_page()
+    {
+        File.WriteAllText(Path.Combine(m_root, "assets", "diagramFrame-12345678.html"), "<!doctype html><p>frame</p>");
+        using var files = new PhysicalFileProvider(m_root);
+        await using var app = await StartAsync(files, enforce: true);
+        var client = app.GetTestClient();
+
+        var frame = await client.GetAsync("/assets/diagramFrame-12345678.html");
+        frame.EnsureSuccessStatusCode();
+        // sandbox: an opaque origin however the document is framed or opened, never Atlas's own.
+        Assert.Equal("sandbox allow-scripts; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'", Header(frame, "Content-Security-Policy"));
+        Assert.Null(Header(frame, "X-Frame-Options"));
+        // Every other document keeps the page's policy, an HTML file in /assets too.
+        File.WriteAllText(Path.Combine(m_root, "assets", "other-12345678.html"), "<!doctype html><p>other</p>");
+        Assert.Equal(DocumentPolicy, Header(await client.GetAsync("/assets/other-12345678.html"), "Content-Security-Policy"));
+        var shell = await client.GetAsync("/");
+        Assert.Equal(DocumentPolicy, Header(shell, "Content-Security-Policy"));
+        Assert.Equal("DENY", Header(shell, "X-Frame-Options"));
+    }
+
     /// <summary>SEC-I-2: the policy is enforced unless the operator explicitly asks for Report-Only (Enforce=false).</summary>
     [Fact]
     public async Task Policy_is_enforced_without_configuration()
@@ -179,9 +205,6 @@ public sealed class HttpHostingTests : IDisposable
             Assert.Equal("text/javascript", brotli.Content.Headers.ContentType?.MediaType);
             Assert.Contains("Accept-Encoding", brotli.Headers.Vary);
             Assert.Equal("public, max-age=31536000, immutable", brotli.Headers.CacheControl?.ToString());
-            // A fingerprinted asset is public and the same for everyone: a module script of the diagrams' sandboxed render frame (an opaque
-            // origin, src/Atlas.Markdown/src/plugins/diagrams/frame.ts) may load it, which a module script does in CORS mode.
-            Assert.Equal("*", Assert.Single(brotli.Headers.GetValues("Access-Control-Allow-Origin")));
 
             var gzip = await Get("/assets/index-12345678.js", "gzip, br;q=0");
             Assert.Equal("gzip variant", await gzip.Content.ReadAsStringAsync());
@@ -195,7 +218,6 @@ public sealed class HttpHostingTests : IDisposable
             var shell = await Get("/", "br");
             Assert.Equal("executable shell", await shell.Content.ReadAsStringAsync());
             Assert.Equal("no-cache", shell.Headers.CacheControl?.ToString());
-            Assert.False(shell.Headers.Contains("Access-Control-Allow-Origin"));
         }
         finally
         {
@@ -255,6 +277,8 @@ public sealed class HttpHostingTests : IDisposable
         }
         builder.Services.AddAtlasHttpHosting(builder.Configuration);
         var app = builder.Build();
+        // As AtlasPipeline does for every response.
+        app.Use((context, next) => { context.Response.Headers.XFrameOptions = "DENY"; return next(context); });
         app.UseAtlasPublicSharingHeaders();
         app.UseAtlasContentSecurityPolicy();
         app.UseAtlasStaticFiles(files);

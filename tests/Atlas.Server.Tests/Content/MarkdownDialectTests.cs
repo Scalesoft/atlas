@@ -558,6 +558,53 @@ public sealed class MarkdownDialectTests
         Assert.True(JsonNode.DeepEquals(toc["attrs"]!["data"], parsed.Blocks[0]!["attrs"]!["data"]));
         Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nmaxLevel: 7\n```").Single(), StringComparison.Ordinal);
         Assert.Contains("Neplatná komponenta a-toc", StrictErrors("```a-toc\nlevel: 2\n```").Single(), StringComparison.Ordinal);
+        // MCP reads it as the text it writes (5.4): no placeholder.
+        var projection = Project(toc);
+        Assert.Equal(markdown, projection.Markdown.TrimEnd('\n'));
+        Assert.Empty(projection.Components);
+    }
+
+    /// <summary>An item whose paragraph is empty and whose nested list counts from 12 reads back as that one item, as in the editor (5.4).</summary>
+    [Fact]
+    public void An_item_with_an_empty_paragraph_and_a_nested_list_reads_back_as_one_item()
+    {
+        var nested = RichNodes.Node("orderedList", [RichNodes.Node("listItem", [RichNodes.Node("paragraph", RichNodes.Text("vnitřní"))])], new JsonObject { ["start"] = 12 });
+        var list = RichNodes.Node("orderedList", [RichNodes.Node("listItem", [RichNodes.Node("paragraph"), nested])], new JsonObject { ["start"] = 12 });
+        var markdown = EditorMarkdownWriter.Write(Doc([list]));
+        Assert.Equal("12. \n    12. vnitřní", markdown);
+
+        var parsed = MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins, strict: true);
+
+        Assert.True(RichDocument.StructurallyEqual(list, Assert.Single(parsed.Blocks)), parsed.Blocks.ToJsonString());
+    }
+
+    /// <summary>
+    /// OpenAPI and concealed content (5.4, P8): ```a-openapi and the quote [!a-concealed] read back as the same blocks, a specification with
+    /// CRLF keeps its summary text, and invalid settings, an unknown [!a-…] or a fence without --- are refused on their line.
+    /// </summary>
+    [Fact]
+    public void OpenApi_and_concealed_content_read_back_from_their_dialect_forms()
+    {
+        var spec = new JsonObject { ["version"] = 1, ["filename"] = "api.yaml", ["source"] = "openapi: 3.1.0\ninfo:\n  title: A\n  version: '1'\npaths: {}\n", ["mode"] = "interactive" };
+        var openApi = RichNodes.Node("openapi", null, new JsonObject { ["data"] = spec });
+        var concealed = RichNodes.Node("concealedContent", [RichNodes.Node("paragraph", RichNodes.Text("Tajenka"))],
+            new JsonObject { ["reveal"] = "button", ["reconcealAfterMs"] = null, ["completeAtPercent"] = 70 });
+        var markdown = EditorMarkdownWriter.Write(Doc([openApi, concealed]));
+        Assert.Equal("```a-openapi\nfilename: api.yaml\nmode: interactive\n---\nopenapi: 3.1.0\ninfo:\n  title: A\n  version: '1'\npaths: {}\n\n```\n\n"
+            + "> [!a-concealed] {reveal=button reconcealAfterMs=null}\n> Tajenka", markdown);
+
+        var parsed = MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins, strict: true);
+
+        Assert.True(RichDocument.StructurallyEqual(openApi, parsed.Blocks[0]), parsed.Blocks.ToJsonString());
+        Assert.True(RichDocument.StructurallyEqual(concealed, parsed.Blocks[1]), parsed.Blocks.ToJsonString());
+        spec["source"] = "openapi: 3.1.0\r\n";
+        Assert.DoesNotContain("a-openapi", EditorMarkdownWriter.Write(Doc([openApi])), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-openapi", StrictErrors("```a-openapi\nfilename: api.yaml\n```").Single(), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-concealed", StrictErrors("> [!a-concealed] {reveal=blur}\n> Text").Single(), StringComparison.Ordinal);
+        Assert.Contains("a-tajne", StrictErrors("> [!a-tajne]\n> Text").Single(), StringComparison.Ordinal);
+        Assert.Contains("Neplatná komponenta a-concealed", StrictErrors("> [!a-concealed]- {reveal=button}\n> Text").Single(), StringComparison.Ordinal);
+        // Without a blank after the marker the editor reads a plain quote: so does the server.
+        Assert.Equal("blockquote", RichDocument.TypeOf(MarkdownToRich.Parse("> [!a-concealed]{reveal=button}\n> Text", MarkdownToRich.PagePlugins, strict: true).Blocks[0]));
     }
 
     /// <summary>The overview (src/Atlas.Web/src/overview/overviewNode.ts, overview.test.ts): a kind without a line is the fence ```a-overview, read back

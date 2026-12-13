@@ -18,6 +18,7 @@ import { createTocNode, createTocPlugin } from '../plugins/toc'
 import { createYouTrackPlugin } from '../plugins/youtrack'
 import { createPagesPlugin, pageReferenceNode } from '../plugins/pages'
 import { createEmojiPlugin } from '../plugins/emoji'
+import { createConcealedContentPlugin } from '../plugins/concealed'
 import { alignItems, createMarkdownSourceSession, MAX_ALIGNMENT_CELLS, type MarkdownSourceApplyResult, type MarkdownSourceSession, type SessionItem } from './session'
 import { createProtectedFenceGuard } from './monaco/protectedBlocks'
 import { protectedFence } from './protectedFence'
@@ -29,6 +30,7 @@ const importedPages = import.meta.glob<MarkdownRichValue>('./fixtures/*.json', {
 const plugins = (): MarkdownPlugin[] => [
   createHeadingAnchorsPlugin(), createChartsPlugin(), createContactsPlugin(), createAttachmentsPlugin(), createOpenApiPlugin(),
   createMathPlugin(), createDiagramsPlugin(), createTocPlugin(), createYouTrackPlugin({ client: { search: async () => [] } }), createPagesPlugin(), createEmojiPlugin(),
+  createConcealedContentPlugin(),
 ]
 
 // One detached editor builds test documents from Markdown, as the value loader does.
@@ -243,13 +245,7 @@ describe('Markdown source session: protection', () => {
   // A table is written as GFM or, when GFM cannot carry it, as ```a-table: the round trip decides what either keeps.
   it.each<[string, 'lossy' | 'round-trip', () => JSONContent]>([
     ['underline', 'lossy', () => p(t('podtržené', [{ type: 'underline' }]))],
-    ['paragraph alignment', 'lossy', () => ({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t('Na střed')] })],
-    ['heading alignment', 'lossy', () => ({ type: 'heading', attrs: { level: 2, textAlign: 'right', headingId: 'aligned' }, content: [t('Vpravo')] })],
-    ['table column width', 'round-trip', () => table(tr(th('A', { colwidth: [160] })), tr(td('1', { colwidth: [160] })))],
-    ['table cell background', 'round-trip', () => table(tr(th('A')), tr(td('1', { backgroundColor: 'amber' })))],
-    ['table row height', 'round-trip', () => table(tr(th('A')), { type: 'tableRow', attrs: { height: 48 }, content: [td('1')] })],
     ['table header cell in the body', 'round-trip', () => table(tr(th('A')), tr(th('1')))],
-    ['table cell alignment differing from its header', 'round-trip', () => table(tr(th('A')), tr(td('1', { textAlign: 'right' })))],
   ])('protects a block Markdown cannot carry: %s', (_name, reason, build) => {
     const node = build()
     const value = rich([p('Před.'), node, p('Po.')])
@@ -260,6 +256,74 @@ describe('Markdown source session: protection', () => {
     expect(block.node).toEqual(node)
     expect(block.text).not.toBe('')
     expect(session.text).toBe(`Před.\n\n${protectedFence.lines(block.id, block.label, block.text).join('\n')}\n\nPo.\n`)
+    expectNoOp(session, value)
+  })
+
+  // 5.4 (P7): alignment, column widths, colours and row heights have no Markdown; the block's identity carries them, as an image's
+  // address carries its presentation: the same text anywhere is the same block, an edited block keeps its place's.
+  const aligned = (text: string): JSONContent => ({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t(text)] })
+  it.each<[string, (text: string) => JSONContent, string]>([
+    ['paragraph alignment', aligned, 'Na střed'],
+    ['heading alignment', text => ({ type: 'heading', attrs: { level: 2, textAlign: 'right', headingId: 'aligned' }, content: [t(text)] }), 'Vpravo'],
+    ['table column width', text => table(tr(th('A', { colwidth: [160] })), tr(td(text, { colwidth: [160] }))), 'jedna'],
+    ['table cell background', text => table(tr(th('A')), tr(td(text, { backgroundColor: 'amber' }))), 'jedna'],
+    ['table row height', text => table(tr(th('A')), { type: 'tableRow', attrs: { height: 48 }, content: [td(text)] }), 'jedna'],
+    ['table cell alignment differing from its header', text => table(tr(th('A')), tr(td(text, { textAlign: 'right' }))), 'jedna'],
+  ])('carries what Markdown cannot say by the block identity: %s', (_name, build, text) => {
+    const value = rich([p('Před.'), build(text), p('Po.')])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expectNoOp(session, value)
+    // As the schema holds them (defaults filled in), headings without their ids (a copy gets none).
+    const normalized = (blocks: JSONContent[], ids = true) => (codec.parseRichDocument(rich(blocks)).toJSON().content as JSONContent[])
+      .map(node => ids || node.type !== 'heading' ? node : { ...node, attrs: { ...node.attrs, headingId: null } })
+    // Edited in place, and moved and copied: the same text is the same block.
+    expect(normalized(contentOf(session.apply(session.text.replace(text, 'změna'))))).toEqual(normalized([p('Před.'), build('změna'), p('Po.')]))
+    const block = session.text.slice('Před.\n\n'.length, session.text.indexOf('\n\nPo.'))
+    expect(normalized(contentOf(session.apply(`Po.\n\n${block}\n\nPřed.\n\n${block}\n`)), false))
+      .toEqual(normalized([p('Po.'), build(text), p('Před.'), build(text)], false))
+  })
+
+  it('keeps a table with the ids a deleted chart left in it editable: they stay with their cells', () => {
+    // The real wiki (measured 2026-12-13): 46 tables were protected for chart ids no chart on the page reads any more.
+    const ids = (r: number) => ({ chartRef: `row-${r}` })
+    const original = { type: 'table', attrs: { chartRef: 'stale' }, content: [
+      { type: 'tableRow', attrs: ids(0), content: [th('A', { chartRef: 'c-0-0' }), th('B', { chartRef: 'c-0-1' })] },
+      { type: 'tableRow', attrs: ids(1), content: [td('1', { chartRef: 'c-1-0' }), td('2', { chartRef: 'c-1-1' })] },
+    ] }
+    const value = rich([p('Před.'), original])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expect(session.text).not.toContain('{#stale}')
+    expectNoOp(session, value)
+    const edited = contentOf(session.apply(session.text.replace('| 2 |', '| 3 |')))[1]!
+    expect(JSON.stringify(edited)).toContain('"3"')
+    const refs = (node: JSONContent): unknown => [node.attrs?.chartRef ?? null, ...(node.content ?? []).filter(child => child.type !== 'paragraph').map(refs)]
+    expect(refs(edited)).toEqual(refs(original))
+  })
+
+  it('lets the text remove a column alignment GFM says, and carries layout only to the rows and items that stay (review)', () => {
+    // A column centred by its alignment row: removing `:---:` removes it (the cells say nothing apart from their column).
+    const centred = { textAlign: 'center', align: 'center' }
+    const aligned = table(tr(th('A', centred), th('B')), tr(td('1', centred), td('2')))
+    const session = open(rich([p('Před.'), aligned]))
+    expect(session.blocks.size).toBe(0)
+    const plain = contentOf(session.apply(session.text.replace('| :---: |', '| --- |').replace('| 2 |', '| 3 |')))[1]!
+    expect(JSON.stringify(plain)).not.toContain('"center"')
+    // A deleted row takes its colour along; the row after it does not get it.
+    const coloured = table(tr(th('A')), tr(td('x', { backgroundColor: 'amber' })), tr(td('y')), tr(td('z')))
+    const rows = open(rich([p('Před.'), coloured]))
+    const after = contentOf(rows.apply(rows.text.replace('| x |\n', '')))[1]!
+    expect(JSON.stringify(after)).not.toContain('amber')
+    // An edited row keeps its own.
+    const edited = contentOf(rows.apply(rows.text.replace('| x |', '| x2 |')))[1]!
+    expect(JSON.stringify(edited.content![1])).toContain('amber')
+  })
+
+  it('protects a block whose text the page shows with another layout too: its identity is ambiguous', () => {
+    const value = rich([aligned('Stejný text'), p('Stejný text'), aligned('Jiný text')])
+    const session = open(value)
+    expect([...session.blocks.values()].map(block => [block.reason, block.node])).toEqual([['round-trip', aligned('Stejný text')]])
     expectNoOp(session, value)
   })
 
@@ -302,9 +366,10 @@ describe('Markdown source session: protection', () => {
     const labels = Object.fromEntries([...session.blocks.values()].map(block => [block.kind === 'paragraph' ? block.label.slice(0, 40) : block.kind, block.label]))
     expect(labels).toEqual({
       chart: 'Chráněný blok: Graf „Tržby 2025“',
-      openapi: 'Chráněný blok: API „New API“',
       attachment: 'Chráněný blok: Příloha „smlouva.pdf“',
     })
+    // 5.4 (P8): the specification is a ```a-openapi fence.
+    expect(session.text).toContain('```a-openapi\nfilename: openapi.yaml\n---\nopenapi: 3.1.0\n')
     // 5.4: a YouTrack issue is a link the source reads back, so its paragraph is text.
     expect(session.text).toContain('Úkol [ATLAS-17')
     expect([...session.blocks.values()].every(block => block.reason === 'lossy')).toBe(true)
@@ -534,8 +599,9 @@ describe('Markdown source session: protection', () => {
     const code: JSONContent = { type: 'codeBlock', attrs: { language: 'sh' }, content: [t('ls -la')] }
     const list: JSONContent = { type: 'bulletList', content: [
       { type: 'listItem', content: [p('první ', t('podtržená', [{ type: 'underline' }]), ' položka'), code] },
-      { type: 'listItem', content: [p('druhá s ', t('odkazem', [{ type: 'link', attrs: { href: 'https://example.com/navod' } }]))] },
+      { type: 'listItem', content: [p('druhá s ', t('odkazem', [{ type: 'underline' }, { type: 'link', attrs: { href: 'https://example.com/navod' } }]))] },
     ] }
+    // Neither item is text, so the whole list is protected (P7 protects an item alone when the others are text).
     const value = rich([p('Před.'), list, p('Po.')])
     const session = open(value)
     const block = onlyBlock(session)
@@ -801,6 +867,26 @@ describe('Markdown source session: diagnostics', () => {
     expect(ok(session.apply(['Úvod.', '', '```a-toc', 'title: Obsah', 'minLevel: 2', 'maxLevel: 4', '```'].join('\n'))).changed).toBe(true)
   })
 
+  it('edits an OpenAPI specification and a concealed block as text, and refuses an invalid one on its line (P8)', () => {
+    const concealed: JSONContent = { type: 'concealedContent', attrs: { reveal: 'button', reconcealAfterMs: null, completeAtPercent: 70 }, content: [p('Kód trezoru.')] }
+    const value = rich([p('Úvod.'), openApiNode({ ...defaultOpenApi, mode: 'reference', uploadedBy: 'Jana Nováková' }), concealed])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expectNoOp(session, value)
+    expect(session.text).toContain('```a-openapi\nfilename: openapi.yaml\nmode: reference\nuploadedBy: Jana Nováková\n---\nopenapi: 3.1.0\n')
+    expect(session.text).toContain('> [!a-concealed] {reveal=button reconcealAfterMs=null}\n> Kód trezoru.\n')
+    const content = contentOf(session.apply(session.text.replace("version: '1.0'", "version: '2.0'").replace('reconcealAfterMs=null', 'reconcealAfterMs=5000').replace('Kód trezoru.', 'Kód je jinde.')))
+    expect(content[1]!.attrs!.data).toEqual({ ...defaultOpenApi, mode: 'reference', uploadedBy: 'Jana Nováková', source: defaultOpenApi.source.replace("'1.0'", "'2.0'") })
+    expect(content[2]).toEqual({ ...concealed, attrs: { ...concealed.attrs, reconcealAfterMs: 5000 }, content: [{ ...p('Kód je jinde.'), attrs: { textAlign: null } }] })
+    // A key with no value is absent, as the server reads it.
+    expect(contentOf(session.apply(session.text.replace('mode: reference', 'mode: null')))[1]!.attrs!.data).toEqual({ ...defaultOpenApi, uploadedBy: 'Jana Nováková' })
+    for (const [text, line] of [['> [!a-concealed] {reveal=blur}\n> Text.', 3], ['> [!a-tajne]\n> Text.', 3], ['```a-openapi\nfilename: a.yaml\n```', 3]] as const) {
+      const diagnostics = errors(session.apply(`Úvod.\n\n${text}`))
+      expect(diagnostics, text).toHaveLength(1)
+      expect(diagnostics[0]!.line, text).toBe(line)
+    }
+  })
+
   it('refuses a code block that swallows the rest of the page or a fence with a language', () => {
     // The page „Záloha databází“ (5.3.7): a ```json block left open took in the headings and ```powershell blocks after it.
     const session = open(rich([p('Úvod.')]))
@@ -835,6 +921,155 @@ describe('Markdown source session: diagnostics', () => {
       expect(errors(session.apply(invalid.join('\n')))[0]!.message).toMatch(/^Jazyk „md-protected“ je vyhrazen/)
       expect(scanFences(invalid)).toEqual([])
     }
+  })
+})
+
+describe('Markdown source session: a protected item or cell (P7)', () => {
+  const underlined = (text: string) => p(t(text, [{ type: 'underline' }]))
+  const item = (type: string, ...content: JSONContent[]): JSONContent => ({ type, ...(type === 'taskItem' ? { attrs: { checked: true } } : {}), content })
+  const list = (type: string, itemType: string, protectedText = 'podtržená'): JSONContent => ({ type, ...(type === 'orderedList' ? { attrs: { start: 3 } } : {}),
+    content: [item(itemType, p('první')), item(itemType, underlined(protectedText)), item(itemType, p('třetí'))] })
+  const cell = (type: string, content: JSONContent): JSONContent => ({ type, content: [content] })
+  const table = (): JSONContent => ({ type: 'table', content: [
+    { type: 'tableRow', content: [cell('tableHeader', p('A')), cell('tableHeader', p('B'))] },
+    { type: 'tableRow', content: [cell('tableCell', underlined('jedna')), cell('tableCell', p('x'))] },
+  ] })
+  const marker = (session: MarkdownSourceSession) => {
+    const [block] = [...session.blocks.values()]
+    return { block: block!, text: `⟦md-protected ${block!.id} ${block!.label.slice('Chráněný blok: '.length)}⟧` }
+  }
+
+  it.each([['bulletList', 'listItem', '- '], ['orderedList', 'listItem', '4. '], ['taskList', 'taskItem', '- [x] ']] as const)(
+    'protects only the item of a %s Markdown cannot carry; the rest is text, edited, deleted and moved around it', (type, itemType, prefix) => {
+      const original = list(type, itemType)
+      const value = rich([p('Úvod.'), original])
+      const session = open(value)
+      const { block, text } = marker(session)
+      expect(session.blocks.size).toBe(1)
+      expect(block).toMatchObject({ kind: itemType, reason: 'lossy', node: original.content![1] })
+      expect(text).toBe(`⟦md-protected ${block.id} ${itemType === 'taskItem' ? 'Úkol' : 'Položka seznamu'} „podtržená“⟧`)
+      const line = `${prefix}${text}`
+      expect(lines(session)).toContain(line)
+      // The marker alone is protected: a span on its line.
+      const range = session.protectedBlocks.find(item => item.id === block.id)!
+      expect(range).toMatchObject({ startLine: lines(session).indexOf(line) + 1, endLine: lines(session).indexOf(line) + 1, startColumn: prefix.length + 1, endColumn: prefix.length + 1 + text.length, text })
+      expectNoOp(session, value)
+      const items = (result: MarkdownSourceApplyResult) => contentOf(result)[1]!.content!
+      // An item next to it is edited as text; the protected item is the page's own node.
+      const edited = items(session.apply(session.text.replace('třetí', 'třetí upravená')))
+      expect(edited[1]).toEqual(original.content![1])
+      expect(edited[2]).toMatchObject({ type: itemType, content: [{ type: 'paragraph', content: [{ text: 'třetí upravená' }] }] })
+      // Deleted with its line, moved with it.
+      expect(items(session.apply(session.text.replace(`${line}\n`, '')))).toHaveLength(2)
+      const moved = lines(session).filter(text => text !== line)
+      moved.splice(moved.findIndex(text => text.includes('první')), 0, line)
+      const reordered = items(session.apply(moved.join('\n')))
+      expect(reordered[0]).toEqual(original.content![1])
+      expect(reordered.map(node => JSON.stringify(node).includes('první'))).toEqual([false, true, false])
+    })
+
+  it('protects only the cell of a table Markdown cannot carry; the other cells are text', () => {
+    const original = table()
+    const value = rich([p('Úvod.'), original])
+    const session = open(value)
+    const { block, text } = marker(session)
+    expect(session.blocks.size).toBe(1)
+    expect(block).toMatchObject({ kind: 'tableCell', reason: 'lossy', node: original.content![1]!.content![0] })
+    expect(session.text).toContain(`| ${text} | x |`)
+    expectNoOp(session, value)
+    const result = contentOf(session.apply(session.text.replace('| x |', '| y |').replace('| B |', '| Bé |')))[1]!
+    expect(result.content![1]!.content![0]).toEqual(original.content![1]!.content![0])
+    expect(JSON.stringify(result.content![1]!.content![1])).toContain('"y"')
+    expect(JSON.stringify(result.content![0]!.content![1])).toContain('"Bé"')
+  })
+
+  it('protects the whole list when none of its items is text', () => {
+    const value = rich([{ type: 'bulletList', content: [item('listItem', underlined('jen jedna'))] }])
+    expect(onlyBlock(open(value))).toMatchObject({ kind: 'bulletList' })
+  })
+
+  it('refuses a changed, duplicated or misplaced protected item on its line', () => {
+    const session = open(rich([p('Úvod.'), list('bulletList', 'listItem'), list('taskList', 'taskItem', 'úkol')]))
+    const [bullet, task] = [...session.blocks.values()]
+    const markerOf = (id: string) => session.protectedBlocks.find(range => range.id === id)!.text
+    const lineOf = (needle: string, text = session.text) => text.split('\n').findIndex(line => line.includes(needle)) + 1
+    const errors = (text: string) => {
+      const result = session.apply(text)
+      expect(result.ok).toBe(false)
+      return result.diagnostics.filter(item => item.severity === 'error').map(item => [item.line, item.message])
+    }
+    const changed = session.text.replace(markerOf(bullet!.id), markerOf(bullet!.id).replace('podtržená', 'jiná'))
+    expect(errors(changed)).toEqual([[lineOf(bullet!.id), expect.stringContaining(bullet!.id)]])
+    const twice = session.text.replace(`- ${markerOf(bullet!.id)}\n`, `- ${markerOf(bullet!.id)}\n- ${markerOf(bullet!.id)}\n`)
+    expect(errors(twice)).toEqual([[lineOf(bullet!.id) + 1, expect.stringContaining(bullet!.id)]])
+    const inParagraph = `${session.text.replace(`- ${markerOf(bullet!.id)}\n`, '')}\nText ${markerOf(bullet!.id)}\n`
+    expect(errors(inParagraph)).toEqual([[lineOf(bullet!.id, inParagraph), expect.stringContaining(bullet!.id)]])
+    // A task moved into a bullet list is no longer a task: it would lose its box.
+    const intoBullets = session.text.replace(`- [x] ${markerOf(task!.id)}\n`, '').replace('- třetí', `- třetí\n- ${markerOf(task!.id)}`)
+    expect(errors(intoBullets)).toEqual([[lineOf(task!.id, intoBullets), expect.stringContaining(task!.id)]])
+  })
+
+  it('writes a nested ordered list after an empty item paragraph without a blank line (review of 5.4)', () => {
+    // An item that starts with two blank lines ends empty in CommonMark: the blank line goes only after a paragraph with text.
+    const nested = (start: number, text: string): JSONContent => ({ type: 'orderedList', attrs: { start }, content: [{ type: 'listItem', content: [p(text)] }] })
+    const value = rich([p('Úvod.'), { type: 'orderedList', attrs: { start: 12 }, content: [{ type: 'listItem', content: [empty(), nested(12, 'vnitřní')] }] }])
+    const session = open(value)
+    expect(session.text).toContain('12. \n    12. vnitřní')
+    // And it reads back as that item: the source edits it as text (it was protected whole before 5.4).
+    expect(session.blocks.size).toBe(0)
+    expectNoOp(session, value)
+    const edited = contentOf(session.apply(session.text.replace('vnitřní', 'upravená')))[1]!
+    expect(edited.content![0]!.content!.map(node => node.type)).toEqual(['paragraph', 'orderedList'])
+    expect(JSON.stringify(edited)).toContain('upravená')
+  })
+
+  it('keeps a protected cell as it was when a row with layout before it is deleted (review)', () => {
+    const coloured: JSONContent = { type: 'table', content: [
+      { type: 'tableRow', content: [cell('tableHeader', p('A')), cell('tableHeader', p('B'))] },
+      { type: 'tableRow', content: [{ type: 'tableCell', attrs: { backgroundColor: 'amber' }, content: [p('x')] }, cell('tableCell', p('y'))] },
+      { type: 'tableRow', content: [cell('tableCell', underlined('jedna')), cell('tableCell', p('z'))] },
+    ] }
+    const session = open(rich([p('Úvod.'), coloured]))
+    expect([...session.blocks.values()].map(block => block.kind)).toEqual(['tableCell'])
+    const result = contentOf(session.apply(session.text.replace('| x | y |\n', '')))[1]!
+    expect(result.content![1]!.content![0]).toEqual(coloured.content![2]!.content![0])
+  })
+
+  it('refuses a change of what the line says beside the marker: the box of a protected task (review)', () => {
+    const session = open(rich([p('Úvod.'), list('taskList', 'taskItem')]))
+    const [task] = [...session.blocks.values()]
+    const result = session.apply(session.text.replace(`- [x] ${task!.text}`, `- [ ] ${task!.text}`))
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics.map(item => item.message).join()).toContain(task!.id)
+  })
+
+  it('protects only the item in a page stored without default attributes, next to a list of its kind (review)', () => {
+    const bare = (text: string): JSONContent => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+    const value = rich([p('Úvod.'), { type: 'bulletList', content: [bare('a'), { type: 'listItem', content: [underlined('b')] }] }, { type: 'bulletList', content: [bare('c')] }])
+    const session = open(value)
+    expect([...session.blocks.values()].map(block => block.kind)).toEqual(['listItem'])
+    expect(session.text).toContain('<!-- -->')
+    expectNoOp(session, value)
+  })
+
+  it('names the marker as written in the message about a changed one (review)', () => {
+    const session = open(rich([p('Úvod.'), list('bulletList', 'listItem', 'a*b*')]))
+    const [item] = [...session.blocks.values()]
+    expect(item!.text).toContain('a\\*b\\*')
+    const result = session.apply(session.text.replace(item!.text, item!.text.replace('a', 'á')))
+    expect(result.ok).toBe(false)
+    expect(result.diagnostics[0]!.message).toContain(item!.text)
+  })
+
+  it('names a protected item of a draft on an older text by its marker (merge)', () => {
+    const value = rich([p('Úvod.'), list('bulletList', 'listItem')])
+    const older = open(value), session = open(value)
+    const draft = older.text.replace('první', 'první upravená')
+    const merged = session.mergeDraft(older.text, draft)
+    expect(merged.diagnostics).toEqual([])
+    const content = contentOf(session.apply(merged.text))[1]!.content!
+    expect(content[1]).toEqual(list('bulletList', 'listItem').content![1])
+    expect(JSON.stringify(content[0])).toContain('první upravená')
   })
 })
 

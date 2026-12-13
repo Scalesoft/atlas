@@ -73,6 +73,11 @@ public static partial class MarkdownToRich
         ["NOTE"] = "note", ["TIP"] = "tip", ["WARNING"] = "warning", ["IMPORTANT"] = "important", ["CAUTION"] = "caution",
     };
 
+    // The dialect's own quote, [!a-concealed] {…}, as the editor's ALERT_MARKER reads it: <fold> a foldable marker (refused), <text>
+    // what follows after a blank. Any [!a-…] is the dialect's name, in any case.
+    [GeneratedRegex(@"^\[!(?<name>[Aa]-[A-Za-z0-9_-]*)\](?<fold>[+-]?)(?:[ \t]+(?<text>.*?))?[ \t]*$")]
+    private static partial Regex DialectAlert();
+
     // The marker of a GitHub alert; <text> is what follows it on the line (the editor writes none: its text starts the next line).
     [GeneratedRegex(@"^\[!\s*(?<kind>[A-Za-z]+)\s*[:!]?\s*\](?<text>.*)$")]
     private static partial Regex AlertMarker();
@@ -160,6 +165,7 @@ public static partial class MarkdownToRich
         var dialect = new Dialect(plugins?.Contains("math") == true, plugins?.Contains("diagrams") == true)
         {
             Components = plugins is not null, Contacts = plugins?.Contains("contacts") == true, Charts = plugins?.Contains("charts") == true, Tocs = plugins?.Contains("toc") == true,
+            OpenApis = plugins?.Contains("openapi") == true, Concealed = plugins?.Contains("concealed") == true,
             Overviews = plugins?.Contains("atlas-requirements") == true, Requirements = plugins?.Contains("atlas-requirements") == true,
         };
         var headings = new Dictionary<int, JsonObject>();
@@ -457,6 +463,7 @@ public static partial class MarkdownToRich
         builder.InlineParsers.InsertBefore<EscapeInlineParser>(new PlaceholderParser());
         builder.InlineParsers.InsertBefore<EscapeInlineParser>(new MathInlineParser());
         builder.InlineParsers.InsertBefore<LinkInlineParser>(new PageLinkParser());
+        builder.InlineParsers.InsertBefore<EmphasisInlineParser>(new AddressEqualsParser());
         builder.BlockParsers.InsertBefore<FencedCodeBlockParser>(new MathBlockParser());
         return builder.Build();
     }
@@ -781,7 +788,8 @@ public static partial class MarkdownToRich
                 line += offset;
                 var fallback = Code(info);
                 if (!MarkdownDialect.Name().IsMatch(info) || !(info == MarkdownDialect.Table || (info == MarkdownDialect.Contact ? dialect.Contacts
-                    : info == MarkdownDialect.Overview ? dialect.Overviews : info == MarkdownDialect.Toc ? dialect.Tocs : info == MarkdownDialect.Chart && dialect.Charts)))
+                    : info == MarkdownDialect.Overview ? dialect.Overviews : info == MarkdownDialect.Toc ? dialect.Tocs : info == MarkdownDialect.OpenApi ? dialect.OpenApis
+                    : info == MarkdownDialect.Chart && dialect.Charts)))
                 {
                     Issue(true, line, column, info, MarkdownDialect.UnknownComponent(info));
                     return fallback;
@@ -820,6 +828,24 @@ public static partial class MarkdownToRich
                         Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, error.Message));
                         return fallback;
                     }
+                }
+                if (info == MarkdownDialect.OpenApi)
+                {
+                    // The specification (5.4): its file name, mode and uploader, and the source after ---.
+                    try
+                    {
+                        var data = MarkdownDialect.ReadOpenApi(text);
+                        if (Component("openapi", data) is { } openApi)
+                        {
+                            return openApi;
+                        }
+                        Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, Refusal("openapi", data) ?? ""));
+                    }
+                    catch (MarkdownDialect.DialectException error)
+                    {
+                        Issue(true, line, column, info, MarkdownDialect.InvalidComponent(info, error.Message));
+                    }
+                    return fallback;
                 }
                 if (info == MarkdownDialect.Chart)
                 {
@@ -996,6 +1022,29 @@ public static partial class MarkdownToRich
 
         private JsonObject Quote(QuoteBlock quote, int depth)
         {
+            // The dialect's concealed block (5.4): the quote's first line is [!a-concealed] with its settings {…}, the content on the lines
+            // after it, as the editor writes it (concealed plugin; core/concealedMarkdown.ts). Any other [!a-…] is an unknown component.
+            if (dialect.Components && quote.FirstOrDefault() is ParagraphBlock head && DialectAlert().Match(FirstLine(head)) is { Success: true } named)
+            {
+                var name = named.Groups["name"].Value;
+                var (line, column) = Position(head.Line, "[!");
+                var settings = name == MarkdownDialect.Concealed && dialect.Concealed && named.Groups["fold"].Length == 0
+                    ? MarkdownDialect.ReadConcealedSettings(named.Groups["text"].Value) : null;
+                if (settings is not null)
+                {
+                    var content = new JsonArray();
+                    var rest = (head.Inline ?? []).SkipWhile(x => x is not LineBreakInline).Skip(1).ToList();
+                    if (rest.Count > 0)
+                    {
+                        Paragraphs(rest, depth, content);
+                    }
+                    RichNodes.Append(content, Blocks(quote.Skip(1), depth + 1));
+                    return RichNodes.Node("concealedContent", RichNodes.NonEmpty(content), settings);
+                }
+                Issue(true, line, column, name, name == MarkdownDialect.Concealed && dialect.Concealed
+                    ? MarkdownDialect.InvalidComponent(name, "nastavení je {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null}.")
+                    : MarkdownDialect.UnknownComponent(name));
+            }
             // A GitHub alert: the quote's first line is [!NOTE] … [!CAUTION], as the editor writes a callout (its text starts the next
             // line). Agents also write the text after the marker on the same line; that reads as the same callout, with a warning.
             if (quote.FirstOrDefault() is ParagraphBlock first
@@ -1522,6 +1571,185 @@ public static partial class MarkdownToRich
         }
     }
 
+    /// <summary>
+    /// A <c>==</c> the editor's reader does not take for a highlight delimiter (markdownImportSyntax.ts <c>highlight</c>) is text: one inside
+    /// a bare link of its word (<see cref="BareLinks"/>: an address, a domain, an e-mail, as the editor's linkify finds them), and an opener
+    /// whose first closer is inside one (the editor gives up on that opener). The closer is looked for as the editor does: past whole code
+    /// spans, links and autolinks, and from no opener inside the range a scan without a closer covered.
+    /// </summary>
+    private sealed class AddressEqualsParser : InlineParser
+    {
+        public AddressEqualsParser()
+        {
+            OpeningCharacters = ['='];
+        }
+
+        public override bool Match(InlineProcessor processor, ref StringSlice slice)
+        {
+            var start = slice.Start;
+            var text = slice.Text;
+            if (slice.PeekChar() != '=' || (start > 0 && text[start - 1] == '='))
+            {
+                return false;
+            }
+            if (!InBareLink(text, start, slice.End))
+            {
+                // Only a == the editor would open with (not before a blank or another =) looks for its closer.
+                if (start + 2 > slice.End || text[start + 2] == '=' || char.IsWhiteSpace(text[start + 2]))
+                {
+                    return false;
+                }
+                var unclosed = t_unclosed;
+                if (ReferenceEquals(unclosed.Text, text) && unclosed.End == slice.End && start > unclosed.From && start < unclosed.To)
+                {
+                    return false;
+                }
+                var closer = FirstCloser(text, start + 2, slice.End);
+                if (closer < 0)
+                {
+                    t_unclosed = (text, slice.End, start, slice.End + 1);
+                    return false;
+                }
+                if (!InBareLink(text, closer, slice.End))
+                {
+                    return false;
+                }
+            }
+            var end = start;
+            while (end <= slice.End && text[end] == '=')
+            {
+                end++;
+            }
+            processor.Inline = new LiteralInline(text[start..end]) { Span = new SourceSpan(processor.GetSourcePosition(start, out var line, out var column), end - 1), Line = line, Column = column };
+            slice.Start = end;
+            return true;
+        }
+    }
+
+    /// <summary>The last scan that found no closer (the editor's <c>unclosed</c>): an opener inside its range finds none either.</summary>
+    [ThreadStatic]
+    private static (string? Text, int End, int From, int To) t_unclosed;
+
+    /// <summary>The bare links of the last word looked at (the editor's <c>linkWord</c>), so the == of one long word are matched once.</summary>
+    [ThreadStatic]
+    private static (string? Text, int From, int To, IReadOnlyList<(int Index, int LastIndex)>? Links) t_word;
+
+    /// <summary>
+    /// The first closer after an opener: a == after something other than a blank, past whole tokens as markdown-it's <c>skipToken</c>
+    /// passes them (an escape, a code span, a link or image with its destination, an autolink); -1 when there is none up to
+    /// <paramref name="end"/> (the last index of the inline text).
+    /// </summary>
+    private static int FirstCloser(string text, int position, int end)
+    {
+        while (position <= end)
+        {
+            var character = text[position];
+            if (character == '=' && position + 1 <= end && text[position + 1] == '=' && !char.IsWhiteSpace(text[position - 1]))
+            {
+                return position;
+            }
+            position += character switch
+            {
+                '\\' when position + 1 <= end => 2,
+                '`' => CodeSpanLength(text, position, end),
+                '[' => LinkLength(text, position, end),
+                '<' when AutolinkAt().Match(text, position) is { Success: true } autolink && autolink.Index + autolink.Length - 1 <= end => autolink.Length,
+                _ => 1,
+            };
+        }
+        return -1;
+    }
+
+    /// <summary>A code span from its opening backticks to the closing run of the same length; the run alone when it does not close.</summary>
+    private static int CodeSpanLength(string text, int position, int end)
+    {
+        var run = 1;
+        while (position + run <= end && text[position + run] == '`')
+        {
+            run++;
+        }
+        for (var at = position + run; at <= end;)
+        {
+            if (text[at] != '`')
+            {
+                at++;
+                continue;
+            }
+            var closing = 1;
+            while (at + closing <= end && text[at + closing] == '`')
+            {
+                closing++;
+            }
+            if (closing == run)
+            {
+                return at + closing - position;
+            }
+            at += closing;
+        }
+        return run;
+    }
+
+    /// <summary>A link <c>[text](destination)</c> as a whole (brackets and parentheses nested, escapes kept); one character when it is none.</summary>
+    private static int LinkLength(string text, int position, int end)
+    {
+        static int Matching(string text, int from, int end, char open, char close)
+        {
+            var depth = 0;
+            for (var at = from; at <= end; at++)
+            {
+                if (text[at] == '\\')
+                {
+                    at++;
+                }
+                else if (text[at] == open)
+                {
+                    depth++;
+                }
+                else if (text[at] == close && --depth == 0)
+                {
+                    return at;
+                }
+            }
+            return -1;
+        }
+        var label = Matching(text, position, end, '[', ']');
+        if (label < 0 || label + 1 > end || text[label + 1] != '(')
+        {
+            return 1;
+        }
+        var destination = Matching(text, label + 1, end, '(', ')');
+        return destination < 0 ? 1 : destination + 1 - position;
+    }
+
+    [GeneratedRegex(@"\G<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\x00-\x20]*|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>")]
+    private static partial Regex AutolinkAt();
+
+    /// <summary>
+    /// Whether the <c>==</c> at <paramref name="position"/> lies in a bare link of its blank-delimited word (the editor's <c>inBareLink</c>):
+    /// the word around it, at most 2048 characters each way, kept while the next == falls inside it.
+    /// </summary>
+    private static bool InBareLink(string text, int position, int end)
+    {
+        const int WordLimit = 2048;
+        var word = t_word;
+        if (!ReferenceEquals(word.Text, text) || position < word.From || position + 2 > word.To)
+        {
+            var from = position;
+            while (from > 0 && !char.IsWhiteSpace(text[from - 1]) && position - from < WordLimit)
+            {
+                from--;
+            }
+            var to = position;
+            while (to <= end && !char.IsWhiteSpace(text[to]) && to - position < WordLimit)
+            {
+                to++;
+            }
+            var span = text.AsSpan(from, to - from);
+            word = t_word = (text, from, to, span.IndexOfAny('.', ':', '@') >= 0 ? BareLinks.Match(span.ToString()) : []);
+        }
+        return word.Links!.Any(link => word.From + link.Index < position + 2 && position < word.From + link.LastIndex);
+    }
+
     /// <summary>What one parse reads of the editor dialect, shared by its block and inline parsers through the parser context.</summary>
     private sealed class Dialect(bool math, bool diagrams)
     {
@@ -1538,6 +1766,12 @@ public static partial class MarkdownToRich
 
         /// <summary>The table of contents (the toc plugin): <c>```a-toc</c>.</summary>
         public bool Tocs { get; init; }
+
+        /// <summary>The OpenAPI specification: <c>```a-openapi</c> (5.4).</summary>
+        public bool OpenApis { get; init; }
+
+        /// <summary>Concealed content: <c>&gt; [!a-concealed] {…}</c> (5.4).</summary>
+        public bool Concealed { get; init; }
 
         /// <summary>The overview block (Atlas's requirements plugin registers it): <c>```a-overview</c>.</summary>
         public bool Overviews { get; init; }

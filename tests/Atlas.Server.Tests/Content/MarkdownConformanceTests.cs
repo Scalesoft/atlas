@@ -21,10 +21,6 @@ public sealed class MarkdownConformanceTests
     private static readonly Dictionary<string, string> Pending = new(StringComparer.Ordinal)
     {
         ["\"underline\""] = "Token: Markdown has no underline.",
-        ["https://example.test/a_b?x==y"] = "The server reads == inside an address as a highlight; the editor's linkify leaves it (P3, server reader).",
-        [" mezera na kraji "] = "A space at the edge of bold leaves the mark; the server's comparison does not allow it as the source does (P3).",
-        ["\"___\""] = "Bold ___ reads back differently on the server (P3).",
-        [":secret(secretId=1)"] = "Text like a directive (P3).",
     };
 
     public static TheoryData<string> Documents()
@@ -70,7 +66,8 @@ public sealed class MarkdownConformanceTests
             // The edited page's projection is the original's with that word changed: its placeholders are numbered the same.
             var merged = RichMarkdownMerge.ReplaceAll(document, projection, Project(RichDocument.Parse(edited.ToJsonString())).Markdown,
                 new MergeContext(_ => PageLinkResolution.None, _ => false, () => Guid.NewGuid().ToString()));
-            if (!JsonNode.DeepEquals(WithoutHeadingIds(edited["document"]!), WithoutHeadingIds(JsonNode.Parse(merged.ContentJson)!["document"]!)))
+            // A space at the edge of bold or italic is written outside the mark, which nobody sees (the editor's test compares the same).
+            if (!RichDocument.StructurallyEqual(WithoutHeadingIds(Expelled(edited["document"]!)), WithoutHeadingIds(JsonNode.Parse(merged.ContentJson)!["document"]!)))
             {
                 failures.Add("edit: " + json + "\n  became " + JsonNode.Parse(merged.ContentJson)!["document"]!.ToJsonString());
             }
@@ -128,6 +125,16 @@ public sealed class MarkdownConformanceTests
                 };
             }
         }
+    }
+
+    private static JsonNode Expelled(JsonNode node)
+    {
+        var copy = RichMarkdownProjection.WithSpacesOutsideMarks(node);
+        foreach (var (child, index) in (copy["content"] as JsonArray ?? []).Select((child, index) => (child, index)).ToList())
+        {
+            copy["content"]![index] = Expelled(child!);
+        }
+        return copy;
     }
 
     private static IEnumerable<JsonObject> Nodes(JsonNode node)

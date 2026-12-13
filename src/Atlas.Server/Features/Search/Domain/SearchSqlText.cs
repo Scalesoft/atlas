@@ -3,7 +3,7 @@ namespace Atlas.Server.Features.Search.Domain;
 /// <summary>
 /// Search's text processing as SQL expressions of built-in functions only (Atlas 3.6, no logic in the database): what the functions
 /// atlas_normalize_search_text, atlas_strip_secret_directives, atlas_search_stem, atlas_search_identifiers, atlas_search_lexemes,
-/// atlas_search_component_text, atlas_search_body, atlas_search_headings and atlas_comment_search_text computed, with the same text
+/// atlas_search_headings and atlas_comment_search_text computed (the body, atlas_search_body, is <see cref="SearchText.Body"/> since 5.4), with the same text
 /// configuration ('simple'), regular expressions and weights, so every stored vector and every ranking stays the same
 /// (SearchParityTests, SearchWithoutDatabaseLogicMigrationTests). The normalization stays in SQL: unaccent and lower follow the database.
 /// Each method takes SQL expressions and returns one; an argument used more than once should be a column or a LATERAL alias. A value
@@ -57,20 +57,6 @@ public static class SearchSqlText
               ) lexeme_words CROSS JOIN LATERAL unnest(lexeme_words.positions) AS position GROUP BY word) lexeme_grouped),CAST('' AS tsvector))
           || to_tsvector('simple',COALESCE({{Identifiers(raw)}},'')) END
         FROM (SELECT to_tsvector('simple',{{normalized}}) AS vector OFFSET 0) lexeme_exact)
-        """;
-
-    /// <summary>The source texts of the OpenAPI components of a stored document, at most 300,000 characters (atlas_search_component_text).</summary>
-    public static string ComponentText(string content) => $$"""
-        (CASE WHEN strpos({{content}},'"openapi"')=0 THEN '' ELSE COALESCE((
-          SELECT left(string_agg(source #>> '{}',E'\n\n'),300000)
-          FROM jsonb_path_query(CAST({{content}} AS jsonb),'strict $.** ? (@.type == "openapi").attrs.data.source','{}',true) AS source
-          WHERE jsonb_typeof(source)='string'),'') END)
-        """;
-
-    /// <summary>The searchable body of a revision: its Markdown without password references, then its components' text (atlas_search_body).</summary>
-    public static string Body(string markdown, string content) => $$"""
-        (SELECT CASE WHEN c.text='' THEN {{StripSecrets(markdown)}} ELSE {{StripSecrets(markdown)}} || E'\n\n' || c.text END
-        FROM (SELECT {{ComponentText(content)}} AS text OFFSET 0) c)
         """;
 
     /// <summary>

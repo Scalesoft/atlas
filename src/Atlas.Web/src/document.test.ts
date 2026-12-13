@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createMarkdownEditorController } from "@atlas/markdown/core";
+import { createMarkdownEditorController, loadMarkdownDialect } from "@atlas/markdown/core";
 import {
   createYouTrackPlugin,
   insertYouTrackIssue,
@@ -58,13 +58,16 @@ describe("authoritative rich document persistence", () => {
     reopened.destroy();
     controller.destroy();
   });
-  it.each([["nis.yaml", openApiYaml], ["nis.json", openApiJson]])("round-trips an OpenAPI source (%s) byte for byte", (filename, source) => {
+  it.each([["nis.yaml", openApiYaml], ["nis.json", openApiJson]])("round-trips an OpenAPI source (%s) byte for byte", async (filename, source) => {
+    await loadMarkdownDialect();
     const controller = createMarkdownEditorController({ profile: "rich", source: { kind: "local", value: emptyDocument() },
       plugins: createDocumentWidgets({ kind: "edit", uploaderName: "Jana Nováková" }) });
     controller.attachView(document.createElement("div"), { ariaLabel: "Test document" });
     expect(controller.dispatch(insertOpenApi({ version: 1, filename, source, uploadedBy: "Jana Nováková" }))).toBe(true);
     const saved = captureDocument(controller);
-    expect(saved.markdown).not.toContain("# konec");
+    // 5.4: the stored Markdown carries the specification as the dialect's ```a-openapi fence, unchanged after its `---` line; Markdown
+    // reads every line ending as \n, so a source with \r\n keeps its summary there (the JSON keeps it byte for byte either way).
+    expect(saved.markdown).toContain(source.includes("\r") ? "NIS JSON · v1.0 · nis.json" : `a-openapi\nfilename: ${filename}\nuploadedBy: Jana Nováková\n---\n${source}`);
     const value = readDocument(saved.contentJson);
     expect(findSource(value.document)).toBe(source);
     expect(value.plugins).toContainEqual({ id: "openapi", version: 1 });

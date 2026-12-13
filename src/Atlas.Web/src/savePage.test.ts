@@ -112,4 +112,16 @@ describe("stored page size", () => {
     expect(documentSizeError("x".repeat(documentLimits.json), "x".repeat(documentLimits.markdown))).toBe("");
     expect(put).not.toHaveBeenCalled();
   });
+  it("counts an OpenAPI specification the text carries in its own limit, not the text's (5.4)", () => {
+    const source = `openapi: 3.1.0\n# ${"x".repeat(600_000)}\n`;
+    const api = (name: string) => ({ type: "openapi", attrs: { data: { version: 1, filename: `${name}.yaml`, source: source.replace("3.1.0", name) } } });
+    const contentJson = JSON.stringify({ format: "atlas-rich", version: 1, document: { type: "doc", content: [api("a"), api("b")] } });
+    const markdown = ["a", "b"].map(name => `\`\`\`a-openapi\nfilename: ${name}.yaml\n---\n${source.replace("3.1.0", name)}\n\`\`\``).join("\n\n");
+    expect(markdown.length).toBeGreaterThan(documentLimits.markdown);
+    expect(documentSizeError(contentJson, markdown)).toBe("");
+    expect(documentSizeError(contentJson, `${markdown}\n\n${"y".repeat(documentLimits.markdown)}`)).toContain("text stránky");
+    // Inside a callout the lines carry its prefix.
+    const quoted = markdown.split("\n").map(line => `> ${line}`).join("\n");
+    expect(documentSizeError(contentJson, quoted)).toBe("");
+  });
 });
