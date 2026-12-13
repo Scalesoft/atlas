@@ -3,7 +3,8 @@
 let activated: { trigger: HTMLElement; at: number } | null = null;
 let tracking = false;
 // A lazy dialog's placeholder (data-loading) hands over to the real dialog of the same title without a second entrance.
-let handover: { title: string; at: number } | null = null;
+// `frame`/`backdrop`: what the placeholder showed, when its entrance was still under way (undefined once it had settled).
+let handover: { title: string; at: number; frame?: Keyframe; backdrop?: string } | null = null;
 function noteMenuActivation(event: Event) {
   if (event instanceof KeyboardEvent && event.key !== "Enter" && event.key !== " ") return;
   const menu = event.target instanceof Element ? event.target.closest('[role="menu"]') : null;
@@ -208,8 +209,11 @@ function show() {
   openedAt = location.hash;
   root.showModal();
   toastsInside(root, true);
-  if (handover?.title === props.title && performance.now() - handover.at < 100) root.setAttribute("data-animated-backdrop", "");
-  else enter(root);
+  if (handover?.title === props.title && performance.now() - handover.at < 100) {
+    // The chunk can arrive while the placeholder is still entering: the real dialog's entrance goes on from that frame, never jumping to the end.
+    if (handover.frame) enter(root, handover.frame, handover.backdrop);
+    else root.setAttribute("data-animated-backdrop", "");
+  } else enter(root);
   dimRoot(true);
   void nextTick(focusInside);
 }
@@ -267,7 +271,10 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener("hashchange", routeChanged);
-  if (dialog.value?.hasAttribute("data-loading")) handover = { title: props.title, at: performance.now() };
+  if (dialog.value?.hasAttribute("data-loading")) {
+    const root = dialog.value, frame = currentFrame(root), entering = Number.parseFloat(String(frame.opacity)) < 1 || (!!frame.transform && frame.transform !== "none");
+    handover = { title: props.title, at: performance.now(), ...(entering ? { frame, backdrop: backdropOpacity(root) } : {}) };
+  }
   hide(false);
 });
 </script>

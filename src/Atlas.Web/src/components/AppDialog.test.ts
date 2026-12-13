@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, ref } from "vue";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import AppDialog from "./AppDialog.vue";
@@ -225,6 +225,40 @@ function animation() {
   const target = Object.assign(new EventTarget(), { cancel: vi.fn(), finished: Promise.resolve() });
   return target as unknown as Animation & EventTarget;
 }
+
+// 5.4: a lazy dialog's chunk arriving while the placeholder is still entering: the real dialog's entrance goes on from the frame the
+// placeholder showed (it jumped from a third of its opacity to the whole), and a placeholder that had finished hands over as before.
+// The placeholder is swapped for the real dialog as lazyComponent does it: one component replaces the other, both connected.
+function swap(title: string, frame: { opacity: string; transform: string }) {
+  const animate = vi.fn(() => animation());
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, writable: true, value: animate });
+  const ready = ref(false);
+  wrapper = mount(defineComponent({ render: () => ready.value ? h(AppDialog, { key: "real", title, open: true }, () => h("p", "Obsah")) : h(AppDialog, { key: "placeholder", title, open: true, "data-loading": "" }, () => h("p", "…")) }), { attachTo: document.body });
+  const placeholder = wrapper.get("dialog").element as HTMLDialogElement;
+  Object.assign(placeholder.style, frame);
+  animate.mockClear();
+  ready.value = true;
+  return { animate, done: async () => { await flushPromises(); return wrapper!.get("dialog").element as HTMLDialogElement; } };
+}
+
+it("continues the placeholder's entrance on the real dialog when it was still entering", async () => {
+  const { animate, done } = swap("Lazy dialog A", { opacity: "0.34", transform: "translateY(5px) scale(0.99)" });
+  try {
+    await done();
+    expect(animate).toHaveBeenCalledTimes(1);
+    const [frames] = animate.mock.calls[0] as unknown as [Keyframe[]];
+    expect(frames[0]).toMatchObject({ opacity: "0.34", transform: "translateY(5px) scale(0.99)" });
+    expect(frames[1]).toMatchObject({ opacity: 1, transform: "none" });
+  } finally { Reflect.deleteProperty(HTMLElement.prototype, "animate"); }
+});
+
+it("a placeholder that had finished entering hands over without another entrance", async () => {
+  const { animate, done } = swap("Lazy dialog B", { opacity: "1", transform: "none" });
+  try {
+    await done();
+    expect(animate).not.toHaveBeenCalled();
+  } finally { Reflect.deleteProperty(HTMLElement.prototype, "animate"); }
+});
 
 it("a palette unfolds out of its trigger and folds away before it closes", async () => {
   const trigger = document.createElement("button");

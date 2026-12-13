@@ -129,6 +129,39 @@ test('a dialog taller than the window keeps its body out of the bands around its
   expect(owners.below).toContain('app-dialog-footer');
 });
 
+// 5.4: the menus drawn in the editor's look (.md-context-popover[data-positioned]) took the editor's entrance rule, which outranked the
+// host's closing rule: they vanished in one frame. They leave with menuOut (a fade under reduced motion), their own length.
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`a menu drawn in the editor's look leaves with an animation of its own (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/?gallery=1#/gallery/controls');
+    const trigger = page.getByRole('button', { name: 'Akce ukázkové položky', exact: true });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    const menu = page.getByRole('menu', { name: 'Akce ukázkové položky', exact: true });
+    await expect(menu).toBeVisible();
+    await expect.poll(() => menu.evaluate(el => el.getAnimations().filter(a => a.playState === 'running').length)).toBe(0);
+    const leaving = await menu.evaluate(el => new Promise<string[]>(done => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      requestAnimationFrame(() => done(el.getAnimations().map(a => `${(a as CSSAnimation).animationName}:${a.playState}`)));
+    }));
+    expect(leaving).toContain(reducedMotion === 'reduce' ? 'atlas-dismiss:running' : 'atlas-menu-out:running');
+    await expect(menu).toBeHidden();
+  });
+}
+
+// 5.4: AppDialog plays its entrance by script (grow from .98 behind the backdrop, or the side panel's slide); a stylesheet reveal on every
+// open <dialog> played a second one on the same element.
+test('a dialog has the one entrance AppDialog plays, no second one from the stylesheet', async ({ page }) => {
+  await page.goto('/?gallery=1#/gallery/layouts');
+  await page.getByRole('button', { name: 'Otevřít dialog', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ukázkový dialog' });
+  await expect(dialog).toBeVisible();
+  const names = await dialog.evaluate(el => el.getAnimations().filter(a => !(a.effect as KeyframeEffect).pseudoElement).map(a => (a as CSSAnimation).animationName ?? 'script'));
+  expect(names).not.toContain('atlas-reveal');
+  expect(names.length).toBeLessThanOrEqual(1);
+});
+
 test('native dialog backdrop fades out and reverses from its visible opacity', async ({ page }) => {
   await page.goto('/?gallery=1#/gallery/controls');
   const launch = page.getByRole('button', { name: 'Dialog s nabídkou akcí' });
