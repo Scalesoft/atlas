@@ -10,6 +10,7 @@ import { attachDiagramHandles } from './diagramHandles'
 import { attachPreviewZoom } from './previewZoom'
 import { readClasses } from './classDiagram'
 import { readEr } from './er'
+import { readMindmap } from './mindmap'
 import { readSequence } from './sequence'
 import { readState } from './state'
 import styles from './style.css?inline'
@@ -387,7 +388,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let open: { dialog: HTMLDialogElement; release: () => void; still: HTMLElement } | undefined
     const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart
       : readSequence(context.data.source) ? diagramsStrings.editHintSequence : readState(context.data.source) ? diagramsStrings.editHintState
-      : readClasses(context.data.source) ? diagramsStrings.editHintClass : readEr(context.data.source) ? diagramsStrings.editHintEr : diagramsStrings.editHint
+      : readClasses(context.data.source) ? diagramsStrings.editHintClass : readEr(context.data.source) ? diagramsStrings.editHintEr
+      : readMindmap(context.data.source) ? diagramsStrings.editHintMindmap : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
     const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : context.data.caption || diagramsStrings.title)

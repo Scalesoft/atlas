@@ -129,6 +129,12 @@ export interface DiagramsStrings {
   entityLabel: (label: string) => string
   newEntity: string
   entityInSource: string
+  /** A mindmap's handles: the hint line, a branch's name, what is left to the source. */
+  editHintMindmap: string
+  branchBar: string
+  branchName: (from: string, to: string, label: string) => string
+  newBranch: string
+  mindmapInSource: string
   /** A double click on a text of another kind of diagram that is no label written once in the source (a name, a keyword, a number). */
   textInSource: string
   /** A gesture on a part the source no longer has as the drawing shows it (typed on, changed by a colleague): nothing is written. */

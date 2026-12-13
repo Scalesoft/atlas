@@ -28,6 +28,11 @@ export const erDrawing = (entities: string[], relations: string[]) =>
   `<g class="root"><g class="edgePaths">${relations.map(id => `<path id="r-${id}" data-et="edge" data-id="${id}" d="M0,0L10,10"/>`).join('')}</g>`
   + `<g class="nodes">${entities.map((id, index) => `<g class="node default" id="r-entity-${id}-${index}"><rect/><text>${id}</text></g>`).join('')}</g></g>`
 
+/** A mindmap's drawing: each node `g.node` (`<render>-node_<n>`, its place in the source) and each branch `path[data-id=edge_<parent>_<child>]`. */
+export const mindmapDrawing = (texts: string[], edges: string[]) =>
+  `<g class="root"><g class="edgePaths">${edges.map(id => `<path data-et="edge" data-id="${id}" d="M0,0L10,10"/>`).join('')}</g>`
+  + `<g class="nodes">${texts.map((text, index) => `<g class="node mindmap-node" id="r-node_${index}"><rect/><text>${text}</text></g>`).join('')}</g></g>`
+
 /** An editor over a drawing, in a shadow root like the diagram's. `source` is what the handles read and write; `type` changes it before the drawing does. */
 /** `room`: the part of the page the drawing is seen in (the editor's preview as it is scrolled), when the test says. */
 export function mount(initial: string, markup: string, options: { active?: boolean; room?: () => DOMRect } = {}) {
