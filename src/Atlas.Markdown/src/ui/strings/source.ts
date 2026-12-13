@@ -24,6 +24,11 @@ export interface SourceStrings {
   kindMathBlock: string
   kindDiagram: string
   kindTableOfContents: string
+  /** A list item or table cell protected alone inside its editable list or table (P7). */
+  kindListItem: string
+  kindTaskItem: string
+  kindTimedItem: string
+  kindTableCell: string
   /** Fallback label for a node type with no dedicated word above, e.g. "Blok myNode". */
   kindUnknown: (type: string) => string
 
@@ -41,6 +46,10 @@ export interface SourceStrings {
   protectedLanguageReserved: string
   /** An `md-protected` fence id in the text that the session never protected. */
   unknownProtectedBlock: (id: string) => string
+  /** A protected item or cell's marker that no longer stands as the whole item or cell of a list or table (P7). */
+  protectedItemMisplaced: (id: string) => string
+  /** The line of a protected item or cell changed beside its marker: a task's box, a cell's span. */
+  protectedItemStateChanged: (id: string) => string
   /** A protected fence id repeated a second time in the text. */
   duplicateProtectedBlock: (id: string, firstLine: number) => string
   /** A protected fence whose label line no longer matches the block. */
@@ -70,6 +79,7 @@ export interface SourceCompletionLabels {
   codeBlock: string; language: string; table: string; chart: string; contact: string; overview: string; toc: string; diagram: string
   math: string; callout: string; note: string; tip: string; important: string; warning: string; caution: string; heading: string
   bulletList: string; orderedList: string; taskList: string; timedList: string; quote: string; rule: string; page: string
+  openapi: string; concealed: string
 }
 
 export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
@@ -93,6 +103,10 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   kindMathBlock: 'Matematický vzorec',
   kindDiagram: 'Diagram',
   kindTableOfContents: 'Obsah dokumentu',
+  kindListItem: 'Položka seznamu',
+  kindTaskItem: 'Úkol',
+  kindTimedItem: 'Časová položka',
+  kindTableCell: 'Buňka',
   kindUnknown: type => `Blok ${type}`,
 
   sourceTooLarge: 'Zdroj stránky je příliš velký (nejvýše 5 MiB).',
@@ -106,6 +120,8 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
     `Řádek ${line} blok kódu z řádku ${fenceLine} neuzavře (uzavírací řádek nemá jazyk), takže text za ním zůstane kódem. Uzavřete blok kódu řádkem ${fenceMarker} před ním, nebo má-li ukázka obsahovat ohraničení, ohraničte ji delším ${fenceMarker[0]!.repeat(fenceMarker.length + 1)}.`,
   protectedLanguageReserved: 'Jazyk „md-protected“ je vyhrazen pro chráněné bloky. Chráněný blok začíná na začátku řádku přesně jako ```md-protected <id>; pro ukázku kódu zvolte jiný jazyk.',
   unknownProtectedBlock: id => `Neznámý chráněný blok „${id}“. Chráněné bloky nelze vytvářet ani přejmenovávat.`,
+  protectedItemMisplaced: id => `Chráněná položka „${id}“ smí stát jen sama jako celá položka seznamu nebo buňka tabulky nejvyšší úrovně stejného druhu. Vraťte ji tam, nebo smažte celou položku.`,
+  protectedItemStateChanged: id => `Chráněná položka „${id}“ se mění jen celá: její zaškrtnutí ani rozpětí buňky nelze upravit v textu. Vraťte je, nebo položku smažte a napište znovu.`,
   duplicateProtectedBlock: (id, firstLine) => `Chráněný blok „${id}“ je v textu podruhé (poprvé na řádku ${firstLine}). Chráněný blok lze přesunout nebo smazat, ne duplikovat.`,
   protectedBlockContentChanged: (id, label) => `Obsah chráněného bloku „${id}“ byl změněn. Vraťte původní řádek „${label}“, nebo smažte celý blok.`,
   mergeYours: 'Váš návrh',
@@ -124,6 +140,6 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
     toc: 'Obsah dokumentu', diagram: 'Diagram', math: 'Vzorec', callout: 'Informační box', note: 'Poznámka', tip: 'Tip',
     important: 'Důležité', warning: 'Upozornění', caution: 'Pozor', heading: 'Nadpis', bulletList: 'Odrážky',
     orderedList: 'Číslovaný seznam', taskList: 'Úkoly', timedList: 'Časová odrážka', quote: 'Citace', rule: 'Vodorovná čára',
-    page: 'Odkaz na stránku',
+    page: 'Odkaz na stránku', openapi: 'Specifikace OpenAPI', concealed: 'Skrytý obsah',
   },
 } satisfies SourceStrings)

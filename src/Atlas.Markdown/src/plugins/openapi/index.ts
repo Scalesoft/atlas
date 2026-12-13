@@ -1,6 +1,31 @@
-﻿import { defineMarkdownBlockModule, type MarkdownPlugin, type MarkdownModuleNodeContext, type MarkdownPluginCommand } from '../../core'
+﻿import { defineMarkdownBlockModule, markdownDialect, markdownStrings, type MarkdownPlugin, type MarkdownModuleNodeContext, type MarkdownPluginCommand } from '../../core'
 import { openapiStrings } from './strings'
 import { defaultOpenApi, lightOpenApiSummary, normalizeOpenApiShape, type OpenApiData } from './shape'
+
+/**
+ * The dialect form (5.4, spec §4.6): ```a-openapi with `filename`, `mode` and `uploadedBy` in its a-YAML header and the specification
+ * after the `---` line as it is. EditorMarkdownWriter writes the same (MarkdownDialect.OpenApiMarkdown). Markdown reads every line ending
+ * as \n and a NUL as U+FFFD: a source with either keeps the summary text.
+ */
+const OPENAPI_KEYS = ['filename', 'mode', 'uploadedBy'] as const
+const openApiLossy = (data: OpenApiData) => /[\r\0]/.test(data.source)
+function openApiMarkdown(data: OpenApiData): string | undefined {
+  if (openApiLossy(data)) return undefined
+  const { markdownDialectFence, writeMarkdownDialectYaml } = markdownDialect()
+  const header = writeMarkdownDialectYaml({ filename: data.filename, ...(data.mode !== undefined ? { mode: data.mode } : {}), ...(data.uploadedBy !== undefined ? { uploadedBy: data.uploadedBy } : {}) })
+  return markdownDialectFence('a-openapi', `${header}\n---\n${data.source}`)
+}
+function readOpenApiFence(element: HTMLElement): OpenApiData {
+  const lines = (element.getAttribute('data-md-source') ?? '').split('\n')
+  const separator = lines.indexOf('---')
+  if (separator < 0) throw new TypeError(markdownStrings.input.dialectInvalidShape)
+  const value = markdownDialect().parseMarkdownDialectYaml(lines.slice(0, separator).join('\n'), path => path[0] !== 'mode')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(markdownStrings.input.dialectInvalidShape)
+  const unknown = Object.keys(value).find(key => !(OPENAPI_KEYS as readonly string[]).includes(key))
+  if (unknown) throw new TypeError(markdownStrings.input.dialectUnknownKey(unknown))
+  // A key with no value is absent, as every dialect reader takes it (MarkdownDialect.cs `Known`).
+  return normalizeOpenApiShape({ version: 1, ...Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null)), source: lines.slice(separator + 1).join('\n') })
+}
 
 export interface OpenApiPluginOptions {
   /**
@@ -34,6 +59,7 @@ const definition = (options: OpenApiPluginOptions = {}, insertCommand?: Markdown
   text: data => { const summary = lightOpenApiSummary(data); return openapiStrings.lightSummary(summary.title, summary.version, data.filename) },
   html: data => { const summary = lightOpenApiSummary(data); return ['div', {}, ['strong', {}, summary.title], ['p', {}, summary.version ? `v${summary.version} · ${data.filename}` : data.filename]] },
   load: async () => (await import('./runtime')).createOpenApiRuntime(options),
+  dialect: { tag: 'div[data-md-fence="a-openapi"]', lossy: openApiLossy, write: openApiMarkdown, read: readOpenApiFence },
 })
 
 const module = definition()

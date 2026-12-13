@@ -68,29 +68,7 @@ public sealed class AtlasDatabase : IDisposable
                 m_logger.LogWarning("Schema initialization failed ({ErrorType}).", ex.GetType().Name);
                 throw new ApiException(503, "Inicializace databáze se nezdařila. Zkontrolujte konfiguraci a verzi databáze.");
             }
-            var cfg = new Configuration();
-            cfg.DataBaseIntegration(db =>
-            {
-                db.ConnectionString = WithAutoPrepare(connectionString);
-                UuidArray.Register();
-                TextArray.Register();
-                db.Dialect<AtlasDialect>();
-                db.Driver<AtlasNpgsqlDriver>();
-                db.LogSqlInConsole = false;
-                db.LogFormattedSql = false;
-                db.Timeout = 30;
-            });
-            cfg.AddMapping(AtlasMappings.Create().CompileMappingForAllExplicitlyAddedEntities());
-            cfg.AppendListeners(NHibernate.Event.ListenerType.PreInsert, new NHibernate.Event.IPreInsertEventListener[] { ContentRowEffects.Instance });
-            cfg.AppendListeners(NHibernate.Event.ListenerType.PostInsert, new NHibernate.Event.IPostInsertEventListener[] { ContentRowEffects.Instance });
-            cfg.AppendListeners(NHibernate.Event.ListenerType.PostUpdate, new NHibernate.Event.IPostUpdateEventListener[] { ContentRowEffects.Instance });
-            cfg.AppendListeners(NHibernate.Event.ListenerType.PostDelete, new NHibernate.Event.IPostDeleteEventListener[] { ContentRowEffects.Instance });
-            cfg.AppendListeners(NHibernate.Event.ListenerType.Flush, new NHibernate.Event.IFlushEventListener[] { ContentRowEffects.Instance });
-            cfg.AppendListeners(NHibernate.Event.ListenerType.Autoflush, new NHibernate.Event.IAutoFlushEventListener[] { ContentRowEffects.Instance });
-            var integrity = new IntegrityRules();
-            cfg.AppendListeners(NHibernate.Event.ListenerType.PreUpdate, new NHibernate.Event.IPreUpdateEventListener[] { integrity });
-            cfg.AppendListeners(NHibernate.Event.ListenerType.PreDelete, new NHibernate.Event.IPreDeleteEventListener[] { integrity });
-            m_factory = cfg.BuildSessionFactory();
+            m_factory = CreateSessionFactory(connectionString);
             m_unsupportedServer = null;
         }
         catch (NpgsqlException ex)
@@ -102,6 +80,35 @@ public sealed class AtlasDatabase : IDisposable
         {
             m_gate.Release();
         }
+    }
+
+    /// <summary>The session factory over a migrated schema; <see cref="InitializeAsync"/> builds it after the migrations (tests reuse it
+    /// over a schema they migrated themselves).</summary>
+    public static ISessionFactory CreateSessionFactory(string connectionString)
+    {
+        var cfg = new Configuration();
+        cfg.DataBaseIntegration(db =>
+        {
+            db.ConnectionString = WithAutoPrepare(connectionString);
+            UuidArray.Register();
+            TextArray.Register();
+            db.Dialect<AtlasDialect>();
+            db.Driver<AtlasNpgsqlDriver>();
+            db.LogSqlInConsole = false;
+            db.LogFormattedSql = false;
+            db.Timeout = 30;
+        });
+        cfg.AddMapping(AtlasMappings.Create().CompileMappingForAllExplicitlyAddedEntities());
+        cfg.AppendListeners(NHibernate.Event.ListenerType.PreInsert, new NHibernate.Event.IPreInsertEventListener[] { ContentRowEffects.Instance });
+        cfg.AppendListeners(NHibernate.Event.ListenerType.PostInsert, new NHibernate.Event.IPostInsertEventListener[] { ContentRowEffects.Instance });
+        cfg.AppendListeners(NHibernate.Event.ListenerType.PostUpdate, new NHibernate.Event.IPostUpdateEventListener[] { ContentRowEffects.Instance });
+        cfg.AppendListeners(NHibernate.Event.ListenerType.PostDelete, new NHibernate.Event.IPostDeleteEventListener[] { ContentRowEffects.Instance });
+        cfg.AppendListeners(NHibernate.Event.ListenerType.Flush, new NHibernate.Event.IFlushEventListener[] { ContentRowEffects.Instance });
+        cfg.AppendListeners(NHibernate.Event.ListenerType.Autoflush, new NHibernate.Event.IAutoFlushEventListener[] { ContentRowEffects.Instance });
+        var integrity = new IntegrityRules();
+        cfg.AppendListeners(NHibernate.Event.ListenerType.PreUpdate, new NHibernate.Event.IPreUpdateEventListener[] { integrity });
+        cfg.AppendListeners(NHibernate.Event.ListenerType.PreDelete, new NHibernate.Event.IPreDeleteEventListener[] { integrity });
+        return cfg.BuildSessionFactory();
     }
 
     /// <summary>

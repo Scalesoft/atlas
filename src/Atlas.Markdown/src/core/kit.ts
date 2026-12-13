@@ -197,6 +197,28 @@ const headingToText = (heading: AnyExtension): AnyExtension => heading.extend({
 })
 
 /**
+ * tiptap-markdown's ordered list, except that a list not counting from 1 right after the paragraph of a tight list item starts after
+ * a blank line: CommonMark lets only a list from 1 interrupt a paragraph, so `- Bod\n  3. a` would read as one paragraph. As EditorMarkdownWriter.
+ */
+type OrderedListState = { inTightList: boolean; closed: ProseMirrorNode | null; flushClose(size: number): void; repeat(text: string, count: number): string
+  renderList(node: ProseMirrorNode, delim: string, firstDelim: (index: number) => string): void }
+const orderedListApart = (list: AnyExtension): AnyExtension => list.extend({
+  addStorage() {
+    return { ...this.parent?.(), markdown: { parse: {}, serialize(state: OrderedListState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
+      const start = (node.attrs.start as number) || 1
+      // After an empty paragraph nothing is interrupted, and an item that starts with two blank lines would end empty.
+      if (start !== 1 && state.inTightList && state.closed?.type.name === 'paragraph' && state.closed.content.size > 0) state.flushClose(2)
+      const width = String(start + node.childCount - 1).length
+      // Adjacent ordered lists alternate the delimiter so they stay separate lists.
+      let adjacent = 0
+      while (index - adjacent > 0 && parent.child(index - adjacent - 1).type === node.type) adjacent++
+      const separator = adjacent % 2 ? ') ' : '. '
+      state.renderList(node, state.repeat(' ', width + 2), item => { const number = String(start + item); return state.repeat(' ', width - number.length) + number + separator })
+    } } }
+  },
+})
+
+/**
  * tiptap's list Backspace runs undoInputRule (a fresh map of every command) for each list type on every Backspace, ~3 ms a key on a
  * long page (J12.5). Inside the text it can do nothing else, and the core keymap's chain starts with the same undoInputRule.
  */
@@ -342,6 +364,7 @@ export function createMarkdownContentKit(options: MarkdownContentKitOptions = {}
           // Inline code combines with the other marks as Markdown does (**`x`**, [`x`](url)); ranked last, it is written innermost.
           : extension.name === 'code' ? extension.extend({ excludes: 'code', priority: 99 })
           : extension.name === 'heading' ? headingToText(extension)
+          : extension.name === 'orderedList' ? orderedListApart(extension)
           : extension.name === 'text' ? autolinkText(extension)
           : extension.name === 'listKeymap' ? quickListBackspace(extension)
           : extension.name === 'gapCursor' ? caretHiddenAtGap(extension)

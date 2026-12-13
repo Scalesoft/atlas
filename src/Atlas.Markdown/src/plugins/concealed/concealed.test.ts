@@ -68,9 +68,9 @@ describe('concealed content block', () => {
     disposers.push(() => instance.destroy()); instance.attachView(host(), { ariaLabel: 'Edit' })
     expect(html).toContain('data-md-concealed=""'); expect(html).toContain('data-reveal="button"')
     expect(json(instance as never).document.content[1].attrs.reveal).toBe('button')
-    // Markdown has no concealment: the text is kept and the wrapper is reported as lost.
-    expect(instance.getProjection()).toMatchObject({ markdownLossy: true })
-    expect(instance.getProjection().markdown).toContain('SURPRISE party on Friday.')
+    // 5.4: the dialect's quote carries the block and its settings.
+    expect(instance.getProjection()).toMatchObject({ markdownLossy: false })
+    expect(instance.getProjection().markdown).toContain('> [!a-concealed] {reveal=button}\n> SURPRISE party on Friday.')
   })
 
   it('defaults to scratching when no mode is stored', () => {

@@ -9,7 +9,7 @@ describe('page source completion', () => {
   it('offers an empty block first after an opening fence, then the components of Atlas and code languages', () => {
     const list = items('```')
     expect(list[0]).toMatchObject({ label: '```', insert: '\n$0\n```', from: 4 })
-    expect(list.map(item => item.label)).toEqual(expect.arrayContaining(['```a-table', '```a-chart', '```a-contact', '```mermaid', '```powershell']))
+    expect(list.map(item => item.label)).toEqual(expect.arrayContaining(['```a-table', '```a-chart', '```a-contact', '```a-openapi', '```mermaid', '```powershell']))
     expect(list.find(item => item.label === '```a-overview')!.insert).toBe('a-overview\nkind: ${1|contacts,issues,requirements|}\n```')
     // A typed word is replaced, and the closing fence repeats the opening one.
     const typed = items('~~~~pow')
@@ -29,7 +29,7 @@ describe('page source completion', () => {
 
   it('offers the five kinds of a callout after `> [`', () => {
     const list = items('> [!WA')
-    expect(list.map(item => item.label)).toEqual(['[!NOTE]', '[!TIP]', '[!IMPORTANT]', '[!WARNING]', '[!CAUTION]'])
+    expect(list.map(item => item.label)).toEqual(['[!NOTE]', '[!TIP]', '[!IMPORTANT]', '[!WARNING]', '[!CAUTION]', '[!a-concealed]'])
     expect(list[3]).toMatchObject({ from: 3, insert: '[!WARNING]\n> $0' })
     expect(at('[!WA')).toBeUndefined()
   })

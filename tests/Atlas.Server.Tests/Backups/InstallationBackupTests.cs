@@ -204,7 +204,10 @@ public sealed class InstallationBackupTests
         var kdbx = (string)(await InstallationFixture.ScalarAsync(target.Host.ConnectionString, "SELECT \"ProtectedKdbxPassword\" FROM \"Vault\""))!;
         Assert.Equal(InstallationFixture.KdbxPassword, target.Installation.Protection.CreateProtector(VaultProtection.KdbxPasswordPurpose).Unprotect(kdbx));
         Assert.Equal(InstallationFixture.KdbxFile, await File.ReadAllBytesAsync(Path.Combine(target.Installation.Vaults.Managed(f.LocationId), "Provoz.kdbx")));
-        // Every attachment's bytes under its own id, and the derived search documents rebuilt.
+        // Every attachment's bytes under its own id, and the derived search documents rebuilt by the job the restore queues (Úlohy).
+        Assert.Equal(1L, await InstallationFixture.ScalarAsync(target.Host.ConnectionString,
+            """SELECT count(*) FROM "JobRun" WHERE "JobId" = 'search.documents-rebuild' AND "State" = 'queued'"""));
+        await target.Host.Services.GetRequiredService<Atlas.Server.Platform.Jobs.IJobRunner>().RunToEndAsync(Atlas.Server.Features.Search.SearchDocumentsRebuildJob.JobId, "Test");
         foreach (var (id, sha256) in await AttachmentsAsync(f.ConnectionString))
         {
             Assert.Equal(sha256, InstallationFixture.Sha256(target.Files.PathFor(id)));

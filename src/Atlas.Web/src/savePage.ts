@@ -15,10 +15,31 @@ function megabytes(characters: number) {
   return tenths % 10 === 0 ? `${tenths / 10} MB` : `${Math.floor(tenths / 10)},${tenths % 10} MB`;
 }
 
+/**
+ * The text's length against its limit: the lines of an OpenAPI specification (```a-openapi, 5.4; behind a quote's or a list's prefix
+ * too) count in its own limit and in the JSON's, not here. Rules.TextLength counts the same.
+ */
+export function textLength(markdown: string) {
+  let length = markdown.length, close = "", size = 0;
+  for (let start = 0; start < markdown.length;) {
+    let end = markdown.indexOf("\n", start);
+    if (end < 0) end = markdown.length;
+    const line = markdown.slice(start, end).replace(/^[ \t>]*/, "");
+    const run = /^(`+|~+)/.exec(line)?.[1]!.length ?? 0;
+    if (!size) {
+      if (run >= 3 && line.startsWith("a-openapi", run)) [close, size] = [line[0]!, run];
+    } else if (run >= size && line[0] === close && !line.slice(run).replace(/[ \t]+$/, "")) size = 0;
+    else length -= end - start + (end < markdown.length ? 1 : 0);
+    start = end + 1;
+  }
+  return length;
+}
+
 /** Which limit a page exceeds and what helps, in the server's words (Rules.ValidateDocument); "" when it fits. */
 export function documentSizeError(contentJson: string, markdown: string) {
-  if (markdown.length > documentLimits.markdown)
-    return t.save.tooLargeText(megabytes(markdown.length), megabytes(documentLimits.markdown));
+  const text = textLength(markdown);
+  if (text > documentLimits.markdown)
+    return t.save.tooLargeText(megabytes(text), megabytes(documentLimits.markdown));
   if (contentJson.length > documentLimits.json)
     return t.save.tooLargeContent(megabytes(contentJson.length), megabytes(documentLimits.json));
   return "";

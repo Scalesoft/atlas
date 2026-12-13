@@ -172,3 +172,29 @@ describe('shared fence syntax', () => {
     expect(shortLabel('Chráněný blok: Graf')).toBe('Graf')
   })
 })
+
+describe('a protected item or cell (P7)', () => {
+  const item = '⟦md-protected b7 Položka seznamu „podtržená“⟧', cell = '⟦md-protected b8 Buňka „jedna“⟧'
+  const text = ['- první', `- ${item}`, '- třetí', '', '| A | B |', '| --- | --- |', `| ${cell} | x |`]
+  const blocks = [{ id: 'b7', label: 'Chráněný blok: Položka seznamu „podtržená“', startLine: 2, endLine: 2, startColumn: 3, endColumn: 3 + item.length, text: item },
+    { id: 'b8', label: 'Chráněný blok: Buňka „jedna“', startLine: 7, endLine: 7, startColumn: 3, endColumn: 3 + cell.length, text: cell }]
+  const markerKnown = resolveKnownBlocks(text, blocks)
+  const markerRanges = findProtectedRanges(text, markerKnown)
+  const verdict = (...edits: SourceEdit[]) => checkProtectedEdit(text, markerKnown, markerRanges, edits)
+
+  it('protects the marker as a span of its line', () => {
+    expect(markerRanges).toEqual(blocks.map(({ text: _text, ...range }) => range))
+    // Pasted back elsewhere it is protected there again.
+    expect(findProtectedRanges(['', `1. ${item}`], markerKnown)).toEqual([{ ...blocks[0], startLine: 2, endLine: 2, startColumn: 4, endColumn: 4 + item.length, text: undefined }].map(({ text: _text, ...range }) => range))
+  })
+
+  it('refuses an edit inside the marker and allows the rest of its line, the whole line and the whole marker', () => {
+    expect(verdict(edit(2, 10, 2, 11, 'X'))).toMatchObject({ allowed: false, block: { id: 'b7' } })
+    expect(verdict(edit(7, 8, 7, 8, 'Y'))).toMatchObject({ allowed: false, block: { id: 'b8' } })
+    expect(verdict(edit(7, 6 + cell.length, 7, 7 + cell.length, 'y'))).toEqual({ allowed: true }) // the next cell of the row
+    expect(verdict(edit(2, 1, 2, 2, '*'))).toEqual({ allowed: true }) // the item's bullet
+    expect(verdict(edit(2, 3 + item.length, 2, 3 + item.length, ' další'))).toEqual({ allowed: true }) // typing after it
+    expect(verdict(edit(1, 8, 2, 3 + item.length))).toEqual({ allowed: true }) // the whole item deleted with the line before
+    expect(verdict(edit(2, 3, 2, 3 + item.length))).toEqual({ allowed: true }) // the whole marker
+  })
+})
