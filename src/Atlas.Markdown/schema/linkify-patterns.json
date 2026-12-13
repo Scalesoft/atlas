@@ -144,6 +144,14 @@
       "links": []
     },
     {
+      "word": "x.Kw/a==b==",
+      "links": []
+    },
+    {
+      "word": "x.Åx/a==b==",
+      "links": []
+    },
+    {
       "word": "localhost/a==b==",
       "links": []
     },
@@ -456,6 +464,224 @@
         {
           "type": "text",
           "text": " po."
+        }
+      ]
+    },
+    {
+      "markdown": "==a `https://a.cz/x==y` b== c",
+      "content": [
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "a "
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            },
+            {
+              "type": "code"
+            }
+          ],
+          "text": "https://a.cz/x==y"
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": " b"
+        },
+        {
+          "type": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "markdown": "==a [x](https://a.cz/?q==b) c==",
+      "content": [
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "a "
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://a.cz/?q==b",
+                "target": "_blank",
+                "rel": "noopener noreferrer",
+                "class": null,
+                "title": null
+              }
+            },
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "x"
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "markdown": "==a [https://a.cz/?q==b](https://a.cz) c==",
+      "content": [
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "a "
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://a.cz",
+                "target": "_blank",
+                "rel": "noopener noreferrer",
+                "class": null,
+                "title": null
+              }
+            },
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "https://a.cz/?q==b"
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "markdown": "==a <https://a.cz/x==y> b== c",
+      "content": [
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "a "
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://a.cz/x==y",
+                "target": "_blank",
+                "rel": "noopener noreferrer",
+                "class": null,
+                "title": null
+              }
+            },
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "https://a.cz/x==y"
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": " b"
+        },
+        {
+          "type": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "markdown": "==a \\== b== c",
+      "content": [
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "highlight"
+            }
+          ],
+          "text": "a == b"
+        },
+        {
+          "type": "text",
+          "text": " c"
+        }
+      ]
+    },
+    {
+      "markdown": "==a ``x`` firma.cz/?q==b c==",
+      "content": [
+        {
+          "type": "text",
+          "text": "==a "
+        },
+        {
+          "type": "text",
+          "marks": [
+            {
+              "type": "code"
+            }
+          ],
+          "text": "x"
+        },
+        {
+          "type": "text",
+          "text": " firma.cz/?q==b c=="
+        }
+      ]
+    },
+    {
+      "markdown": "==a `neuzavřený firma.cz/?q==b c==",
+      "content": [
+        {
+          "type": "text",
+          "text": "==a `neuzavřený firma.cz/?q==b c=="
         }
       ]
     }

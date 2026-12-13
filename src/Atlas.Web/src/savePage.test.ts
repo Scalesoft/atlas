@@ -120,5 +120,8 @@ describe("stored page size", () => {
     expect(markdown.length).toBeGreaterThan(documentLimits.markdown);
     expect(documentSizeError(contentJson, markdown)).toBe("");
     expect(documentSizeError(contentJson, `${markdown}\n\n${"y".repeat(documentLimits.markdown)}`)).toContain("text stránky");
+    // Inside a callout the lines carry its prefix.
+    const quoted = markdown.split("\n").map(line => `> ${line}`).join("\n");
+    expect(documentSizeError(contentJson, quoted)).toBe("");
   });
 });

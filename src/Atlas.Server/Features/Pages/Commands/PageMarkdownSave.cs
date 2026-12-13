@@ -51,9 +51,10 @@ public sealed class PageMarkdownSaveRunner(IMessageBus bus)
     /// <summary>The Markdown limit of the merge, checked by every Markdown write before anything parses the text (S-M1).</summary>
     internal static void RequireMarkdown(string? markdown)
     {
-        if (markdown is { Length: > Rules.MaxDocumentMarkdownLength })
+        // A specification's lines count in its own limit (Rules.TextLength); the JSON's bounds the whole text.
+        if (markdown is not null && (markdown.Length > Rules.MaxDocumentJsonLength || Rules.TextLength(markdown) > Rules.MaxDocumentMarkdownLength))
         {
-            throw new ApiException(413, "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků. Upravte stránku po sekcích.", "invalid_markdown");
+            throw new ApiException(413, "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků (specifikace OpenAPI se nepočítají). Upravte stránku po sekcích.", "invalid_markdown");
         }
     }
 

@@ -20,6 +20,9 @@ public static class BareLinks
     /// <summary>The links of <paramref name="text"/> as linkify-it finds them: each its start and end (exclusive), in order, none overlapping.</summary>
     public static IReadOnlyList<(int Index, int LastIndex)> Match(string text)
     {
+        // JavaScript folds no sign into a letter without the u flag (K, Å); .NET folds them into k and å. One letter that folds to
+        // nothing ASCII stands for them, at the same place.
+        text = text.Replace('\u212A', '\u0416').Replace('\u212B', '\u0416');
         var patterns = Compiled.Value;
         var schemed = new List<(int Index, int LastIndex)>();
         for (var match = patterns.SchemaSearch.Match(text); match.Success; match = Next(patterns.SchemaSearch, text, match))
@@ -115,8 +118,18 @@ public static class BareLinks
         using var stream = typeof(BareLinks).Assembly.GetManifestResourceStream(Resource)
             ?? throw new InvalidOperationException("The linkify patterns are not embedded.");
         var linkify = JsonNode.Parse(stream)!["linkify"]!;
-        // JavaScript semantics: ASCII \d \w \s, case folding without culture; a timeout bounds a pathological word.
-        Regex Compile(string name) => new(linkify[name]!.GetValue<string>(), RegexOptions.ECMAScript | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-        return new Patterns(Compile("schemaSearch"), Compile("http"), Compile("noHttp"), Compile("mailto"), Compile("linkFuzzy"), Compile("emailFuzzy"));
+        // JavaScript semantics: ASCII \d \w \s; case folding of the invariant culture (a regex takes the culture it is built in, and
+        // ECMAScript mode refuses CultureInvariant); a timeout bounds a pathological word.
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try
+        {
+            Regex Compile(string name) => new(linkify[name]!.GetValue<string>(), RegexOptions.ECMAScript | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+            return new Patterns(Compile("schemaSearch"), Compile("http"), Compile("noHttp"), Compile("mailto"), Compile("linkFuzzy"), Compile("emailFuzzy"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
     }
 }

@@ -1574,7 +1574,8 @@ public static partial class MarkdownToRich
     /// <summary>
     /// A <c>==</c> the editor's reader does not take for a highlight delimiter (markdownImportSyntax.ts <c>highlight</c>) is text: one inside
     /// a bare link of its word (<see cref="BareLinks"/>: an address, a domain, an e-mail, as the editor's linkify finds them), and an opener
-    /// whose first closer is inside one (the editor gives up on that opener).
+    /// whose first closer is inside one (the editor gives up on that opener). The closer is looked for as the editor does: past whole code
+    /// spans, links and autolinks, and from no opener inside the range a scan without a closer covered.
     /// </summary>
     private sealed class AddressEqualsParser : InlineParser
     {
@@ -1593,13 +1594,23 @@ public static partial class MarkdownToRich
             }
             if (!InBareLink(text, start, slice.End))
             {
-                // An opener whose first closer (a == after something other than a blank) lies in a bare link stays text, as in the editor.
-                var closer = start + 2 <= slice.End && text[start + 2] != '=' && !char.IsWhiteSpace(text[start + 2]) ? text.IndexOf("==", start + 2, slice.End - start - 1, StringComparison.Ordinal) : -1;
-                while (closer > 0 && char.IsWhiteSpace(text[closer - 1]))
+                // Only a == the editor would open with (not before a blank or another =) looks for its closer.
+                if (start + 2 > slice.End || text[start + 2] == '=' || char.IsWhiteSpace(text[start + 2]))
                 {
-                    closer = text.IndexOf("==", closer + 1, slice.End - closer, StringComparison.Ordinal);
+                    return false;
                 }
-                if (closer < 0 || !InBareLink(text, closer, slice.End))
+                var unclosed = t_unclosed;
+                if (ReferenceEquals(unclosed.Text, text) && unclosed.End == slice.End && start > unclosed.From && start < unclosed.To)
+                {
+                    return false;
+                }
+                var closer = FirstCloser(text, start + 2, slice.End);
+                if (closer < 0)
+                {
+                    t_unclosed = (text, slice.End, start, slice.End + 1);
+                    return false;
+                }
+                if (!InBareLink(text, closer, slice.End))
                 {
                     return false;
                 }
@@ -1615,21 +1626,128 @@ public static partial class MarkdownToRich
         }
     }
 
-    /// <summary>Whether the <c>==</c> at <paramref name="position"/> lies in a bare link of its blank-delimited word (the editor's <c>inBareLink</c>).</summary>
+    /// <summary>The last scan that found no closer (the editor's <c>unclosed</c>): an opener inside its range finds none either.</summary>
+    [ThreadStatic]
+    private static (string? Text, int End, int From, int To) t_unclosed;
+
+    /// <summary>The bare links of the last word looked at (the editor's <c>linkWord</c>), so the == of one long word are matched once.</summary>
+    [ThreadStatic]
+    private static (string? Text, int From, int To, IReadOnlyList<(int Index, int LastIndex)>? Links) t_word;
+
+    /// <summary>
+    /// The first closer after an opener: a == after something other than a blank, past whole tokens as markdown-it's <c>skipToken</c>
+    /// passes them (an escape, a code span, a link or image with its destination, an autolink); -1 when there is none up to
+    /// <paramref name="end"/> (the last index of the inline text).
+    /// </summary>
+    private static int FirstCloser(string text, int position, int end)
+    {
+        while (position <= end)
+        {
+            var character = text[position];
+            if (character == '=' && position + 1 <= end && text[position + 1] == '=' && !char.IsWhiteSpace(text[position - 1]))
+            {
+                return position;
+            }
+            position += character switch
+            {
+                '\\' when position + 1 <= end => 2,
+                '`' => CodeSpanLength(text, position, end),
+                '[' => LinkLength(text, position, end),
+                '<' when AutolinkAt().Match(text, position) is { Success: true } autolink && autolink.Index + autolink.Length - 1 <= end => autolink.Length,
+                _ => 1,
+            };
+        }
+        return -1;
+    }
+
+    /// <summary>A code span from its opening backticks to the closing run of the same length; the run alone when it does not close.</summary>
+    private static int CodeSpanLength(string text, int position, int end)
+    {
+        var run = 1;
+        while (position + run <= end && text[position + run] == '`')
+        {
+            run++;
+        }
+        for (var at = position + run; at <= end;)
+        {
+            if (text[at] != '`')
+            {
+                at++;
+                continue;
+            }
+            var closing = 1;
+            while (at + closing <= end && text[at + closing] == '`')
+            {
+                closing++;
+            }
+            if (closing == run)
+            {
+                return at + closing - position;
+            }
+            at += closing;
+        }
+        return run;
+    }
+
+    /// <summary>A link <c>[text](destination)</c> as a whole (brackets and parentheses nested, escapes kept); one character when it is none.</summary>
+    private static int LinkLength(string text, int position, int end)
+    {
+        static int Matching(string text, int from, int end, char open, char close)
+        {
+            var depth = 0;
+            for (var at = from; at <= end; at++)
+            {
+                if (text[at] == '\\')
+                {
+                    at++;
+                }
+                else if (text[at] == open)
+                {
+                    depth++;
+                }
+                else if (text[at] == close && --depth == 0)
+                {
+                    return at;
+                }
+            }
+            return -1;
+        }
+        var label = Matching(text, position, end, '[', ']');
+        if (label < 0 || label + 1 > end || text[label + 1] != '(')
+        {
+            return 1;
+        }
+        var destination = Matching(text, label + 1, end, '(', ')');
+        return destination < 0 ? 1 : destination + 1 - position;
+    }
+
+    [GeneratedRegex(@"\G<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\x00-\x20]*|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>")]
+    private static partial Regex AutolinkAt();
+
+    /// <summary>
+    /// Whether the <c>==</c> at <paramref name="position"/> lies in a bare link of its blank-delimited word (the editor's <c>inBareLink</c>):
+    /// the word around it, at most 2048 characters each way, kept while the next == falls inside it.
+    /// </summary>
     private static bool InBareLink(string text, int position, int end)
     {
         const int WordLimit = 2048;
-        var from = position;
-        while (from > 0 && !char.IsWhiteSpace(text[from - 1]) && position - from < WordLimit)
+        var word = t_word;
+        if (!ReferenceEquals(word.Text, text) || position < word.From || position + 2 > word.To)
         {
-            from--;
+            var from = position;
+            while (from > 0 && !char.IsWhiteSpace(text[from - 1]) && position - from < WordLimit)
+            {
+                from--;
+            }
+            var to = position;
+            while (to <= end && !char.IsWhiteSpace(text[to]) && to - position < WordLimit)
+            {
+                to++;
+            }
+            var span = text.AsSpan(from, to - from);
+            word = t_word = (text, from, to, span.IndexOfAny('.', ':', '@') >= 0 ? BareLinks.Match(span.ToString()) : []);
         }
-        var to = position;
-        while (to <= end && !char.IsWhiteSpace(text[to]) && to - position < WordLimit)
-        {
-            to++;
-        }
-        return BareLinks.Covers(text[from..to], position - from);
+        return word.Links!.Any(link => word.From + link.Index < position + 2 && position < word.From + link.LastIndex);
     }
 
     /// <summary>What one parse reads of the editor dialect, shared by its block and inline parsers through the parser context.</summary>

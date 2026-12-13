@@ -16,26 +16,28 @@ function megabytes(characters: number) {
 }
 
 /**
- * The text's length against its limit: an OpenAPI specification the text carries (```a-openapi, 5.4) counts in its own limit and in
- * the JSON's, as Rules.RequireMarkdownSize counts it. The JSON is read only for a text over the limit.
+ * The text's length against its limit: the lines of an OpenAPI specification (```a-openapi, 5.4; behind a quote's or a list's prefix
+ * too) count in its own limit and in the JSON's, not here. Rules.TextLength counts the same.
  */
-function countedTextLength(contentJson: string, markdown: string) {
-  if (markdown.length <= documentLimits.markdown || !contentJson.includes('"openapi"')) return markdown.length;
-  let carried = 0;
-  const visit = (node: unknown) => {
-    if (!node || typeof node !== "object") return;
-    const record = node as { type?: unknown; attrs?: { data?: { source?: unknown } }; content?: unknown[] };
-    const source = record.type === "openapi" ? record.attrs?.data?.source : undefined;
-    if (typeof source === "string" && source && markdown.includes(source)) carried += source.length;
-    record.content?.forEach(visit);
-  };
-  try { visit((JSON.parse(contentJson) as { document?: unknown }).document); } catch { return markdown.length; }
-  return markdown.length - carried;
+export function textLength(markdown: string) {
+  let length = markdown.length, close = "", size = 0;
+  for (let start = 0; start < markdown.length;) {
+    let end = markdown.indexOf("\n", start);
+    if (end < 0) end = markdown.length;
+    const line = markdown.slice(start, end).replace(/^[ \t>]*/, "");
+    const run = /^(`+|~+)/.exec(line)?.[1]!.length ?? 0;
+    if (!size) {
+      if (run >= 3 && line.startsWith("a-openapi", run)) [close, size] = [line[0]!, run];
+    } else if (run >= size && line[0] === close && !line.slice(run).replace(/[ \t]+$/, "")) size = 0;
+    else length -= end - start + (end < markdown.length ? 1 : 0);
+    start = end + 1;
+  }
+  return length;
 }
 
 /** Which limit a page exceeds and what helps, in the server's words (Rules.ValidateDocument); "" when it fits. */
 export function documentSizeError(contentJson: string, markdown: string) {
-  const text = countedTextLength(contentJson, markdown);
+  const text = textLength(markdown);
   if (text > documentLimits.markdown)
     return t.save.tooLargeText(megabytes(text), megabytes(documentLimits.markdown));
   if (contentJson.length > documentLimits.json)

@@ -59,21 +59,18 @@ public static class SearchSqlText
         FROM (SELECT to_tsvector('simple',{{normalized}}) AS vector OFFSET 0) lexeme_exact)
         """;
 
-    /// <summary>
-    /// The source texts of the OpenAPI components of a stored document that its Markdown does not carry, at most 300,000 characters
-    /// (atlas_search_component_text): a text written since 5.4 carries each in its ```a-openapi fence, one stored before only its summary.
-    /// </summary>
-    public static string ComponentText(string content, string markdown) => $$"""
+    /// <summary>The source texts of the OpenAPI components of a stored document, at most 300,000 characters (atlas_search_component_text).</summary>
+    public static string ComponentText(string content) => $$"""
         (CASE WHEN strpos({{content}},'"openapi"')=0 THEN '' ELSE COALESCE((
           SELECT left(string_agg(source #>> '{}',E'\n\n'),300000)
           FROM jsonb_path_query(CAST({{content}} AS jsonb),'strict $.** ? (@.type == "openapi").attrs.data.source','{}',true) AS source
-          WHERE jsonb_typeof(source)='string' AND strpos({{markdown}},source #>> '{}')=0),'') END)
+          WHERE jsonb_typeof(source)='string'),'') END)
         """;
 
     /// <summary>The searchable body of a revision: its Markdown without password references, then its components' text (atlas_search_body).</summary>
     public static string Body(string markdown, string content) => $$"""
         (SELECT CASE WHEN c.text='' THEN {{StripSecrets(markdown)}} ELSE {{StripSecrets(markdown)}} || E'\n\n' || c.text END
-        FROM (SELECT {{ComponentText(content, markdown)}} AS text OFFSET 0) c)
+        FROM (SELECT {{ComponentText(content)}} AS text OFFSET 0) c)
         """;
 
     /// <summary>

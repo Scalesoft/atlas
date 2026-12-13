@@ -32,13 +32,16 @@ const WORDS = [
   'https://example.test/a_b?x==y', 'ftp://files.example.test/a==b', '//cdn.example.com/a==b', 'mailto:a==b==c@x.cz', 'www.firma.cz/?a==b==',
   'a==b==c@example.test', 'x==y==z@firma.cz', 'firma.cz/?a==b==', 'example.test/?a==b==', 'pre==fix==x.com', 'sub.example.com?q==x==',
   'a.b==c==d', '1.2.3.4/?a==b==', 'a==b==c@x.co.uk', 'é==a==b@x.cz', 'user@x.cz==y==', 'x.museum/a==b==', 'x.shop==y==', 'x.dev==y==',
-  'x.io==y==', 'localhost/a==b==', 'xn--80ak6aa92e.com/a==b==', 'příklad.cz/a==b==', 'x.рф/a==b==', '**a==b==c@firma.cz**', '(firma.cz/a==b==)',
+  'x.io==y==', 'x.\u212Aw/a==b==', 'x.\u212Bx/a==b==', 'localhost/a==b==', 'xn--80ak6aa92e.com/a==b==', 'příklad.cz/a==b==', 'x.рф/a==b==', '**a==b==c@firma.cz**', '(firma.cz/a==b==)',
   '<https://example.test/a==b>', '"a==b@x.cz"', 'a@b', 'http://a', 'mailto:', 'x==y', 'test.cz.', 'a_b.cz/?c==d==', 'https://a.cz/x==y==z.',
 ]
 /** Paragraphs read by the editor: where a `==` opens or closes a highlight next to bare links. */
 const PARAGRAPHS = [
   'a==b==c@example.test', 'x==y==z@firma.cz', 'example.test/?a==b==', 'Před firma.cz/?a==b== po.', '**a==b==c@firma.cz**', '==ano== a firma.cz/?x==y',
   'user@x.cz==y==', 'x.shop==y==', 'pre==fix==x.com', 'a==b== c.cz', '==a firma.cz/b== c==', 'https://example.test/a_b?x==y / **https://example.test/a_b?x==y** po.',
+  // A closer is looked for past whole code spans, links and autolinks, as markdown-it skips them.
+  '==a `https://a.cz/x==y` b== c', '==a [x](https://a.cz/?q==b) c==', '==a [https://a.cz/?q==b](https://a.cz) c==', '==a <https://a.cz/x==y> b== c',
+  '==a \\== b== c', '==a ``x`` firma.cz/?q==b c==', '==a `neuzavřený firma.cz/?q==b c==',
 ]
 
 function generated(): string {

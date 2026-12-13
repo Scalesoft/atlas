@@ -58,6 +58,26 @@ public sealed class ConcealedContentBoundaryTests
     }
 
     [Fact]
+    public void A_specification_in_a_table_cell_or_a_callout_reaches_a_model_and_a_snippet_as_a_top_level_one()
+    {
+        var cell = RichNodes.Node("table", [RichNodes.Node("tableRow", [RichNodes.Node("tableHeader", [RichNodes.Node("paragraph", RichNodes.Text("A"))])]),
+            RichNodes.Node("tableRow", [RichNodes.Node("tableCell", [RichNodes.Node("paragraph", RichNodes.Text("x")), Api(Spec)])])]);
+        var text = OutboundDocument.AiText(Envelope(Document(cell)));
+        Assert.DoesNotContain("Jana Nováková", text, StringComparison.Ordinal);
+        Assert.Equal(1, text.Split("Seznam faktur").Length - 1);
+
+        foreach (var holder in new[] { RichNodes.Node("callout", [Api(Spec)], new JsonObject { ["variant"] = "note" }), (JsonObject)cell.DeepClone(),
+            RichNodes.Node("bulletList", [RichNodes.Node("listItem", [RichNodes.Node("paragraph", RichNodes.Text("Bod")), Api(Spec)])]) })
+        {
+            var markdown = EditorMarkdownWriter.Write(Document(holder));
+            var excerpt = SearchText.Excerpt(markdown, 100_000);
+            Assert.DoesNotContain("Jana Nováková", excerpt, StringComparison.Ordinal);
+            Assert.DoesNotContain("a-openapi", excerpt, StringComparison.Ordinal);
+            Assert.Contains("Seznam faktur", excerpt, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Search_snippets_show_neither_the_concealed_marker_nor_the_uploader_of_a_specification()
     {
         var markdown = EditorMarkdownWriter.Write(Document(Concealed(), Api(Spec)));
@@ -84,6 +104,11 @@ public sealed class ConcealedContentBoundaryTests
         var (_, markdown) = Rules.ValidateDocument(json);
 
         Assert.True(markdown.Length > Rules.MaxDocumentMarkdownLength);
+        // Inside a callout too, where its lines carry the quote's prefix (review of 5.4), and through the MCP write path.
+        var callout = RichNodes.Node("callout", [Api(large, "Jan"), Api(large.Replace("Velké", "Druhé", StringComparison.Ordinal), "Jan")], new JsonObject { ["variant"] = "note" });
+        var (_, quoted) = Rules.ValidateDocument(Envelope(Document(callout)));
+        Assert.StartsWith("> ```a-openapi", quoted[quoted.IndexOf("> ```", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Equal("callout", RichDocument.TypeOf(JsonNode.Parse(RichMarkdownMerge.CreateDocument(quoted, new MergeContext(_ => PageLinkResolution.None, _ => false, () => Guid.NewGuid().ToString())).ContentJson)!["document"]!["content"]![1]));
         Assert.Throws<ApiException>(() => Rules.ValidateDocument(Envelope(Document(RichNodes.Node("paragraph", RichNodes.Text(new string('y', Rules.MaxDocumentMarkdownLength + 1)))))));
     }
 }

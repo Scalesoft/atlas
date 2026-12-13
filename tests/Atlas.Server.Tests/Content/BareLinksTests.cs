@@ -43,6 +43,16 @@ public sealed class BareLinksTests
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
+    [Fact]
+    public void A_long_word_of_many_highlight_marks_reads_in_linear_time()
+    {
+        // Found by the review of 5.4: every == looked for the links of its word anew and every opener scanned to the end for a closer.
+        var markdown = string.Join("\n\n", Enumerable.Repeat("a.cz/" + string.Concat(Enumerable.Repeat("x==", 600)), 100));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins);
+        Assert.True(watch.ElapsedMilliseconds < 3000, $"{watch.ElapsedMilliseconds} ms");
+    }
+
     private static JsonNode Cases()
     {
         using var stream = typeof(BareLinks).Assembly.GetManifestResourceStream("Atlas.Server.Platform.Content.linkify-patterns.json")!;

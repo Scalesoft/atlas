@@ -244,10 +244,8 @@ public static partial class SearchText
     private static string PlainText(string markdown)
     {
         // A component of the dialect (```a-contact …) reads as its values: no fence, key or id; a fragment cut inside one as well.
-        // A specification (```a-openapi, 5.4) reads as its file name and its source, as its source read before: no uploader or mode.
-        markdown = IndentedDialectKey().Replace(DialectFence().Replace(markdown, fence => fence.Groups["name"].Value == MarkdownDialect.OpenApi
-            ? OpenApiText(fence.Groups["body"].Value)
-            : DialectItem().Replace(DialectKey().Replace(fence.Groups["body"].Value, DialectValue), "")), DialectValue);
+        markdown = IndentedDialectKey().Replace(DialectFence().Replace(OpenApiFences(markdown), fence =>
+            DialectItem().Replace(DialectKey().Replace(fence.Groups["body"].Value, DialectValue), "")), DialectValue);
         // A diagram's fence line (5.4) reads as its caption: no language, option or escape.
         markdown = DiagramFenceLine().Replace(markdown, line => MarkdownToRich.DiagramOptions(line.Groups["options"].Value, out _).Caption);
         // An escaped character survives the marker rules below as a private-use stand-in.
@@ -267,17 +265,50 @@ public static partial class SearchText
         return Whitespace().Replace(plain, " ").Trim();
     }
 
-    /// <summary>The body of a ```a-openapi fence as text: the file name of its header and the source after its <c>---</c> line.</summary>
-    private static string OpenApiText(string body)
+    /// <summary>
+    /// A specification (```a-openapi, 5.4; behind a quote's or a list's prefix, or in a table cell's a-YAML too) as its file name and its
+    /// source, as its source read before: no fence, uploader or mode. One pass over the lines.
+    /// </summary>
+    private static string OpenApiFences(string markdown)
     {
-        var lines = body.Split('\n');
-        var separator = Array.IndexOf(lines, "---");
-        if (separator < 0)
+        if (!markdown.Contains("a-openapi", StringComparison.Ordinal))
         {
-            return "";
+            return markdown;
         }
-        var name = lines[..separator].FirstOrDefault(line => line.StartsWith("filename:", StringComparison.Ordinal))?["filename:".Length..].Trim().Trim('"') ?? "";
-        return name + "\n" + string.Join('\n', lines[(separator + 1)..]);
+        var result = new StringBuilder(markdown.Length);
+        var (state, close, size) = (0, '\0', 0);
+        foreach (var line in markdown.Split('\n'))
+        {
+            var body = line.AsSpan().TrimStart(" \t>");
+            var run = body.Length > 0 && body[0] is '`' or '~' ? body.Length - body.TrimStart(body[0]).Length : 0;
+            switch (state)
+            {
+                case 0 when run >= 3 && body[run..].StartsWith("a-openapi", StringComparison.Ordinal):
+                    (state, close, size) = (1, body[0], run);
+                    continue;
+                case 0:
+                    break;
+                case 1 when body.TrimEnd(" \t") is "---":
+                    state = 2;
+                    continue;
+                case 1:
+                    // The header: its file name stays, the uploader and the mode go.
+                    if (body.StartsWith("filename:", StringComparison.Ordinal))
+                    {
+                        result.Append(line.AsSpan(0, line.Length - body.Length)).Append(body["filename:".Length..].Trim().Trim('"')).Append('\n');
+                    }
+                    continue;
+                default:
+                    if (run >= size && body[0] == close && body[run..].TrimEnd(" \t").IsEmpty)
+                    {
+                        state = 0;
+                        continue;
+                    }
+                    break;
+            }
+            result.Append(line).Append('\n');
+        }
+        return result.ToString(0, Math.Max(0, result.Length - 1));
     }
 
     /// <summary>Password references out of an author's working text before it may reach a model (E2, E4): the exact rule of

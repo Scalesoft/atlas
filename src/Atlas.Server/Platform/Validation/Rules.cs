@@ -140,17 +140,7 @@ public static class Rules
         {
             throw new ApiException(400, "Dokument neobsahuje obsah editoru nebo Markdown.");
         }
-        RequireMarkdownSize(markdown, () =>
-        {
-            try
-            {
-                return System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: MarkdownDocumentValidator.JsonOptions);
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
-        });
+        RequireMarkdownSize(markdown);
         if (json.Length > MaxDocumentJsonLength)
         {
             throw new ApiException(400, "Stránka je příliš velká: uložený obsah má {size}, limit je {limit}. Rozdělte velké tabulky do více stránek.", "document_too_large",
@@ -200,22 +190,14 @@ public static class Rules
         var referenced = ValidateDocument(json, "");
         var document = RichDocument.Parse(json!).Document;
         var markdown = EditorMarkdownWriter.Write(document);
-        RequireMarkdownSize(markdown, () => document);
+        RequireMarkdownSize(markdown);
         return (referenced, markdown);
     }
 
-    /// <summary>
-    /// Which limit, how far over it and what helps: the save error is the only place the author learns it. An OpenAPI specification the
-    /// text carries (```a-openapi, 5.4) counts in its own limit and in the JSON's, not here (src/Atlas.Web/src/savePage.ts the same).
-    /// </summary>
-    /// <param name="document">The document the text was written from, read only for a text over the limit.</param>
-    public static void RequireMarkdownSize(string markdown, Func<System.Text.Json.Nodes.JsonNode?>? document = null)
+    /// <summary>Which limit, how far over it and what helps: the save error is the only place the author learns it.</summary>
+    public static void RequireMarkdownSize(string markdown)
     {
-        var length = markdown.Length;
-        if (length > MaxDocumentMarkdownLength && document?.Invoke() is { } content)
-        {
-            length -= Specifications(content, markdown);
-        }
+        var length = TextLength(markdown);
         if (length > MaxDocumentMarkdownLength)
         {
             throw new ApiException(400, "Stránka je příliš velká: text stránky má {size}, limit je {limit}. Rozdělte obsah do více stránek.", "document_too_large",
@@ -223,22 +205,38 @@ public static class Rules
         }
     }
 
-    /// <summary>The length of the OpenAPI sources of <paramref name="node"/> that <paramref name="markdown"/> carries.</summary>
-    private static int Specifications(System.Text.Json.Nodes.JsonNode node, string markdown)
+    /// <summary>
+    /// The length of a page's text against <see cref="MaxDocumentMarkdownLength"/>: the lines of an OpenAPI specification (```a-openapi,
+    /// 5.4; behind a quote's or a list's prefix too) count in its own limit and in the JSON's, not here. src/Atlas.Web/src/savePage.ts
+    /// counts the same. Linear: one pass over the lines.
+    /// </summary>
+    public static int TextLength(string markdown)
     {
-        var length = 0;
-        if (node is System.Text.Json.Nodes.JsonObject value && RichDocument.TypeOf(value) == "openapi"
-            && value["attrs"]?["data"]?["source"] is System.Text.Json.Nodes.JsonValue source && source.TryGetValue(out string? text)
-            && text.Length > 0 && markdown.Contains(text, StringComparison.Ordinal))
+        var length = markdown.Length;
+        var close = '\0';
+        var size = 0;
+        for (var start = 0; start < markdown.Length;)
         {
-            length += text.Length;
-        }
-        foreach (var child in (node as System.Text.Json.Nodes.JsonObject)?.Select(x => x.Value) ?? (node as System.Text.Json.Nodes.JsonArray) ?? [])
-        {
-            if (child is not null)
+            var end = markdown.IndexOf('\n', start);
+            end = end < 0 ? markdown.Length : end;
+            var line = markdown.AsSpan(start, end - start).TrimStart(" \t>");
+            var run = line.Length > 0 && line[0] is '`' or '~' ? line.Length - line.TrimStart(line[0]).Length : 0;
+            if (size == 0)
             {
-                length += Specifications(child, markdown);
+                if (run >= 3 && line[run..].StartsWith("a-openapi", StringComparison.Ordinal))
+                {
+                    (close, size) = (line[0], run);
+                }
             }
+            else if (run >= size && line[0] == close && line[run..].TrimEnd(" \t").IsEmpty)
+            {
+                size = 0;
+            }
+            else
+            {
+                length -= end - start + (end < markdown.Length ? 1 : 0);
+            }
+            start = end + 1;
         }
         return length;
     }

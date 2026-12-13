@@ -1033,9 +1033,10 @@ public static partial class RichMarkdownMerge
 
     private static void RequireSize(string markdown)
     {
-        if (markdown.Length > Rules.MaxDocumentMarkdownLength)
+        // A specification's lines count in its own limit (Rules.TextLength); the JSON's bounds the whole text.
+        if (markdown.Length > Rules.MaxDocumentJsonLength || Rules.TextLength(markdown) > Rules.MaxDocumentMarkdownLength)
         {
-            throw new ApiException(413, "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků. Upravte stránku po sekcích.", "invalid_markdown");
+            throw new ApiException(413, "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků (specifikace OpenAPI se nepočítají). Upravte stránku po sekcích.", "invalid_markdown");
         }
     }
 

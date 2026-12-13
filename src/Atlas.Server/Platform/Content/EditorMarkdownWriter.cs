@@ -1305,7 +1305,7 @@ public sealed partial class EditorMarkdownWriter
         {
             Text(MarkdownDialect.TableMarkdown(table, cell =>
             {
-                var writer = new EditorMarkdownWriter(m_projection, m_document);
+                var writer = new EditorMarkdownWriter(m_projection, m_document) { m_summaries = m_summaries };
                 writer.RenderContent(cell);
                 return writer.m_out.ToString();
             }), false);
