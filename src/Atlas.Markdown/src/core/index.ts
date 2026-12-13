@@ -81,5 +81,6 @@ export { loadMarkdownDialect, MARKDOWN_DIALECT_ID, markdownDialect, registerMark
 export type { MarkdownDialect } from '../engine/markdownDialectLoader'
 export type { MarkdownDialectIssue, MarkdownDialectLink, MarkdownDialectYaml, MarkdownDialectYamlPath } from '../engine/markdownDialect'
 export { chartSourceRectangle } from './tableMarkdown'
+export { markdownChartPalette } from './chartPalette'
 export { defineMarkdownAttributeValidator } from '../schema/constraints'
 export type { MarkdownConstraintEnforcement, MarkdownJsonSchema, MarkdownStructuredValidator, MarkdownValueConstraint } from '../schema/constraints'

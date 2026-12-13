@@ -2,12 +2,12 @@ import { init, use, type ComposeOption, type EChartsType } from 'echarts/core'
 import { BarChart, LineChart, PieChart, type BarSeriesOption, type LineSeriesOption, type PieSeriesOption } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent, type GridComponentOption, type LegendComponentOption, type TooltipComponentOption } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
+import { markdownChartPalette as colors } from '../../core'
 import { parseChartNumber, type ChartData } from './data'
 
 use([BarChart, LineChart, PieChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer])
 
 type ChartOption = ComposeOption<BarSeriesOption | LineSeriesOption | PieSeriesOption | GridComponentOption | LegendComponentOption | TooltipComponentOption>
-const colors = ['#3997a9', '#9b8ac4', '#d6ac68', '#689c87', '#c37b86', '#6b91bc', '#b68d6e', '#81949a']
 
 /**
  * How a chart outside a document looks (Atlas.Web's page history); a document's chart never has one, its data say everything.

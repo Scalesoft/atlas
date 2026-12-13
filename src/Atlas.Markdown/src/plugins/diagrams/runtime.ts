@@ -1,5 +1,5 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
-import { mapTextPosition, markdownOutsideCarets, mergeTexts, textEdits } from '../../core'
+import { mapTextPosition, markdownChartPalette, markdownOutsideCarets, mergeTexts, textEdits } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
@@ -114,8 +114,7 @@ function diagramTheme(container: HTMLElement) {
     ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`pie${index + 1}`, pieColors[index % pieColors.length]!])), pieStrokeColor: background, pieOuterStrokeColor: border, pieOpacity: '1',
   }
 }
-// shortcut: a copy of the charts plugin's palette (a plugin reaches no other plugin); share it through core once a third one needs it.
-const pieColors = ['#3997a9', '#9b8ac4', '#d6ac68', '#689c87', '#c37b86', '#6b91bc', '#b68d6e', '#81949a']
+const pieColors = markdownChartPalette
 
 /**
  * Mermaid asks every line it draws for its length (`getTotalLength`), which lays the whole page out once per line (a third of a second on
