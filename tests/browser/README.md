@@ -441,7 +441,8 @@ na každém z těchto prohlížečů ve výchozím stavu i s `Enforce=false`.
 Mermaid kreslí v rámci se sandboxem a neprůhledným původem (`src/Atlas.Markdown/src/plugins/diagrams/frame.ts`), který Chrome
 spouští ve vlastním procesu. Spec založí stránku s vývojovým diagramem o 400 uzlech, otevře ji a ověří, že se kresba objevila
 z rámce, že žádná úloha hlavního vlákna stránky nepřesáhla 400 ms (na stránce samotné kreslení trvalo 1,2 s při otevření
-a 2,1 s po každé pauze v psaní) a že rámec vzal ESM chunky Mermaidu hostitele, ne samostatný balík. Firefox a WebKit drží
+a 2,1 s po každé pauze v psaní); po znovunačtení stránky vezme stránka balík Mermaidu, který rámci předává, ze své HTTP cache
+(`transferSize` 0) a rozpočet platí znovu. Firefox a WebKit drží
 sandboxovaný rámec v procesu stránky (změřeno 2026-12-13: mezery časovače 1,2–2,2 s, resp. 1,6 s, stejně jako bez rámce),
 proto spec běží jen v Chromiu. Běží v plném headless Chromiu (`channel: "chromium"`): výchozí headless shell Playwrightu drží
 sandboxovaný rámec v procesu stránky. Proměnné jako `csp.spec.ts`; stránku po testu přesune do koše.

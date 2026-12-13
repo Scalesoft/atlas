@@ -1,10 +1,16 @@
-// Runs inside the diagrams' render frame (frame.ts) before Mermaid's bundle, as a classic script: the frame has an opaque origin and a
-// policy that fetches nothing, so Mermaid draws there without the page's DOM, styles, cookies or network, and the page hears from it
-// only by postMessage. Plain JavaScript, emitted as its own file: a script in the srcdoc itself would need an inline-script exception.
+<!doctype html>
+<!-- The diagrams' render frame (frame.ts), a document of its own: a srcdoc frame would inherit the page's policy, which runs no blob:.
+     Sandboxed without allow-same-origin, it has an opaque origin; its policy runs only this script (by its hash) and the Mermaid bundle
+     the page hands over as a blob: URL, and fetches nothing, so the author's CSS reaches no server while Mermaid draws.
+     frame.test.ts checks the hash; the server sends the document with frame-ancestors 'self' (AtlasHttpHosting). -->
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QSl35ODUmD5s4RIkRbj/x1tIcOkE5U4T0N+tWyNUjik=' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+</head><body><script>
 (() => {
+  // Only in the sandbox (an opaque origin, which the server's policy forces): served and framed elsewhere it would run what it is
+  // handed with that site's own origin.
+  if (origin !== 'null') return
   const post = message => parent.postMessage(message, '*')
-  // At once: the page knows the frame runs scripts, however long Mermaid then takes to come.
-  post({ type: 'diagram-frame-alive' })
   const fonts = new Set()
   // What describeParseError (problems.ts) reads of the parser's error: an Error and Langium's tokens do not cross postMessage whole.
   const token = item => item && { image: item.image, startLine: item.startLine }
@@ -51,26 +57,21 @@
     const data = event.source === parent ? event.data : undefined
     if (data && data.type === 'diagram-frame-draw') turn = turn.then(() => draw(data))
   })
-  // Mermaid: the host's own chunks through its module (frameMermaid.ts), else, where the server does not let this opaque origin read
-  // a module (CORS), Mermaid's one-file browser bundle as a classic script. The page hears whether either came.
-  const own = document.currentScript
-  const load = (src, module) => new Promise((done, failed) => {
+  // Mermaid: its one-file browser bundle, whose bytes the page hands over (the page has them in its HTTP cache; this opaque document
+  // has none, and its policy lets it fetch nothing). It runs from a blob: URL of this document, the one script source besides itself.
+  let loaded
+  const ready = new Promise(resolve => { loaded = resolve })
+  addEventListener('message', function code(event) {
+    const data = event.source === parent ? event.data : undefined
+    if (!data || data.type !== 'diagram-frame-code') return
+    removeEventListener('message', code)
     const script = document.createElement('script')
-    if (module) script.type = 'module'
-    script.src = src; script.onload = done; script.onerror = failed
+    script.src = URL.createObjectURL(new Blob([data.code], { type: 'text/javascript' }))
+    script.onload = () => { loaded(window.mermaid); post({ type: window.mermaid ? 'diagram-frame-ready' : 'diagram-frame-missing' }) }
+    script.onerror = () => post({ type: 'diagram-frame-missing' })
     document.head.append(script)
   })
-  // The frame takes no stylesheet (its policy refuses them, and Mermaid's text measures only in the font the page sent). A bundler's
-  // preload of one with Mermaid's chunks (Vite's, for the host's shared CSS) is answered as loaded without fetching it; refused, it
-  // failed the import and left the frame to the one-file bundle.
-  const head = document.head, append = head.appendChild.bind(head)
-  head.appendChild = node => {
-    if (node.localName !== 'link' || node.rel !== 'stylesheet') return append(node)
-    setTimeout(() => node.dispatchEvent(new Event('load')))
-    return node
-  }
-  const frame = window.mdDiagramFrame = {}
-  const ready = (own.dataset.module ? load(own.dataset.module, true).then(() => frame.load()) : Promise.reject(new Error('No module')))
-    .catch(() => load(own.dataset.bundle, false).then(() => window.mermaid))
-  ready.then(mermaid => post({ type: mermaid ? 'diagram-frame-ready' : 'diagram-frame-missing' }), () => post({ type: 'diagram-frame-missing' }))
+  // Listening: the page may hand Mermaid over now.
+  post({ type: 'diagram-frame-alive' })
 })()
+</script></body></html>
