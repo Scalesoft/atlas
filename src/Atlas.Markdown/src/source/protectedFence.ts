@@ -19,6 +19,13 @@ export const PROTECTED_OPEN = new RegExp(`^\`\`\`md-protected (${PROTECTED_ID_PA
 export const PROTECTED_CLOSE = /^```[ \t]*$/
 /** Every label line the session writes starts with this prefix. */
 export const PROTECTED_LABEL_PREFIX = 'Chráněný blok: '
+/**
+ * A list item or table cell protected alone inside its editable list or table (P7) stands in its place as one text, the marker
+ * `⟦md-protected <id> <label without the prefix>⟧`, which the session gives back as the original item or cell. Group 1 is the id.
+ */
+export const PROTECTED_MARKER = new RegExp(`⟦md-protected (${PROTECTED_ID_PATTERN})(?: [^⟧\\n]*)?⟧`, 'g')
+/** The marker of an item or cell; the label carries no `⟦`, `⟧` or line break (the session's labels do not). */
+export const protectedMarker = (id: string, label: string) => `⟦md-protected ${id} ${label.startsWith(PROTECTED_LABEL_PREFIX) ? label.slice(PROTECTED_LABEL_PREFIX.length) : label}⟧`
 
 /**
  * The lines of a protected block: the fence, the label and the block's text (a view of the original node, which
@@ -38,6 +45,8 @@ export function sameProtectedLine(line: string, expected: string): boolean {
 export interface ProtectedFenceSyntax {
   readonly open: RegExp
   readonly close: RegExp
+  /** An item or cell's marker inside a line (global; group 1 is the id). */
+  readonly marker: RegExp
   readonly labelPrefix: string
   lines(id: string, label: string, text?: string): string[]
   /** Compares a block line with its expected text the way the session reads it (trailing blanks aside). */
@@ -46,5 +55,5 @@ export interface ProtectedFenceSyntax {
 
 /** The syntax as one value, for the lazy Monaco guard. */
 export const protectedFence: ProtectedFenceSyntax = Object.freeze({
-  open: PROTECTED_OPEN, close: PROTECTED_CLOSE, labelPrefix: PROTECTED_LABEL_PREFIX, lines: protectedFenceLines, sameLine: sameProtectedLine,
+  open: PROTECTED_OPEN, close: PROTECTED_CLOSE, marker: PROTECTED_MARKER, labelPrefix: PROTECTED_LABEL_PREFIX, lines: protectedFenceLines, sameLine: sameProtectedLine,
 })

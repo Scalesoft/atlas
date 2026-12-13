@@ -284,6 +284,24 @@ describe('Markdown source session: protection', () => {
       .toEqual(normalized([p('Po.'), build(text), p('Před.'), build(text)], false))
   })
 
+  it('keeps a table with the ids a deleted chart left in it editable: they stay with their cells', () => {
+    // The real wiki (measured 2026-12-13): 46 tables were protected for chart ids no chart on the page reads any more.
+    const ids = (r: number) => ({ chartRef: `row-${r}` })
+    const original = { type: 'table', attrs: { chartRef: 'stale' }, content: [
+      { type: 'tableRow', attrs: ids(0), content: [th('A', { chartRef: 'c-0-0' }), th('B', { chartRef: 'c-0-1' })] },
+      { type: 'tableRow', attrs: ids(1), content: [td('1', { chartRef: 'c-1-0' }), td('2', { chartRef: 'c-1-1' })] },
+    ] }
+    const value = rich([p('Před.'), original])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expect(session.text).not.toContain('{#stale}')
+    expectNoOp(session, value)
+    const edited = contentOf(session.apply(session.text.replace('| 2 |', '| 3 |')))[1]!
+    expect(JSON.stringify(edited)).toContain('"3"')
+    const refs = (node: JSONContent): unknown => [node.attrs?.chartRef ?? null, ...(node.content ?? []).filter(child => child.type !== 'paragraph').map(refs)]
+    expect(refs(edited)).toEqual(refs(original))
+  })
+
   it('protects a block whose text the page shows with another layout too: its identity is ambiguous', () => {
     const value = rich([aligned('Stejný text'), p('Stejný text'), aligned('Jiný text')])
     const session = open(value)
@@ -563,8 +581,9 @@ describe('Markdown source session: protection', () => {
     const code: JSONContent = { type: 'codeBlock', attrs: { language: 'sh' }, content: [t('ls -la')] }
     const list: JSONContent = { type: 'bulletList', content: [
       { type: 'listItem', content: [p('první ', t('podtržená', [{ type: 'underline' }]), ' položka'), code] },
-      { type: 'listItem', content: [p('druhá s ', t('odkazem', [{ type: 'link', attrs: { href: 'https://example.com/navod' } }]))] },
+      { type: 'listItem', content: [p('druhá s ', t('odkazem', [{ type: 'underline' }, { type: 'link', attrs: { href: 'https://example.com/navod' } }]))] },
     ] }
+    // Neither item is text, so the whole list is protected (P7 protects an item alone when the others are text).
     const value = rich([p('Před.'), list, p('Po.')])
     const session = open(value)
     const block = onlyBlock(session)
@@ -882,6 +901,103 @@ describe('Markdown source session: diagnostics', () => {
       expect(errors(session.apply(invalid.join('\n')))[0]!.message).toMatch(/^Jazyk „md-protected“ je vyhrazen/)
       expect(scanFences(invalid)).toEqual([])
     }
+  })
+})
+
+describe('Markdown source session: a protected item or cell (P7)', () => {
+  const underlined = (text: string) => p(t(text, [{ type: 'underline' }]))
+  const item = (type: string, ...content: JSONContent[]): JSONContent => ({ type, ...(type === 'taskItem' ? { attrs: { checked: true } } : {}), content })
+  const list = (type: string, itemType: string, protectedText = 'podtržená'): JSONContent => ({ type, ...(type === 'orderedList' ? { attrs: { start: 3 } } : {}),
+    content: [item(itemType, p('první')), item(itemType, underlined(protectedText)), item(itemType, p('třetí'))] })
+  const cell = (type: string, content: JSONContent): JSONContent => ({ type, content: [content] })
+  const table = (): JSONContent => ({ type: 'table', content: [
+    { type: 'tableRow', content: [cell('tableHeader', p('A')), cell('tableHeader', p('B'))] },
+    { type: 'tableRow', content: [cell('tableCell', underlined('jedna')), cell('tableCell', p('x'))] },
+  ] })
+  const marker = (session: MarkdownSourceSession) => {
+    const [block] = [...session.blocks.values()]
+    return { block: block!, text: `⟦md-protected ${block!.id} ${block!.label.slice('Chráněný blok: '.length)}⟧` }
+  }
+
+  it.each([['bulletList', 'listItem', '- '], ['orderedList', 'listItem', '4. '], ['taskList', 'taskItem', '- [x] ']] as const)(
+    'protects only the item of a %s Markdown cannot carry; the rest is text, edited, deleted and moved around it', (type, itemType, prefix) => {
+      const original = list(type, itemType)
+      const value = rich([p('Úvod.'), original])
+      const session = open(value)
+      const { block, text } = marker(session)
+      expect(session.blocks.size).toBe(1)
+      expect(block).toMatchObject({ kind: itemType, reason: 'lossy', node: original.content![1] })
+      expect(text).toBe(`⟦md-protected ${block.id} ${itemType === 'taskItem' ? 'Úkol' : 'Položka seznamu'} „podtržená“⟧`)
+      const line = `${prefix}${text}`
+      expect(lines(session)).toContain(line)
+      // The marker alone is protected: a span on its line.
+      const range = session.protectedBlocks.find(item => item.id === block.id)!
+      expect(range).toMatchObject({ startLine: lines(session).indexOf(line) + 1, endLine: lines(session).indexOf(line) + 1, startColumn: prefix.length + 1, endColumn: prefix.length + 1 + text.length, text })
+      expectNoOp(session, value)
+      const items = (result: MarkdownSourceApplyResult) => contentOf(result)[1]!.content!
+      // An item next to it is edited as text; the protected item is the page's own node.
+      const edited = items(session.apply(session.text.replace('třetí', 'třetí upravená')))
+      expect(edited[1]).toEqual(original.content![1])
+      expect(edited[2]).toMatchObject({ type: itemType, content: [{ type: 'paragraph', content: [{ text: 'třetí upravená' }] }] })
+      // Deleted with its line, moved with it.
+      expect(items(session.apply(session.text.replace(`${line}\n`, '')))).toHaveLength(2)
+      const moved = lines(session).filter(text => text !== line)
+      moved.splice(moved.findIndex(text => text.includes('první')), 0, line)
+      const reordered = items(session.apply(moved.join('\n')))
+      expect(reordered[0]).toEqual(original.content![1])
+      expect(reordered.map(node => JSON.stringify(node).includes('první'))).toEqual([false, true, false])
+    })
+
+  it('protects only the cell of a table Markdown cannot carry; the other cells are text', () => {
+    const original = table()
+    const value = rich([p('Úvod.'), original])
+    const session = open(value)
+    const { block, text } = marker(session)
+    expect(session.blocks.size).toBe(1)
+    expect(block).toMatchObject({ kind: 'tableCell', reason: 'lossy', node: original.content![1]!.content![0] })
+    expect(session.text).toContain(`| ${text} | x |`)
+    expectNoOp(session, value)
+    const result = contentOf(session.apply(session.text.replace('| x |', '| y |').replace('| B |', '| Bé |')))[1]!
+    expect(result.content![1]!.content![0]).toEqual(original.content![1]!.content![0])
+    expect(JSON.stringify(result.content![1]!.content![1])).toContain('"y"')
+    expect(JSON.stringify(result.content![0]!.content![1])).toContain('"Bé"')
+  })
+
+  it('protects the whole list when none of its items is text', () => {
+    const value = rich([{ type: 'bulletList', content: [item('listItem', underlined('jen jedna'))] }])
+    expect(onlyBlock(open(value))).toMatchObject({ kind: 'bulletList' })
+  })
+
+  it('refuses a changed, duplicated or misplaced protected item on its line', () => {
+    const session = open(rich([p('Úvod.'), list('bulletList', 'listItem'), list('taskList', 'taskItem', 'úkol')]))
+    const [bullet, task] = [...session.blocks.values()]
+    const markerOf = (id: string) => session.protectedBlocks.find(range => range.id === id)!.text
+    const lineOf = (needle: string, text = session.text) => text.split('\n').findIndex(line => line.includes(needle)) + 1
+    const errors = (text: string) => {
+      const result = session.apply(text)
+      expect(result.ok).toBe(false)
+      return result.diagnostics.filter(item => item.severity === 'error').map(item => [item.line, item.message])
+    }
+    const changed = session.text.replace(markerOf(bullet!.id), markerOf(bullet!.id).replace('podtržená', 'jiná'))
+    expect(errors(changed)).toEqual([[lineOf(bullet!.id), expect.stringContaining(bullet!.id)]])
+    const twice = session.text.replace(`- ${markerOf(bullet!.id)}\n`, `- ${markerOf(bullet!.id)}\n- ${markerOf(bullet!.id)}\n`)
+    expect(errors(twice)).toEqual([[lineOf(bullet!.id) + 1, expect.stringContaining(bullet!.id)]])
+    const inParagraph = `${session.text.replace(`- ${markerOf(bullet!.id)}\n`, '')}\nText ${markerOf(bullet!.id)}\n`
+    expect(errors(inParagraph)).toEqual([[lineOf(bullet!.id, inParagraph), expect.stringContaining(bullet!.id)]])
+    // A task moved into a bullet list is no longer a task: it would lose its box.
+    const intoBullets = session.text.replace(`- [x] ${markerOf(task!.id)}\n`, '').replace('- třetí', `- třetí\n- ${markerOf(task!.id)}`)
+    expect(errors(intoBullets)).toEqual([[lineOf(task!.id, intoBullets), expect.stringContaining(task!.id)]])
+  })
+
+  it('names a protected item of a draft on an older text by its marker (merge)', () => {
+    const value = rich([p('Úvod.'), list('bulletList', 'listItem')])
+    const older = open(value), session = open(value)
+    const draft = older.text.replace('první', 'první upravená')
+    const merged = session.mergeDraft(older.text, draft)
+    expect(merged.diagnostics).toEqual([])
+    const content = contentOf(session.apply(merged.text))[1]!.content!
+    expect(content[1]).toEqual(list('bulletList', 'listItem').content![1])
+    expect(JSON.stringify(content[0])).toContain('první upravená')
   })
 })
 

@@ -64,6 +64,20 @@ Chráněný blok: Graf „Tržby 2025“
 ```
 ````
 
+Chráněná položka nebo buňka (5.4, P7): seznam (odrážky, číslovaný, úkoly, časová odrážka) nebo tabulka, jejíž ostatní položky či buňky jsou text, chrání jen tu položku nebo buňku, která Markdownem neprojde. Na jejím místě stojí značka, zbytek seznamu nebo tabulky se upravuje jako text:
+
+```
+- první položka
+- ⟦md-protected b7 Položka seznamu „podtržená“⟧
+- [x] ⟦md-protected b8 Úkol „hotovo“⟧
+| ⟦md-protected b9 Buňka „jedna“⟧ | x |
+```
+
+- Značka je text odstavce položky nebo buňky; `apply` za ni vrátí původní položku nebo buňku beze změny (i stav úkolu). Položku se značkou lze smazat (s řádkem) nebo přesunout v rámci seznamu i do jiného seznamu stejného druhu; buňku v rámci tabulky.
+- Chyba na řádku, Použít se neprovede: změněná značka, tatáž značka dvakrát, značka mimo celou položku nebo buňku seznamu či tabulky nejvyšší úrovně, úkol přesunutý do odrážek.
+- Položka je text, když se seznam jen s ní přečte zpět jako ona; buňka, když se zpět přečtou její bloky. Celý seznam nebo tabulka zůstane chráněný blok, když textem není žádná jeho položka, nebo když se ani se značkami nepřečte zpět (třeba tabulka bez řádku záhlaví).
+- Guard Monaca chrání jen úsek značky (`startColumn`, `endColumn` v `MarkdownSourceProtectedRange`); odrážka položky a ostatní buňky řádku se upravují. Ctrl+Shift+B na značce vybere značku. Zastaralý návrh (`mergeDraft`) pozná značku podle jejího textu bez id.
+
 ### Co zdroj přenáší sám (doplněk 11. 11. 2026)
 
 Ochrana je výjimka: měření nad skutečnou wiki (352 stránek, 11 068 bloků) ukázalo, že většinu zamčených běžných bloků (seznamy kroků se snímky, odstavce a tabulky s adresami) zamykaly čtyři věci, které text beze ztráty unese. Blok s nimi je proto upravitelný:
@@ -107,13 +121,28 @@ Nadpis, který nese víc než text, se ve zdroji píše se svým ID, jak ho pí�
 
 Pod popiskem je ve fenci celý text bloku tak, jak ho píše Markdown writer (každá položka, buňka, adresa odkazu, text komponenty): dá se číst i hledat (Ctrl+F), ale nikdy se nečte zpět; `apply` vrací původní uzel a jakoukoli změnu uvnitř hlásí jako chybu na daném řádku. Řádek textu, který by začínal fencí, se ukáže s vlnovkami (`~~~`), aby blok nemohl uzavřít. `MarkdownSourceBlock.text` a `MarkdownSourceProtectedRange.text` nesou tento text, `endLine` už není `startLine + 2`.
 
-Chráněné zůstává (měření po úpravách: 108 bloků mimo staré bloky požadavků, na 57 z 352 stránek):
+Chráněné zůstává (měření po úpravách: 108 bloků mimo staré bloky požadavků, na 57 z 352 stránek; po P7 a P8 viz „Měření 5.4“ níže):
 
 - nadpis s aliasy uvnitř citace, informačního boxu nebo seznamu (zápis `{#id}` platí jen pro nadpis nejvyšší úrovně) a řádek závislostí pod požadavkem (odkazy `atlas://…` s vlastním tvarem);
 - přehled požadavků: oba writery ho píší jako vypočtený řádek „Stav nasazení: …“, který se nečte zpět (```` ```a-overview ```` mají jen ostatní druhy přehledu);
-- tabulka bez řádku záhlaví nebo se záhlavím v těle a s jiným zarovnáním buňky než sloupce: writery pro ni volí GFM, které to neunese;
+- tabulka bez řádku záhlaví nebo se záhlavím v těle: writery pro ni volí GFM, které to neunese;
+- položka seznamu nebo buňka tabulky, která Markdownem neprojde, jako značka uvnitř jinak upravitelného seznamu či tabulky (P7);
 - komponenty bez zápisu, který by se četl zpět (příloha, graf s tabulkou mimo stránku), podtržení;
 - text s mezerou na začátku nebo konci bloku a adresa, kterou čtení přepíše (znaky mimo ASCII v odkazu).
+
+### Měření 5.4 (13. 12. 2026)
+
+Snímek skutečné wiki z 2. 11. 2026 (384 stránek, 12 986 bloků), zdroj s obsahovými pluginy Atlasu bez pluginu požadavků (staré bloky požadavků, 2 047, a přehledy požadavků, 39, jsou proto chráněné v obou měřeních a nepočítají se). Před P7, P8 a přenosem rozvržení: 165 chráněných bloků na 66 stránkách. Po nich: 124 bloků a 9 chráněných položek či buněk na 61 stránkách.
+
+| Chráněné | Před | Po | Proč zůstává |
+| --- | --- | --- | --- |
+| odstavec | 70 | 70 | mezera na začátku nebo konci bloku (text z PDF), odkaz na stránku, který je jinde obyčejným odkazem |
+| tabulka | 47 | 12 | první řádek nejsou buňky záhlaví; ostatní chránila hlavně id, která v nich nechal smazaný graf (teď je nese identita), v jedné zůstala chráněná jen buňka |
+| obrázek | 32 | 32 | tatáž adresa ve dvou velikostech |
+| seznam | 11 | 9 + 8 položek | položka s nejednoznačným odkazem nebo s prázdným odstavcem a vnořeným seznamem |
+| OpenAPI, skrytý obsah | 4 | 1 | skrytý obsah s mezerou na začátku odstavce |
+| nadpis | 1 | 0 | zarovnání nese identita |
+| buňka tabulky | – | 1 | |
 
 ### Markdown dialekt editoru (doplněk 28. 9. 2026)
 

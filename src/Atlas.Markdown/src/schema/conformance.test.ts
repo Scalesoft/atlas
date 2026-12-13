@@ -237,6 +237,45 @@ describe('Markdown contract of the schema', () => {
     expect(Object.keys(PENDING).filter(name => !pending.has(name)), 'No longer protected: remove from PENDING').toEqual([])
   }, 180_000)
 
+  it('protects only the item or cell that holds a token; the rest of its list or table stays text and an edit there keeps it (P7)', () => {
+    const blocks = webDocument.document.content as JSONContent[]
+    const isToken = (nodes: JSONContent[]) => [...typesOf(nodes)].some(type => MARKDOWN_FORMS[type] === 'token')
+    const inline = (blocks.find(block => block.type === 'paragraph' && (block.content?.length ?? 0) > 5)?.content ?? []).filter(item => isToken([item]))
+    // What an item or cell holds: a paragraph with an inline token, or a block token after a paragraph.
+    const holders = [...inline.map(item => [p([t('Před '), item, t(' po.')])]), ...blocks.filter(block => isToken([block])).map(block => [p([t('Bod')]), block])]
+    const plain = (text: string) => [p([t(text)])]
+    const contexts: Record<string, (contents: JSONContent[][]) => JSONContent> = {
+      bullet: contents => ({ type: 'bulletList', content: contents.map(content => ({ type: 'listItem', content })) }),
+      ordered: contents => ({ type: 'orderedList', attrs: { start: 1 }, content: contents.map(content => ({ type: 'listItem', content })) }),
+      task: contents => ({ type: 'taskList', content: contents.map(content => ({ type: 'taskItem', attrs: { checked: false }, content })) }),
+      cell: contents => ({ type: 'table', content: [
+        { type: 'tableRow', content: [{ type: 'tableHeader', content: [p([t('A')])] }, { type: 'tableHeader', content: [p([t('B')])] }, { type: 'tableHeader', content: [p([t('C')])] }] },
+        { type: 'tableRow', content: contents.map(content => ({ type: 'tableCell', content })) },
+      ] }),
+    }
+    expect(holders.length).toBeGreaterThan(0)
+    const mismatches: string[] = []
+    for (const holder of holders) {
+      for (const [context, wrap] of Object.entries(contexts)) {
+        const block = wrap([plain('jedna'), holder, plain('tři po.')])
+        const name = `${[...typesOf(holder)].filter(type => MARKDOWN_FORMS[type] === 'token').join('+')} in ${context}`
+        if (!allowed(block)) continue
+        const session = createMarkdownSourceSession({ value: value([block]), plugins: builtinPlugins() })
+        try {
+          const kept = [...session.blocks.values()]
+          if (kept.length !== 1 || !kept[0]!.inline) { mismatches.push(`${name}: protected ${kept.map(item => `${item.kind}${item.inline ? ' alone' : ''}`).join(', ')}`); continue }
+          const at = session.text.lastIndexOf('po.')
+          const result = session.apply(`${session.text.slice(0, at)}potom.${session.text.slice(at + 3)}`)
+          const found = result.ok ? difference((result.value.document.content as unknown as JSONContent[]).slice(1), edited([block])) : `refused: ${result.diagnostics[0]?.message}`
+          if (found) mismatches.push(`${name}: the edit ${found}`)
+        } finally {
+          session.destroy()
+        }
+      }
+    }
+    expect(mismatches).toEqual([])
+  })
+
   it('keeps a chart linked to the table it draws from, and the table\'s layout, when that table is edited in the source', () => {
     // P5: a chart and its table were protected together. The table's cells keep their ids by position, so the chart stays linked;
     // P7: its column widths, colour, row height and a cell aligned apart from its column come back by the table's id the same way.

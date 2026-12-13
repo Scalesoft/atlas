@@ -394,6 +394,10 @@ const core: Core = {
     kindMathBlock: "Math formula",
     kindDiagram: "Diagram",
     kindTableOfContents: "Document contents",
+    kindListItem: "List item",
+    kindTaskItem: "Task",
+    kindTimedItem: "Timed entry",
+    kindTableCell: "Cell",
     kindUnknown: (type) => `Block ${type}`,
     sourceTooLarge: "The page source is too large (at most 5 MiB).",
     invalidResultDocument: (message) => `The resulting document is not valid: ${message}`,
@@ -407,6 +411,7 @@ const core: Core = {
     protectedLanguageReserved:
       "The language “md-protected” is reserved for protected blocks. A protected block starts at the beginning of a line exactly as ```md-protected <id>; choose another language for a code sample.",
     unknownProtectedBlock: (id) => `Unknown protected block “${id}”. Protected blocks cannot be created or renamed.`,
+    protectedItemMisplaced: (id) => `The protected item “${id}” may only stand alone as a whole item of a list or a cell of a top-level table of its kind. Put it back there, or delete the whole item.`,
     duplicateProtectedBlock: (id, firstLine) =>
       `The protected block “${id}” appears in the text a second time (first on line ${firstLine}). A protected block can be moved or deleted, not duplicated.`,
     protectedBlockContentChanged: (id, label) =>
