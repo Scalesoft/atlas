@@ -1,6 +1,6 @@
 import type { BoardRoute, BoardSide, Geometry } from "./boardApi";
 import { alongCurve, curveThrough, hoppedCurve } from "./boardCurve";
-import { cardsNear, crossings, CURVE_RADIUS, curveRoute, pointOn, roundedPath, routeElbow, shiftPort, sideOffsets, simplify, type Point, type Port } from "./boardRoute";
+import { cardsNear, crossings, CURVE_RADIUS, curveRoute, pointOn, roundedLine, roundedPath, routeElbow, shiftPort, sideOffsets, simplify, type Point, type Port } from "./boardRoute";
 import { manualRoute } from "./boardRouteManual";
 
 /**
@@ -43,7 +43,7 @@ type Box = { x1: number; y1: number; x2: number; y2: number };
 /** `square`: drawn in right angles (an elbow, a curve round a card), the routes a later elbow keeps clear of. `bezier`: a curve drawn
  * as one, through these points. `radius`: the corners' (a curve round a card has wide ones). `labelBox`: its label's place. */
 interface Entry {
-  key: string; near: readonly Geometry[]; among?: readonly Geometry[]; area: Box; drawn: Point[]; box: Box; hops: number[][]; result: RoutedConnector;
+  key: string; near: readonly Geometry[]; among?: readonly Geometry[]; area: Box; drawn: Point[]; line: Point[]; box: Box; hops: number[][]; result: RoutedConnector;
   labelAt?: number; label?: string; labelBox?: Box; square: boolean; bezier?: { through: readonly Point[]; path: string }; radius: number;
 }
 
@@ -103,6 +103,8 @@ export function keepObstacles<T extends Geometry & { id: string }>(previous: rea
 /** A router that remembers its routes between calls; each call answers every connector's route (the same object while it stays). */
 export function createRouter() {
   let entries = new Map<string, Entry>();
+  /** Where labels moved during a gesture: the labels near them are placed again once it ends. */
+  let movedDuring: Box[] = [];
   const stale = new Set<string>();
   /**
    * `budget` (ms) bounds a settled call: past it (a small board excepted, and after at least one line) the rest keep clear of cards only and stay stale;
@@ -123,7 +125,10 @@ export function createRouter() {
       ];
     }));
     const next = new Map<string, Entry>(), changed: Box[] = [];
-    for (const [id, entry] of entries) if (!base.has(id)) changed.push(entry.box);
+    // A line gone frees its route and its label's place.
+    const movedLabels: Box[] = settled ? movedDuring : [];
+    if (settled) movedDuring = [];
+    for (const [id, entry] of entries) if (!base.has(id)) { changed.push(entry.box); if (entry.labelBox) (settled ? movedLabels : movedDuring).push(entry.labelBox); }
     const laid: { from: Port; to: Port; entry: Entry }[] = [];
     for (const input of ordered) {
       const [baseFrom, baseTo] = base.get(input.id)!;
@@ -169,22 +174,22 @@ export function createRouter() {
           if ("curve" in routed) { points = routed.curve.samples; bezier = { through: input.corners ?? [], path: routed.curve.path }; }
           else { points = routed.points; square = true; }
         } else points = manual ? manualRoute(from, to, input.corners!) : elbow();
-        const drawn = square ? simplify(points) : points;
+        const drawn = square ? simplify(points) : points, radius = kind === "straight" ? 0 : kind === "curved" ? CURVE_RADIUS : 12;
         entry = {
-          key, near, among: reuse ? old?.among : obstacles, area, drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector),
-          labelAt: old?.labelAt, label: old?.label, labelBox: old?.labelBox, square, bezier, radius: kind === "straight" ? 0 : kind === "curved" ? CURVE_RADIUS : 12,
+          key, near, among: reuse ? old?.among : obstacles, area, drawn, line: radius === CURVE_RADIUS && square ? roundedLine(drawn, radius) : drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector),
+          labelAt: old?.labelAt, label: old?.label, labelBox: old?.labelBox, square, bezier, radius,
         };
         // A new route, or one that left or joined the hand-routed ones at the front of the order, changes what comes after it.
         if (!old || !samePoints(old.drawn, drawn) || !!old.result.manual !== manual) changed.push(entry.box, ...(old ? [old.box] : []));
         const own = manual && kind === "curved" ? [{ x: from.x, y: from.y }, ...input.corners!, { x: to.x, y: to.y }] : manual ? points : drawn;
-        entry.result = { from, to, points: own, line: drawn, path: "", label: { x: 0, y: 0 }, manual };
+        entry.result = { from, to, points: own, line: entry.line, path: "", label: { x: 0, y: 0 }, manual };
       } else if (nearby) stale.add(input.id);
       laid.push({ from: entry!.result.from, to: entry!.result.to, entry: entry! });
       next.set(input.id, entry!);
     }
     // Hops: each line jumps the ones laid before it that it crosses; worked out again where any route changed. Labels: placed in the
     // routing order, again where the line, its text or a label laid before it near it changed.
-    const result = new Map<string, RoutedConnector>(), labels: Box[] = [], movedLabels: Box[] = [];
+    const result = new Map<string, RoutedConnector>(), labels: Box[] = [];
     laid.forEach(({ entry }, index) => {
       const id = ordered[index]!.id, old = entries.get(id), input = ordered[index]!, text = input.label?.trim() || undefined;
       let hops = entry.hops;
@@ -195,18 +200,19 @@ export function createRouter() {
       // Untouched by this call (most lines during a drag frame): its path and label stand as they were drawn.
       if (!fresh && !relabel) { if (entry.labelBox) labels.push(entry.labelBox); result.set(id, entry.result); return; }
       if (fresh) {
-        const before = laid.slice(0, index).filter(other => overlaps(other.entry.box, entry.box)).map(other => other.entry.drawn);
+        const before = laid.slice(0, index).filter(other => overlaps(other.entry.box, entry.box)).map(other => other.entry.line);
         hops = crossings(entry.drawn, before);
       }
       const { from: start, to: end } = entry.result;
       const path = !entry.bezier ? roundedPath(entry.drawn, entry.radius, hops)
         : hops.some(found => found.length) ? hoppedCurve(start, end, entry.bezier.through, along(entry.drawn, hops)) : entry.bezier.path;
       let label: Point, labelBox: Box | undefined;
-      if (input.labelAt === undefined && text) ({ at: label, box: labelBox } = placeLabel(entry.drawn, text, [input.sourceBox, input.targetBox, ...entry.near], labels.filter(box => overlaps(box, reach))));
-      else { label = alongCurve(entry.drawn, input.labelAt ?? 0.5); labelBox = text ? labelBoxAt(label, text) : undefined; }
+      if (input.labelAt === undefined && text) ({ at: label, box: labelBox } = placeLabel(entry.line, text, [input.sourceBox, input.targetBox, ...entry.near], labels.filter(box => overlaps(box, reach))));
+      else { label = alongCurve(entry.line, input.labelAt ?? 0.5); labelBox = text ? labelBoxAt(label, text) : undefined; }
       if (labelBox) labels.push(labelBox);
       const was = entry.labelBox;
-      if (!was !== !labelBox || (was && labelBox && !sameBox(was, labelBox))) movedLabels.push(...(was ? [was] : []), ...(labelBox ? [labelBox] : []));
+      // During a gesture the other labels hold still: the ones near it are placed again once it ends.
+      if (!was !== !labelBox || (was && labelBox && !sameBox(was, labelBox))) (settled ? movedLabels : movedDuring).push(...(was ? [was] : []), ...(labelBox ? [labelBox] : []));
       entry.hops = hops; entry.labelAt = input.labelAt; entry.label = text; entry.labelBox = labelBox;
       // The same object while nothing an edge draws changed: the edge then renders nothing anew.
       const known = old?.result, draft = entry.result;

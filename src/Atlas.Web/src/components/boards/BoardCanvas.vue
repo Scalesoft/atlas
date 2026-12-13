@@ -279,6 +279,13 @@ const edges = computed(() => {
  * connectors whose own ends or corners move are routed again; the others follow when it ends.
  */
 const router = createRouter();
+/** A connector's label as plain text, kept while its item stays the same object (a drag frame asks for every one). */
+const labelTexts = new WeakMap<BoardViewItem, string>();
+function labelText(item: BoardViewItem): string {
+  let text = labelTexts.get(item);
+  if (text === undefined) labelTexts.set(item, text = plainTitle(item.text));
+  return text;
+}
 /** Milliseconds a settled routing pass may take before the rest goes on in the next frame. */
 const ROUTE_BUDGET = 8;
 const routePass = ref(0);
@@ -297,7 +304,7 @@ const routes = computed(() => {
     return [{
       id: edge.id, source: edge.source, target: edge.target, sourceBox: drawnOf(from, ui), targetBox: drawnOf(to, ui),
       fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide, route: edge.data.route,
-      ...(!edge.data.merged && edge.data.item.text && { label: plainTitle(edge.data.item.text) }),
+      ...(!edge.data.merged && edge.data.item.text && { label: labelText(edge.data.item) }),
       ...(props?.fromSide && props.fromAt !== undefined && { fromAt: props.fromAt }), ...(props?.toSide && props.toAt !== undefined && { toAt: props.toAt }),
       ...(corners?.length && { corners }),
       ...((own?.labelAt ?? props?.labelAt) !== undefined && { labelAt: own?.labelAt ?? props!.labelAt }),

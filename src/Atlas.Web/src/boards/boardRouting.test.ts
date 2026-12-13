@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Geometry } from "./boardApi";
 import { autoSides } from "./boardFlow";
 import { curveThrough } from "./boardCurve";
-import { cardsNear, routeElbow, simplify, type Point } from "./boardRoute";
+import { cardsNear, crossings, routeElbow, simplify, type Point } from "./boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "./boardRouting";
 
 // As it is, watched: which lines look for the cards near them.
@@ -179,6 +179,15 @@ describe("curved and straight connectors routed with the others", () => {
     const elbowLater = createRouter()([input("1", c, d, { route: "straight" }), input("2", a, b)], [a, b, c, d]);
     expect(elbowLater.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
   });
+
+  it("jump a curve where they cross it on one of its samples, and not at an elbow's corner they only touch", () => {
+    // The curve between two cards level with each other is straight, and its middle sample lies exactly on the vertical line.
+    const c: Card = { id: "c", x: 320, y: -300, width: 80, height: 60 }, d: Card = { id: "d", x: 320, y: 300, width: 80, height: 60 };
+    const routes = createRouter()([input("1", a, b, { route: "curved" }), input("2", c, d, { route: "straight" })], [a, b, c, d]);
+    expect(routes.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+    // A line through an elbow's corner touches it there and does not jump.
+    expect(crossings([{ x: 0, y: 50 }, { x: 100, y: 50 }], [[{ x: 50, y: 0 }, { x: 50, y: 50 }, { x: 80, y: 50 }]])).toEqual([[]]);
+  });
 });
 
 describe("connector labels", () => {
@@ -203,6 +212,20 @@ describe("connector labels", () => {
     expect(overlap(box(one, "první"), box(two, "druhý"))).toBe(false);
     const slid = createRouter()([input("1", a, b, { route: "straight", label: "první" }), input("2", a, b, { route: "straight", label: "druhý", labelAt: 0.5 })], [a, b]);
     expect(slid.get("2")!.label.x).toBe(360);
+  });
+
+  it("comes back to the middle when the label that pushed it away goes, once a drag ends, or when its line is deleted", () => {
+    // Ends on fixed connection points: the second line's route never changes, only the first one's label moves.
+    const one = (at: number) => input("1", a, b, { route: "straight", label: "první", fromAt: at, toAt: at });
+    const two = input("2", a, b, { route: "straight", label: "druhý", fromAt: 0.6, toAt: 0.6 });
+    const route = createRouter();
+    expect(route([one(0.4), two], [a, b]).get("2")!.label.x).not.toBe(360);
+    // The first line is dragged up out of the way: the other label holds still while the drag runs, and takes the middle when it ends.
+    expect(route([one(0.1), two], [a, b], false).get("2")!.label.x).not.toBe(360);
+    expect(route([one(0.1), two], [a, b]).get("2")!.label.x).toBe(360);
+    const again = createRouter();
+    again([one(0.4), two], [a, b]);
+    expect(again([two], [a, b]).get("2")!.label.x).toBe(360);
   });
 
   it("stays in the middle without a text", () => {

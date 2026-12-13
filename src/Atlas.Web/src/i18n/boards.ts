@@ -133,7 +133,7 @@ const cs = {
     deleted: (count: number) => (count === 1 ? "Prvek smazán" : `Smazáno prvků: ${count}`),
     converted: "Poznámka převedena na stránku; Zpět vrátí poznámku, stránka v prostoru zůstane",
     connecting: (from: string | undefined, to: string | undefined) => `Spojit z ${from ?? "prvku"}. ${to ? `Cíl: ${to}. Shift a šipky vyberou bod napojení, Enter spojí, Esc zruší.` : "Šipkami vyberte cíl, Enter spojí, Esc zruší."}`,
-    reconnecting: (end: "source" | "target", to: string | undefined) => `Přepojit ${end === "source" ? "začátek" : "konec"} spojnice${to ? ` na ${to}` : ""}. Šipkami vyberte prvek, Shift a šipkami bod napojení, Enter přepojí, Esc zruší.`,
+    reconnecting: (end: "source" | "target", to: string | undefined) => `Přepojit ${end === "source" ? "začátek" : "konec"} spojnice${to ? ` na ${to}` : ""}. Šipkami vyberte prvek, Shiftem a šipkami bod napojení, Enter přepojí, Esc zruší.`,
     /** A connection point chosen from the keyboard (boardRoute.stepConnection: a corner is the side it starts clockwise). */
     anchor: (side: "top" | "right" | "bottom" | "left", at: number) => {
       const corner = { top: at === 0 && "levý horní", right: at === 0 && "pravý horní", bottom: at === 1 && "pravý dolní", left: at === 1 && "levý dolní" }[side];

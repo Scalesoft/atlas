@@ -204,13 +204,7 @@ export const HOP = 5;
 export function roundedPath(points: readonly Point[], radius = 12, hops: readonly (readonly number[] | undefined)[] = []): string {
   const n = (value: number) => Math.round(value * 100) / 100;
   if (!points.length) return "";
-  const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
-  // A doubled point (cards not measured yet, a split not dragged yet) has no corner to round.
-  const radii = points.map((at, index) => {
-    const before = points[index - 1], after = points[index + 1];
-    const into = before ? length(before, at) : 0, away = after ? length(at, after) : 0;
-    return into && away ? Math.min(radius, into / 2, away / 2) : 0;
-  });
+  const radii = cornerRadii(points, radius);
   let d = `M${n(points[0]!.x)} ${n(points[0]!.y)}`;
   for (let index = 1; index < points.length; index++) {
     const a = points[index - 1]!, b = points[index]!, total = length(a, b);
@@ -218,7 +212,7 @@ export function roundedPath(points: readonly Point[], radius = 12, hops: readonl
     for (const at of total ? hops[index - 1] ?? [] : []) {
       if (at - HOP < free || at + HOP > total - radii[index]! - 1) continue;
       // Across: the arc bulges up; down: to the right, whichever way the line runs.
-      const ux = (b.x - a.x) / total, uy = (b.y - a.y) / total, sweep = (a.y === b.y ? ux : uy) > 0 ? 1 : 0;
+      const ux = (b.x - a.x) / total, uy = (b.y - a.y) / total, sweep = (Math.abs(ux) >= Math.abs(uy) ? ux : uy) > 0 ? 1 : 0;
       d += `L${n(a.x + ux * (at - HOP))} ${n(a.y + uy * (at - HOP))}A${HOP} ${HOP} 0 0 ${sweep} ${n(a.x + ux * (at + HOP))} ${n(a.y + uy * (at + HOP))}`;
       free = at + HOP;
     }
@@ -230,21 +224,54 @@ export function roundedPath(points: readonly Point[], radius = 12, hops: readonl
   return d;
 }
 
+const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+/** Each corner's radius: `radius`, at most half of the shorter segment beside it. A doubled point (cards not measured yet, a split not
+ * dragged yet) has no corner to round. */
+function cornerRadii(points: readonly Point[], radius: number): number[] {
+  return points.map((at, index) => {
+    const before = points[index - 1], after = points[index + 1];
+    const into = before ? length(before, at) : 0, away = after ? length(at, after) : 0;
+    return into && away ? Math.min(radius, into / 2, away / 2) : 0;
+  });
+}
+/** The line roundedPath draws (without jumps) as a polyline, each rounded corner by five points of its curve: where a later line crosses
+ * it and its label sits. */
+export function roundedLine(points: readonly Point[], radius: number): Point[] {
+  const radii = cornerRadii(points, radius);
+  return points.flatMap((b, index) => {
+    const r = radii[index]!;
+    if (!r) return [{ x: b.x, y: b.y }];
+    const a = points[index - 1]!, c = points[index + 1]!, into = length(a, b), away = length(b, c);
+    const p = { x: b.x - ((b.x - a.x) / into) * r, y: b.y - ((b.y - a.y) / into) * r }, q = { x: b.x + ((c.x - b.x) / away) * r, y: b.y + ((c.y - b.y) / away) * r };
+    return [0, 0.25, 0.5, 0.75, 1].map(t => ({ x: (1 - t) ** 2 * p.x + 2 * (1 - t) * t * b.x + t * t * q.x, y: (1 - t) ** 2 * p.y + 2 * (1 - t) * t * b.y + t * t * q.y }));
+  });
+}
+
+/** Whether the line runs on through its point `index` (a curve's sample), not turning there (an elbow's corner). */
+const smooth = (line: readonly Point[], index: number) => {
+  const a = line[index - 1], b = line[index], c = line[index + 1];
+  if (!a || !b || !c) return false;
+  const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+  return ux * vx + uy * vy > 0.9 * Math.hypot(ux, uy) * Math.hypot(vx, vy);
+};
 /**
  * Where `route` crosses `others`, strictly inside both segments: per segment of `route`, the distances from its start, in order.
- * Touching at a corner or an end, or running along another line, is no crossing. Any angle: a curve is crossed along its samples.
+ * Touching at a corner or an end, or running along another line, is no crossing. Any angle: a curve is crossed along its samples, and
+ * on a sample (where one of its segments ends and the next one goes on the same way) once.
  */
 export function crossings(route: readonly Point[], others: readonly (readonly Point[])[]): number[][] {
-  const theirs = others.flatMap(other => other.slice(1).map((d, index) => [other[index]!, d] as const));
+  const theirs = others.flatMap(other => other.slice(1).map((d, index) => [other[index]!, d, smooth(other, index)] as const));
+  const near = 1e-9;
   return route.slice(1).map((b, index) => {
+    const own = smooth(route, index);
     const a = route[index]!, found: number[] = [], rx = b.x - a.x, ry = b.y - a.y, length = Math.hypot(rx, ry);
     const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
-    for (const [c, d] of theirs) {
+    for (const [c, d, through] of theirs) {
       if (Math.max(c.x, d.x) < x1 || Math.min(c.x, d.x) > x2 || Math.max(c.y, d.y) < y1 || Math.min(c.y, d.y) > y2) continue;
       const sx = d.x - c.x, sy = d.y - c.y, denominator = rx * sy - ry * sx;
       if (!denominator) continue;
       const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denominator, u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denominator;
-      if (t > 0 && t < 1 && u > 0 && u < 1) found.push(t * length);
+      if ((t > near || (own && t > -near)) && t < 1 - near && (u > near || (through && u > -near)) && u < 1 - near) found.push(Math.max(0, t) * length);
     }
     return found.sort((p, q) => p - q);
   });

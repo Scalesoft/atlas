@@ -237,6 +237,8 @@ function slideLabel(event: PointerEvent) {
     ctx.draftRoute(props.id, { labelAt: at });
   }, () => { if (at !== undefined) commit({ labelAt: Math.round(at * 1000) / 1000 }); });
 }
+/** Where the label sits along the line: slid there, or (never slid) where it is drawn, perhaps off the middle out of the cards' and other labels' way. */
+const labelPlace = computed(() => props.data.item.props?.labelAt ?? (routed.value ? fractionOnCurve(routed.value.line, routed.value.label).at : 0.5));
 /** The arrows slide a focused label along the line in steps of 5 % (a series of presses is one undo step, as a segment's). */
 function nudgeLabel(event: KeyboardEvent) {
   const by = ({ ArrowLeft: -0.05, ArrowUp: -0.05, ArrowRight: 0.05, ArrowDown: 0.05 } as Record<string, number>)[event.key];
@@ -246,7 +248,7 @@ function nudgeLabel(event: KeyboardEvent) {
   const now = performance.now();
   if (now - nudged > 600) series++;
   nudged = now;
-  const at = Math.min(0.95, Math.max(0.05, (props.data.item.props?.labelAt ?? 0.5) + by));
+  const at = Math.min(0.95, Math.max(0.05, labelPlace.value + by));
   commit({ labelAt: Math.round(at * 1000) / 1000 }, `label-nudge:${props.id}:${series}`);
 }
 // One arrowhead marker for all connectors (its fill is the line's own stroke): the first connector drawn carries it.
@@ -356,7 +358,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
     <div v-if="label || editing || recorded" ref="labelBox" class="board-edge-label nodrag nopan" :class="{ 'is-selected': selected, 'is-slidable': slidable && !editing }" v-bind="colorAttributes(data.item.color)"
       :style="{ transform: `translate(-50%, -50%) translate(${geometry[1]}px, ${geometry[2]}px)` }"
       :data-board-edge-label="id" :tabindex="placeable ? 0 : undefined" :role="placeable ? 'slider' : undefined"
-      :aria-label="placeable ? t.edge.labelPlace : undefined" :aria-valuenow="placeable ? Math.round((props.data.item.props?.labelAt ?? 0.5) * 100) : undefined"
+      :aria-label="placeable ? t.edge.labelPlace : undefined" :aria-valuenow="placeable ? Math.round(labelPlace * 100) : undefined"
       aria-valuemin="5" aria-valuemax="95" @pointerdown="slideLabel" @dblclick.stop="ctx.startEdit(id)" @keydown="nudgeLabel">
       <BoardText :id="id" :editing="editing" :binding="binding" :text="label" editor-class="board-edge-field" inline :placeholder="t.edge.placeholder" :aria-label="t.edge.label" />
     </div>
