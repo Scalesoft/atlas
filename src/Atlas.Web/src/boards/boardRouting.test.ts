@@ -240,6 +240,16 @@ describe("connector labels", () => {
     expect(Math.abs(at.x - 360)).toBeGreaterThan(40);
   });
 
+  it("keeps clear of other lines only once the gesture ends: a drag frame places a moved line's label off cards and labels alone", () => {
+    const c: Card = { id: "c", x: 320, y: -300, width: 80, height: 60 }, d: Card = { id: "d", x: 320, y: 300, width: 80, height: 60 };
+    const lines = [input("1", a, b, { route: "straight", label: "schváleno" }), input("2", c, d, { route: "straight" })];
+    const route = createRouter();
+    // The frame of a drag: the label stays in the middle, on the other line (testing every nearby line for each moved label cost a frame).
+    expect(route(lines, [a, b, c, d], false).get("1")!.label.x).toBe(360);
+    // Dropped: it moves off that line.
+    expect(Math.abs(route(lines, [a, b, c, d]).get("1")!.label.x - 360)).toBeGreaterThan(40);
+  });
+
   it("stays in the middle without a text", () => {
     const sitting: Card = { id: "m", x: 320, y: 20, width: 80, height: 40 };
     expect(createRouter()([input("1", a, b, { route: "straight" })], [a, b, sitting]).get("1")!.label).toEqual({ x: 360, y: 40 });
@@ -271,6 +281,28 @@ describe("a board of 450 items", () => {
     while (sliced.pending() && calls < 1000) { result = sliced(inputs, cards, true, 0); calls++; }
     expect(calls).toBeGreaterThan(1);
     for (const [id, route] of whole) expect(result.get(id)!.path).toBe(route.path);
+  });
+
+  it("places labels within the same frame budget, the rest in later calls, to the labels one call places", () => {
+    // Straight lines: their routes do not depend on the budget, only their labels do. Twenty level lines, and four vertical ones through
+    // the middle of every level line's label.
+    const left = Array.from({ length: 20 }, (_, i): Card => ({ id: `l${i}`, x: 0, y: i * 100, width: 100, height: 60 }));
+    const right = Array.from({ length: 20 }, (_, i): Card => ({ id: `r${i}`, x: 800, y: i * 100, width: 100, height: 60 }));
+    const top = Array.from({ length: 4 }, (_, i): Card => ({ id: `t${i}`, x: 400 + i * 30, y: -400, width: 100, height: 60 }));
+    const bottom = Array.from({ length: 4 }, (_, i): Card => ({ id: `b${i}`, x: 400 + i * 30, y: 2400, width: 100, height: 60 }));
+    const all = [...left, ...right, ...top, ...bottom];
+    const lines = [...left.map((l, i) => input(`h${i}`, l, right[i]!, { route: "straight", label: "schváleno" })), ...top.map((t, i) => input(`v${i}`, t, bottom[i]!, { route: "straight" }))];
+    const whole = createRouter()(lines, all);
+    const sliced = createRouter();
+    let result = sliced(lines, all, true, 0), calls = 1;
+    // Past a budget a label stands where the cards and labels alone put it (still on a vertical line), and the call says more is to come.
+    expect(sliced.pending()).toBe(true);
+    const off = (done: ReadonlyMap<string, { label: Point }>) => lines.filter(one => one.id.startsWith("h") && done.get(one.id)!.label.x !== whole.get(one.id)!.label.x).length;
+    expect(off(whole)).toBe(0);
+    expect(off(result)).toBeGreaterThan(0);
+    while (sliced.pending() && calls < 2000) { result = sliced(lines, all, true, 0); calls++; }
+    expect(off(result)).toBe(0);
+    for (const [id, route] of whole) expect(result.get(id)!.label).toEqual(route.label);
   });
 
   it("routes all connectors at once, then in a drag frame redraws only the lines the moved card touches", () => {

@@ -45,6 +45,8 @@ type Box = { x1: number; y1: number; x2: number; y2: number };
 interface Entry {
   key: string; near: readonly Geometry[]; among?: readonly Geometry[]; area: Box; drawn: Point[]; line: Point[]; box: Box; hops: number[][]; result: RoutedConnector;
   labelAt?: number; label?: string; labelBox?: Box; square: boolean; bezier?: { through: readonly Point[]; path: string }; radius: number;
+  /** Its label was placed in a gesture's frame, clear of cards and labels but not of other lines: placed again once the gesture ends. */
+  rough?: boolean;
 }
 
 /** How far around its two ends a connector looks for cards and routes to keep clear of (as cardsNear). */
@@ -82,13 +84,14 @@ function labelBoxAt(at: Point, text: string): Box {
 const area = (a: Box, b: Box) => Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) * Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
 /** Where along its line a label goes: the middle, else the nearest of tenths of the line that covers no card, no label laid before it
  * and no other connector's line; when none is free, the one that covers least (a card or a label weighs more than a line). */
-function placeLabel(line: readonly Point[], text: string, cards: readonly Geometry[], labels: readonly Box[], lines: readonly (readonly Point[])[]): { at: Point; box: Box } {
+function placeLabel(line: readonly Point[], text: string, cards: readonly Geometry[], labels: readonly Box[], lines: readonly { line: readonly Point[]; box: Box }[]): { at: Point; box: Box } {
   const obstacles = [...cards.map(card => ({ x1: card.x, y1: card.y, x2: card.x + card.width, y2: card.y + card.height })), ...labels];
   let best: { at: Point; box: Box; covered: number } | undefined;
   for (const fraction of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) {
     const at = alongCurve(line, fraction), box = labelBoxAt(at, text);
     const area_ = { x: box.x1, y: box.y1, width: box.x2 - box.x1, height: box.y2 - box.y1 };
-    const covered = obstacles.reduce((sum, other) => sum + area(box, other), 0) + LINE_WEIGHT * lines.filter(other => runsThrough(other, [area_])).length;
+    // A line's box first: most lines near a label are nowhere near its place (a polyline test each cost most of a drop's label work).
+    const covered = obstacles.reduce((sum, other) => sum + area(box, other), 0) + LINE_WEIGHT * lines.filter(other => overlaps(other.box, box) && runsThrough(other.line, [area_])).length;
     if (!covered) return { at, box };
     if (!best || covered < best.covered) best = { at, box, covered };
   }
@@ -111,6 +114,8 @@ export function createRouter() {
   let routesDuring: Box | undefined;
   const moveDuring = (id: string, from: Box | undefined, to: Box | undefined) => { const known = movedDuring.get(id); if (known) known.to = to; else movedDuring.set(id, { from, to }); };
   const stale = new Set<string>();
+  /** Lines whose label was placed clear of cards and labels alone, past a call's budget: placed again, clear of the other lines, in later calls. */
+  const rough = new Set<string>();
   /**
    * `budget` (ms) bounds a settled call: past it (a small board excepted, and after at least one line) the rest keep clear of cards only and stay stale;
    * `pending()` then says so and the caller calls again on a later frame, which goes on in the routing order where this one stopped.
@@ -195,6 +200,7 @@ export function createRouter() {
     // Hops: each line jumps the ones laid before it that it crosses; worked out again where any route changed. Labels: placed in the
     // routing order, again where the line, its text or a label laid before it near it changed.
     const result = new Map<string, RoutedConnector>(), labels: Box[] = [];
+    let placed = 0;
     // Routes changed during a gesture move no other label until it ends: then the labels near all of them are placed again.
     for (const box of changed) routesDuring = routesDuring ? { x1: Math.min(routesDuring.x1, box.x1), y1: Math.min(routesDuring.y1, box.y1), x2: Math.max(routesDuring.x2, box.x2), y2: Math.max(routesDuring.y2, box.y2) } : box;
     const routedNear = settled && routesDuring ? [routesDuring] : [];
@@ -206,7 +212,7 @@ export function createRouter() {
       // A label reaches at most its half width (120 px) and a few lines off its line.
       const reach = { x1: entry.box.x1 - LABEL_REACH, y1: entry.box.y1 - LABEL_REACH, x2: entry.box.x2 + LABEL_REACH, y2: entry.box.y2 + LABEL_REACH };
       // A route that changed near it (another line now under its label, or gone from there) places it again too.
-      const relabel = entry.labelAt !== input.labelAt || entry.label !== text || (!!text && [...movedLabels, ...(settled ? routedNear : [])].some(box => overlaps(box, reach)));
+      const relabel = entry.labelAt !== input.labelAt || entry.label !== text || (settled && !!entry.rough) || (!!text && [...movedLabels, ...(settled ? routedNear : [])].some(box => overlaps(box, reach)));
       // Untouched by this call (most lines during a drag frame): its path and label stand as they were drawn.
       if (!fresh && !relabel) { if (entry.labelBox) labels.push(entry.labelBox); result.set(id, entry.result); return; }
       if (fresh) {
@@ -218,7 +224,13 @@ export function createRouter() {
         : hops.some(found => found.length) ? hoppedCurve(start, end, entry.bezier.through, along(entry.drawn, hops)) : entry.bezier.path;
       let label: Point, labelBox: Box | undefined;
       if (input.labelAt === undefined && text) {
-        const lines = laid.filter((other, at) => at !== index && overlaps(other.entry.box, reach)).map(other => other.entry.line);
+        // Clear of other lines too only in a settled call within its budget (at least one a call): a drag frame places each moved line's
+        // label, and testing every line near it was most of a frame; past the budget the rest wait for a later call.
+        const full = settled && (small || placed < 1 || performance.now() < deadline);
+        if (full) placed++;
+        const lines = full ? laid.filter((other, at) => at !== index && overlaps(other.entry.box, reach)).map(other => ({ line: other.entry.line, box: other.entry.box })) : [];
+        entry.rough = !full;
+        if (settled && !full) rough.add(id); else rough.delete(id);
         ({ at: label, box: labelBox } = placeLabel(entry.line, text, [input.sourceBox, input.targetBox, ...entry.near], labels.filter(box => overlaps(box, reach)), lines));
       }
       else { label = alongCurve(entry.line, input.labelAt ?? 0.5); labelBox = text ? labelBoxAt(label, text) : undefined; }
@@ -238,8 +250,9 @@ export function createRouter() {
     });
     entries = next;
     for (const id of stale) if (!next.has(id)) stale.delete(id);
+    for (const id of rough) if (!next.has(id)) rough.delete(id);
     return result;
   };
   /** Lines still to be routed round the others (a gesture's, or past a settled call's budget). */
-  return Object.assign(route, { pending: () => stale.size > 0 });
+  return Object.assign(route, { pending: () => stale.size > 0 || rough.size > 0 });
 }
