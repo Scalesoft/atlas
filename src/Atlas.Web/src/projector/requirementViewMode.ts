@@ -372,7 +372,9 @@ function applyView(tr: Transaction, value: ViewState, after: EditorState): ViewS
   const was = value.pinned && sectionsOf(after.doc).find(section => section.id === value.pinned!.id);
   const left = !!value.pinned && pinned?.id !== value.pinned.id && (value.propped || was?.state !== value.pinned.state || was?.party !== value.pinned.party);
   const stale = changed ? (isRemote(tr) && value.stale !== "local" ? "remote" : "local") : left ? "local" : value.stale;
-  return { ...value, prefs, level, layout: mapped, pinned, stale, removed };
+  // An opened block the change removed (its section deleted here or by a colleague) closes the opening at once, not at the relayout.
+  const opened = !!value.opened && (mapped === value.layout || mapped.find(undefined, undefined, spec => spec.hidden === false).length > 0);
+  return { ...value, prefs, level, layout: mapped, opened, pinned, stale, removed };
 }
 
 /**

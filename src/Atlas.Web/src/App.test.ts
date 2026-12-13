@@ -386,6 +386,24 @@ describe("navigation responses belong to the authenticated account", () => {
     // The preferred width is capped to leave 640 px of workspace on this viewport.
     expect(bounded.get('[role="separator"]').attributes('aria-valuenow')).toBe(String(Math.min(480, window.innerWidth - 640)));
   });
+  // 5.4: the tree filter's shortcut on a wide screen shows the filter in the rail; the phone's drawer made the workspace inert there and
+  // dimmed the scrollbar's room under a backdrop that a wide screen never draws.
+  it("the tree filter's shortcut on a wide screen opens the filter in the rail, not the phone's drawer", async () => {
+    vi.mocked(window.matchMedia).mockImplementation(query => ({ matches: query === "(min-width: 1025px)", media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+    try {
+      const app = await mountApp(requestMock());
+      await app.get('.sidebar-space-link').trigger('click'); await flushPromises();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await flushPromises();
+      expect(app.find('.sidebar-tree-filter input, [data-tree-filter] input, .sidebar input[type="search"]').exists()).toBe(true);
+      expect(app.get('.sidebar').classes()).not.toContain('mobile-open');
+      // jsdom has no inert property, so Vue writes the binding as the attribute's text.
+      expect(app.get('main.workspace').attributes('inert')).not.toBe('true');
+      expect(document.documentElement.hasAttribute('data-menu-backdrop')).toBe(false);
+    } finally {
+      vi.mocked(window.matchMedia).mockImplementation(query => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+    }
+  });
   it("closes the mobile navigation with Escape and restores focus", async () => {
     const app = await mountApp(requestMock());
     const trigger = app.get('.mobile-menu[aria-label="Zobrazit boční navigaci"]');

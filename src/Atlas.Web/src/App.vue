@@ -2135,8 +2135,9 @@ function treeFilterShortcut() {
   const spaceId = treeSpaceId.value ?? currentSpace.value?.id;
   const view = spaceId ? sidebarSpaceViews.get(spaceId) : undefined;
   if (!view) return false;
-  sidebarOpen.value = true;
-  view.openFilter();
+  // The rail shows the filter: unfolded on a wide screen, the drawer (which makes the workspace inert) only on a narrow one.
+  if (desktopLayout.value) sidebarCollapsed.value = false; else sidebarOpen.value = true;
+  void nextTick(() => view.openFilter());
   return true;
 }
 async function searchWholeWiki(text: string) {
@@ -4579,7 +4580,7 @@ watchEffect(() => {
   root.dataset.mode = dark.value ? "dark" : "light";
   root.dataset.layout = appearance.layout;
   // The menu drawer's backdrop: the root dims the scrollbar's room it cannot reach (shell.css).
-  root.toggleAttribute("data-menu-backdrop", sidebarOpen.value);
+  root.toggleAttribute("data-menu-backdrop", sidebarOpen.value && !desktopLayout.value);
   root.dataset.accent = appearance.accent;
   forceReducedMotion(root, appearance.motion === "reduce");
 });

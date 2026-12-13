@@ -363,6 +363,20 @@ describe("the requirements overview in the one editor", () => {
     expect(editor.state.selection.from).toBe(at(0));
   });
 
+  // 5.4: the page stops dimming with the change that removed the opened requirement, not a frame later at the relayout.
+  it("at K the page stops stepping back as soon as the opened requirement is deleted", async () => {
+    await open(page(summary, p("Úvod"), req("a", "A"), p("pa"), req("b", "B"), p("pb")));
+    playRequirementLevel(editor.view.dom, () => setOverviewLevel("requirements", "page-1", "kanban"));
+    await vi.waitFor(() => expect(block(2).classList).toContain("is-filtered-out"));
+    editor.commands.setTextSelection(at(3) - 1);
+    await vi.waitFor(() => expect(editor.view.dom.classList).toContain("rq-has-opened"));
+    // The section removed with the caret moved out of every section (no new pin): only the opened blocks go, the layout is mapped.
+    const tr = editor.state.tr.delete(at(2), at(4));
+    editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at(1) + 1)));
+    expect(editor.view.dom.querySelector(":scope > .is-opened")).toBeNull();
+    expect(editor.view.dom.classList).not.toContain("rq-has-opened");
+  });
+
   it("goes into the card by Tab from the text above it and by Shift+Tab from the text below, out below by Tab, never looping; Esc after a jump returns (§4.2)", async () => {
     await open(page(p("Úvod"), summary, plain(2, "mpi", "MPI"), req("a", "Portál", "blocked"), req("b", "Brána")));
     const keydown = (target: Element, key: string, shiftKey = false) => target.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));

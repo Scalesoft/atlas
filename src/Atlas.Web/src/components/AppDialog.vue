@@ -214,9 +214,9 @@ function show() {
   void nextTick(focusInside);
 }
 function hide(animated = true) {
+  dimRoot(false);
   const root = dialog.value;
   if (!root?.open) return;
-  dimRoot(false);
   toastsInside(root, false);
   if (folding) { if (!animated) finishHide(root); return; }
   const from = currentFrame(root);
@@ -280,6 +280,7 @@ onBeforeUnmount(() => {
     :aria-label="ariaLabel"
     :aria-labelledby="ariaLabel ? undefined : titleId"
     @cancel.prevent="requestClose"
+    @close="dialog?.open || dimRoot(false)"
     @keydown.capture="nestedEscape"
     @pointerdown="backdropDown"
     @click="backdropClick"

@@ -137,26 +137,25 @@ test('native dialog backdrop fades out and reverses from its visible opacity', a
   await expect(dialog).toHaveAttribute('data-animated-backdrop', '');
   await expect.poll(() => dialog.evaluate(el => getComputedStyle(el, '::backdrop').opacity)).toBe('1');
   await dialog.getByRole('button', { name: 'Zavřít', exact: true }).click();
-  // Once the exit has started (the backdrop fading to 0), all of it holds at 40 %, the dialog's leave too: the reopen below then
-  // always meets the dialog under way, whatever the machine's speed.
-  const faded = await dialog.evaluate(el => new Promise<number>(done => {
+  // Once the exit has started (the backdrop fading to 0), all of it holds at 40 %, the dialog's leave too, and the parent reopens it in
+  // the same task (a click on its button): the reopen meets the dialog under way, before AppDialog's fallback timer could close it.
+  const { faded, from } = await dialog.evaluate((el, button) => new Promise<{ faded: number; from: number }>(done => {
+    const backdropOf = (closing: boolean) => el.getAnimations({ subtree: true }).find(a => (a.effect as KeyframeEffect).pseudoElement === '::backdrop'
+      && ((a.effect as KeyframeEffect).getKeyframes().at(-1)?.opacity === '0') === closing);
     const hold = () => {
-      const exit = el.getAnimations({ subtree: true });
-      const backdrop = exit.find(a => (a.effect as KeyframeEffect).pseudoElement === '::backdrop' && (a.effect as KeyframeEffect).getKeyframes().at(-1)?.opacity === '0');
-      if (!backdrop) { requestAnimationFrame(hold); return; }
-      exit.forEach(a => { a.pause(); a.currentTime = Number(a.effect!.getTiming().duration) * .4; });
-      done(Number(getComputedStyle(el, '::backdrop').opacity));
+      if (!backdropOf(true)) { requestAnimationFrame(hold); return; }
+      el.getAnimations({ subtree: true }).forEach(a => { a.pause(); a.currentTime = Number(a.effect!.getTiming().duration) * .4; });
+      const faded = Number(getComputedStyle(el, '::backdrop').opacity);
+      // A parent may reopen while the native dialog is still in its exiting top layer.
+      (button as HTMLElement).click();
+      const reopened = () => { const entering = backdropOf(false); if (!entering) { requestAnimationFrame(reopened); return; }
+        done({ faded, from: Number((entering.effect as KeyframeEffect).getKeyframes()[0]!.opacity) }); };
+      queueMicrotask(reopened);
     };
     hold();
-  }));
+  }), await launch.elementHandle());
   expect(faded).toBeGreaterThan(0);
   expect(faded).toBeLessThan(1);
-  // A parent may reopen while the native dialog is still in its exiting top layer.
-  await launch.dispatchEvent('click');
-  const from = await dialog.evaluate(el => {
-    const active = el.getAnimations({ subtree: true }).find(a => (a.effect as KeyframeEffect).pseudoElement === '::backdrop')!;
-    return Number((active.effect as KeyframeEffect).getKeyframes()[0]!.opacity);
-  });
   expect(from).toBeCloseTo(faded, 2);
   await expect(dialog).not.toHaveAttribute('inert', '');
   await expect.poll(() => dialog.evaluate(el => getComputedStyle(el, '::backdrop').opacity)).toBe('1');
