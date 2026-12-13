@@ -1572,15 +1572,12 @@ public static partial class MarkdownToRich
     }
 
     /// <summary>
-    /// A run of <c>=</c> inside a bare address (<c>https://example.test/?a==b</c>) is text, never a highlight delimiter: the editor's linkify
-    /// keeps the address whole (markdownImportSyntax.ts <c>inBareLink</c>), and both writers leave <c>==</c> unescaped in a word that starts
-    /// as an address. The address starts in the same word before the run (after a mark's <c>**</c>, say) and reaches it: nothing that
-    /// ends a bare address (<c>&lt;</c>, <c>&gt;</c>, a quote, a backtick) stands between.
+    /// A <c>==</c> the editor's reader does not take for a highlight delimiter (markdownImportSyntax.ts <c>highlight</c>) is text: one inside
+    /// a bare link of its word (<see cref="BareLinks"/>: an address, a domain, an e-mail, as the editor's linkify finds them), and an opener
+    /// whose first closer is inside one (the editor gives up on that opener).
     /// </summary>
     private sealed class AddressEqualsParser : InlineParser
     {
-        private const int WordLimit = 2048;
-
         public AddressEqualsParser()
         {
             OpeningCharacters = ['='];
@@ -1594,14 +1591,18 @@ public static partial class MarkdownToRich
             {
                 return false;
             }
-            var from = start;
-            while (from > 0 && !char.IsWhiteSpace(text[from - 1]) && start - from < WordLimit)
+            if (!InBareLink(text, start, slice.End))
             {
-                from--;
-            }
-            if (!AddressReaching().IsMatch(text.AsSpan(from, start - from)))
-            {
-                return false;
+                // An opener whose first closer (a == after something other than a blank) lies in a bare link stays text, as in the editor.
+                var closer = start + 2 <= slice.End && text[start + 2] != '=' && !char.IsWhiteSpace(text[start + 2]) ? text.IndexOf("==", start + 2, slice.End - start - 1, StringComparison.Ordinal) : -1;
+                while (closer > 0 && char.IsWhiteSpace(text[closer - 1]))
+                {
+                    closer = text.IndexOf("==", closer + 1, slice.End - closer, StringComparison.Ordinal);
+                }
+                if (closer < 0 || !InBareLink(text, closer, slice.End))
+                {
+                    return false;
+                }
             }
             var end = start;
             while (end <= slice.End && text[end] == '=')
@@ -1614,8 +1615,22 @@ public static partial class MarkdownToRich
         }
     }
 
-    [GeneratedRegex(@"(?:(?:https?|ftp)://|www\.)[^<>""`]*$", RegexOptions.IgnoreCase)]
-    private static partial Regex AddressReaching();
+    /// <summary>Whether the <c>==</c> at <paramref name="position"/> lies in a bare link of its blank-delimited word (the editor's <c>inBareLink</c>).</summary>
+    private static bool InBareLink(string text, int position, int end)
+    {
+        const int WordLimit = 2048;
+        var from = position;
+        while (from > 0 && !char.IsWhiteSpace(text[from - 1]) && position - from < WordLimit)
+        {
+            from--;
+        }
+        var to = position;
+        while (to <= end && !char.IsWhiteSpace(text[to]) && to - position < WordLimit)
+        {
+            to++;
+        }
+        return BareLinks.Covers(text[from..to], position - from);
+    }
 
     /// <summary>What one parse reads of the editor dialect, shared by its block and inline parsers through the parser context.</summary>
     private sealed class Dialect(bool math, bool diagrams)

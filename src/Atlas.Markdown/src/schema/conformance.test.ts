@@ -43,7 +43,7 @@ const HOSTILE = [
   'a*b*c', 'a_b_c', 'snake_case', '2 * 3 * 4', '**ne tučně**', '`tick`', 'a ` b', 'C:\\Portal\\data', 'konec\\', 'x\\*y',
   '<tag>', 'a < b > c', '&amp; &lt;yyyy&gt;', 'AT&T', '[ne odkaz]', '[x](y)', '![alt](src)', 'svislá | čára', '# ne nadpis',
   '1. ne seznam', '- ne odrážka', '> ne citace', '---', '===', '~~ne škrt~~', '==ne zvýraznění==', '$5 a $6', '$x$', '$$',
-  'https://example.test/a_b?x==y', ':smile:', '@zmínka', '{#id}', ' mezera na kraji ', 'dvě  mezery', '„uvozovky“', '<!-- komentář -->',
+  'https://example.test/a_b?x==y', 'x==y==z@firma.cz', 'firma.cz/?a==b==', ':smile:', '@zmínka', '{#id}', ' mezera na kraji ', 'dvě  mezery', '„uvozovky“', '<!-- komentář -->',
   '<br>', '|a|b|', '1) závorka', '* hvězda', '___', '[[wiki]]', '[^1]', '<https://example.test>', '\\', '*', '_', '`', '|', '<', '&', '=', '$',
   '```', '~~~', '```js', '⟦c:1⟧', ':secret{secretId=1}',
 ]
