@@ -93,6 +93,7 @@ const en: BoardsMessages = {
       item_exists: "The change couldn't be saved: the item is already on the board.",
       operation_conflict: "The change couldn't be saved because of a concurrent edit.",
       invalid_board_change: "The change couldn't be saved: the value is not valid.",
+      schema_mismatch: "The block change couldn't be saved: the wiki got a newer version of the editor in the meantime. Refresh the page and edit the block again.",
     },
     thisBoard: "this board",
     page: (title: string) => (title ? `page ${title}` : "a page"),

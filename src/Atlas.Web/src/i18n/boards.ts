@@ -93,6 +93,7 @@ const cs = {
       item_exists: "Změnu nešlo uložit: prvek už na tabuli je.",
       operation_conflict: "Změnu nešlo uložit kvůli souběžné úpravě.",
       invalid_board_change: "Změnu nešlo uložit: hodnota není platná.",
+      schema_mismatch: "Změnu bloku nešlo uložit: wiki mezitím dostala novější verzi editoru. Obnovte stránku a blok upravte znovu.",
     } as Record<string, string>,
     thisBoard: "tuto tabuli",
     page: (title: string) => (title ? `stránku ${title}` : "stránku"),

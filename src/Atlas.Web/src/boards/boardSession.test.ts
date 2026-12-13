@@ -95,11 +95,31 @@ describe("board session", () => {
     let answer!: (value: { sequence: number; duplicate: boolean }) => void;
     const again = harness({ submit: mock(() => new Promise(resolve => { answer = resolve; })) }, { store });
     await settle();
-    expect(again.api.submit).toHaveBeenCalledWith("b1", sent, [move("a", 10)]);
+    expect(again.api.submit).toHaveBeenCalledWith("b1", sent, [move("a", 10)], undefined);
     expect(again.session.state.items[0]!.x).toBe(10);
     answer({ sequence: 11, duplicate: true }); // it had reached the server: confirmed as it was
     await settle();
     expect(kept).toEqual([]);
+  });
+
+  it("names the block editor's schema with a batch that writes a block, and offers a page reload when the server has a newer one", async () => {
+    vi.useFakeTimers();
+    const schema = { version: 3 as const, profile: "rich" as const, plugins: [{ id: "diagrams", version: 3 }] };
+    const block = (text: string): BoardChange => ({ type: "set", itemId: "a", props: { block: { type: "paragraph", content: [{ type: "text", text }] } } });
+    const { session, api } = harness({
+      submit: mock(async (_board: string, _operation: string, changes: BoardChange[]) => {
+        if (changes.some(change => change.type === "set")) throw new ApiError(409, "Starší verze", "schema_mismatch");
+        return { sequence: 11, duplicate: false };
+      }),
+    }, { blockSchema: () => schema });
+    await settle();
+    session.apply([move("a", 10)]);
+    await settle();
+    expect(api.submit.mock.calls[0]![3]).toBeUndefined();
+    session.apply([block("x")]);
+    await settle();
+    expect(api.submit.mock.calls[1]![3]).toEqual(schema);
+    expect(session.state).toMatchObject({ stale: true, pending: 0 });
   });
 
   it("undoes a contact card's field edit through the object path, in the board's one undo stack, sending the server nothing (P6)", async () => {

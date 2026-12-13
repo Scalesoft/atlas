@@ -95,7 +95,7 @@ public sealed class BoardItemLiveWriteTests
         var board = await BoardAsync(admin, space);
         var (seeding, watched) = (Guid.NewGuid(), Guid.NewGuid());
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [Code(seeding, "const s = 1"), Code(watched, "const w = 1")])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [Code(seeding, "const s = 1"), Code(watched, "const w = 1")], Schema)), HttpStatusCode.OK);
         await using var seeder = CollaborationContentGuardHttpTests.Connect(site, cookies);
         await using var editor = CollaborationContentGuardHttpTests.Connect(site, cookies);
         var access = new List<(bool CanRead, bool CanWrite)>();
@@ -193,6 +193,31 @@ public sealed class BoardItemLiveWriteTests
         Assert.Equal($"4,5,6:{3 * 300 * 1024}", kept);
     }
 
+    /// <summary>Plan § 3: a tab of an older release would drop what a newer plugin keeps in a block (a diagram's layout and curve), so a
+    /// web batch that writes a block names its editor's schema, and one without it or with another is refused for a reload, as a page's
+    /// live document refuses it (SCHEMA_MISMATCH). What writes no block goes through.</summary>
+    [PostgreSqlFact]
+    public async Task A_web_batch_that_writes_a_block_from_an_older_editor_is_refused_for_a_reload()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var board = await BoardAsync(admin, await AtlasHttpSite.OwnSpaceAsync(admin));
+        var item = Guid.NewGuid();
+        var older = Schema with { Plugins = Schema.Plugins.Select((plugin, index) => index == 0 ? plugin with { Version = plugin.Version - 1 } : plugin).ToArray() };
+
+        foreach (var schema in new[] { null, older })
+        {
+            var refused = await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+                new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], schema));
+            Assert.Equal("schema_mismatch", (await AtlasHttpSite.Json(refused, HttpStatusCode.Conflict))["code"]!.GetValue<string>());
+        }
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], Schema)), HttpStatusCode.OK);
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("move", ItemId: item, X: 40, Y: 0, Width: 320, Height: 200)])), HttpStatusCode.OK);
+    }
+
     private sealed record LiveBlock(HttpClient Admin, Guid AdminId, string Space, Guid Board, Guid Item, BoardItemCollaborationSession Session);
 
     /// <summary>A board with a code block whose live document is open and seeded, on a shared site.</summary>
@@ -205,7 +230,7 @@ public sealed class BoardItemLiveWriteTests
         var board = await BoardAsync(admin, space);
         var item = Guid.NewGuid();
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], Schema)), HttpStatusCode.OK);
         var documentId = await OpenAsync(admin, board, item);
         return new LiveBlock(admin, adminId, space, board, item, new BoardItemCollaborationSession(documentId, BoardItemDocumentId.Parse(documentId).Generation));
     }
@@ -223,7 +248,7 @@ public sealed class BoardItemLiveWriteTests
         var block = (JsonObject)Code(item, text).Item!.Props!["block"]!.DeepClone();
         block["attrs"]!["language"] = language;
         return AtlasHttpSite.SendAsync(client, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: new JsonObject { ["block"] = block })]));
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: new JsonObject { ["block"] = block })], Schema));
     }
 
     private static async Task<JsonNode> BatchesAsync(HttpClient client, Guid board)

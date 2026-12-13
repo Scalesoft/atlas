@@ -36,7 +36,7 @@ public sealed class BoardItemPropagationTests
             HttpStatusCode.Created))["id"]!.GetValue<string>());
         var item = Guid.NewGuid();
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], Schema)), HttpStatusCode.OK);
         var opened = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/items/{item}/collaboration",
             new { schema = Schema }), HttpStatusCode.OK);
         var session = new BoardItemCollaborationSession(opened["documentId"]!.GetValue<string>(), Guid.Parse(opened["generation"]!.GetValue<string>()));
@@ -91,14 +91,14 @@ public sealed class BoardItemPropagationTests
             HttpStatusCode.Created))["id"]!.GetValue<string>());
         var item = Guid.NewGuid();
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], Schema)), HttpStatusCode.OK);
         var opened = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/items/{item}/collaboration",
             new { schema = Schema }), HttpStatusCode.OK);
         var session = new BoardItemCollaborationSession(opened["documentId"]!.GetValue<string>(), Guid.Parse(opened["generation"]!.GetValue<string>()));
         await TypeAsync(site.Services, session, adminId, "const a = 2");
 
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 9").Item!.Props!.DeepClone())])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 9").Item!.Props!.DeepClone())], Schema)), HttpStatusCode.OK);
 
         var batches = (await AtlasHttpSite.Json(await admin.GetAsync($"/api/boards/{board}/operations?after=1"), HttpStatusCode.OK))["batches"]!.AsArray();
         Assert.Equal(["const a = 2", "const b = 9"], batches.Select(batch => batch!["changes"]![0]!["props"]!["block"]!["content"]![0]!["text"]!.GetValue<string>()));

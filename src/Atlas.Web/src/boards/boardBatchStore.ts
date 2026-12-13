@@ -1,11 +1,13 @@
 import { readStored, removeStored, removeStoredByPrefix, writeStored } from "../lib/browserStorage";
+import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
 import type { BoardChange } from "./boardApi";
 
 /** The key prefix of the kept batches: a sign-out finds them all by it. */
 export const BOARD_BATCHES_PREFIX = "atlas.boardBatches:";
 
-/** A local batch the server has not confirmed, as it is sent again: under its own operation id. */
-export interface KeptBatch { readonly operationId: string; readonly changes: readonly BoardChange[] }
+/** A local batch the server has not confirmed, as it is sent again: under its own operation id, with the block editor's schema it was
+ *  written with when it writes a block (a visit of a newer release must not send it as its own). */
+export interface KeptBatch { readonly operationId: string; readonly changes: readonly BoardChange[]; readonly schema?: MarkdownDocumentSchema }
 export interface BoardBatchStore { load(): KeptBatch[]; save(batches: readonly KeptBatch[]): void }
 
 type Stored = KeptBatch & { readonly tab: string };
@@ -31,15 +33,15 @@ export function boardBatchStore(accountId: string, boardId: string, tab: string 
   return {
     load() {
       const seen = new Set<string>();
-      return read().filter(batch => !seen.has(batch.operationId) && seen.add(batch.operationId)).map(({ operationId, changes }) => {
+      return read().filter(batch => !seen.has(batch.operationId) && seen.add(batch.operationId)).map(({ operationId, changes, schema }) => {
         adopted.add(operationId);
-        return { operationId, changes };
+        return { operationId, changes, ...(schema && { schema }) };
       });
     },
     save(batches) {
       const mine = new Set(batches.map(batch => batch.operationId));
       const next = [...read().filter(batch => batch.tab !== tab && !adopted.has(batch.operationId) && !mine.has(batch.operationId)),
-        ...batches.map(({ operationId, changes }) => ({ operationId, changes, tab }))];
+        ...batches.map(batch => ({ ...batch, tab }))];
       if (next.length) writeStored(key, JSON.stringify(next)); else removeStored(key);
     },
   };

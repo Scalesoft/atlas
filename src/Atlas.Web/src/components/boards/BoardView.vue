@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import t from "../../i18n/boards";
+import shellMore from "../../i18n/shell-more";
 import { computed, markRaw, nextTick, onBeforeUnmount, onUnmounted, provide, reactive, ref, shallowRef, watch } from "vue";
 import type { BoardBlockNode, BoardEdit } from "../../boards/boardApi";
 import type { BoardItem } from "../../boards/boardModel";
 import { youtrackResolver, type PickedObject } from "../../boards/boardBlockNodes";
-import { boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
+import { boardBlockSchema, boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
 import { useModules } from "../../composables/useModules";
 import { kindOfNode, watchOverviewLevels, type OverviewBoardItem } from "../../overview/overviewKinds";
 import { useToast } from "../../composables/useToast";
@@ -65,8 +66,10 @@ const emit = defineEmits<{ meta: [meta: BoardFrameMeta]; peers: [peers: readonly
 
 const state = shallowRef<BoardSessionState>();
 const session = createBoardSession(props.boardId, () => { state.value = session.state; },
-  { ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
+  { blockSchema: boardBlockSchema, ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
 state.value = session.state;
+/** A tab whose editor the server outgrew loads the new one (its unconfirmed batches are kept, boardBatchStore). */
+function reloadPage() { window.location.reload(); }
 // The lock of editing (3.6-F, contract K13): the page's lock on a board. Locked, the board reads as for a reader (its texts and blocks
 // read-only in place, no tools) until it is unlocked; only who may write has it.
 const locked = ref(!!props.openLocked);
@@ -372,7 +375,7 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
           <AtlasIcon name="file-text" :size="15" />{{ t.view.deploymentPage }}</a>
         <BoardRemoved v-if="writable && state!.status === 'ready'" :board-id="boardId" @restore="apply([{ type: 'restore', itemId: $event }])" />
       </header>
-      <ConflictNote v-if="state!.rejected" :text="state!.rejected" @dismiss="session.dismissRejection()" />
+      <ConflictNote v-if="state!.rejected" :text="state!.rejected" :reload-label="state!.stale ? shellMore.doc.refreshPage : undefined" @dismiss="session.dismissRejection()" @reload="reloadPage" />
       <ConflictNote v-if="convertError" :text="convertError" @dismiss="convertError = ''" />
       <ConflictNote v-if="state!.status === 'revoked'" :dismissible="false"
         :text="t.view.revokedText(state!.pending)" />
