@@ -253,7 +253,8 @@ test("COL2-9 charts: two people change different cells of one chart at once and 
     const chart = { type: "chart", attrs: { data: { version: 1, title: "Tržby", kind: "bar", source: null, sourceStatus: null } },
       content: rows([["Měsíc", "Kč"], ["Leden", "10"], ["Únor", "20"]]) };
     const { id } = await send(ca.request, "post", "/api/pages", { spaceId: await space(ca.request), title: `COL2-9 graf ${Date.now().toString(36)}`, parentId: null, markdown: null,
-      contentJson: JSON.stringify({ format: "atlas-rich", version: 1, plugins: [{ id: "charts", version: 2 }], document: { type: "doc", content: [chart, paragraph("Pod grafem.")] } }) }) as { id: string };
+      contentJson: JSON.stringify({ format: "atlas-rich", version: 1, plugins: [{ id: "charts", version: 2 }], // A paragraph first: editing starts with a click into the page's first text.
+      document: { type: "doc", content: [paragraph("Nad grafem."), chart, paragraph("Pod grafem.")] } }) }) as { id: string };
     for (const page of [a, b]) await editInWiki(page, id);
     // Each opens the chart's data and changes a value of another month, then applies (Ctrl+Enter), one after the other's panel opened.
     const open = async (page: Page) => {

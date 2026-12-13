@@ -65,7 +65,7 @@
         { "type": "openapi", "attrs": { "data": { "version": 1, "filename": "openapi.json", "uploadedBy": "Eva Malá", "source": "{\"openapi\": \"3.0.3\", \"info\": {\"title\": \"Prázdné API\", \"version\": \"1.0\"}, \"paths\": {}}" } } },
         { "type": "paragraph" }
       ] },
-      "plugins": [{ "id": "attachments", "version": 1 }, { "id": "charts", "version": 1 }, { "id": "openapi", "version": 1 }]
+      "plugins": [{ "id": "attachments", "version": 1 }, { "id": "charts", "version": 2 }, { "id": "openapi", "version": 1 }]
     }
   },
   {
@@ -100,7 +100,7 @@
         { "type": "codeBlock", "attrs": { "language": "a-chart" }, "content": [{ "type": "text", "text": "title: x\n---" }] },
         { "type": "paragraph" }
       ] },
-      "plugins": [{ "id": "charts", "version": 1 }, { "id": "contacts", "version": 2 }]
+      "plugins": [{ "id": "charts", "version": 2 }, { "id": "contacts", "version": 2 }]
     }
   },
   {

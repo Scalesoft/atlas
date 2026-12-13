@@ -208,6 +208,11 @@ export interface MarkdownBlockModuleOptions<T> {
   gridField?: keyof T & string
   /** The longest text of one grid cell (`gridField`), the cell attribute's own rule. */
   gridCellLength?: number
+  /**
+   * The data as Yjs may merge two valid edits of its attribute and of its grid's cells (`gridField`; the server's `<validator>:merged`):
+   * what `normalize` refuses for a cross-field rule only, shown as it is. A write still goes through `normalize`.
+   */
+  normalizeMerged?(value: unknown): T
 }
 
 function assertJsonData(value: unknown, ancestors = new Set<object>()): void {
@@ -256,9 +261,16 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
   const viewData = (node: PMNode): T => {
     try { return normalize(read(node)) } catch (error) {
       if (!field && !grid) throw error
+      if (grid && options.normalizeMerged) { try { return merged(read(node)) } catch { /* rows not even a merge makes: without them */ } }
       const { [grid!]: _rows, ...data } = read(node) as Record<string, unknown>
       return normalize(field ? { ...data, [field]: '' } : data)
     }
+  }
+  const merged = (value: unknown): T => { const data = options.normalizeMerged!(value); assertJsonData(data); return structuredClone(data) }
+  /** The node's rows are a grid it shows (valid, or a merge of valid edits): a write may change them. Refused rows are shown as none, and a
+   * write of the data shown (a title, a type) must not replace the real rows with that. */
+  const shownRows = (node: PMNode): boolean => {
+    try { normalize(read(node)); return true } catch { try { if (options.normalizeMerged) { merged(read(node)); return true } } catch { /* refused */ } return false }
   }
   /**
    * The edits from `before` to `after`, applied last first: as one edit when a state between them is a text the module refuses (a server
@@ -551,7 +563,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
       const typing = !!editClean && !!context.editor && markdownOverlaysFor(context.editor.view.dom).some(overlay => overlay.contains(doc.activeElement))
       if (stopped || (!retained && !editWriting && !typing)) return false
       if (!editWriting && !typing) closeEdit()
-      context.data = normalize(data); editContext.data = context.data
+      // Already the view's data (viewData): normalized, or a merge of valid edits normalize alone would refuse.
+      context.data = data; editContext.data = context.data
       refresh(nextDocument); return true
     } }
   }
@@ -677,7 +690,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
                 const [last, ...earlier] = field && !legacy ? safeEdits(current.textContent, next.text, data).reverse() : []
                 if (last) edit(transaction, last)
                 // A grid changes in one transaction: y-prosemirror compares the nodes, and keeps every cell and row the write left as it was.
-                if (grid && !legacy) writeModuleGrid(transaction, position, next.rows)
+                if (grid && !legacy && (!current.childCount || shownRows(current))) writeModuleGrid(transaction, position, next.rows)
                 // The view and its runtime read the result once, not the states between the edits.
                 batching = true
                 try {

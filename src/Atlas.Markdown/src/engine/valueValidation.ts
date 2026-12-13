@@ -34,7 +34,7 @@ function validateTextFields(document: Node): void {
       if (constraint?.kind !== 'structured') continue
       if (constraint.textField && node.childCount) (spec.validate as (value: unknown) => void)({ ...node.attrs[name], [constraint.textField]: node.textContent })
       // A grid (a chart's data, `gridField`) the same with its rows; without rows, the field its value holds (stored before) or none.
-      if (constraint.gridField) (spec.validate as (value: unknown) => void)({ [constraint.gridField]: [], ...node.attrs[name], ...node.childCount ? { [constraint.gridField]: readModuleGrid(node) } : {} })
+      if (constraint.gridField) (spec.validate as (value: unknown) => void)({ [constraint.gridField]: [], ...node.attrs[name], ...node.childCount ? { [constraint.gridField]: readModuleGrid(node, false) } : {} })
     }
     return false
   })

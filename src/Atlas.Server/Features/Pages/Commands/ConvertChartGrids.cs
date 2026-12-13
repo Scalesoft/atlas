@@ -40,7 +40,7 @@ public sealed record ChartGridRound(int Read, ChartGridProgress Progress);
 /// <see cref="ConvertRequirementsOverviewHandler.PassDelay"/>, is not touched (its live state the server moves when it is opened,
 /// LiveContentUpgrade), and the pass ends with a request for another run later. Then the board blocks, <see cref="BatchItems"/> at a time:
 /// a block holding a chart in that shape is rewritten under its row lock (the lock a block's live document takes), its charts alone
-/// repaired; its version, search text and history stay. Its own reads and writes go through mapped entities (QueryOver, LINQ).
+/// repaired; its version, search text and history stay. A block with a live document is deferred like a page with live edits. Its own reads and writes go through mapped entities (QueryOver, LINQ).
 /// </summary>
 public sealed class ConvertChartGridsHandler(ISession session, IAtlasLocks locks, IJobRequests jobs, ILogger<ConvertChartGridsHandler> logger)
 {
@@ -130,15 +130,20 @@ public sealed class ConvertChartGridsHandler(ISession session, IAtlasLocks locks
     /// <summary>The next board blocks after the checkpoint, those with a chart of the old shape rewritten; null when none is left.</summary>
     private async Task<ChartGridProgress?> ItemsAsync(ChartGridProgress progress, CancellationToken ct)
     {
-        var ids = await session.QueryOver<BoardItem>().Where(x => x.Kind == BoardItemKinds.Block)
+        var read = await session.QueryOver<BoardItem>().Where(x => x.Kind == BoardItemKinds.Block)
             .And(Restrictions.Gt(Projections.Property<BoardItem>(x => x.Id), progress.AfterItemId))
-            .OrderBy(x => x.Id).Asc.Select(x => x.Id).Take(BatchItems).ListAsync<Guid>(ct);
-        if (ids.Count == 0)
+            .OrderBy(x => x.Id).Asc.Select(x => x.Id, x => x.PropsJson).Take(BatchItems).ListAsync<object[]>(ct);
+        if (read.Count == 0)
         {
             return null;
         }
+        // Only a block whose props hold a grid key is locked and read again.
+        var ids = read.Where(row => ((string)row[1]).Contains("\"grid\"", StringComparison.Ordinal)).Select(row => (Guid)row[0]).ToList();
+        // A block with a live document (F2) waits: its editors write the shape they hold back into the block; the block is converted once
+        // the document is cleaned up, by the run the pass requests later (the editors read either shape meanwhile).
+        var live = (await session.Query<BoardItemCollaboration>().Where(x => ids.Contains(x.ItemId)).Select(x => x.ItemId).ToListAsync(ct)).ToHashSet();
         var items = 0;
-        foreach (var id in ids)
+        foreach (var id in ids.Where(id => !live.Contains(id)))
         {
             // Under the row lock a block's live document and every board write take: nothing written meanwhile is put back.
             if (await session.GetAsync<BoardItem>(id, LockMode.Upgrade, ct) is { } item && item.PropsJson.Contains("\"grid\"", StringComparison.Ordinal)
@@ -149,7 +154,7 @@ public sealed class ConvertChartGridsHandler(ISession session, IAtlasLocks locks
             }
         }
         await session.FlushAsync(ct);
-        return progress with { AfterItemId = ids[^1], Items = progress.Items + items };
+        return progress with { AfterItemId = (Guid)read[^1][0], Items = progress.Items + items, Deferred = progress.Deferred + live.Count };
     }
 
     public static async Task<ChartGridProgress> ProgressAsync(ISession session, long runId, CancellationToken ct)

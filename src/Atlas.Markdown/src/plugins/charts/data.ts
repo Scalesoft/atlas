@@ -48,23 +48,26 @@ export function validateChartGrid(value: unknown): string[][] {
 
 /**
  * The chart, validated. Without `grid` (its attribute alone: the node keeps the grid as rows of cells, `gridField`) the rest is checked,
- * the links to cells by their own shape, and the chart reads as two empty rows of two columns, one without values.
+ * the links to cells by their own shape, and the chart reads as two empty rows of two columns, one without values. `merged`: the chart as
+ * Yjs merged two valid edits of its data and of its cells (the server's `chart:merged`), whose negative values of a chart someone made a pie
+ * meanwhile and linked cells of another shape than the grid are read as they are; a write is checked without it.
  */
-export function normalizeChart(value: unknown): ChartData {
+export function normalizeChart(value: unknown, merged = false): ChartData {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(chartsStrings.invalidChartData)
   const data = value as Record<string, unknown>
   if (data.version !== 1 || !['bar', 'line', 'pie', 'doughnut'].includes(String(data.kind))) throw new TypeError(chartsStrings.invalidVersionOrKind)
   if (typeof data.title !== 'string' || data.title.length > 300) throw new TypeError(chartsStrings.titleTooLong)
   const alone = data.grid === undefined
   const grid = alone ? [['', ''], ['', '']] : validateChartGrid(data.grid)
-  if ((data.kind === 'pie' || data.kind === 'doughnut') && grid.some((row, r) => r > 0 && row.some((cell, c) => c > 0 && (parseChartNumber(cell) ?? 0) < 0))) {
+  if (!merged && (data.kind === 'pie' || data.kind === 'doughnut') && grid.some((row, r) => r > 0 && row.some((cell, c) => c > 0 && (parseChartNumber(cell) ?? 0) < 0))) {
     throw new TypeError(chartsStrings.negativeValuesNotAllowed)
   }
   let source: ChartSource | null = null
   if (data.source != null) {
     const raw = data.source as ChartSource
     const validId = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 100
-    const rows = alone && Array.isArray(raw.cells) ? raw.cells.length : grid.length, width = alone && Array.isArray(raw.cells?.[0]) ? raw.cells[0].length : grid[0].length
+    const own = alone || merged
+    const rows = own && Array.isArray(raw.cells) ? raw.cells.length : grid.length, width = own && Array.isArray(raw.cells?.[0]) ? raw.cells[0].length : grid[0].length
     if (!validId(raw.tableId) || !Array.isArray(raw.cells) || raw.cells.length !== rows || rows < 2 || rows > 201 || width < 2 || width > 21
       || raw.cells.some(row => !Array.isArray(row) || row.length !== width || row.some(id => !validId(id)))) throw new TypeError(chartsStrings.invalidTableReference)
     if (new Set(raw.cells.flat()).size !== raw.cells.flat().length) throw new TypeError(chartsStrings.mergedCellsNotSupported)

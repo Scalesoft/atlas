@@ -423,7 +423,7 @@
         },
         {
           "id": "charts",
-          "version": 1
+          "version": 2
         },
         {
           "id": "openapi",
@@ -872,7 +872,7 @@
       "plugins": [
         {
           "id": "charts",
-          "version": 1
+          "version": 2
         },
         {
           "id": "contacts",

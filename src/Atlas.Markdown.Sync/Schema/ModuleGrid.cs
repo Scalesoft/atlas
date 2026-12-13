@@ -11,8 +11,8 @@ namespace Atlas.Markdown.Sync;
 /// </summary>
 public static class ModuleGrid
 {
-    /// <summary>The grid of a node's <c>content</c> (rows of cells), or an undefined element when it has no rows (stored before its grid
-    /// moved out of its data).</summary>
+    /// <summary>The grid of a node's <c>content</c> (rows of cells) as stored, each row as long as it is (the validator judges the widths), or
+    /// an undefined element when it has no rows (stored before its grid moved out of its data).</summary>
     public static JsonElement Read(JsonElement content)
     {
         if (content.ValueKind != JsonValueKind.Array || content.GetArrayLength() == 0) return default;
@@ -20,7 +20,7 @@ public static class ModuleGrid
             && attrs.ValueKind == JsonValueKind.Object && attrs.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
         var rows = content.EnumerateArray().Select(row => row.ValueKind == JsonValueKind.Object && row.TryGetProperty("content", out var cells)
             && cells.ValueKind == JsonValueKind.Array ? cells.EnumerateArray().Select(Value).ToArray() : []).ToArray();
-        return JsonSerializer.SerializeToElement(Rectangular(rows));
+        return JsonSerializer.SerializeToElement(rows);
     }
 
     /// <summary>The grid of a node's rows (<see cref="Read(JsonElement)"/> of parsed JSON), null when it has none.</summary>

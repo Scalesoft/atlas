@@ -220,10 +220,19 @@ public sealed class MarkdownDocumentValidator
     /// own field (YjsContentPolicy.CheckValue).</remarks>
     /// <param name="grid">For a constraint with a grid field: the node's rows (<see cref="ModuleGrid.Read(JsonElement)"/>), an undefined element
     /// for a node without rows, null for the value alone (a live write of the attribute), checked without the field.</param>
-    internal string? CheckAttribute(SchemaAttribute attribute, JsonElement value, JsonElement attrs, string? text = null, JsonElement? grid = null) =>
-        attribute.Constraint.Check(attribute.Constraint.TextField is { } field ? WithText(value, field, text)
-            : attribute.Constraint.GridField is { } rows && grid is { } cells ? WithField(value, rows, cells.ValueKind == JsonValueKind.Undefined ? null : cells)
-            : value, attrs, _validators);
+    /// <param name="merged">The node may be what Yjs merged (<see cref="ValidateNode"/>): a grid is judged by the validator's merged variant
+    /// (<c>&lt;name&gt;:merged</c>), which takes what two valid edits of the data and of its cells can merge into.</param>
+    internal string? CheckAttribute(SchemaAttribute attribute, JsonElement value, JsonElement attrs, string? text = null, JsonElement? grid = null, bool merged = false)
+    {
+        if (attribute.Constraint.GridField is { } rows && grid is { } cells)
+        {
+            var whole = WithField(value, rows, cells.ValueKind == JsonValueKind.Undefined ? null : cells);
+            return merged && _validators.TryGetValue(attribute.Constraint.Validator + ":merged", out var lenient)
+                ? lenient(whole, attrs) is { } reason ? reason : null
+                : attribute.Constraint.Check(whole, attrs, _validators);
+        }
+        return attribute.Constraint.Check(attribute.Constraint.TextField is { } field ? WithText(value, field, text) : value, attrs, _validators);
+    }
 
     private static readonly JsonElement EmptyGrid = JsonSerializer.Deserialize<JsonElement>("[]");
 
@@ -474,7 +483,7 @@ public sealed class MarkdownDocumentValidator
                     if (attribute.Owner is not null) RequireOwner(attribute.Owner, path.Field(name), $"attribute {name}");
                     // A merge can pair a colwidth with another peer's colspan: such a rule then checks the value alone.
                     var context = merged && attribute.Constraint.Context.Length > 0 ? default : attrs;
-                    if (validator.CheckAttribute(attribute, value, context, text, grid) is { } reason)
+                    if (validator.CheckAttribute(attribute, value, context, text, grid, merged) is { } reason)
                         throw new ViolationException($"{path}.{name}", MarkdownDocumentViolationCodes.InvalidAttribute, reason);
                     (present ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
                 }
@@ -483,7 +492,7 @@ public sealed class MarkdownDocumentValidator
             foreach (var attribute in declared.Values)
             {
                 if (present?.Contains(attribute.Name) == true || validator._validDefaults.Contains(attribute)) continue;
-                if (attribute.Default is not { } fallback || validator.CheckAttribute(attribute, fallback, attrs, text, grid) is not null)
+                if (attribute.Default is not { } fallback || validator.CheckAttribute(attribute, fallback, attrs, text, grid, merged) is not null)
                     throw new ViolationException(path.Field(attribute.Name), MarkdownDocumentViolationCodes.MissingAttribute, "is required");
             }
         }

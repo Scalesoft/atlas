@@ -264,8 +264,10 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
         const at = context.getPos?.()
         if (at !== undefined && editor.state.doc.nodeAt(at)) editor.commands.setNodeSelection(at)
       }
-      // The draft as written is what the next confirmation compares with: the cells it did not change keep a colleague's values.
-      seen = JSON.stringify(mine)
+      // What was written is what the next confirmation compares with, and the draft (the panel stays open after a press outside it) shows
+      // a colleague's values merged into it, so a later change of its rows does not write their old values back.
+      seen = JSON.stringify(next)
+      if (next !== mine) { draft = normalizeChart(next); title.value = next.title; renderGrid() }
       return true
     } catch (cause) { error.textContent = (cause as Error).message; return false }
   }

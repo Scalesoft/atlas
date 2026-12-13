@@ -12,13 +12,15 @@ export const gridCellName = (name: string) => `${name}Cell`
 
 /**
  * The node's grid, every row as wide as the first (a shorter one gets empty cells, a longer one loses its last ones: concurrent row and
- * column edits merge into such rows); null for a node without rows, stored before its grid moved out of its data.
+ * column edits merge into such rows), or each row as stored (`rectangular` false: what a stored document's validation judges); null for a
+ * node without rows, stored before its grid moved out of its data.
  */
-export function readModuleGrid(node: PMNode): string[][] | null {
+export function readModuleGrid(node: PMNode, rectangular = true): string[][] | null {
   if (!node.childCount) return null
   const rows: string[][] = []
   node.forEach(row => { const cells: string[] = []; row.forEach(cell => { cells.push(typeof cell.attrs.value === 'string' ? cell.attrs.value : '') }); rows.push(cells) })
   const width = rows[0]!.length
+  if (!rectangular) return rows
   return rows.map(row => row.length === width ? row : Array.from({ length: width }, (_, at) => row[at] ?? ''))
 }
 

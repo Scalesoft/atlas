@@ -186,7 +186,9 @@ Data grafu (mřížka) jsou od pluginu `charts` 2 řádky a buňky uzlu (`chartR
 ne pole v atributu `data`. Každá buňka je v Yjs samostatný prvek: dva lidé, kteří současně mění různé buňky téhož
 grafu, si změny ponechají oba (na stránce i v dokumentu bloku na tabuli), u jedné buňky vyhraje poslední zápis celý.
 Panel dat zapíše jen buňky, které v něm člověk změnil; řádek a řada se hledají podle popisku a názvu. Souběžné
-přidání řádku a řady se čte jako úplná mřížka (chybějící buňka je prázdná). Markdown (```` ```a-chart ````) se nemění.
+přidání řádku a řady se čte jako úplná mřížka (chybějící buňka je prázdná). Co dvě platné souběžné úpravy sloučí
+a samo by neprošlo (koláč, do kterého druhý napsal zápornou hodnotu), strážce Yjs přijme (validátor `chart:merged`)
+a graf ukáže; uložená data a další zápis platí plná pravidla. Markdown (```` ```a-chart ````) se nemění.
 
 Podporované typy jsou sloupcový, spojnicový, koláčový a prstencový. První
 řádek dat pojmenovává řady, první sloupec kategorie. Editor dat má jednotlivé

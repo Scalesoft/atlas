@@ -149,6 +149,29 @@ describe('a chart\'s data merges per cell', () => {
     expect(bob.editor.getJSON()).toEqual(alice.editor.getJSON())
   })
 
+  it('shows a pie one person made while another typed a negative value as it merged, and a later edit keeps the cells', async () => {
+    const { alice, bob } = pair([chart(grid)])
+    const [aliceWrites, bobWrites] = [await writer(alice.editor), await writer(bob.editor)]
+    aliceWrites(() => ({ kind: 'pie' }))
+    bobWrites(cell(1, 1, '-3'))
+    exchange(alice, bob)
+    const shownTo = (editor: Editor) => shown.contexts.find(context => context.editor === editor)!.data
+    for (const { editor } of [alice, bob]) expect(shownTo(editor)).toMatchObject({ kind: 'pie', grid: cell(1, 1, '-3')({ grid } as ChartData).grid })
+  })
+
+  it('never writes rows it refuses to show over the real ones: a title edit keeps them', async () => {
+    const { alice } = pair([chart(grid)])
+    const context = (await writer(alice.editor), shown.contexts.find(item => item.editor === alice.editor)!)
+    // A value no merge of valid edits makes (only a client that skips the editor could): the chart is drawn without its rows.
+    const at = chartAt(alice.editor) + 1 + alice.editor.state.doc.nodeAt(chartAt(alice.editor))!.child(0).nodeSize + 2
+    alice.editor.view.dispatch(alice.editor.state.tr.setNodeAttribute(at, 'value', 'abc'))
+    context.update!(normalizeChart({ ...context.data, title: 'Nový' }))
+    const node = alice.editor.state.doc.nodeAt(chartAt(alice.editor))!
+    expect(node.attrs.data.title).toBe('Nový')
+    expect(node.child(1).child(1).attrs.value).toBe('abc')
+    expect(node.childCount).toBe(4)
+  })
+
   it('leaves a live chart of the old shape to the server: an edit keeps its grid in the data, read the same by every peer', async () => {
     const legacy: JSONContent = { type: 'chart', attrs: { data: { ...base, grid: [['a', 'b'], ['c', '1']] } } }
     const { alice, bob } = pair([legacy])

@@ -21,7 +21,7 @@ const chartKind = (text: string) => pickNamedChoice(text, (['bar', 'line', 'pie'
 function definition(insertCommand?: MarkdownPluginCommand<ChartData>) {
   return defineMarkdownBlockModule<ChartData>({
     // The grid is the node's rows of cells (charts 2): two people changing different cells of one chart both keep their change.
-    id: 'charts', name: 'chart', gridField: 'grid', gridCellLength: 2000, stubHeight: () => 389, dataValidator: 'chart', get label() { return chartsStrings.label }, get description() { return chartsStrings.slashDescription }, icon: 'bar-chart-3', keywords: ['graf', 'chart', 'sloupce', 'kolac'], defaults: defaultChart, insertCommand,
+    id: 'charts', name: 'chart', gridField: 'grid', gridCellLength: 2000, normalizeMerged: value => normalizeChart(value, true), stubHeight: () => 389, dataValidator: 'chart', get label() { return chartsStrings.label }, get description() { return chartsStrings.slashDescription }, icon: 'bar-chart-3', keywords: ['graf', 'chart', 'sloupce', 'kolac'], defaults: defaultChart, insertCommand,
     // `/graf koláč`: that kind of chart.
     parameter: { get label() { return chartsStrings.label }, data: text => { const kind = chartKind(text); return kind && { ...defaultChart, kind } },
       title: text => `${chartsStrings.label}: ${kindLabel(chartKind(text)!)}` },

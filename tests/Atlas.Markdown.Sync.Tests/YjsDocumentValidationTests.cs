@@ -160,6 +160,29 @@ public sealed class YjsDocumentValidationTests
         }
         Assert.Equal("""[["a","Kc"],["x","2"]]""", Grid(Alice(AnyString(At.Under(1, 10, "value"), "2")), Bob(AnyString(At.Under(1, 5, "value"), "Kc"))));
         Assert.Equal("""[["a","b"],["x","3"]]""", Grid(Alice(AnyString(At.Under(1, 10, "value"), "2")), Bob(AnyString(At.Under(1, 10, "value"), "3"))));
+        // Alice makes the chart a pie while Bob types a negative value: each was valid, so the merge is admitted (the editor shows it, the next
+        // write makes it whole); refusing it would end Bob's session.
+        var pie = Alice(Item(8, At.Under(1, 0, "data"), body =>
+        {
+            VarUint(body, 1);
+            body.Add(118); VarUint(body, 5);
+            String(body, "version"); body.Add(125); body.Add(1);
+            String(body, "title"); body.Add(119); String(body, "T");
+            String(body, "kind"); body.Add(119); String(body, "pie");
+            String(body, "source"); body.Add(126);
+            String(body, "sourceStatus"); body.Add(126);
+        }));
+        Assert.Equal("""[["a","b"],["x","-3"]]""", Grid(pie, Bob(AnyString(At.Under(1, 10, "value"), "-3"))));
+    }
+
+    [Fact]
+    public void A_stored_chart_keeps_every_row_as_wide_as_its_header_and_a_pie_without_negative_values()
+    {
+        static string Stored(string kind, string rows) => $$$"""{"format":"atlas-rich","version":1,"plugins":[{"id":"charts","version":2}],"document":{"type":"doc","content":[{"type":"chart","attrs":{"data":{"version":1,"title":"","kind":"{{{kind}}}","source":null,"sourceStatus":null}},"content":[{{{rows}}}]}]}}""";
+        static string Row(params string[] values) => "{\"type\":\"chartRow\",\"content\":[" + string.Join(",", values.Select(value => "{\"type\":\"chartCell\",\"attrs\":{\"value\":\"" + value + "\"}}")) + "]}";
+        Assert.Null(MarkdownDocumentValidator.Builtin.Validate(Stored("bar", Row("a", "b") + "," + Row("x", "-1"))));
+        Assert.Contains("same width", MarkdownDocumentValidator.Builtin.Validate(Stored("bar", Row("a", "b") + "," + Row("x", "1", "hidden")))!.Message);
+        Assert.Contains("negative", MarkdownDocumentValidator.Builtin.Validate(Stored("pie", Row("a", "b") + "," + Row("x", "-1")))!.Message);
     }
 
     [Fact]

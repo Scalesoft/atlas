@@ -443,16 +443,17 @@ public sealed class RequirementsOverviewJobTests
 
     /// <summary>Migration 2026121310 and the job pages.chart-grid over charts of 5.3 (charts 1, the grid in the data): a page whose working,
     /// published and older history revisions hold one, a page with unsaved live edits, a page already in the 5.4 shape, a board block holding
-    /// such a chart and one holding a diagram. The run moves each grid into the chart's rows and raises the declaration to 2 in the working and
-    /// published revisions in place (the Markdown the same fence), leaves history as stored, defers the live page, then rewrites the chart
-    /// block (its version kept) and leaves the other; once the live edits are saved the next run converts that page too, and a run after it
-    /// changes nothing.</summary>
+    /// such a chart, one holding a diagram and a chart block being edited live. The run moves each grid into the chart's rows and raises the
+    /// declaration to 2 in the working and published revisions in place (the Markdown the same fence), leaves history as stored, defers the live
+    /// page and the live block, then rewrites the chart block (its version kept) and leaves the other; once the live edits are saved and the
+    /// block's document is gone the next run converts them too, and a run after it changes nothing.</summary>
     [PostgreSqlFact]
     public async Task Migration_2026121310_moves_chart_grids_into_rows_in_place_in_pages_and_board_blocks_and_leaves_history_and_live_pages()
     {
         await using var schema = await DisposableSchema.CreateAsync("atlas_chart_grid_");
         await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026121310);
-        const string Board = "00000000-0000-0000-0000-0000000000d1", ChartBlock = "00000000-0000-0000-0000-0000000000d2", DiagramBlock = "00000000-0000-0000-0000-0000000000d3";
+        const string Board = "00000000-0000-0000-0000-0000000000d1", ChartBlock = "00000000-0000-0000-0000-0000000000d2", DiagramBlock = "00000000-0000-0000-0000-0000000000d3",
+            LiveBlock = "00000000-0000-0000-0000-0000000000d4";
         string Props(string revision) => "{\"block\":" + JsonNode.Parse(revision)!["document"]!["content"]![0]!.ToJsonString(RichDocument.JsonWrite) + "}";
         var diagram = """{"block":{"type":"diagram","attrs":{"data":{"version":1,"caption":""}},"content":[{"type":"text","text":"graph TD"}]}}""";
         await OutboxTests.ExecuteAsync(schema.ConnectionString, $"""
@@ -472,7 +473,9 @@ public sealed class RequirementsOverviewJobTests
               VALUES ('{Board}','{Space}','Tabule',2,now(),'{Writer}',now(),false,1024);
             INSERT INTO "BoardItem"("Id","BoardId","Kind","X","Y","Width","Height","Z","Version","IsDeleted","PropsJson") VALUES
               ('{ChartBlock}','{Board}','block',0,0,400,300,1,7,false,'{Props(Shape53Chart("6"))}'),
-              ('{DiagramBlock}','{Board}','block',0,400,400,300,2,3,false,'{diagram}');
+              ('{DiagramBlock}','{Board}','block',0,400,400,300,2,3,false,'{diagram}'),
+              ('{LiveBlock}','{Board}','block',400,0,400,300,3,2,false,'{Props(Shape53Chart("6"))}');
+            INSERT INTO "BoardItemCollaboration"("ItemId","Generation","UpdatedAt") VALUES ('{LiveBlock}','00000000-0000-0000-0000-0000000000c3',now());
             """);
         await using var host = await AtlasTestHost.CreateAsync(schema, modules: TestModules.AllEnabled);
         Assert.Equal("1,Aktualizace na verzi 5.4 (data grafu v buňkách)", await OutboxTests.ScalarAsync(host.ConnectionString, $"""
@@ -486,7 +489,7 @@ public sealed class RequirementsOverviewJobTests
         async Task<string> Block(string item) => (string)(await OutboxTests.ScalarAsync(host.ConnectionString,
             $"""SELECT "Version" || ',' || ("PropsJson" = '{Props(Shape54Chart("6"))}'::jsonb) || ',' || ("PropsJson" = '{diagram}'::jsonb) FROM "BoardItem" WHERE "Id"='{item}'"""))!;
 
-        Assert.Equal("succeeded,2,2,1,0,1", await Run());
+        Assert.Equal("succeeded,2,2,2,0,1", await Run());
         foreach (var (revision, value) in new[] { (Published, "2"), (Working, "3") })
         {
             var content = await ContentAsync(host, revision);
@@ -500,12 +503,15 @@ public sealed class RequirementsOverviewJobTests
         Assert.Equal(Shape54Chart("5"), await ContentAsync(host, PlainWorking));
         Assert.Equal("7,true,false", await Block(ChartBlock));
         Assert.Equal("3,false,true", await Block(DiagramBlock));
+        Assert.Equal("2,false,false", await Block(LiveBlock));
 
         // Once the live edits are saved, the next run converts that page too; a run after it changes nothing.
         await OutboxTests.ExecuteAsync(host.ConnectionString, $"""
             UPDATE "PageCollaboration" SET "LastSavedSequence"="Sequence" WHERE "PageId"='{Live}';
+            DELETE FROM "BoardItemCollaboration" WHERE "ItemId"='{LiveBlock}';
             """);
-        Assert.Equal("succeeded,1,1,0,0,0", await Run());
+        Assert.Equal("succeeded,1,1,0,0,1", await Run());
+        Assert.Equal("2,true,false", await Block(LiveBlock));
         Assert.Equal(Shape54Chart("4"), await ContentAsync(host, LiveWorking));
         var before = await AllContentAsync(host) + await Block(ChartBlock) + await Block(DiagramBlock);
         Assert.Equal("succeeded,0,0,0,0,0", await Run());
