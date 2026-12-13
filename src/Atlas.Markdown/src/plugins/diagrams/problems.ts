@@ -191,10 +191,10 @@ export function describeParseError(cause: unknown, source: string): DiagramProbl
 /**
  * A second diagram glued after the first, the likely cause when Mermaid refuses a source (its own error would only name a confusing
  * token). Asked only after Mermaid failed: a node may well be called `timeline` or `pie`. The fix keeps the source before the second
- * diagram; a caption a copied block carried above its „Diagram (Mermaid):“ goes with it. That line is the caption when it stands as
- * a paragraph of its own (a blank line above it: how a copy's text separates blocks and how Markdown reads the text form back), or
- * when Mermaid (`parses`) reads the first diagram without it and not with it. A line glued to the first diagram that Mermaid reads as
- * a statement of it (a one-word caption is a node) stays: the drawing shows it.
+ * diagram; a caption a copied block carried above its „Diagram (Mermaid):“ goes with it. That line is the caption when Mermaid
+ * (`parses`) does not read the first diagram with it, and either it stands as a paragraph of its own (a blank line above it: how a
+ * copy's text separates blocks and how Markdown reads the text form back) or Mermaid reads the first diagram without it. A line Mermaid
+ * reads as a statement of the first diagram (a one-word caption is a node) stays: the drawing shows it, and no statement is lost.
  */
 export async function twoDiagramsProblem(source: string, parses: (text: string) => Promise<boolean>): Promise<DiagramProblem | undefined> {
   const second = secondDiagramLine(source)
@@ -206,7 +206,7 @@ export async function twoDiagramsProblem(source: string, parses: (text: string) 
     while (above >= 0 && !before[above]!.trim()) above--
     const without = before.slice(0, above).join('\n').trimEnd()
     const paragraph = above > 0 && !before[above - 1]!.trim()
-    if (above > 0 && without.split('\n').some(line => !comment.test(line)) && (paragraph || (!(await parses(first)) && await parses(without)))) first = without
+    if (above > 0 && without.split('\n').some(line => !comment.test(line)) && !(await parses(first)) && (paragraph || await parses(without))) first = without
   }
   return { line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: first } }
 }

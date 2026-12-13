@@ -117,6 +117,7 @@ export function moveBranch(source: string, index: number, under: number): string
   const block = lines.slice(node.line, moving.last + 1).map(line => line.trim() ? indent + (line.startsWith(was) ? line.slice(was.length) : line.trimStart()) : line)
   const target = branch(mindmap, under).last
   lines.splice(node.line, block.length)
-  lines.splice(target > moving.last ? target - block.length + 1 : target + 1, 0, ...block)
+  // Under a node below it, or above it with the branch at its end (its parent's last child): the target moved up by the branch's lines.
+  lines.splice(target >= node.line ? target - block.length + 1 : target + 1, 0, ...block)
   return lines.join('\n')
 }

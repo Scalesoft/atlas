@@ -80,6 +80,9 @@ describe('every gesture\'s edit against Mermaid', () => {
     expect(renameBranch(source, 1, 'a (b)')!.split('\n')[2]).toBe('    A["a (b)"]')
     expect(addBranch(source, 1, 'Nová')!.source.split('\n').slice(3, 6)).toEqual(['      B(Oblý)', '      C))Bum((', '      N1[Nová]'])
     expect(addBranch(source, 2, 'Nová')!).toEqual({ source: source.replace('      B(Oblý)', '      B(Oblý)\n        N1[Nová]'), id: '3' })
+    // Under the node it already hangs from, or under one above it whose branch it ends: it stays before the next sibling.
+    expect(moveBranch('mindmap\n  Root\n    A\n      X\n        B\n    C', 3, 1)).toBe('mindmap\n  Root\n    A\n      X\n      B\n    C')
+    expect(moveBranch('mindmap\n  Root\n    A\n      B\n    C', 2, 1)).toBe('mindmap\n  Root\n    A\n      B\n    C')
     expect(moveBranch(source, 4, 2)!.split('\n').slice(2, 8)).toEqual(['    A[Hranatý]', '      B(Oblý)', '        D)Mrak(', '          E{{Šestiúhelník}}', '      C))Bum((', '    Holý text'])
   })
 })

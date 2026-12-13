@@ -310,7 +310,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const current = () => drawing.stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
     // Fit, out, natural size, in (and Ctrl with the wheel) in the dialog's preview: it opens with the preview's own fitting.
-    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current })
+    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current, zoomed: () => handles?.refresh() })
     previewPane.append(previewZoom.controls)
     const zoom = (opener: HTMLElement) => {
       const drawn = current(); if (!drawn) return

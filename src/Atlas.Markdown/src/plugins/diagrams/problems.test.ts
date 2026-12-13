@@ -15,7 +15,9 @@ describe('diagram source problems', () => {
     // The caption a copied block carried above its „Diagram (Mermaid):“ goes with the second diagram: Mermaid reads the first one
     // without that line and not with it. A last statement Mermaid reads stays.
     expect(await twoDiagramsProblem(`${first}\nPostup objednávky\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ line: 5, fix: { source: first } })
-    expect(await twoDiagramsProblem(`${first}\n\nPostup\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ fix: { source: first } })
+    expect(await twoDiagramsProblem(`${first}\n\nPostup objednávky\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ fix: { source: first } })
+    // A statement after a blank line that Mermaid reads with the first diagram is no caption.
+    expect(await twoDiagramsProblem(`${first}\n\n  classDef done fill:#9f9\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ fix: { source: `${first}\n\n  classDef done fill:#9f9` } })
     expect(await twoDiagramsProblem(`${first}\n  B --> C\nDiagram (Mermaid):\nflowchart LR\n  A --> B`, parses)).toMatchObject({ fix: { source: `${first}\n  B --> C` } })
     // A second header is no copy: nothing above it is a caption.
     expect(await twoDiagramsProblem('flowchart LR\n  A --> B\nPostup objednávky\nsequenceDiagram\n  A->>B: x', parses))

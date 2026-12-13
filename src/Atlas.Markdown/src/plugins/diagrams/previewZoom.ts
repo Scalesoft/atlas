@@ -12,9 +12,11 @@ export interface PreviewZoomOptions {
   /** The drawing's host (its shadow root holds the SVG). */
   readonly host: HTMLElement
   readonly drawing: () => SVGSVGElement | null
+  /** The drawing has another size: the handles over it are placed anew. */
+  readonly zoomed?: () => void
 }
 
-export function attachPreviewZoom({ pane, host, drawing }: PreviewZoomOptions): { controls: HTMLElement; reset(): void; destroy(): void } {
+export function attachPreviewZoom({ pane, host, drawing, zoomed }: PreviewZoomOptions): { controls: HTMLElement; reset(): void; destroy(): void } {
   const doc = pane.ownerDocument
   const controls = doc.createElement('div'); controls.className = 'md-diagram-zoom'; controls.setAttribute('role', 'group'); controls.setAttribute('aria-label', diagramsStrings.zoomLabel)
   const button = (label: string, icon?: MarkdownIconName) => {
@@ -33,17 +35,23 @@ export function attachPreviewZoom({ pane, host, drawing }: PreviewZoomOptions): 
     const svg = drawing(), width = svg ? natural(svg).width : 0
     return svg && width ? svg.getBoundingClientRect().width / width : 1
   }
+  // Only in the open dialog (runtime.ts marks the drawing `data-zoomed`): on the page a new drawing measures nothing.
   const sync = () => {
+    if (!host.hasAttribute('data-zoomed')) return
     const percent = Math.round(shown() * 100)
     actual.textContent = `${percent} %`
     actual.title = diagramsStrings.zoomActual(percent); actual.setAttribute('aria-label', actual.title)
-    out.disabled = shown() <= MIN; zoomIn.disabled = shown() >= MAX
+    // aria-disabled, not disabled: the button keeps the keyboard at a limit (zoom clamps, so a press there changes nothing).
+    out.setAttribute('aria-disabled', String(shown() <= MIN)); zoomIn.setAttribute('aria-disabled', String(shown() >= MAX))
   }
   /** Zooms to `next` keeping the point under `at` (screen pixels; the preview's middle by default) where it is; a step moves smoothly. */
-  const zoom = (next: number, at?: { x: number; y: number }, smooth = true) => {
+  const zoom = (next: number, at?: { x: number; y: number }, smooth = true, min = MIN) => {
     const svg = drawing()
     if (!svg || !natural(svg).width) return
-    next = Math.min(MAX, Math.max(MIN, next))
+    // Below the smallest step (a fitted wide drawing) a step out stays where it is instead of jumping in.
+    next = Math.min(MAX, Math.max(Math.min(min, shown()), next))
+    // A step still moving is measured at its end: its transform would skew where the point under the pointer is.
+    for (const animation of svg.getAnimations?.() ?? []) animation.cancel()
     const room = pane.getBoundingClientRect(), x = at?.x ?? room.left + room.width / 2, y = at?.y ?? room.top + room.height / 2
     const before = svg.getBoundingClientRect(), fx = before.width ? (x - before.left) / before.width : .5, fy = before.height ? (y - before.top) / before.height : .5
     scale = next
@@ -51,21 +59,22 @@ export function attachPreviewZoom({ pane, host, drawing }: PreviewZoomOptions): 
     const after = svg.getBoundingClientRect()
     pane.scrollLeft += after.left + fx * after.width - x; pane.scrollTop += after.top + fy * after.height - y
     sync()
-    if (!smooth || !after.width) return
+    if (!smooth || !after.width) { zoomed?.(); return }
     // The drawing has its new size at once (the scroll follows it); it only grows or shrinks to it from the old one, a transform.
     const placed = svg.getBoundingClientRect(), motion = markdownMotion(pane)
-    animateMarkdownMotion(svg, [{ transform: `scale(${before.width / after.width})`, transformOrigin: `${x - placed.left}px ${y - placed.top}px` }, { transform: 'none', transformOrigin: `${x - placed.left}px ${y - placed.top}px` }],
-      { duration: motion.duration('fast'), fill: 'none' }, motion)
+    void animateMarkdownMotion(svg, [{ transform: `scale(${before.width / after.width})`, transformOrigin: `${x - placed.left}px ${y - placed.top}px` }, { transform: 'none', transformOrigin: `${x - placed.left}px ${y - placed.top}px` }],
+      { duration: motion.duration('fast'), fill: 'none' }, motion).finished.then(() => zoomed?.(), () => undefined)
   }
   out.onclick = () => zoom(shown() / STEP)
   zoomIn.onclick = () => zoom(shown() * STEP)
   actual.onclick = () => zoom(1)
   fit.onclick = () => {
     const svg = drawing(), size = svg && natural(svg)
-    if (!size?.width || !size.height) return
+    if (!size?.width || !size.height || pane.clientWidth <= 0) return
     const style = doc.defaultView?.getComputedStyle(host.parentElement ?? host)
     const padX = (parseFloat(style?.paddingLeft ?? '') || 0) + (parseFloat(style?.paddingRight ?? '') || 0), padY = (parseFloat(style?.paddingTop ?? '') || 0) + (parseFloat(style?.paddingBottom ?? '') || 0)
-    zoom(Math.min((pane.clientWidth - padX) / size.width, (pane.clientHeight - padY) / size.height))
+    // A drawing many times wider than the preview fits it too, below the smallest step.
+    zoom(Math.min((pane.clientWidth - padX) / size.width, (pane.clientHeight - padY) / size.height), undefined, true, 0)
   }
   // Ctrl or ⌘ with the wheel, as a touchpad's pinch arrives: a wheel's notch (100) is about one step, a pinch's small deltas go smoothly.
   const wheel = (event: WheelEvent) => {

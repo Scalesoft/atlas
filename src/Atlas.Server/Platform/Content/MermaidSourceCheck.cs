@@ -182,9 +182,11 @@ public static partial class MermaidSourceCheck
                 at = end;
             }
         }
-        for (var at = pipes ? line.IndexOf('|') : -1; at >= 0; at = line.IndexOf('|', at + 1))
+        // A pipe inside a quoted node label is its text, no link's: the quoted spans are blanked before the pipes are paired.
+        var bare = QuotedSpan().Replace(line, match => new string(' ', match.Length));
+        for (var at = pipes ? bare.IndexOf('|') : -1; at >= 0; at = bare.IndexOf('|', at + 1))
         {
-            var end = line.IndexOf('|', at + 1);
+            var end = bare.IndexOf('|', at + 1);
             if (end < 0)
             {
                 break;
@@ -207,6 +209,9 @@ public static partial class MermaidSourceCheck
         }
         return result.ToString();
     }
+
+    [GeneratedRegex("\"[^\"]*\"")]
+    private static partial Regex QuotedSpan();
 
     [GeneratedRegex(@"^\s*(?:%%.*)?$")]
     private static partial Regex Comment();

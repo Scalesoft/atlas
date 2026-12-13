@@ -28,7 +28,7 @@ const page = ref<MarkdownRichValue>({
       diagram("sequenceDiagram\n  Klient->>Server: Požadavek\n  loop každou minutu\n    Server-->>Klient: Odpověď\n  end"),
       diagram("stateDiagram-v2\n  [*] --> Navrh\n  Navrh --> Schvaleni : odeslat\n  Schvaleni --> Hotovo : schválit\n  Schvaleni --> Navrh : vrátit\n  Hotovo --> [*]", "Stavy zakázky"),
       diagram("classDiagram\n  class Zvire[\"Zvíře\"]\n  Zvire <|-- Kachna : dědí\n  Zvire \"1\" *-- \"*\" Noha : má\n  Kachna ..> Rybnik", "Třídy"),
-      diagram("erDiagram\n  ZAKAZNIK[\"Zákazník\"] ||--o{ OBJEDNAVKA : dělá\n  OBJEDNAVKA ||--|{ POLOZKA : obsahuje", "Entity"),
+      diagram("erDiagram\n  ZAKAZNIK[\"Zákazník\"]\n  ZAKAZNIK ||--o{ OBJEDNAVKA : dělá\n  OBJEDNAVKA ||--|{ POLOZKA : obsahuje", "Entity"),
       diagram("mindmap\n  root((Atlas))\n    Stránky\n      Diagramy\n      Tabulky\n    Tabule\n      Spojnice", "Myšlenková mapa"),
       text("Velký diagram: v dialogu ho „Přizpůsobit oknu“ v pravém horním rohu náhledu vejde celý, −/+ a Ctrl s kolečkem ho přiblíží kolem ukazatele."),
       diagram(`flowchart LR\n${Array.from({ length: 24 }, (_, index) => `  K${index}[Krok ${index + 1}] --> K${index + 1}[Krok ${index + 2}]`).join("\n")}`, "Dlouhý postup"),

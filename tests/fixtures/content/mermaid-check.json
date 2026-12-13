@@ -19,6 +19,7 @@
     { "name": "a link from end", "source": "flowchart LR\n  end --> A", "lines": [2] },
     { "name": "end among others", "source": "flowchart LR\n  A & end --> B", "lines": [2] },
     { "name": "an end with no subgraph", "source": "flowchart LR\n  A\n  end", "lines": [3] },
+    { "name": "pipes inside a quoted label", "source": "flowchart LR\n  A[\"a | (b) | c\"] --> B", "lines": [] },
     { "name": "link texts around a round node", "source": "flowchart LR\n  A -->|x| B(round) -->|y| C", "lines": [] },
     { "name": "a block diagram pasted twice", "source": "block-beta\n  block:g1\n    a\n  end\nblock-beta", "lines": [5] },
     { "name": "two diagrams pasted", "source": "flowchart LR\n  A --> B\nflowchart TD\n  C --> D", "lines": [3] },
