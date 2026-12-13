@@ -89,3 +89,15 @@ it('keeps a decorative heading above the rows of a command list through updates 
   expect(plain.element.querySelector('.md-suggestion-heading')).toBeNull()
   expect(plain.element.classList.contains('has-heading')).toBe(false)
 })
+
+it('leaves its rows to the popup that is fading them out: destroying the list of a leaving popup does not pull it from under the fade', () => {
+  const list = createSuggestionList({ document, label: 'Results', onSelect: vi.fn() })
+  const portal = document.createElement('div'); portal.className = 'md-suggestion-popup'; portal.append(list.element); document.body.append(portal)
+  portal.dataset.leaving = ''
+  list.destroy()
+  expect(portal.contains(list.element)).toBe(true)
+  // Anywhere else (a panel's own field list) it is removed as before.
+  const own = createSuggestionList({ document, label: 'Results', onSelect: vi.fn() })
+  document.body.append(own.element); own.destroy()
+  expect(own.element.isConnected).toBe(false)
+})

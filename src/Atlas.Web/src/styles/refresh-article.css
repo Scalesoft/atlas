@@ -208,7 +208,7 @@
 .atlas .document-body .md-callout .md-callout-label { color: var(--callout-ink); }
 /* Quotes keep the typographic rule, in the neutral line colour. */
 .atlas .document-body .md-editor.paper .editor-body blockquote { margin: 18px 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--line); color: var(--muted); font-style: normal; }
-.atlas .document-body .md-editor.paper .editor-body hr { margin: 28px 0; }
+.atlas .document-body .md-editor.paper .editor-body hr:not(.bb-popover hr) { margin: 28px 0; }
 
 /* Tables of a page: an outlined card, a tinted header row and horizontal rules only. */
 /* A table wider than the text scrolls inside its own box, never the page. A soft shadow on the side where more columns

@@ -241,3 +241,25 @@ test('a reduced-motion popover only fades: no transform keyframe plays', () => {
   assert.match(reduced, /@keyframes md-popover-enter\s*\{ from \{ opacity: 0; \} to \{ opacity: 1; \} \}/, 'under reduced motion the popover enters with a fade and no transform')
   assert.match(reduced, /@keyframes md-popover-leave\s*\{ from \{ opacity: 1; \} to \{ opacity: 0; \} \}/, 'and leaves the same way')
 })
+
+test('a disabled row of the table menu looks disabled and takes no hover (.bb-table-actions > button)', () => {
+  const css = sheets.find(({ name }) => name === 'controls.css').text.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(css, /\.md-editor \.bb-table-actions > button:disabled[^{]*\{[^}]*opacity:\s*\.5[^}]*cursor:\s*not-allowed/, 'a disabled menu row is drawn at .5')
+  assert.match(css, /\.md-context-menu \[role\^="menuitem"\]\):hover:not\(:disabled, \[aria-disabled=true\]\)/, 'its hover skips a disabled row')
+})
+
+test('the image resize handle has a hit area of at least 24 x 44 px beyond its look', () => {
+  const css = sheets.find(({ name }) => name === 'imageControls.css').text.replace(/\/\*[\s\S]*?\*\//g, '')
+  const handle = css.match(/\.md-image-view \.md-image-resize\s*\{([^}]*)\}/)[1]
+  const [width, height] = [Number(handle.match(/(?<![\w-])width:\s*(\d+)px/)[1]), Number(handle.match(/(?<![\w-])height:\s*(\d+)px/)[1])]
+  const reach = css.match(/\.md-image-view \.md-image-resize::before\s*\{[^}]*inset:\s*(-?\d+)px\s+(-?\d+)px/)
+  assert.ok(reach, 'the handle has a ::before that widens its hit area')
+  assert.ok(width + 2 * -Number(reach[2]) >= 24 && height + 2 * -Number(reach[1]) >= 44, `${width + 2 * -Number(reach[2])} x ${height + 2 * -Number(reach[1])}`)
+})
+
+test('the separator of the table menu out-ranks the document\'s own hr rule (the menu sits inside .editor-body)', () => {
+  const css = sheets.find(({ name }) => name === 'tables.css').text.replace(/\/\*[\s\S]*?\*\//g, '')
+  const rule = css.match(/(\.md-editor \.editor-body \.bb-popover\.bb-table-actions hr)\s*\{([^}]*)\}/)
+  assert.ok(rule, 'a rule of at least the specificity of `.md-editor.paper .editor-body hr` names the separator')
+  for (const declaration of [/height:\s*0/, /margin:\s*4px 0/, /background:\s*none/]) assert.match(rule[2], declaration)
+})

@@ -102,7 +102,7 @@
 }
 :is(.md-editor .bb-item, .md-editor .bb-table-actions > button, .md-context-menu [role^="menuitem"]) svg { width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); flex: 0 0 auto; }
 :is(.md-editor .bb-item, .md-editor .bb-table-actions > button, .md-context-menu [role^="menuitem"]):focus-visible { background: var(--bg-3, #e2eef0); }
-@media (hover: hover) and (pointer: fine) { :is(.md-editor .bb-item, .md-editor .bb-table-actions > button, .md-context-menu [role^="menuitem"]):hover { background: var(--bg-3, #e2eef0); } }
+@media (hover: hover) and (pointer: fine) { :is(.md-editor .bb-item, .md-editor .bb-table-actions > button, .md-context-menu [role^="menuitem"]):hover:not(:disabled, [aria-disabled=true]) { background: var(--bg-3, #e2eef0); } }
 :is(.md-editor .bb-item, .md-editor .bb-table-actions > button, .md-context-menu [role^="menuitem"]):is(.on, [aria-checked=true]) { background: var(--accent-soft, #e3f4f7); color: var(--chip-accent-fg, #164f5a); }
 .md-editor .bb-item-mark { display: inline-flex; width: 22px; flex: 0 0 auto; color: var(--text-dim, #49676e); }
 .md-editor .bb-item-mark svg { width: var(--icon-sm, 16px); height: var(--icon-sm, 16px); }
@@ -167,6 +167,8 @@
 }
 :is(.md-editor .bubble-menu, .md-context-toolbar, .md-outline-controls, .md-recovery-panel, .md-review-error, .md-review-recovery) .bb:disabled,
 :is(.md-btn, .md-btn-primary, .md-context-popover-body button):disabled, button:is(.md-btn, .md-btn-primary)[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
+/* A row of the table menu that cannot act (Sort where there is nothing to sort) is drawn disabled too, and takes no hover (above). */
+.md-editor .bb-table-actions > button:disabled, .md-editor .bb-table-actions > button[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
 :is(.md-context-toolbar, .md-context-popover, .md-picker) [hidden], :is(.md-context-toolbar, .md-btn, .md-btn-primary)[hidden] { display: none !important; }
 /* A press scales (the app's --atlas-press, the editor's own token alone) and never travels; a disabled control does not react. */
 :is(.md-btn, .md-btn-primary, .md-context-toolbar .bb, .md-editor .bubble-menu .bb, .md-context-menu [role^="menuitem"]):active:not(:disabled, [aria-disabled=true]) { transform: scale(var(--atlas-press, var(--md-motion-press))); }

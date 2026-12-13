@@ -13,6 +13,9 @@
   font-size: 13px;
   animation: md-popover-enter var(--md-motion-menu) var(--md-motion-ease) both;
 }
+/* Closed, the menu leaves the way it came, quicker (as every menu of the host closes); only a fade under reduced motion (controls.css).
+   Its portal is inert and removed when this ends (features/suggestions/popup.ts). */
+.md-suggestion-popup[data-leaving] .md-suggestion-list { animation: md-popover-leave var(--md-motion-fast) var(--md-motion-ease) both; }
 /* A panel's search field's rows (field.ts): inside the panel, not a floating frame of their own. */
 .md-suggestion-list.md-suggestion-field-list { width: 100%; max-height: 300px; margin-top: 8px; padding: 0; border: 0; box-shadow: none; background: transparent; animation: none; }
 /* D7: its room is reserved from the start (three rows), and a slow answer shows rows of the row's height, not a line of text (field.ts). */

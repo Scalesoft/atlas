@@ -6,6 +6,8 @@
 .md-image-view .md-image-viewport.md-component-selected,
 .md-image-view.ProseMirror-selectednode:not(.md-image-readonly) .md-image-viewport,
 .md-image-view.md-image-resizing .md-image-viewport { outline: 2px solid var(--accent, #58a9b9); outline-offset: var(--focus-offset, 2px); }
+/* The handle is 9 x 34 px to look; a finger or a pointer needs more: its hit area reaches 25 x 46 px (the button is absolutely positioned). */
+.md-image-view .md-image-resize::before { content: ''; position: absolute; inset: -6px -8px; }
 .md-image-view .md-image-resize {
   position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); width: 9px; height: 34px;
   padding: 0; border: 2px solid var(--bg-2, #edf5f6); border-radius: 8px; background: var(--accent, #58a9b9);
