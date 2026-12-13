@@ -12,6 +12,7 @@ import { computed, ref, useId, watchEffect } from 'vue'
 import { MarkdownIcon } from '../icons'
 import { SILENT_LEVELS, connectionPresentation } from './connectionPresentation'
 import { collaborationStrings } from './strings/collaboration'
+import { formatMarkdownSeconds } from '../core/numberFormat'
 import type { MarkdownEditorState } from '../core/types'
 
 const props = defineProps<{ state: MarkdownEditorState }>()
@@ -60,7 +61,7 @@ const peerNames = computed(() => props.state.peers.map(peer => peer.name).join('
 const latency = computed(() => {
   const value = props.state.link?.latencyMs
   if (value === null || value === undefined) return collaborationStrings.notMeasuredYet
-  return value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`
+  return value < 1000 ? `${Math.round(value)} ms` : formatMarkdownSeconds(value)
 })
 const outages = computed(() => {
   const drops = props.state.link?.drops ?? 0

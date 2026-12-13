@@ -90,7 +90,7 @@ it('reports measurements a person can act on', async () => {
   expect(detail.textContent).toContain('Bob')
   current.value = { ...online, link: { latencyMs: 2400, drops: 1, stalled: false } }
   await nextTick()
-  expect(detail.textContent).toContain('2.4 s')
+  expect(detail.textContent).toContain('2,4 s')
   expect(detail.textContent).toContain('1 výpadek')
   expect(detail.textContent).toContain('nikdo další')
   current.value = { ...online, link: { latencyMs: null, drops: 3, stalled: false } }
