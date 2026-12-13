@@ -63,7 +63,8 @@ Kalendář a události zatím součástí nejsou.
 ## Ovládání klávesnicí
 
 Z kurzoru v dokumentu přejde **Alt+F10** na úchyt aktuálního vrchního bloku bez
-předchozího najetí myší. Enter nebo mezerník vybere komponentu; Tab otevře její
+předchozího najetí myší. Je-li komponenta vybraná, vstoupí Alt+F10 (jako Tab) rovnou
+do její kontextové lišty a Escape z lišty vrátí focus na vybranou komponentu. Enter nebo mezerník vybere komponentu; Tab otevře její
 kontextovou lištu. Stejný Tab funguje po nativním klávesnicovém výběru atomu.
 Na liště fungují šipky vlevo/vpravo, Home/End a běžné Tab pořadí. Shift+Tab
 z první akce nebo Escape vrací focus do editoru. Escape z formuláře nejdřív
@@ -221,8 +222,11 @@ inline do stínového DOM (označitelný text, Ctrl+F, čtečky) přes allowlist
 a atributů bez skriptů, událostí, cizích odkazů a `url()` mimo kresbu; při
 syntaktické chybě zůstane poslední platný náhled a česká chyba u řádku zdroje.
 Náhled v dialogu diagramu se přibližuje a oddaluje (tlačítka, Ctrl+kolečko,
-sevření touchpadu) a „Přizpůsobit oknu“ ho vejde celý; zvolené přiblížení je
-podíl přirozené velikosti kresby, takže platí i pro kresby při dalším psaní.
+sevření touchpadu) a „Přizpůsobit oknu“ ho vejde celý; dialog se otevírá s kresbou
+celou v náhledu (nejvýš v přirozené velikosti) a přizpůsobuje ji, dokud čtenář
+nepřiblíží. Kroky, meze 5–400 % a pohyb jsou tytéž jako na tabuli (`zoomStep`).
+Zvolené přiblížení je podíl přirozené velikosti kresby, takže platí i pro kresby
+při dalším psaní.
 Tahátka (přímá úprava v náhledu) mají vývojový, stavový, třídní, ER a sekvenční
 diagram a myšlenková mapa; každé gesto zapíše jednu minimální textovou úpravu
 zdroje (vlastní krok Zpět, slučuje se se souběžným psaním jako text).

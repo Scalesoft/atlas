@@ -24,7 +24,7 @@ const page = ref<MarkdownRichValue>({ format: "atlas-rich", version: 1, plugins:
 <template>
   <SettingsPage title="API ve stránce" description="Blok API (lomítko „API“) je ve stránce karta pevné výšky bez vlastního posuvníku; dokumentace a YAML se otevírají v panelu přes celou výšku okna.">
     <SettingsSection title="Karta API upravitelná na místě"
-      description="Klepnutí na název souboru ho přepíše (Enter uloží, Esc vrátí), tři volby režimu (Dokumentace a vyzkoušení / Dokumentace / Pouze stažení) se použijí hned a jdou vrátit zpět. „Nahrát soubor“ nebo přetažení souboru .yaml, .yml, .json na kartu nahradí specifikaci po stejné kontrole jako YAML; chyba se ukáže pod kartou a stránka se nezmění. Volte tuto kartu místo samostatného formuláře: pole nejsou odděleně od toho, co čtenář uvidí.">
+      description="Klepnutí na název souboru ho přepíše (Enter uloží, Esc vrátí), tři volby režimu s ikonou (Dokumentace a vyzkoušení / Dokumentace / Pouze stažení) se použijí hned a jdou vrátit zpět; čtenář je nevidí a karta pro ně nedrží místo. Zdroj i jeho soubor otevře „Upravit“ v liště vybraného bloku (nebo Enter), karta pro to vlastní tlačítka nemá. Přetažení souboru .yaml, .yml, .json na kartu nahradí specifikaci po stejné kontrole jako YAML; chyba se ukáže pod kartou a stránka se nezmění. Volte tuto kartu místo samostatného formuláře: pole nejsou odděleně od toho, co čtenář uvidí.">
       <div class="openapi-example">
         <!-- @vue-generic {'rich'} --><MarkdownEditor v-model="page" profile="rich" ariaLabel="Ukázka bloku API" :plugins="plugins"
           v-bind="editorChrome" :fullscreenable="false" :class="[theme, 'atlas-document-editor']" />

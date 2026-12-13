@@ -181,7 +181,8 @@ describe('image viewport and editing lifetime', () => {
     await Promise.resolve()
     document.querySelector<HTMLButtonElement>('[aria-label="Velikost a zarovnání"]')!.click()
     const choice = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('.md-image-panel .md-image-choice')].find(button => button.textContent === text)!
-    choice('25 %').click()
+    // Czech by default: a no-break space before the sign, as Intl writes it.
+    choice('25\u00a0%').click()
     expect(data().width).toBe(25)
     choice('Vpravo').click()
     expect(data().align).toBe('right')

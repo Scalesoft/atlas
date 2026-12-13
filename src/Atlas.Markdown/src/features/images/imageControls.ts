@@ -2,6 +2,7 @@ import type { ImagePresentation } from './presentation'
 import { trackMarkdownComposition } from '../modules/composition'
 import { trackMarkdownApplyForm } from '../modules/forms'
 import { markdownStrings } from '../../ui/strings'
+import { formatMarkdownPercent } from '../../core/numberFormat'
 import { imagesStrings } from '../../ui/strings/images'
 
 export type ImagePanel = 'layout' | 'effects' | 'crop' | 'text' | 'replace'
@@ -51,7 +52,7 @@ export function renderImagePanel(options: {
         const opposite = { cropLeft: 'cropRight', cropRight: 'cropLeft', cropTop: 'cropBottom', cropBottom: 'cropTop' } as const
         input.max = String(Math.min(max, 94 - draft[opposite[key as keyof typeof opposite]]))
       }
-      input.value = String(draft[key]); output.value = `${Math.round(draft[key])} %`
+      input.value = String(draft[key]); output.value = formatMarkdownPercent(Math.round(draft[key]))
     })
     label.append(text, output, input); parent.append(label)
   }
@@ -66,7 +67,7 @@ export function renderImagePanel(options: {
     const align = group(imagesStrings.alignLabel); align.className = 'md-image-choice-group'
     for (const [value, label] of [['left', imagesStrings.alignLeft], ['center', imagesStrings.alignCenter], ['right', imagesStrings.alignRight]] as const) choice(align, label, () => { draft.align = value }, () => draft.align === value)
     const widths = group(imagesStrings.widthLabel); widths.className = 'md-image-choice-group'
-    for (const width of [25, 50, 75, 100]) choice(widths, `${width} %`, () => { draft.width = width }, () => draft.width === width)
+    for (const width of [25, 50, 75, 100]) choice(widths, formatMarkdownPercent(width), () => { draft.width = width }, () => draft.width === width)
   } else if (panel === 'effects') {
     const filters = group(imagesStrings.filterLabel); filters.className = 'md-image-filters'
     for (const [filter, title] of [['none', imagesStrings.filterOriginal], ['grayscale', imagesStrings.filterGrayscale], ['sepia', imagesStrings.filterSepia]] as const) {

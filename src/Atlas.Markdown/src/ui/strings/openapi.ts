@@ -58,8 +58,6 @@ export interface OpenApiStrings {
   sourceLabel: string
   draftHint: string
   /** In-place controls on the card (edit mode). */
-  editSpecLabel: string
-  uploadFileLabel: string
   renameFileLabel: string
   notSpecFileError: string
   editorLoadFailed: string

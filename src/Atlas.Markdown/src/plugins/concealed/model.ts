@@ -1,4 +1,4 @@
-import type { MarkdownIconName } from '../../core'
+import { formatMarkdownSeconds, type MarkdownIconName } from '../../core'
 import { concealedStrings } from './strings'
 
 /** How readers uncover the block: by scratching the mist away, or only with an explicit Reveal button. */
@@ -22,7 +22,7 @@ export const MODES: readonly ConcealedRevealMode[] = ['scratch', 'button']
 export const MODE_ICONS: Record<ConcealedRevealMode, MarkdownIconName> = { scratch: 'highlighter', button: 'eye' }
 export const DEFAULTS: ConcealedContentSettings = { reveal: 'scratch', reconcealAfterMs: 1500, completeAtPercent: 70 }
 export type Choice = readonly [number | null, string, string]
-export const seconds = (ms: number) => `${String(ms / 1000).replace('.', ',')} s`
+export const seconds = formatMarkdownSeconds
 /** Built when the panel opens, so a host's `setMarkdownStrings` call takes effect. */
 export function reconcealChoices(): readonly Choice[] {
   const s = concealedStrings

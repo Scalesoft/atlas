@@ -150,8 +150,10 @@ describe('an interaction that loses the right to write', () => {
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
     const data = { version: 1, filename: 'openapi.yaml', source: "openapi: 3.1.0\ninfo:\n  title: Zakázky\n  version: '1.0'\npaths: {}\n" }
     const { controller, host, announced, stored } = mount(createOpenApiPlugin(), [{ type: 'openapi', attrs: { data } }])
+    // The block toolbar's „Upravit“ on the selected card (the card has no button of its own for it).
+    const openSource = () => { host.querySelector<HTMLElement>('.md-openapi-card')!.click(); document.querySelector<HTMLButtonElement>('.md-context-toolbar:not([hidden]) button[aria-label^="Upravit"]')!.click() }
     await ready(host)
-    host.querySelector<HTMLElement>('.md-openapi-edit')!.click()
+    openSource()
     const name = () => document.querySelector<HTMLInputElement>('.md-openapi-source-dialog input')!
     input(name(), 'jiny.yaml')
     const before = stored()
@@ -160,7 +162,7 @@ describe('an interaction that loses the right to write', () => {
     expect(stored()).toBe(before)
     expect(announced).toHaveLength(1)
     controller.setEditable(true); await ready(host)
-    host.querySelector<HTMLElement>('.md-openapi-edit')!.click()
+    openSource()
     expect(name().value).toBe('jiny.yaml')
   })
 

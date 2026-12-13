@@ -26,11 +26,15 @@ describe("OpenAPI", () => {
     document: value,
     selector: '[data-md-module="openapi"]',
     settle: settleModules,
-    // The editor's extra rows of the card: the three modes, the spec actions and the error line.
-    affordances: [".md-openapi-modes", ".md-openapi-edit", ".md-openapi-upload", ".md-openapi-card-error", "input[type=file]"],
+    // The editor's extra rows of the card: the three modes and the error line (the source is edited from the block's toolbar).
+    affordances: [".md-openapi-modes", ".md-openapi-card-error"],
     act: ({ root }) => { root()!.querySelector<HTMLElement>('.md-openapi-modes [data-mode="reference"]')?.click(); },
-    // The source dialog of the spec.
-    open: async ({ root }) => { root()!.querySelector<HTMLElement>(".md-openapi-edit")!.click(); return globalThis.document.querySelector(".md-openapi-source-dialog"); },
+    // The source dialog of the spec: Enter on the selected card, as its toolbar's „Upravit“.
+    open: async ({ editor }) => {
+      editor.commands.setNodeSelection(at(editor.state.doc, "openapi")); editor.view.focus();
+      editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      return globalThis.document.querySelector(".md-openapi-source-dialog");
+    },
     remote: editor => { const pos = at(editor.state.doc, "openapi"); return editor.state.tr.setNodeAttribute(pos, "data", { ...api, filename: "cizi.yaml" }); },
   });
 });

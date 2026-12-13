@@ -12,6 +12,7 @@ import { renderImagePanel, imagePanelTitles, type ImagePanel } from './imageCont
 import { dispatchMarkdownHistoryOperation } from '../../engine/historyBoundary'
 import { imageCropInsets, moveImageCropCorner, type CropCorner } from './imageCrop'
 import { imagesStrings } from '../../ui/strings/images'
+import { formatMarkdownPercent } from '../../core/numberFormat'
 
 export function createImageView({ node: initial, editor, getPos, view }: NodeViewRendererProps) {
   const doc = view.dom.ownerDocument
@@ -149,7 +150,7 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
         if (!live()) { cancel(); return }
         const multiplier = p.align === 'center' ? 2 : 1
         next = Math.max(10, Math.min(100, p.width + (e.clientX - startX) / width * 100 * (side === 'left' ? -1 : 1) * multiplier))
-        viewport.style.width = `${next}%`; status.textContent = `${Math.round(next)} %`
+        viewport.style.width = `${next}%`; status.textContent = formatMarkdownPercent(Math.round(next))
       }
       const finish = (e: PointerEvent) => { if (e.pointerId !== event.pointerId) return; stopDrag?.(); if (live() && Math.round(next) !== p.width) update({ presentation: { ...p, width: Math.round(next) } }); render() }
       const cancel = (e?: PointerEvent) => { if (e && e.pointerId !== event.pointerId) return; stopDrag?.(); render() }
@@ -185,7 +186,7 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
     dom.classList.toggle('md-image-readonly', !editor.isEditable)
     dom.dataset.cropMode = String(cropping)
     cropButton?.setAttribute('aria-pressed', String(cropping))
-    handles.forEach(handle => { handle.hidden = !editor.isEditable || cropping; handle.setAttribute('aria-valuetext', `${Math.round(p.width)} %`) })
+    handles.forEach(handle => { handle.hidden = !editor.isEditable || cropping; handle.setAttribute('aria-valuetext', formatMarkdownPercent(Math.round(p.width))) })
     cropMask.hidden = !cropping
     const insets = imageCropInsets(current)
     Object.assign(cropSelection.style, { left: `${insets.left}%`, top: `${insets.top}%`, right: `${insets.right}%`, bottom: `${insets.bottom}%` })

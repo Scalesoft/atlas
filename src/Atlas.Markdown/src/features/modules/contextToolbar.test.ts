@@ -71,6 +71,27 @@ describe('component contextual controls', () => {
     expect(press(editor.view.dom, 'Tab').defaultPrevented).toBe(false)
     toolbar.destroy()
   })
+  it('enters a selected component toolbar with Alt+F10, before the block grip takes the key, and Esc returns to the component', () => {
+    const { editor, toolbar } = setup()
+    const first = toolbar.addButton({ label: 'First', onClick() {} }), last = toolbar.addButton({ label: 'Last', onClick() {} })
+    const press = (target: HTMLElement, key: string, extra: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra })
+      target.dispatchEvent(event); return event
+    }
+    // The block grip's Alt+F10 (BlockHandle.vue) listens on the editor too and skips a handled key.
+    const grip = vi.fn((event: KeyboardEvent) => { if (!event.defaultPrevented) event.preventDefault() })
+    editor.view.dom.addEventListener('keydown', grip)
+    // The caret in the text after it: the key stays the grip's.
+    editor.commands.setTextSelection(3); editor.view.focus()
+    press(editor.view.dom, 'F10', { altKey: true })
+    expect(document.activeElement).toBe(editor.view.dom)
+    editor.commands.setNodeSelection(0); editor.view.focus()
+    expect(press(editor.view.dom, 'F10', { altKey: true }).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(first)
+    press(first, 'ArrowRight'); expect(document.activeElement).toBe(last)
+    press(last, 'Escape')
+    expect([document.activeElement, editor.state.selection instanceof NodeSelection && editor.state.selection.from]).toEqual([editor.view.dom, 0])
+  })
   it('undoes from a toolbar button and from a panel button with Ctrl+Z, redoes with Ctrl+Y; a panel field keeps its own (P6)', () => {
     const { editor, toolbar } = setup()
     const append = () => editor.commands.insertContentAt(editor.state.doc.content.size, '<p>Více</p>')

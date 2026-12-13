@@ -26,8 +26,11 @@ it('edits mode and filename on the card at once, and replaces the spec from a dr
   const { controller, container } = setup({ uploaderName: 'Jana' })
   try {
     await vi.waitFor(() => expect(card(container)).toBeTruthy())
-    expect(card(container).textContent).toContain('Upravit specifikaci')
-    expect(card(container).textContent).toContain('Nahrát soubor')
+    // One way per action (decision §1): the source and its file are the block toolbar's „Upravit“, not buttons under the card.
+    expect(card(container).textContent).not.toContain('Upravit specifikaci')
+    expect(card(container).textContent).not.toContain('Nahrát soubor')
+    // Each mode says itself with an icon too (§8).
+    expect([...card(container).querySelectorAll('.md-openapi-modes button')].map(item => !!item.querySelector('svg'))).toEqual([true, true, true])
 
     card(container).querySelector<HTMLButtonElement>('[data-mode=download]')!.click()
     await vi.waitFor(() => expect(card(container).querySelector('[data-mode=download]')!.getAttribute('aria-pressed')).toBe('true'))
@@ -64,8 +67,7 @@ it('shows no editing controls on a readonly document', async () => {
   try {
     await vi.waitFor(() => expect(card(container)).toBeTruthy())
     controller.setEditable(false)
-    await vi.waitFor(() => expect(card(container).textContent).not.toContain('Upravit specifikaci'))
-    // The row holds its place for a reader (same size as a writer's card), inert and not shown.
-    expect(card(container).querySelector('.md-openapi-modes')?.hasAttribute('inert')).toBe(true)
+    // A reader's card has no mode row and keeps no room for one.
+    await vi.waitFor(() => expect(card(container).querySelector('.md-openapi-modes')).toBeNull())
   } finally { controller.destroy(); container.remove() }
 })
