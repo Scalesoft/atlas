@@ -1,0 +1,28 @@
+{
+  "description": "Mermaid sources and the lines the server's structural check (MermaidSourceCheck.cs) reports in them. A source with no line is one Mermaid draws (src/Atlas.Markdown/src/plugins/diagrams/serverCheck.mermaid.test.ts holds every case against Mermaid itself): the check never warns about a diagram Mermaid accepts.",
+  "cases": [
+    { "name": "flowchart", "source": "flowchart LR\n  A[Start] --> B{Schváleno?}\n  B -->|ano| C[\"Vydání (verze 2)\"]\n  B -- ne --> A\n  C -->|\"ano (1)\"| D", "lines": [] },
+    { "name": "shapes with brackets of their own", "source": "flowchart TD\n  A[(Databáze)] --> B([Stadion])\n  B --> C[[Podprogram]]\n  C --> D{{Šestiúhelník}}\n  D --> E((Kruh))\n  E --> F[/Kosodélník/]\n  F --> G>Prapor]", "lines": [] },
+    { "name": "end capitalised or in a label", "source": "flowchart LR\n  A --> End\n  B[the end] --> C\n  subgraph S\n    D\n  end\n  D --> Ending", "lines": [] },
+    { "name": "sequence", "source": "sequenceDiagram\n  participant A as Klient (web)\n  A->>B: Požadavek (GET)\n  loop každou minutu\n    B-->>A: Odpověď\n  end", "lines": [] },
+    { "name": "comments before the type", "source": "%% úvod\n\n%% další\ngantt\n  title Plán\n  section A\n  Úkol :a1, 2026-01-01, 3d", "lines": [] },
+    { "name": "other types", "source": "erDiagram\n  CUSTOMER ||--o{ ORDER : places", "lines": [] },
+    { "name": "mindmap", "source": "mindmap\n  root((Atlas))\n    A(Oblý)\n    B[\"Hranatý (x)\"]\n    C))Bum((", "lines": [] },
+    { "name": "parenthesis in a mindmap's square label", "source": "mindmap\n  root((Atlas))\n    A(Oblý)\n    B[Hranatý (x)]", "lines": [4] },
+    { "name": "a node named like a diagram", "source": "flowchart LR\n  timeline --> gantt\n  pie --> mindmap", "lines": [] },
+    { "name": "unknown type", "source": "flow LR\n  A --> B", "lines": [1] },
+    { "name": "unknown type after comments", "source": "%% úvod\n\nA --> B", "lines": [3] },
+    { "name": "parenthesis in a square label", "source": "flowchart LR\n  A[Start] --> B[Krok (1)]\n  B --> C", "lines": [2] },
+    { "name": "parenthesis in a diamond and on a link", "source": "flowchart TD\n  A{Ano (nebo ne)?} -->|ano (1)| B\n  A --> C", "lines": [2] },
+    { "name": "a node named end", "source": "flowchart LR\n  A --> end", "lines": [2] },
+    { "name": "end as a link's text", "source": "flowchart LR\n  A -- end --> B\n  A -->|end| B", "lines": [] },
+    { "name": "a link from end", "source": "flowchart LR\n  end --> A", "lines": [2] },
+    { "name": "end among others", "source": "flowchart LR\n  A & end --> B", "lines": [2] },
+    { "name": "an end with no subgraph", "source": "flowchart LR\n  A\n  end", "lines": [3] },
+    { "name": "link texts around a round node", "source": "flowchart LR\n  A -->|x| B(round) -->|y| C", "lines": [] },
+    { "name": "a block diagram pasted twice", "source": "block-beta\n  block:g1\n    a\n  end\nblock-beta", "lines": [5] },
+    { "name": "two diagrams pasted", "source": "flowchart LR\n  A --> B\nflowchart TD\n  C --> D", "lines": [3] },
+    { "name": "two sequence diagrams", "source": "sequenceDiagram\n  A->>B: x\nsequenceDiagram\n  B->>A: y", "lines": [3] },
+    { "name": "a copied block's text form", "source": "flowchart LR\n  A --> B\nDiagram (Mermaid):\nflowchart LR\n  A --> B", "lines": [3] }
+  ]
+}

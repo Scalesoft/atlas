@@ -20,6 +20,7 @@ using Atlas.Server.Features.Entities.Queries;
 using Atlas.Server.Features.Mcp;
 using Atlas.Server.Features.PageOrganization.Contracts;
 using Atlas.Server.Features.PersonalApi;
+using Atlas.Server.Platform.Content;
 
 namespace Atlas.Server.Features.Boards;
 
@@ -60,7 +61,8 @@ public sealed class BoardMcpTools(IMessageBus bus, BoardItemLiveWrites live)
         "fromAt?, toAt?, points?, labelAt?} s from a to = id prvků (fromAt/toAt: místo konce na straně fromSide/toSide 0–1 od levého či horního rohu, platí jen spolu s fromSide/toSide; bez něj se konce na jedné straně karty rozprostřou; " +
         "points: ručně vedená lomená čára, 1 až 64 vnitřních rohů [{x, y}] v souřadnicích tabule, sousední rohy na společné svislé či vodorovné (jinak je tabule srovná do pravých úhlů); rohy se samy neposouvají: při přesunu obou karet je posuňte s nimi; přepojení konce na jinou kartu je zahodí, pokud změna neuvede nové; " +
         "labelAt: poloha popisku podél čáry 0–1, bez něj polovina; null je odebere a čára se vede automaticky). color: barva tabule (yellow, orange, red, pink, purple, blue, teal, green, gray, white, black) nebo barva vzhledu ve tvaru odstín-tón " +
-        "(např. blue-4, viz atlas_list_appearance); u komponenty (block) je to její pozadí. Rozměry 8 až 20 000, souřadnice do ±1 000 000.";
+        "(např. blue-4, viz atlas_list_appearance); u komponenty (block) je to její pozadí. Rozměry 8 až 20 000, souřadnice do ±1 000 000. " +
+        Atlas.Server.Features.Mcp.Tools.McpDraftTools.MermaidHelp;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -127,7 +129,9 @@ public sealed class BoardMcpTools(IMessageBus bus, BoardItemLiveWrites live)
         }).ToArray();
         var operation = McpArguments.OptionalId(operationId, "operationId") ?? Guid.NewGuid();
         var result = await live.RunAsync(id, operation, batch, changes => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(id, operation, changes), ct), ct);
-        var notes = contacts.SelectMany(contact => contact["warnings"]!.AsArray().Select(warning => $"Upozornění (změna {contact["index"]}): {warning!["message"]}"));
+        var notes = contacts.SelectMany(contact => contact["warnings"]!.AsArray().Select(warning => $"Upozornění (změna {contact["index"]}): {warning!["message"]}"))
+            .Concat(batch.SelectMany((change, index) => MermaidSourceCheck.NodeProblems((change.Item?.Props ?? change.Props)?["block"])
+                .Select(problem => $"Upozornění (změna {index}): diagram Mermaid se nejspíš nenakreslí, {problem}")));
         return McpText.Result($"Tabule upravena{(result.Duplicate ? " už dříve (opakovaná operace)" : "")}: {batch.Length} změn. {Immediate}\n- boardId: {id}\n- sequence: {result.Sequence}\n" +
                 (created.Count > 0 ? $"- createdIds: {string.Join(", ", created.Select(x => x!.GetValue<Guid>()))}\n" : "") +
                 string.Concat(contacts.Select(contact => $"- kontakt (změna {contact["index"]}): contactId {contact["contactId"]}, created {contact["created"]!.ToJsonString()}\n")) +
