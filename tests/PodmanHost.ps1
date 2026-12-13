@@ -43,6 +43,11 @@ function Test-PodmanReadable([string]$Path) {
     return $readable
 }
 
+# A short name of a path: each worktree stages its own copies, so concurrent runs from other checkouts never overwrite them.
+function Get-PathTag([string]$Path) {
+    return [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Path.ToLowerInvariant()))).Substring(0, 12)
+}
+
 # A physical root for staged copies, which the machine reads.
 function Get-PodmanStageRoot {
     $root = if ($env:ATLAS_PODMAN_STAGE) { $env:ATLAS_PODMAN_STAGE } else { Join-Path ([System.IO.Path]::GetTempPath()) 'atlas-podman-stage' }
@@ -68,7 +73,7 @@ function Get-PodmanReadablePath([string]$Path, [string]$Name) {
     $full = (Resolve-Path -LiteralPath $Path).Path
     $isFile = Test-Path -LiteralPath $full -PathType Leaf
     $folder = if ($isFile) { Split-Path -Parent $full } else { $full }
-    $target = Join-Path (Get-PodmanStageRoot) $Name
+    $target = Join-Path (Get-PodmanStageRoot) "$Name-$(Get-PathTag $folder)"
     Sync-PodmanStage $folder $target
     Write-Host "$full is beneath a reparse point the Podman machine cannot read; staged to $target"
     return $(if ($isFile) { Join-Path $target (Split-Path -Leaf $full) } else { $target })
@@ -79,8 +84,7 @@ function Get-PodmanReadablePath([string]$Path, [string]$Name) {
 # npm ci there whenever package-lock.json changes. Outputs written under it stay there.
 function Get-PodmanCheckout([string]$Repo) {
     if (Test-PodmanReadable $Repo) { return $Repo }
-    $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Repo.ToLowerInvariant()))).Substring(0, 12)
-    $stage = Join-Path (Get-PodmanStageRoot) "checkout-$hash"
+    $stage = Join-Path (Get-PodmanStageRoot) "checkout-$(Get-PathTag $Repo)"
     $tests = Join-Path $stage 'tests/browser'
     Sync-PodmanStage (Join-Path $Repo 'tests') (Join-Path $stage 'tests') @('node_modules', 'bin', 'obj', 'test-results', 'playwright-report', 'TestResults')
     $lock = (Get-FileHash -LiteralPath (Join-Path $Repo 'tests/browser/package-lock.json')).Hash
