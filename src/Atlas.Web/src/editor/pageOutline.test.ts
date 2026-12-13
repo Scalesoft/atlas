@@ -15,6 +15,11 @@ describe("page outline", () => {
     const root = documentWith(`<h2>Správce <span data-md-module="contact"><style>.md-contact{color:red}</style>Jan</span></h2>`);
     expect(collectHeadings(root).map(heading => heading.title)).toEqual(["Správce Jan"]);
   });
+  // 5.4: a component of the page (the contacts card's group titles are <h4>) has headings of its own; they are not the page's outline.
+  it("leaves out the headings inside the page's components (node views)", () => {
+    const root = documentWith(`<h2>Kontakty</h2><div class="atlas-overview-node" data-node-view-wrapper data-overview-kind="contacts"><div class="page-contacts-group"><h4>Bez organizace</h4></div></div><h2>Závěr</h2>`);
+    expect(collectHeadings(root).map(heading => heading.title)).toEqual(["Kontakty", "Závěr"]);
+  });
   it("reads the words inside marks and chips in place, as the heading shows them", () => {
     const root = documentWith(`<h2>Plán <strong>na <em>rok</em></strong> <a class="md-chip" contenteditable="false"><span class="ProseMirror-widget">×</span>PX2-1 Přihlášení</a></h2>`);
     expect(collectHeadings(root).map(heading => heading.title)).toEqual(["Plán na rok PX2-1 Přihlášení"]);
