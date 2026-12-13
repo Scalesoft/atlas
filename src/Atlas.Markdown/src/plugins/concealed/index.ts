@@ -7,8 +7,7 @@ import {
   createMarkdownStubbedPopover,
 } from '../../core'
 import { concealedStrings } from './strings'
-import { observeMarkdownEditability } from '../../core'
-import { CONCEALED_ALERT, writeConcealedSettings } from '../../core/concealedMarkdown'
+import { CONCEALED_ALERT, observeMarkdownEditability, writeConcealedSettings } from '../../core'
 import type { ConcealedContent } from '../../concealment'
 import {
   DEFAULTS, NAME, reconcealSummary, settingsOf, validateComplete, validateMode, validateReconceal,
