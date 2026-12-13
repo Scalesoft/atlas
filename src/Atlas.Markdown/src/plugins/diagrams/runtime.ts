@@ -622,7 +622,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
                 // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays. Asked only
                 // once drawing failed: render parses the source itself, and a parse first made every drawing parse twice.
                 try { await mermaid.parse(drawable) } catch (cause) {
-                  if (!stopped && !signal.aborted && current === generation) sayProblem(await twoDiagramsProblem(data.source, text => mermaid.parse(text).then(() => true, () => false)) ?? describeParseError(cause, data.source))
+                  const two = await twoDiagramsProblem(data.source, text => mermaid.parse(text).then(() => true, () => false))
+                  if (!stopped && !signal.aborted && current === generation) sayProblem(two ?? describeParseError(cause, data.source))
                   return false
                 }
                 throw failure
