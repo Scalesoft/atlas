@@ -57,7 +57,7 @@
     "content": {
       "format": "atlas-rich", "version": 1,
       "document": { "type": "doc", "content": [
-        { "type": "chart", "attrs": { "data": { "version": 1, "title": "Tržby *2026*", "kind": "bar", "grid": [["Měsíc", "Tržby", "Náklady"], ["Leden", "12", "1 234,5"], ["Únor", "18", "-3"]], "source": null, "sourceStatus": null } } },
+        { "type": "chart", "attrs": { "data": { "version": 1, "title": "Tržby *2026*", "kind": "bar", "source": null, "sourceStatus": null } }, "content": [{"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Měsíc"}}, {"type": "chartCell", "attrs": {"value": "Tržby"}}, {"type": "chartCell", "attrs": {"value": "Náklady"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Leden"}}, {"type": "chartCell", "attrs": {"value": "12"}}, {"type": "chartCell", "attrs": {"value": "1 234,5"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Únor"}}, {"type": "chartCell", "attrs": {"value": "18"}}, {"type": "chartCell", "attrs": {"value": "-3"}}]}] },
         { "type": "attachment", "attrs": { "data": { "version": 1, "name": "smlouva.pdf", "url": "/api/attachments/0b6b1c38-6b8c-4d9f-9d1e-1b2c3d4e5f60/download", "size": 1536, "mimeType": "application/pdf", "description": "Podepsaná verze" } } },
         { "type": "attachment", "attrs": { "data": { "version": 1, "name": "velký.zip", "url": "/api/attachments/6a1c0c38-6b8c-4d9f-9d1e-1b2c3d4e5f61/download", "size": 1072693248 } } },
         { "type": "attachment", "attrs": { "data": { "version": 1, "name": "malý.txt", "url": "", "size": 10 } } },
@@ -90,12 +90,10 @@
             { "type": "tableCell", "attrs": { "chartRef": "b2" }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "18" }] }] }
           ] }
         ] },
-        { "type": "chart", "attrs": { "data": { "version": 1, "title": "Tržby 2026", "kind": "line", "grid": [["Období", "Tržby"], ["Leden", "12,5"], ["Únor", "18"]],
-          "source": { "tableId": "tabulka-trzby", "cells": [["h1", "h2"], ["a1", "a2"], ["b1", "b2"]] }, "sourceStatus": "linked" } } },
+        { "type": "chart", "attrs": { "data": { "version": 1, "title": "Tržby 2026", "kind": "line", "source": { "tableId": "tabulka-trzby", "cells": [["h1", "h2"], ["a1", "a2"], ["b1", "b2"]] }, "sourceStatus": "linked" } }, "content": [{"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Období"}}, {"type": "chartCell", "attrs": {"value": "Tržby"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Leden"}}, {"type": "chartCell", "attrs": {"value": "12,5"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Únor"}}, {"type": "chartCell", "attrs": {"value": "18"}}]}] },
         { "type": "paragraph", "content": [{ "type": "text", "text": "{#tabulka-trzby}" }] },
-        { "type": "chart", "attrs": { "data": { "version": 1, "title": "Bez tabulky", "kind": "pie", "grid": [["A", "B"], ["x", "1"]],
-          "source": { "tableId": "nikde", "cells": [["n0", "n1"], ["n2", "n3"]] }, "sourceStatus": "missing" } } },
-        { "type": "chart", "attrs": { "data": { "version": 1, "title": "", "kind": "bar", "grid": [["Kategorie", "A|B"], ["C:\\data\\n", "1"], ["dva\nřádky", ""]], "source": null, "sourceStatus": null } } },
+        { "type": "chart", "attrs": { "data": { "version": 1, "title": "Bez tabulky", "kind": "pie", "source": { "tableId": "nikde", "cells": [["n0", "n1"], ["n2", "n3"]] }, "sourceStatus": "missing" } }, "content": [{"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "A"}}, {"type": "chartCell", "attrs": {"value": "B"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "x"}}, {"type": "chartCell", "attrs": {"value": "1"}}]}] },
+        { "type": "chart", "attrs": { "data": { "version": 1, "title": "", "kind": "bar", "source": null, "sourceStatus": null } }, "content": [{"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "Kategorie"}}, {"type": "chartCell", "attrs": {"value": "A|B"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "C:\\data\\n"}}, {"type": "chartCell", "attrs": {"value": "1"}}]}, {"type": "chartRow", "content": [{"type": "chartCell", "attrs": {"value": "dva\nřádky"}}, {"type": "chartCell", "attrs": {"value": ""}}]}] },
         { "type": "contactCard", "attrs": { "data": { "version": 1, "contacts": [
           { "name": "2026", "title": "true", "phones": ["+420777123456"], "address": "Náměstí 1\nBrno", "kind": "external", "directoryId": "007" }
         ] } } },

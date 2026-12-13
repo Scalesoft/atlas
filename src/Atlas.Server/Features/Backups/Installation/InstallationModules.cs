@@ -28,8 +28,8 @@ public static class InstallationModules
     /// <summary>The pages' derived rows after a restore. The search documents of every page are rebuilt from its revisions
     /// (SearchDocuments, in C# since migration 2026110935); the page links and the contact mentions, derived by code, are requested
     /// as rebuild jobs; contributions are the newest revision of each author, as a written revision keeps them
-    /// (ContentRowEffects). The 3.4 and 3.6 content conversions are requested again: a backup taken before or during its run brings
-    /// pages in the 3.3 shape back, and a run over converted content reads nothing.</summary>
+    /// (ContentRowEffects). The 3.4, 3.6 and 5.4 (chart grids) content conversions are requested again: a backup taken before or during its
+    /// run brings pages in the older shape back, and a run over converted content changes nothing.</summary>
     public static readonly string PagesRebuild = Search.SearchDocuments.RebuildAllSql + "; "
         + Queue(PageLinks.PageLinkRebuildJob.JobId) + "; "
         + Queue(Contacts.PageObjectMentionRebuildJob.JobId) + "; "
@@ -37,6 +37,7 @@ public static class InstallationModules
         + "SELECT \"AuthorId\", \"PageId\", max(\"Version\") FROM \"PageRevision\" GROUP BY \"AuthorId\", \"PageId\"; "
         + Queue(Pages.RequirementsOverviewJob.JobId) + "; "
         + Queue(Pages.RequirementsHeadingsJob.JobId) + "; "
+        + Queue(Pages.ChartGridJob.JobId) + "; "
         + Queue(Collaboration.LiveSeedsJob.JobId);
 
     /// <summary>The current revision of every account and group after a restore: their history is operational and starts empty, but the

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "grid-to-rows",
+    "before": { "type": "doc", "content": [{ "type": "chart", "attrs": { "data": { "version": 1, "title": "Příjmy", "kind": "bar", "grid": [["Měsíc", "Kč"], ["Leden", "1 250,50"], ["Únor", ""]], "source": null, "sourceStatus": null } } }] },
+    "after": { "type": "doc", "content": [{ "type": "chart", "attrs": { "data": { "version": 1, "title": "Příjmy", "kind": "bar", "source": null, "sourceStatus": null } }, "content": [
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "Měsíc" } }, { "type": "chartCell", "attrs": { "value": "Kč" } }] },
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "Leden" } }, { "type": "chartCell", "attrs": { "value": "1 250,50" } }] },
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "Únor" } }, { "type": "chartCell", "attrs": { "value": "" } }] }
+    ] }] }
+  },
+  {
+    "name": "rows-win",
+    "before": { "type": "doc", "content": [{ "type": "chart", "attrs": { "data": { "version": 1, "title": "", "kind": "line", "grid": [["Old", "Old"], ["Old", "1"]], "source": null, "sourceStatus": null } }, "content": [
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "A" } }, { "type": "chartCell", "attrs": { "value": "B" } }] },
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "x" } }, { "type": "chartCell", "attrs": { "value": "2" } }] }
+    ] }] },
+    "after": { "type": "doc", "content": [{ "type": "chart", "attrs": { "data": { "version": 1, "title": "", "kind": "line", "source": null, "sourceStatus": null } }, "content": [
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "A" } }, { "type": "chartCell", "attrs": { "value": "B" } }] },
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "x" } }, { "type": "chartCell", "attrs": { "value": "2" } }] }
+    ] }] }
+  },
+  {
+    "name": "nested-linked",
+    "before": { "type": "doc", "content": [{ "type": "callout", "attrs": { "variant": "note" }, "content": [{ "type": "paragraph" }, { "type": "chart", "attrs": { "data": { "version": 1, "title": "T", "kind": "pie", "grid": [["a", "b"], ["c", "1"]], "source": { "tableId": "chart-t", "cells": [["chart-1", "chart-2"], ["chart-3", "chart-4"]] }, "sourceStatus": "missing" } } }] }] },
+    "after": { "type": "doc", "content": [{ "type": "callout", "attrs": { "variant": "note" }, "content": [{ "type": "paragraph" }, { "type": "chart", "attrs": { "data": { "version": 1, "title": "T", "kind": "pie", "source": { "tableId": "chart-t", "cells": [["chart-1", "chart-2"], ["chart-3", "chart-4"]] }, "sourceStatus": "missing" } }, "content": [
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "a" } }, { "type": "chartCell", "attrs": { "value": "b" } }] },
+      { "type": "chartRow", "content": [{ "type": "chartCell", "attrs": { "value": "c" } }, { "type": "chartCell", "attrs": { "value": "1" } }] }
+    ] }] }] }
+  }
+]

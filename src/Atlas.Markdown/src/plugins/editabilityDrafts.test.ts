@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import type { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMarkdownEditorController, markdownInputErrorEvent, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../core'
-import { createChartsPlugin } from './charts'
+import { createMarkdownEditorController, markdownInputErrorEvent, writeModuleGrid, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../core'
+import { chartNode, createChartsPlugin, type ChartData } from './charts'
 import { createDiagramsPlugin } from './diagrams'
 import { createMathPlugin } from './math'
 import { createTocPlugin } from './toc'
@@ -69,21 +69,38 @@ describe('an interaction that loses the right to write', () => {
     expect(cell().value).toBe('999')
   })
 
-  it('chart: a colleague changing the chart under an open panel is shown, not written over', async () => {
-    const data = { version: 1, title: 'Příjmy', kind: 'bar', source: null, sourceStatus: null, grid: [['Čtvrtletí', 'Kč'], ['Q1', '1']] }
-    const { editor, host, stored } = mount(createChartsPlugin(), [{ type: 'chart', attrs: { data } }])
-    await ready(host)
-    host.querySelector<HTMLElement>('.md-chart-data')!.click()
-    const cell = () => document.querySelector<HTMLInputElement>('.md-chart-inspector tbody input')!
-    await vi.waitFor(() => expect(cell()).not.toBeNull())
-    input(cell(), '5')
-    cell().focus()
-    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'data', { ...data, title: 'Cizí název' }).setMeta('addToHistory', false))
+  const chartData = { version: 1, title: 'Příjmy', kind: 'bar', source: null, sourceStatus: null }
+  const openChartPanel = async () => {
+    const mounted = mount(createChartsPlugin(), [chartNode({ ...chartData, grid: [['Čtvrtletí', 'Kč'], ['Q1', '1']] } as ChartData)])
+    await ready(mounted.host)
+    mounted.host.querySelector<HTMLElement>('.md-chart-data')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.md-chart-inspector tbody input')).not.toBeNull())
+    // The value of Q1 (the second input of its row) changed in the panel.
+    const value = document.querySelectorAll<HTMLInputElement>('.md-chart-inspector tbody input')[3]!
+    input(value, '5'); value.focus()
+    return mounted
+  }
+  const submit = async () => { document.querySelector<HTMLFormElement>('.md-chart-inspector form')!.requestSubmit(); await rest() }
+
+  it('chart: a colleague\'s title changed under an open panel stays, and the panel writes only the cell it changed', async () => {
+    const { editor, stored } = await openChartPanel()
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'data', { ...chartData, title: 'Cizí název' }).setMeta('addToHistory', false))
     await rest()
-    document.querySelector<HTMLFormElement>('.md-chart-inspector form')!.requestSubmit()
-    await rest()
+    await submit()
     expect(stored()).toContain('Cizí název')
-    expect(stored()).not.toContain('"5"')
+    expect(stored()).toContain('"value":"5"')
+    expect(document.querySelector('.md-chart-inspector')).toBeNull()
+  })
+
+  it('chart: a colleague\'s new row under a panel that changed a cell is shown, not written over', async () => {
+    const { editor, stored } = await openChartPanel()
+    const tr = editor.state.tr.setMeta('addToHistory', false)
+    writeModuleGrid(tr, 0, [['Čtvrtletí', 'Kč'], ['Q1', '1'], ['Q2', '2']])
+    editor.view.dispatch(tr)
+    await rest()
+    await submit()
+    expect(stored()).toContain('"value":"Q2"')
+    expect(stored()).not.toContain('"value":"5"')
     expect(document.querySelector('.md-chart-inspector [role=alert]')?.textContent).not.toBe('')
   })
 

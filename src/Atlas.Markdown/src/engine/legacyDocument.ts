@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { timedStamp } from '../features/timed/timedList'
 import { LINK_REL } from '../core/documentConstraints'
+import { moduleGridContent } from '../features/modules/grid'
 
 /** Nodes whose content expression starts with a paragraph ("paragraph block*"). */
 const startsWithParagraph = new Set(['listItem', 'taskItem', 'timedItem'])
@@ -26,6 +27,8 @@ const startsWithParagraph = new Set(['listItem', 'taskItem', 'timedItem'])
  *   attribute takes its default), as the editor renders none of them.
  * - A diagram's source (Atlas 5.4, diagrams 4) is the node's text, so two people typing into it merge per character: `attrs.data.source`
  *   becomes the text of a diagram that has none, and leaves `data` (one with text keeps its text).
+ * - A chart's grid (Atlas 5.4, charts 2) is the node's rows of cells, so two people changing different cells both keep their change:
+ *   `attrs.data.grid` becomes the rows (`chartRow` of `chartCell` values) of a chart that has none, and leaves `data` (one with rows keeps them).
  * Returns `document` itself when nothing changes and never mutates it; anything malformed is left to validation.
  */
 export function repairLegacyDocument(document: JSONContent, { live = false }: { live?: boolean } = {}): JSONContent {
@@ -68,6 +71,13 @@ function repair(document: JSONContent, requirement: boolean, walk: Walk): JSONCo
     const diagram = copy ?? document
     const data = { ...diagram.attrs!.data }; delete data.source
     copy = { ...diagram, attrs: { ...diagram.attrs, data }, ...!diagram.content?.length && source ? { content: [{ type: 'text', text: source }] } : {} }
+  }
+  // Not in a live document either: two editors would add the rows twice.
+  const grid = document.type === 'chart' && !walk.live ? (copy ?? document).attrs?.data?.grid : undefined
+  if (Array.isArray(grid) && grid.every(row => Array.isArray(row) && row.every(cell => typeof cell === 'string'))) {
+    const chart = copy ?? document
+    const data = { ...chart.attrs!.data }; delete data.grid
+    copy = { ...chart, attrs: { ...chart.attrs, data }, ...!chart.content?.length ? { content: moduleGridContent('chart', grid as string[][]) } : {} }
   }
   const current = copy ?? document
   if (startsWithParagraph.has(document.type ?? '') && (current.content == null || Array.isArray(current.content)) && current.content?.[0]?.type !== 'paragraph') {

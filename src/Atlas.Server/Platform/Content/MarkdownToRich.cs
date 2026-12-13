@@ -553,8 +553,11 @@ public static partial class MarkdownToRich
                     if (Refusal("chart", data) is not { } refusal)
                     {
                         node.Clear();
-                        node["type"] = "chart";
-                        node["attrs"] = new JsonObject { ["data"] = data };
+                        // The grid is the chart's rows of cells (charts 2).
+                        foreach (var (key, value) in ModuleGrid.Node("chart", data, "grid").ToList())
+                        {
+                            node[key] = value?.DeepClone();
+                        }
                         continue;
                     }
                     reason = refusal;

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../../core'
 import { createChartsPlugin, defaultChart, insertChart, insertChartFromSelection, normalizeChart, parseChartNumber, type ChartData } from './index'
 import { chartRuntime, openChartEditor } from './runtime'
+import { readChart } from './source'
 
 const canvasMocks = vi.hoisted(() => ({ cleanup: vi.fn(), render: vi.fn(), update: vi.fn() }))
 vi.mock('./chartRenderer', () => ({ createChartRenderer: (...args: unknown[]) => { canvasMocks.render(...args); return { destroy: canvasMocks.cleanup, update: canvasMocks.update } } }))
@@ -27,7 +28,7 @@ function selectTable(editor: Editor) {
 }
 function chart(editor: Editor): ChartData {
   let data!: ChartData
-  editor.state.doc.descendants(node => { if (node.type.name === 'chart') data = node.attrs.data })
+  editor.state.doc.descendants(node => { if (node.type.name === 'chart') data = readChart(node) })
   return data
 }
 function replaceCell(editor: Editor, row: number, column: number, text: string) {
@@ -79,8 +80,7 @@ describe('linked charts', () => {
   it('walks the page again only for a change to a block holding a chart or a chart ID', () => {
     const { controller, editor } = mount(); selectTable(editor); controller.dispatch(insertChartFromSelection())
     // The chart's data made stale in place (no transaction): typing in the paragraph leaves the chart and the table untouched...
-    const data = chart(editor), stale = { ...data, grid: data.grid.map(row => [...row]) }; stale.grid[1][1] = '7'
-    ;(editor.state.doc.child(1).attrs as { data: ChartData }).data = stale
+    ;(editor.state.doc.child(1).child(1).child(1).attrs as { value: string }).value = '7'
     editor.view.dispatch(editor.state.tr.insertText('psaní', editor.state.doc.content.size - 1))
     expect(chart(editor).grid[1][1]).toBe('7')
     // ...a change to the source table reads it again.

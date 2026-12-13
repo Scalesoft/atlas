@@ -192,7 +192,7 @@ describe("interaction contract: page editor, Atlas blocks: registration", () => 
     };
     const atlas = nodes(widgets()), editorOnly = new Set(nodes([createYouTrackPlugin({ client: { search: async () => [] } })]));
     // Atlas's widgets wrap the editor package's plugins; what is left is Atlas's own (the editor package's are in its own contract).
-    const packageNodes = new Set(["contactCard", "contactInline", "mathBlock", "mathInline", "tableOfContents", "chart", "diagram", "attachment", "openapi", "secretReference", "secretInlineReference", "concealedContent", "pageReference", "emoji"]);
+    const packageNodes = new Set(["contactCard", "contactInline", "mathBlock", "mathInline", "tableOfContents", "chart", "chartRow", "chartCell", "diagram", "attachment", "openapi", "secretReference", "secretInlineReference", "concealedContent", "pageReference", "emoji"]);
     const own = atlas.filter(name => !editorOnly.has(name) && !packageNodes.has(name));
     const covered = new Set(editorHostDescriptors.map(descriptor => descriptor.type));
     // An overview is generated from the page's components and not edited in place (overview/overviewNode.ts); requirementSummary is its 3.3 name.

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Atlas.Markdown.Sync;
 
 namespace Atlas.Server.Platform.Content;
 
@@ -1058,7 +1059,7 @@ public sealed partial class EditorMarkdownWriter
     /// <summary>The dialect form of a contact or chart; null keeps the readable fallback (data it cannot carry).</summary>
     private string? DialectSource(JsonNode node)
     {
-        var data = node["attrs"]?["data"] as JsonObject;
+        var data = Type(node) == "chart" ? ModuleGrid.Data(node.AsObject(), "grid") : node["attrs"]?["data"] as JsonObject;
         try
         {
             return Type(node) switch
@@ -1077,7 +1078,8 @@ public sealed partial class EditorMarkdownWriter
 
     private static string ModuleText(JsonNode node)
     {
-        var data = node["attrs"]?["data"] as JsonObject;
+        // A chart's grid is its rows of cells (charts 2; a chart stored before keeps it in its data).
+        var data = Type(node) == "chart" ? ModuleGrid.Data(node.AsObject(), "grid") : node["attrs"]?["data"] as JsonObject;
         return Type(node) switch
         {
             "contactCard" => EditorComponentText.Contacts(data, inline: false),

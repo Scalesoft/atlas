@@ -25,6 +25,8 @@ public sealed partial class RevisionPublicationCoverageTests
             + "catalog's rebuild job when it ends (ContactLinkRunCommands)",
         ["Features/Pages/Commands/ConvertDiagramSources.cs"] = "moves a diagram's source into its text in place, a batch of a job: the page reads "
             + "the same, nothing derived reads a diagram's source (content references skip it), and the batch refreshes the search documents",
+        ["Features/Pages/Commands/ConvertChartGrids.cs"] = "moves a chart's grid into its rows in place, a batch of a job: the page reads the "
+            + "same, nothing derived reads a chart's grid but the search text from the unchanged Markdown, and the batch refreshes the search documents",
         ["Platform/Persistence/ContentRowEffects.cs"] = "the envelope of a page or board row it writes beside the row; the writer of the "
             + "row announces it (ContentRevisions)",
         ["Features/PageOrganization/Domain/PagePurge.cs"] = "blanks the revisions of a purged page; the purge removes what was derived "

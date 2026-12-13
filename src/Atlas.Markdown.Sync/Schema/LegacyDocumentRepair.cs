@@ -38,6 +38,9 @@ public sealed record LegacyDocumentChange(string Path, string Code, string? Remo
 /// <c>class</c> are dropped (the attribute takes its default), as the editor renders none of them.</item>
 /// <item>a diagram's source (Atlas 5.4, diagrams 4) is the node's text, so two people typing into it merge per character:
 /// <c>attrs.data.source</c> becomes the text of a diagram that has none, and leaves <c>data</c> (one with text keeps its text).</item>
+/// <item>a chart's grid (Atlas 5.4, charts 2) is the node's rows of cells (<see cref="ModuleGrid"/>), so two people changing different
+/// cells both keep their change: <c>attrs.data.grid</c> (rows of text) becomes the rows of a chart that has none, and leaves <c>data</c>
+/// (one with rows keeps them).</item>
 /// </list>
 /// Hosts run it where stored content is read or enters (RichDocument, an archive import); every write still validates the result.
 /// </summary>
@@ -52,6 +55,7 @@ public static partial class LegacyDocumentRepair
     public const string DisclosureHeading = "disclosure_heading";
     public const string LinkAttributes = "link_attributes";
     public const string DiagramText = "diagram_text";
+    public const string ChartGrid = "chart_grid";
 
     /// <summary>Nodes whose content expression starts with a paragraph ("paragraph block*").</summary>
     // Raw UTF-8 and compact, as the editor and every host write stored rich JSON.
@@ -169,6 +173,16 @@ public static partial class LegacyDocumentRepair
                 node["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = source });
             }
             changes.Add(new LegacyDocumentChange(path, DiagramText));
+        }
+        if (Type(node) == "chart" && node["attrs"]?["data"] is JsonObject chart && chart["grid"] is JsonArray grid
+            && grid.All(row => row is JsonArray cells && cells.All(cell => cell is JsonValue value && value.TryGetValue<string>(out _))))
+        {
+            chart.Remove("grid");
+            if (node["content"] is not JsonArray { Count: > 0 })
+            {
+                node["content"] = ModuleGrid.Content("chart", grid.Select(row => row!.AsArray().Select(cell => cell!.GetValue<string>())));
+            }
+            changes.Add(new LegacyDocumentChange(path, ChartGrid));
         }
         if (Type(node) == "requirementSummary")
         {

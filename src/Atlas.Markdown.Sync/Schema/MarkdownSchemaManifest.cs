@@ -196,6 +196,9 @@ internal sealed record SchemaNode(string Name, string? Owner, bool IsText, bool 
     /// <summary>An attribute's constraint reads the node's text (<see cref="ValueConstraint.TextField"/>, a diagram's source).</summary>
     public bool HasTextField { get; } = Attributes.Values.Any(attribute => attribute.Constraint.TextField is not null);
 
+    /// <summary>An attribute's constraint reads the node's rows of cells (<see cref="ValueConstraint.GridField"/>, a chart's grid).</summary>
+    public bool HasGridField { get; } = Attributes.Values.Any(attribute => attribute.Constraint.GridField is not null);
+
     /// <summary>Whether the child types satisfy the content expression; a leaf takes none.</summary>
     public bool Accepts(IReadOnlyList<string> children)
     {

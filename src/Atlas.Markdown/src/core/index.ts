@@ -5,6 +5,7 @@ export { markdownImportNoticeEvent, markdownInputErrorEvent, markdownRemoteRemov
 export type { MarkdownImportNoticeDetail, MarkdownInputErrorDetail, MarkdownRemoteRemovalDetail } from './inputErrors'
 export { migrateMarkdownValue } from './migrate'
 export { applyTextEdits, mapTextPosition, mergeTexts, textEdits, type TextEdit } from './textEdits'
+export { moduleGridContent, readModuleGrid, writeModuleGrid } from '../features/modules/grid'
 export { repairLegacyValue } from '../engine/legacyDocument'
 export { registerMarkdownOverlay, registerMarkdownOverlayForElement, markdownOverlaysFor } from './overlay'
 export { markdownBlockKeyboardControls, registerMarkdownBlockKeyboardHook } from '../features/drag/blockKeyboard'

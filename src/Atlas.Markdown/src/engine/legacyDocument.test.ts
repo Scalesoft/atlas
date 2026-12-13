@@ -26,6 +26,8 @@ const legacyDisclosures = Object.values(import.meta.glob<{ name: string; before:
   '../../../../tests/Atlas.Markdown.Sync.Tests/Fixtures/document-schema/legacy-disclosures.json', { eager: true, import: 'default' }))[0]!
 const legacyDiagrams = Object.values(import.meta.glob<{ name: string; before: JSONContent; after: JSONContent }[]>(
   '../../../../tests/Atlas.Markdown.Sync.Tests/Fixtures/document-schema/legacy-diagrams.json', { eager: true, import: 'default' }))[0]!
+const legacyCharts = Object.values(import.meta.glob<{ name: string; before: JSONContent; after: JSONContent }[]>(
+  '../../../../tests/Atlas.Markdown.Sync.Tests/Fixtures/document-schema/legacy-charts.json', { eager: true, import: 'default' }))[0]!
 
 const controllers: MarkdownEditorController[] = []
 afterEach(() => { controllers.splice(0).forEach(controller => controller.destroy()); document.body.replaceChildren(); vi.unstubAllGlobals() })
@@ -146,6 +148,15 @@ describe('Atlas 2.x documents the schema refused', () => {
       const after = repairLegacyDocument(entry.before)
       expect(after, entry.name).toEqual(entry.after)
       expect(repairLegacyDocument(after)).toBe(after)
+    }
+  })
+
+  it('moves a chart\'s grid into its rows at any depth, as the server does (the same cases), but not in a live document', () => {
+    for (const entry of legacyCharts) {
+      const after = repairLegacyDocument(entry.before)
+      expect(after, entry.name).toEqual(entry.after)
+      expect(repairLegacyDocument(after)).toBe(after)
+      expect(repairLegacyDocument(entry.before, { live: true }), entry.name).toBe(entry.before)
     }
   })
 

@@ -187,6 +187,28 @@ public sealed class LegacyDocumentRepairTests
         Assert.Null(MarkdownDocumentValidator.Builtin.Validate(repaired));
     }
 
+    public static TheoryData<string> LegacyCharts =>
+        new(JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "document-schema", "legacy-charts.json")))!
+            .AsArray().Select(entry => entry!["name"]!.GetValue<string>()));
+
+    [Theory]
+    [MemberData(nameof(LegacyCharts))]
+    public void A_chart_grid_is_the_node_rows_as_the_editor_repairs_it(string name)
+    {
+        var entry = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "document-schema", "legacy-charts.json")))!
+            .AsArray().Single(x => x!["name"]!.GetValue<string>() == name)!;
+        var changes = new List<LegacyDocumentChange>();
+        var stored = $$"""{"format":"atlas-rich","version":1,"plugins":[{"id":"charts","version":2}],"document":{{entry["before"]!.ToJsonString()}}}""";
+        var repaired = LegacyDocumentRepair.Repair(stored, changes);
+
+        Assert.True(JsonNode.DeepEquals(entry["after"], JsonNode.Parse(repaired)!["document"]), repaired);
+        Assert.Equal([LegacyDocumentRepair.ChartGrid], changes.Select(change => change.Code));
+        Assert.Same(repaired, LegacyDocumentRepair.Repair(repaired));
+        Assert.Null(MarkdownDocumentValidator.Builtin.Validate(repaired));
+        // The old shape is valid content too (charts 1 migrates), read with its grid.
+        Assert.Null(MarkdownDocumentValidator.Builtin.Validate(stored.Replace("\"version\":2", "\"version\":1")));
+    }
+
     [Fact]
     public void A_bullet_list_starting_with_a_stamp_is_a_timed_list_on_any_page_its_attributes_kept()
     {

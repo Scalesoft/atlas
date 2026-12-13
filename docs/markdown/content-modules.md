@@ -180,7 +180,13 @@ u bloku a aktualizuje se při změně hodnot nebo typu; změna rozměrů nevyža
 nový graf. Při odstranění se instance i observer uvolní. Nabídka typu používá
 náhledové ikonky. Krátké běžné přechody respektují omezené animace systému;
 Universal Transition, datové transformace ani druhý grafový engine nejsou
-součástí této verze. Datové schéma a propojení s tabulkami zůstávají stejné.
+součástí této verze. Propojení s tabulkami zůstává stejné.
+
+Data grafu (mřížka) jsou od pluginu `charts` 2 řádky a buňky uzlu (`chartRow`, `chartCell` s atributem `value`),
+ne pole v atributu `data`. Každá buňka je v Yjs samostatný prvek: dva lidé, kteří současně mění různé buňky téhož
+grafu, si změny ponechají oba (na stránce i v dokumentu bloku na tabuli), u jedné buňky vyhraje poslední zápis celý.
+Panel dat zapíše jen buňky, které v něm člověk změnil; řádek a řada se hledají podle popisku a názvu. Souběžné
+přidání řádku a řady se čte jako úplná mřížka (chybějící buňka je prázdná). Markdown (```` ```a-chart ````) se nemění.
 
 Podporované typy jsou sloupcový, spojnicový, koláčový a prstencový. První
 řádek dat pojmenovává řady, první sloupec kategorie. Editor dat má jednotlivé
@@ -348,6 +354,10 @@ Barvy a fonty sledují téma editoru. HTML a konfigurační direktivy zůstávaj
 Plugin `contacts` má schemaVersion 2 a migraci 1→2. Plugin `diagrams` má schemaVersion 4: zdroj Mermaid je text uzlu
 (`content: 'text*'`, volba modulu `textField: 'source'`), aby se souběžné psaní slučovalo po znacích; `data` drží popisek a vzhled.
 Každý čtenář modulu dostává zdroj dál v `data.source`, starší tvar (zdroj v atributu) převádí oprava obsahu při otevření.
+Plugin `charts` má schemaVersion 2: mřížka grafu jsou řádky a buňky uzlu (volba modulu `gridField: 'grid'`,
+`features/modules/grid.ts`), validátor dat ji dostane jako `grid` (manifest `gridField`, strážce Yjs ověří graf znovu
+při změně jeho buňky). Čtenář dostává mřížku dál v `data.grid`; starší tvar převádí oprava obsahu, uložené revize
+a bloky tabulí úloha `pages.chart-grid` a živý dokument server při otevření (`LiveContentUpgrade`).
 Vlastní datové objekty zůstávají version 1. U lokálních rich hodnot použijte
 běžnou migrační cestu; u spolupráce dodržte migraci dokumentu a klientské
 shody popsané v [collaboration-schema.md](collaboration-schema.md).

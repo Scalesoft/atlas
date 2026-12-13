@@ -46,12 +46,17 @@ export function validateChartGrid(value: unknown): string[][] {
   })
 }
 
+/**
+ * The chart, validated. Without `grid` (its attribute alone: the node keeps the grid as rows of cells, `gridField`) the rest is checked,
+ * the links to cells by their own shape, and the chart reads as two empty rows of two columns, one without values.
+ */
 export function normalizeChart(value: unknown): ChartData {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(chartsStrings.invalidChartData)
   const data = value as Record<string, unknown>
   if (data.version !== 1 || !['bar', 'line', 'pie', 'doughnut'].includes(String(data.kind))) throw new TypeError(chartsStrings.invalidVersionOrKind)
   if (typeof data.title !== 'string' || data.title.length > 300) throw new TypeError(chartsStrings.titleTooLong)
-  const grid = validateChartGrid(data.grid)
+  const alone = data.grid === undefined
+  const grid = alone ? [['', ''], ['', '']] : validateChartGrid(data.grid)
   if ((data.kind === 'pie' || data.kind === 'doughnut') && grid.some((row, r) => r > 0 && row.some((cell, c) => c > 0 && (parseChartNumber(cell) ?? 0) < 0))) {
     throw new TypeError(chartsStrings.negativeValuesNotAllowed)
   }
@@ -59,7 +64,9 @@ export function normalizeChart(value: unknown): ChartData {
   if (data.source != null) {
     const raw = data.source as ChartSource
     const validId = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 100
-    if (!validId(raw.tableId) || !Array.isArray(raw.cells) || raw.cells.length !== grid.length || raw.cells.some(row => !Array.isArray(row) || row.length !== grid[0].length || row.some(id => !validId(id)))) throw new TypeError(chartsStrings.invalidTableReference)
+    const rows = alone && Array.isArray(raw.cells) ? raw.cells.length : grid.length, width = alone && Array.isArray(raw.cells?.[0]) ? raw.cells[0].length : grid[0].length
+    if (!validId(raw.tableId) || !Array.isArray(raw.cells) || raw.cells.length !== rows || rows < 2 || rows > 201 || width < 2 || width > 21
+      || raw.cells.some(row => !Array.isArray(row) || row.length !== width || row.some(id => !validId(id)))) throw new TypeError(chartsStrings.invalidTableReference)
     if (new Set(raw.cells.flat()).size !== raw.cells.flat().length) throw new TypeError(chartsStrings.mergedCellsNotSupported)
     source = { tableId: raw.tableId, cells: raw.cells.map(row => [...row]) }
   }
@@ -78,3 +85,21 @@ export function chartText(data: ChartData): string {
  */
 export const chartMarkdownLossy = (data: ChartData, document?: PMNode): boolean => data.grid.some(row => row.some(cell => cell.includes('\r')))
   || (!!data.source && !(document && chartSourceRectangle(document, data.source)))
+
+const sameShape = (a: string[][], b: string[][]) => a.length === b.length && a.every((row, r) => row.length === b[r]!.length)
+
+/**
+ * `mine`, an edit of `base`, over `theirs` (the chart as it is now): only what the edit changed, so a colleague's change of other cells,
+ * the title or the type stays. Null when both changed the grid's shape or its link (rows, columns, the table) and the edit would have to
+ * guess where its cells went.
+ */
+export function mergeChart(base: ChartData, mine: ChartData, theirs: ChartData): ChartData | null {
+  const pick = <K extends keyof ChartData>(key: K) => JSON.stringify(mine[key]) !== JSON.stringify(base[key]) ? mine[key] : theirs[key]
+  const reshaped = (data: ChartData) => !sameShape(data.grid, base.grid) || JSON.stringify(data.source) !== JSON.stringify(base.source)
+  let grid: string[][]
+  if (reshaped(mine)) { if (JSON.stringify(theirs.grid) !== JSON.stringify(base.grid) || JSON.stringify(theirs.source) !== JSON.stringify(base.source)) return null; grid = mine.grid }
+  else if (reshaped(theirs)) { if (JSON.stringify(mine.grid) !== JSON.stringify(base.grid)) return null; grid = theirs.grid }
+  else grid = theirs.grid.map((row, r) => row.map((cell, c) => mine.grid[r]![c] !== base.grid[r]![c] ? mine.grid[r]![c]! : cell))
+  return normalizeChart({ version: 1, title: pick('title'), kind: pick('kind'), grid, source: reshaped(mine) ? mine.source : theirs.source,
+    sourceStatus: reshaped(mine) ? mine.sourceStatus : theirs.sourceStatus })
+}

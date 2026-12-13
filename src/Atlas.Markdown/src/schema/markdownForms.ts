@@ -16,7 +16,8 @@ export const MARKDOWN_FORMS: Readonly<Record<string, MarkdownForm>> = {
   diagram: 'standard', mathBlock: 'standard', mathInline: 'standard',
   // Written as a link or a character; the page source gives the page's own node back by that text (identity, `restore`).
   pageReference: 'standard', youtrackIssue: 'standard', emoji: 'standard',
-  chart: 'dialect', contactCard: 'dialect', contactInline: 'dialect', secretReference: 'dialect', secretInlineReference: 'dialect',
+  // A chart's rows and cells are its grid, written with it.
+  chart: 'dialect', chartRow: 'dialect', chartCell: 'dialect', contactCard: 'dialect', contactInline: 'dialect', secretReference: 'dialect', secretInlineReference: 'dialect',
   tableOfContents: 'dialect',
   attachment: 'token', concealedContent: 'token', openapi: 'token',
   'mark:link': 'standard', 'mark:bold': 'standard', 'mark:italic': 'standard', 'mark:strike': 'standard',

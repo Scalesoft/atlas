@@ -123,9 +123,9 @@ public sealed class PageMarkdownHttpTests
         var phone = $"+420 777 {Random.Shared.Next(1_000_000):000 000}";
         var email = $"petr-{Guid.NewGuid():N}@x.cz";
         var card = """{"type":"contactCard","attrs":{"data":{"version":1,"contacts":[{"name":"Jana","phones":["PHONE"]}]}}}""".Replace("PHONE", phone, StringComparison.Ordinal);
-        const string chart = """{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","grid":[["Měsíc","Tržby"],["Leden","12"]],"source":null,"sourceStatus":null}}}""";
+        const string chart = """{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","source":null,"sourceStatus":null}},"content":[{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Měsíc"}},{"type":"chartCell","attrs":{"value":"Tržby"}}]},{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Leden"}},{"type":"chartCell","attrs":{"value":"12"}}]}]}""";
         var content = JsonNode.Parse(Rich(Heading(2, "a", "A"), Paragraph("Text."), card, chart, """{"type":"paragraph"}"""))!;
-        content["plugins"]!.AsArray().Add(new JsonObject { ["id"] = "charts", ["version"] = 1 });
+        content["plugins"]!.AsArray().Add(new JsonObject { ["id"] = "charts", ["version"] = 2 });
         var page = await PageAsync(f.Admin, space, "Kontakty", content.ToJsonString(), "Text.", publish: false);
         await f.SetLevelAsync(f.AdminId, "write");
         using var api = Bearer(f, (await IssueAsync(f.Admin, f.Site.Password, ["read", "write"], ["rest"])).Secret);

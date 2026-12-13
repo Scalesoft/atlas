@@ -107,6 +107,19 @@ export function blockDocument(node: BoardBlockNode): MarkdownRichValue {
   return { format: "atlas-rich", version: 1, plugins: boardEditor().plugins, document: { type: "doc", content: [node as never] } };
 }
 
+/**
+ * A chart's grid (its rows of cells, charts 2) with the cells `edited` changed from `base` over `current`, so a colleague's change of other
+ * cells stays (BoardProps.MergeGrid on the server); null unless all three have the same rows and columns.
+ */
+export function mergeGrid(base: unknown[] | undefined, edited: unknown[] | undefined, current: unknown[] | undefined): unknown[] | null {
+  type Row = { content: unknown[] };
+  const rows = (list: unknown[] | undefined) => list?.every(row => Array.isArray((row as Partial<Row> | null)?.content)) ? list as Row[] : null;
+  const [before, after, now] = [rows(base), rows(edited), rows(current)];
+  const shape = (list: Row[]) => list.map(row => row.content.length).join();
+  if (!before || !after || !now || shape(before) !== shape(after) || shape(before) !== shape(now)) return null;
+  return now.map((row, r) => ({ ...row, content: row.content.map((cell, c) => JSON.stringify(before[r]!.content[c]) !== JSON.stringify(after[r]!.content[c]) ? after[r]!.content[c] : cell) }));
+}
+
 /** Host services of the editor's plugins on a board. The canvas or session passes them; nothing here knows a board. */
 export interface BoardBlockHost {
   /** Issue data of the YouTrack plugin (search, resolve) in the context of the board's space. */

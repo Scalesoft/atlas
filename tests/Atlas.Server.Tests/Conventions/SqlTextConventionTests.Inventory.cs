@@ -1178,6 +1178,10 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Pages.Commands.ConvertDiagramSourcesHandler.Handle"] =
             "updates ContentJson and Markdown of an existing PageRevision in place: ContentRowEffects derives rows only from an inserted "
             + "revision and IntegrityRules have no rule on revisions, so nothing derives from it; the entity would load the content a second time",
+        // Charts 2 (chart grid as rows): the job rewrites the stored shape of a revision it has just read and converted, as F0's does.
+        ["Atlas.Server.Features.Pages.Commands.ConvertChartGridsHandler.PagesAsync"] =
+            "updates ContentJson and Markdown of an existing PageRevision in place: ContentRowEffects derives rows only from an inserted "
+            + "revision and IntegrityRules have no rule on revisions, so nothing derives from it; the entity would load the content a second time",
         // Batch 7: naming a version sets IsExplicit and Label of the working revision, read just before under the page's lock.
         ["Atlas.Server.Features.PageHistory.Commands.NameVersionHandler.Handle"] =
             "the label of an immutable revision: ContentRowEffects derives rows only from an inserted revision and IntegrityRules have no rule "

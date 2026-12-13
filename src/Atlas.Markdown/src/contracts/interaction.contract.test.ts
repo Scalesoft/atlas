@@ -97,7 +97,7 @@ const editorDescriptors: readonly Descriptor[] = [
     target: '.md-toc-title', field: '.md-toc-title-input', value: 'Kapitoly', read: node => data(node).title, commit: 'Enter', checks: inPlace,
     touch: 'Klepnutí na název otevře pole; rozsah úrovní jde vybrat dotykem.' },
   { id: 'chart', selectsOnClick: true, label: 'Graf (data)', saves: 'apply', type: 'chart', node: block('chart', { kind: 'bar', title: 'Tržby', grid: [['Měsíc', 'Kč'], ['Leden', '1']] }),
-    target: '.md-chart-visual, .md-chart-canvas, .md-chart', field: '.md-chart-data input[aria-label="Popisek 1"]', value: 'Únor', read: node => JSON.stringify(data(node).grid), commit: 'Mod-Enter', checks: all,
+    target: '.md-chart-visual, .md-chart-canvas, .md-chart', field: '.md-chart-data input[aria-label="Popisek 1"]', value: 'Únor', read: node => JSON.stringify(node.content?.map(row => row.content?.map(cell => cell.attrs?.value)) ?? data(node).grid), commit: 'Mod-Enter', checks: all,
     touch: 'Klepnutí na graf otevře data; tabulka dat se na 375 px posouvá uvnitř panelu, ne stránka.' },
   { id: 'chart.title', label: 'Graf (název)', saves: 'draft', type: 'chart', node: block('chart', { kind: 'bar', title: 'Tržby', grid: [['Měsíc', 'Kč'], ['Leden', '1']] }),
     target: '.md-chart-title', field: '.md-chart-title-input, input.md-chart-title', value: 'Náklady', read: node => data(node).title, commit: 'Enter', checks: inPlace,
@@ -140,6 +140,7 @@ const plainNodes: Record<string, string> = {
   tableRow: 'část tabulky', tableCell: 'část tabulky', tableHeader: 'část tabulky', emoji: 'znak v textu', details: 'část rozbalovacího bloku',
   detailsSummary: 'část rozbalovacího bloku', detailsContent: 'část rozbalovacího bloku',
   timedList: 'text (razítko je součást textu položky)', timedItem: 'text (razítko je součást textu položky)',
+  chartRow: 'data grafu, upravují se v jeho panelu', chartCell: 'data grafu, upravují se v jeho panelu',
 }
 
 const plugins = (): MarkdownPlugin[] => [

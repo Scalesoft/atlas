@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using static Atlas.Markdown.Sync.Tests.YUpdateBuilder;
 
 namespace Atlas.Markdown.Sync.Tests;
@@ -104,6 +106,60 @@ public sealed class YjsDocumentValidationTests
     {
         var verdict = YjsCorpus.Guard().Admit(YjsCorpus.Index(Baseline), update);
         Assert.True(verdict.IsAccepted, $"{description}: {verdict.Reason} {verdict.Detail}");
+    }
+
+    /// <summary>
+    /// A chart as charts 2 writes it (1:0): its data without the grid (1:1), the grid as rows (1:2, 1:7) of cells with their value:
+    /// „a“ (1:3), „b“ (1:5) / „x“ (1:8), „1“ (1:10).
+    /// </summary>
+    private static readonly byte[] Chart = new YUpdateBuilder().Structs(1, 0,
+        Element(At.InRoot(), "chart"), Item(8, At.Under(1, 0, "data"), body =>
+        {
+            VarUint(body, 1);
+            body.Add(118); VarUint(body, 5);
+            String(body, "version"); body.Add(125); body.Add(1);
+            String(body, "title"); body.Add(119); String(body, "T");
+            String(body, "kind"); body.Add(119); String(body, "bar");
+            String(body, "source"); body.Add(126);
+            String(body, "sourceStatus"); body.Add(126);
+        }),
+        Element(At.Under(1, 0), "chartRow"), Element(At.Under(1, 2), "chartCell"), AnyString(At.Under(1, 3, "value"), "a"),
+        Element(At.After(1, 3), "chartCell"), AnyString(At.Under(1, 5, "value"), "b"),
+        Element(At.After(1, 2), "chartRow"), Element(At.Under(1, 7), "chartCell"), AnyString(At.Under(1, 8, "value"), "x"),
+        Element(At.After(1, 8), "chartCell"), AnyString(At.Under(1, 10, "value"), "1")).Build();
+
+    [Fact]
+    public void A_chart_cell_is_judged_with_its_chart_a_value_must_be_a_number()
+    {
+        var guard = YjsCorpus.Guard();
+        Assert.True(guard.Admit(YjsCorpus.Index(Chart), Update(AnyString(At.Under(1, 10, "value"), "2,5"))).IsAccepted);
+        // A label may be any text; a value may not, nor may a cell be longer than the chart allows.
+        Assert.True(guard.Admit(YjsCorpus.Index(Chart), Update(AnyString(At.Under(1, 8, "value"), "Leden"))).IsAccepted);
+        var refused = guard.Admit(YjsCorpus.Index(Chart), Update(AnyString(At.Under(1, 10, "value"), "abc")));
+        Assert.Equal(ContentRejectionReason.InvalidDocument, refused.Reason);
+        Assert.Contains("not a number", refused.Detail);
+        Assert.Equal(ContentRejectionReason.InvalidAttributeValue, guard.Admit(YjsCorpus.Index(Chart), Update(AnyString(At.Under(1, 8, "value"), new string('x', 2001)))).Reason);
+        // A row with fewer cells (concurrent column and row edits merge into one) reads as one with empty cells.
+        Assert.True(guard.Admit(YjsCorpus.Index(Chart), Update(Element(At.After(1, 7), "chartRow"), Element(At.Under(2, 0), "chartCell"), AnyString(At.Under(2, 1, "value"), "y"))).IsAccepted);
+    }
+
+    [Fact]
+    public void Two_people_writing_cells_of_one_chart_at_once_are_both_admitted_and_one_cell_keeps_one_value()
+    {
+        // Alice (client 2) and Bob (client 3) wrote from the same state: different cells both stay; one cell keeps the higher client's value.
+        byte[] Alice(params byte[][] structs) => new YUpdateBuilder().Structs(2, 0, structs).Build();
+        byte[] Bob(params byte[][] structs) => new YUpdateBuilder().Structs(3, 0, structs).Build();
+        string Grid(params byte[][] updates)
+        {
+            var guard = YjsCorpus.Guard();
+            var index = YjsCorpus.Index(Chart);
+            foreach (var update in updates)
+                Assert.True(guard.Admit(index, update).IsAccepted);
+            var chart = JsonNode.Parse(YjsDocumentMaterializer.Builtin.Materialize(Chart, updates.Select(update => (ReadOnlyMemory<byte>)update)))!["content"]![0]!.AsObject();
+            return JsonSerializer.Serialize(ModuleGrid.Read(chart));
+        }
+        Assert.Equal("""[["a","Kc"],["x","2"]]""", Grid(Alice(AnyString(At.Under(1, 10, "value"), "2")), Bob(AnyString(At.Under(1, 5, "value"), "Kc"))));
+        Assert.Equal("""[["a","b"],["x","3"]]""", Grid(Alice(AnyString(At.Under(1, 10, "value"), "2")), Bob(AnyString(At.Under(1, 10, "value"), "3"))));
     }
 
     [Fact]

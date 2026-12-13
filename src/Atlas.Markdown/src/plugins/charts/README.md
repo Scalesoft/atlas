@@ -34,6 +34,13 @@ values are edited in the source table; **Odpojit a upravit vlastní data** conve
 the current snapshot into editable standalone data. To use a different table
 selection, create a new linked chart from that selection.
 
+The node stores the grid as its own rows of cells (plugin version 2, `gridField: 'grid'` of the block module):
+`chart > chartRow > chartCell { value }`, the rest of the data in the `data` attribute. Every reader, `chartNode` and
+`insertChart` still take and give `data.grid`. In a collaborative document each cell is its own Yjs element, so two
+people changing different cells both keep their change and one cell is the last writer's; the data panel writes only
+the cells its draft changed over the chart as it is now (`mergeChart`). A chart stored before (the grid in `data`) is
+read as it is and moved into rows by the content repair (`repairLegacyDocument`; in a live document only the server).
+
 `grid[0]` contains series names and the first column contains category labels.
 The remaining cells accept finite numbers with decimal comma or point, optional
 properly grouped space separators and a sign. Blank values are chart gaps;

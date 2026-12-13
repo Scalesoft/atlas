@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Atlas.Markdown.Sync;
 using Atlas.Server.Platform.Content;
 using Atlas.Server.Platform.Validation;
 using Xunit;
@@ -464,7 +465,7 @@ public sealed class MarkdownDialectTests
         var markdown = "| Měsíc | Kusy |\n| --- | --- |\n| Leden | 7 |\n\n{#t1}\n\n```a-chart\nsource:\n  table: t1\n  rows: 1-2\n  columns: 1-2\n---\n| Měsíc | Kusy |\n| --- | --- |\n| Leden | 99 |\n```";
         var parsed = MarkdownToRich.Parse(markdown, MarkdownToRich.PagePlugins, strict: true);
         Assert.Equal(["Řádek 7, sloupec 1: Mřížka grafu se liší od tabulky {#t1}; platí hodnoty tabulky."], parsed.Warnings);
-        Assert.Equal("""[["Měsíc","Kusy"],["Leden","7"]]""", parsed.Blocks[1]!["attrs"]!["data"]!["grid"]!.ToJsonString(RichDocument.JsonWrite));
+        Assert.Equal("""[["Měsíc","Kusy"],["Leden","7"]]""", ModuleGrid.Data(parsed.Blocks[1]!.AsObject(), "grid")!["grid"]!.ToJsonString(RichDocument.JsonWrite));
         // Without a chart naming it, {#id} stays text; text that would name a linked table is escaped.
         Assert.Equal("{#t1}", Parse("| a | b |\n| --- | --- |\n| x | 1 |\n\n{#t1}")[1]["content"]![0]!["text"]!.GetValue<string>());
         Assert.EndsWith("```\n\n\\{#tabulka-trzby}", EditorMarkdownWriter.Write(Doc([SalesTable(), LinkedChart(), Paragraph(Text("{#tabulka-trzby}"))])), StringComparison.Ordinal);
@@ -517,7 +518,7 @@ public sealed class MarkdownDialectTests
         var chart = Chart("Tržby", "bar", [["Měsíc", "Tržby"], ["Leden", "12"]]);
         var current = Page(
             [Heading("Kontakty"), Paragraph(Text("Volejte "), Contacts("contactInline", Jana), Text(".")), card, chart, SalesTable(), LinkedChart(), Paragraph()],
-            ("charts", 1), ("contacts", 2));
+            ("charts", 2), ("contacts", 2));
         var projection = RichMarkdownProjection.Project(current, new ProjectionOptions(1));
         // A linked chart and its table name each other: they stay placeholders (the table carries its chartRef).
         Assert.Equal(["table", "chart"], projection.Components.Select(x => x.Type));
@@ -733,21 +734,15 @@ public sealed class MarkdownDialectTests
         };
     }
 
+    /// <summary>A chart as the editor stores it (charts 2): its grid as the node's rows of cells.</summary>
     private static JsonObject Chart(string title, string kind, string[][] grid, JsonObject? source = null)
     {
-        return new JsonObject
+        return ModuleGrid.Node("chart", new JsonObject
         {
-            ["type"] = "chart",
-            ["attrs"] = new JsonObject
-            {
-                ["data"] = new JsonObject
-                {
-                    ["version"] = 1, ["title"] = title, ["kind"] = kind,
-                    ["grid"] = new JsonArray(grid.Select(row => (JsonNode)new JsonArray(row.Select(cell => (JsonNode)cell).ToArray())).ToArray()),
-                    ["source"] = source, ["sourceStatus"] = source is null ? null : "linked",
-                },
-            },
-        };
+            ["version"] = 1, ["title"] = title, ["kind"] = kind,
+            ["grid"] = new JsonArray(grid.Select(row => (JsonNode)new JsonArray(row.Select(cell => (JsonNode)cell).ToArray())).ToArray()),
+            ["source"] = source, ["sourceStatus"] = source is null ? null : "linked",
+        }, "grid");
     }
 
     /// <summary>Three columns; <see cref="LinkedChart"/> covers rows 1–3 and columns 2–3.</summary>
