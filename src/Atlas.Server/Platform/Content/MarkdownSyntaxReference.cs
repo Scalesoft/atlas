@@ -251,7 +251,8 @@ public static class MarkdownSyntaxReference
         new("concealed", "Skrytý obsah", SyntaxSupport.Write, ["concealedContent"], "Obsah, který čtenář uvidí až po setření nebo tlačítku Zobrazit (tajenka, řešení úlohy).")
         {
             Syntax = "Citace, jejíž **první řádek je jen značka** `[!a-concealed]`, za ní volitelně nastavení ve složených závorkách; obsah je na dalších řádcích citace " +
-                "(odstavce, seznamy, kód), každý řádek začíná `> `. Je to jen vizuální zakrytí, ne řízení přístupu: text je součástí stránky.",
+                "(odstavce, seznamy, kód), každý řádek začíná `> `. Je to jen vizuální zakrytí, ne řízení přístupu: text je součástí stránky. " +
+                "Existující skrytý obsah při čtení stránky vidíte jako značku `⟦c:N⟧` (model ho nečte); značku při úpravě nechte beze změny.",
             Options = "`reveal=scratch` (setřít, výchozí) nebo `reveal=button` (tlačítko Zobrazit); `reconcealAfterMs` 0–600000 nebo `null` (znovu nezakrýt), výchozí 1500; " +
                 "`completeAtPercent` 10–100 nebo `null` (jen při setření: od kolika procent se odkryje celý), výchozí 70. Výchozí hodnoty se nepíšou.",
             Minimal = new("> [!a-concealed]\n> Odpověď je 42."),

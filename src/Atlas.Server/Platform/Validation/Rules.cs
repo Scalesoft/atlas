@@ -140,7 +140,17 @@ public static class Rules
         {
             throw new ApiException(400, "Dokument neobsahuje obsah editoru nebo Markdown.");
         }
-        RequireMarkdownSize(markdown);
+        RequireMarkdownSize(markdown, () =>
+        {
+            try
+            {
+                return System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: MarkdownDocumentValidator.JsonOptions);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        });
         if (json.Length > MaxDocumentJsonLength)
         {
             throw new ApiException(400, "Stránka je příliš velká: uložený obsah má {size}, limit je {limit}. Rozdělte velké tabulky do více stránek.", "document_too_large",
@@ -188,19 +198,49 @@ public static class Rules
     {
         // "" names no directive and fits the limit, so only the JSON is checked, and the writer only sees a document it accepts.
         var referenced = ValidateDocument(json, "");
-        var markdown = EditorMarkdownWriter.Write(RichDocument.Parse(json!).Document);
-        RequireMarkdownSize(markdown);
+        var document = RichDocument.Parse(json!).Document;
+        var markdown = EditorMarkdownWriter.Write(document);
+        RequireMarkdownSize(markdown, () => document);
         return (referenced, markdown);
     }
 
-    /// <summary>Which limit, how far over it and what helps: the save error is the only place the author learns it.</summary>
-    public static void RequireMarkdownSize(string markdown)
+    /// <summary>
+    /// Which limit, how far over it and what helps: the save error is the only place the author learns it. An OpenAPI specification the
+    /// text carries (```a-openapi, 5.4) counts in its own limit and in the JSON's, not here (src/Atlas.Web/src/savePage.ts the same).
+    /// </summary>
+    /// <param name="document">The document the text was written from, read only for a text over the limit.</param>
+    public static void RequireMarkdownSize(string markdown, Func<System.Text.Json.Nodes.JsonNode?>? document = null)
     {
-        if (markdown.Length > MaxDocumentMarkdownLength)
+        var length = markdown.Length;
+        if (length > MaxDocumentMarkdownLength && document?.Invoke() is { } content)
+        {
+            length -= Specifications(content, markdown);
+        }
+        if (length > MaxDocumentMarkdownLength)
         {
             throw new ApiException(400, "Stránka je příliš velká: text stránky má {size}, limit je {limit}. Rozdělte obsah do více stránek.", "document_too_large",
-                args: new Dictionary<string, object?> { ["size"] = Megabytes(markdown.Length), ["limit"] = Megabytes(MaxDocumentMarkdownLength) });
+                args: new Dictionary<string, object?> { ["size"] = Megabytes(length), ["limit"] = Megabytes(MaxDocumentMarkdownLength) });
         }
+    }
+
+    /// <summary>The length of the OpenAPI sources of <paramref name="node"/> that <paramref name="markdown"/> carries.</summary>
+    private static int Specifications(System.Text.Json.Nodes.JsonNode node, string markdown)
+    {
+        var length = 0;
+        if (node is System.Text.Json.Nodes.JsonObject value && RichDocument.TypeOf(value) == "openapi"
+            && value["attrs"]?["data"]?["source"] is System.Text.Json.Nodes.JsonValue source && source.TryGetValue(out string? text)
+            && text.Length > 0 && markdown.Contains(text, StringComparison.Ordinal))
+        {
+            length += text.Length;
+        }
+        foreach (var child in (node as System.Text.Json.Nodes.JsonObject)?.Select(x => x.Value) ?? (node as System.Text.Json.Nodes.JsonArray) ?? [])
+        {
+            if (child is not null)
+            {
+                length += Specifications(child, markdown);
+            }
+        }
+        return length;
     }
 
     /// <summary>"2,3 MB" (millions of characters, Czech decimal comma), rounded up so that a size over a limit never reads as the limit.</summary>

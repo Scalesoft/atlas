@@ -244,14 +244,18 @@ public static partial class SearchText
     private static string PlainText(string markdown)
     {
         // A component of the dialect (```a-contact …) reads as its values: no fence, key or id; a fragment cut inside one as well.
-        markdown = IndentedDialectKey().Replace(DialectFence().Replace(markdown, fence =>
-            DialectItem().Replace(DialectKey().Replace(fence.Groups["body"].Value, DialectValue), "")), DialectValue);
+        // A specification (```a-openapi, 5.4) reads as its file name and its source, as its source read before: no uploader or mode.
+        markdown = IndentedDialectKey().Replace(DialectFence().Replace(markdown, fence => fence.Groups["name"].Value == MarkdownDialect.OpenApi
+            ? OpenApiText(fence.Groups["body"].Value)
+            : DialectItem().Replace(DialectKey().Replace(fence.Groups["body"].Value, DialectValue), "")), DialectValue);
         // A diagram's fence line (5.4) reads as its caption: no language, option or escape.
         markdown = DiagramFenceLine().Replace(markdown, line => MarkdownToRich.DiagramOptions(line.Groups["options"].Value, out _).Caption);
         // An escaped character survives the marker rules below as a private-use stand-in.
         var plain = Escape().Replace(markdown, match => ((char)(0xE000 + match.Groups[1].Value[0])).ToString());
         // A backslash at the end of a line is a hard break, not text.
         plain = HardBreak().Replace(plain, " ");
+        // The marker of a concealed block and its settings (> [!a-concealed] {reveal=button}, 5.4) are no text.
+        plain = DialectAlert().Replace(plain, " ");
         plain = SecretDirective().Replace(plain, " ");
         plain = PartialSecretDirectiveEnd().Replace(PartialSecretDirectiveStart().Replace(plain, " "), " ");
         plain = HeadingAttributes().Replace(PartialHeadingAttributesStart().Replace(plain, " "), "");
@@ -261,6 +265,19 @@ public static partial class SearchText
         plain = UnderscoreEmphasis().Replace(plain, "$1").Replace('|', ' ');
         plain = new string(plain.Select(c => c is >= '\uE000' and <= '\uE0FF' ? (char)(c - 0xE000) : c).ToArray());
         return Whitespace().Replace(plain, " ").Trim();
+    }
+
+    /// <summary>The body of a ```a-openapi fence as text: the file name of its header and the source after its <c>---</c> line.</summary>
+    private static string OpenApiText(string body)
+    {
+        var lines = body.Split('\n');
+        var separator = Array.IndexOf(lines, "---");
+        if (separator < 0)
+        {
+            return "";
+        }
+        var name = lines[..separator].FirstOrDefault(line => line.StartsWith("filename:", StringComparison.Ordinal))?["filename:".Length..].Trim().Trim('"') ?? "";
+        return name + "\n" + string.Join('\n', lines[(separator + 1)..]);
     }
 
     /// <summary>Password references out of an author's working text before it may reach a model (E2, E4): the exact rule of
@@ -295,7 +312,9 @@ public static partial class SearchText
     [GeneratedRegex(@" · klíč: [a-z0-9][a-z0-9.-]*", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)] private static partial Regex RequirementKey();
     // The summary as RequirementText writes it ("**Stav nasazení:** …", RequirementText.SummaryLabel), whole lines.
     private static string DialectValue(Match key) => HiddenDialectKey().IsMatch(key.Groups["key"].Value) ? "" : key.Groups["value"].Value;
-    [GeneratedRegex(@"^ {0,3}(?<fence>`{3,}|~{3,})a-[\w-]*[^\n]*(?:\n(?<body>.*?))?(?:\n {0,3}\k<fence>[ \t]*(?=\n|\z)|\z)",
+    [GeneratedRegex(@"\[![Aa]-[A-Za-z0-9_-]*\][+-]?(?:[ \t]+\{[^{}\n]*\})?", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex DialectAlert();
+    [GeneratedRegex(@"^ {0,3}(?<fence>`{3,}|~{3,})(?<name>a-[\w-]*)[^\n]*(?:\n(?<body>.*?))?(?:\n {0,3}\k<fence>[ \t]*(?=\n|\z)|\z)",
         RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex DialectFence();
     [GeneratedRegex(@"^[ \t]*(?:-[ \t]+)?(?<key>[A-Za-z][\w-]*)[ \t]*:[ \t]*(?<value>.*)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]

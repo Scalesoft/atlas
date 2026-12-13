@@ -5,8 +5,8 @@ using YamlDotNet.RepresentationModel;
 namespace Atlas.Server.Platform.Content;
 
 /// <summary>
-/// The searchable text of the OpenAPI components of a rich document, for the AI index. The page's Markdown carries only the
-/// one-line summary (<see cref="EditorComponentText.OpenApi"/>), so operations, parameters and schemas would never be found.
+/// The searchable text of the OpenAPI components of a rich document, for the AI index. The text a model reads carries only the
+/// one-line summary (<see cref="EditorMarkdownWriter.WriteForModel"/>), so operations, parameters and schemas would never be found.
 /// Written as Markdown sections, one per operation and schema, after the page's own text: the chunker gives each its own passage
 /// whose context line names the operation ("{title} › GET /path"). Full-text search indexes the raw source in SQL
 /// (<c>SearchSqlText.ComponentText</c>).

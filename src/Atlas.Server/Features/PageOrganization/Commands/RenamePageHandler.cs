@@ -81,15 +81,17 @@ public sealed class RenamePageHandler
     private static string Projection(PageRevision previous)
     {
         string markdown;
+        System.Text.Json.Nodes.JsonObject document;
         try
         {
-            markdown = EditorMarkdownWriter.Write(RichDocument.Parse(previous.ContentJson).Document);
+            document = RichDocument.Parse(previous.ContentJson).Document;
+            markdown = EditorMarkdownWriter.Write(document);
         }
         catch (Exception)
         {
             return previous.Markdown;
         }
-        Rules.RequireMarkdownSize(markdown);
+        Rules.RequireMarkdownSize(markdown, () => document);
         return markdown;
     }
 

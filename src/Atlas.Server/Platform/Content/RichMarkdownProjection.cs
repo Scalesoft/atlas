@@ -44,13 +44,14 @@ public static partial class RichMarkdownProjection
     {
         "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "taskList", "timedList", "listItem", "taskItem", "timedItem",
         "codeBlock", "horizontalRule", "table", "tableRow", "tableHeader", "tableCell", "image", "mathBlock", "diagram", "contactCard", "chart", "overview",
-        "openapi", "concealedContent", "tableOfContents",
+        "openapi", "tableOfContents",
     };
 
     private static readonly HashSet<string> TopLevelText = new(StringComparer.Ordinal)
     {
         "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "taskList", "timedList", "codeBlock", "horizontalRule", "table", "image",
-        "mathBlock", "diagram", "contactCard", "chart", "overview", "openapi", "concealedContent", "tableOfContents",
+        // Concealed content stays a placeholder: a model never reads it (OutboundDocument's AI audience leaves it out); it may write one.
+        "mathBlock", "diagram", "contactCard", "chart", "overview", "openapi", "tableOfContents",
     };
 
     /// <summary>
