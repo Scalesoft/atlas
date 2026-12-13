@@ -9,3 +9,8 @@ it("preserves the Scalar script identity used by the narrowly scoped CSP probe c
   expect(editorAssetFileName({ originalFileNames: ["node_modules/other-vendor/standalone.js"] }))
     .toBe("assets/[name]-[hash][extname]");
 });
+
+it("names Mermaid's browser bundle for the diagrams' render frame as the package build does", () => {
+  expect(editorAssetFileName({ originalFileNames: ["../Atlas.Markdown/node_modules/mermaid/dist/mermaid.min.js"] }))
+    .toBe("assets/mermaid-standalone-[hash][extname]");
+});

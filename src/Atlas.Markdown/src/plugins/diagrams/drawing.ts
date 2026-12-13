@@ -14,8 +14,8 @@ const linkAttributes = new Set(['href', 'xlink:href'])
 
 /**
  * CSS without imports and without anything the inserted drawing would fetch (`url(#marker)` stays). Escapes go first (`u\\72l(`
- * would be `url(`), then the image functions. Mermaid's own render in its scratch element sees the author's CSS before this, as it
- * always did (a deviation recorded in the 5.4 plan).
+ * would be `url(`), then the image functions. Mermaid's own render sees the author's CSS before this: in its frame, whose policy fetches
+ * nothing (frame.ts), or, where the page draws itself, in its scratch element after `withoutFetches` (problems.ts) took out what it names.
  */
 export const safeCss = (css: string) => css.replace(/\\(?:[\da-f]{1,6}\s?|.)/gi, '').replace(/@import[^;]*;?/gi, '')
   .replace(/expression\s*\(/gi, '(').replace(/(?:-webkit-)?image(?:-set)?\s*\(/gi, '(').replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')

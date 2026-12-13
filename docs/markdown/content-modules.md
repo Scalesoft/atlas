@@ -212,6 +212,20 @@ strict. HTML a konfigurační direktivy ve zdroji nejsou povolené. SVG se vklá
 inline do stínového DOM (označitelný text, Ctrl+F, čtečky) přes allowlist prvků
 a atributů bez skriptů, událostí, cizích odkazů a `url()` mimo kresbu; při
 syntaktické chybě zůstane poslední platný náhled a česká chyba u řádku zdroje.
+Mermaid kreslí v **rámci se sandboxem** (`allow-scripts` bez `allow-same-origin`,
+[frame.ts](../../src/Atlas.Markdown/src/plugins/diagrams/frame.ts)): jeden skrytý `iframe`
+na dokument, založený s první kresbou, s vlastní politikou `default-src 'none'`, která pustí
+jen jeho dva klasické skripty (`diagramFrame.js` a samostatný balík Mermaidu
+`mermaid-standalone-*.js`, oba soubory z vlastního původu stránky, bez CORS i bez výjimky
+pro inline skript). Chrome a Edge ho spouštějí v jiném procesu, takže kreslení velkého
+diagramu nezastaví psaní, posun ani gesta; CSS autora při kreslení nic nestáhne a stránka
+dostane jen řetězec SVG, který dál čistí `drawing.ts`. Písmo kresby (`--font-sans`) přejde
+do rámce jako bajty jeho `@font-face` ze stránky, aby text měřil stejně (výstup je
+s kreslením ve stránce shodný). Kde rámec kreslit nemůže (prohlížeč bez `FontFace`,
+rámec, jehož skripty se nespustí, písmo, které nejde přečíst), kreslí stránka sama jako dřív.
+Hostitel musí soubory z `dist/assets` servírovat ze stejného původu (Vite je zkopíruje
+přes `new URL(…, import.meta.url)`); CSP hostitele potřebuje `script-src 'self'` a pro bajty písma
+`connect-src 'self'` (bez něj kreslí stránka sama).
 Matematika podporuje blok i inline výraz v LaTeXu; KaTeX vytváří nativní
 MathML bez globálního stylesheetu a bez důvěry v příkazy načítající zdroje.
 

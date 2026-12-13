@@ -144,7 +144,7 @@ test("app shell, OpenAPI detail with Monaco, Mermaid and a public share page loa
       await expect(reader.getByRole("document", { name: "Sdílený dokument pouze pro čtení" })).toContainText("Content-Security-Policy");
       await expect(reader.getByRole("figure", { name: "Tok CSP" }).getByRole("img", { name: "Tok CSP" })).toBeVisible();
       await reader.locator(".md-openapi-card .md-btn-primary").click();
-      const reference = reader.locator("iframe").first();
+      const reference = reader.locator("iframe.md-openapi-frame");
       await expect(reference).toBeVisible();
       await expect(reference.contentFrame().locator("body")).toContainText(apiTitle, { timeout: 30_000 });
       await expectNoViolations(reader, violations);
