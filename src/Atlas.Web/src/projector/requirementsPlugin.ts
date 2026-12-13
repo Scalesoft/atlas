@@ -120,8 +120,14 @@ const Overview = OverviewNode.extend<{ host?: ProjectorHost }>({
 // panel stands at once as a skeleton of its size (lazyVueComponent).
 const catalogPanel = lazyVueComponent(() => import("./RequirementCatalogPanel.vue")), sourcePanel = lazyVueComponent(() => import("./RequirementSourcePanel.vue"));
 
-/** Where the reader is when the caret is not: the page menu opened the panel while the page was scrolled. Undefined while the caret shows. */
-function placeInView(editor: Editor): number | undefined {
+/**
+ * Where an insert panel puts new blocks when no heading of the page takes them: undefined for the caret, else a place between the
+ * top-level blocks where the reader is (W4-2). Typed at the caret (the slash menu), the reader is at the caret, whether or not the page
+ * has scrolled to it yet: under load the command ran before the page followed the caret below the screen's edge, and a pick landed at
+ * the page's top. Opened from the page menu, the caret counts while it shows.
+ */
+export function insertPlace(editor: Editor, { typedAtCaret = false } = {}): number | undefined {
+  if (typedAtCaret) return undefined;
   const { view } = editor, bottom = view.dom.ownerDocument.defaultView?.innerHeight ?? Infinity;
   try {
     const at = view.coordsAtPos(editor.state.selection.from);
@@ -148,7 +154,7 @@ export function openSourcePanel(editor: Editor, host: ProjectorHost, presetsOnly
 function openInsertPanel(editor: Editor, host: ProjectorHost, title: string, component: Parameters<typeof openVuePopover>[0]["component"], props: Record<string, unknown>,
   className?: string, stub?: Parameters<typeof openVuePopover>[0]["stub"]) {
   if (editor.isDestroyed || !editor.isEditable) return;
-  let at = placeInView(editor);
+  let at = insertPlace(editor, { typedAtCaret: props.typeAhead !== undefined });
   const follow = ({ transaction }: { transaction: Transaction }) => { if (at !== undefined) at = transaction.mapping.map(at); };
   if (at !== undefined) editor.on("transaction", follow);
   const anchor = () => {
