@@ -28,6 +28,9 @@ public interface ILiveChannel
         return decisions;
     }
 
+    /// <summary>A sweep decided that subscribers of the resource may now write it, or no longer may (they still read it).</summary>
+    Task WriteAccessChangedAsync(Guid resourceId) => Task.CompletedTask;
+
     /// <summary>Tells the connection that the sweep removed its subscription: Revoked with the channel, unless the channel says it
     /// its own way.</summary>
     Task RevokedAsync(IHubContext<LiveHub> hub, string connectionId, string channel, Guid resourceId)

@@ -39,6 +39,12 @@ public sealed class ObjectLiveChannel : ILiveChannel
         return m_views.RevokedAsync(connectionId, resourceId);
     }
 
+    /// <summary>The views that are the object tell their writers-only members (a page's draft) to who may write it now, and only to them.</summary>
+    public Task WriteAccessChangedAsync(Guid resourceId)
+    {
+        return m_views.RefreshViewsAsync(resourceId);
+    }
+
     /// <summary>One transaction for all the objects, as the account the connection authenticated with.</summary>
     internal static async Task<IReadOnlyDictionary<Guid, LiveAccess>> AuthorizeAsync(IServiceScopeFactory scopes, LiveSubscriber subscriber,
         IReadOnlyCollection<Guid> objectIds, CancellationToken ct)

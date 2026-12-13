@@ -18,7 +18,8 @@ public sealed record ContactConflict(string Field, JsonNode? Existing, JsonNode?
 public sealed record ContactMatch(ContactCandidate? Strong, IReadOnlyList<ContactCandidate> Weak, IReadOnlyList<ContactConflict> Conflicts);
 
 /// <summary>A directory contact as a reader of a reference gets it (contacts spec §4): ok with the live fields, else only its state.</summary>
-public sealed record LiveContact(string State, Guid? ContactId = null, JsonObject? Contact = null);
+/// <param name="Version">The contact's object version, with a readable one only: a page view follows it from the version its bundle read.</param>
+public sealed record LiveContact(string State, Guid? ContactId = null, JsonObject? Contact = null, long? Version = null);
 
 /// <summary>A place a contact is used: a page (working or published revision) or a board.</summary>
 public sealed record ContactUse(string Kind, Guid Id, string Title);
@@ -182,7 +183,7 @@ public sealed class ContactDirectory(ISession session, IAtlasLocks locks, Relati
             result[id] = !envelopes.TryGetValue(target, out var envelope) ? new LiveContact("missing")
                 : envelope.TrashedAt is not null ? new LiveContact("trashed", target)
                 : !readable.TryGetValue(target, out var node) || !node.Readable ? new LiveContact("hidden", target)
-                : new LiveContact("ok", target, Snapshot(envelope));
+                : new LiveContact("ok", target, Snapshot(envelope), envelope.Version);
         }
         return result;
     }
