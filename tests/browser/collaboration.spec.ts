@@ -228,29 +228,18 @@ test("two writers → convergence → reload before save → publish → restore
       "put",
     );
     expect(oldSave.status()).toBe(409);
-    // The fence reaches B asynchronously and may turn its editor read-only at any
-    // moment; type through the keyboard so a lost race is a no-op, not a timeout
-    // waiting for a contenteditable="true" that no longer exists.
-    await b.locator(PAGE_TEXT).evaluate((element) => {
-      (element as HTMLElement).focus();
-      const selection = window.getSelection();
-      selection?.selectAllChildren(element);
-      selection?.collapseToEnd();
-    });
-    await b.keyboard.press("Enter");
-    await b.keyboard.insertText("STARÁ RELACE NESMÍ ZAPSAT.");
-    await expect(b.locator(PAGE_TEXT)).toHaveAttribute(
-      "contenteditable",
-      "false",
-    );
+    // 5.4 (5ebcb8de2): the fence revalidates every peer of the older generation, writers too, so B rejoins the restored
+    // generation at once instead of typing on in the old one: its editor shows the restored text, and nothing of the old
+    // generation reaches the page (what B types from now on is an edit of the restored version, as anyone's).
+    await expect(b.locator(PAGE_TEXT)).not.toContainText(alpha);
+    await expect(b.locator(PAGE_TEXT)).toContainText(seed);
     const afterDenied = await (
       await contextA.request.get(`/api/pages/${id}`)
     ).json();
     expect(afterDenied.version).toBe(restored.version);
-    expect(pageText(afterDenied)).not.toContain("STARÁ RELACE");
+    expect(pageText(afterDenied)).not.toContain(alpha);
     // Only the shown status counts: the closed discard dialogs ("Neuložené změny" is their title) stay in the DOM.
     await expect(a.getByText('Neuložené změny', { exact: true }).filter({ visible: true })).toHaveCount(0);
-    await expect(a.locator(PAGE_TEXT)).not.toContainText("STARÁ RELACE");
     await a.screenshot({
       path: "../../artifacts/atlas-accepted-restored-generation.png",
       fullPage: true,
