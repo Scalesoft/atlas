@@ -315,7 +315,7 @@ async function publish() {
     <!-- Obsah: a tile per type and per relation flag; a click filters, the same click clears. -->
     <div v-if="tiles.length" class="content-tiles atlas-stagger" role="group" :aria-label="t.content.summaryLabel">
       <StatTile v-for="tile in tiles" :key="tile.key" class="content-tile" :class="{ 'is-active': tile.active }" role="button" tabindex="0" :aria-pressed="tile.active"
-        :label="tile.label" :value="formatNumber(tile.value)" :icon="tile.icon" :tone="tile.tone" :data-content-tile="tile.key"
+        :label="tile.label" :value="formatNumber(tile.value)" :icon="tile.icon" :tone="tile.tone" :data-content-tile="tile.key" :title="`${tile.label}: ${formatNumber(tile.value)}. ${tile.active ? t.content.clearFilter : tile.hint}`"
         @click="tile.toggle()" @keydown.enter.prevent="tile.toggle()" @keydown.space.prevent="tile.toggle()">{{ tile.active ? t.content.clearFilter : tile.hint }}</StatTile>
     </div>
     <!-- The summary on its way: the same tiles, blank, hold the row's height from the first frame (F3: the list was pushed ~113 px). -->
@@ -474,7 +474,9 @@ async function publish() {
 
 /* Obsah. The tiles are filters: border and tint answer, nothing moves. */
 /* One row at every width (it scrolls sideways when the tiles do not fit): its height never depends on how many tiles the summary brings. */
-.content-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 10px; overflow-x: auto; scrollbar-width: none; }
+/* The room decides the rows: as many 140 px tiles as fit, the rest wrap (a row that scrolled cut the last tile at 1280 px with the sidebar
+   open); the narrow container below makes it the one row that scrolls sideways. */
+.content-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .content-tiles.is-loading .content-tile { cursor: default; color: transparent; background: color-mix(in srgb, var(--hover) 60%, var(--surface)); animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out) var(--atlas-motion-defer) both; }
 .content-tile { min-height: 0; padding: 12px 14px; cursor: pointer; transition: border-color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), box-shadow var(--atlas-motion-fast) var(--atlas-ease-out); }
 .content-tile :deep(.stat-tile-value) { font-size: 18px; }

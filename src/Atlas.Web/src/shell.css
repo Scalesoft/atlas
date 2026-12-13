@@ -1538,7 +1538,7 @@ html { scrollbar-gutter: stable; }
 /* A view fills the workspace; one that caps its own width (a page frame with --atlas-page-max, a form) sits in the
    middle. This used to say `margin-inline: 0`, which pinned every capped frame to the rail on a wide screen unless
    it outranked this selector. */
-.atlas .workspace-content > *:not(.dashboard):not(.page-connections):not(.md-editor):not(.md-editor *) {
+.atlas .workspace-content > *:not(.dashboard):not(.home-dashboard):not(.page-connections):not(.md-editor):not(.md-editor *) {
   width: 100%;
   margin-inline: auto;
 }
