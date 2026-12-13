@@ -33,7 +33,8 @@ export interface ContactLinkReport { mode: "report" | "apply"; linked: ContactLi
 /** The background run of apply (server ContactLinkRunView, a run of the job contacts.link; `id` is its JobRun): `report` is what its plan decided (empty while it plans),
  * `pagesDone` of `pages` its progress. */
 export interface ContactLinkRun { id: number; state: "queued" | "running" | "succeeded" | "failed" | "cancelled"; startedAt: string; finishedAt?: string | null; pages: number; pagesDone: number; revisions: number; report: ContactLinkReport }
-type LiveItem = { state: "ok" | "hidden" | "trashed" | "missing"; contactId?: string; contact?: unknown };
+/** `version`: the contact's object version (a readable one only), from which its page view follows it. */
+type LiveItem = { state: "ok" | "hidden" | "trashed" | "missing"; contactId?: string; contact?: unknown; version?: number };
 
 const path = (id: string) => `/contacts/${encodeURIComponent(id)}`;
 
@@ -55,6 +56,12 @@ export function createContactApi(request: { get: <T>(path: string, signal?: Abor
   // one asked for elsewhere (a board's block, a requirement's party) is kept 30 s.
   const cache = new Map<string, { at: number; live: Promise<LiveContact> }>();
   const followed = new Map<string, number>();
+  // The version of each answer, of the id itself (a merged contact's is its target's): a watch starts from it.
+  const versions = new Map<string, number>();
+  const remember = (id: string, item: LiveItem | undefined) => {
+    if (item?.state === "ok" && typeof item.version === "number" && (!item.contactId || item.contactId.toLowerCase() === id)) versions.set(id, item.version);
+    else versions.delete(id);
+  };
   let waiting: Waiting[] = [];
   async function flush(batch: Waiting[]) {
     const ids = [...new Set(batch.map(entry => entry.id))];
@@ -64,7 +71,7 @@ export function createContactApi(request: { get: <T>(path: string, signal?: Abor
       try {
         const { items } = await request.post<{ items: Record<string, LiveItem> }>("/contacts/live", { ids: chunk });
         const byId = new Map(Object.entries(items ?? {}).map(([id, item]) => [id.toLowerCase(), item]));
-        for (const entry of asking) entry.settle(liveOf(byId.get(entry.id)));
+        for (const entry of asking) { remember(entry.id, byId.get(entry.id)); entry.settle(liveOf(byId.get(entry.id))); }
       } catch (error) {
         for (const entry of asking) { cache.delete(entry.id); entry.fail(error); }
       }
@@ -87,7 +94,7 @@ export function createContactApi(request: { get: <T>(path: string, signal?: Abor
     /** Answers that came with the page (`GET /pages/{id}?bundle=true`), so its contacts ask nothing while the page follows them. */
     seed(items: Record<string, LiveItem>) {
       const at = Date.now();
-      for (const [id, item] of Object.entries(items)) cache.set(id.toLowerCase(), { at, live: Promise.resolve(liveOf(item)) });
+      for (const [id, item] of Object.entries(items)) { remember(id.toLowerCase(), item); cache.set(id.toLowerCase(), { at, live: Promise.resolve(liveOf(item)) }); }
     },
     /** The live contact behind `objectId`: every id asked for in one tick goes in one request, an answer is kept 30 s, while followed 5 min. */
     live(objectId: string, { signal }: { signal?: AbortSignal } = {}): Promise<LiveContact> {
@@ -103,15 +110,14 @@ export function createContactApi(request: { get: <T>(path: string, signal?: Abor
     },
     forget,
     /** Follows the contact behind `objectId` through the view session `view` (the page that shows it, `page:{id}`) until `signal` aborts:
-     *  a change of it, or news that the server is further than this tab heard (a reconnect), forgets the answer and calls `changed`. */
+     *  a change of it, or news that the server is further than this tab heard (a reconnect, a change between the page's read and the
+     *  view's join: it follows from the version of its answer), forgets the answer and calls `changed`. */
     watch(objectId: string, view: string, changed: () => void, signal: AbortSignal) {
       if (signal.aborted) return;
-      // shortcut: a change between the page's read and the join is not news (the join's version is the first this tab knows); pass the
-      // bundle's versions to the watch if that window ever shows.
       const id = objectId.toLowerCase(), handle = views().open(view);
       followed.set(id, (followed.get(id) ?? 0) + 1);
       const refresh = () => { forget(id); changed(); };
-      const stop = handle.watch(id, { changed: refresh, missed: refresh, revoked: refresh });
+      const stop = handle.watch(id, { changed: refresh, missed: refresh, revoked: refresh }, versions.get(id));
       signal.addEventListener("abort", () => {
         stop(); handle.close();
         const left = followed.get(id)! - 1;

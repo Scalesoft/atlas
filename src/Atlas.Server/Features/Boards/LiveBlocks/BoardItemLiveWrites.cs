@@ -16,7 +16,6 @@ namespace Atlas.Server.Features.Boards.LiveBlocks;
 public sealed record BlockDocument(Guid ItemId, Guid Generation, long Sequence, long LastSavedSequence, string? Block);
 public sealed record BlockDocuments(IReadOnlyList<BlockDocument> Documents);
 public sealed record BoardItemBlocks(IReadOnlyDictionary<Guid, string> Blocks);
-public sealed record BoardItemBlockDocument(string? Document, string? SchemaJson);
 
 public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor actor, BoardObjectType boards)
 {
@@ -52,25 +51,6 @@ public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor a
             .Where(x => x.Block is not null)
             .ToDictionary(x => x.Id, x => x.Block!));
 
-    /// <summary>The item's live document content as the board holds it now: a block's node, or a text's Markdown read as the editor's (F3).</summary>
-    public async Task<BoardItemBlockDocument> Handle(GetBoardItemBlockDocument query, CancellationToken ct)
-    {
-        var item = await session.GetAsync<BoardItem>(query.ItemId, ct);
-        var document = item is not { IsDeleted: false } ? null
-            : JsonNode.Parse(item.PropsJson)?["block"] is JsonObject block ? BoardProps.BlockDocument(block)
-            : BoardItemText.IsLive(item.Kind) ? BoardItemTextDocument.Document(item.Kind, item.Text ?? "")
-            : null;
-        return new(document, (await session.GetAsync<BoardItemCollaboration>(query.ItemId, ct))?.SchemaJson);
-    }
-
-    public async Task Handle(MarkBoardItemSaved command, CancellationToken ct)
-    {
-        if (await session.GetAsync<BoardItemCollaboration>(command.ItemId, ct) is { } state && state.Generation == command.Generation)
-        {
-            state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(command.Sequence, state.Sequence));
-        }
-    }
-
     public async Task Handle(DropBoardItemDocument command, CancellationToken ct)
     {
         if (await session.GetAsync<BoardItemCollaboration>(command.ItemId, ct) is { } state && state.Generation == command.Generation)
@@ -91,8 +71,11 @@ public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor a
 /// not refuse a write of that text: the written text replaces it (<see cref="UnstorableAsync"/>), else the note stayed shut to every write.</item>
 /// <item>The batch's block is taken as a change against the block the board held before the typing was saved (<see cref="BoardProps.MergeBlock"/>):
 /// a whole block from a view that lags the typing changes only what its author changed.</item>
-/// <item>After the commit, the block (a text's Markdown read as the editor's, <see cref="BoardItemTextDocument"/>) as one update of the
-/// document; when that cannot be made the document ends (its editors rejoin from the new block), and they are told once every gate is released.</item>
+/// <item>In the batch's own transaction, the block (a text's Markdown read as the editor's, <see cref="BoardItemTextDocument"/>) as one
+/// update of the document's durable log (<see cref="BoardItemLiveWriteScope.WriteAsync"/>): the board and the document commit together,
+/// so a crash after the commit leaves no document behind its block (the next keystroke wrote the older block back). After the commit the
+/// update reaches the document in memory and its peers; when it cannot be made the document ends (its editors rejoin from the new block),
+/// and they are told once every gate is released.</item>
 /// </list>
 /// </summary>
 public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus bus, BoardItemPropagation propagation, DocumentAccessCoordinator documents,
@@ -123,7 +106,8 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
         }
         var holds = new List<(BoardItemDocumentId Id, LiveDocumentHold Hold)>();
         var ended = new HashSet<string>(StringComparer.Ordinal);
-        using var scope = BoardItemLiveWriteScope.Use(new HashSet<BoardItemDocumentId>());
+        var author = new CollabUser(actor.Claimed().Id.ToString(), "");
+        using var scope = BoardItemLiveWriteScope.Use(actor.Claimed().Id, authority, log);
         try
         {
             foreach (var document in live)
@@ -132,7 +116,7 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
                 if (await HoldAsync(id, ct) is { } hold)
                 {
                     holds.Add((id, hold));
-                    scope.Hold(id);
+                    scope.Hold(id, hold);
                 }
             }
             foreach (var (id, hold) in holds)
@@ -145,13 +129,13 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
                 }
             }
             var merged = await MergeAsync(changes!, live.Where(document => holds.Any(held => held.Id.ItemId == document.ItemId)).ToArray(), ct);
+            // A failure after the commit leaves the document in memory behind its durable log: its next append reloads it (CommitDurableAsync).
             var result = await write(merged);
-            var author = new CollabUser(actor.Claimed().Id.ToString(), "");
             var current = channel.Current;
             foreach (var (id, hold) in holds)
             {
                 // After the commit: not the request's token, or a client that left would leave the block and its document apart.
-                if (!await AppendAsync(id, hold, author, new UpdateOrigin(current.Code, current.ApiTokenId, current.ConversationId), authority))
+                if (!await AppendAsync(id, hold, scope, author, new UpdateOrigin(current.Code, current.ApiTokenId, current.ConversationId)))
                 {
                     ended.Add(id.ToString());
                 }
@@ -234,18 +218,17 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
         }
     }
 
-    /// <summary>After the batch's commit: its block as one update of the held document; false when the document ended instead.</summary>
-    private async Task<bool> AppendAsync(BoardItemDocumentId id, LiveDocumentHold hold, CollabUser author, UpdateOrigin origin, ILiveWriteAuthority authority)
+    /// <summary>After the batch's commit: the update it stored as one of the held document in memory, relayed to its peers (the store
+    /// answers it as a duplicate); false when the batch ended the document instead or the update cannot be admitted (the document ends).</summary>
+    private async Task<bool> AppendAsync(BoardItemDocumentId id, LiveDocumentHold hold, BoardItemLiveWriteScope scope, CollabUser author, UpdateOrigin origin)
     {
+        if (!scope.Written.TryGetValue(id, out var written))
+        {
+            return false;
+        }
         try
         {
-            var block = await bus.InvokeAsync<BoardItemBlockDocument>(new GetBoardItemBlockDocument(id.ItemId), CancellationToken.None);
-            using var document = JsonDocument.Parse(block.Document ?? throw new InvalidOperationException("The block went with the batch."));
-            // A document nobody joined since it was loaded knows its schema from its row only.
-            var schema = hold.Schema ?? CollaborationSchema.Deserialize(block.SchemaJson) ?? throw new InvalidOperationException("The document has no schema.");
-            var update = await authority.WriteAsync(schema, hold.Snapshot, hold.Updates, document.RootElement, hold.Sequence + 1, CancellationToken.None);
-            var sequence = await hold.AppendAsync(author, update, origin, CancellationToken.None);
-            await bus.InvokeAsync(new MarkBoardItemSaved(id.ItemId, id.Generation, sequence), CancellationToken.None);
+            await hold.AppendAsync(author, written.Update, origin, CancellationToken.None, written.UpdateId);
             return true;
         }
         catch (Exception error)
@@ -257,18 +240,23 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
     }
 }
 
-/// <summary>A live write running a batch (<see cref="BoardItemDocuments.SettleAsync"/>): the documents it holds stay, and those the batch
-/// ends are told only after the live write released its gates (an after-commit refresh inside the batch waited for a gate a concurrent
-/// live write held while it waited for one of these: a deadlock).</summary>
+/// <summary>A live write running a batch (<see cref="BoardItemDocuments.SettleAsync"/>): the documents it holds stay and get the batch's
+/// block in its transaction (<see cref="WriteAsync"/>), and those the batch ends are told only after the live write released its gates
+/// (an after-commit refresh inside the batch waited for a gate a concurrent live write held while it waited for one of these: a deadlock).</summary>
 public sealed class BoardItemLiveWriteScope : IDisposable
 {
     private static readonly AsyncLocal<BoardItemLiveWriteScope?> s_current = new();
-    private readonly HashSet<BoardItemDocumentId> m_held;
+    private readonly Dictionary<BoardItemDocumentId, LiveDocumentHold> m_held = [];
+    private readonly Guid m_author;
+    private readonly ILiveWriteAuthority? m_authority;
+    private readonly ILogger? m_log;
     private readonly BoardItemLiveWriteScope? m_previous;
 
-    private BoardItemLiveWriteScope(HashSet<BoardItemDocumentId> held, BoardItemLiveWriteScope? previous)
+    private BoardItemLiveWriteScope(Guid author, ILiveWriteAuthority? authority, ILogger? log, BoardItemLiveWriteScope? previous)
     {
-        m_held = held;
+        m_author = author;
+        m_authority = authority;
+        m_log = log;
         m_previous = previous;
     }
 
@@ -277,16 +265,66 @@ public sealed class BoardItemLiveWriteScope : IDisposable
     /// <summary>The ids of the documents the batch ended.</summary>
     public HashSet<string> Dropped { get; } = new(StringComparer.Ordinal);
 
-    public bool Holds(BoardItemDocumentId id) => m_held.Contains(id);
+    /// <summary>The update the batch stored in each held document's log, with its id, for the document in memory after the commit.</summary>
+    public Dictionary<BoardItemDocumentId, (Guid UpdateId, byte[] Update)> Written { get; } = [];
 
-    internal void Hold(BoardItemDocumentId id) => m_held.Add(id);
+    public bool Holds(BoardItemDocumentId id) => m_held.ContainsKey(id);
 
-    public static BoardItemLiveWriteScope Use(HashSet<BoardItemDocumentId> held)
+    public void Hold(BoardItemDocumentId id, LiveDocumentHold hold) => m_held[id] = hold;
+
+    /// <param name="author">Who writes the batch: the author of the updates it stores.</param>
+    public static BoardItemLiveWriteScope Use(Guid author = default, ILiveWriteAuthority? authority = null, ILogger? log = null)
     {
-        var scope = new BoardItemLiveWriteScope(held, s_current.Value);
+        var scope = new BoardItemLiveWriteScope(author, authority, log, s_current.Value);
         s_current.Value = scope;
         return scope;
     }
+
+    /// <summary>
+    /// In the batch's transaction, after it applied its items: the held document's next update turning it into the item's block (a text's
+    /// Markdown read as the editor's), stored in its log and marked saved. False when it cannot be made: the batch ends the document.
+    /// </summary>
+    internal async Task<bool> WriteAsync(ISession session, BoardItemCollaboration state, CancellationToken ct)
+    {
+        var id = new BoardItemDocumentId(state.ItemId, state.Generation);
+        // Under the gate the document in memory is its durable head; anything else and the update would not follow from what is stored.
+        if (m_authority is null || !m_held.TryGetValue(id, out var hold) || hold.Sequence != state.Sequence)
+        {
+            return false;
+        }
+        try
+        {
+            var item = await session.GetAsync<BoardItem>(state.ItemId, ct);
+            using var document = JsonDocument.Parse(DocumentOf(item) ?? throw new InvalidOperationException("The item holds no live document."));
+            // A document nobody joined since it was loaded knows its schema from its row only.
+            var schema = hold.Schema ?? CollaborationSchema.Deserialize(state.SchemaJson) ?? throw new InvalidOperationException("The document has no schema.");
+            var update = await m_authority.WriteAsync(schema, hold.Snapshot, hold.Updates, document.RootElement, hold.Sequence + 1, ct);
+            var updateId = Guid.NewGuid();
+            state.Sequence = checked(hold.Sequence + 1);
+            state.LastSavedSequence = state.Sequence;
+            state.UpdatedAt = DateTime.UtcNow;
+            await session.SaveAsync(new BoardItemCollaborationUpdate
+            {
+                ItemId = state.ItemId, Generation = state.Generation, Sequence = state.Sequence, ClientUpdateId = updateId, UserId = m_author,
+                ReceivedAt = state.UpdatedAt, Payload = update
+            }, ct);
+            Written[id] = (updateId, update);
+            return true;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            m_log?.LogWarning(error, "A batch's block could not be written into the live document of board item {ItemId}; the document ends", state.ItemId);
+            return false;
+        }
+    }
+
+    /// <summary>The item's live document content as the batch leaves it: a block's node, or a text's Markdown read as the editor's (F3).</summary>
+    /// <exception cref="InvalidDataException">The server reads the text otherwise than the editor (<see cref="BoardItemTextDocument"/>).</exception>
+    private static string? DocumentOf(BoardItem? item)
+        => item is not { IsDeleted: false } ? null
+            : JsonNode.Parse(item.PropsJson)?["block"] is JsonObject block ? BoardProps.BlockDocument(block)
+            : BoardItemText.IsLive(item.Kind) ? BoardItemTextDocument.Document(item.Kind, item.Text ?? "")
+            : null;
 
     public void Dispose() => s_current.Value = m_previous;
 }

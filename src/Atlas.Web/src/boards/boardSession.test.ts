@@ -79,6 +79,82 @@ describe("board session", () => {
     expect(session.state).toMatchObject({ pending: 0, saving: false });
   });
 
+  it("keeps the batches the server has not confirmed beyond the tab and sends them again with their operation ids", async () => {
+    vi.useFakeTimers();
+    let kept: { operationId: string; changes: readonly BoardChange[]; after: number }[] = [];
+    const store = { load: vi.fn(async () => kept), save: vi.fn((batches: typeof kept) => { kept = [...batches]; }), close: vi.fn() };
+    const first = harness({ submit: mock(() => Promise.reject(new Error("offline"))) }, { store });
+    await settle();
+    first.session.apply([move("a", 10)]);
+    await settle();
+    expect(kept).toEqual([{ operationId: expect.any(String), changes: [move("a", 10)], after: 10 }]);
+    const sent = kept[0]!.operationId;
+    expect(store.close).not.toHaveBeenCalled();
+    first.session.dispose();
+    await settle();
+    // Left, its queue tried once more and gave up: the batch is kept and the board no longer owns it, so the next visit may send it.
+    expect(store.close).toHaveBeenCalledOnce();
+
+    // The tab is reloaded (or it crashed): the next visit shows the change at once and sends it under the same id.
+    let answer!: (value: { sequence: number; duplicate: boolean }) => void;
+    const again = harness({ submit: mock(() => new Promise(resolve => { answer = resolve; })) }, { store });
+    await settle();
+    expect(again.api.submit).toHaveBeenCalledWith("b1", sent, [move("a", 10)], undefined);
+    expect(again.session.state.items[0]!.x).toBe(10);
+    answer({ sequence: 11, duplicate: true }); // it had reached the server: confirmed as it was
+    await settle();
+    expect(kept).toEqual([]);
+  });
+
+  it("sends again only the kept batches the server has not got: one it applied, one too old to tell or of an older editor goes, and that is said", async () => {
+    vi.useFakeTimers();
+    const schema = { version: 7 as const, profile: "rich" as const, plugins: [{ id: "diagrams", version: 3 }] };
+    const block: BoardChange = { type: "set", itemId: "a", props: { block: { type: "paragraph" } } };
+    let kept: { operationId: string; changes: readonly BoardChange[]; after: number; schema?: typeof schema }[] = [
+      { operationId: "applied", changes: [move("a", 5)], after: 8 },
+      { operationId: "waiting", changes: [move("a", 10)], after: 8 },
+      { operationId: "older", changes: [block], after: 8, schema: { ...schema, plugins: [{ id: "diagrams", version: 2 }] } },
+    ];
+    const store = { load: async () => kept, save: (batches: typeof kept) => { kept = [...batches]; } };
+    const recent = harness({
+      after: mock(async () => ({ sequence: 10, batches: [{ sequence: 9, operationId: "applied", changes: [move("a", 5)] }] })),
+      submit: mock(() => new Promise(() => {})),
+    }, { store, blockSchema: () => schema });
+    await settle();
+    expect(recent.api.after).toHaveBeenCalledWith("b1", 8);
+    expect(recent.api.submit.mock.calls.map(call => call[1])).toEqual(["waiting"]);
+    expect(recent.session.state.rejected).not.toBe("");
+    recent.session.dispose();
+
+    // Past the server's window it cannot tell what it has: replaying could overwrite colleagues' newer changes.
+    kept = [{ operationId: "old", changes: [move("a", 3)], after: 1 }];
+    const old = harness({ after: mock(async () => { throw new ApiError(409, "Načtěte znovu", "resync_required"); }) }, { store });
+    await settle();
+    expect(old.api.submit).not.toHaveBeenCalled();
+    expect(kept).toEqual([]);
+    expect(old.session.state.rejected).not.toBe("");
+  });
+
+  it("names the block editor's schema with a batch that writes a block, and offers a page reload when the server has a newer one", async () => {
+    vi.useFakeTimers();
+    const schema = { version: 3 as const, profile: "rich" as const, plugins: [{ id: "diagrams", version: 3 }] };
+    const block = (text: string): BoardChange => ({ type: "set", itemId: "a", props: { block: { type: "paragraph", content: [{ type: "text", text }] } } });
+    const { session, api } = harness({
+      submit: mock(async (_board: string, _operation: string, changes: BoardChange[]) => {
+        if (changes.some(change => change.type === "set")) throw new ApiError(409, "Starší verze", "schema_mismatch");
+        return { sequence: 11, duplicate: false };
+      }),
+    }, { blockSchema: () => schema });
+    await settle();
+    session.apply([move("a", 10)]);
+    await settle();
+    expect(api.submit.mock.calls[0]![3]).toBeUndefined();
+    session.apply([block("x")]);
+    await settle();
+    expect(api.submit.mock.calls[1]![3]).toEqual(schema);
+    expect(session.state).toMatchObject({ stale: true, pending: 0 });
+  });
+
   it("undoes a contact card's field edit through the object path, in the board's one undo stack, sending the server nothing (P6)", async () => {
     vi.useFakeTimers();
     let data: Record<string, unknown> = { name: "Jana Novák" };

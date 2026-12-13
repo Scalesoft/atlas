@@ -95,7 +95,7 @@ public sealed class BoardItemLiveWriteTests
         var board = await BoardAsync(admin, space);
         var (seeding, watched) = (Guid.NewGuid(), Guid.NewGuid());
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [Code(seeding, "const s = 1"), Code(watched, "const w = 1")])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [Code(seeding, "const s = 1"), Code(watched, "const w = 1")], Schema)), HttpStatusCode.OK);
         await using var seeder = CollaborationContentGuardHttpTests.Connect(site, cookies);
         await using var editor = CollaborationContentGuardHttpTests.Connect(site, cookies);
         var access = new List<(bool CanRead, bool CanWrite)>();
@@ -133,9 +133,40 @@ public sealed class BoardItemLiveWriteTests
                 new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const old = 0").Item!.Props!.DeepClone())))).Status);
         }
 
-        using var scope = BoardItemLiveWriteScope.Use([]);
+        using var scope = BoardItemLiveWriteScope.Use();
         await f.ApplyAsync(f.Writer, board, new BoardChange("delete", ItemId: ended));
         Assert.Equal([session.DocumentId], scope.Dropped);
+    }
+
+    /// <summary>The batch of a live write and its update of the held document commit together: a process that dies right after the
+    /// commit, before the update reaches the document in memory, leaves a durable document that already holds the written block, so
+    /// the next keystroke cannot write the older block back.</summary>
+    [PostgreSqlFact]
+    public async Task A_live_writes_batch_and_its_update_of_the_document_commit_together()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        var board = await f.CreateBoardAsync();
+        var item = Guid.NewGuid();
+        await f.ApplyAsync(f.Writer, board, Code(item, "const a = 1"));
+        var session = await f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, item, Schema));
+        await f.Host.Services.GetRequiredService<BoardItemSeeds>().EnsureAsync(session, Schema, default);
+        var id = BoardItemDocumentId.Parse(session.DocumentId);
+
+        await using (var hold = await f.Host.Services.GetRequiredService<LiveDocumentWriter>().HoldAsync(session.DocumentId, default))
+        using (var scope = BoardItemLiveWriteScope.Use(f.Writer.Id, f.Host.Services.GetRequiredService<ILiveWriteAuthority>()))
+        {
+            scope.Hold(id, hold!);
+            await f.ApplyAsync(f.Writer, board, new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 9").Item!.Props!.DeepClone()));
+            // The process ends here: the update never reaches the document in memory.
+        }
+
+        var stored = await Store(f).LoadAsync(session.DocumentId, default);
+        var materialized = await f.Host.Services.GetRequiredService<ILiveWriteAuthority>().CheckpointAsync(Schema, stored!.Snapshot!,
+            stored.Updates.Select(update => update.Update.ToArray()).ToArray(), stored.Seq, default);
+        Assert.Contains("const b = 9", materialized.Projections.EditorJson.GetRawText());
+        Assert.Equal((1L, 1L), ((long)(await OutboxTests.ScalarAsync(f.Host.ConnectionString,
+            $"""SELECT "Sequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}'"""))!, (long)(await OutboxTests.ScalarAsync(f.Host.ConnectionString,
+            $"""SELECT "LastSavedSequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}'"""))!));
     }
 
     [PostgreSqlFact]
@@ -162,6 +193,31 @@ public sealed class BoardItemLiveWriteTests
         Assert.Equal($"4,5,6:{3 * 300 * 1024}", kept);
     }
 
+    /// <summary>Plan § 3: a tab of an older release would drop what a newer plugin keeps in a block (a diagram's layout and curve), so a
+    /// web batch that writes a block names its editor's schema, and one without it or with another is refused for a reload, as a page's
+    /// live document refuses it (SCHEMA_MISMATCH). What writes no block goes through.</summary>
+    [PostgreSqlFact]
+    public async Task A_web_batch_that_writes_a_block_from_an_older_editor_is_refused_for_a_reload()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var board = await BoardAsync(admin, await AtlasHttpSite.OwnSpaceAsync(admin));
+        var item = Guid.NewGuid();
+        var older = Schema with { Plugins = Schema.Plugins.Select((plugin, index) => index == 0 ? plugin with { Version = plugin.Version - 1 } : plugin).ToArray() };
+
+        foreach (var schema in new[] { null, older })
+        {
+            var refused = await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+                new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], schema));
+            Assert.Equal("schema_mismatch", (await AtlasHttpSite.Json(refused, HttpStatusCode.Conflict))["code"]!.GetValue<string>());
+        }
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], Schema)), HttpStatusCode.OK);
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("move", ItemId: item, X: 40, Y: 0, Width: 320, Height: 200)])), HttpStatusCode.OK);
+    }
+
     private sealed record LiveBlock(HttpClient Admin, Guid AdminId, string Space, Guid Board, Guid Item, BoardItemCollaborationSession Session);
 
     /// <summary>A board with a code block whose live document is open and seeded, on a shared site.</summary>
@@ -174,7 +230,7 @@ public sealed class BoardItemLiveWriteTests
         var board = await BoardAsync(admin, space);
         var item = Guid.NewGuid();
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")])), HttpStatusCode.OK);
+            new BoardBatchRequest(Guid.NewGuid(), [Code(item, "const a = 1")], Schema)), HttpStatusCode.OK);
         var documentId = await OpenAsync(admin, board, item);
         return new LiveBlock(admin, adminId, space, board, item, new BoardItemCollaborationSession(documentId, BoardItemDocumentId.Parse(documentId).Generation));
     }
@@ -192,7 +248,7 @@ public sealed class BoardItemLiveWriteTests
         var block = (JsonObject)Code(item, text).Item!.Props!["block"]!.DeepClone();
         block["attrs"]!["language"] = language;
         return AtlasHttpSite.SendAsync(client, HttpMethod.Post, $"/api/boards/{board}/operations",
-            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: new JsonObject { ["block"] = block })]));
+            new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: new JsonObject { ["block"] = block })], Schema));
     }
 
     private static async Task<JsonNode> BatchesAsync(HttpClient client, Guid board)

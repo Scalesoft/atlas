@@ -7,13 +7,16 @@ import { pagePresenceHeartbeatMs } from "../composables/usePageViewPresence";
 import { throttleLatest } from "../live/throttleLatest";
 import { viewSessions, type ObjectListener, type ViewHandle, type ViewSessions } from "../live/viewSession";
 import { liveObjects, type LiveObjects } from "../objects/liveObjects";
-import { boardApi, defaultBoardSettings, isObjectEdit, maxBatchChanges, type BoardApi, type BoardBatch, type BoardEdit, type BoardSettings, type BoardSide, type Geometry } from "./boardApi";
+import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
+import { boardApi, defaultBoardSettings, isObjectEdit, maxBatchChanges, writesBlock, type BoardApi, type BoardBatch, type BoardChange, type BoardEdit, type BoardSettings, type BoardSide, type Geometry } from "./boardApi";
 import t from "../i18n/boards";
+import type { BoardBatchStore, KeptBatch } from "./boardBatchStore";
 import { createBoardModel, fromBoardDto, type BoardItem, type BoardModel, type UndoStep } from "./boardModel";
 
 /**
  * One open board: loads it, keeps the model in step with the server (spec §6, §7) and tells the view when to render again.
- * Local batches go out one at a time in their order, so the server orders them as the view already shows them. A batch that
+ * Local batches go out one at a time in their order, so the server orders them as the view already shows them; those not yet
+ * confirmed are kept beyond the tab (`store`, boardBatchStore.ts) and the next visit sends them again under their ids. A batch that
  * cannot reach the server (no answer, 408, 429, 5xx) stays pending and is sent again with the same operation id; a refused
  * one is dropped and the board reloaded. A batch the server keeps failing on (5xx) stops the queue after a few attempts and
  * leaves the choice to the user: send again (everything kept) or reload the board, which drops it and those behind it. A 401 stops sending and keeps the
@@ -59,6 +62,8 @@ export interface BoardSessionState {
   blocked: number;
   /** The server answered 401: nothing is sent until the board is loaded again (`resume`); the batches stay pending. */
   signedOut: boolean;
+  /** The server refused a block written by this tab's older editor (`schema_mismatch`): only a reload of the page loads the new one. */
+  stale: boolean;
   connection: LiveStatus;
   /** The server refused the board's live view (not_found, forbidden, unsupported) while the connection is up: the board saves over
    * HTTP, but others' changes and presence do not arrive until it is opened again. Not offline (UX1-1). */
@@ -82,6 +87,10 @@ export interface BoardSessionDeps {
   presenceTtlMs?: number;
   /** A colleague at a card's object without news for this long is gone (a page repeats its presence while edited). */
   objectPresenceTtlMs?: number;
+  /** Where the unconfirmed batches outlive the tab (boardBatchStore); none keeps them in memory only. */
+  store?: BoardBatchStore;
+  /** The block editor's schema (editorBlocks' boardBlockSchema), which a batch that writes a block names. */
+  blockSchema?: () => MarkdownDocumentSchema;
   /** Runs once before the next frame is drawn (requestAnimationFrame): what others do is told to the view at that pace. */
   frame?: (run: () => void) => void;
 }
@@ -130,11 +139,14 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   // Lower case, as the server names the view (the address may spell the id in capitals).
   const viewKey = `board:${boardId.toLowerCase()}`;
 
-  // shortcut: pending batches live in memory only, so closing the tab while offline loses them; move them to the WorkspaceSession's durable queue (plan §11).
   let model: BoardModel | undefined;
   let status: BoardSessionState["status"] = "loading";
   let error = "", rejected = "", spaceId = "", ownerPageId = "";
-  let canEdit = false, offline = false, disposed = false, signedOut = false, blocked = false;
+  let canEdit = false, offline = false, disposed = false, signedOut = false, blocked = false, outdated = false;
+  /** The schemas the kept batches were written with (another release's, perhaps): sent as theirs, never as this tab's. */
+  const keptSchemas = new Map<string, MarkdownDocumentSchema | undefined>();
+  const schemaOf = (operationId: string, changes: readonly BoardChange[]) =>
+    !writesBlock(changes) ? undefined : keptSchemas.has(operationId) ? keptSchemas.get(operationId) : deps.blockSchema?.();
   /** The board object was revoked: it is read again until HTTP answers. */
   let revokedReload = false;
   let connection: LiveStatus = "offline";
@@ -154,7 +166,40 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   // A page edited live saves often: its cards' titles are read at most once a second.
   const restale = throttleLatest<void>(1000, () => resolveTargets());
   const remote = new Map<string, RemoteDrag & { timer: ReturnType<typeof setTimeout> }>();
-  const emit = () => { if (!disposed) changed(); };
+  // Kept after the board is left too: its queue still runs to its end, and what it had confirmed must not be sent again.
+  const emit = () => { persist(); if (!disposed) changed(); };
+  let kept = "";
+  /** The unconfirmed batches into the store whenever they changed. */
+  function persist() {
+    if (!deps.store || !model) return;
+    const batches = unsent().map(({ operationId, changes }) => { const schema = schemaOf(operationId, changes); return { operationId, changes, ...(schema && { schema }) }; });
+    const json = JSON.stringify(batches), after = model.sequence;
+    // The confirmed sequence is no batch of these yet (an echo or an answer takes one out of the queue): the server's batches after it say which arrived.
+    if (json !== kept) { kept = json; deps.store.save(batches.map(batch => ({ ...batch, after }))); }
+  }
+
+  /**
+   * The kept batches of an earlier visit that may still go: one the server already applied (among its batches after the kept
+   * sequence) goes, as does one whose fate it can no longer tell (past its window of batches, resync_required: sent again it could
+   * overwrite newer changes of colleagues) or one of another editor's schema (refused anyway); that much is said once.
+   */
+  async function resendable(sequence: number): Promise<KeptBatch[]> {
+    const kept = (await deps.store?.load()) ?? [];
+    if (!kept.length) return [];
+    let applied = new Set<string>();
+    try {
+      const since = Math.min(...kept.map(batch => batch.after));
+      if (since < sequence) applied = new Set((await http.after(boardId, since)).batches.map(batch => batch.operationId));
+    } catch {
+      rejected = t.session.keptDropped;
+      return [];
+    }
+    const current = JSON.stringify(deps.blockSchema?.() ?? null);
+    const waiting = kept.filter(batch => !applied.has(batch.operationId));
+    const fits = waiting.filter(batch => !batch.schema || !writesBlock(batch.changes) || JSON.stringify(batch.schema) === current);
+    if (fits.length < waiting.length) rejected = t.session.keptDropped;
+    return fits;
+  }
   const frame = deps.frame ?? (typeof requestAnimationFrame === "function" ? requestAnimationFrame : (run: () => void) => setTimeout(run, 16));
   let framed = false;
   /** What others do (their batches, drag previews, presence) is told once per frame: 30 people send more often than a screen draws (COL2-1). */
@@ -274,6 +319,8 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         clearTimeout(reloadRetry);
         const board = await http.get(boardId);
         if (disposed) return;
+        const restored = model ? [] : await resendable(board.sequence);
+        if (disposed) return;
         reloadAttempt = 0;
         signedOut = false;
         for (const { target } of board.items) {
@@ -287,7 +334,12 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         spaceId = board.spaceId;
         ownerPageId = board.ownerPageId ?? "";
         if (model) model.reset(fromBoardDto(board));
-        else model = createBoardModel(fromBoardDto(board), { readObject: (id, key) => (objects.get(id)?.data as Record<string, unknown> | undefined)?.[key] ?? null });
+        else {
+          model = createBoardModel(fromBoardDto(board), { readObject: (id, key) => (objects.get(id)?.data as Record<string, unknown> | undefined)?.[key] ?? null });
+          // What an earlier visit (a reload, a crashed or a closed tab) did not have confirmed shows at once and goes first.
+          for (const batch of restored) keptSchemas.set(batch.operationId, batch.schema);
+          model.restore(restored);
+        }
         status = "ready";
         revokedReload = false;
         if (!view) {
@@ -358,11 +410,11 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   async function flush() {
     if (inFlight || !model || status !== "ready" || signedOut || blocked) return;
     const batch = model.pending.find(item => item.acknowledged === undefined);
-    if (!batch) return;
+    if (!batch) { settled(); return; }
     inFlight = batch.operationId;
     emit();
     try {
-      const ack = await http.submit(boardId, batch.operationId, batch.changes);
+      const ack = await http.submit(boardId, batch.operationId, batch.changes, schemaOf(batch.operationId, batch.changes));
       attempt = 0;
       failures = 0;
       offline = false;
@@ -374,11 +426,12 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
       if (failure instanceof ApiError && outcome === "refused") {
         failures = 0;
         model.reject(batch.operationId);
+        outdated ||= failure.code === "schema_mismatch";
         rejected = `${(failure.code && rejections[failure.code]) || errorMessage(failure)} ${t.session.reloaded}`;
         if (!disposed) void load();
       } else {
-        // shortcut: a left board does not retry a batch that did not get through; retry it after dispose too if losing it shows up.
-        if (disposed) return;
+        // A left board does not retry a batch that did not get through: it stays kept (boardBatchStore) and the next visit sends it.
+        if (disposed) { inFlight = undefined; settled(); return; }
         inFlight = undefined;
         if (outcome === "signedOut") { signedOut = true; offline = false; }
         else if (failure instanceof ApiError && failure.status >= 500 && ++failures >= maxServerFailures) { blocked = true; offline = false; }
@@ -404,15 +457,23 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
    * sends it in its turn, which the server answers as a duplicate. shortcut: sent beside the one in flight, it may reach the
    * server first and be refused (a change of an item the earlier batch creates); the page was leaving, and the reload says so.
    */
+  /** A left board whose queue has nothing more to send now lets its kept batches go to the next visit (boardBatchStore owner). */
+  function settled() {
+    if (disposed && !inFlight) deps.store?.close?.();
+  }
+
   function flushOnHide() {
     if (!model || status !== "ready" || signedOut || blocked || disposed) return;
-    const waiting = unsent().filter(batch => batch.operationId !== inFlight && !sentEarly.has(batch.operationId)).map(batch => batch.operationId);
+    // A kept batch keeps its own schema (another release's, perhaps): it is not merged with this tab's.
+    const waiting = unsent().filter(batch => batch.operationId !== inFlight && !sentEarly.has(batch.operationId) && !keptSchemas.has(batch.operationId))
+      .map(batch => batch.operationId);
     const merged = model.coalesce(waiting, maxBatchChanges);
+    persist();
     // Nothing in flight: the queue sends its head itself (setting `inFlight` before it awaits).
     if (!inFlight) void flush();
     for (const batch of merged.filter(entry => entry.operationId !== inFlight)) {
       sentEarly.add(batch.operationId);
-      http.submit(boardId, batch.operationId, batch.changes).catch(() => { /* the queue sends it again in its turn */ });
+      http.submit(boardId, batch.operationId, batch.changes, schemaOf(batch.operationId, batch.changes)).catch(() => { /* the queue sends it again in its turn */ });
     }
   }
 
@@ -478,7 +539,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   return {
     get state(): BoardSessionState {
       return {
-        status, error, spaceId, ownerPageId, canEdit, offline, rejected, connection, liveRefused, signedOut,
+        status, error, spaceId, ownerPageId, canEdit, offline, rejected, connection, liveRefused, signedOut, stale: outdated,
         blocked: blocked ? unsent().length : 0,
         title: model?.title ?? "",
         settings: model?.settings ?? defaultBoardSettings,
@@ -550,6 +611,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
       roster.dispose();
       restale.cancel();
       closeView();
+      settled();
 
     },
   };
