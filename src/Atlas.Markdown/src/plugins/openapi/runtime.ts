@@ -1,4 +1,4 @@
-﻿import { copyMarkdownOverlayTheme, createIconElement, downloadMarkdownFile, markdownStrings, whenMarkdownIdle, registerMarkdownOverlay, type MarkdownModuleContext, type MarkdownModuleNodeContext, type MarkdownModuleRuntime } from '../../core'
+﻿import { copyMarkdownOverlayTheme, createIconElement, type MarkdownIconName, downloadMarkdownFile, markdownStrings, whenMarkdownIdle, registerMarkdownOverlay, type MarkdownModuleContext, type MarkdownModuleNodeContext, type MarkdownModuleRuntime } from '../../core'
 import { openapiStrings } from './runtimeStrings'
 import { normalizeOpenApi, summarizeOpenApi } from './data'
 import { lightOpenApiSummary, type OpenApiData, type OpenApiMode } from './shape'
@@ -46,21 +46,19 @@ export function createOpenApiRuntime(options: OpenApiPluginOptions = {}): Markdo
       const open = button(doc, openapiStrings.tryItLabel); open.className = 'md-btn-primary'
       const download = button(doc, openapiStrings.downloadLabel); download.className = 'md-btn'; download.prepend(createIconElement(doc, 'download'))
       actions.append(open, download)
-      // Edit-mode controls (only while the document is editable; a readonly toggle re-renders): spec actions, filename and mode edited where they are shown.
+      // Edit-mode controls (only while the document is editable; a readonly toggle re-renders): filename and mode edited where they are shown.
+      // The source and its file are the block toolbar's „Upravit“ (its dialog uploads too), one way per action (decision §1); a file dropped
+      // on the card still replaces the spec.
       const editable = !!context.editor?.isEditable && !!context.update
-      const edit = button(doc, openapiStrings.editSpecLabel); edit.className = 'md-btn md-openapi-edit'; edit.prepend(createIconElement(doc, 'pencil'))
-      const upload = button(doc, openapiStrings.uploadFileLabel); upload.className = 'md-btn md-openapi-upload'; upload.prepend(createIconElement(doc, 'upload'))
-      const picker = doc.createElement('input'); picker.type = 'file'; picker.hidden = true; picker.accept = '.yaml,.yml,.json,application/json,application/yaml,text/yaml'
       const error = doc.createElement('p'); error.className = 'md-openapi-card-error'; error.setAttribute('role', 'alert')
       const modes = doc.createElement('div'); modes.className = 'md-openapi-modes'; modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', openapiStrings.modeGroupLabel)
-      const choices: readonly (readonly [OpenApiMode, string])[] = [['interactive', openapiStrings.tryItLabel], ['reference', openapiStrings.docsOnlyLabel], ['download', openapiStrings.downloadOnlyLabel]]
-      const modeButtons = choices.map(([value, label]) => { const item = button(doc, label); item.dataset.mode = value; modes.append(item); return item })
+      // Each mode with the icon its card button shows (§8).
+      const choices: readonly (readonly [OpenApiMode, string, MarkdownIconName])[] = [['interactive', openapiStrings.tryItLabel, 'code'], ['reference', openapiStrings.docsOnlyLabel, 'book-open'], ['download', openapiStrings.downloadOnlyLabel, 'download']]
+      const modeButtons = choices.map(([value, label, icon]) => { const item = button(doc, label); item.dataset.mode = value; item.prepend(createIconElement(doc, icon, 14)); modes.append(item); return item })
       details.append(eyebrow, title, summary, author); identity.append(emblem, details)
       card.append(identity, fileRow)
-      // The mode row holds its place for a reader (inert, not shown), so the card keeps its size whatever the right (J7.1).
-      // Only in an editor: a static rendering (history, a shared page) has no writer to match and carries no mode choices at all.
-      if (editable) actions.append(edit, upload, picker); else if (context.editor) { modes.setAttribute('inert', ''); modes.dataset.reserved = '' }
-      if (editable || context.editor) card.append(modes)
+      // Only a writer chooses the mode: a reader's card has no row for it and keeps no room for one.
+      if (editable) card.append(modes)
       card.append(actions); if (editable) card.append(error)
       container.append(card)
       let closed = false
@@ -91,7 +89,7 @@ export function createOpenApiRuntime(options: OpenApiPluginOptions = {}): Markdo
         modeButtons.forEach(item => item.setAttribute('aria-pressed', String(item.dataset.mode === mode)))
         open.replaceChildren(createIconElement(doc, interactive ? 'code' : 'book-open'), doc.createTextNode(interactive ? openapiStrings.tryItLabel : openapiStrings.docsOnlyLabel))
       }
-      // The selection toolbar and the edit button hold source editing: warm the source editor on intent, never on render.
+      // The selection toolbar holds source editing: warm the source editor on intent, never on render.
       const warmSource = () => { if (context.editor?.isEditable && context.update) prefetchOpenApiSourceEditor() }
       // Every card edit is one undo step of its own.
       const commit = (data: OpenApiData) => { context.closeHistory?.(); context.update!(data); context.closeHistory?.() }
@@ -129,10 +127,6 @@ export function createOpenApiRuntime(options: OpenApiPluginOptions = {}): Markdo
           event.preventDefault(); event.stopPropagation()
           const next = modeButtons[(index + (event.key === 'ArrowRight' ? 1 : -1) + modeButtons.length) % modeButtons.length]!; next.click(); next.focus()
         })
-        edit.onclick = () => { if (live()) runtime.edit!(context) }
-        for (const type of ['pointerenter', 'focus']) edit.addEventListener(type, warmSource, { signal })
-        upload.onclick = () => picker.click()
-        picker.onchange = () => { const file = picker.files?.[0]; picker.value = ''; void replaceFrom(file) }
         // A click the card handles itself must not also reach the block (its click opens the source editor): say so with preventDefault.
         card.addEventListener('click', event => { if ((event.target as Element).closest('button, .md-openapi-filename, input:not([type=file])')) event.preventDefault() }, { signal })
         const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')

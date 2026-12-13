@@ -31,8 +31,6 @@ export const openapiStrings: MarkdownStrings['openapi'] = registerMarkdownString
   modeGroupLabel: 'Režim zobrazení',
   downloadOnlyLabel: 'Pouze stažení',
   draftHint: 'Změny se do stránky zapíší až po potvrzení.',
-  editSpecLabel: 'Upravit specifikaci',
-  uploadFileLabel: 'Nahrát soubor',
   renameFileLabel: 'Přejmenovat soubor',
   notSpecFileError: 'Vyberte nebo přetáhněte soubor YAML nebo JSON.',
   editorLoadFailed: 'Editor zdroje se nepodařilo načíst.',

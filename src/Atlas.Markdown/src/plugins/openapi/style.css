@@ -74,10 +74,9 @@
 .md-openapi-filename[data-editable]:hover { background: var(--paper, #fff); }
 .md-openapi-rename { box-sizing: border-box; min-width: 0; flex: 1; font: 12px var(--font-mono, ui-monospace, monospace); border: 1px solid var(--accent, #176b77); border-radius: 4px; padding: 3px 6px; background: var(--paper, #fff); color: var(--text, #17212b); }
 .md-openapi-modes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
-.md-openapi-modes button { border: 1px solid var(--line, #d7dee6); border-radius: 999px; padding: 3px 10px; font-size: 12px; background: transparent; color: var(--text-dim, #586574); cursor: pointer; transition: background-color var(--md-motion-fast), color var(--md-motion-fast), border-color var(--md-motion-fast); }
+.md-openapi-modes button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #d7dee6); border-radius: 999px; padding: 3px 10px; font-size: 12px; background: transparent; color: var(--text-dim, #586574); cursor: pointer; transition: background-color var(--md-motion-fast), color var(--md-motion-fast), border-color var(--md-motion-fast); }
 .md-openapi-modes button[aria-pressed=true] { border-color: var(--accent, #176b77); background: var(--accent, #176b77); color: var(--accent-ink, #fff); }
 .md-openapi-modes button:focus-visible, .md-openapi-filename:focus-visible, .md-openapi-rename:focus-visible { outline: 2px solid var(--accent, #176b77); outline-offset: 2px; }
 .md-openapi-card-error { margin: 8px 0 0; color: var(--danger, #b42318); font-size: 12px; white-space: pre-wrap; }
 .md-openapi-card-error:empty { display: none; }
 
-.md-openapi-modes[data-reserved] { visibility: hidden; }

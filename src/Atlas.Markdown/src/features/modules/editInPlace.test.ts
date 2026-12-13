@@ -58,22 +58,14 @@ describe('editing where a component is shown, in an editor', { timeout: 60_000 }
     field.value = 'abc'; field.dispatchEvent(new Event('input', { bubbles: true }))
     expect(field.isConnected).toBe(true)
   })
-  it('„Nahrát soubor“ on an API card reaches its file chooser', async () => {
-    const source = "openapi: 3.1.0\ninfo:\n  title: Orders API\n  version: '2.0'\npaths: {}\n"
-    const { host } = mount(createOpenApiPlugin({}), 'openapi', { type: 'openapi', attrs: { data: { ...defaultOpenApi, filename: 'orders.yaml', source } } })
-    const picker = await vi.waitFor(() => { const element = host.querySelector<HTMLInputElement>('.md-openapi-card input[type=file]'); expect(element).not.toBeNull(); return element! }, { timeout: 30_000 })
-    let prevented: boolean | undefined
-    document.addEventListener('click', event => { if (event.target === picker) prevented = event.defaultPrevented })
-    ;[...host.querySelectorAll<HTMLButtonElement>('.md-openapi-card button')].find(button => /Nahr/.test(button.textContent ?? ''))!.click()
-    expect(prevented).toBe(false)
-  })
   it('the API source dialog chooses its file through a Czech button, the native field hidden', async () => {
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute('open', '') }
     HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.removeAttribute('open') }
     const { host } = mount(createOpenApiPlugin({}), 'openapi', { type: 'openapi', attrs: { data: { ...defaultOpenApi, filename: 'orders.yaml' } } })
     const card = await vi.waitFor(() => { const element = host.querySelector<HTMLElement>('.md-openapi-card'); expect(element).not.toBeNull(); return element! }, { timeout: 30_000 })
-    // A click on the card only selects it; its „Upravit specifikaci“ button opens the source dialog.
-    card.querySelector<HTMLElement>('.md-openapi-edit')!.click()
+    // A click on the card only selects it; its toolbar's „Upravit“ opens the source dialog.
+    card.click()
+    document.querySelector<HTMLButtonElement>('.md-context-toolbar:not([hidden]) button[aria-label^="Upravit"]')!.click()
     const dialog = await vi.waitFor(() => { const element = document.querySelector<HTMLElement>('.md-openapi-source-dialog'); expect(element).not.toBeNull(); return element! }, { timeout: 30_000 })
     const native = dialog.querySelector<HTMLInputElement>('input[type=file]')!
     expect(native.classList.contains('md-openapi-file-input')).toBe(true)
