@@ -49,7 +49,7 @@ const undated = (text: string) => text.replace(/^\*[^*\n]+\*\s*/, "");
           <h4 class="release-entry-patch-title">Atlas {{ patch.version }}</h4>
           <span v-if="patch.date" class="release-entry-patch-date">{{ patch.date }}</span>
           <span v-if="current === patch.version" class="release-entry-current">{{ t.entry.current }}</span>
-          <span class="release-entry-patch-preview">{{ firstPoint(patch) }}</span>
+          <span class="release-entry-patch-preview" :title="firstPoint(patch)">{{ firstPoint(patch) }}</span>
         </summary>
         <div class="release-entry-patch-body">
           <MarkdownRenderer :value="undated(patch.text)" profile="markdown-safe" :ariaLabel="t.entry.whatsNewIn(`Atlas ${patch.version}`)" :class="theme" />
