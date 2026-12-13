@@ -303,9 +303,11 @@ function checkCount(count: number) {
 }
 
 // `publish`: the main button's own path (prepare, check, publish), for the palette command and the chip „Nepublikované změny“ (keyboard pass).
-// Where the bar has no room only the icon is drawn (the label has no box): the tip then tells the label, which a description of its own replaces.
+// Where the bar has no room only the icon is drawn (the icon has a box: it is hidden otherwise, the label only clipped): the tip then tells
+// the label, which a description of its own replaces. The tip is always armed, so a keyboard focus opens it the first time too; this
+// decides, as the pointer or the focus arrives, whether it has a text.
 const iconOnly = ref(false);
-const measureLabel = () => { iconOnly.value = !group.value?.querySelector(".publish-label")?.getClientRects().length; };
+const measureLabel = () => { iconOnly.value = !!group.value?.querySelector(".publish-icon")?.getClientRects().length; };
 defineExpose({ open, close, publish: () => perform(null) });
 </script>
 
@@ -313,7 +315,7 @@ defineExpose({ open, close, publish: () => perform(null) });
   <Popover :open="rendered" @update:open="onOpenChange">
     <PopoverAnchor as-child>
       <span ref="group" class="publish-control" role="group" :aria-label="t.control.group" :aria-busy="pending || busy || undefined">
-        <Tooltip :disabled="!description && !iconOnly">
+        <Tooltip>
           <TooltipTrigger as-child>
             <!-- Where the page bar has no room the label shortens to `data-short-label`, then to the icon, in sight only (styles below):
                  the full label stays the button's text and name. -->
@@ -324,7 +326,7 @@ defineExpose({ open, close, publish: () => perform(null) });
               <span class="publish-label">{{ publishingNow ? t.control.publishing : label }}</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{{ description || label }}</TooltipContent>
+          <TooltipContent v-if="description || iconOnly">{{ description || label }}</TooltipContent>
         </Tooltip>
         <Button
           ref="arrow" :variant="quiet ? 'secondary' : 'default'" class="publish-arrow" type="button" :disabled="inert"

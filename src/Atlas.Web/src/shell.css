@@ -29,7 +29,7 @@ html { scrollbar-gutter: stable; }
      whole app drew in the system font (fontFamily.guard.test.ts). */
   --atlas-font-sans: "DM Sans Variable", system-ui, sans-serif;
   /* The other typefaces, named here once as the sans is: code and the release splash's display serif (the guard fontFamily.guard.test.ts). */
-  --atlas-font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --atlas-font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --atlas-font-display: "Fraunces Variable", Georgia, "Times New Roman", serif;
   --input-line: #72959f;
   --canvas: #f0f9fb;

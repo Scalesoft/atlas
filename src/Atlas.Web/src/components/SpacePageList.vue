@@ -1,3 +1,9 @@
+<script lang="ts">
+// How many tiles the last overview showed: the loading skeleton of the next one holds as many, so a summary that wraps into two rows does
+// not push the list below it when it arrives (F3).
+let lastTileCount = 5;
+</script>
+
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { errorMessage, post } from '../api';
@@ -143,6 +149,7 @@ const relationOptions = (): ChoiceOption[] => [
   { value: 'mostUsed', label: t.content.mostUsed, icon: 'star' },
 ];
 /** The tiles: a count per type and per relation flag; a click filters, the same click again clears. */
+const skeletonTiles = ref(lastTileCount);
 const tiles = computed(() => {
   const counts = summary.value;
   if (!counts) return [];
@@ -160,6 +167,7 @@ const tiles = computed(() => {
       hint: flag.hint, active: relation.value === flag.key, toggle: () => { relation.value = relation.value === flag.key ? '' : flag.key; } })),
   ];
 });
+watch(() => tiles.value.length, count => { if (count) lastTileCount = count; });
 const pathOf = (row: ContentRow) => (row.hostId && row.path ? t.content.belongsTo(row.path) : row.path ?? '');
 const openable = (row: ContentRow) => row.typeId === 'atlas.page' || row.typeId === 'atlas.board';
 const nodeType = (row: ContentRow): TreeNodeType => (row.typeId === 'atlas.board' ? 'board' : 'page');
@@ -320,7 +328,7 @@ async function publish() {
     </div>
     <!-- The summary on its way: the same tiles, blank, hold the row's height from the first frame (F3: the list was pushed ~113 px). -->
     <div v-else-if="!loadError" class="content-tiles is-loading" aria-hidden="true" data-content-tiles-loading>
-      <StatTile v-for="n in 5" :key="n" class="content-tile" :label="' '" :value="' '">&nbsp;</StatTile>
+      <StatTile v-for="n in skeletonTiles" :key="n" class="content-tile" :label="' '" :value="' '">&nbsp;</StatTile>
     </div>
     <div class="space-list-head">
       <div class="space-list-controls" role="search" :aria-label="t.content.filterLabel">

@@ -151,3 +151,21 @@ it("shows only the boards when the address asks for the space's boards", async (
   await show({ initialType: 'board' });
   expect(wrapper.findAll('[data-content-row]').map(row => row.text())).toEqual(['Plán']);
 });
+
+// 5.4: the tiles wrap into the room, so their count varies; the loading skeleton holds as many as the overview showed last, so the
+// list below does not move when a summary of more tiles arrives (F3).
+it('holds as many placeholder tiles as the last overview showed while the next one loads', async () => {
+  // A summary where every relation flag counts fewer than the objects: all four flags show beside the types, more than the five a
+  // skeleton once always held.
+  const everyFlag = { ...relations, contents: async (...args: Parameters<typeof relations.contents>) => {
+    const page = await relations.contents(...args);
+    return { ...page, summary: { ...page.summary, relations: { unused: 0, noIncoming: 0, broken: 0, attached: 0 } } };
+  } };
+  await show({ relations: everyFlag });
+  const shown = wrapper.findAll('[data-content-tile]').length;
+  expect(shown).toBeGreaterThan(5);
+  wrapper.unmount();
+  await show({ relations: { ...relations, contents: () => new Promise(() => undefined) } });
+  expect(wrapper.findAll('[data-content-tiles-loading] .content-tile')).toHaveLength(shown);
+});
+
