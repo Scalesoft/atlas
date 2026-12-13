@@ -457,6 +457,7 @@ public static partial class MarkdownToRich
         builder.InlineParsers.InsertBefore<EscapeInlineParser>(new PlaceholderParser());
         builder.InlineParsers.InsertBefore<EscapeInlineParser>(new MathInlineParser());
         builder.InlineParsers.InsertBefore<LinkInlineParser>(new PageLinkParser());
+        builder.InlineParsers.InsertBefore<EmphasisInlineParser>(new AddressEqualsParser());
         builder.BlockParsers.InsertBefore<FencedCodeBlockParser>(new MathBlockParser());
         return builder.Build();
     }
@@ -1521,6 +1522,52 @@ public static partial class MarkdownToRich
             return true;
         }
     }
+
+    /// <summary>
+    /// A run of <c>=</c> inside a bare address (<c>https://example.test/?a==b</c>) is text, never a highlight delimiter: the editor's linkify
+    /// keeps the address whole (markdownImportSyntax.ts <c>inBareLink</c>), and both writers leave <c>==</c> unescaped in a word that starts
+    /// as an address. The address starts in the same word before the run (after a mark's <c>**</c>, say) and reaches it: nothing that
+    /// ends a bare address (<c>&lt;</c>, <c>&gt;</c>, a quote, a backtick) stands between.
+    /// </summary>
+    private sealed class AddressEqualsParser : InlineParser
+    {
+        private const int WordLimit = 2048;
+
+        public AddressEqualsParser()
+        {
+            OpeningCharacters = ['='];
+        }
+
+        public override bool Match(InlineProcessor processor, ref StringSlice slice)
+        {
+            var start = slice.Start;
+            var text = slice.Text;
+            if (slice.PeekChar() != '=' || (start > 0 && text[start - 1] == '='))
+            {
+                return false;
+            }
+            var from = start;
+            while (from > 0 && !char.IsWhiteSpace(text[from - 1]) && start - from < WordLimit)
+            {
+                from--;
+            }
+            if (!AddressReaching().IsMatch(text.AsSpan(from, start - from)))
+            {
+                return false;
+            }
+            var end = start;
+            while (end <= slice.End && text[end] == '=')
+            {
+                end++;
+            }
+            processor.Inline = new LiteralInline(text[start..end]) { Span = new SourceSpan(processor.GetSourcePosition(start, out var line, out var column), end - 1), Line = line, Column = column };
+            slice.Start = end;
+            return true;
+        }
+    }
+
+    [GeneratedRegex(@"(?:(?:https?|ftp)://|www\.)[^<>""`]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex AddressReaching();
 
     /// <summary>What one parse reads of the editor dialect, shared by its block and inline parsers through the parser context.</summary>
     private sealed class Dialect(bool math, bool diagrams)

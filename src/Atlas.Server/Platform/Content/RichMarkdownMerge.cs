@@ -85,8 +85,9 @@ public static partial class RichMarkdownMerge
         ["image"] = "vzhled obrázku", ["link"] = "cíl a třída odkazů", ["aliases"] = "dřívější ID nadpisu",
     };
 
-    [GeneratedRegex(":secret(?![A-Za-z0-9_])", RegexOptions.IgnoreCase)]
-    private static partial Regex SecretDirective();
+    /// <summary>The opener of a password directive as the editor reads it (secrets/markdown.ts: <c>:secret{</c>, <c>::secret{</c>); text like <c>:secret(</c> is text.</summary>
+    [GeneratedRegex(@":secret\{", RegexOptions.IgnoreCase)]
+    internal static partial Regex SecretDirective();
 
     [GeneratedRegex("^#/pages/(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})")]
     private static partial Regex PageHref();

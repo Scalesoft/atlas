@@ -456,7 +456,7 @@ public sealed partial class EditorMarkdownWriter
         for (var i = 0; i < text.Length; i++)
         {
             var character = text[i];
-            // An underscore inside a word (ASCII word characters on both sides) stays as it is.
+            // An underscore between two ASCII letters or digits stays as it is (beside another underscore it is escaped: kit's markdownText.ts esc).
             if (character is '`' or '*' or '\\' or '~' or '[' or ']' or '_'
                 && !(character == '_' && i > 0 && i + 1 < text.Length && IsAsciiWord(text[i - 1]) && IsAsciiWord(text[i + 1])))
             {
@@ -482,7 +482,7 @@ public sealed partial class EditorMarkdownWriter
 
     private static bool IsAsciiWord(char character)
     {
-        return char.IsAsciiLetterOrDigit(character) || character == '_';
+        return char.IsAsciiLetterOrDigit(character);
     }
 
     /// <summary>JavaScript's <c>\s</c>.</summary>

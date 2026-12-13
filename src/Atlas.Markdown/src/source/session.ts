@@ -780,9 +780,10 @@ class SourceSession implements MarkdownSourceSession {
     try {
       const parsed = this.parse(markdown)
       const read = parsed.childCount === 1 ? this.restore(parsed.child(0).toJSON() as JSONContent, true) : undefined
-      const known = read && this.layouts.get(this.key(parsed.child(0), read.attrs))
-      const carried = read && known ? withLayout(read, known) : read
-      return carried && sameJson(comparable(carried), comparable(node.toJSON())) ? this.key(parsed.child(0), read.attrs) : undefined
+      if (!read) return undefined
+      const key = this.key(parsed.child(0), read.attrs)
+      const known = this.layouts.get(key)
+      return sameJson(comparable(known ? withLayout(read, known) : read), comparable(node.toJSON())) ? key : undefined
     } catch { return undefined }
   }
 
