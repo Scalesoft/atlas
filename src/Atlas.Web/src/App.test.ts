@@ -874,7 +874,7 @@ describe("navigation responses belong to the authenticated account", () => {
     });
     const app = await mountApp(fetchMock);
     storageValues.set("atlas.boardBatches:user-1:board-1", JSON.stringify([{ operationId: "op-1", tab: "t", after: 0, changes: [] }]));
-    onTestFinished(() => storageValues.delete("atlas.boardBatches:user-1:board-1"));
+    onTestFinished(() => { storageValues.delete("atlas.boardBatches:user-1:board-1"); });
     await switchToReader(app);
     expect(storageValues.has("atlas.boardBatches:user-1:board-1")).toBe(false);
   });
