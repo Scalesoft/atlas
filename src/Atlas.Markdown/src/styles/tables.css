@@ -520,20 +520,12 @@ body.tt-row-resizing {
 .md-editor .tt-row-drop-guide .tt-axis-drop-label { left: 36px; top: 4px; }
 .md-editor .tt-column-drop-guide, .md-editor .tt-row-drop-guide { border-style: solid; animation: md-fade-in var(--md-motion-base); }
 
-/* A narrow document (a phone) keeps no gutter: the table's edges line up with the text and the code blocks. The controls lie
-   over the table's own edge instead (chips over the first row and column, each inserter inside the boundary it marks) and
-   are clipped to the table, so they never scroll the wrapper. Reader and writer share it (J7.1). Last in the file: it overrides
-   the gutter offsets above. */
+/* A narrow document (a phone): the table's controls still lie in the wrapper's gutter, outside its cells, never over a cell's text or
+   the edge a tap places the caret at. Where the paper lends its margins (the host sets --md-table-reach: 1 for a page whose paper keeps
+   at least 28 px left and 16 px right, as Atlas's article does), the wrapper reaches into them by its gutter, so the table's edges
+   line up with the text and the code blocks; elsewhere (a board's text, print) the table keeps its gutter inside, as in a wide
+   document. Reader and writer share it (J7.1). */
 .md-editor.paper .editor-body { container: md-document / inline-size; }
 @container md-document (max-width: 600px) {
-  .md-editor .editor-body .tableWrapper { padding: 0; }
-  .md-editor .editor-body .tt-table-controls { overflow: clip; }
-  .md-editor .editor-body .tt-table-col-chip { top: 0; }
-  .md-editor .editor-body .tt-table-row-chip { left: 0; }
-  .md-editor .editor-body .tt-table-col-insert .tt-insert-icon { top: 0; }
-  .md-editor .editor-body .tt-table-row-insert .tt-insert-icon { left: 18px; }
-  .md-editor .editor-body .tt-table-col-insert[data-edge] .tt-insert-icon { translate: -13px 0; }
-  .md-editor .editor-body .tt-table-row-insert[data-edge] .tt-insert-icon { translate: 0 -13px; }
-  .md-editor .tt-column-drop-guide { top: 0; }
-  .md-editor .tt-row-drop-guide { left: 0; }
+  .md-editor .editor-body .tableWrapper { margin-inline: calc(-28px * var(--md-table-reach, 0)) calc(-16px * var(--md-table-reach, 0)); }
 }
