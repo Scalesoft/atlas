@@ -192,7 +192,7 @@ public sealed class BuildContentExportHandler
             output.Position = 0;
             var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(output, ct));
             output.Position = 0;
-            var name = query.WholeSpace ? ContentExportNames.Stem(space.Name, "atlas-space") : ContentExportNames.Stem(exportedPages[0].Title, "atlas-page");
+            var name = query.WholeSpace ? ContentExportNames.Stem(space.Name, "atlas-space") : ContentExportNames.Stem(Platform.Content.InlineMarkdownText.Plain(exportedPages[0].Title), "atlas-page");
             return new ContentExportArchive(output, name + ".zip", hash, spaceId, selected);
         }
         catch

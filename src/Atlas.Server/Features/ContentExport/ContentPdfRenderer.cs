@@ -488,7 +488,7 @@ public sealed class ContentPdfRenderer(IWebHostEnvironment environment, ContentE
         if (!failures.IsEmpty) throw new ApiException(422, "PDF obsahuje nedostupné nebo externí zdroje. Obrázky nejdříve nahrajte jako přílohy stránky.");
         trace.LayoutMs = trace.Lap();
         trace.Phase = "tisk do PDF";
-        var title = WebUtility.HtmlEncode(document.Title);
+        var title = WebUtility.HtmlEncode(Platform.Content.InlineMarkdownText.Plain(document.Title));
         var header = $"<div style='font-family:sans-serif;font-size:8px;color:#526b7b;width:100%;margin:0 22mm;display:flex;justify-content:space-between;border-bottom:1px solid #d7e0e5;padding-bottom:5px'><span style='max-width:80%;overflow:hidden;white-space:nowrap'>{title}</span><span>{(revisionInHeader ? $"Revize {document.Version}" : "")}</span></div>";
         var footer = "<div style='font-family:sans-serif;font-size:8px;color:#526b7b;width:100%;margin:0 22mm;text-align:right'><span class='pageNumber'></span> / <span class='totalPages'></span></div>";
         var pdf = await page.PdfDataAsync(new PdfOptions { Format = PaperFormat.A4, PreferCSSPageSize = true, PrintBackground = true,

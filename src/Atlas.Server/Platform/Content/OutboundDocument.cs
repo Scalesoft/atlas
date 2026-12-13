@@ -212,7 +212,7 @@ public static class OutboundDocument
     {
         // A public reader opens no other page: a link is its title when the page is as public as its space, otherwise a neutral label,
         // never the stored title, id or route of a private page or board.
-        return Text(node, sharedPages.TryGetValue(LinkedPage(node), out var title) ? title : "Odkaz na stránku");
+        return Text(node, sharedPages.TryGetValue(LinkedPage(node), out var title) ? InlineMarkdownText.Plain(title) : "Odkaz na stránku");
     }
 
     private static bool ReadableLink(JsonObject node, IReadOnlyDictionary<Guid, string> readablePages)
@@ -220,7 +220,7 @@ public static class OutboundDocument
         // A file stays a link to a page its reader (the rule's owner) may open, by the title it would open, as MCP shows it; any other
         // link is a neutral label, never the title or id its author stored (GAP1-2).
         if (!readablePages.TryGetValue(LinkedPage(node), out var title)) return Text(node, "Odkaz na stránku");
-        node["attrs"]!["title"] = title;
+        node["attrs"]!["title"] = InlineMarkdownText.Plain(title);
         return true;
     }
 

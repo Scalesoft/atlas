@@ -162,11 +162,7 @@ public static partial class ContactFields
 
     /// <summary>One line of inline Markdown as plain text: a start that would open a block stays text, as the web renders it
     /// (escapeInlineMarkdown in boardMarkdownText.ts). A note's title reads the same (NoteObjectType).</summary>
-    public static string InlinePlainText(string line)
-    {
-        var escaped = ThematicBreak().IsMatch(line) ? "\\" + line : OrderedStart().Replace(BlockStart().Replace(line, "$1\\$2"), "$1\\$2");
-        return Collapse(Markdig.Markdown.ToPlainText(escaped));
-    }
+    public static string InlinePlainText(string line) => Platform.Content.InlineMarkdownText.Plain(line);
 
     /// <summary>The value as stored (an empty string or list clears the field), or null when it is not the field's.</summary>
     private static JsonNode? Normalize(string key, JsonNode? value, Guid? contactId)
@@ -276,14 +272,6 @@ public static partial class ContactFields
     [GeneratedRegex(@"^\+?[\d\s().\-#*]{1,80}$")]
     private static partial Regex Phone();
 
-    [GeneratedRegex(@"^(\s*)(#{1,6}(?=\s|$)|>|[-+*](?=\s)|```|~~~)")]
-    private static partial Regex BlockStart();
-
-    [GeneratedRegex(@"^(\s*\d+)([.)])(?=\s)")]
-    private static partial Regex OrderedStart();
-
-    [GeneratedRegex(@"^\s*([-*_])(\s*\1){2,}\s*$")]
-    private static partial Regex ThematicBreak();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();

@@ -20,7 +20,7 @@ public static class ContactExport
             csv.AppendJoin(',', new[]
             {
                 Line(a, "name"), Line(a, "title"), Line(a, "organization"), Line(a, "department"), string.Join("; ", List(a, "emails")),
-                string.Join("; ", List(a, "phones")), Text(a, "website"), Address(a), string.Join("; ", item.Sources.Select(source => source.Title).Distinct()),
+                string.Join("; ", List(a, "phones")), Text(a, "website"), Address(a), string.Join("; ", item.Sources.Select(source => Platform.Content.InlineMarkdownText.Plain(source.Title)).Distinct()),
             }.Select(Cell));
             csv.Append("\r\n");
         }
