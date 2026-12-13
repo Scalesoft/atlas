@@ -117,10 +117,10 @@ useDemoLoop(root, (at) => {
 .demo-sequence-stage.is-fading { opacity: 0; }
 .demo-sequence-stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .demo-sequence-box { fill: color-mix(in srgb, var(--accent) 12%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 55%, var(--muted)); stroke-width: 1; }
-.demo-sequence-name { fill: var(--text); font: 10.5px "DM Sans Variable", system-ui, sans-serif; text-anchor: middle; }
+.demo-sequence-name { fill: var(--text); font: 10.5px var(--atlas-font-sans); text-anchor: middle; }
 .demo-sequence-life { stroke: color-mix(in srgb, var(--accent) 45%, var(--muted)); stroke-width: 1.4; }
-.demo-sequence-text { fill: var(--text); font: 9.5px "DM Sans Variable", system-ui, sans-serif; text-anchor: middle; }
-.demo-sequence-type { fill: var(--accent); animation: st-fade-in var(--atlas-motion-pulse) steps(1) infinite alternate; }
+.demo-sequence-text { fill: var(--text); font: 9.5px var(--atlas-font-sans); text-anchor: middle; }
+.demo-sequence-type { fill: var(--accent); animation: st-fade-in var(--atlas-motion-pulse) var(--atlas-ease-blink) infinite alternate; }
 .demo-sequence-field { fill: var(--surface); stroke: var(--accent); stroke-width: 1.2; }
 .demo-sequence-message { fill: none; stroke: color-mix(in srgb, var(--text) 60%, transparent); stroke-width: 1.1; }
 .demo-sequence-message.is-reply { stroke-dasharray: 3 2.4; }

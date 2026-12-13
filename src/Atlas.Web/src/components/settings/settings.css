@@ -120,7 +120,7 @@
 .settings-ui .st-icon-tile[data-tone="neutral"] { color: var(--muted); background: var(--st-subtle); box-shadow: inset 0 0 0 1px var(--st-line-soft); }
 
 .settings-ui .st-mono {
-  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, monospace;
+  font-family: var(--atlas-font-mono);
   font-size: .92em;
   font-variant-numeric: tabular-nums;
 }

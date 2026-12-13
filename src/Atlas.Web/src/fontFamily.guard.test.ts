@@ -28,6 +28,22 @@ describe("typeface", () => {
     expect(shell).toMatch(new RegExp(`--atlas-font-sans:\\s*"${registered}",`));
   });
 
+  // 5.4: not only the one wrong name: a quoted family in a font declaration anywhere but the token (shell.css) and the print stylesheet
+  // (a sheet of its own) is a second place that names a typeface (the release demos named "DM Sans Variable" and "Cascadia Code").
+  it("is named in no font declaration outside the token and the print sheet", () => {
+    const findings: string[] = [];
+    for (const file of files(sourceRoot)) {
+      const name = relative(sourceRoot, file).replaceAll("\\", "/");
+      if (name === "shell.css" || name === "print/print.css") continue;
+      const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const match of text.matchAll(/(?<![\w-])font(?:-family)?\s*:\s*([^;}\n]*)/g)) {
+        const quoted = match[1]!.replace(/var\([^)]*\)/g, "").match(/["'][A-Za-z][^"']*["']/);
+        if (quoted && !/^\s*["'](?:\w+["'])?\s*$/.test(match[1]!)) findings.push(`${name}: ${match[0].slice(0, 80)}`);
+      }
+    }
+    expect(findings).toEqual([]);
+  });
+
   it("is never named by a family nobody registers", () => {
     const findings: string[] = [];
     for (const file of files(sourceRoot)) {

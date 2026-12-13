@@ -106,6 +106,8 @@
      of the way in its first frame, 100 px of a 400 px tree, which reads as a jump; this one leaves from rest, is at
      speed within four frames and settles as long. Used through travelTiming() (motion/aiMotion.ts). */
   --atlas-ease-travel: cubic-bezier(.3, .2, .1, 1);
+  /* A caret that blinks: on, off, no fade between (a drawn caret in a demo; the loops stand under reduced motion). */
+  --atlas-ease-blink: steps(1);
   /* Entering content rises from below, a hovered card lifts, a pressed one shrinks, a pop starts at .8,
      a glow rings 3 px around what changed. */
   --atlas-rise: 8px;

@@ -186,7 +186,7 @@ onBeforeUnmount(skip);
 .release-splash-version { display: block; margin-bottom: 6px; color: var(--muted); font-size: clamp(16px, 2vw, 20px); font-weight: 700; }
 .release-splash-codename { display: block; text-wrap: balance; }
 .release-splash-word {
-  font-family: "Fraunces Variable", Georgia, "Times New Roman", serif; font-size: clamp(38px, 6vw, 64px); font-weight: 600; letter-spacing: -.02em; text-wrap: balance;
+  font-family: var(--atlas-font-display); font-size: clamp(38px, 6vw, 64px); font-weight: 600; letter-spacing: -.02em; text-wrap: balance;
 }
 /* One gradient stroke over the whole codename: on the block outside the composition (the words are inline there, so they cannot move
    and would each restart the gradient), on each word inside it. */
@@ -215,7 +215,7 @@ onBeforeUnmount(skip);
 .release-splash[data-composed] .release-splash-hero :deep(.release-mark[data-variant="hero"]) { width: min(310px, 100%); }
 .release-splash-initial {
   position: absolute; top: 50%; left: 50%; z-index: -1; translate: -50% -50%; pointer-events: none; user-select: none;
-  font-family: "Fraunces Variable", Georgia, "Times New Roman", serif; font-size: clamp(220px, 30vw, 380px); font-weight: 250; line-height: 1;
+  font-family: var(--atlas-font-display); font-size: clamp(220px, 30vw, 380px); font-weight: 250; line-height: 1;
   color: transparent; -webkit-text-stroke: 1.2px color-mix(in srgb, var(--release-ink-1) 42%, transparent);
 }
 .release-splash[data-composed] .release-splash-eyebrow { display: flex; align-items: center; gap: 12px; color: var(--release-ink-1); }

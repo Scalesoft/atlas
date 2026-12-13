@@ -157,7 +157,7 @@ const lines = computed(() => [
 /* The source as the editor shows it: line numbers, Mermaid's highlighting, a co-editor's caret. */
 .demo-mermaid-source {
   margin: 0; padding: 12px 10px 0 0; overflow: hidden; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--text) 4%, var(--surface));
-  font: 10px/1.8 ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; white-space: pre;
+  font: 10px/1.8 var(--atlas-font-mono); font-variant-ligatures: none; white-space: pre;
 }
 .demo-mermaid-line { display: block; border-radius: 3px; }
 .demo-mermaid-line.is-new { animation: st-rise-in var(--atlas-motion-slow) var(--atlas-ease-out), st-highlight var(--atlas-motion-glow) var(--atlas-ease-out); }
@@ -169,18 +169,18 @@ const lines = computed(() => [
 .demo-mermaid-op { color: color-mix(in srgb, var(--text) 62%, transparent); }
 [data-changed] { border-radius: 3px; animation: st-highlight var(--atlas-motion-glow) var(--atlas-ease-out); }
 .demo-caret { position: relative; display: inline-block; width: 2px; height: 1.3em; margin: 0 1px; vertical-align: -.3em; background: var(--collaboration-color); animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
-.demo-caret .collaboration-presence__label { top: calc(100% + 2px); font: 600 9.5px/1.4 "DM Sans Variable", system-ui, sans-serif; }
+.demo-caret .collaboration-presence__label { top: calc(100% + 2px); font: 600 9.5px/1.4 var(--atlas-font-sans); }
 /* The drawing, in the diagram's look: rounded nodes, thin edges, labels on the background. */
 .demo-mermaid-preview { min-width: 0; padding: 4px 8px; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
 .demo-mermaid-preview svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .demo-mermaid-node { fill: color-mix(in srgb, var(--accent) 12%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 55%, var(--muted)); stroke-width: 1; transition: stroke var(--atlas-motion-base) var(--atlas-ease-out), stroke-width var(--atlas-motion-base) var(--atlas-ease-out); }
 .demo-mermaid-node.is-target, .demo-mermaid-node.is-naming { stroke: var(--accent); stroke-width: 1.8; }
-.demo-mermaid-text { fill: var(--text); font: 10.5px "DM Sans Variable", system-ui, sans-serif; text-anchor: middle; }
-.demo-mermaid-type { fill: var(--accent); animation: st-fade-in var(--atlas-motion-pulse) steps(1) infinite alternate; }
+.demo-mermaid-text { fill: var(--text); font: 10.5px var(--atlas-font-sans); text-anchor: middle; }
+.demo-mermaid-type { fill: var(--accent); animation: st-fade-in var(--atlas-motion-pulse) var(--atlas-ease-blink) infinite alternate; }
 .demo-mermaid-edge { fill: none; stroke: color-mix(in srgb, var(--text) 55%, transparent); stroke-width: 1.1; }
 .demo-mermaid-edge.is-dotted { stroke-dasharray: 2 2.6; }
 .demo-mermaid-head { fill: color-mix(in srgb, var(--text) 62%, transparent); }
-.demo-mermaid-label { font: 9.5px "DM Sans Variable", system-ui, sans-serif; fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: color-mix(in srgb, var(--accent) 4%, var(--surface)); stroke-width: 4px; }
+.demo-mermaid-label { font: 9.5px var(--atlas-font-sans); fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: color-mix(in srgb, var(--accent) 4%, var(--surface)); stroke-width: 4px; }
 .demo-mermaid-late { opacity: 0; transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out); }
 .demo-mermaid-late.is-shown { opacity: 1; }
 /* What comes and goes: the added node and edge rise in, the drag's dashed line and the ports pop from smaller, the arrow's halo fades. */
