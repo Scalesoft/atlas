@@ -1,6 +1,8 @@
 import { toValue, type ComputedRef, type Ref } from 'vue'
 import type { MarkdownRichValue } from '../core'
+import type { JSONContent } from '@tiptap/core'
 import type { MarkdownSourceDiagnostic, MarkdownSourceProtectedRange, MarkdownSourceSession } from '../source'
+import { sourceStrings } from '../ui/strings/source'
 import type { MarkdownSourceBackup, MarkdownSourceBackupOffer, MarkdownSourceDraftOptions, MarkdownSourceDraftStatus, MarkdownSourceNotice, MarkdownSourceSaveResult } from './useMarkdownSourceDraft'
 
 // The page source draft's behaviour, loaded on the first `open()` (docs/page-source-editor.md). The
@@ -196,10 +198,56 @@ export function createSourceDraftController(state: SourceDraftState, options: Ma
     return opening
   }
 
+  /**
+   * `[[Název]]` as Markdown written over MCP reads it (RichMarkdownMerge `PageLink`): the one page the reader may link whose title it
+   * is, whatever the case, as a page reference; several or none leave it text with a warning. Written as that page's link, which the
+   * session takes back as the reference.
+   */
+  async function linkPageTitles(source: string, signal: AbortSignal) {
+    const pages = toValue(options.pages)
+    const links = pages && session ? session.pageTitleLinks(source) : []
+    const pageReferences: JSONContent[] = [], warnings: MarkdownSourceDiagnostic[] = []
+    if (!pages || !links.length) return { text: source, pageReferences, warnings }
+    const lookups = new Map<string, Promise<readonly { id: string; title: string; url: string }[]>>()
+    const matches = async (title: string) => {
+      const key = title.toLocaleLowerCase()
+      if (!lookups.has(key)) lookups.set(key, pages.search(title, { signal }).then(found => found.filter(page => page.title.toLocaleLowerCase() === key)))
+      return lookups.get(key)!
+    }
+    let result = '', at = 0
+    for (const link of links) {
+      const found = await matches(link.title)
+      result += source.slice(at, link.index)
+      at = link.index + link.length
+      if (found.length === 1) {
+        const page = found[0]!
+        pageReferences.push({ type: 'pageReference', attrs: { id: page.id, title: page.title, url: page.url } })
+        const address = /^[^\s()<>]+$/u.test(page.url) ? page.url : `<${page.url}>`
+        result += `[${page.title.replace(/[\\`*_~<>&[\]!]/g, '\\$&')}](${address})`
+      } else {
+        result += source.slice(link.index, at)
+        warnings.push({ line: link.line, severity: 'warning',
+          message: found.length ? sourceStrings.pageLinkAmbiguous(link.title) : sourceStrings.pageLinkMissing(link.title) })
+      }
+    }
+    return { text: result + source.slice(at), pageReferences, warnings }
+  }
+
   async function apply(): Promise<boolean> {
     if (!canApply.value || !session) return false
-    const result = session.apply(text.value)
-    diagnostics.value = result.diagnostics
+    const typed = text.value
+    let linked: Awaited<ReturnType<typeof linkPageTitles>>
+    if (toValue(options.pages) && session.pageTitleLinks(typed).length) {
+      const token = generation
+      const controller = saving = new AbortController()
+      busy.value = true
+      try { linked = await linkPageTitles(typed, controller.signal) }
+      catch { linked = { text: typed, pageReferences: [], warnings: [] } }
+      finally { if (saving === controller) saving = undefined; busy.value = false }
+      if (controller.signal.aborted || token !== generation || !session || text.value !== typed) return false
+    } else linked = { text: typed, pageReferences: [], warnings: [] }
+    const result = session.apply(linked.text, { pageReferences: linked.pageReferences })
+    diagnostics.value = [...result.diagnostics, ...linked.warnings].sort((left, right) => left.line - right.line)
     if (!result.ok) { notice.value = { kind: 'invalid' }; return false }
     if (!result.changed) {
       // Same page, other spelling (e.g. whitespace): nothing to save.

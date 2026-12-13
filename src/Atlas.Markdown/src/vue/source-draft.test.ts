@@ -392,6 +392,30 @@ describe('useMarkdownSourceDraft', () => {
     expect(saved.slice(3)).toEqual([card, sentence])
     expect(JSON.stringify(saved)).toContain('Konec')
   })
+
+  it('links [[Název]] to the one page of that title, as Markdown written over MCP does, and leaves an escaped one text', async () => {
+    const { createPagesPlugin } = await import('../plugins/pages')
+    const found = [
+      { id: '6b0f3c1e-2a4d-4c8e-9f10-000000000001', title: 'Tabulky', url: '#/pages/6b0f3c1e-2a4d-4c8e-9f10-000000000001' },
+      { id: '6b0f3c1e-2a4d-4c8e-9f10-000000000002', title: 'Grafy', url: '#/pages/6b0f3c1e-2a4d-4c8e-9f10-000000000002' },
+      { id: '6b0f3c1e-2a4d-4c8e-9f10-000000000003', title: 'grafy', url: '#/pages/6b0f3c1e-2a4d-4c8e-9f10-000000000003' },
+    ]
+    const source = { search: vi.fn(async (query: string) => found.filter(item => item.title.toLowerCase().includes(query.toLowerCase()))) }
+    const save = vi.fn(async (_value: MarkdownRichValue) => ({ ok: true as const }))
+    const scope = effectScope(); scopes.push(scope)
+    const draft = scope.run(() => useMarkdownSourceDraft({ value: ref(page('Úvod')), readonly: ref(false), plugins: [createPagesPlugin({ source })], pages: source, save }))!
+    expect(await draft.open()).toBe(true)
+    draft.text.value = 'Viz [[tabulky]], \\[\\[Tabulky\\]\\], [[Grafy]] a [[Nic]].\n\n`[[Tabulky]]`\n\n```\n[[Tabulky]]\n```\n'
+    expect(await draft.apply()).toBe(true)
+    const paragraph = (save.mock.calls[0]![0].document.content as { content: unknown[] }[])[0]!.content
+    expect(paragraph[1]).toEqual({ type: 'pageReference', attrs: found[0] && { id: found[0].id, title: 'Tabulky', url: found[0].url } })
+    // Escaped, two pages of the title, none and inside code: text, as the server leaves them.
+    expect(JSON.stringify(paragraph)).toContain(', [[Tabulky]], [[Grafy]] a [[Nic]].')
+    expect(JSON.stringify((save.mock.calls[0]![0].document.content as unknown[]).slice(1))).not.toContain('pageReference')
+    expect(draft.diagnostics.value.map(item => [item.severity, item.message])).toEqual([
+      ['warning', expect.stringContaining('[[Grafy]]')], ['warning', expect.stringContaining('[[Nic]]')],
+    ])
+  })
 })
 
 describe('MarkdownSourcePanel', () => {

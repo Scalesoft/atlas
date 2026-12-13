@@ -33,6 +33,10 @@ export interface SourceStrings {
   kindUnknown: (type: string) => string
 
   sourceTooLarge: string
+  /** `[[Název]]` that names no page the reader may link, kept as text (the server's MCP warning). */
+  pageLinkMissing: (title: string) => string
+  /** `[[Název]]` that names several pages, kept as text. */
+  pageLinkAmbiguous: (title: string) => string
   /** "Výsledný dokument není platný: {message}" when the edited source no longer parses back. */
   invalidResultDocument: (message: string) => string
   /** "Markdown nelze načíst: {message}" for a segment that fails to parse. */
@@ -110,6 +114,8 @@ export const sourceStrings: SourceStrings = registerMarkdownStrings('source', {
   kindUnknown: type => `Blok ${type}`,
 
   sourceTooLarge: 'Zdroj stránky je příliš velký (nejvýše 5 MiB).',
+  pageLinkMissing: title => `Odkaz [[${title}]] nebyl převeden: stránka nebyla nalezena. Zůstane textem.`,
+  pageLinkAmbiguous: title => `Odkaz [[${title}]] nebyl převeden: názvu odpovídá více stránek. Zůstane textem; vložte odkaz přes nabídku po [[.`,
   invalidResultDocument: message => `Výsledný dokument není platný: ${message}`,
   markdownParseFailed: message => `Markdown nelze načíst: ${message}`,
   protectedBlockInsideUnclosedCode: (id, fenceLine, fenceMarker) =>

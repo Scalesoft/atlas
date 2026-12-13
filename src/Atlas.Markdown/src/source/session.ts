@@ -99,6 +99,55 @@ export interface MarkdownSourceMergeResult {
   readonly diagnostics: readonly MarkdownSourceDiagnostic[]
 }
 
+export interface MarkdownSourceApplyOptions {
+  /** Page references (`pageReference` nodes) the text links by their address and title: `[[Název]]` the host resolved. */
+  readonly pageReferences?: readonly JSONContent[]
+}
+
+/** `[[Název]]` in source text: where it stands, how long, and the title. */
+export interface MarkdownSourcePageTitleLink { readonly index: number; readonly length: number; readonly title: string; readonly line: number }
+
+/**
+ * The page links by title in source text, as the server reads them (MarkdownToRich `PageLinkParser`): `[[Název]]` on one line,
+ * without brackets inside, at most 200 characters. An escaped bracket (`\[\[`, as writers put every bracket of text) and code (a
+ * fenced block, a code span) are text.
+ */
+export function pageTitleLinks(text: string): MarkdownSourcePageTitleLink[] {
+  const found: MarkdownSourcePageTitleLink[] = []
+  let fence: { char: string; length: number } | null = null
+  let offset = 0
+  text.split('\n').forEach((line, index) => {
+    const start = offset
+    offset += line.length + 1
+    const mark = FENCE_OPEN.exec(line)
+    if (fence) {
+      if (mark && mark[2]![0] === fence.char && mark[2]!.length >= fence.length && !mark[3]!.trim()) fence = null
+      return
+    }
+    if (mark) { fence = { char: mark[2]![0]!, length: mark[2]!.length }; return }
+    for (let at = 0; at < line.length; at++) {
+      const char = line[at]
+      if (char === '\\') { at++; continue }
+      if (char === '`') {
+        let run = 1
+        while (line[at + run] === '`') run++
+        const close = line.indexOf('`'.repeat(run), at + run)
+        // An unclosed run is text; a closed one is a code span, whose inside is never read.
+        at = close < 0 ? at + run - 1 : close + run - 1
+        continue
+      }
+      if (char !== '[' || line[at + 1] !== '[') continue
+      let end = at + 2
+      while (end < line.length && line[end] !== '[' && line[end] !== ']') end++
+      if (line[end] !== ']' || line[end + 1] !== ']') continue
+      const title = line.slice(at + 2, end).trim()
+      if (title && title.length <= 200) found.push({ index: start + at, length: end + 2 - at, title, line: index + 1 })
+      at = end + 1
+    }
+  })
+  return found
+}
+
 export interface MarkdownSourceSessionOptions {
   readonly value: MarkdownRichValue
   /** The same content plugins the document is edited with. */
@@ -109,7 +158,9 @@ export interface MarkdownSourceSession {
   readonly text: string
   readonly blocks: ReadonlyMap<string, MarkdownSourceBlock>
   readonly protectedBlocks: readonly MarkdownSourceProtectedRange[]
-  apply(text: string): MarkdownSourceApplyResult
+  apply(text: string, options?: MarkdownSourceApplyOptions): MarkdownSourceApplyResult
+  /** `[[Název]]` in `text` (`pageTitleLinks`), for the host to resolve before `apply`. */
+  pageTitleLinks(text: string): MarkdownSourcePageTitleLink[]
   /**
    * Merges a draft written on an older text of the page (`base`, another session's) into this session's text, line by line
    * (`mergeLines`). A protected block `base` holds as this page still does takes this session's id. `apply` refuses the text
@@ -507,7 +558,20 @@ class SourceSession implements MarkdownSourceSession {
     return { line, message: sourceStrings.mergeConflict, severity: 'error' }
   }
 
-  apply(text: string): MarkdownSourceApplyResult {
+  pageTitleLinks(text: string): MarkdownSourcePageTitleLink[] { return pageTitleLinks(text) }
+
+  apply(text: string, options: MarkdownSourceApplyOptions = {}): MarkdownSourceApplyResult {
+    // A page the host found for `[[Název]]` (written by it as its link): known for this application only, as the page's own are.
+    const added = (options.pageReferences ?? []).flatMap(node => {
+      const key = pageKey(node.attrs?.url, node.attrs?.title)
+      if (this.references.has(key)) return []
+      this.references.set(key, { type: node.type, attrs: { ...node.attrs } })
+      return [key]
+    })
+    try { return this.applyText(text) } finally { added.forEach(key => this.references.delete(key)) }
+  }
+
+  private applyText(text: string): MarkdownSourceApplyResult {
     if (this.destroyed) throw new Error('Source session is destroyed.')
     if (typeof text !== 'string') throw new TypeError('Source text must be a string.')
     if (text.length > MAX_MARKDOWN_TEXT_LENGTH) {

@@ -197,7 +197,8 @@ export async function mountSourceEditor(host: HTMLElement, options: SourceEditor
 
 // Headless Markdown source session (phase 2), loaded on first use.
 export type {
-  MarkdownSourceApplyResult, MarkdownSourceBlock, MarkdownSourceDiagnostic, MarkdownSourceMergeResult, MarkdownSourceProtectedRange,
+  MarkdownSourceApplyOptions, MarkdownSourceApplyResult, MarkdownSourceBlock, MarkdownSourceDiagnostic, MarkdownSourceMergeResult,
+  MarkdownSourcePageTitleLink, MarkdownSourceProtectedRange,
   MarkdownSourceProtectionReason, MarkdownSourceSession, MarkdownSourceSessionOptions,
 } from './session'
 

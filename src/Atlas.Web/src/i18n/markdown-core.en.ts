@@ -400,6 +400,8 @@ const core: Core = {
     kindTableCell: "Cell",
     kindUnknown: (type) => `Block ${type}`,
     sourceTooLarge: "The page source is too large (at most 5 MiB).",
+    pageLinkMissing: (title) => `The link [[${title}]] was not converted: no such page was found. It stays text.`,
+    pageLinkAmbiguous: (title) => `The link [[${title}]] was not converted: several pages have this title. It stays text; insert the link from the list after [[.`,
     invalidResultDocument: (message) => `The resulting document is not valid: ${message}`,
     markdownParseFailed: (message) => `The Markdown cannot be loaded: ${message}`,
     protectedBlockInsideUnclosedCode: (id, fenceLine, fenceMarker) =>
