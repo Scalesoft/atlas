@@ -56,8 +56,8 @@ public sealed class SearchQualityMigrationTests
                 INSERT INTO "PageRevision"("Id","PageId","Version","Title","ContentJson","Markdown","AuthorId","ActiveFrom","Channel")
                   VALUES('00000000-0000-0000-0000-000000000007','{PlainPage}',2,'Plain','{content}','plain text','{Owner}','2026-02-01T00:00:00Z','web');
                 UPDATE "Page" SET "PublishedRevisionId"='00000000-0000-0000-0000-000000000007',"Version"=2 WHERE "Id"='{PlainPage}';
-                {Atlas.Server.Features.Search.SearchDocuments.RebuildAllSql};
                 """);
+            await SearchRebuild.AllAsync(connectionString);
             Assert.Equal(true, await ScalarAsync(connectionString, "SELECT \"Vector\" @@ to_tsquery('simple','freebusy') FROM \"SearchDocument\" WHERE \"PageId\"='" + PlainPage + "'"));
         }
         finally

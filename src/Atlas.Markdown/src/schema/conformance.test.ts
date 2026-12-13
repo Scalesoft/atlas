@@ -36,11 +36,6 @@ const corpusPath = local('../../../../tests/fixtures/content/conformance.json')
  * reasons, and when one here no longer is: the list only shrinks.
  */
 const PENDING: Readonly<Record<string, { reasons: string; why: string }>> = {
-  'block heading aligned': { reasons: 'lossy', why: 'Markdown carries no alignment of a paragraph or heading; carrying it by the block identity is 5.5 (P7).' },
-  'block bulletList': { reasons: 'round-trip', why: 'A nested ordered list from 3 does not interrupt its item paragraph (CommonMark: only from 1); both writers should separate it with a blank line, 5.5 (P7).' },
-  'block bulletList in bullet': { reasons: 'round-trip', why: 'The same list, nested once more.' },
-  'block bulletList in quote': { reasons: 'round-trip', why: 'The same list in a quote.' },
-  'block table+chart': { reasons: 'round-trip', why: 'The table holds column widths, a colour, a row height and a cell aligned apart from its column, which Markdown does not carry; carrying them by identity is 5.5 (P7). Without them the pair is text (the next test).' },
 }
 
 /** Texts that look like Markdown or the dialect (the measurement of the analysis, §3). */
@@ -48,7 +43,7 @@ const HOSTILE = [
   'a*b*c', 'a_b_c', 'snake_case', '2 * 3 * 4', '**ne tučně**', '`tick`', 'a ` b', 'C:\\Portal\\data', 'konec\\', 'x\\*y',
   '<tag>', 'a < b > c', '&amp; &lt;yyyy&gt;', 'AT&T', '[ne odkaz]', '[x](y)', '![alt](src)', 'svislá | čára', '# ne nadpis',
   '1. ne seznam', '- ne odrážka', '> ne citace', '---', '===', '~~ne škrt~~', '==ne zvýraznění==', '$5 a $6', '$x$', '$$',
-  'https://example.test/a_b?x==y', ':smile:', '@zmínka', '{#id}', ' mezera na kraji ', 'dvě  mezery', '„uvozovky“', '<!-- komentář -->',
+  'https://example.test/a_b?x==y', 'x==y==z@firma.cz', 'firma.cz/?a==b==', ':smile:', '@zmínka', '{#id}', ' mezera na kraji ', 'dvě  mezery', '„uvozovky“', '<!-- komentář -->',
   '<br>', '|a|b|', '1) závorka', '* hvězda', '___', '[[wiki]]', '[^1]', '<https://example.test>', '\\', '*', '_', '`', '|', '<', '&', '=', '$',
   '```', '~~~', '```js', '⟦c:1⟧', ':secret{secretId=1}',
 ]
@@ -223,6 +218,8 @@ describe('Markdown contract of the schema', () => {
         const unchanged = session.apply(session.text)
         if (!unchanged.ok || unchanged.changed) mismatches.push(`${sample.name}: unchanged text ${unchanged.ok ? 'changes the page' : `is refused: ${unchanged.diagnostics[0]?.message}`}`)
         if (reasons) continue
+        // A block its Markdown names (a table a chart draws from, `{#id}`) is one block: a copy is not it again. The next test edits it.
+        if (!sample.inline && /^\{#/m.test(session.text)) continue
         // The edited block is read from its Markdown; a copy of a block after a paragraph is read from Markdown as well.
         const body = session.text.slice('Úvod.\n\n'.length)
         const at = session.text.lastIndexOf('po.')
@@ -240,12 +237,50 @@ describe('Markdown contract of the schema', () => {
     expect(Object.keys(PENDING).filter(name => !pending.has(name)), 'No longer protected: remove from PENDING').toEqual([])
   }, 180_000)
 
-  it('keeps a chart linked to the table it draws from when that table is edited in the source', () => {
-    // P5: a chart and its table were protected together. The table's cells keep their ids by position, so the chart stays linked.
+  it('protects only the item or cell that holds a token; the rest of its list or table stays text and an edit there keeps it (P7)', () => {
     const blocks = webDocument.document.content as JSONContent[]
-    const strip = (node: JSONContent): JSONContent => ({ ...node, ...(node.attrs ? { attrs: Object.fromEntries(Object.entries(node.attrs).filter(([key]) => !['colwidth', 'height', 'backgroundColor', 'textAlign'].includes(key))) } : {}),
-      ...(node.content ? { content: node.content.map(strip) } : {}) })
-    const table = strip(blocks.find(block => block.type === 'table')!), chart = blocks.find(block => block.type === 'chart')!
+    const isToken = (nodes: JSONContent[]) => [...typesOf(nodes)].some(type => MARKDOWN_FORMS[type] === 'token')
+    const inline = (blocks.find(block => block.type === 'paragraph' && (block.content?.length ?? 0) > 5)?.content ?? []).filter(item => isToken([item]))
+    // What an item or cell holds: a paragraph with an inline token, or a block token after a paragraph.
+    const holders = [...inline.map(item => [p([t('Před '), item, t(' po.')])]), ...blocks.filter(block => isToken([block])).map(block => [p([t('Bod')]), block])]
+    const plain = (text: string) => [p([t(text)])]
+    const contexts: Record<string, (contents: JSONContent[][]) => JSONContent> = {
+      bullet: contents => ({ type: 'bulletList', content: contents.map(content => ({ type: 'listItem', content })) }),
+      ordered: contents => ({ type: 'orderedList', attrs: { start: 1 }, content: contents.map(content => ({ type: 'listItem', content })) }),
+      task: contents => ({ type: 'taskList', content: contents.map(content => ({ type: 'taskItem', attrs: { checked: false }, content })) }),
+      cell: contents => ({ type: 'table', content: [
+        { type: 'tableRow', content: [{ type: 'tableHeader', content: [p([t('A')])] }, { type: 'tableHeader', content: [p([t('B')])] }, { type: 'tableHeader', content: [p([t('C')])] }] },
+        { type: 'tableRow', content: contents.map(content => ({ type: 'tableCell', content })) },
+      ] }),
+    }
+    expect(holders.length).toBeGreaterThan(0)
+    const mismatches: string[] = []
+    for (const holder of holders) {
+      for (const [context, wrap] of Object.entries(contexts)) {
+        const block = wrap([plain('jedna'), holder, plain('tři po.')])
+        const name = `${[...typesOf(holder)].filter(type => MARKDOWN_FORMS[type] === 'token').join('+')} in ${context}`
+        if (!allowed(block)) continue
+        const session = createMarkdownSourceSession({ value: value([block]), plugins: builtinPlugins() })
+        try {
+          const kept = [...session.blocks.values()]
+          if (kept.length !== 1 || !kept[0]!.inline) { mismatches.push(`${name}: protected ${kept.map(item => `${item.kind}${item.inline ? ' alone' : ''}`).join(', ')}`); continue }
+          const at = session.text.lastIndexOf('po.')
+          const result = session.apply(`${session.text.slice(0, at)}potom.${session.text.slice(at + 3)}`)
+          const found = result.ok ? difference((result.value.document.content as unknown as JSONContent[]).slice(1), edited([block])) : `refused: ${result.diagnostics[0]?.message}`
+          if (found) mismatches.push(`${name}: the edit ${found}`)
+        } finally {
+          session.destroy()
+        }
+      }
+    }
+    expect(mismatches).toEqual([])
+  })
+
+  it('keeps a chart linked to the table it draws from, and the table\'s layout, when that table is edited in the source', () => {
+    // P5: a chart and its table were protected together. The table's cells keep their ids by position, so the chart stays linked;
+    // P7: its column widths, colour, row height and a cell aligned apart from its column come back by the table's id the same way.
+    const blocks = webDocument.document.content as JSONContent[]
+    const table = blocks.find(block => block.type === 'table')!, chart = blocks.find(block => block.type === 'chart')!
     const session = createMarkdownSourceSession({ value: value([table, chart]), plugins: builtinPlugins() })
     try {
       expect([...session.blocks.values()].map(block => block.reason)).toEqual([])
@@ -255,6 +290,7 @@ describe('Markdown contract of the schema', () => {
       const [readTable, readChart] = (result.value.document.content as unknown as JSONContent[]).slice(1)
       const ids = (node: JSONContent): unknown => [node.attrs?.chartRef ?? null, ...(node.content ?? []).filter(child => child.type !== 'paragraph').map(ids)]
       expect(ids(readTable!)).toEqual(ids(table))
+      expect(difference(readTable, JSON.parse(JSON.stringify(table).replace('"Leden"', '"Březen"')))).toBeUndefined()
       const data = readChart!.attrs!.data as { source: unknown }
       expect(data.source).toEqual((chart.attrs!.data as { source: unknown }).source)
       expect(readChart.content![1]!.content![0]!.attrs!.value).toBe('Březen')

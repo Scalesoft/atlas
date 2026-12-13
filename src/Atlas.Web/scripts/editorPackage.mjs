@@ -12,9 +12,10 @@ export const openApiAssets = [
   { name: "Scalar standalone bundle", pattern: /^(?:scalar-)?standalone-[\w-]+\.js$/ },
   // A file, never inlined as a data: URL (vite.config.ts assetsInlineLimit): the CSP would block it and the frame stay empty.
   { name: "OpenAPI reference frame script", pattern: /^scalarFrame-[\w-]+\.js$/ },
-  // The diagrams' render frame (src/plugins/diagrams/frame.ts): Mermaid's browser bundle and the frame's own script, files for the same reason.
+  // The diagrams' render frame (src/plugins/diagrams/frame.ts): Mermaid's browser bundle and the frame's document, files for the same
+  // reason (the server gives the document a policy of its own by its name, AtlasHttpHosting).
   { name: "Mermaid browser bundle", pattern: /^mermaid-standalone-[\w-]+\.js$/ },
-  { name: "Diagram render frame script", pattern: /^diagramFrame-[\w-]+\.js$/ },
+  { name: "Diagram render frame document", pattern: /^diagramFrame-[\w-]+\.html$/ },
   { name: "Monaco editor worker", pattern: /^editor\.worker-[\w-]+\.js$/ },
   { name: "Monaco JSON worker", pattern: /^json\.worker-[\w-]+\.js$/ },
   { name: "Monaco YAML worker", pattern: /^yaml\.worker-[\w-]+\.js$/ },

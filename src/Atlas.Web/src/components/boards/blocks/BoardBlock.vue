@@ -18,6 +18,7 @@ import { editorChrome, editorOutline, useEditorTheme } from "../../../editor/edi
 import { placeCaret, type EditPoint } from "../../../boards/boardCaret";
 import { restingSpellcheck } from "../text/boardMarkdownText";
 import { motionMs } from "../../../motion/aiMotion";
+import { requestBlockMount } from "../../../boards/blockMounting";
 import { blockName } from "../../../boards/boardFlow";
 import { kindOfNode } from "../../../overview/overviewKinds";
 import OverviewReadCard from "../../../overview/OverviewReadCard.vue";
@@ -169,8 +170,9 @@ function fitFormula() {
 // draw again in it. Other components follow the colour by their tokens and are never drawn anew.
 const drawnTone = ref(props.tone ?? "");
 // Drawn once, it stays drawn: zooming out again costs nothing; a block never drawn waits until the board is close enough and the
-// block is in view, so a fit view after a close look draws only what that look had shown.
-const drawn = ref(false), inView = ref(typeof IntersectionObserver === "undefined");
+// block is near the view, so a fit view after a close look draws only what that look had shown. Then it waits for its turn
+// (blockMounting.ts: an editor a frame, the blocks in view first), so a board of many opens without one long task.
+const drawn = ref(false), inView = ref(typeof IntersectionObserver === "undefined"), seen = ref(true);
 // The tile has been on screen (a frame has passed since mounting): a block drawn at once does not fade.
 let shown = false;
 onMounted(() => requestAnimationFrame(() => { shown = true; }));
@@ -178,23 +180,39 @@ let viewObserver: IntersectionObserver | undefined;
 watch(root, box => {
   viewObserver?.disconnect();
   if (!box || drawn.value || typeof IntersectionObserver === "undefined") return;
-  // Added to a board read close up (not at its opening, where every node mounts at once): in view now, not a frame later.
-  if (!props.overview) {
-    const r = box.getBoundingClientRect();
-    inView.value = r.width > 0 && r.bottom > -200 && r.top < innerHeight + 200 && r.right > -200 && r.left < innerWidth + 200;
-  }
-  viewObserver = new IntersectionObserver(([entry]) => { inView.value = !!entry?.isIntersecting; }, { rootMargin: "200px" });
+  // Near the view (200 px round it) it asks for its editor; in the view itself it goes first. No layout read of its own: the
+  // observer's entry has the box.
+  viewObserver = new IntersectionObserver(([entry]) => {
+    const r = entry?.boundingClientRect;
+    inView.value = !!entry?.isIntersecting;
+    seen.value = !!r && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+  }, { rootMargin: "200px" });
   viewObserver.observe(box);
 });
 // Drawn in place of a preview tile, it fades in as content taking a skeleton's place does (LoadingRegion `data-arrived`).
 const arrived = ref(false);
-watch(() => !props.overview && inView.value, now => {
-  if (!now) return;
-  arrived.value = shown;
+let cancelMount: (() => void) | undefined;
+// A block that has its editor already (a requirement, an insertion, one edited before its turn) is drawn: it takes no turn, which
+// would fade in an editor already on screen, and keeps its editor when the editing ends.
+watch(() => ownControls.value || !!props.insert || editable.value, now => {
+  if (!now || drawn.value) return;
+  cancelMount?.();
+  cancelMount = undefined;
   drawn.value = true;
   viewObserver?.disconnect();
 }, { immediate: true });
-onBeforeUnmount(() => viewObserver?.disconnect());
+watch(() => !props.overview && inView.value, now => {
+  cancelMount?.();
+  cancelMount = undefined;
+  if (!now || drawn.value) return;
+  cancelMount = requestBlockMount(() => {
+    cancelMount = undefined;
+    arrived.value = shown;
+    drawn.value = true;
+    viewObserver?.disconnect();
+  }, () => seen.value);
+}, { immediate: true });
+onBeforeUnmount(() => { viewObserver?.disconnect(); cancelMount?.(); });
 const previewName = computed(() => blockName(props.block?.type));
 let toneTimer: ReturnType<typeof setTimeout> | undefined;
 // Never while it is edited: drawing anew is a new editor, which would end the editing; the colour follows once it ends.

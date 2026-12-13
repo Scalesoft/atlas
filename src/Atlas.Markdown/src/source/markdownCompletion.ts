@@ -12,7 +12,7 @@ export const SOURCE_COMPLETION_LABELS: SourceCompletionLabels = {
   toc: 'Obsah dokumentu', diagram: 'Diagram', math: 'Vzorec', callout: 'Informační box', note: 'Poznámka', tip: 'Tip',
   important: 'Důležité', warning: 'Upozornění', caution: 'Pozor', heading: 'Nadpis', bulletList: 'Odrážky',
   orderedList: 'Číslovaný seznam', taskList: 'Úkoly', timedList: 'Časová odrážka', quote: 'Citace', rule: 'Vodorovná čára',
-  page: 'Odkaz na stránku',
+  page: 'Odkaz na stránku', openapi: 'Specifikace OpenAPI', concealed: 'Skrytý obsah',
 }
 
 export type SourceCompletionKind = 'component' | 'language' | 'callout' | 'block'
@@ -43,6 +43,7 @@ const COMPONENTS: readonly (readonly [name: string, label: keyof SourceCompletio
   ['a-contact', 'contact', ['- name: ${1}']],
   ['a-overview', 'overview', ['kind: ${1|contacts,issues,requirements|}']],
   ['a-toc', 'toc', ['minLevel: ${1:2}', 'maxLevel: ${2:3}']],
+  ['a-openapi', 'openapi', ['filename: ${1:openapi.yaml}', '---', 'openapi: 3.1.0', 'info:', '  title: ${2}', "  version: '${3:1.0}'", 'paths: {}']],
   ['mermaid', 'diagram', ['${1|flowchart LR,sequenceDiagram,classDiagram,stateDiagram-v2,erDiagram,gantt|}', '  $0']],
 ]
 
@@ -97,8 +98,10 @@ export function markdownCompletions(line: string, column: number, options: { exp
   if (callout) {
     const prefix = callout[1]!.replace(/\s*$/, ' ')
     const from = column - (callout[0].length - callout[1]!.length)
-    return CALLOUTS.map(([kind, label]): SourceCompletion =>
-      ({ label: `[!${kind}]`, detail: `${labels.callout} · ${labels[label]}`, insert: `[!${kind}]\n${prefix}$0`, kind: 'callout', from }))
+    return [...CALLOUTS.map(([kind, label]): SourceCompletion =>
+      ({ label: `[!${kind}]`, detail: `${labels.callout} · ${labels[label]}`, insert: `[!${kind}]\n${prefix}$0`, kind: 'callout', from })),
+    // The concealed block is the same quote with the dialect's marker (5.4).
+    { label: '[!a-concealed]', detail: labels.concealed, insert: `[!a-concealed]\n${prefix}$0`, kind: 'callout', from }]
   }
 
   if (page) {

@@ -42,6 +42,9 @@ public sealed partial class EditorMarkdownWriter
     };
 
     private readonly bool m_projection;
+
+    /// <summary>A specification as its summary line, for a model (<see cref="WriteForModel"/>).</summary>
+    private bool m_summaries;
     private readonly JsonObject m_document;
     private HashSet<string>? m_chartTables;
     private IReadOnlyDictionary<string, string>? m_dependencyNames;
@@ -112,6 +115,17 @@ public sealed partial class EditorMarkdownWriter
     {
         var writer = new EditorMarkdownWriter(false, document);
         writer.RenderContent(content);
+        return writer.m_out.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="Write"/> for a model (<c>OutboundDocument.AiText</c>): an OpenAPI specification is its summary line, as before 5.4,
+    /// since its operations and schemas follow as sections of their own (<see cref="OpenApiSearchText"/>).
+    /// </summary>
+    internal static string WriteForModel(JsonObject document)
+    {
+        var writer = new EditorMarkdownWriter(false, document) { m_summaries = true };
+        writer.RenderContent(document);
         return writer.m_out.ToString();
     }
 
@@ -457,7 +471,7 @@ public sealed partial class EditorMarkdownWriter
         for (var i = 0; i < text.Length; i++)
         {
             var character = text[i];
-            // An underscore inside a word (ASCII word characters on both sides) stays as it is.
+            // An underscore between two ASCII letters or digits stays as it is (beside another underscore it is escaped: kit's markdownText.ts esc).
             if (character is '`' or '*' or '\\' or '~' or '[' or ']' or '_'
                 && !(character == '_' && i > 0 && i + 1 < text.Length && IsAsciiWord(text[i - 1]) && IsAsciiWord(text[i + 1])))
             {
@@ -483,7 +497,7 @@ public sealed partial class EditorMarkdownWriter
 
     private static bool IsAsciiWord(char character)
     {
-        return char.IsAsciiLetterOrDigit(character) || character == '_';
+        return char.IsAsciiLetterOrDigit(character);
     }
 
     /// <summary>JavaScript's <c>\s</c>.</summary>
@@ -954,6 +968,11 @@ public sealed partial class EditorMarkdownWriter
                     CloseBlock(node);
                 }
                 break;
+            case "openapi" when !m_summaries && MarkdownDialect.OpenApiMarkdown(node["attrs"]?["data"] as JsonObject) is { } openApi:
+                // The dialect's ```a-openapi (5.4, plugins/openapi/index.ts openApiMarkdown).
+                Text(openApi, false);
+                CloseBlock(node);
+                break;
             case "contactCard" or "contactInline" or "chart" or "attachment" or "openapi":
                 // A module atom (the editor's defineMarkdownModule): its readable text, escaped; a block closes.
                 Text(ModuleText(node));
@@ -993,8 +1012,22 @@ public sealed partial class EditorMarkdownWriter
                 Write(EditorComponentText.SecretDirective(node["attrs"] as JsonObject, block: false));
                 break;
             case "concealedContent":
-                RenderContent(node);
-                CloseBlock(node);
+                // The dialect's quote (5.4, concealed plugin): `> [!a-concealed] {…}`, written as a callout is.
+                WrapBlock("> ", null, node, () =>
+                {
+                    Write("[!" + MarkdownDialect.Concealed + "]" + MarkdownDialect.ConcealedSettings(node["attrs"] as JsonObject));
+                    var first = Children(node).FirstOrDefault();
+                    if (first is not null && Type(first) == "paragraph" && !SetextUnderline().IsMatch(TextContent(first)))
+                    {
+                        EnsureNewLine();
+                        Write();
+                    }
+                    else
+                    {
+                        CloseBlock(node);
+                    }
+                    RenderContent(node);
+                });
                 break;
             case "requirement":
                 Requirement(node);
@@ -1253,6 +1286,12 @@ public sealed partial class EditorMarkdownWriter
             adjacent++;
         }
         var separator = adjacent % 2 == 1 ? ") " : ". ";
+        // CommonMark lets only a list from 1 interrupt a paragraph: after a tight item's paragraph the list starts after a blank line (kit.ts orderedListApart).
+        // After an empty paragraph nothing is interrupted, and an item that starts with two blank lines would end empty.
+        if (start != 1 && m_inTightList && m_closed is not null && Type(m_closed) == "paragraph" && Children(m_closed).Count > 0)
+        {
+            FlushClose(2);
+        }
         RenderList(node, new string(' ', width + 2), i =>
         {
             var number = Number(start + i);
@@ -1268,7 +1307,7 @@ public sealed partial class EditorMarkdownWriter
         {
             Text(MarkdownDialect.TableMarkdown(table, cell =>
             {
-                var writer = new EditorMarkdownWriter(m_projection, m_document);
+                var writer = new EditorMarkdownWriter(m_projection, m_document) { m_summaries = m_summaries };
                 writer.RenderContent(cell);
                 return writer.m_out.ToString();
             }), false);

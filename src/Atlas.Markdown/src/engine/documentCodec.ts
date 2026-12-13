@@ -166,7 +166,7 @@ export class MarkdownDocumentCodec<P extends MarkdownProfile> {
 
   /**
    * Read fidelity without materializing Markdown, plain text or rich JSON.
-   * `ignoreIdentity` skips what the caller carries separately: heading ids, image presentation and page references.
+   * `ignoreIdentity` skips what the caller carries separately: heading ids, image presentation, page references and layout.
    */
   getMarkdownLossy(document: Node, options: MarkdownLossyOptions = {}): boolean {
     validateBuiltinDocument(document)
@@ -253,10 +253,11 @@ export function builtinMarkdownLossy(document: Node, options: MarkdownLossyOptio
   document.descendants(node => {
     if (node.type.name === 'image' && !options.ignoreIdentity && !isDefaultImagePresentation(node.attrs.presentation)) lossy = true
     if (node.type.name === 'table' && tableMarkdownLossy(node)) lossy = true
-    if (node.marks.some(mark => mark.type.name === 'underline')
-      || node.attrs.backgroundColor || node.attrs.height
-      || (node.attrs.textAlign && node.type.name !== 'tableCell' && node.type.name !== 'tableHeader')
-      || (node.attrs.colspan ?? 1) > 1 || (node.attrs.rowspan ?? 1) > 1 || node.attrs.colwidth) lossy = true
+    // Layout (alignment, widths, colours, row heights) has no Markdown; the page source carries it by the block's identity.
+    const layout = !options.ignoreIdentity && (node.attrs.backgroundColor || node.attrs.height || node.attrs.colwidth
+      || (node.attrs.textAlign && node.type.name !== 'tableCell' && node.type.name !== 'tableHeader'))
+    if (layout || node.marks.some(mark => mark.type.name === 'underline')
+      || (node.attrs.colspan ?? 1) > 1 || (node.attrs.rowspan ?? 1) > 1) lossy = true
   })
   return lossy
 }

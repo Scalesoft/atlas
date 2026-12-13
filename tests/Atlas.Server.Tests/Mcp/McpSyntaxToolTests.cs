@@ -31,7 +31,8 @@ public sealed class McpSyntaxToolTests
         Assert.Contains("Minimální příklad", text);
         Assert.Contains("Časté chyby", text);
         Assert.Equal("callout", JsonNode.Parse(callout.StructuredContent!.Value.GetRawText())!["component"]!.GetValue<string>());
-        Assert.Contains("nelze", Text(tools.GetSyntax("toc")));
+        Assert.Contains("nelze", Text(tools.GetSyntax("attachment")));
+        Assert.Contains("```a-toc", Text(tools.GetSyntax("toc")));
 
         var unknown = tools.GetSyntax("infobox");
         Assert.True(unknown.IsError);

@@ -5,7 +5,7 @@ using Wolverine;
 namespace Atlas.Server.Features.Pages;
 
 /// <summary>
-/// The 5.4 conversion of stored charts to today's shape (charts 2, docs/background-jobs.md „Migrace dat mezi verzemi“): migration 2026121310
+/// The 5.4 conversion of stored charts to today's shape (charts 2, docs/background-jobs.md „Migrace dat mezi verzemi“): migration 2026121320
 /// requests one run where a current revision or a board block holds a chart with its grid in the data. Batches of
 /// <see cref="ConvertChartGridsHandler"/>, each its own transaction holding the checkpoint, while there is work; a stop request ends the run
 /// before the next batch and what committed stays. It rebuilds from the current state, so another run (Úlohy „Spustit teď“, atlas_run_job,

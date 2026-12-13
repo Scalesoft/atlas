@@ -361,6 +361,7 @@ const core: Core = {
     calloutImportant: "Important",
     calloutCaution: "Caution",
     tablePasteRejected: "The content cannot be pasted: it exceeds the allowed table size or contains unsupported attributes.",
+    concealedSettingsInvalid: "Only the settings {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null} may follow [!a-concealed].",
     dialectUnknownComponent: (name) => `Unknown component ${name}.`,
     dialectInvalidComponent: (name, reason) => `Invalid component ${name}: ${reason}`,
     dialectInvalidLink: "Invalid link target of the component.",
@@ -393,6 +394,10 @@ const core: Core = {
     kindMathBlock: "Math formula",
     kindDiagram: "Diagram",
     kindTableOfContents: "Document contents",
+    kindListItem: "List item",
+    kindTaskItem: "Task",
+    kindTimedItem: "Timed entry",
+    kindTableCell: "Cell",
     kindUnknown: (type) => `Block ${type}`,
     sourceTooLarge: "The page source is too large (at most 5 MiB).",
     invalidResultDocument: (message) => `The resulting document is not valid: ${message}`,
@@ -406,6 +411,8 @@ const core: Core = {
     protectedLanguageReserved:
       "The language “md-protected” is reserved for protected blocks. A protected block starts at the beginning of a line exactly as ```md-protected <id>; choose another language for a code sample.",
     unknownProtectedBlock: (id) => `Unknown protected block “${id}”. Protected blocks cannot be created or renamed.`,
+    protectedItemMisplaced: (id) => `The protected item “${id}” may only stand alone as a whole item of a list or a cell of a top-level table of its kind. Put it back there, or delete the whole item.`,
+    protectedItemStateChanged: (id) => `The protected item “${id}” changes only as a whole: its box or a cell's span cannot be edited in the text. Put them back, or delete the item and write it again.`,
     duplicateProtectedBlock: (id, firstLine) =>
       `The protected block “${id}” appears in the text a second time (first on line ${firstLine}). A protected block can be moved or deleted, not duplicated.`,
     protectedBlockContentChanged: (id, label) =>
@@ -427,7 +434,7 @@ const core: Core = {
       toc: "Table of contents", diagram: "Diagram", math: "Formula", callout: "Callout", note: "Note", tip: "Tip",
       important: "Important", warning: "Warning", caution: "Caution", heading: "Heading", bulletList: "Bullets",
       orderedList: "Numbered list", taskList: "Tasks", timedList: "Timed entry", quote: "Quote", rule: "Horizontal rule",
-      page: "Page link",
+      page: "Page link", openapi: "OpenAPI specification", concealed: "Concealed content",
     },
   },
   collaboration: {

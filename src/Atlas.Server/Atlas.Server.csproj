@@ -29,6 +29,7 @@
   <ItemGroup><EmbeddedResource Include="Features/Assistant/Prompts/*.txt" LogicalName="Atlas.Server.Features.Assistant.Prompts.%(Filename)%(Extension)" /></ItemGroup>
   <ItemGroup><Content Remove="Platform/Content/emoji-shortcodes.json" /><EmbeddedResource Include="Platform/Content/emoji-shortcodes.json" LogicalName="Atlas.Server.Platform.Content.emoji-shortcodes.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Platform/Validation/icon-pack-names.txt" LogicalName="Atlas.Server.Platform.Validation.icon-pack-names.txt" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../Atlas.Markdown/schema/linkify-patterns.json" LogicalName="Atlas.Server.Platform.Content.linkify-patterns.json" Link="Platform/Content/linkify-patterns.json" /></ItemGroup>
   <ItemGroup><Content Remove="Platform/Validation/host-markdown-schema.json" /><EmbeddedResource Include="Platform/Validation/host-markdown-schema.json" LogicalName="Atlas.Server.Platform.Validation.host-markdown-schema.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="../Atlas.Web/src/assets/space-covers/catalog.json" LogicalName="Atlas.Server.Features.SpaceCovers.cover-catalog.json" Link="Features/SpaceCovers/cover-catalog.json" /></ItemGroup>
   <ItemGroup><Content Remove="Platform/Localization/en/*.json" /><EmbeddedResource Include="Platform/Localization/en/*.json" LogicalName="Atlas.Server.Platform.Localization.en.%(Filename)%(Extension)" /></ItemGroup>

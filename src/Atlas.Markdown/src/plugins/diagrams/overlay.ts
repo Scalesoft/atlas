@@ -520,7 +520,11 @@ export function createOverlay(host: DiagramHandleHost) {
       if (lost) note(diagramsStrings.partChanged)
       if (source !== undefined) drawnFrom = source
       if (!layer.isConnected) stage.append(layer)
-      for (const handle of layer.children as HTMLCollectionOf<HTMLElement>) if (!handle.hasAttribute('data-shown') && !handle.getAnimations?.().length) park(handle)
+      // Only a hidden handle away from the origin is parked, and the animations are read once for the layer: every read brings the
+      // styles up to date, and a board of twenty drawings read them for each handle of each new drawing as it opened (1.5 s at 4× CPU).
+      const stray = [...layer.children as HTMLCollectionOf<HTMLElement>].filter(handle => !handle.hasAttribute('data-shown') && (handle.style.left || handle.style.top) && (handle.style.left !== '0px' || handle.style.top !== '0px'))
+      const fading = stray.length ? new Set((layer.getAnimations?.({ subtree: true }) ?? []).map(animation => (animation.effect as KeyframeEffect | null)?.target)) : undefined
+      for (const handle of stray) if (!fading!.has(handle)) park(handle)
       // A part with the keyboard in a drawing that is leaving (an undo, a collaborator, the theme): its successor takes the focus.
       const active = root.activeElement as Element | null, focused = active?.closest?.('[data-handle]')
       if (!lost && pending.focus === undefined && focused?.closest('svg[data-leaving]')) { pending.focus = focused.getAttribute('data-handle') ?? undefined; pending.from = focused }

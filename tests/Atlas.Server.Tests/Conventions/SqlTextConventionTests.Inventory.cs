@@ -84,15 +84,6 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Search.SearchDocuments.ExecuteAsync"] = new(Why.NoQueryApi, 1,
             "derives the tsvector, headings and normalized text server-side and upserts the search document",
             "entity writes: a tsvector is built only by the database"),
-        ["Atlas.Server.Features.Search.SearchDocuments.RefreshAsync"] = new(Why.NoQueryApi, 1,
-            "the server-side derivation of search documents (SearchDocuments.ExecuteAsync)",
-            "entity writes: a tsvector is built only by the database"),
-        ["Atlas.Server.Features.Search.SearchDocuments.RefreshPublishedAsync"] = new(Why.NoQueryApi, 1,
-            "the server-side derivation of published search documents (SearchDocuments.ExecuteAsync)",
-            "entity writes: a tsvector is built only by the database"),
-        ["Atlas.Server.Features.Search.SearchDocuments.RefreshWorkingAsync"] = new(Why.NoQueryApi, 1,
-            "the server-side derivation of working search documents (SearchDocuments.ExecuteAsync)",
-            "entity writes: a tsvector is built only by the database"),
         ["Atlas.Server.Features.Search.SearchSql.AllAsync"] = new(Why.NoQueryApi, 1,
             "one of the search statements run by SearchSql.Hits (materialized CTEs, LATERAL, UNION ALL, ts_headline)",
             "several LINQ queries merged in C#: separate snapshots and ranking"),
@@ -655,7 +646,7 @@ public sealed partial class SqlTextConventionTests
     private const int DebtCeiling = 345;
 
     /// <summary>The sum of the justified calls: a justified method cannot gain a statement unseen; raised only by the owner's explicit decision.</summary>
-    private const int JustifiedCeiling = 170;
+    private const int JustifiedCeiling = 167;
 
     /// <summary>HQL calls: none by the end of batch 2 (docs/persistence-queryover-plan.md § 6).</summary>
     private const int HqlCeiling = 0;
@@ -927,17 +918,14 @@ public sealed partial class SqlTextConventionTests
         ["Atlas.Server.Features.Projector.Queries.GetProjectorPresetsHandler.Handle"] = 1,
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes..cctor"] = 4,
         ["Atlas.Server.Features.Relations.Persistence.RelationNodes.ReadAsync"] = 1,
-        ["Atlas.Server.Features.Search.Domain.SearchSqlText.Body"] = 2,
-        ["Atlas.Server.Features.Search.Domain.SearchSqlText.ComponentText"] = 1,
         ["Atlas.Server.Features.Search.Domain.SearchSqlText.HeadingVector"] = 3,
         ["Atlas.Server.Features.Search.Domain.SearchSqlText.Headings"] = 6,
         ["Atlas.Server.Features.Search.Domain.SearchSqlText.Identifiers"] = 2,
         ["Atlas.Server.Features.Search.Domain.SearchSqlText.Lexemes"] = 3,
         ["Atlas.Server.Features.Search.PlannerSettings.Select"] = 1,
-        ["Atlas.Server.Features.Search.SearchDocuments..cctor"] = 3,
         ["Atlas.Server.Features.Search.SearchDocuments.ExecuteAsync"] = 1,
-        ["Atlas.Server.Features.Search.SearchDocuments.PublishedSql"] = 9,
-        ["Atlas.Server.Features.Search.SearchDocuments.WorkingSql"] = 6,
+        ["Atlas.Server.Features.Search.SearchDocuments.PublishedSql"] = 8,
+        ["Atlas.Server.Features.Search.SearchDocuments.WorkingSql"] = 5,
         ["Atlas.Server.Features.Search.SearchQueries..cctor"] = 23,
         ["Atlas.Server.Features.Search.SearchQueries.Drafts"] = 4,
         ["Atlas.Server.Features.Search.SearchQueries.Hybrid"] = 4,
@@ -1072,7 +1060,7 @@ public sealed partial class SqlTextConventionTests
     };
 
     /// <summary>The sum of the SQL literals; lowered with every conversion.</summary>
-    private const int SqlLiteralCeiling = 727;
+    private const int SqlLiteralCeiling = 719;
 
     /// <summary>Own NHibernate criteria, projections, dialects, drivers and interceptors, with their reason.</summary>
     private static readonly Dictionary<string, string> OwnNHibernateExtensions = new(StringComparer.Ordinal)

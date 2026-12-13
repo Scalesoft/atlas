@@ -98,7 +98,11 @@ describe('lazy document fidelity', () => {
     expect(codec.getMarkdownLossy(identified, { ignoreIdentity: true })).toBe(false)
     expect(codec.getMarkdownLossy(heading(null))).toBe(false)
     const aligned = codec.schema.nodeFromJSON({ type: 'doc', content: [{ type: 'heading', attrs: { level: 2, headingId: 'h-2', textAlign: 'right' }, content: [{ type: 'text', text: 'Vpravo' }] }] })
-    expect(codec.getMarkdownLossy(aligned, { ignoreIdentity: true })).toBe(true)
+    // Layout is carried by the block's identity too (the page source, 5.4): lossy only to a reader without it.
+    expect(codec.getMarkdownLossy(aligned, { ignoreIdentity: true })).toBe(false)
+    expect(codec.getMarkdownLossy(aligned)).toBe(true)
+    const underlined = codec.schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [{ type: 'underline' }] }] }] })
+    expect(codec.getMarkdownLossy(underlined, { ignoreIdentity: true })).toBe(true)
     registry.destroy()
   })
 

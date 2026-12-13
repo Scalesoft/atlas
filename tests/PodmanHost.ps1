@@ -43,9 +43,11 @@ function Test-PodmanReadable([string]$Path) {
     return $readable
 }
 
-# A physical root for staged copies, which the machine reads.
+# A physical root for staged copies, which the machine reads; one per checkout, so runs from two worktrees do not mirror over each other.
 function Get-PodmanStageRoot {
-    $root = if ($env:ATLAS_PODMAN_STAGE) { $env:ATLAS_PODMAN_STAGE } else { Join-Path ([System.IO.Path]::GetTempPath()) 'atlas-podman-stage' }
+    $checkout = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path.ToLowerInvariant()
+    $key = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($checkout)), 0, 6).Replace('-', '').ToLowerInvariant()
+    $root = if ($env:ATLAS_PODMAN_STAGE) { $env:ATLAS_PODMAN_STAGE } else { Join-Path ([System.IO.Path]::GetTempPath()) "atlas-podman-stage-$key" }
     New-Item -ItemType Directory -Force $root | Out-Null
     if (-not (Test-PodmanReadable $root)) { throw "The Podman machine cannot read the stage root $root either; set ATLAS_PODMAN_STAGE to a physical directory." }
     return (Resolve-Path -LiteralPath $root).Path

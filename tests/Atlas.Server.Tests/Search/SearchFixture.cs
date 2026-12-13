@@ -70,7 +70,7 @@ internal sealed class SearchFixture : IAsyncDisposable
     }
 
     // Bare SQL (@id bound to id), then in the same transaction the search documents of only the pages it wrote, refreshed as the code
-    // that writes pages does (SearchDocuments.RefreshAsync, the statement RebuildAllSql runs for every page). A rebuild of every page
+    // that writes pages does (SearchDocuments.RefreshAsync, which search.documents-rebuild runs for every page). A rebuild of every page
     // of the shared database deadlocks with the tests writing pages beside it.
 
     /// <summary>Bare SQL about the page <paramref name="pageId"/>, then that page's search documents.</summary>

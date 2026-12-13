@@ -441,17 +441,17 @@ public sealed class RequirementsOverviewJobTests
         {"format":"atlas-rich","version":1,"plugins":[{"id":"charts","version":2}],"document":{"type":"doc","content":[{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","source":null,"sourceStatus":null}},"content":[{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Měsíc"}},{"type":"chartCell","attrs":{"value":"Kč"}}]},{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Leden"}},{"type":"chartCell","attrs":{"value":"{{{{value}}}}"}}]}]},{"type":"paragraph"}]}}
         """;
 
-    /// <summary>Migration 2026121310 and the job pages.chart-grid over charts of 5.3 (charts 1, the grid in the data): a page whose working,
+    /// <summary>Migration 2026121320 and the job pages.chart-grid over charts of 5.3 (charts 1, the grid in the data): a page whose working,
     /// published and older history revisions hold one, a page with unsaved live edits, a page already in the 5.4 shape, a board block holding
     /// such a chart, one holding a diagram and a chart block being edited live. The run moves each grid into the chart's rows and raises the
     /// declaration to 2 in the working and published revisions in place (the Markdown the same fence), leaves history as stored, defers the live
     /// page and the live block, then rewrites the chart block (its version kept) and leaves the other; once the live edits are saved and the
     /// block's document is gone the next run converts them too, and a run after it changes nothing.</summary>
     [PostgreSqlFact]
-    public async Task Migration_2026121310_moves_chart_grids_into_rows_in_place_in_pages_and_board_blocks_and_leaves_history_and_live_pages()
+    public async Task Migration_2026121320_moves_chart_grids_into_rows_in_place_in_pages_and_board_blocks_and_leaves_history_and_live_pages()
     {
         await using var schema = await DisposableSchema.CreateAsync("atlas_chart_grid_");
-        await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026121310);
+        await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026121320);
         const string Board = "00000000-0000-0000-0000-0000000000d1", ChartBlock = "00000000-0000-0000-0000-0000000000d2", DiagramBlock = "00000000-0000-0000-0000-0000000000d3",
             LiveBlock = "00000000-0000-0000-0000-0000000000d4";
         string Props(string revision) => "{\"block\":" + JsonNode.Parse(revision)!["document"]!["content"]![0]!.ToJsonString(RichDocument.JsonWrite) + "}";

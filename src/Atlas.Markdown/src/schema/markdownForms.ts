@@ -18,8 +18,9 @@ export const MARKDOWN_FORMS: Readonly<Record<string, MarkdownForm>> = {
   pageReference: 'standard', youtrackIssue: 'standard', emoji: 'standard',
   // A chart's rows and cells are its grid, written with it.
   chart: 'dialect', chartRow: 'dialect', chartCell: 'dialect', contactCard: 'dialect', contactInline: 'dialect', secretReference: 'dialect', secretInlineReference: 'dialect',
-  tableOfContents: 'dialect',
-  attachment: 'token', concealedContent: 'token', openapi: 'token',
+  tableOfContents: 'dialect', openapi: 'dialect', concealedContent: 'dialect',
+  // Owner 2026-12-08: an attachment stays a token in the source (no ```a-attachment).
+  attachment: 'token',
   'mark:link': 'standard', 'mark:bold': 'standard', 'mark:italic': 'standard', 'mark:strike': 'standard',
   'mark:highlight': 'standard', 'mark:code': 'standard', 'mark:underline': 'token',
 }

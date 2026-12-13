@@ -46,8 +46,22 @@ export interface MarkdownTextState {
   esc(text: string, startOfLine?: boolean): string
 }
 
+/**
+ * prosemirror-markdown's `esc`, except that an underscore stays unescaped only between two letters or digits (`snake_case`): one
+ * beside another underscore (`___`, `__init__`) is escaped too, else the one left between two escaped ones opens emphasis with the
+ * next such one of the paragraph. EditorMarkdownWriter `Esc` writes the same.
+ */
+function esc(this: MarkdownTextState, str: string, startOfLine = false): string {
+  const word = /[A-Za-z0-9]/
+  str = str.replace(/[`*\\~[\]_]/g, (match, index: number) => match === '_' && index > 0 && index + 1 < str.length && word.test(str[index - 1]!) && word.test(str[index + 1]!) ? match : `\\${match}`)
+  if (startOfLine) str = str.replace(/^(\+[ ]|[-*>])/, '\\$&').replace(/^(\s*)(#{1,6})(\s|$)/, '$1\\$2$3').replace(/^(\s*\d+)\.\s/, '$1\\. ')
+  if (this.options.escapeExtraCharacters) str = str.replace(this.options.escapeExtraCharacters, '\\$&')
+  return str
+}
+
 /** prosemirror-markdown's own hook escapes these with its other characters, so a backslash is not escaped twice. */
 export function withDialectEscapes<S extends MarkdownTextState>(state: S): S {
+  state.esc = esc
   const active = (Object.keys(OPENERS) as Array<keyof typeof OPENERS>).filter(name => name in (name === 'highlight' ? state.marks : state.nodes))
   const key = active.join()
   if (!escapes.has(key)) escapes.set(key, dialectEscapes(active))

@@ -70,11 +70,11 @@ public sealed partial class SearchDocumentCoverageTests
         """, RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex PublishedWrites();
 
-    [GeneratedRegex(@"SearchDocuments\.(RefreshAsync|RefreshWorkingAsync|RefreshPublishedAsync|RebuildAllSql)\b")]
+    [GeneratedRegex(@"SearchDocuments\.(RefreshAsync|RefreshWorkingAsync|RefreshPublishedAsync)\b|SearchDocumentsRebuildJob\.JobId\b")]
     private static partial Regex Refreshes();
 
-    /// <summary>The refreshes that rewrite the working document (the restore's rebuild rewrites both).</summary>
-    [GeneratedRegex(@"SearchDocuments\.(RefreshAsync|RefreshWorkingAsync|RebuildAllSql)\b")]
+    /// <summary>The refreshes that rewrite the working document (the rebuild the restore queues rewrites both).</summary>
+    [GeneratedRegex(@"SearchDocuments\.(RefreshAsync|RefreshWorkingAsync)\b|SearchDocumentsRebuildJob\.JobId\b")]
     private static partial Regex WorkingRefreshes();
 
     private static string RepositoryRoot([CallerFilePath] string path = "")

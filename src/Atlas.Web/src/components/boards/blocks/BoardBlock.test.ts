@@ -45,6 +45,32 @@ describe("BoardBlock at rest", () => {
     expect(wrapper!.attributes("data-block-type")).toBe("contactCard");
   });
 
+  it("mounts no editor for a block outside the view, and mounts it once the block comes near", async () => {
+    const observers: ((entries: Partial<IntersectionObserverEntry>[]) => void)[] = [];
+    vi.stubGlobal("IntersectionObserver", class { constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) { observers.push(callback); } observe() {} disconnect() {} });
+    try {
+      show({ block: contact });
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(wrapper!.find("[data-board-block-preview]").exists()).toBe(true);
+      expect(wrapper!.find(".ProseMirror").exists()).toBe(false);
+      observers.at(-1)!([{ isIntersecting: true, boundingClientRect: { left: 0, top: 0, right: 100, bottom: 100 } as DOMRectReadOnly }]);
+      await vi.waitFor(() => expect(wrapper!.text()).toContain("Jana Nováková"));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("keeps the editor of a block edited before its turn when the editing ends, instead of the tile and a second fade-in", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+    try {
+      show({ block: { type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: "const a = 1" }] } });
+      await wrapper!.setProps({ editing: true });
+      await liveEditor();
+      await wrapper!.setProps({ editing: false });
+      await flushPromises();
+      expect(wrapper!.find("[data-board-block-preview]").exists()).toBe(false);
+      expect(wrapper!.find(".ProseMirror[contenteditable=false]").exists()).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("renders an inline component as the pickers store it (a YouTrack issue) in its paragraph", async () => {
     show({ block: issue });
     await vi.waitFor(() => expect(wrapper!.text()).toContain("ATL-1"));

@@ -1,4 +1,5 @@
 using NHibernate;
+using Atlas.Server.Features.Pages.Domain;
 using Atlas.Server.Features.Search.Domain;
 using Atlas.Server.Platform.Jobs;
 using ISession = NHibernate.ISession;
@@ -10,27 +11,25 @@ namespace Atlas.Server.Features.Search;
 /// searches right after a save, and <c>SearchDocument</c>, the published revision with its headings and aliases (the titles it was
 /// published under, the source paths of its published imports). The code that changes their source rewrites them in its own
 /// transaction, as BoardSearch does for boards; the triggers of migrations 002–2026110860 did it before migration 2026110935. Each
-/// refresh is one statement of built-in functions (<see cref="SearchSqlText"/>) that rebuilds the documents of the given pages from
-/// their current rows, so it is idempotent and serves the rebuild job too (<see cref="SearchDocumentsRebuildJob"/>).
+/// refresh reads the pages' current revisions, computes their bodies in code (<see cref="SearchText.Body"/>, 5.4) and writes the
+/// documents with one statement of built-in functions (<see cref="SearchSqlText"/>), so it is idempotent and serves the rebuild job
+/// too (<see cref="SearchDocumentsRebuildJob"/>; a restore requests one).
 /// SearchDocumentCoverageTests keeps the list of writers whole.
 /// </summary>
 public static class SearchDocuments
 {
     /// <summary>After a revision of the pages was written, closed or changed in place: their working documents.</summary>
     public static Task RefreshWorkingAsync(ISession session, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
-        => ExecuteAsync(session, RefreshWorkingSql, pageIds, ct);
+        => InChunksAsync(session, true, false, pageIds, ct);
 
     /// <summary>After a publication, a move to another space, a change of what the aliases read (publications, imports) or a published
     /// revision changed in place: their published documents.</summary>
     public static Task RefreshPublishedAsync(ISession session, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
-        => ExecuteAsync(session, RefreshPublishedSql, pageIds, ct);
+        => InChunksAsync(session, false, true, pageIds, ct);
 
     /// <summary>Both documents of the pages: a revision rewritten in place may be the working and the published one.</summary>
     public static Task RefreshAsync(ISession session, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
-        => ExecuteAsync(session, RefreshWorkingSql + ";\n" + RefreshPublishedSql, pageIds, ct);
-
-    /// <summary>Both documents of every page, as one batch of statements (a restore's rebuild, InstallationModules.PagesRebuild).</summary>
-    public static readonly string RebuildAllSql = NoJit + WorkingSql("IN (SELECT \"Id\" FROM \"Page\")") + ";\n" + PublishedSql("IN (SELECT \"Id\" FROM \"Page\")");
+        => InChunksAsync(session, true, true, pageIds, ct);
 
     /// <summary>Before a statement of <see cref="SearchSqlText"/> in the same query text: JIT off for the rest of the transaction. No
     /// result set, so a read that starts with it still reads its own rows first.</summary>
@@ -39,15 +38,44 @@ public static class SearchDocuments
     private static readonly string RefreshWorkingSql = WorkingSql("= ANY(:pages)");
     private static readonly string RefreshPublishedSql = PublishedSql("= ANY(:pages)");
 
-    private static async Task ExecuteAsync(ISession session, string sql, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
+    private static async Task InChunksAsync(ISession session, bool working, bool published, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
     {
         if (pageIds.Count == 0)
         {
             return;
         }
-        // The statement reads the rows the session holds. JIT is off for the rest of the transaction (SearchSqlText).
+        // The statement and the reads below see the rows the session holds. JIT is off for the rest of the transaction (SearchSqlText).
         await session.FlushAsync(ct);
-        await session.CreateSQLQuery(NoJit + sql).SetParameter("pages", pageIds.ToArray()).ExecuteUpdateAsync(ct);
+        // A few pages at a time: an import refreshes every page of its archive, and their texts are read into memory and bound one
+        // parameter per id (PostgreSQL takes at most 65,535).
+        foreach (var pages in pageIds.Distinct().Chunk(Chunk))
+        {
+            await ExecuteAsync(session, working, published, pages, ct);
+        }
+    }
+
+    private const int Chunk = 50;
+
+    private static async Task ExecuteAsync(ISession session, bool working, bool published, Guid[] pages, CancellationToken ct)
+    {
+        var revisions = new List<Guid>();
+        if (working)
+        {
+            revisions.AddRange(await session.QueryOver<PageRevision>().WhereRestrictionOn(x => x.PageId).IsIn(pages).And(x => x.ActiveTo == null)
+                .Select(x => x.Id).ListAsync<Guid>(ct));
+        }
+        if (published)
+        {
+            revisions.AddRange(await session.QueryOver<Page>().WhereRestrictionOn(x => x.Id).IsIn(pages).And(x => x.PublishedRevisionId != null)
+                .Select(x => x.PublishedRevisionId).ListAsync<Guid>(ct));
+        }
+        var rows = revisions.Count == 0 ? [] : await session.QueryOver<PageRevision>().WhereRestrictionOn(x => x.Id).IsIn(revisions.Distinct().ToArray())
+            .SelectList(list => list.Select(x => x.Id).Select(x => x.Markdown).Select(x => x.ContentJson)).ListAsync<object[]>(ct);
+        var sql = (working ? RefreshWorkingSql : "") + (working && published ? ";\n" : "") + (published ? RefreshPublishedSql : "");
+        await session.CreateSQLQuery(NoJit + sql).SetParameter("pages", pages)
+            .SetParameter("revisions", rows.Select(row => (Guid)row[0]).ToArray())
+            .SetParameter("bodies", rows.Select(row => SearchText.Body((string)row[1], (string)row[2])).ToArray())
+            .ExecuteUpdateAsync(ct);
     }
 
     /// <summary>
@@ -63,7 +91,7 @@ public static class SearchDocuments
           {{SearchSqlText.Vector("r.\"Title\"", "n.title", "hv.vector", "src.body", "n.body")}},
           hv.vector,hs.headings,r."ActiveFrom"
         FROM "PageRevision" r
-        CROSS JOIN LATERAL (SELECT {{SearchSqlText.Body("r.\"Markdown\"", "r.\"ContentJson\"")}} AS body OFFSET 0) src
+        JOIN unnest(CAST(:revisions AS uuid[]),CAST(:bodies AS text[])) AS src(revision,body) ON src.revision=r."Id"
         CROSS JOIN LATERAL (SELECT {{SearchSqlText.Normalize("r.\"Title\"")}} AS title,{{SearchSqlText.Normalize("src.body")}} AS body OFFSET 0) n
         CROSS JOIN LATERAL (SELECT {{SearchSqlText.Headings(SearchSqlText.StripSecrets("r.\"Markdown\""), "r.\"ContentJson\"")}} AS headings OFFSET 0) hs
         CROSS JOIN LATERAL (SELECT {{SearchSqlText.HeadingVector("hs.headings")}} AS vector OFFSET 0) hv
@@ -90,7 +118,7 @@ public static class SearchDocuments
           COALESCE((SELECT v."ActiveFrom" FROM "PagePublication" v WHERE v."PageId"=p."Id" AND v."ActiveTo" IS NULL),r."ActiveFrom"),
           al.aliases,al.vector
         FROM "Page" p JOIN "PageRevision" r ON r."Id"=p."PublishedRevisionId"
-        CROSS JOIN LATERAL (SELECT {{SearchSqlText.Body("r.\"Markdown\"", "r.\"ContentJson\"")}} AS body OFFSET 0) src
+        JOIN unnest(CAST(:revisions AS uuid[]),CAST(:bodies AS text[])) AS src(revision,body) ON src.revision=r."Id"
         CROSS JOIN LATERAL (SELECT {{SearchSqlText.Normalize("r.\"Title\"")}} AS title,{{SearchSqlText.Normalize("src.body")}} AS body OFFSET 0) n
         CROSS JOIN LATERAL (SELECT {{SearchSqlText.Headings(SearchSqlText.StripSecrets("r.\"Markdown\""), "r.\"ContentJson\"")}} AS headings OFFSET 0) hs
         CROSS JOIN LATERAL (SELECT {{SearchSqlText.HeadingVector("hs.headings")}} AS vector OFFSET 0) hv
@@ -132,8 +160,8 @@ public static class SearchDocuments
 
 /// <summary>
 /// The search documents of every page rebuilt from their current revisions, in checkpointed batches of pages by id: by hand from Úlohy,
-/// or after bare SQL that wrote pages. Migration 2026110935 needs no run (the code computes the rows the triggers wrote) and a restore
-/// rebuilds in its own transaction (InstallationModules.PagesRebuild). Idempotent; a second run rewrites the same rows.
+/// or after bare SQL that wrote pages. Migration 2026110935 needs no run (the code computes the rows the triggers wrote); a restore
+/// (InstallationModules.PagesRebuild) and migration 2026121310 queue one. Idempotent; a second run rewrites the same rows.
 /// </summary>
 public sealed class SearchDocumentsRebuildJob : IJobDefinition
 {

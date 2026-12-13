@@ -85,8 +85,9 @@ public static partial class RichMarkdownMerge
         ["image"] = "vzhled obrázku", ["link"] = "cíl a třída odkazů", ["aliases"] = "dřívější ID nadpisu",
     };
 
-    [GeneratedRegex(":secret(?![A-Za-z0-9_])", RegexOptions.IgnoreCase)]
-    private static partial Regex SecretDirective();
+    /// <summary>The opener of a password directive as the editor reads it (secrets/markdown.ts: <c>:secret{</c>, <c>::secret{</c>); text like <c>:secret(</c> is text.</summary>
+    [GeneratedRegex(@":secret\{", RegexOptions.IgnoreCase)]
+    internal static partial Regex SecretDirective();
 
     [GeneratedRegex("^#/pages/(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})")]
     private static partial Regex PageHref();
@@ -1033,9 +1034,10 @@ public static partial class RichMarkdownMerge
 
     private static void RequireSize(string markdown)
     {
-        if (markdown.Length > Rules.MaxDocumentMarkdownLength)
+        // A specification's lines count in its own limit (Rules.TextLength); the JSON's bounds the whole text.
+        if (markdown.Length > Rules.MaxDocumentJsonLength || Rules.TextLength(markdown) > Rules.MaxDocumentMarkdownLength)
         {
-            throw new ApiException(413, "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků. Upravte stránku po sekcích.", "invalid_markdown");
+            throw new ApiException(413, "Markdown je příliš dlouhý: nejvýše 1 000 000 znaků (specifikace OpenAPI se nepočítají). Upravte stránku po sekcích.", "invalid_markdown");
         }
     }
 

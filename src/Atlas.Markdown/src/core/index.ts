@@ -79,6 +79,7 @@ export { parseMarkdownContent, parseMarkdownDialect, serializeMarkdownContent } 
 export { reportMarkdownSyntaxError } from '../engine/markdownDialectLoader'
 export type { MarkdownDialectResult } from '../engine/documentCodec'
 export { loadMarkdownDialect, MARKDOWN_DIALECT_ID, markdownDialect, registerMarkdownDialectForm } from '../engine/markdownDialectLoader'
+export { CONCEALED_ALERT, readConcealedSettings, writeConcealedSettings, type ConcealedMarkdownSettings } from './concealedMarkdown'
 export type { MarkdownDialect } from '../engine/markdownDialectLoader'
 export type { MarkdownDialectIssue, MarkdownDialectLink, MarkdownDialectYaml, MarkdownDialectYamlPath } from '../engine/markdownDialect'
 export { chartSourceRectangle } from './tableMarkdown'
