@@ -1,5 +1,5 @@
 import type { BoardSide } from "./boardApi";
-import type { Point, Port } from "./boardRoute";
+import { HOP, type Point, type Port } from "./boardRoute";
 
 /**
  * A curved connector: one smooth line out of its start side, through the points a person placed on it (in order), into its end
@@ -49,6 +49,58 @@ export function curveThrough(from: Port, to: Port, through: readonly Point[], la
     samples.push({ x: b.x, y: b.y });
   }
   return { path, samples, label: alongCurve(samples, labelAt) };
+}
+
+type Cubic = readonly [Point, Point, Point, Point];
+const mix = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+/** The part of a cubic between t0 and t1 (de Casteljau). */
+function part([a, c1, c2, b]: Cubic, t0: number, t1: number): Cubic {
+  const cut = ([p, q, r, s]: Cubic, t: number): [Cubic, Cubic] => {
+    const pq = mix(p, q, t), qr = mix(q, r, t), rs = mix(r, s, t), m1 = mix(pq, qr, t), m2 = mix(qr, rs, t), m = mix(m1, m2, t);
+    return [[p, pq, m1, m], [m, m2, rs, s]];
+  };
+  const head = t1 < 1 ? cut([a, c1, c2, b], t1)[0] : ([a, c1, c2, b] as Cubic);
+  return t0 > 0 ? cut(head, t0 / t1)[1] : head;
+}
+/**
+ * The curve's path with a jump (a small arc of the boardRoute HOP radius) at each of `hops`, distances along its samples where it crosses
+ * a line laid before it. A jump that does not fit inside one piece, or overlaps the one before it, is left out.
+ */
+export function hoppedCurve(from: Port, to: Port, through: readonly Point[], hops: readonly number[]): string {
+  const parts = pieces(from, to, through), { samples } = curveThrough(from, to, through);
+  const walked = [0];
+  for (let index = 1; index < samples.length; index++) walked.push(walked[index - 1]! + distance(samples[index - 1]!, samples[index]!));
+  // The piece and its parameter at a distance along the samples.
+  const at = (s: number) => {
+    let index = walked.findIndex(w => w >= s);
+    if (index <= 0) return { piece: 0, t: 0 };
+    const length = walked[index]! - walked[index - 1]!, step = index - 1 + (length ? (s - walked[index - 1]!) / length : 0);
+    return { piece: Math.min(parts.length - 1, Math.floor(step / SAMPLES)), t: step / SAMPLES - Math.min(parts.length - 1, Math.floor(step / SAMPLES)) };
+  };
+  const jumps: { piece: number; t0: number; t1: number }[] = [];
+  let free = 0;
+  for (const s of [...hops].sort((p, q) => p - q)) {
+    const start = at(s - HOP), end = at(s + HOP);
+    if (s - HOP < Math.max(free, 1) || s + HOP > walked.at(-1)! - 1 || start.piece !== end.piece || end.t >= 1) continue;
+    jumps.push({ piece: start.piece, t0: start.t, t1: end.t });
+    free = s + HOP;
+  }
+  const point = (p: Point) => `${format(p.x)} ${format(p.y)}`;
+  let d = `M${point(from)}`;
+  parts.forEach(({ a, c1, c2, b }, index) => {
+    const cubic: Cubic = [a, c1, c2, b];
+    let t = 0;
+    for (const jump of jumps.filter(j => j.piece === index)) {
+      const [, p1, p2, q] = part(cubic, t, jump.t0), [, , , landing] = part(cubic, jump.t0, jump.t1);
+      // Across: the arc bulges up; down: to the right, whichever way the line runs (as an elbow's jump).
+      const dx = landing.x - q.x, dy = landing.y - q.y, sweep = (Math.abs(dx) >= Math.abs(dy) ? dx : dy) > 0 ? 1 : 0;
+      d += ` C${point(p1)} ${point(p2)} ${point(q)}A${HOP} ${HOP} 0 0 ${sweep} ${point(landing)}`;
+      t = jump.t1;
+    }
+    const [, p1, p2, q] = part(cubic, t, 1);
+    d += ` C${point(p1)} ${point(p2)} ${point(q)}`;
+  });
+  return d;
 }
 
 /** The point `at` (0–1) of the way along a sampled line. */

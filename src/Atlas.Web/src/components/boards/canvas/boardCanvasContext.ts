@@ -38,10 +38,8 @@ export interface BoardCanvasContext {
   dropTarget: Readonly<Ref<ReadonlySet<string>>>;
   /** `single`, `editing`, the highlighting, `dropTarget` and `hoveredEdge` as an item reads them for itself ({@link perItem}). */
   per: { single(id: string): boolean; editing(id: string): boolean; mark(id: string): NodeMark | undefined; linkMark(id: string): LinkMark | undefined; dropTarget(id: string): boolean; hoveredEdge(id: string): boolean;
-    /** An elbow connector's route, laid with the others (boardRouting.ts). */
-    route(id: string): RoutedConnector | undefined;
-    /** A curved connector's points or label while a gesture moves them (none at rest: its props). */
-    curve(id: string): { corners?: Point[]; labelAt?: number } | undefined };
+    /** A connector's route, laid with the others (boardRouting.ts). */
+    route(id: string): RoutedConnector | undefined };
   /** The radius of the circle a connector's end is grabbed by (larger for a finger). */
   endRadius: Readonly<Ref<number>>;
   startEdit(id: string): void;

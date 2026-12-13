@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { Geometry } from "./boardApi";
-import { boxesIn, cardsNear, connectorPath, parallelOffsets, pointAtHalf, roundedPath, routeElbow, shiftPort, type Port } from "./boardRoute";
+import { boxesIn, cardsNear, connectorPath, CURVE_RADIUS, pointAtHalf, roundedPath, routeElbow, shiftPort, type Port } from "./boardRoute";
 
 type Point = { x: number; y: number };
 /** Whether a segment runs through the inside of a box (touching its outline is not crossing it). */
@@ -85,17 +85,7 @@ describe("drawing a route", () => {
   });
 });
 
-describe("parallel connectors", () => {
-  it("spreads connectors between the same two items around the middle, in either direction", () => {
-    const offsets = parallelOffsets([
-      { id: "a", source: "x", target: "y" }, { id: "b", source: "y", target: "x" }, { id: "c", source: "x", target: "y" }, { id: "d", source: "x", target: "z" },
-    ], 14);
-    expect(offsets.get("a")).toBe(-14);
-    expect(offsets.get("b")).toBe(0);
-    expect(offsets.get("c")).toBe(14);
-    expect(offsets.has("d")).toBe(false);
-  });
-
+describe("ports", () => {
   it("moves a port along its side", () => {
     expect(shiftPort({ x: 10, y: 20, side: "right" }, 5)).toEqual({ x: 10, y: 25, side: "right" });
     expect(shiftPort({ x: 10, y: 20, side: "top" }, 5)).toEqual({ x: 15, y: 20, side: "top" });
@@ -122,15 +112,16 @@ describe("boxesIn", () => {
 });
 
 describe("connector path (shared by an edge and the preview of one being drawn, A3)", () => {
-  it("routes the elbow around the cards near it and draws curved and straight lines between the ports", () => {
+  it("routes the elbow and a blocked curve around the cards near it and draws a clear curve and a straight line between the ports", () => {
     const source: Port = { x: 0, y: 50, side: "right" }, target: Port = { x: 400, y: 50, side: "left" };
     const card = { id: "k", x: 150, y: 0, width: 100, height: 100 };
     const near = cardsNear([card, { id: "far", x: 5000, y: 5000, width: 10, height: 10 }, { id: "end", x: 400, y: 0, width: 100, height: 100 }], source, target, ["end"]);
     expect(near).toEqual([card]);
-    const [path, x, y] = connectorPath("elbow", source, target, near);
+    const [path, x, y] = connectorPath("elbow", source, target, [], near);
     const points = routeElbow(source, target, near);
     expect([path, x, y]).toEqual([roundedPath(points, 12), pointAtHalf(points).x, pointAtHalf(points).y]);
-    expect(connectorPath("straight", source, target, near)[0]).toBe("M 0,50L 400,50");
-    expect(connectorPath("curved", source, target, [])[0]).toMatch(/^M0 50 C/);
+    expect(connectorPath("straight", source, target, [], near)[0]).toBe("M 0,50L 400,50");
+    expect(connectorPath("curved", source, target, [], [])[0]).toMatch(/^M0 50 C/);
+    expect(connectorPath("curved", source, target, [], near)[0]).toBe(roundedPath(points, CURVE_RADIUS));
   });
 });
