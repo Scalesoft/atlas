@@ -1,3 +1,4 @@
+import type { JSONContent } from '@tiptap/core'
 import { defineMarkdownBlockModule, defineMarkdownCommand, pickNamedChoice, registerMarkdownDialectForm, type MarkdownPlugin, type MarkdownPluginCommand } from '../../core'
 import { chartsStrings } from './strings'
 import { chartMarkdownLossy, chartText, defaultChart, normalizeChart, type ChartData, type ChartKind } from './data'
@@ -19,7 +20,8 @@ const chartKind = (text: string) => pickNamedChoice(text, (['bar', 'line', 'pie'
 
 function definition(insertCommand?: MarkdownPluginCommand<ChartData>) {
   return defineMarkdownBlockModule<ChartData>({
-    id: 'charts', name: 'chart', stubHeight: () => 389, dataValidator: 'chart', get label() { return chartsStrings.label }, get description() { return chartsStrings.slashDescription }, icon: 'bar-chart-3', keywords: ['graf', 'chart', 'sloupce', 'kolac'], defaults: defaultChart, insertCommand,
+    // The grid is the node's rows of cells (charts 2): two people changing different cells of one chart both keep their change.
+    id: 'charts', name: 'chart', gridField: 'grid', gridCellLength: 2000, normalizeMerged: value => normalizeChart(value, true), stubHeight: () => 389, dataValidator: 'chart', get label() { return chartsStrings.label }, get description() { return chartsStrings.slashDescription }, icon: 'bar-chart-3', keywords: ['graf', 'chart', 'sloupce', 'kolac'], defaults: defaultChart, insertCommand,
     // `/graf koláč`: that kind of chart.
     parameter: { get label() { return chartsStrings.label }, data: text => { const kind = chartKind(text); return kind && { ...defaultChart, kind } },
       title: text => `${chartsStrings.label}: ${kindLabel(chartKind(text)!)}` },
@@ -47,7 +49,7 @@ export const insertChartFromSelection = defineMarkdownCommand<{ kind?: ChartKind
         ensureChartReferences(tr, undefined, undefined, { from: preview.tableAt, to: preview.insertAt })
         const selected = selectedChartSource(tr)!
         const data = normalizeChart({ ...defaultChart, kind: options?.kind ?? 'bar', title: options?.title ?? chartsStrings.fromTableDefaultTitle, grid: selected.grid, source: selected.source, sourceStatus: 'linked' })
-        tr.insert(selected.insertAt, tr.doc.type.schema.nodes.chart.create({ data }))
+        tr.insert(selected.insertAt, tr.doc.type.schema.nodeFromJSON(module.node(data)))
       }
       return true
     } catch { return false }
@@ -55,7 +57,9 @@ export const insertChartFromSelection = defineMarkdownCommand<{ kind?: ChartKind
 })
 
 export function createChartsPlugin(): MarkdownPlugin {
-  const plugin = definition(module.insert).createPlugin()
+  // Charts 2: the grid moved from the data into the node's rows. Stored version 1 content the read repair moves (repairLegacyDocument), the
+  // server likewise (LegacyDocumentRepair); a live chart of version 1 only the server (LiveContentUpgrade): two editors would add its rows twice.
+  const plugin = { ...definition(module.insert).createPlugin(), schemaVersion: 2, migrations: [{ from: 1, to: 2, migrate: (document: JSONContent) => ({ ...document }) }] }
   return { ...plugin, create(context) {
     const instance = plugin.create(context)
     const action = { id: 'charts.from-table', label: chartsStrings.fromTableActionLabel, description: chartsStrings.fromTableActionDescription, icon: 'svg:line-chart', group: 'content', command: insertChartFromSelection() }

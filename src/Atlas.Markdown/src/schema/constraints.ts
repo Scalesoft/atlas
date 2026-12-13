@@ -79,8 +79,11 @@ export type MarkdownValueConstraint =
    * describes each one). `context` names sibling attributes the validator reads (table `colwidth` reads `colspan`).
    * `textField`: the node keeps this field of the value as its own text (a diagram's source), and the validator checks the value
    * with that text as the field; a node without text whose value still holds the field (stored before) keeps its own.
+   * `gridField`: the node keeps this field of the value as rows of cells (a chart's grid, features/modules/grid.ts), and the validator
+   * checks the value with those rows (every row as wide as the first) as the field; a node without rows whose value still holds the field
+   * (stored before) keeps its own, any other gets an empty grid. The value alone (a live write of the attribute) is checked without it.
    */
-  | { readonly kind: 'structured'; readonly validator: string; readonly context?: readonly string[]; readonly textField?: string }
+  | { readonly kind: 'structured'; readonly validator: string; readonly context?: readonly string[]; readonly textField?: string; readonly gridField?: string }
 
 /**
  * Where a rule holds: `editor` rules are what the editor itself refuses when it opens a document; `server` rules are

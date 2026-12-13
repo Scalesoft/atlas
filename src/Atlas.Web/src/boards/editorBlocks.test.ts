@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditorController, loadMarkdownDialect, type MarkdownCommand } from "@atlas/markdown/core";
 import {
   asBlockNode, asStoredNode, blockDocument, blockMarkdown, boardBlockExclusions, boardBlockPlugins, contactsOnBoard, defaultBlockNode, firstBlock, inertBlockHost, isKnownNode,
-  boardBlockSchema, boardContextBlockHost, boardTextDocument, boardTextPlugins, toBlockModules, useEditorBlockModules,
+  boardBlockSchema, boardContextBlockHost, boardTextDocument, boardTextPlugins, mergeGrid, toBlockModules, useEditorBlockModules,
 } from "./editorBlocks";
 import type { BoardItem } from "./boardModel";
 
@@ -99,6 +99,15 @@ describe("boardTextDocument", () => {
     expect(value.plugins).toEqual(blockDocument({ type: "paragraph" }).plugins);
     expect(value.plugins?.length).toBeGreaterThan(0);
     expect(JSON.stringify(value.document)).toContain("\"bold\"");
+  });
+});
+
+describe("mergeGrid", () => {
+  const rows = (...values: string[][]) => values.map(row => ({ type: "chartRow", content: row.map(value => ({ type: "chartCell", attrs: { value } })) }));
+  it("writes the cells this person changed over a colleague's, and gives up when the rows or columns differ", () => {
+    const base = rows(["a", "b"], ["x", "1"], ["y", "2"]);
+    expect(mergeGrid(base, rows(["a", "b"], ["x", "10"], ["y", "2"]), rows(["a", "b"], ["x", "1"], ["y", "20"]))).toEqual(rows(["a", "b"], ["x", "10"], ["y", "20"]));
+    expect(mergeGrid(base, rows(["a", "b"], ["x", "10"]), rows(["a", "b"], ["x", "1"], ["y", "20"]))).toBeNull();
   });
 });
 

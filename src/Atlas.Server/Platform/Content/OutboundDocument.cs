@@ -47,7 +47,7 @@ public static class OutboundDocument
     {
         "doc", "paragraph", "text", "hardBreak", "blockquote", "bulletList", "orderedList", "listItem", "taskList", "taskItem", "timedList", "timedItem",
         "codeBlock", "horizontalRule", "table", "tableRow", "tableHeader", "tableCell", "callout", "image", "attachment",
-        "chart", "diagram", "mathBlock", "mathInline", "tableOfContents", "emoji", "overview", "requirementSummary",
+        "chart", "chartRow", "chartCell", "diagram", "mathBlock", "mathInline", "tableOfContents", "emoji", "overview", "requirementSummary",
     }.Select(type => KeyValuePair.Create(type, (Keep, Keep, Keep)))).ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Whether the node type has a policy for every audience.</summary>

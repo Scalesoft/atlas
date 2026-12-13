@@ -21,6 +21,8 @@ function mount(content: JSONContent[] = [{ type: 'paragraph' }], plugins: Markdo
 const markdownOf = (editor: Editor) => serializeMarkdownContent(editor, editor.state.doc)
 const read = (editor: Editor, markdown: string, strict = false) => parseMarkdownDialect(editor, markdown, { strict })
 const blocks = (result: ReturnType<typeof read>) => result.document!.toJSON().content as JSONContent[]
+/** A chart node's grid: its rows of cells. */
+const gridOf = (chart: JSONContent) => chart.content!.map(row => row.content!.map(cell => cell.attrs!.value as string))
 
 const jana: MarkdownContact = { name: 'Jana Nováková', title: 'Vedoucí provozu', organization: 'ModelSoft', phones: ['+420 777 123 456'], emails: ['jana.novakova@example.test'] }
 
@@ -205,7 +207,7 @@ describe('a-chart', () => {
     const markdown = markdownOf(editor)
     expect(markdown).toContain('| Kategorie | A\\|B |\n| --- | --- |\n| C:\\\\data\\\\n | 1 |\n| dva\\nřádky | 2 |')
     const result = read(editor, markdown, true)
-    expect((blocks(result)[0]!.attrs!.data as ChartData).grid).toEqual(grid)
+    expect(gridOf(blocks(result)[0]!)).toEqual(grid)
     expect(serializeMarkdownContent(editor, result.document!)).toBe(markdown)
   })
 
@@ -234,7 +236,7 @@ describe('a-chart', () => {
     const result = read(editor, markdown, true)
     expect(result.errors).toEqual([])
     expect(result.warnings).toEqual([{ line: 7, column: 1, construct: 'a-chart', message: 'Mřížka grafu se liší od tabulky {#t1}; platí hodnoty tabulky.' }])
-    expect((blocks(result)[1]!.attrs!.data as ChartData).grid).toEqual([['Měsíc', 'Kusy'], ['Leden', '7']])
+    expect(gridOf(blocks(result)[1]!)).toEqual([['Měsíc', 'Kusy'], ['Leden', '7']])
     // Without a chart naming it, `{#id}` stays text; text that would name a linked table is escaped.
     expect(blocks(read(editor, '| a | b |\n| --- | --- |\n| x | 1 |\n\n{#t1}'))[1]).toMatchObject(paragraph('{#t1}'))
     const escaped = mount([salesTable, chartNode(linkedChart), paragraph('{#tabulka-trzby}')])

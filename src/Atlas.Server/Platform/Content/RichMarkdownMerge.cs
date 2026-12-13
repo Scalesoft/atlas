@@ -539,7 +539,8 @@ public static partial class RichMarkdownMerge
         {
             KeepTable(stored, converted, lost);
         }
-        else if (RichDocument.TypeOf(stored) is not ("paragraph" or "heading" or "codeBlock" or "diagram"))
+        // A chart's rows are its grid (charts 2), written whole with it.
+        else if (RichDocument.TypeOf(stored) is not ("paragraph" or "heading" or "codeBlock" or "diagram" or "chart"))
         {
             KeepChildren(stored, converted, lost);
         }

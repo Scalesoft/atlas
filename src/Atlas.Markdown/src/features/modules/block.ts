@@ -21,6 +21,7 @@ import { markdownStrings } from '../../ui/strings'
 import { modulesStrings } from '../../ui/strings/modules'
 import { chipToTextShortcut, convertMarkdownChipToText, markdownChipText } from '../chips/chipText'
 import { defineMarkdownAttributeValidator } from '../../schema/constraints'
+import { gridCellName, gridRowName, moduleGridContent, readModuleGrid, writeModuleGrid } from './grid'
 import { withDialectEscapes, type MarkdownTextState } from '../../core/markdownText'
 import { loadedMarkdownDialect, markdownDialect, serializedMarkdownDocument } from '../../engine/markdownDialectLoader'
 
@@ -197,6 +198,21 @@ export interface MarkdownBlockModuleOptions<T> {
    * edits of `textEdits`. A node stored before, without text and with the field in its attribute, reads that; the content repair moves it into the text.
    */
   textField?: keyof T & string
+  /**
+   * The field of `data` (rows of text) the node keeps as rows of cells (`<name>Row`, `<name>Cell` with the attribute `value`, grid.ts)
+   * instead of in its `data` attribute, so that two people changing different cells both keep their change and one cell is the last
+   * writer's (Yjs elements); every reader still gets it in `data`, every row as wide as the first. A write changes only the rows, columns
+   * and cells that differ. The module's `normalize` checks a value without the field (its attribute alone) without it. A node stored
+   * before, without rows and with the field in its attribute, reads that; the content repair moves it into rows.
+   */
+  gridField?: keyof T & string
+  /** The longest text of one grid cell (`gridField`), the cell attribute's own rule. */
+  gridCellLength?: number
+  /**
+   * The data as Yjs may merge two valid edits of its attribute and of its grid's cells (`gridField`; the server's `<validator>:merged`):
+   * what `normalize` refuses for a cross-field rule only, shown as it is. A write still goes through `normalize`.
+   */
+  normalizeMerged?(value: unknown): T
 }
 
 function assertJsonData(value: unknown, ancestors = new Set<object>()): void {
@@ -226,19 +242,35 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
   }
   const defaults = normalize(options.defaults)
   const field = options.textField
-  /** The node's data, its text as `field`; a node without text keeps the field its attribute still holds (stored before). */
-  const read = (node: PMNode): unknown => !field ? node.attrs.data
-    : node.childCount ? { ...node.attrs.data, [field]: node.textContent } : { [field]: '', ...node.attrs.data }
-  /** Normalized data as the node stores it: the attribute without `field`, and the text. */
-  const stored = (value: unknown): { data: unknown; text: string } => {
+  const grid = options.gridField
+  /** The node's data, its text as `field` (its rows as `grid`); a node without text (rows) keeps the field its attribute still holds (stored before). */
+  const read = (node: PMNode): unknown => field ? node.childCount ? { ...node.attrs.data, [field]: node.textContent } : { [field]: '', ...node.attrs.data }
+    : grid ? { [grid]: [], ...node.attrs.data, ...node.childCount ? { [grid]: readModuleGrid(node) } : {} } : node.attrs.data
+  /** Normalized data as the node stores it: the attribute without `field` (`grid`), and the text (the rows). */
+  const stored = (value: unknown): { data: unknown; text: string; rows: string[][] } => {
     const data = normalize(value)
-    if (!field) return { data, text: '' }
-    const { [field]: text, ...rest } = data as Record<string, unknown>
-    return { data: rest, text: typeof text === 'string' ? text : '' }
+    const own = field ?? grid
+    if (!own) return { data, text: '', rows: [] }
+    const { [own]: kept, ...rest } = data as Record<string, unknown>
+    return { data: rest, text: field && typeof kept === 'string' ? kept : '', rows: grid && Array.isArray(kept) ? kept as string[][] : [] }
   }
-  /** What is shown and written out of a node: a text the module refuses (two valid concurrent edits can merge into one) is never drawn. */
+  /**
+   * What is shown and written out of a node: a text the module refuses (two valid concurrent edits can merge into one) is never drawn,
+   * and neither are rows it refuses (two people adding the last allowed row at once): the data is shown without them.
+   */
   const viewData = (node: PMNode): T => {
-    try { return normalize(read(node)) } catch (error) { if (!field) throw error; return normalize({ ...read(node) as object, [field]: '' }) }
+    try { return normalize(read(node)) } catch (error) {
+      if (!field && !grid) throw error
+      if (grid && options.normalizeMerged) { try { return merged(read(node)) } catch { /* rows not even a merge makes: without them */ } }
+      const { [grid!]: _rows, ...data } = read(node) as Record<string, unknown>
+      return normalize(field ? { ...data, [field]: '' } : data)
+    }
+  }
+  const merged = (value: unknown): T => { const data = options.normalizeMerged!(value); assertJsonData(data); return structuredClone(data) }
+  /** The node's rows are a grid it shows (valid, or a merge of valid edits): a write may change them. Refused rows are shown as none, and a
+   * write of the data shown (a title, a type) must not replace the real rows with that. */
+  const shownRows = (node: PMNode): boolean => {
+    try { normalize(read(node)); return true } catch { try { if (options.normalizeMerged) { merged(read(node)); return true } } catch { /* refused */ } return false }
   }
   /**
    * The edits from `before` to `after`, applied last first: as one edit when a state between them is a text the module refuses (a server
@@ -252,8 +284,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
     return [{ from: first.from, to: last.to, text: after.slice(first.from, after.length - (before.length - last.to)) }]
   }
   const nodeOf = (value: unknown): JSONContent => {
-    const { data, text } = stored(value)
-    return { type: options.name, attrs: { data }, ...text ? { content: [{ type: 'text', text }] } : {} }
+    const { data, text, rows } = stored(value)
+    return { type: options.name, attrs: { data }, ...text ? { content: [{ type: 'text', text }] } : {}, ...rows.length ? { content: moduleGridContent(options.name, rows) } : {} }
   }
   const markdownSource = (value: unknown, document?: PMNode | null): string | undefined => {
     // Before the dialect loads, a dialect form throws instead of writing the lossy text.
@@ -531,7 +563,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
       const typing = !!editClean && !!context.editor && markdownOverlaysFor(context.editor.view.dom).some(overlay => overlay.contains(doc.activeElement))
       if (stopped || (!retained && !editWriting && !typing)) return false
       if (!editWriting && !typing) closeEdit()
-      context.data = normalize(data); editContext.data = context.data
+      // Already the view's data (viewData): normalized, or a merge of valid edits normalize alone would refuse.
+      context.data = data; editContext.data = context.data
       refresh(nextDocument); return true
     } }
   }
@@ -542,6 +575,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
         name: options.name, group: options.inline ? 'inline' : 'block', inline: !!options.inline, atom: true, draggable: !options.inline,
         // Isolating: its text is a textblock no Backspace joins and no paste opens (the module writes it).
         ...field ? { content: 'text*', marks: '', code: true, isolating: true } : {},
+        // Rows the module alone writes; none for a node stored before (its data holds them), and a merged row may lack cells.
+        ...grid ? { content: `${gridRowName(options.name)}*`, isolating: true } : {},
         addProseMirrorPlugins: () => field ? [new Plugin({
           // The text is only what the module accepts: a change from elsewhere (a replace, the assist, an inserted node) that leaves a
           // node of this kind with a text the module refuses is refused (the attribute's validator cannot see the text). A
@@ -578,14 +613,19 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           }
         },
         addAttributes: () => ({ data: { default: stored(defaults).data, rendered: false,
-          validate: defineMarkdownAttributeValidator({ kind: 'structured', validator: options.dataValidator ?? `${options.id}:${options.name}`, ...field ? { textField: field } : {} },
+          validate: defineMarkdownAttributeValidator({ kind: 'structured', validator: options.dataValidator ?? `${options.id}:${options.name}`, ...field ? { textField: field } : {}, ...grid ? { gridField: grid } : {} },
             value => { normalize(field ? { [field]: '', ...value as object } : value) }) } }),
         parseHTML: () => {
-          const rule = (tag: string, source: (element: HTMLElement) => unknown, failed?: (element: HTMLElement, error: unknown) => void) => ({ tag,
+          const rule = (tag: string, read: (element: HTMLElement) => unknown, failed?: (element: HTMLElement, error: unknown) => void) => {
+          // Read once per element: the content reads what the attributes read (a dialect fence reports its warnings once).
+          const seen = new WeakMap<HTMLElement, unknown>()
+          const source = (element: HTMLElement) => { if (!seen.has(element)) seen.set(element, read(element)); return seen.get(element) }
+          return { tag,
             getAttrs: (element: HTMLElement) => { try { return { data: stored(source(element)).data } } catch (error) { failed?.(element, error); return false } },
             // The text is the node's content: without this ProseMirror would read the rendered figure as the text.
             ...field ? { getContent: (element: globalThis.Node, schema: Schema) => { const { text } = stored(source(element as HTMLElement)); return text ? Fragment.from(schema.text(text)) : Fragment.empty } } : {},
-          })
+            ...grid ? { getContent: (element: globalThis.Node, schema: Schema) => Fragment.fromJSON(schema, moduleGridContent(options.name, stored(source(element as HTMLElement)).rows)) } : {},
+          } }
           return [rule(`[data-md-module="${options.name}"]`, element => JSON.parse(element.getAttribute('data-value') ?? 'null')),
             ...[...options.parseHTML ?? [], ...options.dialect ? [{ tag: options.dialect.tag, data: options.dialect.read }] : []]
               .map(source => rule(source.tag, source.data, (element, error) => loadedMarkdownDialect()?.reportMarkdownDialectFailure(element, error)))]
@@ -630,7 +670,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
                 const next = stored(data)
                 // A node from before still in a live document keeps the field in its data, as before: only the server moves it into the
                 // text, once (two editors doing it at once would leave it twice, Yjs keeps both insertions).
-                const legacy = !!field && !current.childCount && typeof current.attrs.data?.[field] === 'string'
+                const legacy = (!!field && !current.childCount && typeof current.attrs.data?.[field] === 'string')
+                  || (!!grid && !current.childCount && Array.isArray(current.attrs.data?.[grid]))
                 // An operation opens its own step first: a boundary carried by the change itself would end the collaborative step (Yjs
                 // stops capturing on the transaction event) before the edits after it, each then a step of its own.
                 if (!typing) editor.view.dispatch(closeMarkdownHistory(editor.state.tr).setMeta('addToHistory', false))
@@ -648,6 +689,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
                 const edit = (tr: Transaction, { from, to, text }: TextEdit) => text ? tr.replaceWith(position + 1 + from, position + 1 + to, editor.schema.text(text)) : tr.delete(position + 1 + from, position + 1 + to)
                 const [last, ...earlier] = field && !legacy ? safeEdits(current.textContent, next.text, data).reverse() : []
                 if (last) edit(transaction, last)
+                // A grid changes in one transaction: y-prosemirror compares the nodes, and keeps every cell and row the write left as it was.
+                if (grid && !legacy && (!current.childCount || shownRows(current))) writeModuleGrid(transaction, position, next.rows)
                 // The view and its runtime read the result once, not the states between the edits.
                 batching = true
                 try {
@@ -693,7 +736,15 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
         ...options.keywords?.length ? { keywords: [...options.keywords] } : {},
         ...options.parameter ? { parameter: { get label() { return options.parameter!.label }, title: (text: string) => options.parameter!.title(text),
           command: (text: string) => { const data = options.parameter!.data(text); return data === undefined ? undefined : insert(data) } } } : {} }
-      return { extensions: [node, ...(options.extensions ?? [])], commands: [insert], actions: { slash: [action], toolbar: [action] },
+      // The grid's rows and cells (gridField): no group, so they live only inside the module node, never selected or edited on their own.
+      const gridNodes = grid ? [
+        Node.create({ name: gridRowName(options.name), content: `${gridCellName(options.name)}*`, selectable: false }),
+        Node.create({ name: gridCellName(options.name), atom: true, selectable: false, addAttributes: () => ({ value: { default: '',
+          validate: defineMarkdownAttributeValidator({ kind: 'text', ...options.gridCellLength ? { maxLength: options.gridCellLength } : {} }, value => {
+            if (typeof value !== 'string' || (options.gridCellLength && value.length > options.gridCellLength)) throw new TypeError('Invalid grid cell.')
+          }) } }) }),
+      ] : []
+      return { extensions: [node, ...gridNodes, ...(options.extensions ?? [])], commands: [insert], actions: { slash: [action], toolbar: [action] },
         markdownLossy(document) {
           let found = false
           document.descendants(node => { if (!found && node.type.name === options.name && markdownLossy(read(node), document)) found = true })

@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { MarkdownEditor, MarkdownRenderer } from "@atlas/markdown/vue";
 import type { MarkdownRichValue } from "@atlas/markdown/core";
-import { createChartsPlugin } from "@atlas/markdown/plugins/charts";
+import { chartNode, createChartsPlugin } from "@atlas/markdown/plugins/charts";
 import "@atlas/markdown/styles/base.css";
 import { editorChrome, useEditorTheme } from "../../editor/editorSetup";
 import SettingsPage from "../settings/SettingsPage.vue";
@@ -16,12 +16,13 @@ const row = (cells: string[], header = false) => ({ type: "tableRow", content: c
 const page = ref<MarkdownRichValue>({
   format: "atlas-rich",
   version: 1,
-  plugins: [{ id: "charts", version: 1 }],
+  plugins: [{ id: "charts", version: 2 }],
   document: {
     type: "doc",
     content: [
-      { type: "chart", attrs: { data: { version: 1, title: "Příjmy podle čtvrtletí", kind: "bar", source: null, sourceStatus: null,
-        grid: [["Čtvrtletí", "Kč"], ["Q1", "1 250"], ["Q2", "1 800"], ["Q3", "1 430"]] } } },
+      // The grid is the chart's rows of cells (charts 2): two people changing different cells both keep their change.
+      chartNode({ version: 1, title: "Příjmy podle čtvrtletí", kind: "bar", source: null, sourceStatus: null,
+        grid: [["Čtvrtletí", "Kč"], ["Q1", "1 250"], ["Q2", "1 800"], ["Q3", "1 430"]] }),
       { type: "paragraph", content: [{ type: "text", text: "Tabulka níže: označte buňky a vložte „Graf z výběru tabulky“, nebo v grafu zvolte „Upravit data“." }] },
       { type: "table", content: [row(["Měsíc", "Příjem", "Výdaj"], true), row(["Leden", "1 250", "100"]), row(["Únor", "2 000", "150"])] },
     ],

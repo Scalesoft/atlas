@@ -3,7 +3,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, type Transaction } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import { CellSelection, TableMap } from '@tiptap/pm/tables'
-import { defineMarkdownAttributeValidator } from '../../core'
+import { defineMarkdownAttributeValidator, readModuleGrid, writeModuleGrid } from '../../core'
 import { normalizeChart, type ChartData, type ChartSource } from './data'
 
 const types = ['table', 'tableRow', 'tableCell', 'tableHeader']
@@ -89,6 +89,24 @@ export function refreshChartSource(data: ChartData, doc: PMNode): ChartData {
   catch { return { ...data, sourceStatus: 'invalid' } }
 }
 
+/** A chart node's data as every reader gets it: its rows as `grid` (a chart stored before keeps the grid in its data); throws when invalid. */
+export function readChart(node: PMNode): ChartData {
+  const grid = readModuleGrid(node)
+  return normalizeChart(grid ? { ...node.attrs.data, grid } : node.attrs.data)
+}
+
+/**
+ * Writes `data` into the chart at `at`: its attribute when it changed, its grid as the cells that changed (writeModuleGrid). A chart
+ * stored before (no rows, the grid in its data) keeps that shape: only the server moves its grid into rows, once.
+ */
+export function writeChart(tr: Transaction, at: number, data: ChartData): void {
+  const node = tr.doc.nodeAt(at)!
+  if (!node.childCount && Array.isArray(node.attrs.data?.grid)) { tr.setNodeMarkup(at, undefined, { ...node.attrs, data }); return }
+  const { grid, ...rest } = data
+  if (JSON.stringify(rest) !== JSON.stringify(node.attrs.data)) tr.setNodeMarkup(at, undefined, { ...node.attrs, data: rest })
+  writeModuleGrid(tr, at, grid)
+}
+
 const holdsChartData = (node: PMNode) => node.type.name === 'chart' || (types.includes(node.type.name) && !!node.attrs.chartRef)
 
 /**
@@ -130,12 +148,16 @@ export const ChartReferences = Extension.create({
         const mapping = new Mapping()
         transactions.forEach(transaction => mapping.appendMapping(transaction.mapping))
         ensureChartReferences(tr, oldState.doc, mapping)
-        tr.doc.descendants((node, pos) => {
-          if (node.type.name !== 'chart') return
-          const data = normalizeChart(node.attrs.data)
+        const charts: number[] = []
+        tr.doc.descendants((node, pos) => { if (node.type.name !== 'chart') return true; charts.push(pos); return false })
+        // Last first: a grid write changes the size of its chart, never a position before it.
+        for (const pos of charts.reverse()) {
+          let data: ChartData
+          // A grid two people's edits merged into one the chart refuses is drawn without it and refreshed by nobody.
+          try { data = readChart(tr.doc.nodeAt(pos)!) } catch { continue }
           const next = refreshChartSource(data, tr.doc)
-          if (JSON.stringify(next) !== JSON.stringify(data)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, data: next })
-        })
+          if (JSON.stringify(next) !== JSON.stringify(data)) writeChart(tr, pos, next)
+        }
         // Appended changes belong to the originating transaction's undo event. Do not
         // set addToHistory:false: undo must restore the matching data snapshot too.
         return tr.docChanged ? tr : null

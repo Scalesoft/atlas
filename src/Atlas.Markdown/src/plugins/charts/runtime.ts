@@ -1,7 +1,7 @@
 import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, zoomMarkdownBlock, openMarkdownContextPopover, retainMarkdownDraft, takeMarkdownDraft, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
 import { chartsStrings } from './runtimeStrings'
-import { defaultChart, normalizeChart, type ChartData } from './data'
-import { focusChartSource, selectedChartSource } from './source'
+import { defaultChart, mergeChart, normalizeChart, type ChartData } from './data'
+import { focusChartSource, readChart, selectedChartSource } from './source'
 import { chartKindLabels, createChartKindIcon, openChartTypePicker } from './typePicker'
 import type { createChartRenderer } from './chartRenderer'
 import styles from './style.css?inline'
@@ -196,7 +196,8 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   // The chart as the page holds it now: a panel opened from the render holds a copy of the data it was rendered with.
   const current = (): ChartData => {
     const at = context.getPos?.(), node = at === undefined ? undefined : editor.state.doc.nodeAt(at)
-    return node?.type.name === 'chart' ? node.attrs.data as ChartData : context.data
+    if (node?.type.name !== 'chart') return context.data
+    try { return readChart(node) } catch { return context.data }
   }
   const opened = current()
   let seen = JSON.stringify(opened)
@@ -251,15 +252,22 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   form.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); commit() } })
   // Writes a changed draft as one undo step and selects the chart again, so the keyboard returns to it (P7); false when it is invalid.
   const apply = () => {
-    // Someone else changed the chart while the panel was open: the first confirmation shows it instead of writing over their change (rule 6).
-    if (JSON.stringify(current()) !== seen) { seen = JSON.stringify(current()); error.textContent = chartsStrings.changedMeanwhile; return false }
     try {
-      const next = normalizeChart({ ...draft, title: title.value })
-      if (!signal.aborted && !editor.isDestroyed && editor.isEditable && JSON.stringify(next) !== JSON.stringify(current())) {
-        update(next); seen = JSON.stringify(next)
+      // Someone else changed the chart while the panel was open: only what this draft changed is written over it, so their other cells,
+      // title and type stay. When both changed its rows, columns or link, the first confirmation shows it instead (rule 6).
+      const now = current(), mine = normalizeChart({ ...draft, title: title.value })
+      const next = JSON.stringify(now) === seen ? mine : mergeChart(JSON.parse(seen) as ChartData, mine, now)
+      if (!next) { seen = JSON.stringify(now); error.textContent = chartsStrings.changedMeanwhile; return false }
+      if (signal.aborted || editor.isDestroyed || !editor.isEditable) return true
+      if (JSON.stringify(next) !== JSON.stringify(now)) {
+        update(next)
         const at = context.getPos?.()
         if (at !== undefined && editor.state.doc.nodeAt(at)) editor.commands.setNodeSelection(at)
       }
+      // What was written is what the next confirmation compares with, and the draft (the panel stays open after a press outside it) shows
+      // a colleague's values merged into it, so a later change of its rows does not write their old values back.
+      seen = JSON.stringify(next)
+      if (next !== mine) { draft = normalizeChart(next); title.value = next.title; renderGrid() }
       return true
     } catch (cause) { error.textContent = (cause as Error).message; return false }
   }

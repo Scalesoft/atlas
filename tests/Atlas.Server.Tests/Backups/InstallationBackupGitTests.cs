@@ -193,6 +193,9 @@ public sealed class InstallationBackupGitTests
         // Migration 2026110480 again queues the conversion, which the restart runs: the page ends in the 3.4 shape.
         Assert.Equal(1L, await InstallationFixture.ScalarAsync(db,
             $"""SELECT count(*) FROM "JobRun" WHERE "JobId" = '{RequirementsOverviewJob.JobId}' AND "State" = 'queued'"""));
+        // So are the 5.4 conversions of diagram sources and chart grids: a backup taken before them brings the older shapes back.
+        Assert.Equal(2L, await InstallationFixture.ScalarAsync(db,
+            $"""SELECT count(*) FROM "JobRun" WHERE "JobId" IN ('{DiagramSourceJob.JobId}', '{ChartGridJob.JobId}') AND "State" = 'queued'"""));
         await target.Host.Services.GetRequiredService<IJobRunner>().RunToEndAsync(RequirementsOverviewJob.JobId, "Obnova zálohy");
         var converted = System.Text.Json.Nodes.JsonNode.Parse((string)(await InstallationFixture.ScalarAsync(db,
             """SELECT "ContentJson" FROM "PageRevision" WHERE "PageId" = @id AND "ActiveTo" IS NULL""", ("id", page)))!)!;

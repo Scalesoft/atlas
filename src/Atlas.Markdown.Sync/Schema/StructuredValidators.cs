@@ -23,7 +23,8 @@ internal static class StructuredValidators
         ["attachment"] = Attachment,
         ["contacts"] = (value, _) => ContactList(value, single: false),
         ["contact"] = (value, _) => ContactList(value, single: true),
-        ["chart"] = Chart,
+        ["chart"] = (value, _) => Chart(value, merged: false),
+        ["chart:merged"] = (value, _) => Chart(value, merged: true),
         ["diagram"] = Diagram,
         ["math"] = Math,
         ["tableOfContents"] = TableOfContents,
@@ -195,21 +196,27 @@ internal static class StructuredValidators
         return required && IsBlank(text) ? $"{key} is required" : null;
     }
 
-    /// <summary>plugins/charts/data.ts normalizeChart and validateChartGrid.</summary>
-    private static string? Chart(JsonElement value, JsonElement _)
+    /// <summary>plugins/charts/data.ts normalizeChart and validateChartGrid. Without <c>grid</c> (the chart's data alone: the node keeps the
+    /// grid as rows of cells, gridField) the rest is checked, the linked cells by their own shape. <paramref name="merged"/>: the chart as Yjs
+    /// merged two valid edits (the data is one value, every cell an element of its own): rows of other widths, negative values of a chart
+    /// another person made a pie meanwhile and linked cells of another shape than the rows are taken (the editor reads such a chart and its
+    /// next write makes it whole); every cell, the numbers and the maxima still hold.</summary>
+    private static string? Chart(JsonElement value, bool merged)
     {
         if (value.ValueKind != JsonValueKind.Object) return "must be a chart object";
         if (!Version1(value) || !Field(value, "kind", out var kind) || !TryString(kind, out var type) || type is not ("bar" or "line" or "pie" or "doughnut"))
             return "must have version 1 and the kind bar, line, pie or doughnut";
         if (!Field(value, "title", out var title) || !TryString(title, out var name) || name.Length > 300) return "title must be text of at most 300 characters";
-        if (!Field(value, "grid", out var grid) || grid.ValueKind != JsonValueKind.Array || grid.GetArrayLength() is < 2 or > 201)
+        var alone = !Field(value, "grid", out var grid);
+        if (!alone && (grid.ValueKind != JsonValueKind.Array || grid.GetArrayLength() is < 2 or > 201))
             return "grid must have a header and 1 to 200 rows";
-        var rows = grid.EnumerateArray().ToArray();
-        var width = rows[0].ValueKind == JsonValueKind.Array ? rows[0].GetArrayLength() : 0;
-        if (width is < 2 or > 21) return "grid must have labels and 1 to 20 series";
+        var rows = alone ? [] : grid.EnumerateArray().ToArray();
+        var width = alone ? 0 : rows[0].ValueKind == JsonValueKind.Array ? rows[0].GetArrayLength() : 0;
+        if (!alone && width is < 2 or > 21) return "grid must have labels and 1 to 20 series";
         for (var r = 0; r < rows.Length; r++)
         {
-            if (rows[r].ValueKind != JsonValueKind.Array || rows[r].GetArrayLength() != width) return "every grid row must have the same width";
+            if (rows[r].ValueKind != JsonValueKind.Array || (merged ? rows[r].GetArrayLength() > 21 : rows[r].GetArrayLength() != width))
+                return "every grid row must have the same width";
             var c = 0;
             foreach (var cell in rows[r].EnumerateArray())
             {
@@ -217,7 +224,7 @@ internal static class StructuredValidators
                 if (r > 0 && c > 0)
                 {
                     if (!ChartNumber(text, out var number)) return $"grid[{r}][{c}] is not a number";
-                    if (type is "pie" or "doughnut" && number < 0) return $"grid[{r}][{c}]: a pie chart cannot hold negative values";
+                    if (type is "pie" or "doughnut" && number < 0 && !merged) return $"grid[{r}][{c}]: a pie chart cannot hold negative values";
                 }
                 c++;
             }
@@ -227,9 +234,12 @@ internal static class StructuredValidators
         {
             static bool ValidId(JsonElement id) => TryString(id, out var text) && text.Length is > 0 and <= 100;
             var cells = source.ValueKind == JsonValueKind.Object && source.TryGetProperty("cells", out var list) && list.ValueKind == JsonValueKind.Array ? list : default;
+            var (height, across) = (alone || merged) && cells.ValueKind == JsonValueKind.Array
+                ? (cells.GetArrayLength(), cells.GetArrayLength() > 0 && cells[0].ValueKind == JsonValueKind.Array ? cells[0].GetArrayLength() : 0)
+                : (rows.Length, width);
             if (source.ValueKind != JsonValueKind.Object || !source.TryGetProperty("tableId", out var table) || !ValidId(table)
-                || cells.ValueKind != JsonValueKind.Array || cells.GetArrayLength() != rows.Length
-                || cells.EnumerateArray().Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() != width || row.EnumerateArray().Any(id => !ValidId(id))))
+                || cells.ValueKind != JsonValueKind.Array || cells.GetArrayLength() != height || height is < 2 or > 201 || across is < 2 or > 21
+                || cells.EnumerateArray().Any(row => row.ValueKind != JsonValueKind.Array || row.GetArrayLength() != across || row.EnumerateArray().Any(id => !ValidId(id))))
                 return "source must name its table (tableId) and hold a cell id for every grid value";
             var ids = cells.EnumerateArray().SelectMany(row => row.EnumerateArray().Select(id => id.GetString()!)).ToArray();
             if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Length) return "source cannot refer to merged cells";

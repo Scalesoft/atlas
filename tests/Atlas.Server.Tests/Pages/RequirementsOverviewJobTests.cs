@@ -431,6 +431,93 @@ public sealed class RequirementsOverviewJobTests
         Assert.Equal(before, await AllContentAsync(host));
     }
 
+    /// <summary>A 5.3 chart page: the grid in the chart's data, the plugin declared as version 1.</summary>
+    private static string Shape53Chart(string value) => $$$$"""
+        {"format":"atlas-rich","version":1,"plugins":[{"id":"charts","version":1}],"document":{"type":"doc","content":[{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","grid":[["Měsíc","Kč"],["Leden","{{{{value}}}}"]],"source":null,"sourceStatus":null}}},{"type":"paragraph"}]}}
+        """;
+
+    /// <summary>The same chart in the 5.4 shape (charts 2): the grid as the chart's rows of cells.</summary>
+    private static string Shape54Chart(string value) => $$$$"""
+        {"format":"atlas-rich","version":1,"plugins":[{"id":"charts","version":2}],"document":{"type":"doc","content":[{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","source":null,"sourceStatus":null}},"content":[{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Měsíc"}},{"type":"chartCell","attrs":{"value":"Kč"}}]},{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Leden"}},{"type":"chartCell","attrs":{"value":"{{{{value}}}}"}}]}]},{"type":"paragraph"}]}}
+        """;
+
+    /// <summary>Migration 2026121320 and the job pages.chart-grid over charts of 5.3 (charts 1, the grid in the data): a page whose working,
+    /// published and older history revisions hold one, a page with unsaved live edits, a page already in the 5.4 shape, a board block holding
+    /// such a chart, one holding a diagram and a chart block being edited live. The run moves each grid into the chart's rows and raises the
+    /// declaration to 2 in the working and published revisions in place (the Markdown the same fence), leaves history as stored, defers the live
+    /// page and the live block, then rewrites the chart block (its version kept) and leaves the other; once the live edits are saved and the
+    /// block's document is gone the next run converts them too, and a run after it changes nothing.</summary>
+    [PostgreSqlFact]
+    public async Task Migration_2026121320_moves_chart_grids_into_rows_in_place_in_pages_and_board_blocks_and_leaves_history_and_live_pages()
+    {
+        await using var schema = await DisposableSchema.CreateAsync("atlas_chart_grid_");
+        await OutboxTests.ApplyBeforeAsync(schema.ConnectionString, 2026121320);
+        const string Board = "00000000-0000-0000-0000-0000000000d1", ChartBlock = "00000000-0000-0000-0000-0000000000d2", DiagramBlock = "00000000-0000-0000-0000-0000000000d3",
+            LiveBlock = "00000000-0000-0000-0000-0000000000d4";
+        string Props(string revision) => "{\"block\":" + JsonNode.Parse(revision)!["document"]!["content"]![0]!.ToJsonString(RichDocument.JsonWrite) + "}";
+        var diagram = """{"block":{"type":"diagram","attrs":{"data":{"version":1,"caption":""}},"content":[{"type":"text","text":"graph TD"}]}}""";
+        await OutboxTests.ExecuteAsync(schema.ConnectionString, $"""
+            INSERT INTO "UserAccount"("Id","Username","DisplayName","IsWikiAdmin","IsActive","SecurityStamp") VALUES('{Writer}','writer','Writer',false,true,'stamp');
+            INSERT INTO "Space"("Id","Name","Icon","Color") VALUES('{Space}','First','book-open','blue');
+            INSERT INTO "Page"("Id","SpaceId","OwnerId","Version") VALUES ('{Deployment}','{Space}','{Writer}',3), ('{Live}','{Space}','{Writer}',1), ('{Plain}','{Space}','{Writer}',1);
+            INSERT INTO "PageRevision"("Id","PageId","Version","Title","ContentJson","Markdown","AuthorId","ActiveFrom","ActiveTo","Channel") VALUES
+              ('{History}','{Deployment}',1,'Tržby','{Shape53Chart("1")}','1','{Writer}','2026-10-01T10:00:00Z','2026-10-02T10:00:00Z','web'),
+              ('{Published}','{Deployment}',2,'Tržby','{Shape53Chart("2")}','2','{Writer}','2026-10-02T10:00:00Z','2026-10-03T10:00:00Z','web'),
+              ('{Working}','{Deployment}',3,'Tržby','{Shape53Chart("3")}','3','{Writer}','2026-10-03T10:00:00Z',NULL,'web'),
+              ('{LiveWorking}','{Live}',1,'Rozepsaná','{Shape53Chart("4")}','4','{Writer}','2026-10-03T10:00:00Z',NULL,'web'),
+              ('{PlainWorking}','{Plain}',1,'Převedená','{Shape54Chart("5")}','5','{Writer}','2026-10-03T10:00:00Z',NULL,'web');
+            UPDATE "Page" SET "PublishedRevisionId"='{Published}' WHERE "Id"='{Deployment}';
+            INSERT INTO "PageCollaboration"("PageId","Generation","BaseRevisionId","Sequence","LastSavedSequence","SnapshotSequence","UpdatedAt") VALUES
+              ('{Live}','00000000-0000-0000-0000-0000000000c2','{LiveWorking}',3,1,1,'2026-10-03T10:00:00Z');
+            INSERT INTO "Board"("Id","SpaceId","Title","Sequence","CreatedAt","CreatedBy","UpdatedAt","IsTrashed","SortOrder")
+              VALUES ('{Board}','{Space}','Tabule',2,now(),'{Writer}',now(),false,1024);
+            INSERT INTO "BoardItem"("Id","BoardId","Kind","X","Y","Width","Height","Z","Version","IsDeleted","PropsJson") VALUES
+              ('{ChartBlock}','{Board}','block',0,0,400,300,1,7,false,'{Props(Shape53Chart("6"))}'),
+              ('{DiagramBlock}','{Board}','block',0,400,400,300,2,3,false,'{diagram}'),
+              ('{LiveBlock}','{Board}','block',400,0,400,300,3,2,false,'{Props(Shape53Chart("6"))}');
+            INSERT INTO "BoardItemCollaboration"("ItemId","Generation","UpdatedAt") VALUES ('{LiveBlock}','00000000-0000-0000-0000-0000000000c3',now());
+            """);
+        await using var host = await AtlasTestHost.CreateAsync(schema, modules: TestModules.AllEnabled);
+        Assert.Equal("1,Aktualizace na verzi 5.4 (data grafu v buňkách)", await OutboxTests.ScalarAsync(host.ConnectionString, $"""
+            SELECT count(*) || ',' || min("Reason") FROM "JobRun" WHERE "JobId"='{ChartGridJob.JobId}' AND "State"='queued'
+            """));
+        var runner = host.Services.GetRequiredService<IJobRunner>();
+        async Task<string> Run() => (string)(await OutboxTests.ScalarAsync(host.ConnectionString, $"""
+            SELECT concat_ws(',', "State", "Progress"->>'pages', "Progress"->>'revisions', "Progress"->>'deferred', "Progress"->>'refused', "Progress"->>'items')
+            FROM "JobRun" WHERE "Id"={await runner.RunToEndAsync(ChartGridJob.JobId, "Test")}
+            """))!;
+        async Task<string> Block(string item) => (string)(await OutboxTests.ScalarAsync(host.ConnectionString,
+            $"""SELECT "Version" || ',' || ("PropsJson" = '{Props(Shape54Chart("6"))}'::jsonb) || ',' || ("PropsJson" = '{diagram}'::jsonb) FROM "BoardItem" WHERE "Id"='{item}'"""))!;
+
+        Assert.Equal("succeeded,2,2,2,0,1", await Run());
+        foreach (var (revision, value) in new[] { (Published, "2"), (Working, "3") })
+        {
+            var content = await ContentAsync(host, revision);
+            Assert.Equal(Shape54Chart(value), content);
+            Assert.Equal(Rules.ValidateDocument(Shape53Chart(value)).Markdown, Rules.ValidateDocument(content).Markdown);
+            Assert.Contains($"| Leden | {value} |", (string)(await OutboxTests.ScalarAsync(host.ConnectionString,
+                $"""SELECT "Markdown" FROM "PageRevision" WHERE "Id"='{revision}'"""))!, StringComparison.Ordinal);
+        }
+        Assert.Equal(Shape53Chart("1"), await ContentAsync(host, History));
+        Assert.Equal(Shape53Chart("4"), await ContentAsync(host, LiveWorking));
+        Assert.Equal(Shape54Chart("5"), await ContentAsync(host, PlainWorking));
+        Assert.Equal("7,true,false", await Block(ChartBlock));
+        Assert.Equal("3,false,true", await Block(DiagramBlock));
+        Assert.Equal("2,false,false", await Block(LiveBlock));
+
+        // Once the live edits are saved, the next run converts that page too; a run after it changes nothing.
+        await OutboxTests.ExecuteAsync(host.ConnectionString, $"""
+            UPDATE "PageCollaboration" SET "LastSavedSequence"="Sequence" WHERE "PageId"='{Live}';
+            DELETE FROM "BoardItemCollaboration" WHERE "ItemId"='{LiveBlock}';
+            """);
+        Assert.Equal("succeeded,1,1,0,0,1", await Run());
+        Assert.Equal("2,true,false", await Block(LiveBlock));
+        Assert.Equal(Shape54Chart("4"), await ContentAsync(host, LiveWorking));
+        var before = await AllContentAsync(host) + await Block(ChartBlock) + await Block(DiagramBlock);
+        Assert.Equal("succeeded,0,0,0,0,0", await Run());
+        Assert.Equal(before, await AllContentAsync(host) + await Block(ChartBlock) + await Block(DiagramBlock));
+    }
+
     /// <summary>The two 3.6 jobs are independent: on a 3.3 page (summary node and requirement blocks) either order ends at the same
     /// document, with requirement headings, the overview node and the current plugin version, valid under today's rules.</summary>
     [PostgreSqlFact]

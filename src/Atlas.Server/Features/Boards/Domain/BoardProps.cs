@@ -214,7 +214,8 @@ public static class BoardProps
     /// <summary>
     /// A block a batch sets, taken as its author's change against <paramref name="original"/> (the block their view held) over
     /// <paramref name="current"/> (the block as it is now, with what others typed meanwhile), as the web's mergeChange: the attributes the
-    /// author changed, the content only when the author changed it. Another type is the author's block whole.
+    /// author changed, the content only when the author changed it; of a chart's grid (its rows of cells, charts 2) only the cells the author
+    /// changed while its rows and columns stay. Another type is the author's block whole.
     /// </summary>
     public static JsonObject MergeBlock(JsonObject original, JsonObject edited, JsonObject current)
     {
@@ -241,7 +242,8 @@ public static class BoardProps
                 attrs.Remove(key);
             }
         }
-        var content = JsonNode.DeepEquals(original["content"], edited["content"]) ? current["content"] : edited["content"];
+        var content = JsonNode.DeepEquals(original["content"], edited["content"]) ? current["content"]
+            : Type(edited) == "chart" ? MergeGrid(original["content"], edited["content"], current["content"]) ?? edited["content"] : edited["content"];
         var merged = new JsonObject { ["type"] = Type(edited) };
         if (attrs.Count > 0 || edited.ContainsKey("attrs"))
         {
@@ -252,6 +254,30 @@ public static class BoardProps
             merged["content"] = content.DeepClone();
         }
         return merged;
+    }
+
+    /// <summary>A grid's rows (<see cref="ModuleGrid"/>) with the author's changed cells over the current ones (the web's mergeGrid); null
+    /// unless all three have the same rows and columns.</summary>
+    internal static JsonArray? MergeGrid(JsonNode? original, JsonNode? edited, JsonNode? current)
+    {
+        static int[]? Shape(JsonNode? rows) => rows is JsonArray list && list.All(row => row?["content"] is JsonArray)
+            ? list.Select(row => row!["content"]!.AsArray().Count).ToArray() : null;
+        if (Shape(original) is not { } shape || Shape(edited) is not { } after || Shape(current) is not { } now || !shape.SequenceEqual(after) || !shape.SequenceEqual(now))
+        {
+            return null;
+        }
+        var rows = current!.DeepClone().AsArray();
+        for (var r = 0; r < shape.Length; r++)
+        {
+            for (var c = 0; c < shape[r]; c++)
+            {
+                if (!JsonNode.DeepEquals(original![r]!["content"]![c], edited![r]!["content"]![c]))
+                {
+                    rows[r]!["content"]![c] = edited[r]!["content"]![c]!.DeepClone();
+                }
+            }
+        }
+        return rows;
     }
 
     private static IEnumerable<JsonNode> Contents(JsonObject block)

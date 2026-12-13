@@ -91,6 +91,12 @@ public static class CollaborationSchema
         HostSchema([new("atlas-requirements", 4), new("attachments", 1), new("charts", 1), new("concealed", 2), new("contacts", 2), new("diagrams", 4),
             new("emoji", 1), new("heading-anchors", 2), new("math", 1), new("openapi", 1), new("pages", 1), new("secrets", 4), new("toc", 1),
             new("youtrack", 1)], revision: 7),
+        // Atlas 5.4: charts 2, a chart's grid is the node's rows of cells, so two people changing different cells of one chart both keep their
+        // change. A tab of the previous schema would write the grid back into the attribute, so it gets SCHEMA_MISMATCH and reloads; version 1
+        // content is moved by the server (the job, the seed's repair and LiveContentUpgrade for a live state with unsaved edits).
+        HostSchema([new("atlas-requirements", 4), new("attachments", 1), new("charts", 2), new("concealed", 2), new("contacts", 2), new("diagrams", 4),
+            new("emoji", 1), new("heading-anchors", 2), new("math", 1), new("openapi", 1), new("pages", 1), new("secrets", 4), new("toc", 1),
+            new("youtrack", 1)], revision: 7),
     ];
 
     /// <summary>Plugin ids any Atlas web release has negotiated.</summary>
@@ -133,9 +139,9 @@ public static class CollaborationSchema
         // Page/state locks and the surrounding transaction protect every opaque byte.
         state.Generation = Guid.NewGuid();
         // Newer host releases add node types or attribute values and leave the opaque Yjs data as it is, with two exceptions:
-        // atlas-requirements 3 → 4 moves a requirement's party from its facts line into the heading (shape §6), and diagrams 3 → 4 moves a
-        // diagram's source into its text, which the server does as a live write after the commit (LiveContentUpgrade); the party the
-        // editor's own migration moves too, a diagram's source only the server.
+        // atlas-requirements 3 → 4 moves a requirement's party from its facts line into the heading (shape §6), diagrams 3 → 4 moves a
+        // diagram's source into its text and charts 1 → 2 a chart's grid into its rows, which the server does as a live write after the
+        // commit (LiveContentUpgrade); the party the editor's own migration moves too, a diagram's source and a chart's grid only the server.
         state.SchemaJson = JsonSerializer.Serialize(KnownHostSchemas[^1]);
         state.UpdatedAt = DateTime.UtcNow;
         return true;

@@ -182,7 +182,7 @@ public static class MarkdownSyntaxReference
                 new("Neznámý klíč v YAML nebo více lidí v jednom bloku s různými klíči", "Jen klíče výše; blok bez chyb, jinak `400 invalid_document` s řádkem."),
             ],
         },
-        new("chart", "Graf", SyntaxSupport.Write, ["chart"], "Sloupcový, čárový, koláčový nebo prstencový graf z mřížky hodnot, volitelně napojený na tabulku stránky.")
+        new("chart", "Graf", SyntaxSupport.Write, ["chart", "chartRow", "chartCell"], "Sloupcový, čárový, koláčový nebo prstencový graf z mřížky hodnot, volitelně napojený na tabulku stránky.")
         {
             Syntax = "Blok ```` ```a-chart ````: hlavička (`title`, `kind`, `source`), řádek `---` a mřížka jako tabulka Markdownu. První řádek mřížky jmenuje řady, první sloupec kategorie, hodnoty jsou čísla s desetinnou čárkou (`12,5`); " +
                 "prázdná buňka je mezera v datech, `\\|` svislítko v buňce.",

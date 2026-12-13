@@ -250,3 +250,42 @@ test("COL2-9 F2 a code block two people edit at once is one live document: each 
     expect(occurrences(await stored(), "bravo")).toBe(1);
   } finally { await ca.close(); await cb.close(); }
 });
+
+/** The first chart's grid in an editor: its rows of cells (charts 2). */
+const chartGrid = (page: Page, editor: string) => page.evaluate(selector => {
+  type Json = { type?: string; attrs?: { value?: string }; content?: Json[] };
+  const view = (document.querySelector(selector) as unknown as { editor?: { getJSON(): Json } }).editor!;
+  const find = (node: Json): Json | undefined => node.type === "chart" ? node : node.content?.map(find).find(Boolean);
+  return find(view.getJSON())?.content?.map(row => row.content?.map(cell => cell.attrs?.value ?? "") ?? []) ?? null;
+}, editor);
+
+test("COL2-9 charts: two people change different cells of one chart at once and both changes stay", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const [ca, cb] = [await newContext(browser), await newContext(browser)];
+  try {
+    const [a, b] = [await signIn(ca), await signIn(cb)];
+    const rows = (grid: string[][]) => grid.map(row => ({ type: "chartRow", content: row.map(value => ({ type: "chartCell", attrs: { value } })) }));
+    const chart = { type: "chart", attrs: { data: { version: 1, title: "Tržby", kind: "bar", source: null, sourceStatus: null } },
+      content: rows([["Měsíc", "Kč"], ["Leden", "10"], ["Únor", "20"]]) };
+    const { id } = await send(ca.request, "post", "/api/pages", { spaceId: await space(ca.request), title: `COL2-9 graf ${Date.now().toString(36)}`, parentId: null, markdown: null,
+      contentJson: JSON.stringify({ format: "atlas-rich", version: 1, plugins: [{ id: "charts", version: 2 }], // A paragraph first: editing starts with a click into the page's first text.
+      document: { type: "doc", content: [paragraph("Nad grafem."), chart, paragraph("Pod grafem.")] } }) }) as { id: string };
+    for (const page of [a, b]) await editInWiki(page, id);
+    // Each opens the chart's data and changes a value of another month, then applies (Ctrl+Enter), one after the other's panel opened.
+    const open = async (page: Page) => {
+      // The data table sits in the closed „data“ disclosure; a click on it opens the panel (as a reader's Enter on the chart does).
+      await page.locator(WIKI_EDITOR).locator(".md-chart-data").first().dispatchEvent("click");
+      await expect(page.locator(".md-chart-inspector")).toBeVisible();
+    };
+    await open(a); await open(b);
+    await a.getByLabel("Řádek 1, řada 1").fill("11");
+    await b.getByLabel("Řádek 2, řada 1").fill("22");
+    await a.keyboard.press("Control+Enter");
+    await expect(a.locator(".md-chart-inspector")).toBeHidden();
+    await b.keyboard.press("Control+Enter");
+    await expect(b.locator(".md-chart-inspector")).toBeHidden();
+
+    const both = [["Měsíc", "Kč"], ["Leden", "11"], ["Únor", "22"]];
+    for (const page of [a, b]) await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual(both);
+  } finally { await ca.close(); await cb.close(); }
+});

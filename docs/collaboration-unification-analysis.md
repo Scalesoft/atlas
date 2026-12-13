@@ -105,8 +105,8 @@ Typy objektů to rozdělení už pojmenovávají: `ObjectEditingModel` má `YjsT
   `expectedVersion` → 409, novější vyhraje po polích. Doručení `ObjectChanged` přes relace zobrazení.
 - **Kontakt ve stránce** je snímek s `objectId` bez živého signálu. Relace zobrazení stránky objekty nezná
   (`PageObjectView.cs:5,12`) a stránka nemá tabulku svých kontaktů.
-- **Graf** nemá vlastní entitu: data jsou v bloku (`plugins/charts/data.ts:6-15`), volitelně vázaná na tabulku téže
-  stránky (`chartRef`). Na tabuli je kopie dat v `props.block`.
+- **Graf** nemá vlastní entitu: data jsou v bloku, volitelně vázaná na tabulku téže stránky (`chartRef`). Na tabuli je
+  kopie v `props.block`. Od 5.4 (charts 2) jsou buňky mřížky uzly grafu (`chartRow`, `chartCell`), viz § 3.
 - **Požadavky Projectoru** jsou bloky v dokumentu stránky; REST je zapisuje živým zápisem.
 - **Sloučení kontaktů** přepíše na tabuli `props.objectId` karet (`ApplyBoardBatchHandler.cs:137-171`), `props.block`
   nemění.
@@ -117,8 +117,8 @@ Typy objektů to rozdělení už pojmenovávají: `ObjectEditingModel` má `YjsT
    celého uzlu v bloku na tabuli. Spolehlivý je jen první.
 2. **Struktura se slučuje dvěma podobnými způsoby:** dávky tabule a změny objektů. Oba jsou serverem řazené,
    idempotentní, novější vyhraje po vlastnostech a doručují se přes `/hubs/live`.
-3. **Uzly s jedním atributem JSON** (diagram `data.source`, graf `data.grid`) vyhrávají celé i uvnitř Yjs. Převod
-   zdroje diagramu na text uzlu (běží, session `diagram-source-ytext`) to pro diagram řeší. Pro graf to zůstává.
+3. **Uzly s jedním atributem JSON** (diagram `data.source`, graf `data.grid`) vyhrávaly celé i uvnitř Yjs. Převod
+   zdroje diagramu na text uzlu (F0) to řeší pro diagram, převod mřížky grafu na řádky a buňky uzlu (5.4) pro graf.
 
 ---
 
@@ -233,9 +233,11 @@ kontaktů, takže se odvodí z revize, kterou divák čte (pracovní, nebo publi
 
 ## 3. Co tím nevyřešíme
 
-- **Graf:** data jsou jeden atribut i v Yjs, souběžná úprava buněk téhož grafu vyhraje celá. Kdo potřebuje
-  souběžnou úpravu dat, váže graf na tabulku (`chartRef`), jejíž buňky jsou skutečné uzly. Převod dat grafu na uzly
-  je samostatné rozhodnutí stejného typu jako převod zdroje diagramu.
+- ~~**Graf:** data jsou jeden atribut i v Yjs, souběžná úprava buněk téhož grafu vyhraje celá.~~ Hotovo v 5.4
+  (vlastník 13. 12. 2026): mřížka grafu jsou řádky a buňky uzlu (charts 2, `gridField`), každá buňka je prvek Yjs.
+  Změny různých buněk se sloučí, u jedné buňky vyhraje poslední zápis celý; panel dat zapíše jen změněné buňky,
+  dávka tabule a sloučení bloku (`mergeGrid`, `BoardProps.MergeGrid`) také. Uložená data převádí úloha
+  `pages.chart-grid`, živé dokumenty server při otevření. Markdown `a-chart` se nemění.
 - **Ostatní atomové komponenty** (kontakt-snímek, přehled) mají JSON atribut, ale mění se výběrem, ne psaním.
 - **Historie tabule:** dokument bloku verze nepřidá.
 - **Práce bez připojení:** místní journal V2 Atlas nepoužívá ani pro stránky. Neodeslané úpravy po výpadku drží
@@ -258,7 +260,7 @@ Odhady jsou dny práce agenta včetně testů a review, ne kalendář.
 | **F2** | Dokument bloku: tabulky, endpoint relace, serverové naplnění, propsání v rytmu kontrolních bodů, jeden uzel a limit, živý zápis zvenku v `BoardBatchWriter`, zámek položky, smazání/obnova/kopie/vyčištění, odkazy na hesla. Web: composable relace vytažený z `DocumentEditor`, `BoardBlock` s adaptérem a kurzory, zpět/znovu, vložení a požadavky v klidu. Testy handleru (propsání, živý zápis, zámky) a prohlížeče (dvě okna, jeden diagram, zpět během úpravy kolegy). | 9–12 | F0, F1 |
 | **F3** | Text poznámky a tvaru na stejném druhu; konec třícestného sloučení. Hotovo 2026-12-12 pro poznámku, text a tvar (naplnění z Markdownu v prohlížeči, propsání do `Text`); řádkové názvy a popisky a pole objektů slučují dál třícestně (stav: `atlas-5.4-plan.md` § 5). | 2–3 | F2 |
 | **F4** | Kontakt ve stránce živě: objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu. | 2–3 | – |
-| **F5** | Kontrakt záznamů v `architecture.md` a trvalá fronta dávek hotové v 5.4 (vlastník 13. 12. 2026: žádný dluh dál); graf na uzlech a journal V2 čekají na rozhodnutí (§ 6). | – | – |
+| **F5** | Kontrakt záznamů v `architecture.md`, trvalá fronta dávek a graf na uzlech hotové v 5.4 (vlastník 13. 12. 2026: žádný dluh dál); journal V2 se v 5.4 nedělá (§ 6). | – | – |
 
 **Celkem F1–F4: ≈ 16–22 dní.** F4 je nezávislé a může běžet souběžně. Kritická cesta je F1 → F2.
 
@@ -294,5 +296,6 @@ F1+F2 do 5.4 přímo nedoporučuji: jsou to 2–3 týdny práce v jádru spolupr
 
 1. ~~F1–F4 v 5.5 a do 5.4 mezivariantu, nebo F1+F2 ještě do 5.4?~~ Rozhodnuto: F0–F4 do 5.4.
 2. ~~Text poznámek na tabuli na Yjs (F3)?~~ Rozhodnuto: ano, je součástí 5.4.
-3. Data grafu na uzly (souběžná úprava buněk) zařadit, nebo stačí vazba na tabulku?
+3. ~~Data grafu na uzly (souběžná úprava buněk) zařadit, nebo stačí vazba na tabulku?~~ Rozhodnuto (13. 12. 2026): do
+   5.4; hotovo (charts 2, § 3).
 4. Zapnout místní journal V2 (práce bez připojení) pro stránky i bloky, samostatně později?

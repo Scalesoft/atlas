@@ -21,7 +21,8 @@ internal static class YjsTreeValidation
     public static long ItemsRead => t_itemsRead;
 
     /// <summary>
-    /// The first violation among the elements an update changed (and the tables around changed rows or cells), or null. Every
+    /// The first violation among the elements an update changed (and the tables around changed rows or cells, the grid nodes around changed
+    /// grid rows or cells: a chart's data reads its cells), or null. Every
     /// element may hold what Yjs merged from concurrent edits (MarkdownDocumentValidator.ValidateNode, merged).
     /// </summary>
     public static string? ValidateChanged(IReadOnlySet<YTreeType> changed, MarkdownDocumentValidator validator, IReadOnlySet<string> required)
@@ -33,6 +34,7 @@ internal static class YjsTreeValidation
             if (depth < 0) return $"{type.Name}: is nested deeper than {MarkdownDocumentValidator.MaxDepth} levels (too_deep)";
             if (Validate(type, depth, validator, required) is { } violation) return violation;
             if (type.Name is "tableRow" or "tableCell" or "tableHeader" && Table(type) is { } table) tables.Add(table);
+            if (GridOwner(type, validator.Schema) is { } grid) tables.Add(grid);
         }
         foreach (var table in tables)
         {
@@ -89,12 +91,27 @@ internal static class YjsTreeValidation
         return null;
     }
 
+    /// <summary>The node keeping a grid (<see cref="SchemaNode.HasGridField"/>) whose row or cell <paramref name="type"/> is, if any.</summary>
+    private static YTreeType? GridOwner(YTreeType type, MarkdownSchemaManifest schema)
+    {
+        for (var (current, level) = (type, 0); level < 2 && !current.IsRoot; level++)
+        {
+            current = current.Item!.Parent!;
+            if (!current.IsRoot && Grid(current, schema)) return current;
+        }
+        return null;
+    }
+
+    private static bool Grid(YTreeType type, MarkdownSchemaManifest schema) =>
+        !type.IsRoot && schema.Nodes.TryGetValue(type.Name!, out var node) && node.HasGridField;
+
     private static string? Validate(YTreeType type, int depth, MarkdownDocumentValidator validator, IReadOnlySet<string> required)
     {
         // An empty fragment is a document y-prosemirror fills with the top node's default content (an empty paragraph).
         if (type.IsRoot && !Children(type).Any()) return null;
         // A container of elements only (the document, lists, rows) passes its children as names, without JSON.
-        var names = type.Name != "table" && Children(type).All(child => child.Kind == YTypeRef.XmlElement)
+        // A table (its geometry) and a grid node (its data reads its cells) are written with their rows and cells' attributes.
+        var names = type.Name != "table" && !Grid(type, validator.Schema) && Children(type).All(child => child.Kind == YTypeRef.XmlElement)
             ? Children(type).Select(child => child.Name!).ToArray() : null;
         var buffer = new ArrayBufferWriter<byte>();
         try
@@ -168,7 +185,7 @@ internal static class YjsTreeValidation
                     {
                         Mode.Deep => Mode.Deep,
                         Mode.TableRow => Mode.TableCell,
-                        _ => type.Name == "table" ? Mode.TableRow : Mode.Shallow,
+                        _ => type.Name == "table" || Grid(type, schema) ? Mode.TableRow : Mode.Shallow,
                     }, levels - 1);
             }
             writer.WriteEndArray();

@@ -279,27 +279,81 @@
                 "version": 1,
                 "title": "Tržby *2026*",
                 "kind": "bar",
-                "grid": [
-                  [
-                    "Měsíc",
-                    "Tržby",
-                    "Náklady"
-                  ],
-                  [
-                    "Leden",
-                    "12",
-                    "1 234,5"
-                  ],
-                  [
-                    "Únor",
-                    "18",
-                    "-3"
-                  ]
-                ],
                 "source": null,
                 "sourceStatus": null
               }
-            }
+            },
+            "content": [
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Měsíc"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Tržby"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Náklady"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Leden"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "12"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "1 234,5"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Únor"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "18"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "-3"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "attachment",
@@ -369,7 +423,7 @@
         },
         {
           "id": "charts",
-          "version": 1
+          "version": 2
         },
         {
           "id": "openapi",
@@ -570,20 +624,6 @@
                 "version": 1,
                 "title": "Tržby 2026",
                 "kind": "line",
-                "grid": [
-                  [
-                    "Období",
-                    "Tržby"
-                  ],
-                  [
-                    "Leden",
-                    "12,5"
-                  ],
-                  [
-                    "Únor",
-                    "18"
-                  ]
-                ],
                 "source": {
                   "tableId": "tabulka-trzby",
                   "cells": [
@@ -603,7 +643,60 @@
                 },
                 "sourceStatus": "linked"
               }
-            }
+            },
+            "content": [
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Období"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Tržby"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Leden"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "12,5"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Únor"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "18"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "paragraph",
@@ -621,16 +714,6 @@
                 "version": 1,
                 "title": "Bez tabulky",
                 "kind": "pie",
-                "grid": [
-                  [
-                    "A",
-                    "B"
-                  ],
-                  [
-                    "x",
-                    "1"
-                  ]
-                ],
                 "source": {
                   "tableId": "nikde",
                   "cells": [
@@ -646,7 +729,43 @@
                 },
                 "sourceStatus": "missing"
               }
-            }
+            },
+            "content": [
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "A"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "B"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "x"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "1"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "chart",
@@ -655,24 +774,63 @@
                 "version": 1,
                 "title": "",
                 "kind": "bar",
-                "grid": [
-                  [
-                    "Kategorie",
-                    "A|B"
-                  ],
-                  [
-                    "C:\\data\\n",
-                    "1"
-                  ],
-                  [
-                    "dva\nřádky",
-                    ""
-                  ]
-                ],
                 "source": null,
                 "sourceStatus": null
               }
-            }
+            },
+            "content": [
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "Kategorie"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "A|B"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "C:\\data\\n"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "1"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "chartRow",
+                "content": [
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": "dva\nřádky"
+                    }
+                  },
+                  {
+                    "type": "chartCell",
+                    "attrs": {
+                      "value": ""
+                    }
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "contactCard",
@@ -714,7 +872,7 @@
       "plugins": [
         {
           "id": "charts",
-          "version": 1
+          "version": 2
         },
         {
           "id": "contacts",

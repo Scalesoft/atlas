@@ -127,6 +127,41 @@ public sealed class CollaborationStoreTests
         Assert.Equal("""{"type":"diagram","attrs":{"data":{"version":1,"caption":"Tok"}},"content":[{"type":"text","text":"graph TD\n  A --> B"}]}""", await LiveDiagramAsync());
     }
 
+    /// <summary>charts 1 → 2 in a live document with unsaved edits: the open moves it to a new generation as it is, and the server moves the
+    /// chart's grid from its data into its rows before an editor joins (an editor never does: two would add the rows twice), once.</summary>
+    [PostgreSqlFact]
+    public async Task A_live_chart_of_the_previous_schema_has_its_grid_moved_into_rows_once_when_it_is_opened()
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        var authority = f.Host.Services.GetRequiredService<ILiveWriteAuthority>();
+        var previous = CollaborationSchema.KnownHostSchemas[^2];
+        Assert.Contains(new MarkdownSchemaPlugin("charts", 1), previous.Plugins);
+        var old = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        await f.Store.BindSchemaAsync(old.DocumentId, previous, default);
+        using var saved = JsonDocument.Parse("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Uloženo"}]}]}""");
+        using var typed = JsonDocument.Parse("""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Uloženo"}]},{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","grid":[["Měsíc","Kč"],["Leden","12"]],"source":null,"sourceStatus":null}}}]}""");
+        var seed = await authority.SeedAsync(previous, saved.RootElement, default);
+        var update = await authority.WriteAsync(previous, seed.YjsState, [], typed.RootElement, 1, default);
+        await f.Append(old.DocumentId, Guid.NewGuid(), update);
+        await f.Store.FlushAsync(old.DocumentId, await authority.CheckpointAsync(previous, seed.YjsState, [update], 1, default), default);
+
+        var reopened = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        Assert.NotEqual(old.Generation, reopened.Generation);
+        async Task<string> LiveChartAsync()
+        {
+            await using var hold = await f.Host.Services.GetRequiredService<LiveDocumentWriter>().HoldAsync(reopened.DocumentId, default);
+            var live = JsonNode.Parse(new YjsDocumentMaterializer(HostDocumentValidator.Instance.Schema, maxPayloadBytes: 16L * 1024 * 1024)
+                .Materialize(hold!.Snapshot, hold.Updates.Select(x => (ReadOnlyMemory<byte>)x).ToArray()))!;
+            return live["content"]![1]!.ToJsonString(RichDocument.JsonWrite);
+        }
+        Assert.Contains("\"grid\":[[\"Měsíc\"", await LiveChartAsync(), StringComparison.Ordinal);
+        var upgrade = f.Host.Services.GetRequiredService<LiveContentUpgrade>();
+        Assert.True(await upgrade.ConvertAsync(reopened.DocumentId, f.Writer.Id, default));
+        Assert.False(await upgrade.ConvertAsync(reopened.DocumentId, f.Writer.Id, default));
+        Assert.Equal("""{"type":"chart","attrs":{"data":{"version":1,"title":"Tržby","kind":"bar","source":null,"sourceStatus":null}},"content":[{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Měsíc"}},{"type":"chartCell","attrs":{"value":"Kč"}}]},{"type":"chartRow","content":[{"type":"chartCell","attrs":{"value":"Leden"}},{"type":"chartCell","attrs":{"value":"12"}}]}]}""",
+            await LiveChartAsync());
+    }
+
     [PostgreSqlFact]
     public async Task Additive_attachment_schema_upgrade_preserves_uncheckpointed_state_and_fences_old_generation()
     {

@@ -6,6 +6,7 @@ import type { MarkdownSchemaPlugin } from '../core/plugins/types'
 import { validateBuiltinDocument } from './builtinDocumentValidation'
 import { clonePlainData } from '../core/plainData'
 import { markdownValueConstraintOf } from '../schema/constraints'
+import { readModuleGrid } from '../features/modules/grid'
 
 /** Validate an already parsed input before installing it in a live or static view.
  * This is deliberately separate from transaction filtering: table plugins may
@@ -27,10 +28,13 @@ export function validateParsedDocument(document: Node): Node {
  */
 function validateTextFields(document: Node): void {
   document.descendants(node => {
-    if (!node.type.spec.code) return true
-    if (node.childCount) for (const [name, spec] of Object.entries(node.type.spec.attrs ?? {})) {
+    if (!node.type.spec.code && !node.type.isAtom) return true
+    for (const [name, spec] of Object.entries(node.type.spec.attrs ?? {})) {
       const constraint = markdownValueConstraintOf(spec.validate)
-      if (constraint?.kind === 'structured' && constraint.textField) (spec.validate as (value: unknown) => void)({ ...node.attrs[name], [constraint.textField]: node.textContent })
+      if (constraint?.kind !== 'structured') continue
+      if (constraint.textField && node.childCount) (spec.validate as (value: unknown) => void)({ ...node.attrs[name], [constraint.textField]: node.textContent })
+      // A grid (a chart's data, `gridField`) the same with its rows; without rows, the field its value holds (stored before) or none.
+      if (constraint.gridField) (spec.validate as (value: unknown) => void)({ [constraint.gridField]: [], ...node.attrs[name], ...node.childCount ? { [constraint.gridField]: readModuleGrid(node, false) } : {} })
     }
     return false
   })

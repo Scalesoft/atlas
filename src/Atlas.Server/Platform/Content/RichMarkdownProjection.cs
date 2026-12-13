@@ -199,6 +199,11 @@ public static partial class RichMarkdownProjection
         {
             return true;
         }
+        if (type == "chart")
+        {
+            // Its rows of cells are its grid (charts 2), written with it.
+            return true;
+        }
         var textblock = type is "paragraph" or "heading";
         for (var index = 0; index < content.Count; index++)
         {
@@ -559,7 +564,7 @@ public static partial class RichMarkdownProjection
 
     private static void Readable(JsonObject node, ProjectionOptions options)
     {
-        if (RichDocument.TypeOf(node) is "codeBlock" or "diagram" || node["content"] is not JsonArray content)
+        if (RichDocument.TypeOf(node) is "codeBlock" or "diagram" or "chart" || node["content"] is not JsonArray content)
         {
             return;
         }

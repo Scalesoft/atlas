@@ -500,20 +500,6 @@
             "version": 1,
             "title": "Počty",
             "kind": "bar",
-            "grid": [
-              [
-                "Měsíc",
-                "Počet"
-              ],
-              [
-                "Leden",
-                "12"
-              ],
-              [
-                "Únor",
-                "18"
-              ]
-            ],
             "source": {
               "tableId": "tbl-1",
               "cells": [
@@ -533,7 +519,60 @@
             },
             "sourceStatus": "linked"
           }
-        }
+        },
+        "content": [
+          {
+            "type": "chartRow",
+            "content": [
+              {
+                "type": "chartCell",
+                "attrs": {
+                  "value": "Měsíc"
+                }
+              },
+              {
+                "type": "chartCell",
+                "attrs": {
+                  "value": "Počet"
+                }
+              }
+            ]
+          },
+          {
+            "type": "chartRow",
+            "content": [
+              {
+                "type": "chartCell",
+                "attrs": {
+                  "value": "Leden"
+                }
+              },
+              {
+                "type": "chartCell",
+                "attrs": {
+                  "value": "12"
+                }
+              }
+            ]
+          },
+          {
+            "type": "chartRow",
+            "content": [
+              {
+                "type": "chartCell",
+                "attrs": {
+                  "value": "Únor"
+                }
+              },
+              {
+                "type": "chartCell",
+                "attrs": {
+                  "value": "18"
+                }
+              }
+            ]
+          }
+        ]
       },
       {
         "type": "callout",
@@ -680,7 +719,7 @@
     },
     {
       "id": "charts",
-      "version": 1
+      "version": 2
     },
     {
       "id": "concealed",

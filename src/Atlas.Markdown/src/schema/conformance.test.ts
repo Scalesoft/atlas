@@ -291,9 +291,9 @@ describe('Markdown contract of the schema', () => {
       const ids = (node: JSONContent): unknown => [node.attrs?.chartRef ?? null, ...(node.content ?? []).filter(child => child.type !== 'paragraph').map(ids)]
       expect(ids(readTable!)).toEqual(ids(table))
       expect(difference(readTable, JSON.parse(JSON.stringify(table).replace('"Leden"', '"Březen"')))).toBeUndefined()
-      const data = readChart!.attrs!.data as { source: unknown; grid: string[][] }
+      const data = readChart!.attrs!.data as { source: unknown }
       expect(data.source).toEqual((chart.attrs!.data as { source: unknown }).source)
-      expect(data.grid[1]![0]).toBe('Březen')
+      expect(readChart.content![1]!.content![0]!.attrs!.value).toBe('Březen')
     } finally {
       session.destroy()
     }

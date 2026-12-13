@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { chartNode } from "@atlas/markdown/plugins/charts";
 import { ref } from "vue";
 import { MarkdownEditor, MarkdownRenderer } from "@atlas/markdown/vue";
 import type { MarkdownRichValue } from "@atlas/markdown/core";
@@ -42,8 +43,8 @@ const secretAttrs = { secretId: "0b9f6a52-7c1e-4d3a-9a58-3f2b1c4d5e6f", field: "
 const samples = [
   sample("Emoji", page({ id: "emoji", version: 1 }, { type: "paragraph", content: [{ type: "text", text: "Hotovo " }, emojiNode("grinning")] })),
   sample("Skrytý obsah", page({ id: "concealed", version: 2 }, paragraph("Úvod."), { type: "concealedContent", content: [paragraph("Překvapení v pátek.")] })),
-  sample("Graf", page({ id: "charts", version: 1 }, { type: "chart", attrs: { data: { version: 1, title: "Příjmy podle čtvrtletí", kind: "bar", source: null,
-    sourceStatus: null, grid: [["Čtvrtletí", "Kč"], ["Q1", "1 250"], ["Q2", "1 800"], ["Q3", "1 430"]] } } })),
+  sample("Graf", page({ id: "charts", version: 2 }, chartNode({ version: 1, title: "Příjmy podle čtvrtletí", kind: "bar", source: null,
+    sourceStatus: null, grid: [["Čtvrtletí", "Kč"], ["Q1", "1 250"], ["Q2", "1 800"], ["Q3", "1 430"]] }))),
   sample("Kontakty", page({ id: "contacts", version: 2 }, contactNode(jana) as object, { type: "paragraph", content: [{ type: "text", text: "Ptejte se " }, inlineContactNode(jana) as object] })),
   sample("Odkaz na stránku", page({ id: "pages", version: 1 }, { type: "paragraph", content: [{ type: "text", text: "Viz " },
     { type: "pageReference", attrs: { id: "page-1", title: "Nasazení", url: "/?page=page-1" } }] })),

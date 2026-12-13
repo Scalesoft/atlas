@@ -11,7 +11,7 @@ import "@atlas/markdown/themes/forest.css";
 import "@atlas/markdown/themes/midnight.css";
 import type { BoardBlockNode } from "../../../boards/boardApi";
 import {
-  asBlockNode, asStoredNode, blockDocument, blocksOf, boardTextPlugins, firstBlock, inertBlockHost, isKnownNode, type BoardBlockHost, type EditorBlockModule,
+  asBlockNode, asStoredNode, blockDocument, blocksOf, boardTextPlugins, firstBlock, inertBlockHost, isKnownNode, mergeGrid, type BoardBlockHost, type EditorBlockModule,
 } from "../../../boards/editorBlocks";
 import { emptyDocument } from "../../../document";
 import { editorChrome, editorOutline, useEditorTheme } from "../../../editor/editorSetup";
@@ -332,7 +332,8 @@ function mergeChange(edited: BoardBlockNode): BoardBlockNode {
     else delete attrs[key];
   }
   const ownContent = JSON.stringify(base.content) !== JSON.stringify(edited.content);
-  const content = ownContent ? edited.content : current.content;
+  // Of a chart's grid only the cells this person changed (charts 2), while its rows and columns stay.
+  const content = !ownContent ? current.content : (edited.type === "chart" && mergeGrid(base.content, edited.content, current.content)) || edited.content;
   return { type: edited.type, ...(Object.keys(attrs).length || edited.attrs ? { attrs } : {}), ...(content ? { content } : {}) };
 }
 /**

@@ -36,6 +36,9 @@ internal sealed partial class ValueConstraint
     public string[] Context { get; private init; } = [];
     /// <summary>The field of the value the node keeps as its own text (a diagram's source): the validator sees the value with it.</summary>
     public string? TextField { get; private init; }
+    /// <summary>The field of the value the node keeps as rows of cells (a chart's grid, <see cref="ModuleGrid"/>): the validator sees the
+    /// value with them; the value alone (a live write of the attribute) is checked without the field.</summary>
+    public string? GridField { get; private init; }
 
     internal sealed record ImageSources(bool AllowRelative, string[]? AllowedOrigins, bool AllowDataImages, bool AllowBlobImages);
 
@@ -70,6 +73,7 @@ internal sealed partial class ValueConstraint
             Validator = json.TryGetProperty("validator", out var validator) ? validator.GetString() : null,
             Context = Strings(json, "context"),
             TextField = json.TryGetProperty("textField", out var textField) ? textField.GetString() : null,
+            GridField = json.TryGetProperty("gridField", out var gridField) ? gridField.GetString() : null,
         };
     }
 

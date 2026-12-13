@@ -84,11 +84,18 @@ public static partial class BrowserSeed
             {
                 if (Type(child) == "chart")
                 {
-                    var data = NormalizeChart(child!["attrs"]?["data"]);
+                    // Its grid is its rows of cells (charts 2: writeChart), a chart stored before keeping it in its data (the repair above
+                    // moved every one).
+                    var data = NormalizeChart(ModuleGrid.Data(child!.AsObject(), "grid"));
                     var next = RefreshChartSource(data, root);
                     if (!JsonNode.DeepEquals(next, data))
                     {
-                        ((JsonObject)child["attrs"]!)["data"] = next;
+                        var written = child["content"] is JsonArray { Count: > 0 } ? ModuleGrid.Node("chart", next, "grid") : null;
+                        ((JsonObject)child["attrs"]!)["data"] = written?["attrs"]!["data"]!.DeepClone() ?? next;
+                        if (written is not null)
+                        {
+                            child["content"] = written["content"]!.DeepClone();
+                        }
                     }
                 }
                 Walk(child!);
