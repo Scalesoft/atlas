@@ -126,9 +126,8 @@ describe("model → Vue Flow edges", () => {
     expect(toFlowEdges([frame, ...items, link("c", "a", "b"), link("x", "a", "gone")], ui()).map(edge => [edge.id, edge.zIndex])).toEqual([["c", 1]]);
   });
 
-  it("spreads connectors between the same two items apart and carries the quick styles", () => {
+  it("carries the quick styles", () => {
     const edges = toFlowEdges([...items, link("c", "a", "b"), link("e", "b", "a", { props: { route: "elbow", arrowStart: "arrow", arrowEnd: "arrow", dash: "solid", animated: true, thickness: "l" } }), link("g", "a", "d")], ui());
-    expect(edges.map(edge => [edge.id, edge.data!.offset])).toEqual([["c", -7], ["e", 7], ["g", undefined]]);
     expect(edges[1]!.data).toMatchObject({ animated: true, thickness: "l" });
   });
 
@@ -137,7 +136,7 @@ describe("model → Vue Flow edges", () => {
     const before = toFlowEdges(all, ui()), after = toFlowEdges(all, ui({ selected: new Set(["a", "b", "c", "e", "g"]) }));
     expect(after.map(edge => (edge as { selected?: boolean }).selected)).toEqual([true, true, true]);
     after.forEach((edge, index) => expect(edge.data).toBe(before[index]!.data));
-    // A changed item (or offset) gets new data.
+    // A changed item gets new data.
     const moved = toFlowEdges(all.map(item => (item.id === "g" ? { ...item, text: "nový" } : item)), ui());
     expect(moved[2]!.data).not.toBe(before[2]!.data);
     expect(moved[0]!.data).toBe(before[0]!.data);

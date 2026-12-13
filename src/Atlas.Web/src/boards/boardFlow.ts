@@ -8,7 +8,6 @@ import type { BoardViewItem, PageTargetInfo } from "./boardSession";
 import type { ItemMotion } from "./boardMotion";
 import { cleanBoardText } from "./boardText";
 import type { ConnectorStyle } from "./boardConnectorStyle";
-import { parallelOffsets } from "./boardRoute";
 import t from "../i18n/boards";
 
 /**
@@ -36,8 +35,6 @@ export interface BoardEdgeData {
   item: BoardViewItem; motion?: ItemMotion & { key: number }; route: NonNullable<BoardProps["route"]>; dash: NonNullable<BoardProps["dash"]>;
   arrowStart: NonNullable<BoardProps["arrowStart"]>; arrowEnd: NonNullable<BoardProps["arrowEnd"]>; merged?: number;
   animated?: boolean; thickness?: BoardProps["thickness"];
-  /** How far it runs beside the other connectors between the same two items (boardRoute.ts parallelOffsets). */
-  offset?: number;
 }
 export type BoardNode = Node<BoardNodeData>;
 export type BoardEdge = Edge<BoardEdgeData>;
@@ -328,8 +325,7 @@ export function toFlowEdges(items: readonly BoardViewItem[], ui: FlowUi): BoardE
       data: { item: connectors[0]!, route: "elbow", dash: "solid", arrowStart: "none", arrowEnd: "arrow", merged: connectors.length },
     });
   }
-  const offsets = parallelOffsets(edges);
-  return offsets.size ? edges.map(edge => (offsets.has(edge.id) ? { ...edge, data: offsetDataOf(edge.data!, offsets.get(edge.id)!) } : edge)) : edges;
+  return edges;
 }
 /** A connector's spoken name, kept while it and both its ends stay the same objects (a changed item is a new one). */
 const connectorLabels = new WeakMap<BoardViewItem, { from: BoardViewItem; to: BoardViewItem; label: string }>();
@@ -341,7 +337,7 @@ function connectorLabel(item: BoardViewItem, from: BoardViewItem, to: BoardViewI
   return label;
 }
 /**
- * An edge's data stays the same object while its item, motion and offset do (like a node's parts): the edge component routes its
+ * An edge's data stays the same object while its item and motion do (like a node's parts): the edge component routes its
  * line from it, and a new object on every selection change rerouted all of them (UX SB4-3: select all of 450 items, 420 routes).
  */
 const edgeData = new WeakMap<BoardViewItem, { motion: unknown; data: BoardEdgeData }>();
@@ -350,14 +346,6 @@ function edgeDataOf(item: BoardViewItem, motion: unknown, make: () => BoardEdgeD
   if (known && known.motion === motion) return known.data;
   const data = make();
   edgeData.set(item, { motion, data });
-  return data;
-}
-const offsetData = new WeakMap<BoardEdgeData, { offset: number; data: BoardEdgeData }>();
-function offsetDataOf(base: BoardEdgeData, offset: number): BoardEdgeData {
-  const known = offsetData.get(base);
-  if (known && known.offset === offset) return known.data;
-  const data = { ...base, offset };
-  offsetData.set(base, { offset, data });
   return data;
 }
 

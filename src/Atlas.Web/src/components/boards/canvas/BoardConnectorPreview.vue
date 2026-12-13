@@ -15,9 +15,8 @@ import { colorAttributes } from "./boardPalette";
 const props = defineProps<{ source: Port; target: Port; look: ConnectorStyle; port?: Point; boxes: readonly Geometry[]; ends: readonly (string | undefined)[] }>();
 const ctx = inject(boardCanvasKey)!;
 const route = computed(() => props.look.route ?? "elbow");
-const path = computed(() => (route.value === "elbow"
-  ? connectorPath("elbow", props.source, props.target, [...props.boxes, ...cardsNear(ctx.obstacles.value, props.source, props.target, props.ends)])
-  : connectorPath(route.value, props.source, props.target, []))[0]);
+const path = computed(() => connectorPath(route.value, props.source, props.target, props.boxes,
+  route.value === "straight" ? [] : cardsNear(ctx.obstacles.value, props.source, props.target, props.ends))[0]);
 // Its own marker: the board's shared one lives on the first connector drawn, and a board may have none yet.
 const marker = `${ctx.flowId}-preview-arrow`;
 </script>

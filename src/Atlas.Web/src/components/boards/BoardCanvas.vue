@@ -18,6 +18,7 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, ref, 
 import { landFocus, opensActions } from "../../keyboard/navigation";
 import { objectCardViews } from "../../boards/objectViews";
 import { liveObjects } from "../../objects/liveObjects";
+import { plainTitle } from "../../objects/relationsApi";
 import { geometryOf } from "../../boards/geometry";
 import { defaultBoardSettings, maxBatchChanges, type BoardBlockNode, type BoardChange, type BoardColor, type BoardEdit, type BoardLinksShow, type ObjectEdit, type BoardPropsPatch, type BoardSettings, type BoardSide, type Geometry } from "../../boards/boardApi";
 import { resolvePasteItems, type BoardInsert, type PickedObject, type YouTrackIssueSnapshot } from "../../boards/boardBlockNodes";
@@ -272,7 +273,7 @@ const edges = computed(() => {
   });
 });
 /**
- * The elbow connectors routed together (boardRouting.ts): from the edges as drawn (a drag's frame moves the ones attached to what
+ * The connectors routed together (boardRouting.ts): from the edges as drawn (a drag's frame moves the ones attached to what
  * moves) and the cards' boxes, with the hand-routing gesture under way (`routeDraft`). While a drag or that gesture runs, only the
  * connectors whose own ends or corners move are routed again; the others follow when it ends.
  */
@@ -287,14 +288,15 @@ const routes = computed(() => {
   const moving = movingEdges.value, ui = { local: local.value }, draft = routeDraft.value, shown = shownById.value;
   const inputs = restingEdges.value.flatMap((resting): RouteInput[] => {
     const edge = moving?.get(resting.id) ?? resting, from = shown.get(edge.source), to = shown.get(edge.target);
-    if (edge.data?.route !== "elbow" || !from || !to) return [];
+    if (!edge.data || !from || !to) return [];
     // A merged edge (a collapsed group) stands for several connectors: none of their own routing applies.
     const props = edge.data.merged ? undefined : edge.data.item.props, own = draft?.id === edge.id ? draft : undefined;
     const dx = carriedBy(from, to, ui.local);
     const corners = own?.corners ?? (dx && props?.points ? props.points.map(p => ({ x: p.x + dx.x, y: p.y + dx.y })) : props?.points);
     return [{
       id: edge.id, source: edge.source, target: edge.target, sourceBox: drawnOf(from, ui), targetBox: drawnOf(to, ui),
-      fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide,
+      fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide, route: edge.data.route,
+      ...(!edge.data.merged && edge.data.item.text && { label: plainTitle(edge.data.item.text) }),
       ...(props?.fromSide && props.fromAt !== undefined && { fromAt: props.fromAt }), ...(props?.toSide && props.toAt !== undefined && { toAt: props.toAt }),
       ...(corners?.length && { corners }),
       ...((own?.labelAt ?? props?.labelAt) !== undefined && { labelAt: own?.labelAt ?? props!.labelAt }),
@@ -319,18 +321,6 @@ function carriedBy(from: BoardViewItem, to: BoardViewItem, dragged: ReadonlyMap<
   const a = dragged.get(from.id), b = dragged.get(to.id), ax = a && Math.round(a.x) - from.x, ay = a && Math.round(a.y) - from.y;
   return a && b && ax === Math.round(b.x) - to.x && ay === Math.round(b.y) - to.y ? { x: ax!, y: ay! } : undefined;
 }
-/** A curved connector's points while a gesture moves them: placed by hand (the draft) or carried by both its cards. None at rest. */
-const curveDrafts = computed(() => {
-  const draft = routeDraft.value, dragged = local.value, shown = shownById.value, drafts = new Map<string, { corners?: Point[]; labelAt?: number }>();
-  if (!draft && !dragged.size) return drafts;
-  for (const edge of restingEdges.value) {
-    if (edge.data?.route !== "curved" || edge.data.merged) continue;
-    if (draft?.id === edge.id) { drafts.set(edge.id, draft); continue; }
-    const points = edge.data.item.props?.points, from = shown.get(edge.source), to = shown.get(edge.target), dx = points?.length && from && to && carriedBy(from, to, dragged);
-    if (dx) drafts.set(edge.id, { corners: points!.map(p => ({ x: p.x + dx.x, y: p.y + dx.y })) });
-  }
-  return drafts;
-});
 /** The level of the connectors among the items, for their labels' layer. */
 const edgeLevel = computed(() => restingEdges.value[0]?.zIndex ?? 0);
 // Fed to the store directly: Vue Flow ignores a change of its nodes prop for a tick after each of its own syncs, which lost a
@@ -2094,7 +2084,7 @@ function perItemState(): BoardCanvasContext["per"] {
   const target = perItem(() => new Map([...landing.value].map(id => [id, true])));
   return { single: id => !!isSingle(id), editing: id => !!isEditing(id), mark, linkMark, dropTarget: id => !!target(id), hoveredEdge: id => !!isHovered(id),
     // Before the render, not at each write: a drop writes the drag's end, the batch and the local geometry, one routing pass each.
-    route: perItem(() => routes.value, "pre"), curve: perItem(() => curveDrafts.value, "pre") };
+    route: perItem(() => routes.value, "pre") };
 }
 /** The radius of a connector end's grab circle: 44 px for a finger (A7). */
 const endRadius = computed(() => (touching.value ? 22 : 12));

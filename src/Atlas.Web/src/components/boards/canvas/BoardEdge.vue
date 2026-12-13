@@ -16,9 +16,9 @@ import { useVueFlow, type GraphNode, type Position } from "@vue-flow/core";
 import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
 import type { BoardEdgeState, BoardPropsPatch, BoardSide } from "../../../boards/boardApi";
 import type { BoardEdgeData } from "../../../boards/boardFlow";
-import { connectorPath, shiftPort, simplify, type Point, type Port } from "../../../boards/boardRoute";
-import { fractionAlong, isAcross, moveSegment, settle, snapSegment, splitSegment } from "../../../boards/boardRouteManual";
-import { curveThrough, fractionOnCurve, insertWaypoint, pieceMiddles } from "../../../boards/boardCurve";
+import { connectorPath, type Point, type Port } from "../../../boards/boardRoute";
+import { isAcross, moveSegment, settle, snapSegment, splitSegment } from "../../../boards/boardRouteManual";
+import { alongCurve, fractionOnCurve, insertWaypoint, pieceMiddles } from "../../../boards/boardCurve";
 import { BoardMarkdown } from "../text/textEditorChunk";
 import BoardText from "../text/BoardText.vue";
 import type { TextBinding } from "../text/textBinding";
@@ -27,9 +27,9 @@ import { colorAttributes } from "./boardPalette";
 import { playEdgeMotion, type PlayedMotion } from "./boardAnimations";
 
 /**
- * A connector as a Vue Flow edge: elbow (laid with the others around the cards and beside the other lines, jumping the ones it still
- * crosses: boardRouting.ts), curved or straight, arrowheads
- * at either end, solid or dashed, in a board colour, with its label (halfway, or where it was slid to) edited on a double-click.
+ * A connector as a Vue Flow edge, laid with the others (boardRouting.ts): elbow (around the cards and beside the other lines), curved
+ * (round a card in its way) or straight, its ends spread along a shared side, jumping the lines it still crosses; arrowheads
+ * at either end, solid or dashed, in a board colour, with its label (off the cards and other labels, or where it was slid to) edited on a double-click.
  * The one selected elbow connector shows a handle on each segment: dragged (or moved by the arrows) across itself it routes the
  * connector by hand, a double-click splits it; its label slides along the line. The one selected curved connector bends through
  * points: a press on its line (or on the ghost handle in the middle of a piece) that moves adds one there and drags it, a point's
@@ -53,29 +53,20 @@ const group = ref<SVGGElement>();
 const line = ref<SVGPathElement>();
 const handleGroup = ref<SVGGElement>();
 
-/** The elbow's route, laid with the board's other connectors (boardRouting.ts). */
-const routed = computed(() => (props.data.route === "elbow" ? ctx.per.route(props.id) : undefined));
-/** Curved and straight: the two ends, parallel connectors spread apart. */
-const ports = computed(() => {
-  const offset = props.data.offset ?? 0;
-  return [shiftPort({ x: props.sourceX, y: props.sourceY, side: props.sourcePosition as BoardSide }, offset),
-    shiftPort({ x: props.targetX, y: props.targetY, side: props.targetPosition as BoardSide }, offset)] as const;
-});
-/** A curved connector's points; while a gesture moves them, its draft (BoardCanvas curveDrafts). */
-const curveDraft = computed(() => (props.data.route === "curved" && !props.data.merged ? ctx.per.curve(props.id) : undefined));
-const waypoints = computed<readonly Point[]>(() => (props.data.route === "curved" && !props.data.merged ? curveDraft.value?.corners ?? props.data.item.props?.points ?? [] : []));
-const curve = computed(() => {
-  if (props.data.route !== "curved") return undefined;
-  const [source, target] = ports.value;
-  return curveThrough(source, target, waypoints.value, curveDraft.value?.labelAt ?? props.data.item.props?.labelAt);
-});
-/** The path and the label's point. An elbow the router has not laid yet (never on a fed board) goes plain between its ends. */
+/** Its route, laid with the board's other connectors (boardRouting.ts); while a gesture moves its corners, points or label, the draft's. */
+const routed = computed(() => ctx.per.route(props.id));
+/** Its two ends: spread along their sides, or on a connection point. */
+const ports = computed(() => (routed.value ? [routed.value.from, routed.value.to] as const
+  : [{ x: props.sourceX, y: props.sourceY, side: props.sourcePosition as BoardSide }, { x: props.targetX, y: props.targetY, side: props.targetPosition as BoardSide }] as const));
+const curved = computed(() => props.data.route === "curved" && !props.data.merged);
+/** A curved connector's points placed by hand. */
+const waypoints = computed<readonly Point[]>(() => (!curved.value ? [] : routed.value ? (routed.value.manual ? routed.value.points.slice(1, -1) : []) : props.data.item.props?.points ?? []));
+/** The path and the label's point. One the router has not laid yet (never on a fed board) goes plain between its ends. */
 const geometry = computed<[string, number, number]>(() => {
   const route = routed.value;
   if (route) return [route.path, route.label.x, route.label.y];
-  if (curve.value) return [curve.value.path, curve.value.label.x, curve.value.label.y];
   const [source, target] = ports.value;
-  return connectorPath(props.data.route, source, target, []);
+  return connectorPath(props.data.route, source, target, [], []);
 });
 /** The middles of the grab circles of the ends (each its radius out of the card, as Vue Flow places them): a dot shows each. An
  * elbow's dot sits at its own end, which may be spread along the side or on a connection point; Vue Flow's circle stays at the
@@ -98,7 +89,7 @@ function grabEnd(event: MouseEvent, type: string) {
 }
 
 // Routing by hand (the one selected elbow connector of a writer): a handle per segment, the label slid along the line.
-const editable = computed(() => !!routed.value && !props.data.merged && ctx.canEdit.value && ctx.per.single(props.id));
+const editable = computed(() => props.data.route === "elbow" && !!routed.value && !props.data.merged && ctx.canEdit.value && ctx.per.single(props.id));
 /** The segments with their handles' places; none for a doubled corner (a split not dragged yet). */
 const handles = computed(() => {
   const points = editable.value ? routed.value!.points : [];
@@ -177,12 +168,14 @@ function nudge(event: KeyboardEvent, index: number) {
   }));
 }
 // Bending a curve (the one selected curved connector of a writer): a handle per point, a ghost one in the middle of each piece.
-const bendable = computed(() => !!curve.value && !props.data.merged && ctx.canEdit.value && ctx.per.single(props.id));
+const bendable = computed(() => curved.value && ctx.canEdit.value && ctx.per.single(props.id));
 const points = computed(() => (bendable.value ? waypoints.value.map((point, index) => ({ index, x: point.x, y: point.y })) : []));
 const ghosts = computed(() => {
   if (!bendable.value || waypoints.value.length >= MAX_CORNERS) return [];
   const [source, target] = ports.value;
-  return pieceMiddles(source, target, waypoints.value).map((point, index) => ({ index, x: point.x, y: point.y }));
+  // Without points of its own, the middle of the line as drawn (round a card, it is not the plain curve's).
+  const middles = waypoints.value.length || !routed.value ? pieceMiddles(source, target, waypoints.value) : [alongCurve(routed.value.line, 0.5)];
+  return middles.map((point, index) => ({ index, x: point.x, y: point.y }));
 });
 const snap = (point: Point): Point => ({ x: Math.round(point.x / GRID) * GRID, y: Math.round(point.y / GRID) * GRID });
 /** Drags point `index` of the curve (on the grid), saved as one change when let go. */
@@ -230,12 +223,12 @@ function nudgePoint(event: KeyboardEvent, index: number) {
   commit({ points: waypoints.value.map((point, i) => (i === index ? { x: point.x + by[0], y: point.y + by[1] } : point)) }, `point-nudge:${props.id}:${series}`);
 }
 /** The label of a writer's elbow or curve slides along its line. */
-const slidable = computed(() => (!!routed.value || !!curve.value) && !props.data.merged && ctx.canEdit.value);
+const slidable = computed(() => props.data.route !== "straight" && !!routed.value && !props.data.merged && ctx.canEdit.value);
 /** Slides the label along the line: it stays at that fraction of the line as the route changes. A press without a move is a click. */
 function slideLabel(event: PointerEvent) {
-  const route = routed.value, samples = curve.value?.samples;
-  if (event.button !== 0 || !slidable.value || editing.value) return;
-  const along = route ? (p: Point) => fractionAlong(simplify(route.points), p) : (p: Point) => fractionOnCurve(samples!, p).at;
+  const line = routed.value?.line;
+  if (event.button !== 0 || !slidable.value || editing.value || !line) return;
+  const along = (p: Point) => fractionOnCurve(line, p).at;
   const x = event.clientX, y = event.clientY;
   let at: number | undefined;
   follow(event, (point, next) => {
