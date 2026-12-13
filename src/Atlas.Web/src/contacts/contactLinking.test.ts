@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
 import { contactApi, type ContactMatch } from "./contactApi";
 import { useToast } from "../composables/useToast";
+import { openVuePopover } from "../projector/openVuePopover";
+import t from "../i18n/contacts";
 import { askLastUsage, contactPluginOptions, contactRemoved, contactsIn, contactsRestored, decisionOf, isLastUsage, lastUsagePrompt, linkContact, repeatedContact } from "./contactLinking";
 
+vi.mock("../projector/openVuePopover", () => ({ openVuePopover: vi.fn() }));
 vi.mock("../composables/useToast", () => ({ useToast: vi.fn(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismissAll: vi.fn() })) }));
 
 const id = "a1b2c3d4-0000-4000-8000-000000000001";
@@ -196,3 +199,13 @@ it("opens the read-only card's person in the dock beside the page, the address s
   window.removeEventListener("atlas:open-person", asked);
   expect((asked.mock.calls[0]![0] as CustomEvent<string>).detail).toBe("c1");
 });
+
+// 5.4: the contact panel is named by the language's own text (it stood in the code as „Kontakt <name>“).
+it("names the contact panel with the dictionary's text, not a literal", () => {
+  const named = vi.spyOn(t.linking, "contactNamed").mockReturnValue("Contact Jana (dictionary)");
+  contactPluginOptions().editLinked!({ name: "Jana" } as never, { editor: {} as never, anchor: document.body, signal: new AbortController().signal, save: vi.fn() } as never);
+  expect(named).toHaveBeenCalledWith("Jana");
+  expect(vi.mocked(openVuePopover).mock.calls.at(-1)![0]).toMatchObject({ title: "Contact Jana (dictionary)" });
+  named.mockRestore();
+});
+
