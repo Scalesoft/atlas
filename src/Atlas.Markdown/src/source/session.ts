@@ -216,6 +216,23 @@ function pageKey(url: unknown, title: unknown): string {
   return `${address}\n${String(title ?? '')}`
 }
 
+/**
+ * What Markdown has no form for but a block's identity carries (5.4, P7): alignment, column widths, cell colours, row heights.
+ * The same text anywhere on the page is the same block, and a block edited in its place keeps that place's.
+ */
+const LAYOUT = ['textAlign', 'colwidth', 'backgroundColor', 'height'] as const
+
+/** `read` with the layout of `original` where it has none of its own, node by node in the same places. */
+function withLayout(read: JSONContent, original: JSONContent): JSONContent {
+  if (read.type !== original.type) return read
+  let attrs = read.attrs
+  for (const key of LAYOUT) if (original.attrs?.[key] != null && read.attrs?.[key] == null) attrs = { ...attrs, [key]: original.attrs[key] }
+  const content = read.content?.map((child, index) => original.content?.[index] ? withLayout(child, original.content[index]!) : child)
+  return { ...read, ...(attrs ? { attrs } : {}), ...(content ? { content } : {}) }
+}
+/** The layout of a block and its descendants by place: what `withLayout` carries. */
+const layoutOf = (node: JSONContent): unknown => [LAYOUT.map(key => node.attrs?.[key] ?? null), ...(node.content ?? []).map(layoutOf)]
+
 function randomId(used: ReadonlySet<string>): string {
   const alphabet = '0123456789abcdefghijklmnopqrstuvwxyz'
   for (let length = 4; ; length++) {
@@ -365,6 +382,8 @@ class SourceSession implements MarkdownSourceSession {
   /** The page's tables a chart can draw from, by their id; a read cell's new id to the page's cell id. */
   private readonly linkedTables = new Map<string, JSONContent>()
   private readonly cellIds = new Map<string, string>()
+  /** The page's blocks by their Markdown, to carry their layout; `null` where two of one text differ in it. */
+  private layouts = new Map<string, JSONContent | null>()
   /** The top-level headings' attributes by id, and the ids the stored page has twice (not this session's to judge). */
   private readonly headings = new Map<string, Record<string, unknown>>()
   private readonly repeatedIds = new Set<string>()
@@ -570,6 +589,15 @@ class SourceSession implements MarkdownSourceSession {
     // A block whose text reads back as the same block written differently (a list's tightness) is shown as read back.
     const reread = new Set<typeof pending[number]>()
     for (let pass = 0; pass <= 2 * pending.length; pass++) {
+      const layouts = new Map<string, JSONContent | null>()
+      for (const entry of pending) {
+        if (ids.has(entry.index)) continue
+        const known = layouts.get(entry.key!)
+        layouts.set(entry.key!, known === undefined || (known && sameJson(layoutOf(known), layoutOf(json[entry.index]!))) ? json[entry.index]! : null)
+      }
+      // A segment read with other layouts is read again.
+      if (layouts.size !== this.layouts.size || [...layouts].some(([key, known]) => this.layouts.get(key) !== known)) this.segmentCache.clear()
+      this.layouts = layouts
       this.items = pending.map(entry => ({
         index: entry.index, json: json[entry.index]!, blanks: entry.blanks, separate: entry.separate,
         ...(ids.has(entry.index) ? { kind: 'protected' as const, id: ids.get(entry.index)! } : { kind: 'markdown' as const, key: entry.key! }),
@@ -633,9 +661,10 @@ class SourceSession implements MarkdownSourceSession {
     return typeof id === 'string' && !markdown.includes('\n') && !namesHeading(markdown, id) ? `${markdown} {#${id}}` : markdown
   }
 
-  /** Whether a heading holds more than `## Title` says (and its id, carried apart): aliases, a host's attributes. */
+  /** Whether a heading holds more than `## Title` says (and its id and layout, carried apart): aliases, a host's attributes. */
   private holdsMore(attrs: Record<string, unknown>): boolean {
-    return Object.keys(attrs).some(name => name !== 'level' && name !== 'headingId' && !sameJson(attrs[name] ?? null, this.plainHeading[name] ?? null))
+    return Object.keys(attrs).some(name => name !== 'level' && name !== 'headingId' && !(LAYOUT as readonly string[]).includes(name)
+      && !sameJson(attrs[name] ?? null, this.plainHeading[name] ?? null))
   }
 
   /** Markdown as the source reads it: runs of spaces inside a line are kept, not collapsed like HTML. */
@@ -669,7 +698,7 @@ class SourceSession implements MarkdownSourceSession {
     // A table a chart draws from is known by its id ({#id}): its rows and cells keep their ids by position, which Markdown
     // reads anew (dialect N4), and a chart read with it points at them again. A table or chart that moved is the same one.
     const original = node.type === 'table' && typeof node.attrs?.chartRef === 'string' ? this.linkedTables.get(node.attrs.chartRef) : undefined
-    if (original) node = this.withCellIds(node, original)
+    if (original) node = withLayout(this.withCellIds(node, original), original)
     const source = node.type === 'chart' && isRecord(node.attrs?.data) && isRecord(node.attrs.data.source) ? node.attrs.data.source : undefined
     if (source && Array.isArray(source.cells)) {
       const cells = (source.cells as unknown[][]).map(row => row.map(id => (typeof id === 'string' && this.cellIds.get(id)) || id))
@@ -751,7 +780,9 @@ class SourceSession implements MarkdownSourceSession {
     try {
       const parsed = this.parse(markdown)
       const read = parsed.childCount === 1 ? this.restore(parsed.child(0).toJSON() as JSONContent, true) : undefined
-      return read && sameJson(comparable(read), comparable(node.toJSON())) ? this.key(parsed.child(0), read.attrs) : undefined
+      const known = read && this.layouts.get(this.key(parsed.child(0), read.attrs))
+      const carried = read && known ? withLayout(read, known) : read
+      return carried && sameJson(comparable(carried), comparable(node.toJSON())) ? this.key(parsed.child(0), read.attrs) : undefined
     } catch { return undefined }
   }
 
@@ -859,7 +890,9 @@ class SourceSession implements MarkdownSourceSession {
             const json = this.restore(node.toJSON() as JSONContent, true)
             // A table or chart that got its page ids back is written with them, as the page's own block is.
             const linked = json.type === 'chart' || (json.type === 'table' && json.attrs?.chartRef) ? this.codec.schema.nodeFromJSON(json) : undefined
-            const item: SessionItem = { kind: 'markdown', key: linked ? this.key(linked, json.attrs, this.linkContext(linked)) : this.key(node, json.attrs), json: deepFreezePlainData(json) }
+            const key = linked ? this.key(linked, json.attrs, this.linkContext(linked)) : this.key(node, json.attrs)
+            const known = this.layouts.get(key)
+            const item: SessionItem = { kind: 'markdown', key, json: deepFreezePlainData(known ? withLayout(json, known) : json) }
             if (node.type.name !== 'heading') { parsed.push(item); return }
             // Markdown reads no heading id but from a heading's own block: such a heading is named.
             const offset = headings === headingLines.length ? headingLines[heading++] : undefined
@@ -1020,8 +1053,11 @@ class SourceSession implements MarkdownSourceSession {
       const sameSlots = removed.length === added.length
       added.forEach((item, index) => {
         if (item.kind === 'protected') { content.push(item.json); return }
+        // A block edited in its place keeps that place's layout.
+        const was = sameSlots && removed[index]!.kind === 'markdown' ? removed[index]!.json : undefined
         if (sameSlots) content.push(...removed[index]!.blanks)
-        content.push(carried.has(item) ? { ...item.json, attrs: { ...item.json.attrs, headingId: carried.get(item) } } : item.json)
+        const json = was ? withLayout(item.json, was) : item.json
+        content.push(carried.has(item) ? { ...json, attrs: { ...json.attrs, headingId: carried.get(item) } } : json)
       })
     }
     for (const [leftIndex, rightIndex] of pairs) {

@@ -77,6 +77,8 @@ Ochrana je výjimka: měření nad skutečnou wiki (352 stránek, 11 068 bloků)
 
 | Seznamy stejného druhu hned za sebou | Mezi nimi je řádek `<!-- -->`; bez něj by je Markdown přečetl jako jeden seznam. Řádek lze i napsat nebo smazat. Jinde než samostatně mezi dvěma seznamy je to obyčejný text. |
 | Tabulka, kterou GFM neunese (spojené buňky, víc bloků v buňce) | Píše se jako ```` ```a-table ```` a o ochraně rozhoduje skutečný round trip. |
+| Rozvržení bloku (5.4): zarovnání odstavce a nadpisu, šířky sloupců, barva buňky, výška řádku, zarovnání buňky jiné než sloupce | Nese ho identita bloku, jako adresa nese prezentaci obrázku: blok se stejným textem kdekoli na stránce (přesunutý, zkopírovaný) má rozvržení toho původního, upravený blok na svém místě rozvržení toho místa (po pozicích, jako id buněk) a tabulka, na kterou odkazuje graf, rozvržení podle svého `{#id}`. Zarovnání sloupce napsané v textu (`:---:`) má přednost. Dva bloky se stejným textem a jiným rozvržením se nepřenášejí: ten s rozvržením zůstane chráněný. |
+| Vnořený číslovaný seznam, který nezačíná od 1 | Oba writery ho po odstavci položky oddělí prázdným řádkem (CommonMark nechá odstavec přerušit jen seznam od 1). |
 
 Přenáší se jen to, co text na stránce určuje jednoznačně: adresa obrázku ve dvou velikostech, nebo odkaz, který je jinde na stránce obyčejným odkazem se stejnou adresou i textem, se nepřenáší (blok, který by tím ztratil, zůstane chráněný). Odkaz s vlastním popiskem (`"tip"`) zůstává odkazem. Mezery se drží jen uvnitř řádku: text bloku začíná a končí bez nich, jak ho čte editor dokumentu.
 
@@ -109,9 +111,8 @@ Chráněné zůstává (měření po úpravách: 108 bloků mimo staré bloky po
 
 - nadpis s aliasy uvnitř citace, informačního boxu nebo seznamu (zápis `{#id}` platí jen pro nadpis nejvyšší úrovně) a řádek závislostí pod požadavkem (odkazy `atlas://…` s vlastním tvarem);
 - přehled požadavků: oba writery ho píší jako vypočtený řádek „Stav nasazení: …“, který se nečte zpět (```` ```a-overview ```` mají jen ostatní druhy přehledu);
-- tabulka, na kterou odkazuje graf: čtení dává buňkám nová id (dialekt N4), samostatně upravená tabulka by se od grafu odpojila;
 - tabulka bez řádku záhlaví nebo se záhlavím v těle a s jiným zarovnáním buňky než sloupce: writery pro ni volí GFM, které to neunese;
-- komponenty bez zápisu, který by se četl zpět (OpenAPI, skrytý obsah, YouTrack úkol, graf s tabulkou mimo stránku), podtržení, zarovnání odstavce a nadpisu, šířky sloupců, barvy buněk, výšky řádků;
+- komponenty bez zápisu, který by se četl zpět (OpenAPI, skrytý obsah, YouTrack úkol, graf s tabulkou mimo stránku), podtržení;
 - text s mezerou na začátku nebo konci bloku a adresa, kterou čtení přepíše (znaky mimo ASCII v odkazu).
 
 ### Markdown dialekt editoru (doplněk 28. 9. 2026)

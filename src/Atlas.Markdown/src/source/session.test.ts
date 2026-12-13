@@ -243,13 +243,7 @@ describe('Markdown source session: protection', () => {
   // A table is written as GFM or, when GFM cannot carry it, as ```a-table: the round trip decides what either keeps.
   it.each<[string, 'lossy' | 'round-trip', () => JSONContent]>([
     ['underline', 'lossy', () => p(t('podtržené', [{ type: 'underline' }]))],
-    ['paragraph alignment', 'lossy', () => ({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t('Na střed')] })],
-    ['heading alignment', 'lossy', () => ({ type: 'heading', attrs: { level: 2, textAlign: 'right', headingId: 'aligned' }, content: [t('Vpravo')] })],
-    ['table column width', 'round-trip', () => table(tr(th('A', { colwidth: [160] })), tr(td('1', { colwidth: [160] })))],
-    ['table cell background', 'round-trip', () => table(tr(th('A')), tr(td('1', { backgroundColor: 'amber' })))],
-    ['table row height', 'round-trip', () => table(tr(th('A')), { type: 'tableRow', attrs: { height: 48 }, content: [td('1')] })],
     ['table header cell in the body', 'round-trip', () => table(tr(th('A')), tr(th('1')))],
-    ['table cell alignment differing from its header', 'round-trip', () => table(tr(th('A')), tr(td('1', { textAlign: 'right' })))],
   ])('protects a block Markdown cannot carry: %s', (_name, reason, build) => {
     const node = build()
     const value = rich([p('Před.'), node, p('Po.')])
@@ -260,6 +254,38 @@ describe('Markdown source session: protection', () => {
     expect(block.node).toEqual(node)
     expect(block.text).not.toBe('')
     expect(session.text).toBe(`Před.\n\n${protectedFence.lines(block.id, block.label, block.text).join('\n')}\n\nPo.\n`)
+    expectNoOp(session, value)
+  })
+
+  // 5.4 (P7): alignment, column widths, colours and row heights have no Markdown; the block's identity carries them, as an image's
+  // address carries its presentation: the same text anywhere is the same block, an edited block keeps its place's.
+  const aligned = (text: string): JSONContent => ({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t(text)] })
+  it.each<[string, (text: string) => JSONContent, string]>([
+    ['paragraph alignment', aligned, 'Na střed'],
+    ['heading alignment', text => ({ type: 'heading', attrs: { level: 2, textAlign: 'right', headingId: 'aligned' }, content: [t(text)] }), 'Vpravo'],
+    ['table column width', text => table(tr(th('A', { colwidth: [160] })), tr(td(text, { colwidth: [160] }))), 'jedna'],
+    ['table cell background', text => table(tr(th('A')), tr(td(text, { backgroundColor: 'amber' }))), 'jedna'],
+    ['table row height', text => table(tr(th('A')), { type: 'tableRow', attrs: { height: 48 }, content: [td(text)] }), 'jedna'],
+    ['table cell alignment differing from its header', text => table(tr(th('A')), tr(td(text, { textAlign: 'right' }))), 'jedna'],
+  ])('carries what Markdown cannot say by the block identity: %s', (_name, build, text) => {
+    const value = rich([p('Před.'), build(text), p('Po.')])
+    const session = open(value)
+    expect(session.blocks.size).toBe(0)
+    expectNoOp(session, value)
+    // As the schema holds them (defaults filled in), headings without their ids (a copy gets none).
+    const normalized = (blocks: JSONContent[], ids = true) => (codec.parseRichDocument(rich(blocks)).toJSON().content as JSONContent[])
+      .map(node => ids || node.type !== 'heading' ? node : { ...node, attrs: { ...node.attrs, headingId: null } })
+    // Edited in place, and moved and copied: the same text is the same block.
+    expect(normalized(contentOf(session.apply(session.text.replace(text, 'změna'))))).toEqual(normalized([p('Před.'), build('změna'), p('Po.')]))
+    const block = session.text.slice('Před.\n\n'.length, session.text.indexOf('\n\nPo.'))
+    expect(normalized(contentOf(session.apply(`Po.\n\n${block}\n\nPřed.\n\n${block}\n`)), false))
+      .toEqual(normalized([p('Po.'), build(text), p('Před.'), build(text)], false))
+  })
+
+  it('protects a block whose text the page shows with another layout too: its identity is ambiguous', () => {
+    const value = rich([aligned('Stejný text'), p('Stejný text'), aligned('Jiný text')])
+    const session = open(value)
+    expect([...session.blocks.values()].map(block => [block.reason, block.node])).toEqual([['round-trip', aligned('Stejný text')]])
     expectNoOp(session, value)
   })
 

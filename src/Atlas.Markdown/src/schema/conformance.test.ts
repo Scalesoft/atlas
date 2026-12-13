@@ -36,8 +36,6 @@ const corpusPath = local('../../../../tests/fixtures/content/conformance.json')
  * reasons, and when one here no longer is: the list only shrinks.
  */
 const PENDING: Readonly<Record<string, { reasons: string; why: string }>> = {
-  'block heading aligned': { reasons: 'lossy', why: 'Markdown carries no alignment of a paragraph or heading; carrying it by the block identity is 5.5 (P7).' },
-  'block table+chart': { reasons: 'round-trip', why: 'The table holds column widths, a colour, a row height and a cell aligned apart from its column, which Markdown does not carry; carrying them by identity is 5.5 (P7). Without them the pair is text (the next test).' },
 }
 
 /** Texts that look like Markdown or the dialect (the measurement of the analysis, §3). */
@@ -220,6 +218,8 @@ describe('Markdown contract of the schema', () => {
         const unchanged = session.apply(session.text)
         if (!unchanged.ok || unchanged.changed) mismatches.push(`${sample.name}: unchanged text ${unchanged.ok ? 'changes the page' : `is refused: ${unchanged.diagnostics[0]?.message}`}`)
         if (reasons) continue
+        // A block its Markdown names (a table a chart draws from, `{#id}`) is one block: a copy is not it again. The next test edits it.
+        if (!sample.inline && /^\{#/m.test(session.text)) continue
         // The edited block is read from its Markdown; a copy of a block after a paragraph is read from Markdown as well.
         const body = session.text.slice('Úvod.\n\n'.length)
         const at = session.text.lastIndexOf('po.')
@@ -237,12 +237,11 @@ describe('Markdown contract of the schema', () => {
     expect(Object.keys(PENDING).filter(name => !pending.has(name)), 'No longer protected: remove from PENDING').toEqual([])
   }, 180_000)
 
-  it('keeps a chart linked to the table it draws from when that table is edited in the source', () => {
-    // P5: a chart and its table were protected together. The table's cells keep their ids by position, so the chart stays linked.
+  it('keeps a chart linked to the table it draws from, and the table\'s layout, when that table is edited in the source', () => {
+    // P5: a chart and its table were protected together. The table's cells keep their ids by position, so the chart stays linked;
+    // P7: its column widths, colour, row height and a cell aligned apart from its column come back by the table's id the same way.
     const blocks = webDocument.document.content as JSONContent[]
-    const strip = (node: JSONContent): JSONContent => ({ ...node, ...(node.attrs ? { attrs: Object.fromEntries(Object.entries(node.attrs).filter(([key]) => !['colwidth', 'height', 'backgroundColor', 'textAlign'].includes(key))) } : {}),
-      ...(node.content ? { content: node.content.map(strip) } : {}) })
-    const table = strip(blocks.find(block => block.type === 'table')!), chart = blocks.find(block => block.type === 'chart')!
+    const table = blocks.find(block => block.type === 'table')!, chart = blocks.find(block => block.type === 'chart')!
     const session = createMarkdownSourceSession({ value: value([table, chart]), plugins: builtinPlugins() })
     try {
       expect([...session.blocks.values()].map(block => block.reason)).toEqual([])
@@ -252,6 +251,7 @@ describe('Markdown contract of the schema', () => {
       const [readTable, readChart] = (result.value.document.content as unknown as JSONContent[]).slice(1)
       const ids = (node: JSONContent): unknown => [node.attrs?.chartRef ?? null, ...(node.content ?? []).filter(child => child.type !== 'paragraph').map(ids)]
       expect(ids(readTable!)).toEqual(ids(table))
+      expect(difference(readTable, JSON.parse(JSON.stringify(table).replace('"Leden"', '"Březen"')))).toBeUndefined()
       const data = readChart!.attrs!.data as { source: unknown; grid: string[][] }
       expect(data.source).toEqual((chart.attrs!.data as { source: unknown }).source)
       expect(data.grid[1]![0]).toBe('Březen')
