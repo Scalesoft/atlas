@@ -54,7 +54,7 @@ const en: BoardsMessages = {
       toolbar: "Selection editing bar (Esc back to the item)",
       nudge: "Move the selection by 1 px (10 px with Shift), without a selection move the surface",
       resize: "Narrow, widen, shrink and enlarge the selected item by 1 px (10 px with Shift); for a component with content, width only",
-      connect: "Connect the selected item to a neighbor, Enter connects; on a selected connector L moves its end, Shift+L its start",
+      connect: "Connect the selected item to a neighbor, Shift and the arrows choose the connection point, Enter connects; on a selected connector L moves its end, Shift+L its start",
       selectAll: "Contents of the selected frame, press again for everything",
       duplicate: "Duplicate",
       group: "Group",
@@ -93,12 +93,14 @@ const en: BoardsMessages = {
       item_exists: "The change couldn't be saved: the item is already on the board.",
       operation_conflict: "The change couldn't be saved because of a concurrent edit.",
       invalid_board_change: "The change couldn't be saved: the value is not valid.",
+      schema_mismatch: "The block change couldn't be saved: the wiki got a newer version of the editor in the meantime. Refresh the page and edit the block again.",
     },
     thisBoard: "this board",
     page: (title: string) => (title ? `page ${title}` : "a page"),
     otherBoard: "another board",
     colleague: "Colleague",
     reloaded: "The board was reloaded.",
+    keptDropped: "Some unsaved changes from your last visit to the board could no longer be saved safely (the board changed in the meantime or is open in a newer version of Atlas); the board is loaded without them.",
   },
   timeline: {
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -132,8 +134,15 @@ const en: BoardsMessages = {
     removed: (count: number) => (count === 1 ? "Removed from board" : `Removed from board: ${count}`),
     deleted: (count: number) => (count === 1 ? "Item deleted" : `Items deleted: ${count}`),
     converted: "Note converted to a page; Undo brings the note back, the page stays in the space",
-    connecting: (from: string | undefined, to: string | undefined) => `Connect from ${from ?? "the item"}. ${to ? `Target: ${to}. Enter connects, Esc cancels.` : "Choose a target with the arrow keys, Enter connects, Esc cancels."}`,
-    reconnecting: (end: "source" | "target", to: string | undefined) => `Move the connector's ${end === "source" ? "start" : "end"}${to ? ` to ${to}` : ""}. Choose an item with the arrow keys, Enter moves it, Esc cancels.`,
+    connecting: (from: string | undefined, to: string | undefined) => `Connect from ${from ?? "the item"}. ${to ? `Target: ${to}. Shift and the arrow keys choose the connection point, Enter connects, Esc cancels.` : "Choose a target with the arrow keys, Enter connects, Esc cancels."}`,
+    reconnecting: (end: "source" | "target", to: string | undefined) => `Move the connector's ${end === "source" ? "start" : "end"}${to ? ` to ${to}` : ""}. Choose an item with the arrow keys, its connection point with Shift and the arrow keys, Enter moves it, Esc cancels.`,
+    anchor: (side: "top" | "right" | "bottom" | "left", at: number) => {
+      const corner = { top: at === 0 && "top left", right: at === 0 && "top right", bottom: at === 1 && "bottom right", left: at === 1 && "bottom left" }[side];
+      if (corner) return `Connection point: ${corner} corner.`;
+      const across = side === "top" || side === "bottom";
+      const where = at === 0.5 ? "middle" : at < 0.5 ? (across ? "left" : "top") : across ? "right" : "bottom";
+      return `Connection point: ${side} side, ${where}.`;
+    },
     selected: (count: number) => `Items selected: ${count}`,
     surfaceEdit: "Board surface. Tab moves through items, arrow keys move the view or the selection (Shift for more), Enter or F2 edits, Ctrl+Space offers what can be done with the item, Ctrl+Enter opens the card, L connects the selected item to another, on a connector L moves its end and Shift+L its start, plus and minus zoom, a double-click adds a note, slash opens commands, Ctrl+A selects all.",
     surfaceRead: "Board surface, read-only. Tab moves through items, arrow keys move the view, Ctrl+Space offers what can be done with the item, Ctrl+Enter opens the card, plus and minus zoom.",

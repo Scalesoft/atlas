@@ -1,3 +1,4 @@
+import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
 import { api, post } from "../api";
 import { appearanceColors } from "../appearance";
 import { liveObjectOf, liveObjects } from "../objects/liveObjects";
@@ -117,6 +118,9 @@ export interface NewBoardItem {
   text?: string; color?: BoardColor; targetResourceId?: string; from?: string; to?: string; props?: BoardProps;
 }
 export interface Geometry { x: number; y: number; width: number; height: number }
+/** Whether the changes write a block's node: the server refuses such a batch from an editor older than its own (BoardBlockSchemaGuard). */
+export const writesBlock = (changes: readonly BoardChange[]) => changes.some(change =>
+  (change.type === "create" && !!change.item.props && "block" in change.item.props) || (change.type === "set" && !!change.props && "block" in change.props));
 export type BoardChange =
   | { type: "create"; item: NewBoardItem }
   | ({ type: "move"; itemId: string } & Geometry)
@@ -167,8 +171,9 @@ export const boardApi = {
     return dto;
   },
   remove: (boardId: string) => api<void>(board(boardId), { method: "DELETE" }),
-  submit: async (boardId: string, operationId: string, changes: readonly BoardChange[]) => {
-    const body = JSON.stringify({ operationId, changes }), path = `${board(boardId)}/operations`;
+  /** `schema`: the block editor's schema the batch was written with, which a batch that writes a block names (`writesBlock`). */
+  submit: async (boardId: string, operationId: string, changes: readonly BoardChange[], schema?: MarkdownDocumentSchema) => {
+    const body = JSON.stringify({ operationId, changes, ...(schema && { schema }) }), path = `${board(boardId)}/operations`;
     // A batch sent as the page is hidden (a text saved before a reload, U3-1) outlives the page; browsers allow 64 KiB of such,
     // in bytes and over every keepalive request in flight (W4-1). One the browser refuses goes once more as an ordinary request.
     const keepalive = document.visibilityState === "hidden" && new Blob([body]).size < 60_000;

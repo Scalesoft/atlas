@@ -9,6 +9,9 @@ import diagramStyles from './style.css?raw'
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(), parse: vi.fn() }))
 vi.mock('mermaid', () => ({ default: mermaid }))
+// The render frame (frame.ts) cannot draw in jsdom: by default the page draws, as where a browser has no frame for it.
+const frame = vi.hoisted(() => ({ drawInFrame: vi.fn(async (): Promise<unknown> => undefined) }))
+vi.mock('./frame', () => frame)
 // The source editor (Monaco) mounts only where a fine pointer is (matchMedia, which jsdom lacks): a test that stubs it gets this double.
 const source = vi.hoisted(() => ({ ready: Promise.resolve(), options: undefined as undefined | Record<string, unknown>, setPeers: vi.fn() }))
 vi.mock('../../source', async original => ({ ...await original<typeof import('../../source')>(), mountSourceEditor: vi.fn(async (_host: HTMLElement, options: Record<string, unknown>) => {
@@ -97,6 +100,22 @@ describe('diagram module', () => {
     expect([...container.querySelectorAll('.md-diagram-foot .md-read-action')].map(button => button.getAttribute('aria-label'))).toEqual(['Otevřít diagram', 'Kopírovat zdroj diagramu'])
     expect(container.querySelector<HTMLElement>('.md-diagram-source-editor')!.hidden).toBe(true)
     expect(document.body.children).toHaveLength(1)
+  })
+  it('draws in the render frame where there is one, with the same configuration, and loads no Mermaid into the page', async () => {
+    const container = document.createElement('div'); document.body.append(container)
+    const abort = new AbortController(); aborts.push(abort)
+    frame.drawInFrame.mockResolvedValueOnce({ svg })
+    await diagramRuntime.render({ container, data, document: { type: 'doc' }, signal: abort.signal })
+    await vi.waitFor(() => expect(drawn(container)?.textContent).toBe('A'))
+    expect(frame.drawInFrame).toHaveBeenCalledWith(document, expect.objectContaining({ id: expect.stringMatching(/^md-diagram-\d+$/), source: data.source,
+      config: expect.objectContaining({ securityLevel: 'strict', htmlLabels: false, layout: 'dagre', look: 'classic', themeVariables: expect.objectContaining({ primaryColor: '#e3f4f7' }) }) }), expect.any(String))
+    expect(mermaid.initialize).not.toHaveBeenCalled(); expect(mermaid.render).not.toHaveBeenCalled()
+    // The parser's refusal from the frame is said at its line, as the page's own.
+    frame.drawInFrame.mockResolvedValueOnce({ parseError: { name: 'Error', message: 'Parse error', hash: { token: 'EOF', loc: { first_line: 2, last_line: 2 } } } })
+    const refused = document.createElement('div'); document.body.append(refused)
+    await diagramRuntime.render({ container: refused, data, document: { type: 'doc' }, signal: abort.signal })
+    await vi.waitFor(() => expect(refused.querySelector('[role=status]')?.textContent).toMatch(/^Řádek 2/))
+    expect(mermaid.render).not.toHaveBeenCalled()
   })
   it('preserves readable source on errors and does not paint after unmount', async () => {
     const container = document.createElement('div'); document.body.append(container)
@@ -751,10 +770,10 @@ describe('diagram module', () => {
       await new Promise(resolve => setTimeout(resolve, 10))
     }
     await new Promise(resolve => setTimeout(resolve, 300))
-    watching.disconnect()
     expect(probes).toEqual([])
-    // jsdom keeps no custom property in a style attribute's text: the theme changes by a class, as an app's theme switch does.
-    parent.style.setProperty('--accent-soft', '#ccddee')
+    // jsdom keeps no custom property in a style attribute's text: the theme changes by a class, as an app's theme switch does. Reading
+    // it again adds nothing to the diagram either (a probe there restyled the whole drawing at every class change of an ancestor).
+    parent.style.setProperty('--accent-soft', 'rgb(204, 221, 238)')
     host.classList.add('next-theme')
     for (let frame = 0; frame < 10; frame++) {
       host.style.transform = `translate(${frame}px, 1px)`
@@ -764,5 +783,8 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ themeVariables: expect.objectContaining({ primaryColor: '#ccddee' }) })))
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(mermaid.initialize).toHaveBeenCalledTimes(painted + 1)
+    watching.disconnect()
+    // The new drawing itself comes (its still copy on the page), no probe with it.
+    expect(probes.filter(node => node.nodeName === 'SPAN')).toEqual([])
   })
 })

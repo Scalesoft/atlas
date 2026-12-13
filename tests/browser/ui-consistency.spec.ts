@@ -90,7 +90,8 @@ test('controls are set in one typeface', async ({ page }) => {
           .map((element) => getComputedStyle(element).fontFamily.split(',')[0]!.replace(/["']/g, '').trim()),
       )],
   )
-  expect(families).toEqual(['DM Sans'])
+  // The family @fontsource-variable/dm-sans registers ("DM Sans" was registered by no one: the system font drew the app).
+  expect(families).toEqual(['DM Sans Variable'])
 })
 
 test('every dialog wears the same surface', async ({ page }) => {

@@ -142,7 +142,7 @@ it("counts typed text as unsaved work and still saves what an editor hands over 
   wrapper.unmount();
   wrapper = undefined;
   await flushPromises();
-  expect(api.submit).toHaveBeenCalledWith("b1", expect.any(String), [moved]);
+  expect(api.submit).toHaveBeenCalledWith("b1", expect.any(String), [moved], undefined);
   expect(hasUnsavedWork()).toBe(false);
 });
 
@@ -163,7 +163,7 @@ it("sits in the page's frame: reports itself to the shell's bar and is renamed i
   await field.trigger("blur");
   await flushPromises();
   expect(api.submit).toHaveBeenCalledTimes(1);
-  expect(api.submit.mock.calls[0]).toEqual(["b1", expect.any(String), [{ type: "rename", title: "Plán vydání" }]]);
+  expect(api.submit.mock.calls[0]).toEqual(["b1", expect.any(String), [{ type: "rename", title: "Plán vydání" }], undefined]);
   expect(wrapper.emitted("meta")?.at(-1)).toEqual([{ spaceId: "s1", title: "Plán vydání", canEdit: true }]);
   // An emptied title goes back to the saved one and sends nothing.
   await field.trigger("focus");

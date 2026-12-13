@@ -1,12 +1,12 @@
 import { getStraightPath, type Position } from "@vue-flow/core";
-import { curveThrough } from "./boardCurve";
+import { curveThrough, type Curve } from "./boardCurve";
 import type { BoardRoute, BoardSide, Geometry } from "./boardApi";
 
 /**
  * Where a connector runs (the elbow route): out of its start side and into its end side in right angles, around the cards in the
  * way (a shortest path with few bends over the grid of the cards' outlines, inflated by a margin), beside the routes laid before it,
- * corners rounded, jumps where it crosses a line. The board lays all its elbow connectors together (boardRouting.ts); curved and
- * straight ones between the same two items are spread apart (parallelOffsets). Pure functions, no Vue.
+ * corners rounded, jumps where it crosses a line. A curve goes the same way round a card in its way (curveRoute). The board lays all its
+ * connectors together (boardRouting.ts). Pure functions, no Vue.
  */
 export interface Point { x: number; y: number }
 export interface Port extends Point { side: BoardSide }
@@ -15,7 +15,7 @@ const directions: Record<BoardSide, Point> = { top: { x: 0, y: -1 }, right: { x:
 const steps = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
 const stepOf = (side: BoardSide) => steps.findIndex(step => step.x === directions[side].x && step.y === directions[side].y);
 const out = (port: Port, length: number): Point => ({ x: port.x + directions[port.side].x * length, y: port.y + directions[port.side].y * length });
-const inflate = (box: Geometry, by: number): Geometry => ({ x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by });
+export const inflate = (box: Geometry, by: number): Geometry => ({ x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by });
 /** Strictly inside: a line along a box's outline does not cross it. */
 const inside = (p: Point, b: Geometry) => p.x > b.x && p.x < b.x + b.width && p.y > b.y && p.y < b.y + b.height;
 const at = ({ x, y }: Point): Point => ({ x, y });
@@ -204,13 +204,7 @@ export const HOP = 5;
 export function roundedPath(points: readonly Point[], radius = 12, hops: readonly (readonly number[] | undefined)[] = []): string {
   const n = (value: number) => Math.round(value * 100) / 100;
   if (!points.length) return "";
-  const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
-  // A doubled point (cards not measured yet, a split not dragged yet) has no corner to round.
-  const radii = points.map((at, index) => {
-    const before = points[index - 1], after = points[index + 1];
-    const into = before ? length(before, at) : 0, away = after ? length(at, after) : 0;
-    return into && away ? Math.min(radius, into / 2, away / 2) : 0;
-  });
+  const radii = cornerRadii(points, radius);
   let d = `M${n(points[0]!.x)} ${n(points[0]!.y)}`;
   for (let index = 1; index < points.length; index++) {
     const a = points[index - 1]!, b = points[index]!, total = length(a, b);
@@ -218,7 +212,7 @@ export function roundedPath(points: readonly Point[], radius = 12, hops: readonl
     for (const at of total ? hops[index - 1] ?? [] : []) {
       if (at - HOP < free || at + HOP > total - radii[index]! - 1) continue;
       // Across: the arc bulges up; down: to the right, whichever way the line runs.
-      const ux = (b.x - a.x) / total, uy = (b.y - a.y) / total, sweep = (a.y === b.y ? ux : uy) > 0 ? 1 : 0;
+      const ux = (b.x - a.x) / total, uy = (b.y - a.y) / total, sweep = (Math.abs(ux) >= Math.abs(uy) ? ux : uy) > 0 ? 1 : 0;
       d += `L${n(a.x + ux * (at - HOP))} ${n(a.y + uy * (at - HOP))}A${HOP} ${HOP} 0 0 ${sweep} ${n(a.x + ux * (at + HOP))} ${n(a.y + uy * (at + HOP))}`;
       free = at + HOP;
     }
@@ -230,21 +224,78 @@ export function roundedPath(points: readonly Point[], radius = 12, hops: readonl
   return d;
 }
 
+const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+/** Each corner's radius: `radius`, at most half of the shorter segment beside it. A doubled point (cards not measured yet, a split not
+ * dragged yet) has no corner to round. */
+function cornerRadii(points: readonly Point[], radius: number): number[] {
+  return points.map((at, index) => {
+    const before = points[index - 1], after = points[index + 1];
+    const into = before ? length(before, at) : 0, away = after ? length(at, after) : 0;
+    return into && away ? Math.min(radius, into / 2, away / 2) : 0;
+  });
+}
+/** The line roundedPath draws (without jumps) as a polyline, each rounded corner by five points of its curve: where a later line crosses
+ * it and its label sits. */
+export function roundedLine(points: readonly Point[], radius: number): Point[] {
+  const radii = cornerRadii(points, radius);
+  // Two corners that meet (a segment twice the radius long) share a point: once, so no segment has no length.
+  return simplifyPoints(points.flatMap((b, index) => {
+    const r = radii[index]!;
+    if (!r) return [{ x: b.x, y: b.y }];
+    const a = points[index - 1]!, c = points[index + 1]!, into = length(a, b), away = length(b, c);
+    const p = { x: b.x - ((b.x - a.x) / into) * r, y: b.y - ((b.y - a.y) / into) * r }, q = { x: b.x + ((c.x - b.x) / away) * r, y: b.y + ((c.y - b.y) / away) * r };
+    return [0, 0.25, 0.5, 0.75, 1].map(t => ({ x: (1 - t) ** 2 * p.x + 2 * (1 - t) * t * b.x + t * t * q.x, y: (1 - t) ** 2 * p.y + 2 * (1 - t) * t * b.y + t * t * q.y }));
+  }));
+}
+const simplifyPoints = (points: Point[]) => points.filter((p, index) => !index || p.x !== points[index - 1]!.x || p.y !== points[index - 1]!.y);
+
+/** Whether the line runs on through its point `index` (a curve's sample, a point of a wide corner: up to 60°), not turning there (an
+ * elbow's right angle). */
+const smooth = (line: readonly Point[], index: number) => {
+  const a = line[index - 1], b = line[index], c = line[index + 1];
+  if (!a || !b || !c) return false;
+  const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+  return ux * vx + uy * vy > 0.5 * Math.hypot(ux, uy) * Math.hypot(vx, vy);
+};
 /**
- * Where `route` crosses `others` at right angles, strictly inside both segments: per segment of `route`, the distances from its
- * start, in order. Touching at a corner or an end, or running along another line, is no crossing.
+ * Where `route` crosses `others`, strictly inside both segments: per segment of `route`, the distances from its start, in order.
+ * Touching at a corner or an end, or running along another line, is no crossing. Any angle: a curve is crossed along its samples, and
+ * on a sample (where one of its segments ends and the next one goes on the same way) once.
  */
 export function crossings(route: readonly Point[], others: readonly (readonly Point[])[]): number[][] {
-  const theirs = segmentsOf(others);
+  const theirs = others.flatMap(other => other.slice(1).map((d, index) => [other[index]!, d, smooth(other, index)] as const));
+  const near = 1e-9;
   return route.slice(1).map((b, index) => {
-    const a = route[index]!, found: number[] = [];
+    const own = smooth(route, index);
+    const a = route[index]!, found: number[] = [], rx = b.x - a.x, ry = b.y - a.y, length = Math.hypot(rx, ry);
     const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
-    for (const s of theirs) {
-      if (y1 === y2 && x1 !== x2 && s.x1 === s.x2 && s.x1 > x1 && s.x1 < x2 && y1 > s.y1 && y1 < s.y2) found.push(Math.abs(s.x1 - a.x));
-      else if (x1 === x2 && y1 !== y2 && s.y1 === s.y2 && s.y1 > y1 && s.y1 < y2 && x1 > s.x1 && x1 < s.x2) found.push(Math.abs(s.y1 - a.y));
+    for (const [c, d, through] of theirs) {
+      if (Math.max(c.x, d.x) < x1 || Math.min(c.x, d.x) > x2 || Math.max(c.y, d.y) < y1 || Math.min(c.y, d.y) > y2) continue;
+      const sx = d.x - c.x, sy = d.y - c.y, denominator = rx * sy - ry * sx;
+      if (!denominator) continue;
+      const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denominator, u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denominator;
+      if ((t > near || (own && t > -near)) && t < 1 - near && (u > near || (through && u > -near)) && u < 1 - near) found.push(Math.max(0, t) * length);
     }
     return found.sort((p, q) => p - q);
   });
+}
+
+/** Whether a line (a polyline) runs through the inside of any of the boxes: along an outline or from one is not through. */
+export function runsThrough(line: readonly Point[], boxes: readonly Geometry[]): boolean {
+  for (let index = 1; index < line.length; index++) {
+    const a = line[index - 1]!, b = line[index]!, dx = b.x - a.x, dy = b.y - a.y;
+    for (const box of boxes) {
+      // Liang–Barsky: the part of the segment inside the box, then whether its middle lies strictly inside.
+      let t0 = 0, t1 = 1;
+      for (const [p, q] of [[-dx, a.x - box.x], [dx, box.x + box.width - a.x], [-dy, a.y - box.y], [dy, box.y + box.height - a.y]] as const) {
+        if (!p) { if (q < 0) t0 = 2; continue; }
+        const r = q / p;
+        if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+      }
+      if (t0 < t1 && inside({ x: a.x + dx * (t0 + t1) / 2, y: a.y + dy * (t0 + t1) / 2 }, box)) return true;
+    }
+  }
+  return false;
 }
 
 /** A connection point of a box: a side and the place along it, 0 and 1 its corners (from the left or the top), ½ its middle. */
@@ -261,6 +312,21 @@ export function nearestConnection(box: Geometry, p: Point): { side: BoardSide; a
   }).reduce((best, next) => (next.distance < best.distance ? next : best));
 }
 
+/** The connection points of a box clockwise from its top left corner, a quarter of a side apart: a corner belongs to the side it starts. */
+const around = (["top", "right", "bottom", "left"] as const).flatMap(side => [0, 1, 2, 3].map(step => ({ side, at: side === "top" || side === "right" ? step / 4 : 1 - step / 4 })));
+/**
+ * The connection point next to `current` along the box's outline in `direction` (a unit step: the arrow pressed): of its two neighbours
+ * the one that moves most that way, none when neither does (Up on a top side). The keyboard's way to place an end (BoardCanvas, L).
+ */
+export function stepConnection(box: Geometry, current: { side: BoardSide; at: number }, direction: Point): { side: BoardSide; at: number } {
+  const index = around.findIndex(point => { const p = pointOn(box, point.side, point.at), q = pointOn(box, current.side, current.at); return p.x === q.x && p.y === q.y; });
+  const here = pointOn(box, current.side, current.at);
+  const [best] = [around[(index + 1) % 16]!, around[(index + 15) % 16]!]
+    .map(point => { const p = pointOn(box, point.side, point.at); return { point, gain: (p.x - here.x) * direction.x + (p.y - here.y) * direction.y }; })
+    .filter(({ gain }) => gain > 0).sort((a, b) => b.gain - a.gain);
+  return index < 0 ? current : best?.point ?? current;
+}
+
 /** The point halfway along the line: where its label goes. */
 export function pointAtHalf(points: readonly Point[]): Point {
   const lengths = points.slice(1).map((point, index) => Math.hypot(point.x - points[index]!.x, point.y - points[index]!.y));
@@ -271,18 +337,6 @@ export function pointAtHalf(points: readonly Point[]): Point {
     left -= length;
   }
   return points.at(-1) ?? { x: 0, y: 0 };
-}
-
-/** How far each of several connectors between the same two items moves along its sides, spread around the middle; none for a single one. */
-export function parallelOffsets(edges: readonly { id: string; source: string; target: string }[], gap = 14): Map<string, number> {
-  const pairs = new Map<string, string[]>();
-  for (const edge of edges) {
-    const key = edge.source < edge.target ? `${edge.source}|${edge.target}` : `${edge.target}|${edge.source}`;
-    pairs.set(key, [...(pairs.get(key) ?? []), edge.id]);
-  }
-  const offsets = new Map<string, number>();
-  for (const ids of pairs.values()) if (ids.length > 1) ids.forEach((id, index) => offsets.set(id, (index - (ids.length - 1) / 2) * gap));
-  return offsets;
 }
 
 /**
@@ -302,18 +356,31 @@ export function sideOffsets(ends: readonly { key: string; card: string; side: Bo
   return offsets;
 }
 
+/** The corners of a curve that goes round a card: wide, and still inside routeElbow's margin round the card it bends at. */
+export const CURVE_RADIUS = 48;
+/** How far a curve keeps from a card before it goes round it. */
+const CURVE_MARGIN = 6;
+/**
+ * A curve without points placed by hand: the plain curve (boardCurve.ts) while it runs through none of the cards, else `around` (the
+ * elbow's route round them, drawn with CURVE_RADIUS corners). Its own cards as they are (it leaves them at their outline), the others
+ * with a margin.
+ */
+export function curveRoute(from: Port, to: Port, own: readonly Geometry[], near: readonly Geometry[], around: () => Point[]): { curve: Curve } | { points: Point[] } {
+  const curve = curveThrough(from, to, []);
+  return runsThrough(curve.samples, [...own, ...near.map(box => inflate(box, CURVE_MARGIN))]) ? { points: around() } : { curve };
+}
 /**
  * A connector's path and its label's point, as an edge and the preview of one being drawn route it (BoardEdge, BoardConnectorPreview):
- * curved and straight as Vue Flow draws them, the elbow around `boxes` (its own ends and the cards near them) with rounded corners.
+ * the elbow and the curve around `near` (the cards near it besides its `own` ends), the straight line as Vue Flow draws it.
  */
-export function connectorPath(route: BoardRoute, source: Port, target: Port, boxes: readonly Geometry[]): [string, number, number] {
+export function connectorPath(route: BoardRoute, source: Port, target: Port, own: readonly Geometry[], near: readonly Geometry[]): [string, number, number] {
   const ends = { sourceX: source.x, sourceY: source.y, targetX: target.x, targetY: target.y, sourcePosition: source.side as Position, targetPosition: target.side as Position };
-  // A curve drawn as a connector without points draws it (boardCurve.ts): the preview is the line it becomes.
-  if (route === "curved") { const { path, label } = curveThrough(source, target, []); return [path, label.x, label.y]; }
   if (route === "straight") { const [path, x, y] = getStraightPath(ends); return [path, x, y]; }
-  const points = routeElbow(source, target, boxes);
-  const middle = pointAtHalf(points);
-  return [roundedPath(points, 12), middle.x, middle.y];
+  const elbow = () => routeElbow(source, target, [...own, ...near]);
+  const curved = route === "curved" ? curveRoute(source, target, own, near, elbow) : undefined;
+  if (curved && "curve" in curved) return [curved.curve.path, curved.curve.label.x, curved.curve.label.y];
+  const points = curved?.points ?? elbow(), middle = pointAtHalf(points);
+  return [roundedPath(points, curved ? CURVE_RADIUS : 12), middle.x, middle.y];
 }
 /** The cards an elbow between two ports goes around: in a box around both, a card's width wider, without its own ends, at most 60. */
 export function cardsNear<T extends Geometry & { id: string }>(cards: readonly T[], source: Point, target: Point, ends: readonly (string | undefined)[]): T[] {

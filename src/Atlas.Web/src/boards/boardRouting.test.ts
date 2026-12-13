@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Geometry } from "./boardApi";
 import { autoSides } from "./boardFlow";
-import { cardsNear, routeElbow, simplify, type Point } from "./boardRoute";
+import { curveThrough } from "./boardCurve";
+import { cardsNear, crossings, roundedLine, routeElbow, simplify, type Point } from "./boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "./boardRouting";
 
 // As it is, watched: which lines look for the cards near them.
@@ -130,6 +131,110 @@ describe("connectors routed together", () => {
     const routes = createRouter()(inputs, cards);
     const starts = inputs.filter(one => one.source === "l1").map(one => routes.get(one.id)!.from.y);
     expect(new Set(starts).size).toBe(3);
+  });
+});
+
+describe("curved and straight connectors routed with the others", () => {
+  const a: Card = { id: "a", x: 0, y: 0, width: 120, height: 80 }, b: Card = { id: "b", x: 600, y: 0, width: 120, height: 80 };
+  const between: Card = { id: "m", x: 300, y: -20, width: 120, height: 120 };
+  /** Whether a polyline passes through a box's inside. */
+  const through = (line: readonly Point[], box: Geometry) => line.some((p, i) => {
+    const q = line[i + 1];
+    if (!q) return false;
+    for (let s = 0; s <= 20; s++) { const x = p.x + ((q.x - p.x) * s) / 20, y = p.y + ((q.y - p.y) * s) / 20; if (x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height) return true; }
+    return false;
+  });
+
+  it("draw a curve round a card in its way, and the plain curve while the way is clear", () => {
+    const clear = createRouter()([input("c", a, b, { route: "curved" })], [a, b]).get("c")!;
+    expect(clear.path).toBe(curveThrough(clear.from, clear.to, []).path);
+    const blocked = createRouter()([input("c", a, b, { route: "curved" })], [a, b, between]).get("c")!;
+    expect(through(clear.line, between)).toBe(true);
+    expect(through(blocked.line, between)).toBe(false);
+    // Smooth: its corners are wide arcs, no right angles.
+    expect(blocked.path).toMatch(/Q/);
+  });
+
+  it("keep a curve bent by hand where the person put it, and a straight line straight", () => {
+    const corners = [{ x: 360, y: 200 }];
+    const bent = createRouter()([input("c", a, b, { route: "curved", corners })], [a, b, between]).get("c")!;
+    expect(bent.manual).toBe(true);
+    expect(bent.path).toBe(curveThrough(bent.from, bent.to, corners).path);
+    const straight = createRouter()([input("s", a, b, { route: "straight" })], [a, b, between]).get("s")!;
+    expect(straight.path).toBe(`M${straight.from.x} ${straight.from.y}L${straight.to.x} ${straight.to.y}`);
+  });
+
+  it("spread the ends that share a side, as elbows do", () => {
+    const targets: Card[] = [0, 1, 2].map(i => ({ id: `t${i}`, x: 500, y: i * 140 - 140, width: 100, height: 60 }));
+    const routes = createRouter()(targets.map((target, i) => input(`k${i}`, a, target, { route: i ? "straight" : "curved" })), [a, ...targets]);
+    expect(new Set([...routes.values()].map(route => route.from.y)).size).toBe(3);
+  });
+
+  it("jump a line laid before them, and an elbow jumps a straight line laid before it", () => {
+    const c: Card = { id: "c", x: 300, y: -300, width: 80, height: 60 }, d: Card = { id: "d", x: 300, y: 300, width: 80, height: 60 };
+    const elbowFirst = createRouter()([input("1", a, b), input("2", c, d, { route: "straight" })], [a, b, c, d]);
+    expect(elbowFirst.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+    const curveLater = createRouter()([input("1", a, b, { route: "straight" }), input("2", c, d, { route: "curved" })], [a, b, c, d]);
+    expect(curveLater.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+    const elbowLater = createRouter()([input("1", c, d, { route: "straight" }), input("2", a, b)], [a, b, c, d]);
+    expect(elbowLater.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+  });
+
+  it("jump a curve where they cross it on one of its samples, and not at an elbow's corner they only touch", () => {
+    // The curve between two cards level with each other is straight, and its middle sample lies exactly on the vertical line.
+    const c: Card = { id: "c", x: 320, y: -300, width: 80, height: 60 }, d: Card = { id: "d", x: 320, y: 300, width: 80, height: 60 };
+    const routes = createRouter()([input("1", a, b, { route: "curved" }), input("2", c, d, { route: "straight" })], [a, b, c, d]);
+    expect(routes.get("2")!.path).toMatch(/A5 5 0 0 [01] /);
+    // Nor on the middle point of a curve's wide corner round a card, a turn of 28°.
+    const corner = roundedLine([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], 48);
+    expect(corner).toContainEqual({ x: 188, y: 12 });
+    expect(crossings([{ x: 188, y: -50 }, { x: 188, y: 100 }], [corner])[0]).toHaveLength(1);
+    // A line through an elbow's corner touches it there and does not jump.
+    expect(crossings([{ x: 0, y: 50 }, { x: 100, y: 50 }], [[{ x: 50, y: 0 }, { x: 50, y: 50 }, { x: 80, y: 50 }]])).toEqual([[]]);
+  });
+});
+
+describe("connector labels", () => {
+  const a: Card = { id: "a", x: 0, y: 0, width: 120, height: 80 }, b: Card = { id: "b", x: 600, y: 0, width: 120, height: 80 };
+  /** The label's box as the router reckons it: about 7 px a letter, one line. */
+  const box = (at: Point, text: string) => { const width = Math.min(240, 18 + 7 * text.length); return { x1: at.x - width / 2, x2: at.x + width / 2, y1: at.y - 12, y2: at.y + 12 }; };
+  const overlap = (p: ReturnType<typeof box>, q: { x1: number; x2: number; y1: number; y2: number }) => p.x1 < q.x2 && q.x1 < p.x2 && p.y1 < q.y2 && q.y1 < p.y2;
+  const boxOfCard = (card: Card) => ({ x1: card.x, x2: card.x + card.width, y1: card.y, y2: card.y + card.height });
+
+  it("moves along its line off a card that sits on the line's middle", () => {
+    const sitting: Card = { id: "m", x: 320, y: 20, width: 80, height: 40 };
+    const route = createRouter()([input("1", a, b, { route: "straight", label: "schváleno" })], [a, b, sitting]).get("1")!;
+    expect(route.label.y).toBe(40);
+    expect(overlap(box(route.label, "schváleno"), boxOfCard(sitting))).toBe(false);
+  });
+
+  it("moves off the label of a line laid before it, and stays where it was slid to by hand", () => {
+    // Two lines between the same cards run 16 px apart: their labels in the middle would cover each other.
+    const routes = createRouter()([input("1", a, b, { route: "straight", label: "první" }), input("2", a, b, { route: "straight", label: "druhý" })], [a, b]);
+    const one = routes.get("1")!.label, two = routes.get("2")!.label;
+    expect(one.x).toBe(360);
+    expect(overlap(box(one, "první"), box(two, "druhý"))).toBe(false);
+    const slid = createRouter()([input("1", a, b, { route: "straight", label: "první" }), input("2", a, b, { route: "straight", label: "druhý", labelAt: 0.5 })], [a, b]);
+    expect(slid.get("2")!.label.x).toBe(360);
+  });
+
+  it("comes back to the middle when the label that pushed it away goes, once a drag ends, or when its line is deleted", () => {
+    // Ends on fixed connection points: the second line's route never changes, only the first one's label moves.
+    const one = (at: number) => input("1", a, b, { route: "straight", label: "první", fromAt: at, toAt: at });
+    const two = input("2", a, b, { route: "straight", label: "druhý", fromAt: 0.6, toAt: 0.6 });
+    const route = createRouter();
+    expect(route([one(0.4), two], [a, b]).get("2")!.label.x).not.toBe(360);
+    // The first line is dragged up out of the way: the other label holds still while the drag runs, and takes the middle when it ends.
+    expect(route([one(0.1), two], [a, b], false).get("2")!.label.x).not.toBe(360);
+    expect(route([one(0.1), two], [a, b]).get("2")!.label.x).toBe(360);
+    const again = createRouter();
+    again([one(0.4), two], [a, b]);
+    expect(again([two], [a, b]).get("2")!.label.x).toBe(360);
+  });
+
+  it("stays in the middle without a text", () => {
+    const sitting: Card = { id: "m", x: 320, y: 20, width: 80, height: 40 };
+    expect(createRouter()([input("1", a, b, { route: "straight" })], [a, b, sitting]).get("1")!.label).toEqual({ x: 360, y: 40 });
   });
 });
 

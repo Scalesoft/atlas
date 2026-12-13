@@ -63,7 +63,7 @@ function withinBudget(label, actual, budget) {
   }
 }
 
-test('no Monaco or Scalar code is statically reachable from any public entry', () => {
+test('no Monaco, Scalar or Mermaid bundle is statically reachable from any public entry', () => {
   for (const entry of report.entries) {
     for (const name of entry.eager) {
       const chunk = report.chunk(name)
@@ -71,12 +71,14 @@ test('no Monaco or Scalar code is statically reachable from any public entry', (
       assert.ok(!chunk.scalar, `${entry.name} statically loads Scalar code in ${name}`)
     }
     for (const asset of entry.referencedAssets) {
-      assert.ok(!/\.worker-|scalar-standalone/.test(asset), `${entry.name} references ${asset} from an eager chunk`)
+      assert.ok(!/\.worker-|scalar-standalone|mermaid-standalone/.test(asset), `${entry.name} references ${asset} from an eager chunk`)
     }
   }
   assert.ok(report.monaco.editor, 'The lazy source editor chunk (Monaco + editor worker) must exist')
   assert.ok(!report.eagerUnion.includes(report.monaco.editor.name), 'The source editor chunk must be lazy')
   assert.equal(report.scalar.length, 1, 'Scalar ships as exactly one separate hashed asset')
+  // The diagrams' render frame (plugins/diagrams/frame.ts) loads Mermaid's browser bundle as a file of its own when a page first draws.
+  assert.equal(report.assets.filter(item => /mermaid-standalone/.test(item.name)).length, 1, 'Mermaid\'s browser bundle ships as exactly one separate hashed asset')
 })
 
 test('worker options keep a literal type, which a host Vite needs to rebundle the workers', () => {

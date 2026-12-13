@@ -1,13 +1,18 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
-import { mapTextPosition, markdownOutsideCarets, mergeTexts, textEdits } from '../../core'
+import { mapTextPosition, markdownChartPalette, markdownOutsideCarets, mergeTexts, textEdits } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
 import { cleanPaste, describeParseError, twoDiagramsProblem, unsafeProblem, withoutFetches, type DiagramProblem } from './problems'
 import { diagramDrawing, themeCss } from './drawing'
+import { drawInFrame, type DiagramResult } from './frame'
+import type { MermaidConfig } from 'mermaid'
 import { flowLine, readFlowchart, setDirection } from './flowchart'
 import { attachDiagramHandles } from './diagramHandles'
+import { attachPreviewZoom } from './previewZoom'
 import { readClasses } from './classDiagram'
+import { readEr } from './er'
+import { readMindmap } from './mindmap'
 import { readSequence } from './sequence'
 import { readState } from './state'
 import styles from './style.css?inline'
@@ -68,24 +73,27 @@ const hex = (channels: ArrayLike<number>) => `#${Array.from(channels).slice(0, 3
 /** Two #rrggbb colours mixed, `share` of the second. */
 const mixHex = (a: string, b: string, share: number) => hex([1, 3, 5].map(at => Math.round(parseInt(a.slice(at, at + 2), 16) * (1 - share) + parseInt(b.slice(at, at + 2), 16) * share)))
 
-/** Mermaid derives further colors from hex values, so normalize editor CSS colors first. */
+/**
+ * Mermaid derives further colors from hex values, so normalize editor CSS colors first. Read from the container's computed tokens
+ * only: a probe element inside the diagram (as before) restyled the whole drawing (`:last-child`, `:has()`) at every re-read, which
+ * follows any class change of an ancestor (a board's gesture, a selection, the sidebar).
+ */
 function diagramTheme(container: HTMLElement) {
   const doc = container.ownerDocument, view = doc.defaultView
   const style = view?.getComputedStyle(container)
-  const probe = doc.createElement('span'); probe.hidden = true; container.append(probe)
   const color = (token: string, fallback: string) => {
     const value = style?.getPropertyValue(token).trim() || fallback
     if (/^#[\da-f]{6}$/i.test(value)) return value
     if (/^#[\da-f]{3}$/i.test(value)) return `#${value.slice(1).split('').map(character => character.repeat(2)).join('')}`
-    probe.style.color = value
-    const computed = view?.getComputedStyle(probe).color ?? ''
-    const rgb = computed.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/)
+    const rgb = value.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/)
     if (rgb) return hex(rgb.slice(1, 4).map(Number))
-    // A browser keeps a computed oklch() or color-mix() colour as it is, not as rgb(): one painted pixel gives it in sRGB.
-    const pixel = computed ? pixelOf(doc) : false
+    // Anything else CSS reads as a colour (a name, oklch(), color-mix()): one pixel painted in it gives it in sRGB. A value the canvas
+    // refuses leaves the last fill as it was, which the sentinel tells.
+    const pixel = pixelOf(doc)
     if (!pixel) return fallback
+    pixel.fillStyle = '#010203'; pixel.fillStyle = value
+    if (pixel.fillStyle === '#010203') return fallback
     pixel.clearRect(0, 0, 1, 1)
-    pixel.fillStyle = computed
     pixel.fillRect(0, 0, 1, 1)
     const painted = pixel.getImageData(0, 0, 1, 1).data
     return painted[3] ? hex(painted) : fallback
@@ -95,7 +103,6 @@ function diagramTheme(container: HTMLElement) {
   const text = color('--text', '#102f36'), muted = color('--text-dim', '#49676e')
   // The accent a third of the way to the text: an outline that reads at 3:1 on the light and the dark ground (the bare accent was 2.4:1).
   const border = mixHex(accent, text, 0.35)
-  probe.remove()
   return {
     fontFamily: style?.getPropertyValue('--font-sans').trim() || 'Inter, ui-sans-serif, sans-serif', fontSize: '14px',
     background, primaryColor: primary, primaryBorderColor: border, primaryTextColor: text,
@@ -114,8 +121,7 @@ function diagramTheme(container: HTMLElement) {
     ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`pie${index + 1}`, pieColors[index % pieColors.length]!])), pieStrokeColor: background, pieOuterStrokeColor: border, pieOpacity: '1',
   }
 }
-// shortcut: a copy of the charts plugin's palette (a plugin reaches no other plugin); share it through core once a third one needs it.
-const pieColors = ['#3997a9', '#9b8ac4', '#d6ac68', '#689c87', '#c37b86', '#6b91bc', '#b68d6e', '#81949a']
+const pieColors = markdownChartPalette
 
 /**
  * Mermaid asks every line it draws for its length (`getTotalLength`), which lays the whole page out once per line (a third of a second on
@@ -178,6 +184,28 @@ async function withTextsAside<T>(doc: Document, draw: () => Promise<T>): Promise
     reads.forEach(({ proto, name }, index) => own[index] ? Object.defineProperty(proto!, name, own[index]!) : delete proto![name])
     back()
   }
+}
+
+/**
+ * Mermaid in the page itself, where the render frame cannot draw (frame.ts): in a scratch element of the document, with the texts of
+ * the drawings shown set aside and the lines measured detached while it does. The parser is asked only once drawing failed: render
+ * parses the source itself, and a parse first made every drawing parse twice.
+ */
+async function drawInPage(doc: Document, id: string, source: string, config: MermaidConfig, lifetime: AbortSignal): Promise<DiagramResult> {
+  // Text measured before the page's web font has loaded would be measured in the fallback (the characters of the source decide which
+  // faces of it are needed, a Czech one the latin-ext one too).
+  const theme = config.themeVariables as { fontFamily?: string; fontSize?: string } | undefined
+  const [mermaid] = await Promise.all([loadMermaid(), theme?.fontFamily ? doc.fonts?.load(`${theme.fontSize ?? '14px'} ${theme.fontFamily}`, source).catch(() => []) : undefined])
+  const scratch = doc.createElement('div'); scratch.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none'; doc.body.append(scratch)
+  const removeScratch = () => scratch.remove()
+  lifetime.addEventListener('abort', removeScratch, { once: true })
+  try {
+    mermaid.initialize(config)
+    try { return { svg: (await withTextsAside(doc, () => withDetachedPaths(doc, () => mermaid.render(id, source, scratch)))).svg } } catch (failure) {
+      try { await mermaid.parse(source) } catch (cause) { return { parseError: cause } }
+      throw failure
+    }
+  } finally { lifetime.removeEventListener('abort', removeScratch); scratch.remove() }
 }
 
 /** A drawing of its own: an element whose shadow root holds the SVG and its stylesheet, away from the page's styles. */
@@ -306,6 +334,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     figure.append(visual, caption, message, foot, panel); container.append(style, figure)
     // What a reader may do with the diagram too (J1.3): enlarge the drawing, take its source.
     const current = () => drawing.stage.querySelector<SVGSVGElement>(':scope > svg:not([data-leaving])')
+    // Fit, out, natural size, in (and Ctrl with the wheel) in the dialog's preview: it opens with the preview's own fitting.
+    const previewZoom = attachPreviewZoom({ pane: previewPane, host: drawing.host, drawing: current, zoomed: () => handles?.refresh() })
+    previewPane.append(previewZoom.controls)
     const zoom = (opener: HTMLElement) => {
       const drawn = current(); if (!drawn) return
       zoomMarkdownBlock({ opener, editor: context.editor, signal, label: context.data.caption || diagramsStrings.title, render(body) {
@@ -382,7 +413,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     let open: { dialog: HTMLDialogElement; release: () => void; still: HTMLElement } | undefined
     const restHint = () => !editable() ? diagramsStrings.viewHint : readFlowchart(context.data.source) ? diagramsStrings.editHintFlowchart
       : readSequence(context.data.source) ? diagramsStrings.editHintSequence : readState(context.data.source) ? diagramsStrings.editHintState
-      : readClasses(context.data.source) ? diagramsStrings.editHintClass : diagramsStrings.editHint
+      : readClasses(context.data.source) ? diagramsStrings.editHintClass : readEr(context.data.source) ? diagramsStrings.editHintEr
+      : readMindmap(context.data.source) ? diagramsStrings.editHintMindmap : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
     const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : context.data.caption || diagramsStrings.title)
@@ -440,7 +472,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const still = stillCopy(); figure.replaceChild(still, visual)
         previewPane.prepend(visual); sourceSide.append(message)
         panel.hidden = false; dialog.append(panel); doc.body.append(dialog)
-        drawing.host.toggleAttribute('data-zoomed', true)
+        drawing.host.toggleAttribute('data-zoomed', true); previewZoom.reset()
         const unregister = registerMarkdownOverlay(context.editor!, dialog, { modal: true })
         const release = () => { unlisten(); unregister() }
         dialog.addEventListener('cancel', event => { event.preventDefault(); showEditor(false); returnFocus() })
@@ -583,58 +615,50 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
         const found = unsafeProblem(data.source)
         if (found) { sayProblem(found); return false }
         try {
-          const mermaid = await loadMermaid()
-          if (stopped || signal.aborted || current !== generation) return false
           const render = async () => {
-            // Mermaid holds the main thread while it lays a drawing out (seconds for a large one): a drawing due while a line is dragged
-            // (in any diagram of the page) waits for the release, and one the source has moved on from meanwhile is not made at all.
+            // Mermaid held the main thread while it laid a drawing out (seconds for a large one), and a browser without the render
+            // frame still does: a drawing due while a line is dragged (in any diagram of the page) waits for the release, and one the
+            // source has moved on from meanwhile is not made at all.
             await Promise.all([...handlesOnPage].map(item => item.idle()))
             if (stopped || signal.aborted || current !== generation) return false
             const started = performance.now()
-            const scratch = doc.createElement('div'); scratch.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none'; doc.body.append(scratch)
-            const removeScratch = () => scratch.remove()
-            renderLifetime.signal.addEventListener('abort', removeScratch, { once: true })
-            try {
-              normalizeDiagram(data)
-              const themeVariables = diagramTheme(container); themeSignature = JSON.stringify(themeVariables)
-              // ELK lays a large flowchart out on the reader's main thread for seconds: past its limit the classic layout draws it.
-              const edges = data.layout === 'elk' ? edgeCount(data.source) : 0
-              const elkTooLarge = edges > ELK_EDGE_LIMIT
-              // A Gantt chart is as wide as what it is drawn in, the scratch element of no width (300 px): it gets the width it is shown at
-              // (the drawing's, or before the first one the block's without its padding).
-              const contentWidth = () => { const style = view?.getComputedStyle(visual); return visual.clientWidth - (parseFloat(style?.paddingLeft ?? '') || 0) - (parseFloat(style?.paddingRight ?? '') || 0) }
-              const gantt = data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] === 'gantt'
-              const shownWidth = gantt ? (hasVisual ? drawing.stage.clientWidth : contentWidth()) || undefined : undefined
-              // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
-              mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: DIAGRAM_EDGE_LIMIT,
-                layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: themeCss(themeVariables.edgeLabelBackground), suppressErrorRendering: true, htmlLabels: false,
-                flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
-                sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
-                gantt: { useWidth: shownWidth },
-                secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
-              })
-              const drawable = withoutFetches(data.source)
-              let id: string
-              do { id = `md-diagram-${++nextDiagram}` } while (doc.getElementById(id))
-              let svg: string
-              try { ({ svg } = await withTextsAside(doc, () => withDetachedPaths(doc, () => mermaid.render(id, drawable, scratch)))) } catch (failure) {
-                if (stopped || signal.aborted || current !== generation) return false
-                // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays. Asked only
-                // once drawing failed: render parses the source itself, and a parse first made every drawing parse twice.
-                try { await mermaid.parse(drawable) } catch (cause) {
-                  if (!stopped && !signal.aborted && current === generation) sayProblem(twoDiagramsProblem(data.source) ?? describeParseError(cause, data.source))
-                  return false
-                }
-                throw failure
-              }
-              if (stopped || signal.aborted || current !== generation) return false
-              const drawn = diagramDrawing(svg, doc)
-              if (!drawn) throw new Error(diagramsStrings.invalidSource)
-              drawingCost = performance.now() - started
-              show(drawn, data.source); mark(undefined)
-              if (elkTooLarge) say(diagramsStrings.elkTooLarge(edges, ELK_EDGE_LIMIT)); else if (keepNote) keepNote = false; else say('')
-              return true
-            } finally { renderLifetime.signal.removeEventListener('abort', removeScratch); scratch.remove() }
+            normalizeDiagram(data)
+            const themeVariables = diagramTheme(container); themeSignature = JSON.stringify(themeVariables)
+            // ELK lays a large flowchart out on the reader's main thread for seconds: past its limit the classic layout draws it.
+            const edges = data.layout === 'elk' ? edgeCount(data.source) : 0
+            const elkTooLarge = edges > ELK_EDGE_LIMIT
+            // A Gantt chart is as wide as what it is drawn in, the scratch element of no width (300 px): it gets the width it is shown at
+            // (the drawing's, or before the first one the block's without its padding).
+            const contentWidth = () => { const style = view?.getComputedStyle(visual); return visual.clientWidth - (parseFloat(style?.paddingLeft ?? '') || 0) - (parseFloat(style?.paddingRight ?? '') || 0) }
+            const gantt = data.source.split('\n').find(line => line.trim() && !/^\s*%%/.test(line))?.trim().split(/\s/)[0] === 'gantt'
+            const shownWidth = gantt ? (hasVisual ? drawing.stage.clientWidth : contentWidth()) || undefined : undefined
+            // layout/look: Mermaid 12 defaults to ELK and the "neo" look; stored diagrams keep the drawing they had.
+            const config: MermaidConfig = { startOnLoad: false, securityLevel: 'strict', maxTextSize: DIAGRAM_SOURCE_LIMIT, maxEdges: DIAGRAM_EDGE_LIMIT,
+              layout: elkTooLarge ? 'dagre' : data.layout ?? 'dagre', look: 'classic', theme: 'base', themeVariables, themeCSS: themeCss(themeVariables.edgeLabelBackground), suppressErrorRendering: true, htmlLabels: false,
+              flowchart: { htmlLabels: false, curve: data.curve ?? 'basis', padding: 16, nodeSpacing: 38, rankSpacing: 48 },
+              sequence: { actorMargin: 48, boxMargin: 12, messageMargin: 34 },
+              gantt: { useWidth: shownWidth },
+              secure: ['securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'theme', 'themeVariables', 'themeCSS'],
+            }
+            const drawable = withoutFetches(data.source)
+            let id: string
+            do { id = `md-diagram-${++nextDiagram}` } while (doc.getElementById(id))
+            const result = await drawInFrame(doc, { id, source: drawable, config }, themeVariables.fontFamily)
+              ?? await drawInPage(doc, id, drawable, config, renderLifetime.signal)
+            if (stopped || signal.aborted || current !== generation) return false
+            // The parser's error, at its line in Czech, instead of a raw render failure; the last good drawing stays.
+            if ('parseError' in result) {
+              // Whether a caption the copy carried belongs to the first diagram is asked of Mermaid in the page; only after a failure.
+              const two = await twoDiagramsProblem(data.source, text => loadMermaid().then(mermaid => mermaid.parse(text)).then(() => true, () => false))
+              if (!stopped && !signal.aborted && current === generation) sayProblem(two ?? describeParseError(result.parseError, data.source))
+              return false
+            }
+            const drawn = diagramDrawing(result.svg, doc)
+            if (!drawn) throw new Error(diagramsStrings.invalidSource)
+            drawingCost = performance.now() - started
+            show(drawn, data.source); mark(undefined)
+            if (elkTooLarge) say(diagramsStrings.elkTooLarge(edges, ELK_EDGE_LIMIT)); else if (keepNote) keepNote = false; else say('')
+            return true
           }
           // In view: the block (or the dialog's preview it was moved to) meets the window.
           const seen = () => { const box = visual.getBoundingClientRect(); return box.bottom > 0 && box.right > 0 && box.top < (view?.innerHeight ?? 0) && box.left < (view?.innerWidth ?? 0) }
@@ -834,7 +858,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
       composition.destroy(); themeObserver?.disconnect(); editors.delete(figure); signal.removeEventListener('abort', stop); showEditor(false, true)
       if (handles) handlesOnPage.delete(handles)
-      handles?.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
+      handles?.destroy(); previewZoom.destroy(); unwatchPeers?.(); if (monaco) shareCaret(undefined); monaco?.destroy(); monaco = undefined
     }
     signal.addEventListener('abort', stop, { once: true })
     if (signal.aborted) stop(); else paint(0)

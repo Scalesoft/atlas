@@ -52,6 +52,15 @@ describe('editing a message', () => {
   it('adds a message above another or after all, moves one across a block and removes one', () => {
     expect(addMessage(source, 'U', 'K', 1, 'Nová')).toEqual({ source: source.replace('  api-gw-->>', '  U->>K: Nová\n  api-gw-->>'), index: 1 })
     expect(addMessage(`${source}\n`, 'K', 'K', undefined, 'Sám')).toEqual({ source: `${source}\n  K->>K: Sám`, index: 3 })
+    // Dropped past the edges of blocks (their opening, `else`, `end`) that lie between it and the message below, it goes above as many
+    // of their lines: out of the block above its first message, into it below its last one.
+    const blocks = 'sequenceDiagram\n  K->>S: a\n  loop Každou minutu\n    %% komentář\n    S->>K: b\n  end\n'
+    expect(addMessage(blocks, 'K', 'S', 1, 'Nová', 1)!.source.split('\n').slice(2, 5)).toEqual(['  K->>S: Nová', '  loop Každou minutu', '    %% komentář'])
+    expect(addMessage(blocks, 'K', 'S', 1, 'Nová', 0)!.source.split('\n').slice(3, 6)).toEqual(['    %% komentář', '    K->>S: Nová', '    S->>K: b'])
+    expect(addMessage(blocks, 'K', 'S', undefined, 'Nová', 1)!.source.split('\n').slice(4)).toEqual(['    S->>K: b', '    K->>S: Nová', '  end'])
+    expect(addMessage(blocks, 'K', 'S', undefined, 'Nová', 0)!.source.split('\n').slice(5)).toEqual(['  end', '  K->>S: Nová'])
+    // Never further than the lines of blocks there are.
+    expect(addMessage(blocks, 'K', 'S', 1, 'Nová', 5)!.source.split('\n')[2]).toBe('  K->>S: Nová')
     // Down past `end` leaves the loop (its index stays); past another message they change places; never up into the declarations.
     const down = moveMessage(source, 2, 1)!
     expect([down.source.split('\n').slice(6), down.index]).toEqual([['  loop Každou minutu', '  end', '    K-)api-gw: Ping'], 2])

@@ -18,6 +18,7 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, ref, 
 import { landFocus, opensActions } from "../../keyboard/navigation";
 import { objectCardViews } from "../../boards/objectViews";
 import { liveObjects } from "../../objects/liveObjects";
+import { plainTitle } from "../../objects/relationsApi";
 import { geometryOf } from "../../boards/geometry";
 import { defaultBoardSettings, maxBatchChanges, type BoardBlockNode, type BoardChange, type BoardColor, type BoardEdit, type BoardLinksShow, type ObjectEdit, type BoardPropsPatch, type BoardSettings, type BoardSide, type Geometry } from "../../boards/boardApi";
 import { resolvePasteItems, type BoardInsert, type PickedObject, type YouTrackIssueSnapshot } from "../../boards/boardBlockNodes";
@@ -42,7 +43,7 @@ import { actionsMenuReady, loadActionsMenu } from "./canvas/actionsMenuChunk";
 import { boardToolKeys } from "../../boards/boardKeymap";
 import { arrangeChanges, COLLAPSED_GROUP, collapsedOwners, containerAt, dropTargets, dropTargetsOf, escapeSelection, groupChanges, membersOf, ungroupChanges, withMembers } from "../../boards/boardGroups";
 import { loadConnectorStyle, rememberConnectorStyle, saveConnectorStyle, type ConnectorStyle } from "../../boards/boardConnectorStyle";
-import { nearestConnection, pointOn, type Port } from "../../boards/boardRoute";
+import { nearestConnection, pointOn, stepConnection, type Port } from "../../boards/boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "../../boards/boardRouting";
 import { linkOf, neighbourhood, pathBetween, type Highlight } from "../../boards/boardNeighbours";
 import type { BoardItem } from "../../boards/boardModel";
@@ -116,7 +117,8 @@ const props = withDefaults(defineProps<{
   preselect?: string | null;
   /** The surface's accessible description when it is not a board's (the relations graph); a board's own by default. */
   ariaLabel?: string;
-  /** Fitting never zooms out past this (a small read-only graph stays legible, its overflow is panned to). */
+  /** Fitting never zooms out past this (a small read-only graph stays legible, its overflow is panned to). Given, it also replaces the
+   * readable zoom a board opens at on a phone (the gallery's example opens whole at any width). */
   fitMinZoom?: number;
   /** The board's id: with it the view and selection are kept for the way back (boardPlace.ts). */
   placeKey?: string;
@@ -161,8 +163,9 @@ function showDropTarget(next: ReadonlySet<string>) {
   if (next.size !== landing.value.size || [...next].some(id => !landing.value.has(id))) landing.value = next;
 }
 /** Connecting from the keyboard (L on one selected item, J1): the item it starts at and the one the arrows chose. Moving an end of the
- * selected connector (L its end, Shift+L its start): `edge` and the end that moves; `from` is the end that stays. */
-const linking = shallowRef<{ from: string; to?: string; edge?: string; end?: "source" | "target" } | null>(null);
+ * selected connector (L its end, Shift+L its start): `edge` and the end that moves; `from` is the end that stays. `anchor`: the
+ * connection point Shift and the arrows chose on `to`. */
+const linking = shallowRef<{ from: string; to?: string; edge?: string; end?: "source" | "target"; anchor?: { side: BoardSide; at: number } } | null>(null);
 const minimap = ref(false);
 const settingsOpen = ref(false);
 const connecting = ref(false);
@@ -272,11 +275,18 @@ const edges = computed(() => {
   });
 });
 /**
- * The elbow connectors routed together (boardRouting.ts): from the edges as drawn (a drag's frame moves the ones attached to what
+ * The connectors routed together (boardRouting.ts): from the edges as drawn (a drag's frame moves the ones attached to what
  * moves) and the cards' boxes, with the hand-routing gesture under way (`routeDraft`). While a drag or that gesture runs, only the
  * connectors whose own ends or corners move are routed again; the others follow when it ends.
  */
 const router = createRouter();
+/** A connector's label as plain text, kept while its item stays the same object (a drag frame asks for every one). */
+const labelTexts = new WeakMap<BoardViewItem, string>();
+function labelText(item: BoardViewItem): string {
+  let text = labelTexts.get(item);
+  if (text === undefined) labelTexts.set(item, text = plainTitle(item.text));
+  return text;
+}
 /** Milliseconds a settled routing pass may take before the rest goes on in the next frame. */
 const ROUTE_BUDGET = 8;
 const routePass = ref(0);
@@ -287,14 +297,15 @@ const routes = computed(() => {
   const moving = movingEdges.value, ui = { local: local.value }, draft = routeDraft.value, shown = shownById.value;
   const inputs = restingEdges.value.flatMap((resting): RouteInput[] => {
     const edge = moving?.get(resting.id) ?? resting, from = shown.get(edge.source), to = shown.get(edge.target);
-    if (edge.data?.route !== "elbow" || !from || !to) return [];
+    if (!edge.data || !from || !to) return [];
     // A merged edge (a collapsed group) stands for several connectors: none of their own routing applies.
     const props = edge.data.merged ? undefined : edge.data.item.props, own = draft?.id === edge.id ? draft : undefined;
     const dx = carriedBy(from, to, ui.local);
     const corners = own?.corners ?? (dx && props?.points ? props.points.map(p => ({ x: p.x + dx.x, y: p.y + dx.y })) : props?.points);
     return [{
       id: edge.id, source: edge.source, target: edge.target, sourceBox: drawnOf(from, ui), targetBox: drawnOf(to, ui),
-      fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide,
+      fromSide: edge.sourceHandle as BoardSide, toSide: edge.targetHandle as BoardSide, route: edge.data.route,
+      ...(!edge.data.merged && edge.data.item.text && { label: labelText(edge.data.item) }),
       ...(props?.fromSide && props.fromAt !== undefined && { fromAt: props.fromAt }), ...(props?.toSide && props.toAt !== undefined && { toAt: props.toAt }),
       ...(corners?.length && { corners }),
       ...((own?.labelAt ?? props?.labelAt) !== undefined && { labelAt: own?.labelAt ?? props!.labelAt }),
@@ -319,18 +330,6 @@ function carriedBy(from: BoardViewItem, to: BoardViewItem, dragged: ReadonlyMap<
   const a = dragged.get(from.id), b = dragged.get(to.id), ax = a && Math.round(a.x) - from.x, ay = a && Math.round(a.y) - from.y;
   return a && b && ax === Math.round(b.x) - to.x && ay === Math.round(b.y) - to.y ? { x: ax!, y: ay! } : undefined;
 }
-/** A curved connector's points while a gesture moves them: placed by hand (the draft) or carried by both its cards. None at rest. */
-const curveDrafts = computed(() => {
-  const draft = routeDraft.value, dragged = local.value, shown = shownById.value, drafts = new Map<string, { corners?: Point[]; labelAt?: number }>();
-  if (!draft && !dragged.size) return drafts;
-  for (const edge of restingEdges.value) {
-    if (edge.data?.route !== "curved" || edge.data.merged) continue;
-    if (draft?.id === edge.id) { drafts.set(edge.id, draft); continue; }
-    const points = edge.data.item.props?.points, from = shown.get(edge.source), to = shown.get(edge.target), dx = points?.length && from && to && carriedBy(from, to, dragged);
-    if (dx) drafts.set(edge.id, { corners: points!.map(p => ({ x: p.x + dx.x, y: p.y + dx.y })) });
-  }
-  return drafts;
-});
 /** The level of the connectors among the items, for their labels' layer. */
 const edgeLevel = computed(() => restingEdges.value[0]?.zIndex ?? 0);
 // Fed to the store directly: Vue Flow ignores a change of its nodes prop for a tick after each of its own syncs, which lost a
@@ -1209,7 +1208,9 @@ function onConnectEnd(event?: MouseEvent | TouchEvent) {
   if (!target) return;
   const auto = activeTool.value === "connector";
   if (target.item && target.item.id !== started.from) {
-    send(connectChanges(items.value, { id: newId(), from: started.from, to: target.item.id, fromSide: started.side, toSide: auto ? undefined : nearestSide(target.item, target.at), style: connectorStyle }));
+    // Drawn from a card's handle, it lands on the nearest connection point, as a moved end does (onEdgeUpdateEnd); the tool's keeps facing sides.
+    const point = auto ? undefined : nearestConnection(drawnOf(target.item, { local: local.value }), target.at);
+    send(connectChanges(items.value, { id: newId(), from: started.from, to: target.item.id, fromSide: started.side, toSide: point?.side, toAt: point && point.at !== 0.5 ? point.at : undefined, style: connectorStyle }));
   } else if (!target.item && target.pane) {
     const noteId = newId();
     send(connectToNewNoteChanges(items.value, { noteId, connectorId: newId(), from: started.from, fromSide: started.side, at: target.at, z: topZ(items.value), style: connectorStyle }));
@@ -1296,8 +1297,8 @@ function connectionPreview(line: ConnectionLineProps) {
   const handled = line.targetNode && line.targetNode.id !== state.fixed ? line.targetNode : undefined;
   const landed = [...landing.value][0];
   const over = handled ?? (landed ? flow.findNode(landed) : undefined);
-  // A moved end over a card (not on its handle) lands on the nearest connection point (onEdgeUpdateEnd).
-  const point = !handled && over && reconnecting ? nearestConnection(nodeBox(over), free) : undefined;
+  // A moved end, or a new one drawn from a handle, over a card (not on its handle) lands on the nearest connection point (onEdgeUpdateEnd, onConnectEnd).
+  const point = !handled && over && (reconnecting || !state.auto) ? nearestConnection(nodeBox(over), free) : undefined;
   const side = handled ? handleSide(line.targetHandle?.id) : point?.side ?? (over && !state.auto ? nearestSide(nodeBox(over), free) : undefined);
   return previewOf(state, line.sourceNode, over, free, side, point?.at);
 }
@@ -1480,7 +1481,7 @@ function fitOpened(instant: boolean) {
   }
   fittedSize = measured;
   // On a phone a whole board fitted into the width is unreadable (6 %): it opens at a readable zoom, the rest is panned to (3.6 review F30).
-  fit("content", 1, instant, compact.value ? Math.max(props.fitMinZoom ?? 0, OPEN_MIN_ZOOM_COMPACT) : props.fitMinZoom);
+  fit("content", 1, instant, compact.value ? props.fitMinZoom ?? OPEN_MIN_ZOOM_COMPACT : props.fitMinZoom);
 }
 const onPaneReady = () => fitOpened(false);
 
@@ -1733,27 +1734,41 @@ const geometryWithId = (item: BoardItem) => ({ id: item.id, ...geometryOf(item) 
 function linkKey(event: KeyboardEvent): boolean {
   const state = linking.value!;
   const direction = directions[event.key];
+  // Shift and an arrow: the next connection point of the chosen item's outline that way.
+  if (direction && event.shiftKey && state.to) {
+    const to = byId.value.get(state.to), side = linkPreview.value?.port?.side;
+    if (to && side) {
+      const box = drawnOf(to, { local: local.value }), step = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } }[direction];
+      linking.value = { ...state, anchor: stepConnection(box, linkAnchor.value ?? { side, at: 0.5 }, step) };
+    }
+    return true;
+  }
   if (direction) {
     const start = byId.value.get(state.to ?? state.from);
     // Not the members hidden in a collapsed group, as the arrows walking the board skip them (walkTo).
     const hidden = collapsedOwners(items.value);
     const candidates = cards.value.filter(item => item.id !== state.from && !hidden.has(item.id)).map(geometryWithId);
     const to = start && nearestInDirection(geometryWithId(start), candidates, direction);
-    if (to) { linking.value = { ...state, to }; showDropTarget(new Set([to])); reveal(to); presence(); }
+    if (to) { linking.value = { ...state, to, anchor: undefined }; showDropTarget(new Set([to])); reveal(to); presence(); }
     return true;
   }
   if (event.key === "Enter") {
     const connector = state.edge ? byId.value.get(state.edge) : undefined;
     stopLinking();
     if (connector) {
-      // Back where it was: nothing, its side stays.
-      if (state.to && state.to !== (state.end === "target" ? connector.to : connector.from)) reconnect(connector, state.end!, state.to, undefined);
+      // Back where it was without a point chosen: nothing, its side stays.
+      const at = state.anchor && state.anchor.at !== 0.5 ? state.anchor.at : undefined;
+      if (state.to && (state.anchor || state.to !== (state.end === "target" ? connector.to : connector.from))) reconnect(connector, state.end!, state.to, state.anchor?.side, at);
       focusItem(connector.id);
       return true;
     }
     const id = newId();
     // The keys go on with the new connector (Enter names it), not with the item the arrows ended on.
-    if (state.to) { send(connectChanges(items.value, { id, from: state.from, to: state.to, style: connectorStyle })); select([id]); focusItem(id); }
+    if (state.to) {
+      send(connectChanges(items.value, { id, from: state.from, to: state.to, toSide: state.anchor?.side, toAt: state.anchor && state.anchor.at !== 0.5 ? state.anchor.at : undefined, style: connectorStyle }));
+      select([id]);
+      focusItem(id);
+    }
     return true;
   }
   if (event.key === "Escape") { stopLinking(); focusItem(state.edge ?? state.from); return true; }
@@ -1763,14 +1778,23 @@ function linkKey(event: KeyboardEvent): boolean {
 }
 /** A board item's box for the others' connectors in progress (BoardPresence). */
 const presenceBox = (id: string): Geometry | undefined => byId.value.get(id);
-/** The connector L would make or move, drawn while the arrows choose (A9): with facing sides, as the one it sends (the moved end's side unset). */
+/**
+ * The connector L would make or move, drawn while the arrows choose (A9): with facing sides, as the one it sends (the moved end's side
+ * unset), or at the point Shift and the arrows chose. A moved end that stays on its card starts where it is.
+ */
+const linkAnchor = computed(() => {
+  const state = linking.value, connector = state?.edge ? byId.value.get(state.edge) : undefined, to = state?.to ? byId.value.get(state.to) : undefined;
+  if (state?.anchor || !connector || !to || state!.to !== (state!.end === "target" ? connector.to : connector.from)) return state?.anchor;
+  const routed = routes.value.get(connector.id);
+  return routed && nearestConnection(drawnOf(to, { local: local.value }), state!.end === "target" ? routed.to : routed.from);
+});
 const linkPreview = computed(() => {
   const state = linking.value;
   if (!state?.to) return null;
   const connector = state.edge ? byId.value.get(state.edge) : undefined;
   const look: Drawing = connector ? drawingOf(connector, state.end!) : { look: { ...defaultProps("connector"), ...connectorStyle }, fixed: state.from, moving: "target", auto: true };
-  const over = flow.findNode(state.to);
-  return over ? previewOf(look, flow.findNode(state.from), over, sideMiddle(nodeBox(over), "top"), undefined) : null;
+  const over = flow.findNode(state.to), anchor = linkAnchor.value;
+  return over ? previewOf(look, flow.findNode(state.from), over, sideMiddle(nodeBox(over), "top"), anchor?.side, anchor?.at) : null;
 });
 /** What the live region says: connecting from the keyboard, else the selection. */
 const sizeNote = ref("");
@@ -1787,8 +1811,9 @@ const announcement = computed(() => {
   const state = linking.value;
   if (state) {
     const from = byId.value.get(state.from), to = state.to ? byId.value.get(state.to) : undefined;
-    if (state.edge) return t.canvas.reconnecting(state.end ?? "target", to ? itemLabel(to) : undefined);
-    return t.canvas.connecting(from ? itemLabel(from) : undefined, to ? itemLabel(to) : undefined);
+    const anchor = state.anchor ? ` ${t.canvas.anchor(state.anchor.side, state.anchor.at)}` : "";
+    if (state.edge) return t.canvas.reconnecting(state.end ?? "target", to ? itemLabel(to) : undefined) + anchor;
+    return t.canvas.connecting(from ? itemLabel(from) : undefined, to ? itemLabel(to) : undefined) + anchor;
   }
   return selectedItems.value.length === 1 ? itemLabel(selectedItems.value[0]!) : selectedItems.value.length ? t.canvas.selected(selectedItems.value.length) : "";
 });
@@ -2094,7 +2119,7 @@ function perItemState(): BoardCanvasContext["per"] {
   const target = perItem(() => new Map([...landing.value].map(id => [id, true])));
   return { single: id => !!isSingle(id), editing: id => !!isEditing(id), mark, linkMark, dropTarget: id => !!target(id), hoveredEdge: id => !!isHovered(id),
     // Before the render, not at each write: a drop writes the drag's end, the batch and the local geometry, one routing pass each.
-    route: perItem(() => routes.value, "pre"), curve: perItem(() => curveDrafts.value, "pre") };
+    route: perItem(() => routes.value, "pre") };
 }
 /** The radius of a connector end's grab circle: 44 px for a finger (A7). */
 const endRadius = computed(() => (touching.value ? 22 : 12));
@@ -2145,7 +2170,10 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 </script>
 
 <template>
-  <section class="board-canvas" :data-highlighting="highlight ? '' : undefined" :class="{ 'is-readonly': !canEdit, 'is-panning': panning, 'is-connecting': connecting, 'is-dragging': dragging, 'is-refocused': fading }" :aria-label="t.canvas.board(label)"
+  <!-- A gesture's state is an attribute, never a class: a diagram on the board reads its theme again whenever an ancestor's class
+       changes (all of them at once, a style recalculation of each, at the start and the end of every drag). -->
+  <section class="board-canvas" :data-highlighting="highlight ? '' : undefined" :class="{ 'is-readonly': !canEdit }" :data-panning="panning ? '' : undefined"
+    :data-connecting="connecting ? '' : undefined" :data-dragging="dragging ? '' : undefined" :data-refocused="fading ? '' : undefined" :aria-label="t.canvas.board(label)"
     data-board-canvas :data-tool="activeTool" @wheel="onWheel">
     <div ref="surface" class="board-surface" tabindex="0" :aria-label="surfaceLabel" data-board-surface data-focus-landing :data-board-selection="selected.size ? '' : undefined"
       :style="{ '--board-edge-z': edgeLevel }"
@@ -2217,7 +2245,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 .board-surface { position: absolute; inset: 0; outline: none; touch-action: none; }
 .board-surface:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .board-flow { position: absolute; inset: 0; }
-.board-canvas.is-refocused .board-flow :deep(.vue-flow__transformationpane) { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
+.board-canvas[data-refocused] .board-flow :deep(.vue-flow__transformationpane) { animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-canvas-rail { position: absolute; top: 12px; left: 12px; z-index: 6; }
 .board-canvas-inserting { position: absolute; top: 50%; left: 50%; z-index: 7; width: min(360px, calc(100cqi - 32px)); translate: -50% -50%;
   border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); box-shadow: var(--refresh-card-shadow-hover); animation: st-fade-in var(--atlas-motion-menu) var(--atlas-ease-out); }
@@ -2229,7 +2257,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 .board-canvas-toolbar.is-below { translate: -50% 0; }
 .board-command-leave-active { animation: st-fade-out var(--atlas-motion-surface) var(--atlas-ease-out) both; }
 .board-minimap { margin: 0 12px 64px 0; border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
-.board-canvas[data-tool="hand"] .board-flow :deep(.vue-flow__pane), .board-canvas.is-panning .board-flow :deep(.vue-flow__pane) { cursor: grab; }
+.board-canvas[data-tool="hand"] .board-flow :deep(.vue-flow__pane), .board-canvas[data-panning] .board-flow :deep(.vue-flow__pane) { cursor: grab; }
 .board-canvas:is([data-tool="note"], [data-tool="text"], [data-tool="shape"], [data-tool="frame"]) .board-flow :deep(.vue-flow__pane) { cursor: crosshair; }
 .board-flow :deep(.vue-flow__selection) { border: 1px solid var(--accent); border-radius: 2px; background: color-mix(in oklab, var(--accent) 8%, transparent); animation: st-fade-in var(--atlas-motion-fast) var(--atlas-ease-out); }
 .board-link-preview { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }

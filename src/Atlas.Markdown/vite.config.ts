@@ -80,6 +80,9 @@ export default defineConfig({
     // Scalar's self-contained browser IIFE (sets window.Scalar). Library mode would inline `?url`
     // assets as data: URLs; `no-inline` emits a separate hashed file loaded only by the reference frame.
     { find: /^\.\/scalar-standalone\?url$/, replacement: `${resolve(import.meta.dirname, 'node_modules/@scalar/api-reference/dist/browser/standalone.js')}?url&no-inline` },
+    // Mermaid's self-contained browser bundle (sets globalThis.mermaid) for the diagrams' render frame (plugins/diagrams/frame.ts), the
+    // same way: a separate hashed file, fetched only by the frame when a page first draws a diagram.
+    { find: /^\.\/mermaid-standalone\?url$/, replacement: `${resolve(import.meta.dirname, 'node_modules/mermaid/dist/mermaid.min.js')}?url&no-inline` },
     { find: /^\.\/monaco-editor\.worker\?worker$/, replacement: `${resolve(import.meta.dirname, 'node_modules/monaco-editor/esm/vs/editor/editor.worker.js')}?worker` },
     { find: /^\.\/monaco-json\.worker\?worker$/, replacement: `${resolve(import.meta.dirname, 'node_modules/monaco-editor/esm/vs/language/json/json.worker.js')}?worker` },
     { find: /^\.\/monaco-yaml\.worker\?worker$/, replacement: `${resolve(import.meta.dirname, 'src/plugins/openapi/yaml.worker.ts')}?worker` },
@@ -138,7 +141,8 @@ export default defineConfig({
       output: {
         // Library mode names assets `[name].[ext]` (public stylesheets rely on it). The Scalar bundle is
         // content-hashed next to the worker assets so hosts can cache it immutably.
-        assetFileNames: asset => asset.names.some(name => name === 'standalone.js') ? 'assets/scalar-[name]-[hash][extname]' : '[name].[ext]',
+        assetFileNames: asset => asset.names.some(name => name === 'standalone.js') ? 'assets/scalar-[name]-[hash][extname]'
+          : asset.names.some(name => name === 'mermaid.min.js') ? 'assets/mermaid-standalone-[hash][extname]' : '[name].[ext]',
         // The protected-fence syntax (src/source/protectedFence.ts) stays out of this group: the editor
         // receives it from `./source` instead of importing it, so the session never reaches Monaco.
         codeSplitting: { groups: [{ name: 'sourceEditor', test: sourceEditorModule }] },

@@ -223,7 +223,7 @@ poznámky je vzácné, proto samostatná pozdější fáze.
 Dávky tabule a změny objektů zůstanou dvě implementace jednoho kontraktu: id změny pro idempotenci, pořadí ze
 serveru, novější vyhraje po vlastnostech, doručení přes `/hubs/live`. Sloučit je by znamenalo přepsat fungující
 tabule kvůli úspoře, kterou uživatel neuvidí. **Doporučení: nesjednocovat teď**, kontrakt sepsat do
-`docs/architecture.md` a nový záznamový typ stavět jen na cestě objektů.
+`docs/architecture.md` a nový záznamový typ stavět jen na cestě objektů. Sepsáno v 5.4: `architecture.md` § 4.4.3.
 
 Jedna věc ze záznamů sem patří: **kontakt ve stránce dostane živý signál.** Relace zobrazení stránky bude znát
 objekty, které stránka ukazuje (`PageObjectView`), jako to umí tabule (`BoardObjectView`). Stránka nemá tabulku svých
@@ -240,7 +240,8 @@ kontaktů, takže se odvodí z revize, kterou divák čte (pracovní, nebo publi
 - **Historie tabule:** dokument bloku verze nepřidá.
 - **Práce bez připojení:** místní journal V2 Atlas nepoužívá ani pro stránky. Neodeslané úpravy po výpadku drží
   jen paměť karty a `reapplyUnsent`. Zapnutí journalu je samostatné rozhodnutí pro stránky i bloky najednou.
-- **Trvalá fronta dávek tabule** zůstává zkratkou.
+- ~~**Trvalá fronta dávek tabule** zůstává zkratkou.~~ Hotovo v 5.4: neodeslané dávky drží prohlížeč po účtu a tabuli
+  (`boardBatchStore`, localStorage jako koncept zdroje stránky) a další návštěva je pošle se stejným id; journal V2 to není.
 - **Titulky stránek a tabulí** jsou textarea, ne inline editor Markdownu (rozpor s AGENTS.md); se synchronizací
   nesouvisí.
 
@@ -257,7 +258,7 @@ Odhady jsou dny práce agenta včetně testů a review, ne kalendář.
 | **F2** | Dokument bloku: tabulky, endpoint relace, serverové naplnění, propsání v rytmu kontrolních bodů, jeden uzel a limit, živý zápis zvenku v `BoardBatchWriter`, zámek položky, smazání/obnova/kopie/vyčištění, odkazy na hesla. Web: composable relace vytažený z `DocumentEditor`, `BoardBlock` s adaptérem a kurzory, zpět/znovu, vložení a požadavky v klidu. Testy handleru (propsání, živý zápis, zámky) a prohlížeče (dvě okna, jeden diagram, zpět během úpravy kolegy). | 9–12 | F0, F1 |
 | **F3** | Text poznámky a tvaru na stejném druhu; konec třícestného sloučení. Hotovo 2026-12-12 pro poznámku, text a tvar (naplnění z Markdownu v prohlížeči, propsání do `Text`); řádkové názvy a popisky a pole objektů slučují dál třícestně (stav: `atlas-5.4-plan.md` § 5). | 2–3 | F2 |
 | **F4** | Kontakt ve stránce živě: objekty v relaci zobrazení stránky odvozené z čtené revize, konec 30s dotazu. | 2–3 | – |
-| **F5** | (později) kontrakt záznamů v `architecture.md`; graf na uzlech; journal V2; trvalá fronta dávek. | – | – |
+| **F5** | Kontrakt záznamů v `architecture.md` a trvalá fronta dávek hotové v 5.4 (vlastník 13. 12. 2026: žádný dluh dál); graf na uzlech a journal V2 čekají na rozhodnutí (§ 6). | – | – |
 
 **Celkem F1–F4: ≈ 16–22 dní.** F4 je nezávislé a může běžet souběžně. Kritická cesta je F1 → F2.
 

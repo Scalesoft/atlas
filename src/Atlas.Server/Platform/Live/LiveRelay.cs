@@ -176,12 +176,30 @@ public sealed class LiveRelay : IAccessChangeObserver
                     return;
                 }
             }
+            var flipped = new HashSet<Guid>();
             foreach (var (each, name, resolved) in key)
             {
                 var access = resolved is { } channel ? decisions.GetValueOrDefault(channel.ResourceId, LiveAccess.NotFound) : LiveAccess.NotFound;
+                var before = m_subscriptions.CanWrite(each.ConnectionId, name);
                 if (m_subscriptions.Decide(each.ConnectionId, name, ticket, access.Allowed ? access.CanWrite : null))
                 {
                     await NotifyRevokedAsync(each.ConnectionId, name, resolved);
+                }
+                else if (resolved is { } known && before is { } was && m_subscriptions.CanWrite(each.ConnectionId, name) is { } now && now != was)
+                {
+                    flipped.Add(known.ResourceId);
+                }
+            }
+            foreach (var resourceId in flipped)
+            {
+                try
+                {
+                    await type!.WriteAccessChangedAsync(resourceId);
+                }
+                catch (Exception ex)
+                {
+                    // The decision stands; only what follows from it waits for the resource's next change.
+                    m_log.LogWarning(ex, "Live channel {Kind} could not follow a changed write access to {ResourceId}", type!.Kind, resourceId);
                 }
             }
         });

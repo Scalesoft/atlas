@@ -1,7 +1,9 @@
 // The handles of a diagram's drawing while its source is open: the common ground (overlay.ts), that of the diagrams drawn as nodes and
-// lines (graphHandles.ts: a flowchart, a state diagram, a class diagram) and a sequence diagram's (sequenceHandles.ts) own, and in any
+// lines (graphHandles.ts: a flowchart, a state diagram, a class diagram, an ER diagram, a mindmap) and a sequence diagram's (sequenceHandles.ts) own, and in any
 // other kind of diagram a double click on a text that edits it when the source has it once as a label (textEdits.ts).
 import { classAdapter } from './classHandles'
+import { erAdapter } from './erHandles'
+import { mindmapAdapter } from './mindmapHandles'
 import { attachGraphHandles } from './graphHandles'
 import { flowchartAdapter } from './handles'
 import { createOverlay, type DiagramHandleHost } from './overlay'
@@ -14,7 +16,7 @@ export type { DiagramHandleHost } from './overlay'
 
 export function attachDiagramHandles(host: DiagramHandleHost): { refresh(drawnFrom?: string): void; takes(element: Element): boolean; idle(): Promise<void>; destroy(): void } {
   const overlay = createOverlay(host)
-  const kinds = [attachGraphHandles(overlay, [flowchartAdapter, stateAdapter, classAdapter]), attachSequenceHandles(overlay)]
+  const kinds = [attachGraphHandles(overlay, [flowchartAdapter, stateAdapter, classAdapter, erAdapter, mindmapAdapter]), attachSequenceHandles(overlay)]
   overlay.kinds.push(...kinds)
   // Another kind of diagram (a task, a slice): the kinds with handles take a double click on one of their parts themselves (overlay.ts); a text
   // of theirs that is no part of them is edited in the source by a flowchart and a sequence diagram (`leavesTexts`), and in place, as here, by

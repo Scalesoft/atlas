@@ -110,6 +110,14 @@ describe('flowchart reading', () => {
     expect(restyleEdge('flowchart LR\n  A --o B', 'A', 'B', 0, { line: 'dotted' })).toBe('flowchart LR\n  A -.-o B')
     expect(restyleEdge('flowchart LR\n  A x--x B', 'A', 'B', 0, { line: 'thick' })).toBe('flowchart LR\n  A x==x B')
     expect(restyleEdge('flowchart LR\n  A <--> B', 'A', 'B', 0, { head: 'none' })).toBe('flowchart LR\n  A --- B')
+    // A longer link (one rank more for each extra dash, dot or equals sign) keeps its length in every form.
+    expect(restyleEdge('flowchart LR\n  A ---> B', 'A', 'B', 0, { line: 'dotted' })).toBe('flowchart LR\n  A -..-> B')
+    expect(restyleEdge('flowchart LR\n  A -...-> B', 'A', 'B', 0, { line: 'thick' })).toBe('flowchart LR\n  A ====> B')
+    expect(restyleEdge('flowchart LR\n  A ----> B', 'A', 'B', 0, { head: 'none' })).toBe('flowchart LR\n  A ----- B')
+    expect(restyleEdge('flowchart LR\n  A ==== B', 'A', 'B', 0, { head: 'both' })).toBe('flowchart LR\n  A <===> B')
+    expect(restyleEdge('flowchart LR\n  A -- a ---> B', 'A', 'B', 0, { label: 'b' })).toBe('flowchart LR\n  A --->|b| B')
+    expect(restyleEdge('flowchart LR\n  A -- a ---> B', 'A', 'B', 0, { label: '' })).toBe('flowchart LR\n  A ---> B')
+    expect(restyleEdge('flowchart LR\n  A == a ===> B', 'A', 'B', 0, { line: 'solid' })).toBe('flowchart LR\n  A --->|a| B')
     // A chain splits where the link was; a node drawn elsewhere does not stay behind alone; a shared link is left to the source.
     const chain = 'flowchart LR\n  A[Start] --> B --> C\n  C --> D'
     expect(removeEdge(chain, 'A', 'B', 0)).toBe('flowchart LR\n  A[Start]\n  B --> C\n  C --> D')

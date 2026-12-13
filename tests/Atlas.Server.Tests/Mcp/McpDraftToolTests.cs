@@ -136,9 +136,14 @@ public sealed class McpDraftToolTests
         // A section after "Kroky", one at the start, then the page renamed.
         var inserted = await CallAsync(client, "atlas_insert_section", new
         {
-            pageId = draftId, expectedVersion = 1, heading = "Kontrola", level = 2, markdown = "Zkontrolujte připojení.", afterHeadingId = (string?)null
+            pageId = draftId, expectedVersion = 1, heading = "Kontrola", level = 2, afterHeadingId = (string?)null,
+            markdown = "Zkontrolujte připojení.\n\n```mermaid\nflowchart LR\n  A[Krok (1)] --> B\n```\n"
         });
         Assert.True(inserted.IsError != true, Text(inserted));
+        // A diagram Mermaid would refuse is saved all the same and the write says what to change, at its line of the Markdown.
+        Assert.Equal("Diagram Mermaid na řádku 5 se nejspíš nenakreslí: Text se závorkou dejte do uvozovek, třeba A[\"Krok (1)\"] --> B.",
+            Assert.Single(Structured(inserted)["warnings"]!.AsArray())!.GetValue<string>());
+        Assert.Contains("\"diagram\"", await CurrentAsync<string>(f, draftId, "ContentJson"), StringComparison.Ordinal);
         var page = Structured(await CallAsync(client, "atlas_get_page", new { pageId = draftId, version = "working" }));
         Assert.Equal(["Nový postup", "Kroky", "Kontrola"], page["sections"]!.AsArray().Select(x => x!["title"]!.GetValue<string>()));
         Assert.True(Guid.TryParse(page["sections"]![2]!["headingId"]!.GetValue<string>(), out _));

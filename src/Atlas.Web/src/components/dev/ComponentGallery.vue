@@ -1021,7 +1021,7 @@ const steps: FlowStep[] = [
 .gallery-history-row { display: grid; grid-template-columns: minmax(5ch, max-content) minmax(0, 1fr) auto; column-gap: 9px; row-gap: 3px; padding: 9px 18px; border-top: 1px solid var(--line); }
 /* SidebarSpace demo: the sidebar's width and surface. */
 .gallery-sidebar-spaces { width: min(256px, 100%); padding: 10px; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg); background: var(--sidebar); }
-.atlas.gallery.settings-ui { display: block; min-height: 100dvh; color: var(--text); background: var(--surface); font: 14px/1.5 "DM Sans Variable", "DM Sans", sans-serif; }
+.atlas.gallery.settings-ui { display: block; min-height: 100dvh; color: var(--text); background: var(--surface); font: 14px/1.5 var(--atlas-font-sans); }
 .gallery-palette-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 18px; }
 .atlas.gallery-palette { display: block; min-height: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--atlas-radius-lg); background: var(--sidebar-fill); }
 .atlas.gallery-palette[data-mode="dark"] .gallery-palette-paper { background: var(--atlas-glow) no-repeat, var(--surface); }

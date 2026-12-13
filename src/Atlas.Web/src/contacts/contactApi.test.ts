@@ -75,6 +75,19 @@ it("follows a contact a page shows through the page's view session: a change ask
   }
 });
 
+it("follows a contact from the version the page read, so a change before the view's join is news", async () => {
+  const watch = vi.fn((_id: string, _listener: ObjectListener, _version?: number) => () => {});
+  const open = vi.fn(() => ({ watch, close: vi.fn() }) as unknown as ViewHandle);
+  const api = createContactApi({ get: vi.fn(), post: vi.fn() }, () => ({ open }));
+  // A merged contact's version is its target's, not of the id the page follows.
+  api.seed({ [ids[0]]: { state: "ok", contact: { name: "Jana" }, version: 7 }, [ids[1]]: { state: "ok", contactId: ids[2], contact: { name: "Petr" }, version: 3 } });
+  const controller = new AbortController();
+  api.watch(ids[0].toUpperCase(), "page:" + ids[2], vi.fn(), controller.signal);
+  api.watch(ids[1], "page:" + ids[2], vi.fn(), controller.signal);
+  expect(watch.mock.calls.map(call => [call[0], call[2]])).toEqual([[ids[0], 7], [ids[1], undefined]]);
+  controller.abort();
+});
+
 it("keeps the page's own role, kind and account on a linked snapshot", () => {
   const snapshot = { name: "Jan", role: "PM projektu", kind: "internal" as const, internalUser: { id: "u1", name: "Jan" }, phones: ["1"] };
   expect(linkedSnapshot(snapshot, ids[0], { name: "Jan Novák", phones: ["+420777123456"], emails: ["jan@example.cz"] }))

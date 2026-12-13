@@ -62,9 +62,15 @@ public static class BoardEndpoints
             .WithSummary("Move the board to the space's trash (untrash brings it back). Requires Writer in the space.");
         // A block someone is editing gets the batch's block live (F2): the document gate before the batch's transaction.
         var apply = group.MapPost("/boards/{boardId:guid}/operations", async (Guid boardId, BoardBatchRequest request, IMessageBus bus, BoardItemLiveWrites live,
-                    CancellationToken ct)
-                => Results.Ok(await live.RunAsync(boardId, request.OperationId, request.Changes,
-                    changes => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(boardId, request.OperationId, changes), ct), ct)))
+                    CancellationToken ct) =>
+                {
+                    if (!personalApi)
+                    {
+                        BoardBlockSchemaGuard.Require(request.Schema, request.Changes);
+                    }
+                    return Results.Ok(await live.RunAsync(boardId, request.OperationId, request.Changes,
+                        changes => bus.InvokeAsync<BoardBatchResult>(new ApplyBoardBatch(boardId, request.OperationId, changes), ct), ct));
+                })
             .Produces<BoardBatchResult>()
             .ProducesProblem(400)
             .ProducesProblem(403)

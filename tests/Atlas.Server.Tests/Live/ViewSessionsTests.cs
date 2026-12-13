@@ -8,6 +8,9 @@ using Atlas.Server.Features.Objects.Commands;
 using Atlas.Server.Features.Objects.Contracts;
 using Atlas.Server.Features.Pages.Commands;
 using Atlas.Server.Features.Pages.Queries;
+using Atlas.Server.Features.SpaceSettings.Commands;
+using Atlas.Server.Features.SpaceSettings.Contracts;
+using Atlas.Server.Features.SpaceSettings.Queries;
 using Atlas.Server.Platform.Live;
 using Atlas.Server.Platform.Resources;
 using Atlas.Server.Tests.AiIndex;
@@ -446,6 +449,63 @@ public sealed class ViewSessionsTests
         var mark = t.Mark();
         await t.SaveAsync(page, f.Writer, "Live", ViewTest.Contacts(jana));
         Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+    }
+
+    /// <summary>A changed publication mode changes which revision the readers read: the page view's membership follows it at once, not
+    /// with the next save.</summary>
+    [PostgreSqlFact]
+    public async Task A_changed_publication_mode_refreshes_the_page_views_contacts_at_once()
+    {
+        await using var t = await ViewTest.CreateAsync();
+        var f = t.Fixture;
+        var jana = await t.ContactAsync("Jana");
+        var page = await t.PublishedPageAsync(f.Writer, f.SpaceId, "Team", ViewTest.Contacts());
+        await t.SaveAsync(page, f.Writer, "Team", ViewTest.Contacts(jana));
+        var reader = t.Connect(f.Reader);
+        Assert.Equal([page], (await t.Views.JoinAsync(reader, "page:" + page, default)).Members.Select(member => member.ObjectId));
+
+        var mark = t.Mark();
+        await f.As<PagePublicationState>(f.Writer, new SetPagePublication(page, new SetPagePublicationRequest("live")));
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+
+        mark = t.Mark();
+        await f.As<PagePublicationState>(f.Writer, new SetPagePublication(page, new SetPagePublicationRequest(null))); // the space's Ručně again
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Removed);
+
+        // The space's default the page inherits: no page row changes, the view follows all the same.
+        var settings = await f.As<SpaceSettingsDto>(f.Admin, new GetSpaceSettings(f.SpaceId));
+        mark = t.Mark();
+        await f.As<SpaceSettingsDto>(f.Admin, new SaveSpaceSettings(f.SpaceId, new SaveSpaceSettingsRequest(settings.Name, settings.Icon, settings.Color,
+            settings.Description, settings.PinPolicy, settings.Version, PublicationMode: "Live")));
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+    }
+
+    /// <summary>Who gains the right to edit the page hears its draft's contacts without joining again; who loses it stops hearing them
+    /// at once (the relay's sweep decides the page's subscription again), and a reader never learns their ids.</summary>
+    [PostgreSqlFact]
+    public async Task Gaining_or_losing_the_right_to_edit_the_page_updates_its_draft_contacts_without_joining_again()
+    {
+        await using var t = await ViewTest.CreateAsync();
+        var f = t.Fixture;
+        var jana = await t.ContactAsync("Jana");
+        var page = await t.PublishedPageAsync(f.Writer, f.SpaceId, "Team", ViewTest.Contacts());
+        await t.SaveAsync(page, f.Writer, "Team", ViewTest.Contacts(jana));
+        var reader = t.Connect(f.Reader);
+        Assert.Equal([page], (await t.Views.JoinAsync(reader, "page:" + page, default)).Members.Select(member => member.ObjectId));
+        var relay = f.Host.Services.GetRequiredService<LiveRelay>();
+
+        var mark = t.Mark();
+        await f.Host.ExecuteAsync($"""UPDATE "SpaceGrant" SET "Role"={(int)Atlas.Server.Platform.Validation.SpaceRole.Writer} WHERE "UserId"=:id AND "ActiveTo" IS NULL""", f.Reader.Id);
+        await relay.RefreshAsync(null, default);
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Added.Select(member => member.ObjectId));
+
+        mark = t.Mark();
+        await f.Host.ExecuteAsync($"""UPDATE "SpaceGrant" SET "Role"={(int)Atlas.Server.Platform.Validation.SpaceRole.Reader} WHERE "UserId"=:id AND "ActiveTo" IS NULL""", f.Reader.Id);
+        await relay.RefreshAsync(null, default);
+        Assert.Equal([jana], (await t.WaitAsync<ViewMembersMessage>(mark, reader, "ViewMembers", _ => true)).Removed);
+        mark = t.Mark();
+        await f.As<ObjectChangeResult>(f.Writer, ViewTest.ContactChange(jana, """{"title":"Účetní"}"""));
+        Assert.Empty(t.Since<ObjectChangedMessage>(mark, reader, "ObjectChanged"));
     }
 
     private static async Task AssertHubErrorAsync(string code, Func<Task> invoke)

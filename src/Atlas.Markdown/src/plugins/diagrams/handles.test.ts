@@ -22,7 +22,7 @@ function drawing(source: string, markup?: string) {
     return button
   }
   const press = (target: Element, type: string, x = 0) => target.dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, clientX: x, clientY: 0, bubbles: true, composed: true }))
-  return { root, stage, node, port, press, said, written }
+  return { root, stage, node, port, press, said, written, handles }
 }
 
 describe('connecting two nodes of a flowchart', () => {
@@ -116,5 +116,19 @@ describe('editing a text of another kind of diagram', () => {
     const { root, stage, said, written } = drawing('flowchart LR\n  subgraph one [Fáze]\n    A --> B\n  end', '<svg><g class="cluster"><text>Fáze</text></g></svg>')
     stage.querySelector('text')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }))
     expect([root.querySelector('.rename[data-shown]'), written, said.filter(Boolean)]).toEqual([null, [], []])
+  })
+})
+
+describe('the handles after the drawing changed its size', () => {
+  it('leave no hidden handle where a larger drawing had a node: it would stretch the preview that scrolls', () => {
+    const { node, root, handles } = drawing('flowchart LR\n  A --> B')
+    node('A').getBoundingClientRect = () => new DOMRect(900, 500, 80, 40)
+    node('A').dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }))
+    const port = root.querySelector<HTMLElement>('.port[data-side="right"]')!
+    expect([port.hasAttribute('data-shown'), port.style.left]).toEqual([true, '980px'])
+    // Hidden once the pointer left, then the drawing was zoomed out or drawn smaller: a refresh puts the hidden ones at the origin.
+    port.removeAttribute('data-shown')
+    handles.refresh()
+    expect([port.style.left, port.style.top]).toEqual(['0px', '0px'])
   })
 })

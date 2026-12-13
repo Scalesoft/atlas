@@ -71,7 +71,7 @@ watch(() => props.state.kind === "ready" ? props.state.value.contentJson : null,
 .public-share-heading :deep(.page-header-cover.page-header-cover){--page-header-cover-width:calc(100cqi + 2 * var(--share-pad));top:calc(-1 * var(--share-pad));border-radius:15px 15px 0 0;overflow:hidden}
 .public-share-heading{margin-bottom:28px;border-bottom:1px solid var(--line);padding-bottom:18px}.public-share-heading h1{margin:0;font-size:clamp(28px,5vw,44px)}.public-share-heading p{margin:8px 0 0;color:var(--muted)}
 .public-share-error{display:grid;gap:12px;justify-items:start}.public-share-error :where(h1,p){margin:0}
-.md-renderer{--font-sans:"DM Sans",system-ui,sans-serif}
+.md-renderer{--font-sans:var(--atlas-font-sans)}
 /* The shell's phone breakpoint (680 px), not a value of its own. */
 @media(max-width:680px){.public-share-shell{padding:12px}.public-share-card{padding:20px;border-radius:12px}}
 .public-share-card{animation:atlas-reveal var(--atlas-motion-surface) var(--atlas-ease-out)}

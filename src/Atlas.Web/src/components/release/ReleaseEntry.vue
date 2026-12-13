@@ -93,6 +93,6 @@ button.release-entry-codename { padding: 0; border: 0; border-radius: 4px; font-
 .release-entry-patch-body :deep(.md-renderer h3) { margin-block: 6px 2px; font-size: 13px; }
 .release-entry-patch-body :deep(.md-renderer :is(p, ul)) { margin-block: 4px; }
 /* The renderer is a .md-editor surface with the editor's default sans; the page keeps the host's (as HistoryRevisionPreview). */
-.md-renderer { --font-sans: "DM Sans", system-ui, sans-serif; padding: 4px var(--st-pad-x, 16px) 8px; background: transparent; }
+.md-renderer { --font-sans: var(--atlas-font-sans); padding: 4px var(--st-pad-x, 16px) 8px; background: transparent; }
 @media (max-width: 520px) { .release-entry-mark.release-mark[data-variant] { width: 170px; height: 170px; right: -24px; top: -20px; } }
 </style>

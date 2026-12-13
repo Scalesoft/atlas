@@ -264,6 +264,36 @@ Diagram na tabuli je prvek `block`, ke kterému vedou spojnice a který je ve sk
 - **Testy tabule**: `BoardBlock.test.ts` a příklad tabule v galerii (`dev/BoardEditorExample`) pokrýt blokem
   s diagramem a spojnicí, který přežije změnu zdroje beze změny geometrie prvku.
 
+### 4.8 Výkon tabule s ~20 diagramy a vedení spojnic (měřeno 2026-12-13)
+
+Vývojová instance ze zdrojů (Vite bez sestavení, Development), Chromium bez okna 1920 × 1080, tabule s 20 bloky diagramu
+(vývojový 8/14/24 kroků, sekvenční 4 × 12 zpráv, tříd 6, stavový 8, ER 5; každý 420 × 260), 20 poznámkami a 30 spojnicemi
+(lomené, oblé, rovné). Přizpůsobení oknu dává 50 %, takže se kreslí všech 20 diagramů (pod 40 % zůstávají dlaždicí s názvem).
+Dlouhé úlohy (> 50 ms) z `PerformanceObserver`:
+
+| Krok | CPU 1× | CPU 4× | CPU 4×, stejná tabule bez diagramů |
+|---|---|---|---|
+| Otevření (karty na obrazovce) | 354 ms | 2,4 s | 2,1 s |
+| První vykreslení 20 diagramů | 0,45 s dlouhých úloh (nejdelší 105 ms) | 10–17 s (nejdelší 1,4–2,4 s) | — |
+| Posun kolečkem (60 kroků) | žádná | 0,46 s (nejdelší 159 ms) | 0,29 s |
+| Přiblížení Ctrl+kolečkem (40 kroků) | žádná | 0,12 s | žádná |
+| Tažení bloku (40 kroků) | žádná | 0,5–1,4 s, p95 snímku 50–67 ms | 0,3 s, p95 33 ms |
+
+- Pomalé je jen **první vykreslení** diagramů (Mermaid na hlavním vlákně); to řeší vykreslovací worker diagramů, ne tabule.
+- **Tažení:** každý diagram si přečte motiv znovu, když se změní třída kteréhokoli předka (`runtime.ts`, `themeObserver`),
+  a tabule při každém tažení přidávala a ubírala `.board-canvas.is-dragging`. Jedno tažení tak dvakrát přepočítalo styly všech
+  20 kreseb (43 přepočtů po 200–860 prvcích, 26 400 prvků). Stav gesta je teď atribut (`data-dragging`, `data-connecting`,
+  `data-panning`, `data-refocused`): 5 přepočtů, 3 900 prvků. Zbytek rozdílu proti tabuli bez diagramů je malování a skládání
+  vrstev inline SVG (při 4× CPU ≈ 1 s na 40 snímků tažení proti 0,4 s); vlastní vrstva pro každý diagram (`will-change`)
+  ho zmenšila jen napůl, nespolehlivě a za cenu rozmazaného textu při přiblížení, proto se nepoužívá. Při 1× CPU je každý
+  snímek posunu, přiblížení i tažení pod 16,7 ms.
+- **Vedení spojnic** (Node, deska 240 karet a 312 spojnic z `boardRouting.test.ts`, medián 7 běhů): všechny lomené otevření
+  25 ms, snímek tažení 0,6 ms, puštění 7 ms; všechny oblé s popisky 15 ms / 0,7 ms / 4 ms; rovné 3 ms / 0,5 ms / 1,5 ms.
+  Rozpočet snímku zůstává 8 ms (`ROUTE_BUDGET`).
+- „Popisek mimo karty a jiné popisky“ (plán § 2, Později) znamená jedno: popisek se klade podél čáry tak, aby nezakrýval
+  karty ani popisky dříve vedených spojnic (`placeLabel` v `boardRouting.ts`, desetiny délky čáry od poloviny); ručně
+  posunutý popisek (`labelAt`) zůstává, kde je. Analýza ani plán jiný druh popisků (např. popisky u konců) neuvádějí.
+
 ---
 
 ## 5. Doporučení pro 5.4 a Později

@@ -124,11 +124,11 @@ if ($BrowserStageDir) {
     }
 }
 $run = 'atlas-e2e-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 4)
-# tests/browser/README.md, "Pořadí průchodů", plus csp.spec.ts. git-backup.spec.ts has a pod of its own: the repository then
+# tests/browser/README.md, "Pořadí průchodů", plus csp.spec.ts and diagram-render-frame.spec.ts. git-backup.spec.ts has a pod of its own: the repository then
 # holds only its page and first-run.spec.ts's, all by the one admin, and the running backup cannot touch the other specs.
 $defaultBatches = @(
     @('block-moves.spec.ts', 'collaboration-access.spec.ts', 'collaboration.spec.ts', 'cross-space-move.spec.ts', 'editor-integrations.spec.ts', 'library-export.spec.ts', 'live-readers.spec.ts', 'product-finishing.spec.ts'),
-    @('search-filters.spec.ts', 'space-creation.spec.ts', 'space-image.spec.ts', 'tree-navigation.spec.ts', 'usability.spec.ts', 'wiki-import.spec.ts', 'workspace-consistency.spec.ts', 'csp.spec.ts'),
+    @('search-filters.spec.ts', 'space-creation.spec.ts', 'space-image.spec.ts', 'tree-navigation.spec.ts', 'usability.spec.ts', 'wiki-import.spec.ts', 'workspace-consistency.spec.ts', 'csp.spec.ts', 'diagram-render-frame.spec.ts'),
     @('git-backup.spec.ts'),
     # AI (phase 2): ai-search.spec.ts. Its pod also runs the fake model server; the spec configures AI itself through Administrace.
     @('ai-search.spec.ts'),

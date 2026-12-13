@@ -6,7 +6,7 @@
 // Load the source entry only on intent; its shared chunks need not block the shell.
 import { api, ApiError, errorMessage, type Page } from "./api";
 import { documentSizeError } from "./savePage";
-import { browserStorage } from "./lib/browserStorage";
+import { removeStoredByPrefix } from "./lib/browserStorage";
 
 /** Warms the Monaco chunk on hover/focus of an entry point to the source. Never at page start or idle. */
 export function prefetchPageSource() {
@@ -47,10 +47,5 @@ export const PAGE_SOURCE_BACKUP_PREFIX = "atlas.pageSourceBackup:";
 
 /** Sign-out: nothing typed under an account stays in this browser for whoever uses it next. */
 export function forgetPageSourceBackups() {
-  const storage = browserStorage();
-  if (!storage) return;
-  try {
-    // Backwards: removing an item renumbers the ones after it.
-    for (let index = storage.length - 1; index >= 0; index--) { const key = storage.key(index); if (key?.startsWith(PAGE_SOURCE_BACKUP_PREFIX)) storage.removeItem(key); }
-  } catch { /* blocked storage holds nothing of ours */ }
+  removeStoredByPrefix(PAGE_SOURCE_BACKUP_PREFIX);
 }

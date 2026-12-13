@@ -9,9 +9,9 @@ namespace Atlas.Server.Features.Pages.Objects;
 /// <summary>
 /// The page view <c>page:{pageId}</c>: the page and the contacts it shows (F4), so a contact changed anywhere reaches the open page live.
 /// They come from the revision each participant reads (PageReader): its readers' contacts from the published revision, or the working
-/// one of a live page; those only the working revision adds go to its writers alone, as „Použito na“ keeps drafts to them.
+/// one of a live page; those only the working revision adds go to its writers alone, as „Použito na“ keeps drafts to them. A changed
+/// publication mode reads it again: the page's own one with its row (PageChangeListener), the space's in SaveSpaceSettingsHandler.
 /// </summary>
-// shortcut: a changed publication mode alone does not refresh the membership (no page row is announced); the next save does.
 public sealed class PageObjectView(ISession session) : IObjectView
 {
     /// <summary>The most contacts a page view follows, as many as its bundle answers (GetPageWithBundle); the rest show what they were read as.</summary>
