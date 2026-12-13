@@ -8,10 +8,14 @@ body {
    the dock over the page) moves by the bar's width or half of it. Overlay scrollbars take no room and change nothing. */
 html { scrollbar-gutter: stable; }
 /* That room, empty on a short page, continues the workspace beside it: the surface where the workspace reaches the edge, the canvas
-   around the islands. On screen only: print paints its own page. (A modal dialog's backdrop does not cover the room.) */
+   around the islands. Nothing of the page paints there, a backdrop neither: under a modal dialog (AppDialog) or the menu drawer the
+   root's own background takes the backdrop's tone. It switches in the frame the dialog opens or closes, without a transition: the
+   root's background repaints the whole page, and fading it held every frame of the dialog's motion at 100+ ms on a 175 kB page.
+   On screen only: print paints its own page. */
 @media screen {
-  html { background: var(--canvas); }
-  html[data-layout="connected"] { background: var(--surface); }
+  html { --atlas-root-dim: 0%; background-color: color-mix(in srgb, var(--canvas), var(--backdrop-tone) var(--atlas-root-dim)); }
+  html[data-layout="connected"] { background-color: color-mix(in srgb, var(--surface), var(--backdrop-tone) var(--atlas-root-dim)); }
+  html:is([data-backdrop], [data-menu-backdrop]) { --atlas-root-dim: var(--backdrop-alpha); }
 }
 .atlas:not(.md-editor):not(.md-editor *),
 .atlas *:not(.md-editor):not(.md-editor *):not(.md-editor):not(.md-editor *) {
@@ -63,7 +67,10 @@ html { scrollbar-gutter: stable; }
   --focus-offset: 2px;
   --shadow-menu: 0 4px 6px -1px #18181b12, 0 10px 15px -3px #18181b1a;
   --shadow-modal: 0 10px 15px -3px #18181b1a, 0 25px 50px -12px #18181b40;
-  --backdrop: rgb(24 24 27 / 0.5);
+  /* The backdrop: its tone and strength apart, as the root's scrollbar room mixes them itself (html below). */
+  --backdrop-tone: rgb(24 24 27);
+  --backdrop-alpha: 50%;
+  --backdrop: color-mix(in srgb, var(--backdrop-tone) var(--backdrop-alpha), transparent);
 }
 /* Touch: one 44 px control height for everything sized by the shell tokens. */
 @media (pointer: coarse) { :root { --control-h: 44px; --control-h-sm: 40px; } }

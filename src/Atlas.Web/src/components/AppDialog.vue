@@ -10,6 +10,8 @@ function noteMenuActivation(event: Event) {
   const trigger = menu ? document.getElementById(menu.getAttribute("aria-labelledby") ?? "") : null;
   if (trigger?.getAttribute("aria-haspopup") === "menu") activated = { trigger, at: performance.now() };
 }
+// Open modal dialogs: while there is one, the root dims the scrollbar's room no backdrop reaches (shell.css).
+let backdrops = 0;
 function trackMenuActivation() {
   if (tracking) return;
   tracking = true;
@@ -71,6 +73,13 @@ let opener: HTMLElement | null = null;
 let folding: Animation | null = null;
 let entering: Animation | null = null;
 let backdrop: Animation | null = null;
+let dimsRoot = false;
+function dimRoot(on: boolean) {
+  if (on === dimsRoot) return;
+  dimsRoot = on;
+  backdrops += on ? 1 : -1;
+  document.documentElement.toggleAttribute("data-backdrop", backdrops > 0);
+}
 
 function supportsBackdropMotion() {
   return typeof KeyframeEffect !== "undefined" && "pseudoElement" in KeyframeEffect.prototype;
@@ -189,6 +198,8 @@ function show() {
     root.removeAttribute("aria-hidden");
     toastsInside(root, true);
     enter(root, from, backdropFrom);
+    // After the backdrop's motion is read and started: a change on <html> before it reset the backdrop's visible opacity.
+    dimRoot(true);
     void nextTick(focusInside);
     return;
   }
@@ -199,11 +210,13 @@ function show() {
   toastsInside(root, true);
   if (handover?.title === props.title && performance.now() - handover.at < 100) root.setAttribute("data-animated-backdrop", "");
   else enter(root);
+  dimRoot(true);
   void nextTick(focusInside);
 }
 function hide(animated = true) {
   const root = dialog.value;
   if (!root?.open) return;
+  dimRoot(false);
   toastsInside(root, false);
   if (folding) { if (!animated) finishHide(root); return; }
   const from = currentFrame(root);

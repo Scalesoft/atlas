@@ -4576,6 +4576,8 @@ watchEffect(() => {
   const root = document.documentElement;
   root.dataset.mode = dark.value ? "dark" : "light";
   root.dataset.layout = appearance.layout;
+  // The menu drawer's backdrop: the root dims the scrollbar's room it cannot reach (shell.css).
+  root.toggleAttribute("data-menu-backdrop", sidebarOpen.value);
   root.dataset.accent = appearance.accent;
   forceReducedMotion(root, appearance.motion === "reduce");
 });
