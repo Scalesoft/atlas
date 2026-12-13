@@ -2753,6 +2753,8 @@ describe("unapplied OpenAPI YAML draft guards", () => {
   it("opens the history without asking while a YAML draft is unapplied; the question comes with the restore", async () => {
     const { app } = await editingWithYamlDraft(requestMock(path => path.includes('/history') ? Promise.resolve(response({ pageId: page.id, currentVersion: 1, items: [], nextBeforeVersion: null })) : undefined));
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    // The panel is a lazy chunk: loaded first, so the wait below is for the panel, not for a cold transform under a busy run.
+    await import('./components/PageHistoryPanel.vue');
     await app.get('[aria-label="Další akce stránky"]').trigger('click'); await settleMenu();
     menuItems().find(item => item.textContent?.includes('Historie'))!.click();
     // The panel itself, not every chunk the app prefetches meanwhile (vi.dynamicImportSettled took them all cold, most of the 5 s).

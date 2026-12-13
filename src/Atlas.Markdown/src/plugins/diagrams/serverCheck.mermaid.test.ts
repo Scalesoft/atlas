@@ -11,7 +11,12 @@ const { resolve } = await import(/* @vite-ignore */ `node:${'path'}`) as { resol
 const fixturePath = resolve((globalThis as unknown as { process: { cwd(): string } }).process.cwd(), '../../tests/fixtures/content/mermaid-check.json')
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as { cases: { name: string; source: string; lines: number[] }[] }
 
-beforeAll(() => { mermaid.initialize({ startOnLoad: false }) })
+// Mermaid loads each diagram type's parser on its first parse; loaded once here, a cold import under a loaded machine does not count
+// against the first case of that type.
+beforeAll(async () => {
+  mermaid.initialize({ startOnLoad: false })
+  await Promise.all(fixture.cases.map(item => mermaid.parse(item.source).catch(() => undefined)))
+}, 60_000)
 
 describe('the server\'s Mermaid check cases', () => {
   it.each(fixture.cases.map(item => [item.name, item] as const))('%s', async (_, item) => {

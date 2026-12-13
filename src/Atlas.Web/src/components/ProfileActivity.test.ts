@@ -1,8 +1,10 @@
-﻿import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import ProfilePage from "./ProfilePage.vue";
 import { api } from "../api";
 vi.mock("../api", async original => ({ ...(await original<typeof import("../api")>()), api: vi.fn() }));
+// The activity tab is a lazy chunk: loaded here, its cold transform under a busy test run does not race the first wait below.
+await import("./ProfileActivity.vue");
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); vi.resetAllMocks(); });
 it("shows the activity calendar, opens a day's changes and navigates to the page", async () => {
