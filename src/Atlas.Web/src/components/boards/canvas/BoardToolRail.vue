@@ -55,7 +55,7 @@ const tools: { id: BoardTool; label: string; key: string; glyph?: BoardToolIcon;
 .board-rail :deep(button:active:not(:disabled)) { scale: var(--atlas-press); }
 .board-rail-gap { flex: none; width: 20px; height: 1px; margin: 4px 0; background: var(--line); }
 /* Along the bottom of a narrow board the row wraps (a phone's twelve buttons do not fit one row of 44 px), never scrolls sideways. */
-.board-rail[aria-orientation="horizontal"] { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.board-rail[aria-orientation="horizontal"] { flex-direction: row; flex-wrap: wrap; justify-content: center; width: max-content; }
 /* A finger's target is 44 px (WCAG 2.5.5). */
 @media (pointer: coarse) { .board-rail :deep(button) { width: 44px; height: 44px; } }
 .board-rail[aria-orientation="horizontal"] > * { flex: none; }
