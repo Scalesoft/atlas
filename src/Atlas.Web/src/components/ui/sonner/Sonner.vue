@@ -60,9 +60,10 @@ const props = defineProps<ToasterProps>()
      duration and 10 px from below, out over the surface duration and 6 px down (the distances are rise tokens, so
      reduced motion keeps only the fade, plan O11). The library itself stays unpatched. -->
 <style>
-/* The toasts sit above what the page keeps at its bottom edge: the phone's action bar (76 px + the safe area) and a board's zoom corner. */
-@media (max-width: 760px) { :root:has(.page-mobile-bar) { --atlas-toast-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
-:root:has(.board-canvas-corner) { --atlas-toast-bottom: 72px; }
+/* The toasts sit above what the page keeps at its bottom edge: the phone's action bar (76 px + the safe area) and a board's zoom corner
+   (their components mark the root, toastLift.ts). */
+@media (max-width: 760px) { :root[data-toast-lift-mobile-bar] { --atlas-toast-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+:root[data-toast-lift-board] { --atlas-toast-bottom: 72px; }
 /* A toast is one of the floating surfaces: the menu's shadow (the library's own is a light-scheme one and vanished on
    dark), and one focus ring, the application's outline, instead of the library's grey ring around it as well. */
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'],

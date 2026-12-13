@@ -4,7 +4,7 @@
 /* At the heading's end, inside the paper: the gutter left of the text holds the block's grip and „+“ (drag.css), and the page's
    gutter is no wider than them. The same place read and written, so a change of the right to write moves nothing (J7.1). The text
    also leaves room for „Odkaz na nadpis“ at its end (heading-anchors: 6 px + a 42 px toolbar), so that button never covers the chevron. */
-.ProseMirror > :is(h1, h2, h3, h4, h5, h6):has(> .atlas-heading-fold) { position: relative; padding-right: calc(1.75rem + 48px); }
+.ProseMirror > :is(h1, h2, h3, h4, h5, h6).atlas-heading-foldable { position: relative; padding-right: calc(1.75rem + 48px); }
 .atlas-heading-fold {
   position: absolute; top: 50%; right: 0; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem;
   margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted, var(--text-dim)); cursor: pointer; translate: 0 -50%;

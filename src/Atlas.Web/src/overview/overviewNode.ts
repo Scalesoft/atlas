@@ -180,9 +180,12 @@ const OverviewArrows = Extension.create({
   // A card inside a range selected across it shows it is in it: the card takes no text selection of its own (user-select: none), so the
   // range looked as if it stopped at the card, although Delete, cut and Ctrl+Z take the card along.
   addProseMirrorPlugins: () => [new Plugin({ props: { decorations: ({ selection, doc }) => {
-    if (!(selection instanceof TextSelection) || selection.empty) return null;
-    const cards: Decoration[] = [];
-    doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+    const cards: Decoration[] = [], first = doc.firstChild, last = doc.lastChild;
+    // The empty line after a lone requirements summary shows the way in (shell.css): a class, not `p:last-child:has(> br…)` over the
+    // page's blocks, which made every DOM change of the page restyle them.
+    if (doc.childCount === 2 && first && kindOfNode(first.type.name, first.attrs) === "requirements" && last?.type.name === "paragraph" && !last.content.size)
+      cards.push(Decoration.node(first.nodeSize, doc.content.size, { class: "atlas-modules-hint" }));
+    if (selection instanceof TextSelection && !selection.empty) doc.nodesBetween(selection.from, selection.to, (node, pos) => {
       if (isOverview(node) && pos >= selection.from && pos + node.nodeSize <= selection.to) cards.push(Decoration.node(pos, pos + node.nodeSize, { "data-in-selection": "" }));
       return !node.isTextblock;
     });

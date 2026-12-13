@@ -14,7 +14,21 @@ it("starts a deployment from the catalog with the summary block and the way to i
 it("hints at the catalog on the empty line after a lone summary while editing, as a placeholder", async () => {
   const [{ readFileSync }, { resolve }] = await Promise.all([import("node:fs"), import("node:path")]);
   const css = readFileSync(resolve(__dirname, "shell.css"), "utf8");
-  expect(css).toMatch(/> \[data-overview-kind="requirements"\]:first-child \+ p:last-child:has\(> br\.ProseMirror-trailingBreak:only-child\)::before \{[^}]*Moduly produktu/);
+  expect(css).toMatch(/\.ProseMirror > p\.atlas-modules-hint::before \{[^}]*Moduly produktu/);
+});
+
+// 5.4: the line is marked by the overview node (a class), not found by a :has() over the page's blocks on every change.
+it("marks only the empty line after a lone requirements summary", async () => {
+  const [{ Editor }, { default: Document }, { default: Paragraph }, { default: Text }, { OverviewNode }] = await Promise.all([
+    import("@tiptap/core"), import("@tiptap/extension-document"), import("@tiptap/extension-paragraph"), import("@tiptap/extension-text"), import("./overview/overviewNode")]);
+  const editor = new Editor({ element: document.body.appendChild(document.createElement("div")), extensions: [Document, Paragraph, Text, OverviewNode],
+    content: JSON.parse((await createPageTemplateContent("projector-deployment")).contentJson).document });
+  try {
+    const line = () => editor.view.dom.querySelector(":scope > p")!;
+    expect(line().classList.contains("atlas-modules-hint")).toBe(true);
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, "Text");
+    expect(line().classList.contains("atlas-modules-hint")).toBe(false);
+  } finally { editor.destroy(); }
 });
 
 // P15 „Struktura z šablon“: the project's people are places (unresolved contact chips named by their role), never free text.

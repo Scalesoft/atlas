@@ -394,6 +394,11 @@ export function requirementViewPlugin(pageId: () => string | undefined) {
     props: {
       // Without a page (a board's block, a catalog) no view: every section shows as written.
       decorations: state => pageId() ? viewKey.getState(state)!.layout : null,
+      // A requirement opened at K dims the rest of the page (requirements.css): a class on the root, not a :has() over its blocks.
+      attributes: (state): Record<string, string> => {
+        const view = viewKey.getState(state);
+        return pageId() && view?.level === "kanban" && view.pinned && view.layout.find(undefined, undefined, spec => spec.hidden === false).length ? { class: "rq-has-opened" } : {};
+      },
       // At K a requirement opened from its card (pinned, the page dimmed around it: requirements.css) closes with Esc: the caret goes to
       // the Přehled card with the board, the section hides again.
       handleKeyDown(view, event) {

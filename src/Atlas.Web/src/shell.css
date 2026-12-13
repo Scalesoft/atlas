@@ -1352,10 +1352,10 @@ body {
      than the screen: the view takes the workspace's whole height and what is left of it lies between the content and
      the bar, never less than 24 px. Following the content, the bar hung in the middle of a short page (at 390 × 844
      with 171 px of nothing under it). */
-  .atlas .workspace-content:has(> .page-mobile-bar) { align-self: stretch; }
-  .atlas .workspace-content:has(> .page-mobile-bar)::after { content: ""; order: 1; flex: 1 0 24px; }
+  .atlas .workspace-content[data-page-mobile-bar] { align-self: stretch; }
+  .atlas .workspace-content[data-page-mobile-bar]::after { content: ""; order: 1; flex: 1 0 24px; }
   /* The article keeps its own height, so that the leftover goes under „Odtud dál“ and not between it and the text. */
-  .atlas .workspace-content:has(> .page-mobile-bar) > .document-body:not(.md-editor):not(.md-editor *) { flex: none; }
+  .atlas .workspace-content[data-page-mobile-bar] > .document-body:not(.md-editor):not(.md-editor *) { flex: none; }
   .atlas .breadcrumbs:not(.md-editor):not(.md-editor *) {
     flex: 1 1 140px;
     gap: 6px;
@@ -1934,12 +1934,12 @@ body {
 
 /* A deployment page as its template starts it (U3-3): the empty line after a lone summary says how the requirements come in, as the
    editor's placeholder does, never as text of the page. Shown only while editing, laid out for readers too (J7.1: a hidden affordance holds
-   its place); it takes no pointer. The summary by its wrapper's attribute, not `:first-child:has([data-requirement-summary-view])`: that
-   :has() re-matched every paragraph of the page on each change (3.6 Přehled budgets). */
-.atlas-document-editor .ProseMirror > [data-overview-kind="requirements"]:first-child + p:last-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+   its place); it takes no pointer. The line by the class the overview node gives it (overviewNode.ts), not `:has()`: a :has() over the
+   page's blocks re-matched them on each change (3.6 Přehled budgets, 5.4). */
+.atlas-document-editor .ProseMirror > p.atlas-modules-hint::before {
   content: "Napište / a zvolte „Moduly produktu“"; float: left; height: 0; color: var(--text-dim, var(--muted)); pointer-events: none;
 }
-.atlas-document-editor .ProseMirror:not([contenteditable="true"]) > [data-overview-kind="requirements"]:first-child + p:last-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+.atlas-document-editor .ProseMirror:not([contenteditable="true"]) > p.atlas-modules-hint::before {
   visibility: hidden;
 }
 /* Unread notifications on the phone's menu button, whose drawer holds the rail's count: a dot on the icon's corner, the button keeps its size. */
