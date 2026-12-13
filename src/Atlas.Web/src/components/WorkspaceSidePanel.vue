@@ -420,7 +420,7 @@ function resetWidth() { width.value = fallback.value; persist(); }
 .workspace-panel-tab { position: relative; z-index: 1; display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 5px; height: 30px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--atlas-motion-fast) var(--atlas-ease-out); }
 @media (hover: hover) and (pointer: fine) { .workspace-panel-tab:hover { color: var(--text); } }
 .workspace-panel-tab[aria-selected="true"] { flex-shrink: 0; color: var(--accent); font-weight: 650; }
-/* 6 px a side (and in the header): the five tabs of a page in DM Sans fit the dock's default width of 400 px without scrolling.
+/* 4 px a side: the six tabs of a board in DM Sans fit the dock's default width of 400 px whole (a page's five with room to spare).
    The label keeps the room of its selected (bolder) form, so choosing a tab does not push its neighbours. */
 .workspace-panel-tab-label { display: inline-flex; flex-direction: column; min-width: 0; }
 .workspace-panel-tab-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

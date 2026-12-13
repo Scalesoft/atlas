@@ -432,6 +432,28 @@ describe("BoardCanvas: arranging", () => {
   });
 });
 
+describe("BoardCanvas: presence", () => {
+  it("says which card's text it writes, keeps saying it when the pointer leaves the board, and never for a connector's label", async () => {
+    const board = canvas({ items: [...twoNotes(), link("c", "a", "b", { text: "vede" })] });
+    await select("a");
+    key(board.get("[data-board-surface]").element, { key: "Enter" });
+    await nextTick();
+    expect(board.emitted("preview")!.at(-1)![0]).toMatchObject({ typing: "a" });
+    board.get("[data-board-canvas]").element.dispatchEvent(new PointerEvent("pointerleave"));
+    board.get("[data-board-surface]").element.dispatchEvent(new PointerEvent("pointerleave"));
+    await nextTick();
+    expect(board.emitted("preview")!.at(-1)![0]).toMatchObject({ typing: "a" });
+    key(document.activeElement ?? board.get("[data-board-surface]").element, { key: "Escape" });
+    flow().vm.$emit("nodesChange", [{ id: "a", type: "select", selected: false }]);
+    flow().vm.$emit("edgesChange", [{ id: "c", type: "select", selected: true }]);
+    await nextTick();
+    key(board.get("[data-board-surface]").element, { key: "Enter" });
+    await nextTick();
+    // A label has no box of its own on the board (a connector is 8 px at the origin): no mark the others would draw there.
+    expect(board.emitted("preview")!.at(-1)![0]).not.toHaveProperty("typing");
+  });
+});
+
 describe("BoardCanvas: connecting", () => {
   it("connects from a handle to another item's handle with both sides, in one batch", async () => {
     canvas();

@@ -225,7 +225,8 @@ const obstacles = computed<readonly (Geometry & { id: string })[]>(previous => {
 });
 /** The box of a frame's name over its top left corner: its swatch, gap and text at 14 px semibold (about 8.5 px a letter). */
 function frameTitleBox(frame: BoardViewItem): Geometry & { id: string } {
-  return { id: frame.id, x: frame.x, y: frame.y - TITLE_ROOM, width: Math.min(frame.width, 16 + 8.5 * plainTitle(frame.text ?? "").length), height: TITLE_ROOM - 6 };
+  // An untitled frame shows its placeholder name: room for it at least.
+  return { id: frame.id, x: frame.x, y: frame.y - TITLE_ROOM, width: Math.min(frame.width, Math.max(60, 16 + 8.5 * plainTitle(frame.text ?? "").length)), height: TITLE_ROOM - 6 };
 }
 /** The look the next new connector takes: the last one this person gave a connector (per browser). */
 let connectorStyle = loadConnectorStyle();
@@ -553,7 +554,9 @@ function presence() {
   if (!props.canEdit) return;
   const dragged = [...local.value].slice(0, 50).map(([itemId, g]) => ({ itemId, ...fitGeometry(g) }));
   const line = connectingNow();
-  emit("preview", { ...(cursor && { cursor }), dragging: dragged, ...(line && { connecting: line }), ...(editing.value && { typing: editing.value }) });
+  // A connector's label has no box of its own on the board (the connector's is 8 px at the origin): its writing is marked by nothing.
+  const typing = editing.value && byId.value.get(editing.value)?.kind !== "connector" ? editing.value : undefined;
+  emit("preview", { ...(cursor && { cursor }), dragging: dragged, ...(line && { connecting: line }), ...(typing && { typing }) });
 }
 // The item whose text is written here (a card, a label, a block): the others mark it (BoardPresence), and keep the mark while it is
 // written, a presence well within their 5 s (boardSession presenceTtl) even with the pointer still.
@@ -597,7 +600,8 @@ function onPointerMove(event: PointerEvent) {
 }
 // The objects of the cards on screen, for the view session's viewport (which throttles what it sends) on every pan, zoom and change.
 watch(() => [viewport.value, items.value, size.value] as const, () => emit("viewport", visibleObjects(items.value, visibleArea())));
-function onPointerLeave() { cursor = undefined; pointer = undefined; if (props.canEdit) emit("preview", { dragging: [] }); }
+// The pointer leaving takes the pointer and the drag previews away, not the item written in (its mark stays for the others).
+function onPointerLeave() { cursor = undefined; pointer = undefined; presence(); }
 
 // Motion (spec §5): what entered, left or moved since the last items, decided by boardMotion.ts and played by the nodes.
 let shownBefore: Map<string, Geometry> | null = null;
@@ -1472,7 +1476,8 @@ function fit(what: "content" | "selection", maxZoom = 2, instant = false, minZoo
   // On a narrow board the rail is a bar along the bottom: the content is fitted into the room above it; on a wide one the margin
   // keeps the content clear of the rail at the left.
   // The rail's own height (wrapped to two rows on a phone), else the one-row bar.
-  const rail = surface.value?.querySelector<HTMLElement>("[data-board-rail]")?.offsetHeight;
+  // Only once it lies along the bottom: the first fit of a phone comes before the rail turned from a column into a row.
+  const railElement = surface.value?.querySelector<HTMLElement>("[data-board-rail][aria-orientation='horizontal']"), rail = railElement?.offsetHeight;
   const room = compact.value ? { width: box.width, height: Math.max(1, box.height - (rail ? rail + 16 : RAIL_BAR)) } : box;
   const next = fitViewport(boxes.length ? boundsOf(boxes) : null, room, { maxZoom, minZoom, padding: compact.value ? 24 : 72 });
   if (instant) void flow.setViewport(next); else travelTo(next);
@@ -2290,10 +2295,11 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
 .board-canvas-toolbar { position: absolute; top: 0; left: 0; z-index: 7; max-width: calc(100cqi - 16px); translate: -50% -100%; transition: transform var(--atlas-motion-base) var(--atlas-ease-travel); }
 /* Capped by the canvas, not the viewport (contextToolbar.css): on a narrow canvas its buttons wrap instead of being clipped. */
 /* On a narrow board the toolbar keeps one row and scrolls in itself: wrapped to two rows it grew over the items above it. */
-.board-canvas-toolbar :deep(.board-toolbar) { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.board-canvas-toolbar :deep(.board-toolbar) { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.board-canvas-toolbar :deep(.board-toolbar)::-webkit-scrollbar { display: none; }
 .board-canvas-toolbar.is-below { translate: -50% 0; }
 @media (prefers-reduced-motion: reduce) { .board-canvas-toolbar { transition: none; } }
-:global([data-atlas-reduced-motion]) .board-canvas-toolbar { transition: none; }
+:global([data-atlas-reduced-motion] .board-canvas-toolbar) { transition: none; }
 .board-command-leave-active { animation: st-fade-out var(--atlas-motion-surface) var(--atlas-ease-out) both; }
 .board-minimap { margin: 0 12px 64px 0; border: 1px solid var(--line); border-radius: var(--atlas-radius-md); background: var(--surface); box-shadow: var(--refresh-card-shadow); }
 .board-canvas[data-tool="hand"] .board-flow :deep(.vue-flow__pane), .board-canvas[data-panning] .board-flow :deep(.vue-flow__pane) { cursor: grab; }

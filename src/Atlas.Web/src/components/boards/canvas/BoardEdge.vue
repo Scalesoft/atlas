@@ -173,6 +173,8 @@ function nudge(event: KeyboardEvent, index: number) {
  * costs one more Tab, not one per segment. Segments come first, then a curve's ghosts and points.
  */
 const roving = ref(0);
+// Selected again, a connector starts at its first handle.
+watch(() => props.selected, () => { roving.value = 0; });
 const stops = computed(() => handles.value.length + ghosts.value.length + points.value.length);
 const stop = computed(() => Math.min(roving.value, Math.max(0, stops.value - 1)));
 function rove(by: number) {
@@ -200,7 +202,9 @@ function offLabel(point: Point): Point {
   const line = route.line, total = line.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0);
   if (!total) return point;
   const at = fractionOnCurve(line, route.label).at, away = fractionOnCurve(line, point).at >= at ? 1 : -1;
-  return alongCurve(line, Math.min(0.97, Math.max(0.03, at + (away * (half + 6)) / total)));
+  // Never under an end's dot (24 px from either end), which takes the press: on a short line it stops there, as far off the label as it gets.
+  const edge = Math.min(0.5, 24 / total);
+  return alongCurve(line, Math.min(1 - edge, Math.max(edge, at + (away * (half + 6)) / total)));
 }
 const snap = (point: Point): Point => ({ x: Math.round(point.x / GRID) * GRID, y: Math.round(point.y / GRID) * GRID });
 /** Drags point `index` of the curve (on the grid), saved as one change when let go. */
