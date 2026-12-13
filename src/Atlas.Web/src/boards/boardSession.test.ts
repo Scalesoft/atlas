@@ -82,14 +82,18 @@ describe("board session", () => {
   it("keeps the batches the server has not confirmed beyond the tab and sends them again with their operation ids", async () => {
     vi.useFakeTimers();
     let kept: { operationId: string; changes: readonly BoardChange[]; after: number }[] = [];
-    const store = { load: vi.fn(() => kept), save: vi.fn((batches: typeof kept) => { kept = [...batches]; }) };
+    const store = { load: vi.fn(async () => kept), save: vi.fn((batches: typeof kept) => { kept = [...batches]; }), close: vi.fn() };
     const first = harness({ submit: mock(() => Promise.reject(new Error("offline"))) }, { store });
     await settle();
     first.session.apply([move("a", 10)]);
     await settle();
     expect(kept).toEqual([{ operationId: expect.any(String), changes: [move("a", 10)], after: 10 }]);
     const sent = kept[0]!.operationId;
+    expect(store.close).not.toHaveBeenCalled();
     first.session.dispose();
+    await settle();
+    // Left, its queue tried once more and gave up: the batch is kept and the board no longer owns it, so the next visit may send it.
+    expect(store.close).toHaveBeenCalledOnce();
 
     // The tab is reloaded (or it crashed): the next visit shows the change at once and sends it under the same id.
     let answer!: (value: { sequence: number; duplicate: boolean }) => void;
@@ -111,7 +115,7 @@ describe("board session", () => {
       { operationId: "waiting", changes: [move("a", 10)], after: 8 },
       { operationId: "older", changes: [block], after: 8, schema: { ...schema, plugins: [{ id: "diagrams", version: 2 }] } },
     ];
-    const store = { load: () => kept, save: (batches: typeof kept) => { kept = [...batches]; } };
+    const store = { load: async () => kept, save: (batches: typeof kept) => { kept = [...batches]; } };
     const recent = harness({
       after: mock(async () => ({ sequence: 10, batches: [{ sequence: 9, operationId: "applied", changes: [move("a", 5)] }] })),
       submit: mock(() => new Promise(() => {})),

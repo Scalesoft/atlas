@@ -184,7 +184,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
    * overwrite newer changes of colleagues) or one of another editor's schema (refused anyway); that much is said once.
    */
   async function resendable(sequence: number): Promise<KeptBatch[]> {
-    const kept = deps.store?.load() ?? [];
+    const kept = (await deps.store?.load()) ?? [];
     if (!kept.length) return [];
     let applied = new Set<string>();
     try {
@@ -410,7 +410,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   async function flush() {
     if (inFlight || !model || status !== "ready" || signedOut || blocked) return;
     const batch = model.pending.find(item => item.acknowledged === undefined);
-    if (!batch) return;
+    if (!batch) { settled(); return; }
     inFlight = batch.operationId;
     emit();
     try {
@@ -431,7 +431,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         if (!disposed) void load();
       } else {
         // A left board does not retry a batch that did not get through: it stays kept (boardBatchStore) and the next visit sends it.
-        if (disposed) return;
+        if (disposed) { inFlight = undefined; settled(); return; }
         inFlight = undefined;
         if (outcome === "signedOut") { signedOut = true; offline = false; }
         else if (failure instanceof ApiError && failure.status >= 500 && ++failures >= maxServerFailures) { blocked = true; offline = false; }
@@ -457,6 +457,11 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
    * sends it in its turn, which the server answers as a duplicate. shortcut: sent beside the one in flight, it may reach the
    * server first and be refused (a change of an item the earlier batch creates); the page was leaving, and the reload says so.
    */
+  /** A left board whose queue has nothing more to send now lets its kept batches go to the next visit (boardBatchStore owner). */
+  function settled() {
+    if (disposed && !inFlight) deps.store?.close?.();
+  }
+
   function flushOnHide() {
     if (!model || status !== "ready" || signedOut || blocked || disposed) return;
     // A kept batch keeps its own schema (another release's, perhaps): it is not merged with this tab's.
@@ -606,6 +611,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
       roster.dispose();
       restale.cancel();
       closeView();
+      settled();
 
     },
   };
