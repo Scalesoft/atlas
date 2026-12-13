@@ -1,9 +1,7 @@
 import { readStored, removeStored, removeStoredByPrefix, writeStored } from "../lib/browserStorage";
 import type { MarkdownDocumentSchema } from "@atlas/markdown/core";
 import type { BoardChange } from "./boardApi";
-
-/** The key prefix of the kept batches: a sign-out finds them all by it. */
-export const BOARD_BATCHES_PREFIX = "atlas.boardBatches:";
+import { BOARD_BATCHES_PREFIX } from "./boardBatchKeys";
 
 /** A local batch the server has not confirmed, as it is sent again: under its own operation id, with the board's confirmed sequence
  *  when it was kept (`after`: the server's batches after it tell whether it arrived) and the block editor's schema it was written with

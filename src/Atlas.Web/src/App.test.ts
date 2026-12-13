@@ -762,7 +762,8 @@ describe("navigation responses belong to the authenticated account", () => {
     // against waitFor's 1 s wall-clock budget.
     await app.get('.profile-launch').trigger('click'); await settleLazyViews();
     expect(app.find('[data-profile-logout]').exists()).toBe(true);
-    await app.get('[data-profile-logout]').trigger('click'); await flushPromises();
+    // The sign-out loads the boards' store (its kept batches go with the account), a lazy chunk too.
+    await app.get('[data-profile-logout]').trigger('click'); await settleLazyViews();
     await app.get('input[autocomplete="username"]').setValue('reader');
     await app.get('input[autocomplete="current-password"]').setValue('test-password');
     await app.get('input[autocomplete="username"]').element.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -864,6 +865,18 @@ describe("navigation responses belong to the authenticated account", () => {
     expect(drafts.size).toBe(1);
     await switchToReader(app);
     expect(drafts.size).toBe(0);
+  });
+  it("forgets the board batches the server has not confirmed on sign-out (the boards' store loads only for it)", async () => {
+    const fetchMock = requestMock(path => {
+      if (path === "/api/auth/logout") return Promise.resolve(new Response(null, { status: 204 }));
+      if (path === "/api/auth/methods") return Promise.resolve(response({ builtinEnabled: true, providers: [] }));
+      if (path === "/api/auth/login") return Promise.resolve(response(reader));
+    });
+    const app = await mountApp(fetchMock);
+    storageValues.set("atlas.boardBatches:user-1:board-1", JSON.stringify([{ operationId: "op-1", tab: "t", after: 0, changes: [] }]));
+    onTestFinished(() => storageValues.delete("atlas.boardBatches:user-1:board-1"));
+    await switchToReader(app);
+    expect(storageValues.has("atlas.boardBatches:user-1:board-1")).toBe(false);
   });
   it("shows none of the previous account's personal state or backup warning to the next account", async () => {
     const second = { id: "user-2", username: "second", displayName: "Second Admin", isWikiAdmin: true, appearance: { layout: "connected", accent: "blue", mode: "system" } };

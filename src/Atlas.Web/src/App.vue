@@ -14,7 +14,7 @@ import { useAiCapabilities } from "./composables/useAiCapabilities";
 import { useModules } from "./composables/useModules";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
 import { Input } from "./components/ui/input";
-import { browserStorage, readStored, writeStored } from "./lib/browserStorage";
+import { browserStorage, readStored, removeStoredByPrefix, writeStored } from "./lib/browserStorage";
 import { setLexiconAccount } from "./linking/lexicon";
 import { unlinkedApi } from "./linking/unlinkedApi";
 import { hostElement, textFieldElement } from "./lib/templateRef";
@@ -79,7 +79,7 @@ import { PagePrefetchMap } from "./lib/pagePrefetchMap";
 import { badgePlaceholder, dialogSkeleton, formSkeleton, skeletonOf } from "./components/loadingPlaceholders";
 const PageCreationFlow = lazyComponent(() => import("./components/PageCreationFlow.vue"), { loading: formSkeleton });
 import { forgetPageSourceBackups, pageSourceApi, pageSourceFailure, type PageSourceSaveResult } from "./pageSource";
-import { forgetBoardBatches } from "./boards/boardBatchStore";
+import { BOARD_BATCHES_PREFIX } from "./boards/boardBatchKeys";
 import { searchRequestPath as buildSearchRequestPath } from "./searchRequest";
 import { loadBatchesTogether } from "./searchPaging";
 import { orderSearchGroups } from "./searchGroupOrder";
@@ -1698,7 +1698,8 @@ async function logout() {
     await post("/auth/logout");
     // A deliberate sign-out leaves nothing typed in this browser; a session the server ended keeps the kept source drafts and board batches for its account.
     forgetPageSourceBackups();
-    forgetBoardBatches();
+    // The boards' store is no part of the shell's first load: it comes with an open board, or here. Its keys go also when it cannot load.
+    await import("./boards/boardBatchStore").then(store => store.forgetBoardBatches(), () => removeStoredByPrefix(BOARD_BATCHES_PREFIX));
     await crossFade(resetSessionState);
   });
 }
