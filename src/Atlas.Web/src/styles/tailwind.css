@@ -64,7 +64,7 @@
   /* Reka portals are outside .atlas. Scope their base styles to the three
      generated overlay surfaces; the hosted editor keeps its own reset. */
   :where([data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-slot="tooltip-content"]) {
-    font-family: "DM Sans", system-ui, sans-serif;
+    font-family: var(--atlas-font-sans);
     font-size: 14px;
     line-height: 1.5;
   }

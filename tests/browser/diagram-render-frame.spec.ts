@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // Mermaid draws in a frame of its own (src/Atlas.Markdown/src/plugins/diagrams/frame.ts): a sandboxed frame with an opaque origin,
 // which Chrome runs in a process of its own. In the page, a flowchart of 400 nodes held the main thread for 1.2 s when the page
 // opened and 2.1 s after each typing pause; in the frame no task of the page's takes more than about 100 ms (Chrome, 2026-12-13).
+// The frame takes the host's own Mermaid chunks (the server lets its opaque origin read fingerprinted assets), so the first diagram
+// downloads no more than the page itself would (about 220 KiB brotli for a flowchart, against 1.16 MB of Mermaid's one-file bundle).
 // Creates one page and trashes it afterwards.
 // The full Chromium: Playwright's default headless shell keeps a sandboxed frame in the page's process, as an old browser would.
 test.use({ trace: "off", screenshot: "off", video: "off", channel: "chromium" });
@@ -31,6 +33,8 @@ test("a diagram of 400 nodes draws in its frame without holding the page's main 
     const tasks: number[] = (window as unknown as { longTasks: number[] }).longTasks = [];
     new PerformanceObserver(list => { for (const entry of list.getEntries()) tasks.push(Math.round(entry.duration)); }).observe({ type: "longtask", buffered: true });
   });
+  const bundles: string[] = [];
+  context.on("request", request => { if (/mermaid-standalone/.test(request.url())) bundles.push(request.url()); });
   const page = await context.newPage();
   let headers: Record<string, string> = {};
   let fixture: string | undefined;
@@ -59,6 +63,7 @@ test("a diagram of 400 nodes draws in its frame without holding the page's main 
     await expect(page.locator("iframe.md-diagram-frame")).toHaveAttribute("sandbox", "allow-scripts");
     await page.waitForTimeout(500);
     expect(Math.max(0, ...await longTasks(page)), "the page's longest task while the diagram drew (ms)").toBeLessThan(LONG_TASK_BUDGET_MS);
+    expect(bundles, "Mermaid's one-file bundle (the frame's fallback) was downloaded").toEqual([]);
   } finally {
     if (fixture) {
       const current = await (await context.request.get(`/api/pages/${fixture}`)).json();

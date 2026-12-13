@@ -770,10 +770,10 @@ describe('diagram module', () => {
       await new Promise(resolve => setTimeout(resolve, 10))
     }
     await new Promise(resolve => setTimeout(resolve, 300))
-    watching.disconnect()
     expect(probes).toEqual([])
-    // jsdom keeps no custom property in a style attribute's text: the theme changes by a class, as an app's theme switch does.
-    parent.style.setProperty('--accent-soft', '#ccddee')
+    // jsdom keeps no custom property in a style attribute's text: the theme changes by a class, as an app's theme switch does. Reading
+    // it again adds nothing to the diagram either (a probe there restyled the whole drawing at every class change of an ancestor).
+    parent.style.setProperty('--accent-soft', 'rgb(204, 221, 238)')
     host.classList.add('next-theme')
     for (let frame = 0; frame < 10; frame++) {
       host.style.transform = `translate(${frame}px, 1px)`
@@ -783,5 +783,8 @@ describe('diagram module', () => {
     await vi.waitFor(() => expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ themeVariables: expect.objectContaining({ primaryColor: '#ccddee' }) })))
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(mermaid.initialize).toHaveBeenCalledTimes(painted + 1)
+    watching.disconnect()
+    // The new drawing itself comes (its still copy on the page), no probe with it.
+    expect(probes.filter(node => node.nodeName === 'SPAN')).toEqual([])
   })
 })

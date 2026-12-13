@@ -5,6 +5,11 @@ import { drawInFrame } from './frame'
 import { describeParseError } from './problems'
 import frameScript from './diagramFrame.js?raw'
 
+// Where a host build puts the module that brings its Mermaid chunks (in vitest it would be a file: URL).
+vi.mock('./frameMermaid', () => ({ frameMermaidUrl: 'http://localhost:3000/assets/frameMermaid-Ab12Cd34.js' }))
+// A built editor: a Vite dev server is the one host whose frame takes Mermaid's bundle straight away (frame.ts).
+vi.stubEnv('DEV', false)
+
 const request = { id: 'md-diagram-1', source: 'flowchart LR\n A --> B', config: { theme: 'base' } }
 /** The render frame of the document, answering as its scripts would: `answer` sees each request the page posts to it. */
 function frameAnswers(answer: (data: Record<string, unknown>, reply: (message: unknown) => void) => void, { ready = true, doc = document } = {}) {
@@ -19,6 +24,19 @@ function frameAnswers(answer: (data: Record<string, unknown>, reply: (message: u
   })
 }
 
+/** The frame's own script (diagramFrame.js) in a stand-in realm: its parent receives what it posts; its element names the module that
+ * brings the host's Mermaid and the bundle that stands in for it. */
+function frameRealm() {
+  const posted: Record<string, unknown>[] = [], listeners: Record<string, (event: unknown) => void> = {}
+  const parent = { postMessage: (message: Record<string, unknown>) => posted.push(structuredClone(message)) }
+  const window: { mdDiagramFrame?: { load?: () => Promise<unknown> } } = {}
+  const own = document.createElement('script'); own.dataset.module = '/assets/frameMermaid.js'; own.dataset.bundle = '/assets/mermaid-standalone.js'
+  const realm = new Proxy(document, { get: (target, key) => key === 'currentScript' ? own : typeof Reflect.get(target, key) === 'function' ? Reflect.get(target, key).bind(target) : Reflect.get(target, key) })
+  new Function('parent', 'window', 'addEventListener', 'document', 'FontFace', frameScript)(parent, window, (type: string, listener: (event: unknown) => void) => { listeners[type] = listener }, realm, class {})
+  const module = document.head.querySelector<HTMLScriptElement>('script[type=module][src="/assets/frameMermaid.js"]')!
+  return { posted, listeners, window, module, parent }
+}
+
 afterEach(() => { document.body.replaceChildren(); document.head.replaceChildren(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('the diagrams\' render frame', () => {
@@ -30,13 +48,30 @@ describe('the diagrams\' render frame', () => {
     // allow-scripts alone: no allow-same-origin, so the browser may run it in a process of its own and it reaches nothing of the page.
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
     expect(frame.getAttribute('aria-hidden')).toBe('true')
-    expect(frame.srcdoc).toMatch(/<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src \S+diagramFrame\S* \S+; style-src 'unsafe-inline'">/)
+    // Scripts only of the folders the frame's own come from (the host's Mermaid chunks lie beside its module).
+    expect(frame.srcdoc).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src http://localhost:3000/src/plugins/diagrams/ http://localhost:3000/assets/; style-src 'unsafe-inline'">`)
+    expect(frame.srcdoc).toMatch(/<script src="[^"]+diagramFrame\.js[^"]*" data-module="http:\/\/localhost:3000\/assets\/frameMermaid-Ab12Cd34\.js" data-bundle="http:\/\/localhost:3000\/assets\/mermaid-standalone\.js"><\/script>/)
     expect(posted).toEqual([expect.objectContaining({ type: 'diagram-frame-draw', id: 'md-diagram-1', source: request.source, config: request.config, fonts: [] })])
     // The next drawing goes to the same frame.
     const again = drawInFrame(document, { ...request, id: 'md-diagram-2' }, 'sans-serif')
     await vi.waitFor(() => expect(posted).toHaveLength(2))
     await expect(again).resolves.toEqual({ svg: '<svg/>' })
     expect(document.querySelectorAll('iframe')).toHaveLength(1)
+  })
+
+  it('waits for Mermaid as long as it takes once the frame said it runs, past the second of silence after its load', async () => {
+    vi.stubGlobal('FontFace', class {})
+    const drawn = drawInFrame(document, { ...request, id: 'md-diagram-slow' }, 'sans-serif')
+    await vi.waitFor(() => expect(document.querySelector('iframe.md-diagram-frame')).not.toBeNull())
+    const frame = document.querySelector<HTMLIFrameElement>('iframe.md-diagram-frame')!, view = frame.contentWindow!
+    const reply = (message: unknown) => window.dispatchEvent(new MessageEvent('message', { data: message, source: view }))
+    vi.spyOn(view, 'postMessage').mockImplementation(((data: Record<string, unknown>) => reply({ type: 'diagram-frame-drawn', request: data.request, svg: '<svg/>' })) as typeof view.postMessage)
+    reply({ type: 'diagram-frame-alive' })
+    frame.dispatchEvent(new Event('load'))
+    // Mermaid's chunks still on their way after the frame's load.
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    reply({ type: 'diagram-frame-ready' })
+    await expect(drawn).resolves.toEqual({ svg: '<svg/>' })
   })
 
   it('gives the parser\'s refusal back to be explained, and another failure as an error', async () => {
@@ -67,12 +102,32 @@ describe('the diagrams\' render frame', () => {
     expect(posted[0]!.fonts).toEqual([expect.objectContaining({ family: 'DM Sans', data: bytes, descriptors: expect.objectContaining({ weight: '100 1000', unicodeRange: expect.stringMatching(/^U\+0+-0*FF$/i) }) })])
   })
 
+  it('loads the host\'s Mermaid chunks into the frame, and Mermaid\'s bundle where the server refuses the module to the frame', async () => {
+    const { posted, window, module } = frameRealm()
+    // A stylesheet a bundler preloads with Mermaid's chunks is answered as loaded and never fetched (the frame's policy refuses styles).
+    const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/assets/shared-Ab12Cd34.css'
+    const loaded = new Promise(resolve => style.addEventListener('load', resolve))
+    document.head.appendChild(style)
+    await loaded
+    expect(style.isConnected).toBe(false)
+    // A dev server answers the opaque origin without CORS: the module fails, the classic bundle comes instead.
+    module.dispatchEvent(new Event('error'))
+    const bundle = await vi.waitFor(() => {
+      const script = document.head.querySelector<HTMLScriptElement>('script:not([type])[src="/assets/mermaid-standalone.js"]')
+      if (!script) throw new Error('No bundle yet')
+      return script
+    })
+    Object.assign(window, { mermaid: {} })
+    bundle.dispatchEvent(new Event('load'))
+    await vi.waitFor(() => expect(posted).toEqual([{ type: 'diagram-frame-alive' }, { type: 'diagram-frame-ready' }]))
+  })
+
   it('carries Mermaid\'s own parser errors out of the frame with all describeParseError reads of them', async () => {
     // The frame's script in a stand-in realm: its parent receives what it posts, and the page's Mermaid parses (it lays nothing out).
-    const posted: Record<string, unknown>[] = [], listeners: Record<string, (event: unknown) => void> = {}
-    const parent = { postMessage: (message: Record<string, unknown>) => posted.push(structuredClone(message)) }
-    const window = { mermaid: { initialize() {}, render: () => Promise.reject(new Error('render')), parse: (text: string) => mermaid.parse(text) } }
-    new Function('parent', 'window', 'addEventListener', 'document', 'FontFace', frameScript)(parent, window, (type: string, listener: (event: unknown) => void) => { listeners[type] = listener }, document, class {})
+    const { posted, listeners, window, module, parent } = frameRealm()
+    window.mdDiagramFrame!.load = async () => ({ initialize() {}, render: () => Promise.reject(new Error('render')), parse: (text: string) => mermaid.parse(text) })
+    module.dispatchEvent(new Event('load'))
+    await vi.waitFor(() => expect(posted).toEqual([{ type: 'diagram-frame-alive' }, { type: 'diagram-frame-ready' }]))
     // A Jison parser (flowchart: an unclosed node, a stray token) and a Langium one (pie).
     for (const source of ['flowchart LR\n  A[Start --> B', 'flowchart LR\n  A --> B\n  B --> ) C', 'pie\n  "a" : x']) {
       const cause = await mermaid.parse(source).then(() => undefined, (error: unknown) => error)

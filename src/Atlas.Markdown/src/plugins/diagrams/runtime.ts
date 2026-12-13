@@ -70,24 +70,27 @@ const hex = (channels: ArrayLike<number>) => `#${Array.from(channels).slice(0, 3
 /** Two #rrggbb colours mixed, `share` of the second. */
 const mixHex = (a: string, b: string, share: number) => hex([1, 3, 5].map(at => Math.round(parseInt(a.slice(at, at + 2), 16) * (1 - share) + parseInt(b.slice(at, at + 2), 16) * share)))
 
-/** Mermaid derives further colors from hex values, so normalize editor CSS colors first. */
+/**
+ * Mermaid derives further colors from hex values, so normalize editor CSS colors first. Read from the container's computed tokens
+ * only: a probe element inside the diagram (as before) restyled the whole drawing (`:last-child`, `:has()`) at every re-read, which
+ * follows any class change of an ancestor (a board's gesture, a selection, the sidebar).
+ */
 function diagramTheme(container: HTMLElement) {
   const doc = container.ownerDocument, view = doc.defaultView
   const style = view?.getComputedStyle(container)
-  const probe = doc.createElement('span'); probe.hidden = true; container.append(probe)
   const color = (token: string, fallback: string) => {
     const value = style?.getPropertyValue(token).trim() || fallback
     if (/^#[\da-f]{6}$/i.test(value)) return value
     if (/^#[\da-f]{3}$/i.test(value)) return `#${value.slice(1).split('').map(character => character.repeat(2)).join('')}`
-    probe.style.color = value
-    const computed = view?.getComputedStyle(probe).color ?? ''
-    const rgb = computed.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/)
+    const rgb = value.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/)
     if (rgb) return hex(rgb.slice(1, 4).map(Number))
-    // A browser keeps a computed oklch() or color-mix() colour as it is, not as rgb(): one painted pixel gives it in sRGB.
-    const pixel = computed ? pixelOf(doc) : false
+    // Anything else CSS reads as a colour (a name, oklch(), color-mix()): one pixel painted in it gives it in sRGB. A value the canvas
+    // refuses leaves the last fill as it was, which the sentinel tells.
+    const pixel = pixelOf(doc)
     if (!pixel) return fallback
+    pixel.fillStyle = '#010203'; pixel.fillStyle = value
+    if (pixel.fillStyle === '#010203') return fallback
     pixel.clearRect(0, 0, 1, 1)
-    pixel.fillStyle = computed
     pixel.fillRect(0, 0, 1, 1)
     const painted = pixel.getImageData(0, 0, 1, 1).data
     return painted[3] ? hex(painted) : fallback
@@ -97,7 +100,6 @@ function diagramTheme(container: HTMLElement) {
   const text = color('--text', '#102f36'), muted = color('--text-dim', '#49676e')
   // The accent a third of the way to the text: an outline that reads at 3:1 on the light and the dark ground (the bare accent was 2.4:1).
   const border = mixHex(accent, text, 0.35)
-  probe.remove()
   return {
     fontFamily: style?.getPropertyValue('--font-sans').trim() || 'Inter, ui-sans-serif, sans-serif', fontSize: '14px',
     background, primaryColor: primary, primaryBorderColor: border, primaryTextColor: text,
@@ -188,7 +190,10 @@ async function withTextsAside<T>(doc: Document, draw: () => Promise<T>): Promise
  * parses the source itself, and a parse first made every drawing parse twice.
  */
 async function drawInPage(doc: Document, id: string, source: string, config: MermaidConfig, lifetime: AbortSignal): Promise<DiagramResult> {
-  const mermaid = await loadMermaid()
+  // Text measured before the page's web font has loaded would be measured in the fallback (the characters of the source decide which
+  // faces of it are needed, a Czech one the latin-ext one too).
+  const theme = config.themeVariables as { fontFamily?: string; fontSize?: string } | undefined
+  const [mermaid] = await Promise.all([loadMermaid(), theme?.fontFamily ? doc.fonts?.load(`${theme.fontSize ?? '14px'} ${theme.fontFamily}`, source).catch(() => []) : undefined])
   const scratch = doc.createElement('div'); scratch.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none'; doc.body.append(scratch)
   const removeScratch = () => scratch.remove()
   lifetime.addEventListener('abort', removeScratch, { once: true })

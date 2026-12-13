@@ -3,6 +3,8 @@
 // only by postMessage. Plain JavaScript, emitted as its own file: a script in the srcdoc itself would need an inline-script exception.
 (() => {
   const post = message => parent.postMessage(message, '*')
+  // At once: the page knows the frame runs scripts, however long Mermaid then takes to come.
+  post({ type: 'diagram-frame-alive' })
   const fonts = new Set()
   // What describeParseError (problems.ts) reads of the parser's error: an Error and Langium's tokens do not cross postMessage whole.
   const token = item => item && { image: item.image, startLine: item.startLine }
@@ -29,7 +31,7 @@
         // Bytes that are no font this browser reads: text would measure in another font, so the page draws instead.
         post({ type: 'diagram-frame-unusable', request }); return
       }
-      const mermaid = window.mermaid
+      const mermaid = await ready
       mermaid.initialize(config)
       try {
         const { svg } = await mermaid.render(id, source, scratch)
@@ -49,6 +51,26 @@
     const data = event.source === parent ? event.data : undefined
     if (data && data.type === 'diagram-frame-draw') turn = turn.then(() => draw(data))
   })
-  // Mermaid's bundle runs after this script; the page hears whether it did.
-  addEventListener('DOMContentLoaded', () => post({ type: window.mermaid ? 'diagram-frame-ready' : 'diagram-frame-missing' }))
+  // Mermaid: the host's own chunks through its module (frameMermaid.ts), else, where the server does not let this opaque origin read
+  // a module (CORS), Mermaid's one-file browser bundle as a classic script. The page hears whether either came.
+  const own = document.currentScript
+  const load = (src, module) => new Promise((done, failed) => {
+    const script = document.createElement('script')
+    if (module) script.type = 'module'
+    script.src = src; script.onload = done; script.onerror = failed
+    document.head.append(script)
+  })
+  // The frame takes no stylesheet (its policy refuses them, and Mermaid's text measures only in the font the page sent). A bundler's
+  // preload of one with Mermaid's chunks (Vite's, for the host's shared CSS) is answered as loaded without fetching it; refused, it
+  // failed the import and left the frame to the one-file bundle.
+  const head = document.head, append = head.appendChild.bind(head)
+  head.appendChild = node => {
+    if (node.localName !== 'link' || node.rel !== 'stylesheet') return append(node)
+    setTimeout(() => node.dispatchEvent(new Event('load')))
+    return node
+  }
+  const frame = window.mdDiagramFrame = {}
+  const ready = (own.dataset.module ? load(own.dataset.module, true).then(() => frame.load()) : Promise.reject(new Error('No module')))
+    .catch(() => load(own.dataset.bundle, false).then(() => window.mermaid))
+  ready.then(mermaid => post({ type: mermaid ? 'diagram-frame-ready' : 'diagram-frame-missing' }), () => post({ type: 'diagram-frame-missing' }))
 })()

@@ -215,14 +215,24 @@ syntaktické chybě zůstane poslední platný náhled a česká chyba u řádku
 Mermaid kreslí v **rámci se sandboxem** (`allow-scripts` bez `allow-same-origin`,
 [frame.ts](../../src/Atlas.Markdown/src/plugins/diagrams/frame.ts)): jeden skrytý `iframe`
 na dokument, založený s první kresbou, s vlastní politikou `default-src 'none'`, která pustí
-jen jeho dva klasické skripty (`diagramFrame.js` a samostatný balík Mermaidu
-`mermaid-standalone-*.js`, oba soubory z vlastního původu stránky, bez CORS i bez výjimky
-pro inline skript). Chrome a Edge ho spouštějí v jiném procesu, takže kreslení velkého
-diagramu nezastaví psaní, posun ani gesta; CSS autora při kreslení nic nestáhne a stránka
-dostane jen řetězec SVG, který dál čistí `drawing.ts`. Písmo kresby (`--font-sans`) přejde
-do rámce jako bajty jeho `@font-face` ze stránky, aby text měřil stejně (výstup je
-s kreslením ve stránce shodný). Kde rámec kreslit nemůže (prohlížeč bez `FontFace`,
-rámec, jehož skripty se nespustí, písmo, které nejde přečíst), kreslí stránka sama jako dřív.
+jen skripty ze složek jeho vlastních souborů. Jeho klasický skript `diagramFrame.js` načte
+Mermaid jako líné ESM chunky hostitele ([frameMermaid.ts](../../src/Atlas.Markdown/src/plugins/diagrams/frameMermaid.ts):
+tytéž, které by načetla stránka; vývojový diagram asi 220 KiB brotli). Chrome pro neprůhledný
+původ HTTP cache nepoužívá, takže stránka, která kreslí diagram, je stáhne při každém otevření
+znovu (změřeno: jeden požadavek na každé načtení i u neměnného souboru). Modul z neprůhledného
+původu se stahuje přes CORS, proto server posílá otisknutým souborům `/assets` hlavičku
+`Access-Control-Allow-Origin: *` (jsou veřejné a pro všechny stejné). Kde ji hostitel nepošle,
+vezme rámec samostatný balík Mermaidu `mermaid-standalone-*.js` (klasický skript, 1,16 MB
+brotli); editor ze zdrojů ve Vite (`ATLAS_EDITOR_MODE=source`) ho bere rovnou, protože Vite
+původu `null` CORS odmítá (v režimu balíku to zkusí a do konzole zapíše odmítnutí). Chrome a Edge spouštějí
+rámec v jiném procesu, takže kreslení velkého diagramu nezastaví psaní, posun ani gesta
+(400 uzlů: nejdelší úloha stránky ~0,1 s místo 1,2–2,1 s). Firefox a Safari ho drží v procesu
+stránky (změřeno: 1,2–2,2 s ve Firefoxu, 1,6 s ve WebKitu, stejně jako bez rámce); izolaci
+kreslení mají, plynulost ne. CSS autora při kreslení nic nestáhne a stránka dostane jen řetězec
+SVG, který dál čistí `drawing.ts`. Písmo kresby (`--font-sans`) přejde do rámce jako bajty jeho
+`@font-face` ze stránky, aby text měřil stejně (výstup je s kreslením ve stránce shodný). Kde
+rámec kreslit nemůže (prohlížeč bez `FontFace`, rámec, jehož skripty se nespustí, písmo, které
+nejde přečíst ani načíst), kreslí stránka sama jako dřív a před měřením počká na písmo.
 Hostitel musí soubory z `dist/assets` servírovat ze stejného původu (Vite je zkopíruje
 přes `new URL(…, import.meta.url)`); CSP hostitele potřebuje `script-src 'self'` a pro bajty písma
 `connect-src 'self'` (bez něj kreslí stránka sama).
