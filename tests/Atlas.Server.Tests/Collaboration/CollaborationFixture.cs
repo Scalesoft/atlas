@@ -48,12 +48,14 @@ internal sealed class CollaborationFixture : IAsyncDisposable
         return f;
     }
 
-    public static DocSnapshot Snapshot(long sequence)
+    /// <summary>A snapshot of the log up to <paramref name="sequence"/>; its editor JSON <paramref name="document"/> (a <c>doc</c> node), an
+    /// empty page by default.</summary>
+    public static DocSnapshot Snapshot(long sequence, string document = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}")
     {
         byte[] bytes = [7, 8];
-        using var document = JsonDocument.Parse("{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}");
+        using var parsed = JsonDocument.Parse(document);
         return new(bytes, sequence, new(sequence, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
-            "Snapshot", document.RootElement.Clone(), "Snapshot"));
+            "Snapshot", parsed.RootElement.Clone(), "Snapshot"));
     }
 
     public Task<AppendUpdateResult> Append(string id, Guid updateId, byte[] bytes)

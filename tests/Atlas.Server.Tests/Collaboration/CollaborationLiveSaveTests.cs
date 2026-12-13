@@ -46,6 +46,30 @@ public sealed class CollaborationLiveSaveTests
     }
 
     /// <summary>
+    /// 5.4 UI audit: a page that ends with a block (a code block, an OpenAPI specification) opened by a writer was saved as a new
+    /// revision with nobody typing. The session is seeded with the document as the editor opens it (BrowserSeed: the trailing paragraph,
+    /// the table repair, the chart references), and its checkpoint is that document: the same page, no revision.
+    /// </summary>
+    [PostgreSqlFact]
+    public async Task A_live_save_of_the_stored_document_as_the_editor_opens_it_is_no_new_revision()
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        const string Blocks = "{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Kód:\"}]},"
+            + "{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"ts\"},\"content\":[{\"type\":\"text\",\"text\":\"const a = 1\"}]}";
+        string Document(string content) => "{\"type\":\"doc\",\"content\":[" + content + "]}";
+        string Envelope(string content) => "{\"format\":\"atlas-rich\",\"version\":1,\"document\":" + Document(content) + "}";
+        var stored = await f.Pages.SaveAsync(f.Page.Id, new("Initial", Envelope(Blocks), "", f.Page.Version), f.Writer, default);
+        var opened = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        await f.Append(opened.DocumentId, System.Guid.NewGuid(), [1]);
+        const string Opened = Blocks + ",{\"type\":\"paragraph\"}";
+        await f.Store.FlushAsync(opened.DocumentId, CollaborationFixture.Snapshot(1, Document(Opened)), default);
+
+        var seeded = Envelope(Opened);
+        Assert.Equal(stored.Version, (await f.Pages.SaveAsync(f.Page.Id, new("Initial", seeded, "", stored.Version, opened.Generation), f.Writer, default)).Version);
+        Assert.Equal(2, await f.RevisionCount());
+    }
+
+    /// <summary>
     /// Campaign 2026-11-05: the snapshotter went quiet after an update. A save waits (collaboration_pending, nothing stored) and goes through,
     /// with nothing of the log lost, once the next snapshotter (MarkdownSyncHub.TakeSnapshotterFromPassivePeer) stores a snapshot covering it.
     /// </summary>

@@ -261,7 +261,9 @@ public sealed class SavePageHandler
     /// The same JSON value is the same document (D-M2): a stored revision written with escaped letters (a server or client serializer
     /// with the default encoder), another key order or its attributes at their default (saved before 3.6 stored them without) does not
     /// make an unchanged save a new revision. A live save (<paramref name="live"/>) declares the editor's plugins whatever the stored
-    /// revision declared (an API write declares none): the session seeded from that revision, so its declarations are no change either.
+    /// revision declared (an API write declares none): the session seeded from that revision, so its declarations are no change either,
+    /// and neither is what opening it normalized (<see cref="BrowserSeed.Prepare"/>: the trailing paragraph after a final block, the
+    /// table repair, the chart references), which a writer's editor checkpoints with nobody typing.
     /// </summary>
     private static bool SameDocument(string stored, string requested, bool live)
     {
@@ -273,14 +275,24 @@ public sealed class SavePageHandler
         {
             var before = JsonNode.Parse(RichDocument.WithoutDefaultAttributes(stored), documentOptions: MarkdownDocumentValidator.JsonOptions);
             var after = JsonNode.Parse(requested, documentOptions: MarkdownDocumentValidator.JsonOptions);
-            if (live && before is JsonObject storedEnvelope && after is JsonObject liveEnvelope)
+            if (!live || before is not JsonObject storedEnvelope || after is not JsonObject liveEnvelope)
             {
-                storedEnvelope.Remove("plugins");
-                liveEnvelope.Remove("plugins");
+                return JsonNode.DeepEquals(before, after);
             }
+            storedEnvelope.Remove("plugins");
+            liveEnvelope.Remove("plugins");
+            if (JsonNode.DeepEquals(before, after))
+            {
+                return true;
+            }
+            if (storedEnvelope["document"] is not JsonObject document)
+            {
+                return false;
+            }
+            storedEnvelope["document"] = RichDocument.WithoutDefaultAttributes(BrowserSeed.Prepare((JsonObject)document.DeepClone()));
             return JsonNode.DeepEquals(before, after);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
             return false;
         }
