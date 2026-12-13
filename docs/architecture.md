@@ -401,8 +401,10 @@ nový záznamový typ se staví na cestě objektů.
 4. *Doručení až po commitu* přes `/hubs/live`: relace zobrazení (`board:{id}`, `page:{id}`) zná objekty, které pohled ukazuje,
    a pošle změnu každému, kdo ji smí číst (`ViewSessions`). Členové jen pro pisatele (kontakty konceptu stránky) dostane jen ten, kdo
    objekt pohledu smí upravovat podle posledního rozhodnutí relay; změna práva i režimu publikace členy přepočte hned.
-5. *Neodeslané dávky tabule přežijí kartu:* prohlížeč je drží po účtu a tabuli v localStorage (`boardBatchStore`) a další návštěva je
-   pošle znovu se stejným id; odhlášení je smaže.
+5. *Neodeslané dávky tabule přežijí kartu:* prohlížeč je drží po účtu a tabuli v localStorage (`boardBatchStore`) s potvrzenou
+   sekvencí tabule; další návštěva z dávek serveru po ní pozná, které už dorazily, a znovu se stejným id pošle jen ty ostatní. Dávku,
+   o které server už rozhodnout nedokáže (mimo jeho okno, `resync_required`), nebo psanou jiným schématem editoru zahodí a řekne to:
+   poslaná znovu by mohla přepsat novější změny kolegů. Odhlášení je smaže.
 6. *Dávka z webu, která píše uzel bloku, nese schéma editoru bloku;* bez něj nebo s jiným než současným server odpoví 409
    `schema_mismatch` a karta se má znovu načíst (`BoardBlockSchemaGuard`), jako stránka dostane `SCHEMA_MISMATCH`.
 
