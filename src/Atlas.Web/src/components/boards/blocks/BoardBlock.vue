@@ -350,7 +350,7 @@ const resting = restingSpellcheck(() => editable.value);
 /**
  * A read-only editor watches no changes of its DOM: prosemirror-view takes them in only while the editor is writable, so at rest its
  * MutationObserver did nothing but read the page's selection after each one (a module drawing, a diagram's frame answering), and each
- * read laid the board out (1.5 s at 4x CPU on a board of twenty diagrams). It watches again once the editor is writable; the
+ * read laid the board out (1.8 s at 4x CPU on a board of twenty diagrams; a writable editor must still observe, BoardBlock.test.ts pins both). It watches again once the editor is writable; the
  * selection still reaches it through its own `selectionchange` listener. Reaches into the view's DOM observer (no public option); a
  * prosemirror-view without one keeps its own behaviour.
  */
