@@ -395,7 +395,7 @@ html { scrollbar-gutter: stable; }
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) { .atlas .sidebar-space-pin:hover:not(:disabled) { background: var(--accent-soft); } }
-.atlas .sidebar-space-pin:disabled { opacity: .6; cursor: default; }
+.atlas .sidebar-space-pin:disabled { opacity: .5; cursor: default; }
 .atlas .sidebar-space-row:not(.md-editor):not(.md-editor *) {
   position: relative;
   display: flex;

@@ -49,7 +49,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .search-field-input::placeholder { color: var(--muted); }
 .search-field-input:focus-visible { outline: var(--state-focus-ring); outline-offset: var(--state-focus-offset); }
-.search-field-input:disabled { opacity: .6; cursor: not-allowed; }
+.search-field-input:disabled { opacity: .5; cursor: not-allowed; }
 .search-field-input::-webkit-search-cancel-button { appearance: none; }
 .search-field-clear {
   position: absolute; top: 50%; right: 6px; translate: 0 -50%;
@@ -60,6 +60,6 @@ function onKeydown(event: KeyboardEvent) {
 @media (hover: hover) and (pointer: fine) {
   .search-field-clear:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 }
-.search-field-clear:disabled { opacity: .6; cursor: not-allowed; }
+.search-field-clear:disabled { opacity: .5; cursor: not-allowed; }
 .search-field-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; --focus-offset: 1px; }
 </style>

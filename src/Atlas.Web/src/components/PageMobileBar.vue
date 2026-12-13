@@ -74,7 +74,7 @@ onBeforeUnmount(() => room?.removeAttribute("data-page-mobile-bar"));
 .page-mobile-action[aria-pressed="true"]:not([data-page-mobile-lock]) :deep(svg) { fill: currentColor; }
 .page-mobile-action:active:not(:disabled) { transform: scale(var(--atlas-press)); }
 .page-mobile-action:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.page-mobile-action:disabled { opacity: .55; cursor: default; }
+.page-mobile-action:disabled { opacity: .5; cursor: default; }
 /* The count sits over the icon's corner (as on the top bar's discussion button), so a new number never moves the label. */
 .page-mobile-icon { position: relative; display: inline-flex; }
 .page-mobile-count { position: absolute; top: -5px; left: calc(100% - 7px); }
