@@ -404,7 +404,8 @@ nový záznamový typ se staví na cestě objektů.
 5. *Neodeslané dávky tabule přežijí kartu:* prohlížeč je drží po účtu a tabuli v localStorage (`boardBatchStore`) s potvrzenou
    sekvencí tabule; další návštěva z dávek serveru po ní pozná, které už dorazily, a znovu se stejným id pošle jen ty ostatní. Dávku,
    o které server už rozhodnout nedokáže (mimo jeho okno, `resync_required`), nebo psanou jiným schématem editoru zahodí a řekne to:
-   poslaná znovu by mohla přepsat novější změny kolegů. Odhlášení je smaže.
+   poslaná znovu by mohla přepsat novější změny kolegů. Dávky vlastní otevřená tabule zámkem Web Locks, dokud po odchodu nedoběhne
+   její fronta nebo nezmizí karta; jiná karta převezme jen dávky, které žádná otevřená tabule nevlastní. Odhlášení je smaže.
 6. *Dávka z webu, která píše uzel bloku, nese schéma editoru bloku;* bez něj nebo s jiným než současným server odpoví 409
    `schema_mismatch` a karta se má znovu načíst (`BoardBlockSchemaGuard`), jako stránka dostane `SCHEMA_MISMATCH`.
 
