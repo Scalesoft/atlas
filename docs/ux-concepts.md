@@ -2,7 +2,7 @@
 
 Once Atlas introduces an interaction concept, every page, board, object and settings screen uses the same component and
 behaviour for it. A new variant needs a reason in the component gallery (`/?gallery=1`, P16). Detailed rules:
-[interaction-rules.md](interaction-rules.md). Phone = viewport at most 760 px (owner decision D1; AGENTS.md still says 680 px and is to be aligned).
+[interaction-rules.md](interaction-rules.md). Phone = viewport at most 760 px (owner decision D1; AGENTS.md says the same). Below the shell, a screen follows its container (`@container workspace` / `workspace-content`), not the viewport.
 Motion uses tokens only (`--atlas-motion-*`) and reduced motion is respected everywhere. Items marked "pending" wait for the owner.
 
 | Concept | Canonical component | Behaviour rules |

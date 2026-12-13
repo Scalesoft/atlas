@@ -85,3 +85,25 @@ test('the copy field button stays as wide and as placed when it confirms and is 
   expect(after!.width).toBeCloseTo(before!.width, 1);
   expect(after!.x).toBeCloseTo(before!.x, 1);
 });
+
+// 5.4: a tip opens for the keyboard, not for a focus a script moved after a mouse click (collapsing the sidebar hands the focus to the
+// button that shows it, and its tip then stayed over the page).
+test('a tooltip opens on keyboard focus, not on focus moved by a script after a mouse click', async ({ page }) => {
+  await page.goto('/?gallery=1#/gallery/controls');
+  const trigger = page.getByRole('button', { name: 'Nápověda', exact: true });
+  await trigger.scrollIntoViewIfNeeded();
+  const tip = page.getByRole('tooltip');
+  // A mouse click on another control, then the script moves the focus to the tip's trigger (a collapse, then the button that shows).
+  await page.getByRole('button', { name: 'Doplňující obsah', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.mouse.click(5, 5);
+  await trigger.evaluate(el => (el as HTMLElement).focus());
+  expect(await trigger.evaluate(el => el.matches(':focus-visible')), 'no keyboard ring for a script after a mouse').toBe(false);
+  await page.waitForTimeout(700);
+  await expect(tip).toHaveCount(0);
+  await trigger.evaluate(el => (el as HTMLElement).blur());
+  await page.keyboard.press('Tab');
+  await trigger.focus();
+  await expect(tip.first()).toBeVisible();
+});
+

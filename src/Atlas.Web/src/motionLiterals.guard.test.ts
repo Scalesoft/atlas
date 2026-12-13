@@ -38,7 +38,7 @@ function files(dir: string): string[] {
 const blank = (text: string) => text.replace(/[^\n]/g, " ");
 
 const DURATION = /(?<![\w.-])\d*\.?\d+m?s(?![\w-])/;
-const CURVE = /cubic-bezier\(|(?<![\w-])(?:ease|ease-in|ease-out|ease-in-out)(?![\w-])/;
+const CURVE = /cubic-bezier\(|steps\(|(?<![\w-])(?:ease|ease-in|ease-out|ease-in-out)(?![\w-])/;
 const DECLARATION = /(?<![\w-])((?:transition|animation)(?:-[a-z]+)*)\s*:\s*([^;{}"]+)/g;
 const KEYFRAMES = /@keyframes\s+([\w-]+)/g;
 /** An inline custom property that carries a delay or duration, e.g. `:style="{ '--x-delay': `${i * 12}ms` }"`. */

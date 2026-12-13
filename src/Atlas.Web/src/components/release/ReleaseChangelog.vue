@@ -29,5 +29,5 @@ const groups = computed(() => groupReleases(props.notes));
 
 <style scoped>
 .release-changelog { max-width: 760px; margin: 0 auto; padding: 20px var(--atlas-page-gutter, 16px) 40px; }
-.release-changelog-list { display: flex; flex-direction: column; gap: 12px; }
+.release-changelog-list { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 </style>

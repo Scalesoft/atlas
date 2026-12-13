@@ -49,7 +49,7 @@ const undated = (text: string) => text.replace(/^\*[^*\n]+\*\s*/, "");
           <h4 class="release-entry-patch-title">Atlas {{ patch.version }}</h4>
           <span v-if="patch.date" class="release-entry-patch-date">{{ patch.date }}</span>
           <span v-if="current === patch.version" class="release-entry-current">{{ t.entry.current }}</span>
-          <span class="release-entry-patch-preview">{{ firstPoint(patch) }}</span>
+          <span class="release-entry-patch-preview" :title="firstPoint(patch)">{{ firstPoint(patch) }}</span>
         </summary>
         <div class="release-entry-patch-body">
           <MarkdownRenderer :value="undated(patch.text)" profile="markdown-safe" :ariaLabel="t.entry.whatsNewIn(`Atlas ${patch.version}`)" :class="theme" />
@@ -60,7 +60,7 @@ const undated = (text: string) => text.replace(/^\*[^*\n]+\*\s*/, "");
 </template>
 
 <style scoped>
-.release-entry-codename { font-family: "Fraunces Variable", Georgia, "Times New Roman", serif; font-weight: 600; background: linear-gradient(100deg, #7058de, #4c78e5 52%, #159daa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.release-entry-codename { font-family: var(--atlas-font-display); font-weight: 600; background: linear-gradient(100deg, #7058de, #4c78e5 52%, #159daa); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .release-entry-dash { color: var(--muted); -webkit-text-fill-color: var(--muted); }
 /* No underline: background-clip: text paints a decoration with the gradient too. Pointed at, the codename only brightens. */
 button.release-entry-codename { padding: 0; border: 0; border-radius: 4px; font-size: inherit; line-height: inherit;

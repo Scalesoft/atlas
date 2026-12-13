@@ -143,3 +143,17 @@ test('no menu outlives a route change either', async ({ page }) => {
   await page.evaluate(() => { location.hash = '#/' })
   await expect(page.locator('[role="menu"]')).toHaveCount(0)
 })
+
+// 5.4: the trail clips (it shrinks long crumbs), so its controls draw their focus ring inside, as AGENTS.md has it for a clipping container.
+test("the breadcrumb trail's focus rings are drawn inside its clip", async ({ page }) => {
+  await page.goto('/#/library')
+  const controls = page.locator('.breadcrumb-trail').locator('a:visible, button:visible')
+  await expect(controls.first()).toBeVisible()
+  for (const [index, control] of (await controls.all()).entries()) {
+    await page.keyboard.press('Tab')
+    await control.focus()
+    expect(await control.evaluate(el => el.matches(':focus-visible')), `control ${index} shows the keyboard ring`).toBe(true)
+    expect(await control.evaluate(el => parseFloat(getComputedStyle(el).outlineOffset)), `control ${index}`).toBeLessThan(0)
+  }
+})
+

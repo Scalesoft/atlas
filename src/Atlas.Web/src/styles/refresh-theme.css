@@ -55,6 +55,8 @@
    page's name was left 44 px or none). Its clip leaves room for a focus ring: a crumb hangs 4 px out
    (its hover box, refresh.css) and the ring 4 px more, so 4 px cut the ring off the first crumb's left side. */
 .atlas .breadcrumb-trail:not(.md-editor):not(.md-editor *) { overflow: clip; overflow-clip-margin: 8px; }
+/* A clipping container: its focus rings are drawn inside the control (AGENTS.md), not out to the clip's edge. */
+.atlas .breadcrumb-trail :is(a, button, [tabindex]):focus-visible:not(.md-editor *) { outline-offset: -2px; }
 @container workspace (max-width: 1100px) {
   /* The bar's 12 px gap less 4 px (a container cannot restyle itself, only what it holds). */
   .atlas .breadcrumbs:not(.md-editor):not(.md-editor *) { flex: 1 1 0; margin-inline-end: -4px; }

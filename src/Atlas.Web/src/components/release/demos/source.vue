@@ -79,19 +79,19 @@ useDemoLoop(root, (at) => {
 .demo-source-views { position: relative; flex: 1; margin-top: 6px; }
 .demo-source-code, .demo-source-document { position: absolute; inset: 0; opacity: 0; transition: opacity var(--atlas-motion-slow) var(--atlas-ease-out); }
 .demo-source-code.is-shown, .demo-source-document.is-shown { opacity: 1; }
-.demo-source-code { font: 10.5px/16px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; white-space: pre; }
+.demo-source-code { font: 10.5px/16px var(--atlas-font-mono); font-variant-ligatures: none; white-space: pre; }
 .demo-source-line { position: relative; }
 .demo-source-heading { color: var(--heading); font-weight: 700; }
 .demo-source-fence, .demo-source-lang { color: var(--fence); }
 .demo-source-attr { color: var(--muted); }
 .demo-source-str { color: var(--str); }
 .demo-source-done { animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out), st-highlight var(--atlas-motion-glow) var(--atlas-ease-out); border-radius: 3px; }
-.demo-source-caret { display: inline-block; width: 1.5px; height: 1.2em; margin-left: 1px; vertical-align: -.25em; background: var(--accent); animation: st-fade-in var(--atlas-motion-pulse) steps(1) infinite alternate; }
+.demo-source-caret { display: inline-block; width: 1.5px; height: 1.2em; margin-left: 1px; vertical-align: -.25em; background: var(--accent); animation: st-fade-in var(--atlas-motion-pulse) var(--atlas-ease-blink) infinite alternate; }
 /* The completion list under the caret: the active row's background slides from item to item. */
 .demo-source-menu {
   position: absolute; z-index: 1; top: calc(100% + 2px); left: 12px; width: 120px; margin: 0; padding: 3px; list-style: none;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 18px rgb(0 0 0 / .14);
-  font: 10.5px/13px "DM Sans Variable", system-ui, sans-serif; opacity: 0; transform: translateY(-3px); transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), transform var(--atlas-motion-base) var(--atlas-ease-out);
+  font: 10.5px/13px var(--atlas-font-sans); opacity: 0; transform: translateY(-3px); transition: opacity var(--atlas-motion-fast) var(--atlas-ease-out), transform var(--atlas-motion-base) var(--atlas-ease-out);
 }
 .demo-source-menu.is-shown { opacity: 1; transform: none; }
 .demo-source-menu::before {
@@ -111,7 +111,7 @@ useDemoLoop(root, (at) => {
 .demo-source-figure { margin: 0; }
 .demo-source-figure svg { display: block; width: 150px; height: 30px; overflow: visible; }
 .demo-source-figure rect { fill: color-mix(in srgb, var(--accent) 12%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
-.demo-source-figure text { fill: var(--text); font: 9.5px "DM Sans Variable", system-ui, sans-serif; text-anchor: middle; }
+.demo-source-figure text { fill: var(--text); font: 9.5px var(--atlas-font-sans); text-anchor: middle; }
 .demo-source-figure path { fill: none; stroke: color-mix(in srgb, var(--text) 55%, transparent); }
 .demo-source-figure .demo-source-head { fill: color-mix(in srgb, var(--text) 62%, transparent); stroke: none; }
 .demo-source-figure figcaption { margin-top: 3px; color: var(--muted); font-size: 10px; font-style: italic; }

@@ -323,7 +323,7 @@ onMounted(async () => {
 .ai-ex-name-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .ai-ex-replay { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .ai-ex-replay:hover { background: var(--hover); color: var(--text); }
-.ai-ex-spec, .ai-ex-primitive { font: 400 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); }
+.ai-ex-spec, .ai-ex-primitive { font: 400 11.5px/1.5 var(--atlas-font-mono); color: var(--muted); }
 .ai-ex-primitive { color: var(--accent); }
 .ai-ex-text { color: var(--muted); font-size: 12.5px; }
 .ai-ex-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 20px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 13px; }
@@ -340,7 +340,7 @@ onMounted(async () => {
 .ai-ex-marker.is-warning .ai-ex-ring circle { fill: var(--warning-bg); stroke: var(--warning); stroke-dasharray: none; }
 .ai-ex-marker-icon { position: relative; display: grid; place-items: center; }
 .ai-ex-ripple { position: absolute; inset: 0; border: 2px solid var(--warning); border-radius: 50%; opacity: 0; }
-.ai-ex-secret { padding: 0 3px; border-radius: 4px; background: var(--warning-bg); color: var(--warning); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.ai-ex-secret { padding: 0 3px; border-radius: 4px; background: var(--warning-bg); color: var(--warning); font-family: var(--atlas-font-mono); }
 .ai-ex-card { position: relative; display: grid; place-items: center; align-content: center; width: 170px; height: 46px; border-radius: 12px; background: var(--surface); font-size: 12px; }
 .ai-ex-card.is-solid { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 45%, var(--surface)), var(--surface) 60%); }
 .ai-ex-gather { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; width: 200px; }
@@ -400,7 +400,7 @@ onMounted(async () => {
 <style>
 /* Shared with copies that aiMotion places outside this component (flyGhost, morphInto). */
 .ai-ex-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; white-space: nowrap; }
-.ai-ex-number { display: inline-block; padding: 2px 4px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font: 600 10.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.ai-ex-number { display: inline-block; padding: 2px 4px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font: 600 10.5px/1 var(--atlas-font-mono); }
 .ai-ex-contact { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; padding: 1px 8px 1px 2px; border: 1px solid var(--line); border-radius: 99px; background: var(--hover); font-weight: 600; line-height: 20px; white-space: nowrap; vertical-align: -4px; }
 .ai-ex-avatar { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--space-coral-bg, #ffd9c7); color: var(--space-coral-fg, #8a3a12); font-size: 8.5px; font-weight: 700; }
 </style>

@@ -42,6 +42,31 @@ test('library uses a balanced wide frame and does not overflow a notebook or pho
   }
 });
 
+// 5.4: Home is a page frame like the others: capped by --atlas-page-max and centred, not stretched across a 3440 px monitor
+// (the shell's "a view fills the workspace" rule, width: 100%, outranked the dashboard's own cap).
+test('home is capped by the page frame and centred on a wide monitor', async ({ page }) => {
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = path === '/api/setup/status' ? { version: '2.6.0-dev+ui-fixture', databaseReady: true, requiresSetup: false, bootstrapTokenRequired: true }
+      : path === '/api/auth/me' ? { id: 'layout-user', username: 'layout', displayName: 'Ukázkový účet', isWikiAdmin: false, appearance: { layout: 'connected', accent: 'teal', mode: 'light' } }
+      : path === '/api/spaces' ? []
+      : undefined;
+    if (json === undefined) { await route.fulfill({ status: 404, json: {} }); return; }
+    await route.fulfill({ json });
+  });
+  await page.goto('/#/');
+  await expect(page.locator('.home-dashboard')).toBeVisible();
+  for (const width of [1440, 3440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const frame = await page.locator('.home-dashboard').boundingBox();
+    const content = await page.locator('.workspace-content').boundingBox();
+    expect(frame!.width).toBeLessThanOrEqual(1600);
+    expect(Math.abs(frame!.x - content!.x - (content!.width - frame!.width) / 2)).toBeLessThan(2);
+    if (width === 3440) expect(frame!.width).toBeGreaterThan(1400);
+  }
+});
+
 test.describe('gallery', () => {
   // main.ts mounts the gallery only under import.meta.env.DEV: a published build ignores ?gallery=1 and shows the wiki.
   // /@vite/client is a script only on the Vite dev server; a published server answers it with its HTML fallback.

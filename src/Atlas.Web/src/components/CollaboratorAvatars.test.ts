@@ -77,4 +77,14 @@ describe("collaborator avatars", () => {
     expect(wrapper.get("[data-ai-glyph]").attributes("data-state")).toBe("done");
     expect(wrapper.get("[data-ai-glyph]").attributes("data-working")).toBeUndefined();
   });
+
+  // 5.4: aria-disabled says what the look says (dimmed): a peer whose cursor is missing is disabled; one working elsewhere or an agent
+  // writing is shown at full strength, with a label of what it does, so it is not announced as disabled.
+  it("announces as disabled only the avatars that look disabled", () => {
+    const agent: CollaborationPeer = { clientId: 21, id: "ai:0f", name: "Jana · AI", color: "#7c3aed", cursorAvailable: false };
+    const elsewhere: CollaborationPeer = { clientId: 22, name: "Gita", color: "#0ea5e9", cursorAvailable: false, activity: "Gita je na tabuli Plán" };
+    wrapper = mount(CollaboratorAvatars, { props: { peers: [peers[2]!, agent, elsewhere] }, attachTo: document.body });
+    const avatars = wrapper.findAll(".collaborator-avatar");
+    expect(avatars.map(avatar => [avatar.classes().includes("is-unavailable"), avatar.attributes("aria-disabled") === "true"])).toEqual([[true, true], [false, false], [false, false]]);
+  });
 });

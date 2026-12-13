@@ -198,7 +198,7 @@ function navigate(item: SettingsNavItem, event: MouseEvent) {
 /* Centred in the workspace with the same gutter as every page frame, but capped by the settings measure
    (--st-frame-max, settings.css) and not by the 1600 px of a grid of cards: a settings page is rows of a label and a
    control and lists, and at 1,500 px a text field or a label 800 px from its control stops being readable. */
-.settings-shell[data-rail-outside] { max-width: var(--st-frame-max, 1280px); margin-inline: auto; padding: 28px var(--atlas-page-gutter, 40px) 48px; }
+.settings-shell[data-rail-outside] { max-width: var(--st-frame-max); margin-inline: auto; padding: 28px var(--atlas-page-gutter, 40px) 48px; }
 .settings-shell[data-rail-outside] .settings-shell-body { display: block; }
 @media (min-width: 1025px) {
   .settings-shell[data-rail-outside] .settings-shell-header {

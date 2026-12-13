@@ -34,6 +34,9 @@ function peerLabel(peer: CollaborationPeer) {
 }
 // An agent shows only while it writes (LivePageWrites): without its caret yet it is at work, with it it has just written.
 const isAgent = (peer: CollaborationPeer) => isAgentUser(peer.id);
+// What looks disabled (dimmed) is announced as disabled, and nothing else: a peer working elsewhere or an agent writing is shown at
+// full strength with a label of what it does; a click on it goes nowhere (navigate) all the same.
+const unavailable = (peer: CollaborationPeer) => !peer.cursorAvailable && !peer.activity && !isAgent(peer);
 function navigate(peer: CollaborationPeer) {
   if (!peer.cursorAvailable) return;
   emit("navigate", peer.clientId);
@@ -51,11 +54,11 @@ function navigate(peer: CollaborationPeer) {
             <button
               type="button"
               class="collaborator-avatar"
-              :class="{ 'is-unavailable': !peer.cursorAvailable && !peer.activity && !isAgent(peer), 'is-elsewhere': !!peer.activity, 'is-agent': isAgent(peer) }"
+              :class="{ 'is-unavailable': unavailable(peer), 'is-elsewhere': !!peer.activity, 'is-agent': isAgent(peer) }"
               :style="{ '--collaborator-color': themedCollaboratorColor(peer.color) }"
               :data-client-id="peer.clientId"
               :aria-label="peerLabel(peer)"
-              :aria-disabled="!peer.cursorAvailable || undefined"
+              :aria-disabled="unavailable(peer) || undefined"
               @click="navigate(peer)"
             >
               <span class="collaborator-avatar-face" :class="{ 'atlas-ai-aura': isAgent(peer) }" aria-hidden="true">

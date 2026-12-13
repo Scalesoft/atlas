@@ -50,7 +50,7 @@ const open = (event: MouseEvent) => emit("open-source", props.source, event.ctrl
 </template>
 
 <style scoped>
-.ai-cite { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin: 0 1px; padding: 0 3px; border: 0; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font: 600 10.5px/1 ui-monospace, "SFMono-Regular", Consolas, monospace; vertical-align: 2px; cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
+.ai-cite { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin: 0 1px; padding: 0 3px; border: 0; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font: 600 10.5px/1 var(--atlas-font-mono); vertical-align: 2px; cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), color var(--atlas-motion-fast) var(--atlas-ease-out); }
 /* Hover moves nothing (a lifted 17 px marker left the pointer on its edge and flickered): colour only. */
 .ai-cite.is-hl { background: var(--accent); color: var(--on-action, #fff); }
 @media (hover: hover) and (pointer: fine) { .ai-cite:hover { background: var(--accent); color: var(--on-action, #fff); } }

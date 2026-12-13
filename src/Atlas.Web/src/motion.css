@@ -108,6 +108,8 @@
   --atlas-ease-travel: cubic-bezier(.3, .2, .1, 1);
   /* A loop that runs at one speed (a dashed line's flow): no start and no end to ease. */
   --atlas-ease-linear: linear;
+  /* A caret that blinks: on, off, no fade between (a drawn caret in a demo; the loops stand under reduced motion). */
+  --atlas-ease-blink: steps(1);
   /* Entering content rises from below, a hovered card lifts, a pressed one shrinks, a pop starts at .8,
      a glow rings 3 px around what changed. */
   --atlas-rise: 8px;
@@ -277,6 +279,12 @@
 :where([data-slot="dropdown-menu-content"], [data-slot="popover-content"])[data-state="closed"] {
   animation: atlas-menu-out var(--atlas-motion-fast) var(--atlas-ease-out) forwards;
 }
+/* The menus drawn in the editor's look (ActionDisclosure, ActionMenu: .md-context-popover[data-positioned]) take the editor's entrance
+   rule (controls.css), which outranks the closing rule above; the editor's own exit needs [data-leaving], which Reka never sets. They
+   leave with menuOut all the same: without this they vanished in one frame. */
+.board-menu.md-context-popover[data-positioned][data-state="closed"] {
+  animation: atlas-menu-out var(--atlas-motion-fast) var(--atlas-ease-out) forwards;
+}
 :where([data-slot="tooltip-content"]) {
   animation: atlas-backdrop-in var(--atlas-motion-menu) var(--atlas-ease-out);
 }
@@ -328,7 +336,8 @@
   transition-duration: var(--atlas-motion-surface);
 }
 
-.atlas dialog[open]:not(:where(.search-dialog, .md-editor, .md-editor *, .md-renderer, .md-renderer *)) {
+/* AppDialog plays its own entrance by script (grow, slide, unfold), continuing a lazy dialog's placeholder: a reveal here would be a second one. */
+.atlas dialog[open]:not(:where(.search-dialog, .app-dialog, .md-editor, .md-editor *, .md-renderer, .md-renderer *)) {
   animation: atlas-reveal var(--atlas-motion-surface) var(--atlas-motion-ease);
 }
 
@@ -354,6 +363,7 @@
 @media (prefers-reduced-motion: reduce) {
   :where([data-slot="dropdown-menu-content"], [data-slot="popover-content"]) { animation-name: atlas-backdrop-in; }
   :where([data-slot="dropdown-menu-content"], [data-slot="popover-content"])[data-state="closed"] { animation-name: atlas-dismiss; }
+  .board-menu.md-context-popover[data-positioned][data-state="closed"] { animation-name: atlas-dismiss; }
   .atlas :is(.loading-skeleton-rows, button[aria-busy="true"], .library-refresh[aria-busy="true"] > svg, .library-more[aria-busy="true"] > svg, .atlas-spinner, .atlas-pulse):not(:where(.md-editor *, .md-renderer *)),
   .atlas :is(.personal-library, .document-status, .workspace-bar, .organization-body)[aria-busy="true"]::after {
     animation: atlas-backdrop-in var(--atlas-motion-base) var(--atlas-ease-out) var(--atlas-motion-defer) both;
@@ -365,6 +375,7 @@
 }
 [data-atlas-reduced-motion] :where([data-slot="dropdown-menu-content"], [data-slot="popover-content"]) { animation-name: atlas-backdrop-in; }
 [data-atlas-reduced-motion] :where([data-slot="dropdown-menu-content"], [data-slot="popover-content"])[data-state="closed"] { animation-name: atlas-dismiss; }
+[data-atlas-reduced-motion] .board-menu.md-context-popover[data-positioned][data-state="closed"] { animation-name: atlas-dismiss; }
 [data-atlas-reduced-motion] :is(.loading-skeleton-rows, button[aria-busy="true"], .library-refresh[aria-busy="true"] > svg, .library-more[aria-busy="true"] > svg, .atlas-spinner, .atlas-pulse):not(:where(.md-editor *, .md-renderer *)),
 [data-atlas-reduced-motion] :is(.personal-library, .document-status, .workspace-bar, .organization-body)[aria-busy="true"]::after {
   animation: atlas-backdrop-in var(--atlas-motion-base) var(--atlas-ease-out) var(--atlas-motion-defer) both;

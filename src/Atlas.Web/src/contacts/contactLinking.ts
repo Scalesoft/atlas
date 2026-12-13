@@ -204,7 +204,7 @@ export function contactPluginOptions(host?: ContactHost): Pick<ContactsPluginOpt
     userColor: themedUserColor,
     live: (objectId, { signal }) => contactApi.live(objectId, { signal }).then(withAccount),
     editLinked: (contact, { editor, anchor, signal, save }) =>
-      openVuePopover({ editor, anchor, signal, title: `Kontakt ${contact.name}`, variant: "panel", component: PageContactEditor, props: { snapshot: contact, save } }),
+      openVuePopover({ editor, anchor, signal, title: t.linking.contactNamed(contact.name), variant: "panel", component: PageContactEditor, props: { snapshot: contact, save } }),
     // The contact's dock over the directory: its card, and a colleague's activity.
     // „Otevřít osobu“: a plain click opens the dock (openContact), Ctrl or the middle button the person page in a new tab.
     directoryUrl: objectId => personHref(objectId),

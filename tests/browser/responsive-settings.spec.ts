@@ -78,3 +78,38 @@ test('library tabs keep the underline on their row and scroll focused tabs into 
     return Math.abs(line!.x - link!.x);
   }).toBeLessThan(1);
 });
+
+// 5.4: the overview's tiles follow the room (rows that wrap), never a row cut at the container's edge, and what an ellipsis cuts is
+// in the tile's title.
+test('the space overview tiles wrap into the room instead of being cut at its edge', async ({ page }) => {
+  await page.goto('/?gallery=1#/gallery/contents');
+  const tiles = page.locator('.content-tiles').first();
+  await expect(tiles).toBeVisible();
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => tiles.evaluate(el => {
+      const edge = el.getBoundingClientRect().right;
+      return [...el.children].every(tile => tile.getBoundingClientRect().right <= edge + 0.5) && el.scrollWidth <= el.clientWidth;
+    }), `${width}: every tile is inside the room`).toBe(true);
+  }
+  await expect(tiles.locator('[data-content-tile]').first()).toHaveAttribute('title', /.+/);
+});
+
+// 5.4: What's new does not scroll sideways on a phone (a flex list in a grid cell took its tiles' min-content width, 3 px over).
+test("what's new fits a phone without a sideways scroll", async ({ page }) => {
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = path === '/api/setup/status' ? { version: '5.4.0-dev+ui-fixture', databaseReady: true, requiresSetup: false }
+      : path === '/api/auth/me' ? { id: 'layout-user', username: 'layout', displayName: 'Ukázkový účet', isWikiAdmin: false, appearance: { layout: 'connected', accent: 'teal', mode: 'light' } }
+      : path === '/api/spaces' ? []
+      : undefined;
+    await route.fulfill({ status: json === undefined ? 404 : 200, json: json ?? {} });
+  });
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/whats-new');
+    await expect(page.locator('.release-entry').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}`).toBe(true);
+  }
+});
+

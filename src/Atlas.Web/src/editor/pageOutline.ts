@@ -42,7 +42,8 @@ const building = (node: Node) => !!(node instanceof Element ? node : node.parent
 export function collectHeadings(root: ParentNode | null | undefined): PageOutlineHeading[] {
   if (!root) return [];
   const elements = [...root.querySelectorAll<HTMLElement>(".ProseMirror :is(h1, h2, h3, h4, h5, h6)")]
-    .filter(element => !element.closest("[data-md-module]") && !element.closest(BUILDING));
+    // A component's own headings (a node view: the contacts card's group titles) are no part of the page's outline.
+    .filter(element => !element.closest("[data-md-module], [data-node-view-wrapper]") && !element.closest(BUILDING));
   if (!elements.length) return [];
   const levels = elements.map(element => Number(element.tagName.slice(1)));
   const top = Math.min(...levels);

@@ -139,6 +139,6 @@ useDemoLoop(root, (at) => {
 .demo-routing-line { fill: none; stroke: color-mix(in srgb, var(--accent) 70%, var(--text)); stroke-width: 1.2; stroke-linejoin: round; }
 .demo-routing-head { fill: color-mix(in srgb, var(--accent) 70%, var(--text)); }
 .demo-routing-card rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; transition: stroke var(--atlas-motion-base) var(--atlas-ease-out); }
-.demo-routing-card text { fill: var(--text); font: 600 8.5px "DM Sans Variable", system-ui, sans-serif; text-anchor: middle; }
+.demo-routing-card text { fill: var(--text); font: 600 8.5px var(--atlas-font-sans); text-anchor: middle; }
 .demo-routing-card.is-lifted rect { stroke: var(--accent); stroke-width: 1.4; filter: drop-shadow(0 3px 5px rgb(0 0 0 / .16)); }
 </style>

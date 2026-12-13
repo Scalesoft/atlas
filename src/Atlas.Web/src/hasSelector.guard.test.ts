@@ -17,6 +17,13 @@ const roots = [sourceRoot, resolve(process.cwd(), "../Atlas.Markdown/src")];
 const EDITOR_ANCESTORS = ["atlas", "workspace", "workspace-content", "workspace-body", "document-body", "document-editor-surface", "atlas-document-editor", "md-editor", "editor-body", "paper", "paper-inner", "ProseMirror"];
 
 /** Every remaining `:has(` per file (relative to src/Atlas.Web), measured cheap. Lower a count when one goes; never raise one. */
+/** The Tailwind `has-[…]` variants (a button with an icon, a field label with a disabled control): each hangs on its own small element. */
+const TAILWIND_HAS: Record<string, number> = {
+  "src/components/ui/button/index.ts": 4,
+  "src/components/ui/field/FieldLabel.vue": 4,
+  "src/components/ui/field/index.ts": 4,
+};
+
 const ALLOWED: Record<string, number> = {
   "src/App.vue": 1,
   "src/components/boards/blocks/boardBlockLayouts.css": 2,
@@ -70,40 +77,98 @@ const ALLOWED: Record<string, number> = {
   "../Atlas.Markdown/src/styles/tables.css": 6,
 };
 
-function files(dir: string): string[] {
+function files(dir: string, extensions: RegExp): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "node_modules" || entry.name === "dist" ? [] : files(path);
-    return /\.(vue|css)$/.test(entry.name) ? [path] : [];
+    if (entry.isDirectory()) return entry.name === "node_modules" || entry.name === "dist" ? [] : files(path, extensions);
+    return extensions.test(entry.name) && !/\.(test|spec|d)\.ts$/.test(entry.name) ? [path] : [];
   });
 }
 
 /** Each source without its comments (a `//` one of a script too, never a URL's), by its path relative to src/Atlas.Web. */
-const sources = roots.flatMap(root => files(root)).map(file => ({
+const read = (file: string) => ({
   name: relative(resolve(process.cwd()), file).replaceAll("\\", "/"),
   text: readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1"),
-}));
+});
+const sources = roots.flatMap(root => files(root, /\.(vue|css)$/)).map(read);
+/** A script's own style rules (editorFactory.ts once wrote one: `.tableWrapper:has(.selectedCell)::selection { … }`); a `:has()` in a selector it queries costs nothing. */
+const scripts = roots.flatMap(root => files(root, /\.ts$/)).map(read);
+const scriptRules = (text: string) => [...text.matchAll(/[^{};\n`"']*:has\([^{};]*\{/g)].map(found => found[0]);
+
+/**
+ * The compound a `:has(` hangs on: back from it to the last combinator outside parentheses. Inside a function group still open
+ * (`:is(.a:has(`) it is the compound in the group; in an empty position of a `:not(` list (`.x:not(:focus-within, :has(`) the one the group is on.
+ */
+export function anchorOf(before: string): string {
+  const open: number[] = [];
+  for (let index = 0; index < before.length; index++) {
+    if (before[index] === "(") open.push(index);
+    else if (before[index] === ")") open.pop();
+  }
+  const group = open.at(-1);
+  if (group !== undefined) {
+    const inner = before.slice(group + 1).split(/[\s>+~,]/).at(-1)!;
+    return inner || anchorOf(before.slice(0, group).replace(/:(?:not|is|where)$/, ""));
+  }
+  let depth = 0;
+  for (let index = before.length - 1; index >= 0; index--) {
+    const char = before[index]!;
+    if (char === ")") depth++;
+    else if (char === "(") depth--;
+    else if (depth === 0 && /[\s>+~,]/.test(char)) return before.slice(index + 1);
+  }
+  return before;
+}
+/**
+ * Whether a `:has()` after this selector prefix restyles the page on each change of the editor (or of the application): it hangs on the
+ * root, on an element that holds the editor (also inside `:is()`/`:where()`), on every child (`> *:has(`) or on a block of the page's
+ * editor, however far down (`.ProseMirror li:has(`, not only `.ProseMirror >`). A board item's own editor holds that one item.
+ */
+export function costly(before: string): boolean {
+  const compound = anchorOf(before).replace(/:not\([^)]*\)/g, "");
+  const classes = [...compound.matchAll(/\.([\w-]+)/g)].map(found => found[1]!);
+  const prefix = before.replace(/:not\([^)]*\)/g, "");
+  return compound === "" || /^\*/.test(compound) || /:root|^(html|body|main)(?![\w-])/.test(compound)
+    || classes.some(each => EDITOR_ANCESTORS.includes(each))
+    || /(?<!\.board-block )\.ProseMirror(?![\w-])/.test(prefix);
+}
+
+describe("the detector of costly :has() selectors", () => {
+  it.each([
+    [":root:has(", true], ["html[data-mode=dark]:has(", true], ["body.x:has(", true], [".atlas .workspace-content:has(", true],
+    [".md-editor.paper .editor-body .ProseMirror > [data-state]:has(", true], [".ProseMirror li:has(", true], [".ProseMirror > *:has(", true],
+    [".ProseMirror:has(", true], [":is(.workspace-content, .page):has(", true], [".x > *:has(", true], [".ProseMirror > :is(h1, h2):has(", true],
+    [".atlas-document-editor .ProseMirror > p:last-child:has(", true],
+    [".tableWrapper:has(", false], [".settings-row:has(", false], [".peek-bubble:has(", false], [".rq-add-host:not(:focus-within, :has(", false],
+    [".board-node .board-block .ProseMirror > p:has(", false], [".ProseMirror-selectednode:has(", false],
+  ])("%s", (selector, expected) => { expect(costly(selector.replace(/:has\($/, ""))).toBe(expected); });
+});
 
 describe(":has() selectors", () => {
-  it("are never anchored on the root, on an element that holds the page editor or on a block of the editor", () => {
+  it("are never anchored on the root, on an element that holds the editor or on a block of the editor", () => {
     const findings: string[] = [];
-    // The compound right before `:has(`, e.g. `.md-editor:not(.x)` in `.md-editor:not(.x):has(...)`.
-    const anchored = /([\w.#\-[\]="':()]*?):has\(/g;
-    for (const { name, text } of sources) for (const match of text.matchAll(anchored)) {
-      const compound = match[1]!.replace(/:not\([^)]*\)/g, "");
-      const classes = [...compound.matchAll(/\.([\w-]+)/g)].map(found => found[1]!);
-      // On or under a block of a page's editor: the rule's selector passes `.ProseMirror >`. A board item's own editor holds that one
-      // item (boardBlockLayouts.css), measured cheap on a board.
+    for (const { name, text } of sources) for (const match of text.matchAll(/:has\(/g)) {
       const selector = text.slice(0, match.index).split(/[{};]/).at(-1)!;
-      const block = /(?<!\.board-block )\.ProseMirror(?::not\([^)]*\))*\s*>/.test(selector);
-      if (block || classes.some(each => EDITOR_ANCESTORS.includes(each)) || /:root|^(html|body|main)(?![\w-])/.test(compound))
-        findings.push(`${name}: ${match[0]}`);
+      if (costly(selector)) findings.push(`${name}: ${selector.trim().slice(-90)}:has(`);
+    }
+    for (const { name, text } of scripts) for (const rule of scriptRules(text)) {
+      const before = rule.slice(0, rule.indexOf(":has("));
+      if (costly(before)) findings.push(`${name}: ${before.trim().slice(-90)}:has(`);
     }
     expect(findings).toEqual([]);
   });
 
   it("are only the measured ones, and their counts only fall", () => {
-    const counts = Object.fromEntries(sources.map(({ name, text }) => [name, (text.match(/:has\(/g) ?? []).length] as const).filter(([, count]) => count > 0));
+    const counts = Object.fromEntries([
+      ...sources.map(({ name, text }) => [name, (text.match(/:has\(/g) ?? []).length] as const),
+      ...scripts.map(({ name, text }) => [name, scriptRules(text).length] as const),
+    ].filter(([, count]) => count > 0));
     expect(counts, "a new :has() is measured first and listed in ALLOWED; one that went lowers its file's count").toEqual(ALLOWED);
+  });
+
+  // Tailwind's `has-[…]` variants are :has() rules too (a class string of a component or a script): counted per file like the rest.
+  it("written as Tailwind variants (has-[…]) are only the known ones", () => {
+    const counts = Object.fromEntries([...sources, ...scripts].map(({ name, text }) => [name, (text.match(/(?<![\w-])(?:group-|peer-)?has-\[/g) ?? []).length] as const).filter(([, count]) => count > 0));
+    expect(counts).toEqual(TAILWIND_HAS);
   });
 });
