@@ -43,7 +43,7 @@ import { actionsMenuReady, loadActionsMenu } from "./canvas/actionsMenuChunk";
 import { boardToolKeys } from "../../boards/boardKeymap";
 import { arrangeChanges, COLLAPSED_GROUP, collapsedOwners, containerAt, dropTargets, dropTargetsOf, escapeSelection, groupChanges, membersOf, ungroupChanges, withMembers } from "../../boards/boardGroups";
 import { loadConnectorStyle, rememberConnectorStyle, saveConnectorStyle, type ConnectorStyle } from "../../boards/boardConnectorStyle";
-import { nearestConnection, pointOn, type Port } from "../../boards/boardRoute";
+import { nearestConnection, pointOn, stepConnection, type Port } from "../../boards/boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "../../boards/boardRouting";
 import { linkOf, neighbourhood, pathBetween, type Highlight } from "../../boards/boardNeighbours";
 import type { BoardItem } from "../../boards/boardModel";
@@ -162,8 +162,9 @@ function showDropTarget(next: ReadonlySet<string>) {
   if (next.size !== landing.value.size || [...next].some(id => !landing.value.has(id))) landing.value = next;
 }
 /** Connecting from the keyboard (L on one selected item, J1): the item it starts at and the one the arrows chose. Moving an end of the
- * selected connector (L its end, Shift+L its start): `edge` and the end that moves; `from` is the end that stays. */
-const linking = shallowRef<{ from: string; to?: string; edge?: string; end?: "source" | "target" } | null>(null);
+ * selected connector (L its end, Shift+L its start): `edge` and the end that moves; `from` is the end that stays. `anchor`: the
+ * connection point Shift and the arrows chose on `to`. */
+const linking = shallowRef<{ from: string; to?: string; edge?: string; end?: "source" | "target"; anchor?: { side: BoardSide; at: number } } | null>(null);
 const minimap = ref(false);
 const settingsOpen = ref(false);
 const connecting = ref(false);
@@ -1199,7 +1200,9 @@ function onConnectEnd(event?: MouseEvent | TouchEvent) {
   if (!target) return;
   const auto = activeTool.value === "connector";
   if (target.item && target.item.id !== started.from) {
-    send(connectChanges(items.value, { id: newId(), from: started.from, to: target.item.id, fromSide: started.side, toSide: auto ? undefined : nearestSide(target.item, target.at), style: connectorStyle }));
+    // Drawn from a card's handle, it lands on the nearest connection point, as a moved end does (onEdgeUpdateEnd); the tool's keeps facing sides.
+    const point = auto ? undefined : nearestConnection(drawnOf(target.item, { local: local.value }), target.at);
+    send(connectChanges(items.value, { id: newId(), from: started.from, to: target.item.id, fromSide: started.side, toSide: point?.side, toAt: point && point.at !== 0.5 ? point.at : undefined, style: connectorStyle }));
   } else if (!target.item && target.pane) {
     const noteId = newId();
     send(connectToNewNoteChanges(items.value, { noteId, connectorId: newId(), from: started.from, fromSide: started.side, at: target.at, z: topZ(items.value), style: connectorStyle }));
@@ -1286,8 +1289,8 @@ function connectionPreview(line: ConnectionLineProps) {
   const handled = line.targetNode && line.targetNode.id !== state.fixed ? line.targetNode : undefined;
   const landed = [...landing.value][0];
   const over = handled ?? (landed ? flow.findNode(landed) : undefined);
-  // A moved end over a card (not on its handle) lands on the nearest connection point (onEdgeUpdateEnd).
-  const point = !handled && over && reconnecting ? nearestConnection(nodeBox(over), free) : undefined;
+  // A moved end, or a new one drawn from a handle, over a card (not on its handle) lands on the nearest connection point (onEdgeUpdateEnd, onConnectEnd).
+  const point = !handled && over && (reconnecting || !state.auto) ? nearestConnection(nodeBox(over), free) : undefined;
   const side = handled ? handleSide(line.targetHandle?.id) : point?.side ?? (over && !state.auto ? nearestSide(nodeBox(over), free) : undefined);
   return previewOf(state, line.sourceNode, over, free, side, point?.at);
 }
@@ -1723,27 +1726,41 @@ const geometryWithId = (item: BoardItem) => ({ id: item.id, ...geometryOf(item) 
 function linkKey(event: KeyboardEvent): boolean {
   const state = linking.value!;
   const direction = directions[event.key];
+  // Shift and an arrow: the next connection point of the chosen item's outline that way.
+  if (direction && event.shiftKey && state.to) {
+    const to = byId.value.get(state.to), side = linkPreview.value?.port?.side;
+    if (to && side) {
+      const box = drawnOf(to, { local: local.value }), step = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, up: { x: 0, y: -1 }, down: { x: 0, y: 1 } }[direction];
+      linking.value = { ...state, anchor: stepConnection(box, linkAnchor.value ?? { side, at: 0.5 }, step) };
+    }
+    return true;
+  }
   if (direction) {
     const start = byId.value.get(state.to ?? state.from);
     // Not the members hidden in a collapsed group, as the arrows walking the board skip them (walkTo).
     const hidden = collapsedOwners(items.value);
     const candidates = cards.value.filter(item => item.id !== state.from && !hidden.has(item.id)).map(geometryWithId);
     const to = start && nearestInDirection(geometryWithId(start), candidates, direction);
-    if (to) { linking.value = { ...state, to }; showDropTarget(new Set([to])); reveal(to); presence(); }
+    if (to) { linking.value = { ...state, to, anchor: undefined }; showDropTarget(new Set([to])); reveal(to); presence(); }
     return true;
   }
   if (event.key === "Enter") {
     const connector = state.edge ? byId.value.get(state.edge) : undefined;
     stopLinking();
     if (connector) {
-      // Back where it was: nothing, its side stays.
-      if (state.to && state.to !== (state.end === "target" ? connector.to : connector.from)) reconnect(connector, state.end!, state.to, undefined);
+      // Back where it was without a point chosen: nothing, its side stays.
+      const at = state.anchor && state.anchor.at !== 0.5 ? state.anchor.at : undefined;
+      if (state.to && (state.anchor || state.to !== (state.end === "target" ? connector.to : connector.from))) reconnect(connector, state.end!, state.to, state.anchor?.side, at);
       focusItem(connector.id);
       return true;
     }
     const id = newId();
     // The keys go on with the new connector (Enter names it), not with the item the arrows ended on.
-    if (state.to) { send(connectChanges(items.value, { id, from: state.from, to: state.to, style: connectorStyle })); select([id]); focusItem(id); }
+    if (state.to) {
+      send(connectChanges(items.value, { id, from: state.from, to: state.to, toSide: state.anchor?.side, toAt: state.anchor && state.anchor.at !== 0.5 ? state.anchor.at : undefined, style: connectorStyle }));
+      select([id]);
+      focusItem(id);
+    }
     return true;
   }
   if (event.key === "Escape") { stopLinking(); focusItem(state.edge ?? state.from); return true; }
@@ -1753,14 +1770,23 @@ function linkKey(event: KeyboardEvent): boolean {
 }
 /** A board item's box for the others' connectors in progress (BoardPresence). */
 const presenceBox = (id: string): Geometry | undefined => byId.value.get(id);
-/** The connector L would make or move, drawn while the arrows choose (A9): with facing sides, as the one it sends (the moved end's side unset). */
+/**
+ * The connector L would make or move, drawn while the arrows choose (A9): with facing sides, as the one it sends (the moved end's side
+ * unset), or at the point Shift and the arrows chose. A moved end that stays on its card starts where it is.
+ */
+const linkAnchor = computed(() => {
+  const state = linking.value, connector = state?.edge ? byId.value.get(state.edge) : undefined, to = state?.to ? byId.value.get(state.to) : undefined;
+  if (state?.anchor || !connector || !to || state!.to !== (state!.end === "target" ? connector.to : connector.from)) return state?.anchor;
+  const routed = routes.value.get(connector.id);
+  return routed && nearestConnection(drawnOf(to, { local: local.value }), state!.end === "target" ? routed.to : routed.from);
+});
 const linkPreview = computed(() => {
   const state = linking.value;
   if (!state?.to) return null;
   const connector = state.edge ? byId.value.get(state.edge) : undefined;
   const look: Drawing = connector ? drawingOf(connector, state.end!) : { look: { ...defaultProps("connector"), ...connectorStyle }, fixed: state.from, moving: "target", auto: true };
-  const over = flow.findNode(state.to);
-  return over ? previewOf(look, flow.findNode(state.from), over, sideMiddle(nodeBox(over), "top"), undefined) : null;
+  const over = flow.findNode(state.to), anchor = linkAnchor.value;
+  return over ? previewOf(look, flow.findNode(state.from), over, sideMiddle(nodeBox(over), "top"), anchor?.side, anchor?.at) : null;
 });
 /** What the live region says: connecting from the keyboard, else the selection. */
 const sizeNote = ref("");
@@ -1777,8 +1803,9 @@ const announcement = computed(() => {
   const state = linking.value;
   if (state) {
     const from = byId.value.get(state.from), to = state.to ? byId.value.get(state.to) : undefined;
-    if (state.edge) return t.canvas.reconnecting(state.end ?? "target", to ? itemLabel(to) : undefined);
-    return t.canvas.connecting(from ? itemLabel(from) : undefined, to ? itemLabel(to) : undefined);
+    const anchor = state.anchor ? ` ${t.canvas.anchor(state.anchor.side, state.anchor.at)}` : "";
+    if (state.edge) return t.canvas.reconnecting(state.end ?? "target", to ? itemLabel(to) : undefined) + anchor;
+    return t.canvas.connecting(from ? itemLabel(from) : undefined, to ? itemLabel(to) : undefined) + anchor;
   }
   return selectedItems.value.length === 1 ? itemLabel(selectedItems.value[0]!) : selectedItems.value.length ? t.canvas.selected(selectedItems.value.length) : "";
 });

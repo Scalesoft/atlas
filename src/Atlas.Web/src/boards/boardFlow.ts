@@ -389,7 +389,10 @@ export function createChange(kind: BoardItemKind, at: Point, options: NewItemOpt
 
 /** `fromAt`/`toAt`: the place of an end on its side, a connection point (boardRoute.pointOn); none is its middle. */
 export interface Connection { from: string; to: string; fromSide?: BoardSide; toSide?: BoardSide; fromAt?: number; toAt?: number }
-const sides = (connection: Connection): BoardProps => ({ ...(connection.fromSide && { fromSide: connection.fromSide }), ...(connection.toSide && { toSide: connection.toSide }) });
+const sides = (connection: Connection): BoardProps => ({
+  ...(connection.fromSide && { fromSide: connection.fromSide, ...(connection.fromAt !== undefined && { fromAt: connection.fromAt }) }),
+  ...(connection.toSide && { toSide: connection.toSide, ...(connection.toAt !== undefined && { toAt: connection.toAt }) }),
+});
 
 /** A connector between two items in `style` (the last one used, boardConnectorStyle.ts); none for a loop, or when an end is a
  * connector or not on the board. */

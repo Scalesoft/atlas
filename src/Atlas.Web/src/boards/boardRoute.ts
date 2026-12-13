@@ -282,6 +282,21 @@ export function nearestConnection(box: Geometry, p: Point): { side: BoardSide; a
   }).reduce((best, next) => (next.distance < best.distance ? next : best));
 }
 
+/** The connection points of a box clockwise from its top left corner, a quarter of a side apart: a corner belongs to the side it starts. */
+const around = (["top", "right", "bottom", "left"] as const).flatMap(side => [0, 1, 2, 3].map(step => ({ side, at: side === "top" || side === "right" ? step / 4 : 1 - step / 4 })));
+/**
+ * The connection point next to `current` along the box's outline in `direction` (a unit step: the arrow pressed): of its two neighbours
+ * the one that moves most that way, none when neither does (Up on a top side). The keyboard's way to place an end (BoardCanvas, L).
+ */
+export function stepConnection(box: Geometry, current: { side: BoardSide; at: number }, direction: Point): { side: BoardSide; at: number } {
+  const index = around.findIndex(point => { const p = pointOn(box, point.side, point.at), q = pointOn(box, current.side, current.at); return p.x === q.x && p.y === q.y; });
+  const here = pointOn(box, current.side, current.at);
+  const [best] = [around[(index + 1) % 16]!, around[(index + 15) % 16]!]
+    .map(point => { const p = pointOn(box, point.side, point.at); return { point, gain: (p.x - here.x) * direction.x + (p.y - here.y) * direction.y }; })
+    .filter(({ gain }) => gain > 0).sort((a, b) => b.gain - a.gain);
+  return index < 0 ? current : best?.point ?? current;
+}
+
 /** The point halfway along the line: where its label goes. */
 export function pointAtHalf(points: readonly Point[]): Point {
   const lengths = points.slice(1).map((point, index) => Math.hypot(point.x - points[index]!.x, point.y - points[index]!.y));

@@ -180,11 +180,12 @@ describe("BoardCanvas: moving", () => {
     key(surface, { key: "l" });
     key(surface, { key: "ArrowLeft" });
     await nextTick();
-    expect(board.get("[data-board-announcement]").text()).toBe("Spojit z Poznámka: b. Cíl: Poznámka: a. Enter spojí, Esc zruší.");
+    expect(board.get("[data-board-announcement]").text()).toBe("Spojit z Poznámka: b. Cíl: Poznámka: a. Shift a šipky vyberou bod napojení, Enter spojí, Esc zruší.");
     expect(node("a").find(".board-node").classes()).toContain("is-drop-target");
     key(surface, { key: "Enter" });
     await nextTick();
     expect(changes().at(-1)).toMatchObject([{ type: "create", item: { kind: "connector", from: "b", to: "a" } }]);
+    expect((changes().at(-1)![0] as { item: BoardViewItem }).item.props?.toAt).toBeUndefined();
     expect(node("a").find(".board-node").classes()).not.toContain("is-drop-target");
   });
 
@@ -440,15 +441,15 @@ describe("BoardCanvas: connecting", () => {
     expect(changes()).toEqual([[{ type: "create", item: expect.objectContaining({ kind: "connector", from: "a", to: "b", props: expect.objectContaining({ fromSide: "right", toSide: "left", route: "elbow", arrowEnd: "arrow" }) }) }]]);
   });
 
-  it("attaches a connector dropped on an item to its nearest side, and one dropped on empty board to a new note", async () => {
+  it("attaches a connector dropped on an item to its nearest connection point, and one dropped on empty board to a new note", async () => {
     canvas();
     await nextTick();
     document.elementFromPoint ??= () => null;
     vi.spyOn(document, "elementFromPoint").mockReturnValueOnce(node("b").element).mockReturnValueOnce(node("b").element);
     flow().vm.$emit("connectStart", { nodeId: "a", handleId: "bottom", handleType: "source" });
-    // Board x 590 of b (400..600) is its right edge.
-    flow().vm.$emit("connectEnd", new MouseEvent("mouseup", { clientX: 590, clientY: 100 }));
-    expect(changes()[0]).toEqual([{ type: "create", item: expect.objectContaining({ from: "a", to: "b", props: expect.objectContaining({ fromSide: "bottom", toSide: "right" }) }) }]);
+    // Board x 590 of b (400..600) is its right edge, y 160 of 200 the quarter nearest its bottom corner.
+    flow().vm.$emit("connectEnd", new MouseEvent("mouseup", { clientX: 590, clientY: 160 }));
+    expect(changes()[0]).toEqual([{ type: "create", item: expect.objectContaining({ from: "a", to: "b", props: expect.objectContaining({ fromSide: "bottom", toSide: "right", toAt: 0.75 }) }) }]);
     const pane = wrapper!.get(".vue-flow__pane").element;
     vi.spyOn(document, "elementFromPoint").mockReturnValue(pane);
     flow().vm.$emit("connectStart", { nodeId: "a", handleId: "bottom", handleType: "source" });
@@ -528,6 +529,34 @@ describe("BoardCanvas: connector preview (A3, A9)", () => {
     await nextTick();
     // From b the arrow skips a, the end that stays, and lands on the collapsed group's card.
     expect(changes().at(-1)).toEqual([{ type: "set", itemId: "c", to: "g" }]);
+  });
+
+  it("chooses the connection point of the end the arrows chose with Shift and the arrows, for a new connector and a moved end", async () => {
+    const board = canvas({ items: [...twoNotes(), note("d", { y: 500 }), link("c", "a", "b")] });
+    const surface = board.get("[data-board-surface]").element;
+    await select("a");
+    key(surface, { key: "l" });
+    key(surface, { key: "ArrowRight" });
+    await nextTick();
+    // b faces a with its left side: Shift+Up walks up that side a quarter, then to its corner.
+    key(surface, { key: "ArrowUp", shiftKey: true });
+    await nextTick();
+    expect(board.get("[data-board-announcement]").text()).toContain("Bod napojení: levá strana, nahoře.");
+    key(surface, { key: "ArrowUp", shiftKey: true });
+    await nextTick();
+    expect(board.get("[data-board-announcement]").text()).toContain("Bod napojení: levý horní roh.");
+    key(surface, { key: "Enter" });
+    await nextTick();
+    expect(changes().at(-1)).toMatchObject([{ type: "create", item: { kind: "connector", from: "a", to: "b", props: { toSide: "top", toAt: 0 } } }]);
+    // The end of the connector c stays on b and takes a point lower on its left side.
+    const made = (changes().at(-1)![0] as { item: BoardViewItem }).item.id;
+    flow().vm.$emit("edgesChange", [{ id: made, type: "select", selected: false }, { id: "c", type: "select", selected: true }]);
+    await nextTick();
+    key(surface, { key: "l" });
+    key(surface, { key: "ArrowDown", shiftKey: true });
+    key(surface, { key: "Enter" });
+    await nextTick();
+    expect(changes().at(-1)).toEqual([{ type: "set", itemId: "c", props: { toSide: "left", toAt: 0.75 } }]);
   });
 });
 
