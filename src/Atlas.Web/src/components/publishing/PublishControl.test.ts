@@ -24,6 +24,20 @@ function mountControl(props: Record<string, unknown> = {}) {
 async function type(value: string) { field().value = value; field().dispatchEvent(new Event("input", { bubbles: true })); await flushPromises(); }
 
 describe("PublishControl", () => {
+  // 5.4: in the icon-only state (a bar without room: the label is not drawn) a button without a description of its own gets its label as a
+  // tip; where the label shows, a tip that repeats it stays off.
+  it("tells its label as a tip when only its icon shows and it has no description", async () => {
+    const { main } = mountControl({ label: "Publikovat změny" });
+    const iconOnly = () => (wrapper!.vm as unknown as { iconOnly: boolean }).iconOnly;
+    expect(iconOnly()).toBe(false);
+    // jsdom draws nothing: the label has no box, as in a bar where only the icon is left.
+    await main().trigger("pointerenter");
+    expect(iconOnly()).toBe(true);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    await main().trigger("pointerenter");
+    expect(iconOnly()).toBe(false);
+  });
+
   it("keeps its full label as its name where a narrow bar shows one word or the icon", () => {
     const { main } = mountControl({ label: "Publikovat změny" });
     expect(main().text()).toBe("Publikovat změny");
