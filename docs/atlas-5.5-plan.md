@@ -15,7 +15,7 @@ Obsah verze:
 2. **Serverové předpoklady aplikace** (§ 2): OAuth a relace zařízení, `/api/v1` se schopnostmi, předání relace do
    WebView, vstup editoru. Vycházejí v běžných vydáních Atlasu a mají cenu i bez aplikace.
 3. **Mobilní aplikace: technický náhled** (§ 3): co z fází aplikace patří do 5.5 a co přijde později.
-4. **Zdroj stránky: P7 a P8** (§ 4): přesunuté z 5.4.
+4. ~~Zdroj stránky: P7 a P8~~ (§ 4): vráceno do 5.4 a hotovo tam (vlastník 2026-12-13).
 
 Rozhodnuto (vlastník 2026-12-08): mobilní linie začíná v 5.5 spiky; editor je nejtěžší část a jde první
 („jo nejsložitější bude ten editor… začni to psát jako plán pro 5.5“).
@@ -286,19 +286,9 @@ Z AGENTS.md platí pro vstup embed, nativní lištu i technický náhled:
 - **Fokus** je viditelný (2 px akcent) pro hardwarovou klávesnici a nikdy se neanimuje.
 - **Kontrola:** telefon 390 px, iPad, oba motivy, velké písmo 200 %, omezený pohyb.
 
-## 4. Zdroj stránky: P7 a P8 (přesunuto z 5.4)
+## 4. Zdroj stránky: P7 a P8
 
-Podklad: `docs/markdown/analysis-source-5.4.md` § 6 na větvi 5.4 (`claude/atlas-5-4-306e26`). Rozhodnutí vlastníka
-2026-12-08: P1–P6 do 5.4, P7 a P8 do 5.5. Oba stavějí na testu shody generovaném z manifestu (P3) a na komponentovém
-modelu (`docs/markdown/design-markdown-components.md`), který čeká na schválení. Začnou až po sloučení P1–P6 z 5.4.
-
-| # | Balík | Obsah | Odhad | Testy |
-|---|---|---|---|---|
-| P7 | Jemnější ochrana v seznamech a tabulkách | Zdroj (`source/session.ts`) dnes chrání po celých blocích nejvyšší úrovně: jedna problematická položka zamkne celý seznam, jedna buňka celou tabulku. Chráněná bude jen položka nebo buňka, zbytek zůstane upravitelný jako text. Největší zásah do session zdroje. | 3–4 dny | korpus testu shody P3 rozšířený o seznamy a tabulky s jednou chráněnou položkou nebo buňkou; vitest session (úprava kolem chráněné položky, smazání, přesun); měření chráněných bloků nad skutečnou wiki jako v `page-source-editor.md` |
-| P8 | OpenAPI a skrytý obsah v dialektu | ```` ```a-openapi ```` s YAML specifikace a `> [!a-concealed]` pro skrytý obsah, v editoru i serveru (`EditorMarkdownWriter.cs`, `MarkdownToRich.cs`) v jednom commitu. Přílohy a hesla zůstávají tokeny (vlastník 2026-12-08). | 2–3 dny | korpus shody (R1–R4: zápis → čtení, kanonický text, serverový writer bajtově shodný); ukázky v `atlas_get_syntax` |
-
-P8 pomůže i aplikaci a MCP: OpenAPI a skrytý obsah budou mít čitelný textový tvar, takže je vyhledávání a nativní
-renderer zobrazí bez WebView ostrůvku aspoň jako text.
+Vráceno do 5.4 (vlastník 2026-12-13: žádné dluhy do další verze) a hotovo tam: `docs/atlas-5.4-plan.md` § 6.
 
 ## 5. Pořadí práce a kritická cesta
 
@@ -308,7 +298,6 @@ týden 1–2   S-E spike ──────────────► BRÁNA (v
                                         ├─ go ──► S4 vstup a most ─► E1–E6 ─► A2 hostitel ─► technický náhled
             S1 ──────────────────────► S2 ─► S3 ─► A1 základ ─► A3 ─────────────────┘
                                         └─ no-go ► F1 editace po blocích (S4 odpadá)
-P7, P8 po sloučení P1–P6 z 5.4, nezávisle na mobilní linii
 ```
 
 Kritická cesta: **S-E → brána → S4 → E-n → A2**. S1 → S2 → S3 → A1 běží souběžně a nesmí být delší.
@@ -321,8 +310,7 @@ Odhad 5.5 celkem (dny práce, jeden vývojář):
 | server S1–S4 | 34–49 |
 | opravy editoru E1–E6 | 10–15 |
 | aplikace A1–A4 | 22–31 |
-| P7 a P8 | 5–7 |
-| **celkem** | **≈ 79–113** |
+| **celkem** | **≈ 74–106** |
 
 Pokud je to na jednu verzi moc, odloží se A3 a A4 (technický náhled se pak instaluje ručně z CI) a zbytek S2 do 5.6.
 Pořadí S-E → brána → S1 se nemění.
@@ -358,7 +346,7 @@ Podle AGENTS.md: nejmenší test, který změnu dokáže; každý nový test má
 Rozhodnuto:
 
 - **Začít v 5.5 spiky, editor první** (2026-12-08).
-- **P7 a P8 v 5.5** (2026-12-08, přesunuto z 5.4).
+- ~~P7 a P8 v 5.5~~ (2026-12-08); 2026-12-13 vráceno do 5.4 a hotovo.
 
 Otevřené (z analýzy § 8):
 

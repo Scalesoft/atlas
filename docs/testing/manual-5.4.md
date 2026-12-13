@@ -176,7 +176,8 @@ Okno A má otevřenou stránku „MCP zápis“ (v úpravě) a tabuli „MCP tab
 
 ## 8. Tabulky, API a drobnosti
 
-- [ ] Stránka „Tabulky“ na 390 px. → Tabulka lícuje s odstavci, odemknutí úprav ji neposune, úchyty jsou přes okraj.
+- [ ] Stránka „Tabulky“ na 390 px. → Tabulka lícuje s odstavci, odemknutí úprav ji neposune, úchyty jsou v okraji vedle ní a nikdy
+      nezakryjí text první buňky (klik do první buňky do ní vstoupí).
 - [ ] Dokumentace API s tabulkou v popisu. → Sloupce nejsou zmačkané na pár písmen, kód se neláme, široká tabulka se posouvá ve svém rámečku.
 - [ ] Zvětšený diagram, graf a obrázek. → Písmo a barvy editoru, v tmavém režimu žádný bílý dialog, „Zavřít“ vpravo nahoře i na telefonu.
 
@@ -200,7 +201,47 @@ najetí myší nic neposouvá ani nezvětšuje; fokus je vždy vidět; s omezen�
 
 - [ ] Kopie dat z 5.3.7 (s diagramy, tabulemi s bloky a poznámkami, kontakty a neuloženou společnou úpravou) → spustit build 5.4 nad ní.
       → Migrace proběhnou, aplikace naběhne, `/api/setup/status` hlásí 5.4.
-- [ ] Úlohy. → „Převod zdroje diagramů na text“ se zařadí a doběhne; diagramy vypadají jako předtím, rozepsaná stránka o úpravy nepřijde.
+- [ ] Úlohy. → „Převod zdroje diagramů na text“, „Převod dat grafů na buňky“ a přestavba vyhledávání se zařadí a doběhnou; diagramy vypadají jako předtím, rozepsaná stránka o úpravy nepřijde.
 - [ ] Karta otevřená ještě na 5.3.7 během aktualizace. → Jednou se sama načte znovu, nic se neztratí.
 - [ ] Tabule z 5.3.7: bloky, poznámky, spojnice bez ručních bodů. → Vypadají jako dřív (nové vedení čar), dají se upravovat živě.
 - [ ] Automaticky: `pwsh tests/upgrade/upgrade-podman.ps1 -OldRef v5.3.7` doběhne zeleně (`artifacts/upgrade-podman/<run>/summary.json`).
+
+## 11. Dluhy dorovnané v 5.4
+
+Co se původně odsouvalo do 5.5 (plán § 6). Seed doplní: stránku s vývojovým diagramem se 400 uzly, tabuli „20 diagramů“, stránku
+s grafem (bez vazby na tabulku), stránku s OpenAPI a skrytým obsahem a seznam s jednou položkou, kterou zdroj nezapíše jako text.
+
+- [ ] **Písmo:** nadpis, navigace i text diagramu jsou DM Sans (ne Segoe UI): v DevTools → Computed → Rendered fonts. Záložky doku se
+      při 400 px vejdou, nic není useknuté bez trojtečky.
+- [ ] **Velký diagram (400 uzlů)** v Chrome/Edge: při otevření stránky i psaní v dialogu se stránka nezasekne (posun a psaní běží).
+      Druhé otevření stránky v síťové záložce nestáhne balík Mermaidu znovu (z cache). Ve Firefoxu se kreslí stejně jako dřív.
+- [ ] **Přiblížení náhledu:** −, procento, +, „Přizpůsobit oknu“, Ctrl+kolečko kolem ukazatele; při psaní zůstane zvolené přiblížení;
+      fokus nezmizí na krajních hodnotách.
+- [ ] **Tahátka ER a myšlenkové mapy:** přejmenovat entitu i vztah, přidat, spojit, obrátit, smazat; v mapě přejmenovat, přidat větev,
+      tažením přesunout uzel i s větvemi; smazání uzlu s větvemi odmítne s českou poznámkou.
+- [ ] **Delší šipka** `A ---> B`: změna čáry nebo popisku v náhledu délku zachová. Zpráva sekvenčního diagramu puštěná nad horní okraj
+      `loop` leží před blokem.
+- [ ] **MCP diagram s chybou:** `atlas_update_section` s Mermaidem s neuzavřenou závorkou v textu. → Zápis projde a vrátí upozornění
+      s řádkem a návrhem opravy.
+- [ ] **Graf ve dvou oknech:** A mění jednu buňku, B jinou buňku téhož grafu zároveň. → Po uložení jsou obě hodnoty. Stejná buňka:
+      zůstane jedna celá hodnota (žádné `123`). Totéž v bloku grafu na tabuli.
+- [ ] **Zdroj stránky P7:** seznam s jednou chráněnou položkou: ostatní položky jdou upravit jako text, chráněnou jde smazat i přesunout;
+      tabulka se šířkami sloupců a barvou buňky se dá upravit a po Použít si je drží.
+- [ ] **Zdroj stránky P8:** OpenAPI je ```` ```a-openapi ```` se specifikací, skrytý obsah `> [!a-concealed]`; úprava a Použít je
+      zachová. Hledání slova ze specifikace najde stránku jednou, s rozumným pořadím.
+- [ ] **Tabule – oblá čára:** přetáhněte kartu do cesty oblé spojnice. → Spojnice ji oblétne; bez překážky je zase hladká křivka.
+      Popisky se nepřekrývají s kartami ani mezi sebou.
+- [ ] **Bod napojení z klávesnice:** vyberte kartu, L, šipka na cíl, Shift+šipky. → Náhled bodu napojení se posouvá po obrysu, čtečka
+      hlásí stranu; Enter spojnici vytvoří.
+- [ ] **Tabule „20 diagramů“:** otevření bez zaseknutí, karty se ukážou hned a diagramy se doplní postupně (nejdřív ve výřezu);
+      tažení karty plynulé.
+- [ ] **Nepotvrzené změny tabule:** v DevTools nastavte síť Offline, posuňte kartu, obnovte stránku, vraťte síť. → Posun se pošle a zůstane.
+      Dvě karty téže tabule: druhá nepošle dávky první, dokud je první otevřená. Po odhlášení nic z toho v prohlížeči nezůstane.
+- [ ] **Stará karta a tabule:** karta otevřená před aktualizací zapíše blok diagramu. → Tabule nabídne načíst stránku znovu, volby
+      diagramu (rozvržení) se neztratí.
+- [ ] **Kontakt – práva za běhu:** druhému účtu dejte při otevřené stránce „Kontakt – koncept“ právo úprav. → Kontakt z konceptu se mu
+      ukáže bez obnovení; po odebrání práva zmizí.
+- [ ] **Dialog a posuvník:** na krátké i dlouhé stránce otevřete dialog, paletu hledání (Ctrl+K) a nabídku. → Nic se neposune do strany;
+      clona ztmaví i pruh posuvníku.
+- [ ] **Výkon psaní:** na velké stránce (175 kB) je psaní plynulé; otevřený požadavek (K) drží ztmavení, Esc ho plynule vrátí.
+- [ ] **Obnova zálohy:** po obnově je v Úlohách přestavba vyhledávání; do jejího konce hledání nic nenajde, potom ano.

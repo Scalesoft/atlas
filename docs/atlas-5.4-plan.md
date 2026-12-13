@@ -1,8 +1,9 @@
 # Atlas 5.4 — roadmapa (hotovo, připraveno k vydání)
 
-Stav: **hotovo 2026-12-13** na větvi `claude/atlas-5-4-306e26`: § 1 (kroky 1–9), § 2, § 4 (P1–P6) a § 5 (F0–F4); odchylky v § 3,
-co se přesunulo, v „Do 5.5“ a „Později“. Před vydáním automatické kontroly (celá sada, e2e v Podmanu, upgrade dat z 5.3.7) a
-proklikání vlastníkem; do develop a main až po něm.
+Stav: **hotovo 2026-12-13** na větvi `claude/atlas-5-4-306e26`: § 1 (kroky 1–9), § 2, § 4 (P1–P8) a § 5 (F0–F4 a graf na uzlech);
+odchylky v § 3. Vlastník 2026-12-13: **žádné dluhy do 5.5** — vše, co plán odsouval („Do 5.5“, „Později“, zkratky v kódu a známé
+limity), je hotové v 5.4 (§ 6). Před vydáním automatické kontroly (celá sada, e2e v Podmanu, upgrade dat z 5.3.7), kontrola
+konzistence UI a UX a proklikání vlastníkem; do develop a main až po něm.
 
 Kódové jméno: **Woven Wolfberry** (kustovnice, goji). Značka: `wolfberry` — větvička s bobulemi a motivem diagramu
 (prototyp v session `codename-54`, větev `claude/atlas-5-4-mark-8d944f`).
@@ -177,7 +178,7 @@ Odchylky od analýzy a plánu:
 
 Podklad: [markdown/analysis-source-5.4.md](markdown/analysis-source-5.4.md) (podnět: zamčený blok kódu na stránce „Záloha
 databází“, opraveno v `f1c1e36ea`). Rozhodnuto (vlastník 2026-12-08): **P1–P6 do 5.4**, P7 (jemnější ochrana v seznamech
-a tabulkách) a P8 (OpenAPI a skrytý obsah v dialektu) do 5.5.
+a tabulkách) a P8 (OpenAPI a skrytý obsah v dialektu) do 5.5; 2026-12-13 i P7 a P8 do 5.4 (§ 6).
 
 Princip: zdroj je obyčejný Markdown a každá komponenta má čitelný tvar, který jde upravit jako text; chráněný blok jen tam,
 kde to jinak nejde. Test shody generovaný z manifestu schématu to vynucuje i pro nové komponenty. Bez migrace dat: mění se
@@ -207,7 +208,7 @@ Stav (2026-12-08), vše s testem napřed a recenzí subagentem po balíku:
 - **P6** hotovo: opakované uložení na verzi s vlastními uloženými živými úpravami, 409 v logu, pravdivá hláška kontrolního uložení.
 
 Čeká (seznamy v testech): server pro MCP ukazuje neprůhledně `==` v adrese, mezeru u tučného textu, tučné `___` a text
-`:secret(` (starší rozdíly serverového čtení, nic se neztrácí); vnořený číslovaný seznam od 3 a zarovnání odstavce (→ 5.5, P7).
+`:secret(` (starší rozdíly serverového čtení, nic se neztrácí); vnořený číslovaný seznam od 3 a zarovnání odstavce — vše hotovo 2026-12-13 (§ 6), seznamy čekajících jsou prázdné.
 
 ## 5. Jedna synchronizace
 
@@ -256,20 +257,59 @@ objektů). Žádný třetí způsob slučování; třícestné sloučení textu 
      projde a dokument převezme zapsaný text; s někým v dokumentu (může text právě zkracovat) skončí 409 jako dřív.
    - **Konec úpravy čeká na server:** provider posílá úpravy po jedné a co ještě drží, s editorem zahodí, proto ukončená úprava textu i bloku
      drží relaci (sdílený editor jen pro čtení), dokud server psaní nepotvrdí (nejvýš 10 s); návrat do úpravy mezitím pokračuje v ní.
-   - Zbývá: mezi uložením dávky a připsáním aktualizace (pád procesu) se zápis zvenku může vrátit dalším úhozem (stejně jako u bloku z F2).
+   - Mezi uložením dávky a připsáním aktualizace (pád procesu) se zápis zvenku mohl vrátit dalším úhozem; od 2026-12-13 se ukládají v jedné transakci (§ 6).
 5. **F4 Kontakt ve stránce živě** — hotovo 2026-12-12: relace zobrazení `page:{id}` zná kontakty stránky (`PageObjectView`) z revize,
    kterou účastník čte: čtenáři z publikované (u živé stránky z pracovní), kontakty jen z pracovní revize dostane jen ten, kdo stránku smí
    upravovat (`IObjectView.MembershipAsync`, členové jen pro pisatele v `ViewSessions`; čtenář se o konceptu nedozví ani id), takže
    „Použito na“ i relace drží koncepty stejně. Změna kontaktu kdekoli (`ObjectChanged`) se ve stránce ukáže hned; plugin kontaktů má volbu
    `watch`, web sleduje kontakt přes relaci stránky a odpověď `POST /contacts/live` drží, dokud ho sleduje (pojistka 5 min pro odmítnutou
-   relaci), místo 30 s (jinde, např. v bloku tabule, zůstává 30 s); relace sleduje nejvýš 200 kontaktů stránky jako její balík. Zkratky:
+   relaci), místo 30 s (jinde, např. v bloku tabule, zůstává 30 s); relace sleduje nejvýš 200 kontaktů stránky jako její balík. Zkratky (odstraněné 2026-12-13, § 6):
    změna režimu publikace členy obnoví až s dalším uložením; kdo právo úprav získá, uvidí kontakty konceptu po novém připojení, kdo ho
    ztratí, přestane s dalším uložením; změna mezi načtením stránky a připojením k relaci se ukáže až s další změnou.
 
 Každá fáze s testem napřed, recenzemi subagentů a bezpečnostním auditem; F1 nesmí změnit jediný test spolupráce stránek.
-Otevřené otázky vlastníkovi (analýza § 6): data grafu na uzly, místní journal V2.
+Otázky vlastníkovi (analýza § 6), rozhodnuto 2026-12-13: data grafu na uzly ano (hotovo, § 6), místní journal V2 (offline úpravy) ne.
 
-## Do 5.5 (vlastník 2026-12-11)
+## 6. Dluhy dorovnané v 5.4 (vlastník 2026-12-13)
+
+Vlastník: „nenechávej nějaké dluhy do 5.5, udělej to všechno v 5.4“. Šest paralelních session (každá s testem napřed a nezávislou
+recenzí), sloučeno do 5.4 2026-12-13. Data grafu na uzlech ano, **offline úpravy (místní journal V2) se nedělají** (vlastník
+2026-12-13).
+
+- **Mermaid mimo hlavní vlákno a izolace kreslení:** kreslí v sandboxovaném rámci bez `allow-same-origin` (`frame.ts`,
+  `diagramFrame.html` s vlastní CSP, bajty balíku Mermaidu předá stránka ze své HTTP cache, rámec je spustí z `blob:`; CSP stránky beze
+  změny). Chrome a Edge rámec spouštějí v jiném procesu: 400 uzlů nejdelší úloha 1,2–2,1 s → ~0,1 s; Firefox a WebKit ho drží
+  v procesu stránky (izolace ano, plynulost jako dřív — vlastnost prohlížečů). Opakované otevření stáhne 0 B. Kde rámec nejde, kreslí
+  stránka sama. Při tom nalezeno: aplikace psala rodinu `DM Sans`, registrovaná je `DM Sans Variable` — celá aplikace se kreslila
+  systémovým písmem; jeden token `--atlas-font-sans` s hlídacím testem.
+- **Editor diagramů:** přiblížení a „Přizpůsobit oknu“ v náhledu dialogu; tahátka i pro ER a myšlenkovou mapu; delší šipka `--->`
+  si drží délku, zpráva puštěná nad blok `loop` leží před ním, „Ponechat první“ zahodí i popisek kopie; zápis přes MCP vrací varování
+  `MermaidSourceCheck` (typ, dva diagramy, závorka bez uvozovek, uzel `end`) s řádkem a opravou, diagram se uloží.
+- **Zdroj stránky P7 a P8:** chrání se jen položka seznamu nebo buňka (značka `⟦md-protected …⟧`); ```` ```a-openapi ```` a
+  `> [!a-concealed]` v dialektu (editor, server, MCP, `atlas_get_syntax`); zarovnání odstavce a nadpisu a atributy tabulky nese
+  identita bloku; vnořený číslovaný seznam od 3; server čte `==` v adrese, mezeru u tučného, `___` a `:secret(` jako editor (holé
+  odkazy podle vzorů linkify editoru, `BareLinks.cs`); `a-toc` zapisovatelný přes MCP. Tělo vyhledávání se počítá v C#
+  (`SearchText.Body`, specifikace OpenAPI jednou), migrace `2026121310` zařadí přestavbu, obnova zálohy zařadí
+  `search.documents-rebuild` (fulltext je do jejího konce prázdný). Skrytý obsah se modelům AI dál neukazuje.
+- **Synchronizace:** dávka, která píše do drženého živého dokumentu, uloží řádek aktualizace Yjs ve stejné transakci (pád mezi uložením
+  a připsáním už nic nevrátí); propsání píše za nejnovějšího autora, který tabuli smí psát; F4: změna práv i režimu publikace obnoví
+  členy relace hned a změna mezi načtením a připojením dorazí (verze kontaktu v balíku stránky); nepotvrzené dávky tabule přežijí obnovení
+  stránky (localStorage podle účtu a tabule, vlastnictví přes Web Locks, odhlášení je smaže); ochrana schématu bloků tabule (409
+  `schema_mismatch`); kontrakt záznamů v `architecture.md` § 4.4.3.
+- **Data grafu na uzlech:** plugin grafů verze 2, mřížka jako uzly `chartRow > chartCell` (hodnota v atributu buňky): souběžné úpravy
+  různých buněk se sloučí, stejná buňka = poslední celá hodnota; migrace `2026121320` a úloha `pages.chart-grid` převedou revize i bloky
+  tabule; obnova zálohy znovu zařadí převod grafů i diagramů.
+- **Tabule:** oblá čára obchází karty, oblá a rovná mají rozprostřené konce a přeskoky; popisky mimo karty a jiné popisky; bod
+  napojení z klávesnice (Shift+šipky) i pro nově kreslenou spojnici; paleta grafů z jádra editoru; tabule s 20 diagramy: stav gest jako
+  data atributy, editory bloků se připojují po jednom za snímek (nejdřív ve výřezu, „jeden editor“ zůstává), editor jen pro čtení
+  nečte výběr stránky (nejdelší úloha 446 → 83 ms při 1× CPU).
+- **UI platforma:** pravidla `:has()` nahrazená třídami a atributy vlastníků stavu (velká stránka 41,75 → 0,60 ms stylů na změnu DOM,
+  hlídací test); `html { scrollbar-gutter: stable }`, dialog se už neposouvá a jeho clona barví i vyhrazený pruh (barva se mění bez
+  prolnutí — prolnutí kořene stálo 100–130 ms na snímek, zdůvodněno v kódu); ovladače tabulky nikdy nepřekryjí buňku; opravené
+  zastaralé gallery a e2e specy (`responsive-*`, `ui-consistency`, `editor-surfaces`, `usability`) a co odhalily (zakázané prvky 0,5,
+  písmo nabídek editoru, kurzor mimo stránku).
+
+Historie původního odkladu (vlastník 2026-12-11), dnes hotovo:
 
 - **Kreslení diagramů mimo hlavní vlákno.** Po pauze v psaní kreslí Mermaid jednou na hlavním vlákně a u největších diagramů tím stránku
   zastaví na 1–3 s (vývojový diagram se 400 uzly ~2 s, diagram tříd se 100 třídami ~1,6 s, ER 60 ~1,2 s; tah ani psaní ne). Pro 5.4
@@ -282,7 +322,7 @@ Otevřené otázky vlastníkovi (analýza § 6): data grafu na uzly, místní jo
 - **Dialog se posune o 3–4 px**, když se objeví či zmizí posuvník stránky (modální dialog se středí ve viewportu bez posuvníku); chce
   rozhodnutí o `scrollbar-gutter` celé aplikace.
 
-## Později
+## Později (hotovo v 5.4, § 6)
 
 - Kontrola syntaxe Mermaid při zápisu přes MCP.
 - Tahátka pro další typy diagramů.

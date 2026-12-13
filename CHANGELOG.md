@@ -40,6 +40,10 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Velké diagramy (vývojový se 400 uzly, třídy 100, ER 60) se v dialogu otevřou nahoře, ne mimo dosah posuvníku; jejich kreslení nezastaví tažení na tabuli ani v náhledu, Mermaid neměří žádnou čáru dvakrát a tah čáry ve velkém diagramu stojí každým pohybem stejně jako v malém. Lišta vybrané části a puštění do volného místa platí i v náhledu posunutém do strany.
 - Klávesnice zůstane v kresbě i po Zpět a Znovu, které odeberou nebo vymění část, na které byla; Ctrl+Z a Ctrl+Shift+Z fungují i s klávesnicí na samotném dialogu. Esc na tlačítku „Otevřít diagram“ po zavření dialogu vrátí kurzor do textu napoprvé.
 - Blok na tabuli (diagram, graf, informační box, kód…) upravuje víc lidí zároveň jako stránku: každý vidí text a kurzor ostatních hned, nic se nepřepíše a tabule dostane jejich úpravy pár sekund po napsání (ostatní diváci je uvidí tehdy, pisatelé hned). Když blok mezitím změní někdo jiný (Zpět na tabuli, AI přes MCP), změna dorazí do otevřeného editoru jako úprava kolegy a rozepsaný text zůstane. Tlačítko Zpět tabule při úpravě bloku vrací poslední krok v bloku.
+- Mermaid kreslí v izolovaném rámci: v Chrome a Edge mimo hlavní vlákno stránky, takže ani diagram se 400 uzly už stránku při kreslení nezastaví (nejdelší úloha z 1,2–2,1 s na ~0,1 s). Firefox a Safari rámec drží v procesu stránky, tam je to jako dřív. CSS autora při kreslení nic nestáhne. Balík Mermaidu si stránka stáhne jednou do své cache a předá ho rámci, další otevření nestahuje nic.
+- Náhled v dialogu diagramu se přibližuje a oddaluje (−, procento = skutečná velikost, +, „Přizpůsobit oknu“; Ctrl/⌘ s kolečkem a sevření touchpadu kolem ukazatele) a zvolené přiblížení platí i při dalším psaní.
+- Tahátka i pro ER diagram (přejmenovat entitu popiskem `["…"]` a vztah rolí, přidat, spojit, obrátit, přesunout konec, smazat) a myšlenkovou mapu (přejmenovat, větev pod uzel, smazat uzel bez větví, tažením přesunout uzel i s větvemi). Delší šipka (`--->`, `-- a ---> B`) si při úpravě drží délku, zpráva puštěná nad blok `loop`/`alt` leží před ním a „Ponechat jen první“ zahodí i popisek kopie.
+- Zápis diagramu přes MCP (`atlas_create_draft`, `atlas_insert_section`, `atlas_update_section`, `atlas_replace_page`, `atlas_edit_board`) vrátí upozornění na nejčastější chyby Mermaidu s řádkem a návrhem opravy; diagram se uloží i tak.
 
 ### Vedení čar na tabuli
 - Lomené spojnice se trasují spolu ve stálém pořadí: vyhýbají se už položeným trasám (souběh i křížení stojí), konce na jedné straně karty se rozprostřou, rozvětvení sdílí kmen. Při tažení se přepočítají jen spojnice tažené položky, ostatní po puštění (450 prvků: otevření ≈ 50 ms, snímek tažení ≈ 1,5 ms).
@@ -51,13 +55,16 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Popisek spojnice je široký jako jeho text (nejvýš 240 px, láme se mezi slovy, dřív písmeno na řádek), prázdný má místo pro nápovědu a jeho okraj má barvu spojnice. Vybraná spojnice si drží svou barvu a pod ní je bledý pruh zvýraznění; animovaný tok běží plynule bez skoku.
 - Spojnice jsou na Tab hned za kartou, ze které vedou, Delete je smaže a fokus klávesnice má obrys 2 px jako jinde. Bílá a černá spojnice se v tmavém motivu neslijí, výběr barvy zavře paletu a vrátí fokus na tlačítko, Esc nad vyprázdněným popiskem či názvem text vrátí.
 - Prvek tabule (i poznámka) mění velikost volně a Shift drží poměr stran, jako v jiných editorech; poznámka dřív bez Shiftu rostla jen jako čtverec. Nová poznámka je modrá.
+- Oblá spojnice obchází karty v cestě (bez karty v cestě zůstává hladkou křivkou), oblé a rovné spojnice mají rozprostřené konce na společné straně a všechny druhy přeskok přes čáru, kterou kříží. Popisek s textem se položí podél čáry mimo karty a jiné popisky; ručně posunutý zůstane, kde je.
+- Bod napojení jde zvolit z klávesnice: při spojování klávesou L (nebo přesunu konce L / Shift+L) ho Shift+šipky posouvají po obrysu cílové karty, náhled i hlášení čtečky ho sledují. Spojnice tažená z úchytu karty vezme nejbližší bod napojení.
+- Tabule s mnoha diagramy se otevře bez zaseknutí: editory bloků se připojují postupně (nejdřív ty ve výřezu), editor jen pro čtení nečte výběr stránky a tažení nepřepočítává styly všech kreseb (20 diagramů: nejdelší úloha 446 → 83 ms, karty za 0,64 s místo 1,48 s).
 - Název rámu je široký jako jeho text na jednom řádku, u okraje rámu oříznutý trojtečkou (celý v `title`), v barvě a tloušťce písma rámu; dřív se lámal po písmenech.
 
 ### API ve stránce
 - Tabulky v popisech operací a schémat v dokumentaci API (Scalar) už nezužují sloupce na pár písmen: sloupec je široký aspoň jako jeho nejdelší slovo či kód, kód a slova se uvnitř nelámou, dlouhý text se zalamuje a tabulka širší než sloupec se posouvá ve vlastním rámečku.
 
 ### Tabulky na telefonu
-- Tabulka v úzkém dokumentu (telefon, úzký sloupec vedle panelu) využije celou šířku textu: její okraje lícují s odstavci a bloky kódu, nad ní už není prázdný pruh a text v buňkách se láme méně. Úchyty řádků a sloupců a „+“ pro vložení leží při úpravách přes okraj tabulky místo rezervovaného místa kolem ní, takže odemknutí úprav tabulku neposune a kolem tabulky, která se vejde, se neobjeví posuvník. Na širší stránce se nic nemění.
+- Tabulka v úzkém dokumentu (telefon, úzký sloupec vedle panelu) využije celou šířku textu: její okraje lícují s odstavci a bloky kódu, nad ní už není prázdný pruh a text v buňkách se láme méně. Úchyty řádků a sloupců a „+“ pro vložení leží v okraji vedle tabulky, nikdy přes první buňku (na stránce sahá okraj do okraje papíru, takže tabulka dál lícuje s textem); odemknutí úprav tabulku neposune a kolem tabulky, která se vejde, se neobjeví posuvník. Na širší stránce se nic nemění.
 - Zvětšený diagram, graf nebo obrázek má písmo a barvy editoru (tlačítko „Zavřít“ bylo patkovým písmem a v tmavém režimu svítil bílý dialog). Na telefonu se široká kresba posouvá uvnitř dialogu a „Zavřít“ zůstává vpravo nahoře na očích.
 
 ### Zdroj stránky
@@ -71,10 +78,13 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Zdroj stránky nepoužije text, ve kterém blok kódu zůstal neuzavřený a pohltil by zbytek stránky, ani blok kódu, uvnitř kterého je řádek jako ```` ```powershell ```` (ten blok neuzavře). Chyba ukáže řádek a řekne, jak blok uzavřít.
 - Odstavec, položka nebo buňka s úkolem YouTrack nebo s emoji se ve zdroji stránky dá upravovat jako text (dosud byl celý chráněný): úkol je odkaz, emoji jeho znak, a po úpravě zůstanou úkolem a emoji.
 - Uložení ze zdroje stránky už nehlásí konflikt jen proto, že server mezitím uložil vaše vlastní živé úpravy z dokumentu: když nová verze obsahuje přesně to, z čeho text zdroje vznikl, uloží se zdroj na ni. Změna od někoho jiného zůstává konfliktem. Odmítnuté uložení je nově vidět v logu serveru.
-- Graf, který kreslí z tabulky na stránce, a ta tabulka se ve zdroji dají upravovat (dosud byly chráněné): upravená hodnota v tabulce se propíše do grafu a graf zůstane propojený. Tabulka s šířkami sloupců, barvami nebo výškou řádků zůstává chráněná jako dosud.
+- Graf, který kreslí z tabulky na stránce, a ta tabulka se ve zdroji dají upravovat (dosud byly chráněné): upravená hodnota v tabulce se propíše do grafu a graf zůstane propojený. Šířky sloupců, barvy, výšku řádků a zarovnání buňky i odstavce nese identita bloku, takže i taková tabulka se dá upravovat.
 - Obsah dokumentu se ve zdroji píše jako blok ```` ```a-toc ```` a jde v něm upravit název a rozsah úrovní nadpisů (dosud byl chráněný). Stejně ho zapisuje export, API a MCP.
 - Nadpis s odkazem na stránku se ve zdroji dá upravovat (dosud byl chráněný) a odkaz zůstane odkazem na stránku. Text jako `:secret{…}` v tabulce už nebrání otevření zdroje.
 - Každý uzel a značka editoru má deklarovaný tvar v Markdownu a test shody ho ověřuje ve všech kontextech (odstavec, nadpis, seznamy, citace, informační box, buňka tabulky) se záludnými texty, v editoru, na serveru i na cestě MCP. Nová komponenta bez tvaru, nebo taková, kterou by zdroj zbytečně zamkl, neprojde sestavením.
+- V seznamu nebo tabulce se chrání jen položka či buňka, kterou zdroj neumí zapsat jako text (stojí na jejím místě jako značka `⟦md-protected …⟧`), zbytek seznamu či tabulky se upravuje jako text; položku jde smazat i přesunout. Na snímku skutečné wiki ubylo chráněných bloků ze 165 na 124 (plus 9 položek či buněk).
+- OpenAPI a skrytý obsah mají čitelný tvar: ```` ```a-openapi ```` se specifikací a `> [!a-concealed]` s volbami odhalení, ve zdroji, v MCP i v `atlas_get_syntax`. Skrytý obsah se modelům AI dál neukazuje. Obsah dokumentu (`a-toc`) jde zapsat přes MCP.
+- Vnořený číslovaný seznam, který nezačíná od 1, a text s `==` v adrese, `___` nebo `:secret(` čte server pro MCP stejně jako editor.
 
 ### Jedna synchronizace
 - Co se píše editorem, se slučuje po znacích v jednom živém dokumentu Yjs i mimo text stránky; co se vybírá nebo posouvá, zůstává záznamem (dávky tabule). Živé dokumenty mají druhy (první část id: `page`, `board-item`), každý se svým úložištěm, autorizací, strážcem hesel, barvami a limitem velikosti; stránky se chovají beze změny.
@@ -83,15 +93,28 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Text zapsaný zvenku (Zpět tabule, editor bez relace, osobní API, MCP) do bloku nebo textu, který někdo upravuje, dorazí do jeho dokumentu jako úprava kolegy a rozepsané zůstane. Jen text, který server přečte jinak, než je napsaný (odkaz na tabuli či prostor, obrázek), dokument ukončí a pisatelé se připojí znovu i se svými nepotvrzenými úpravami.
 - Poznámka delší, než položka unese, už neblokuje zápis zvenku navždy: když v dokumentu nikdo není, zápis projde a dokument převezme jeho text.
 - Ukončená úprava textu i bloku na tabuli drží relaci (sdílený editor jen pro čtení), dokud server psaní nepotvrdí (nejvýš 10 s); dřív mohl provider zahodit poslední úhozy.
-- Kontakt ve stránce se mění živě: změna kontaktu kdekoli (adresář, jiná stránka, MCP) se ve všech otevřených stránkách, které ho ukazují, objeví hned, místo po 30 s. Relace stránky zná její kontakty podle verze, kterou účastník čte; kontakt jen z konceptu se dozví jen ten, kdo stránku smí upravovat. Nejvýš 200 kontaktů na stránku.
+- Pád serveru mezi uložením dávky tabule a zápisem do živého dokumentu už nemůže vrátit text zapsaný zvenku: obojí se ukládá v jedné transakci. Propsání bloku do tabule píše za nejnovějšího pisatele, který tabuli ještě smí upravovat.
+- Nepotvrzené změny tabule přežijí obnovení stránky i pád karty: drží se v tomto prohlížeči (pro účet a tabuli) a při dalším otevření se pošlou jen ty, které server nedostal; druhá karta nepřevezme dávky karty, která je ještě otevřená. Odhlášení je smaže.
+- Karta se starší verzí editoru už nemůže zápisem bloku na tabuli zahodit novější volby (např. rozvržení diagramu): server odpoví `schema_mismatch` a tabule nabídne načíst stránku znovu.
+- Dva lidé můžou zároveň měnit různé buňky jednoho grafu (na stránce i na tabuli) a obě změny zůstanou; stejnou buňku vyhraje poslední celá hodnota. Starší grafy převede po aktualizaci úloha „Převod dat grafů na buňky“ (Úlohy).
+- Kontakt ve stránce se mění živě: změna kontaktu kdekoli (adresář, jiná stránka, MCP) se ve všech otevřených stránkách, které ho ukazují, objeví hned, místo po 30 s. Relace stránky zná její kontakty podle verze, kterou účastník čte; kontakt jen z konceptu se dozví jen ten, kdo stránku smí upravovat. Nejvýš 200 kontaktů na stránku. Kdo získá nebo ztratí právo úprav, nebo se změní režim publikace prostoru, uvidí kontakty konceptu hned bez nového připojení; změna mezi načtením stránky a připojením k relaci také dorazí.
 - Kurzor zůstane, kde pisatel byl, když se stránka nahrazená jinde (Použít ze zdroje, obnova verze) tiše znovu připojí; dřív skočil na začátek stránky.
 - Text napsaný hned po nahrazení stránky někým jiným se uloží, nikdy falešné „Uloženo“: dopíše se i úprava z doby, kdy se čekalo na projekci, a napsané bloky se vrátí na své místo, ne podruhé.
+
+### Vzhled a výkon
+- Atlas se konečně kreslí písmem DM Sans: všechna místa psala rodinu `DM Sans`, kterou nikdo neregistroval (balík ji registruje jako `DM Sans Variable`), takže aplikace i diagramy používaly systémové písmo. Rodina je teď v jednom tokenu `--atlas-font-sans`.
+- Psaní ve velké stránce je rychlejší: pravidla CSS `:has()` nad editorem a kořenem stránky nahradily třídy a atributy, které nastavuje vlastník stavu (velká stránka: styly na jednu změnu DOM 41,75 → 0,60 ms). Hlídací test nová drahá pravidla nepustí.
+- Dialog, paleta hledání ani zásuvka se při otevření neposunou o šířku posuvníku (`scrollbar-gutter: stable`); clona otevřeného dialogu barví i vyhrazený pruh.
+- Zakázané ovládací prvky mají všude stejnou průhlednost 0,5, nabídky editoru písmo DM Sans a skrytý kurzor editoru nerozšíří stránku na telefonu. Otevřený požadavek (úroveň K) drží ztmavení přesně, dokud je vidět.
 
 ### Provoz
 - Migrace `2026120910_diagram_source_text` a úloha „Převod zdroje diagramů na text“ (`pages.diagram-source`, pracovní i publikované verze) převedou zdroj diagramů do textu uzlu; do jejího konce kód čte oba tvary. Migrace `2026121010_board_item_collaboration` přidá tabulky živých dokumentů bloků a textů tabule (smažou se s položkou, zálohy je vynechávají).
 - `POST /boards/{id}/items/{itemId}/collaboration` otevře pisateli tabule živý dokument bloku nebo textu.
 - Perzistence serveru přešla z nativního SQL a HQL na mapované entity, QueryOver a LINQ (bez změny chování; zbylé nativní dotazy jsou zdůvodněné).
 - Závislost `Microsoft.Bcl.Cryptography` je připnutá na opravenou 10.0.16 (GHSA-jhxf-6qff-p2jg, přes OpenIddict a `Microsoft.IdentityModel.Tokens`).
+- Migrace `2026121310_search_body_in_code` a úloha přestavby vyhledávání: tělo dokumentu vyhledávání počítá server v C# (specifikace OpenAPI se indexuje jednou); obnova zálohy přestavbu jen zařadí (Úlohy), fulltext je do jejího konce prázdný. Migrace `2026121320_chart_grid_rows` a úloha `pages.chart-grid` převedou data grafů na uzly (pracovní a publikované verze, bloky tabule); obnova zálohy znovu zařadí převod grafů i diagramů.
+- Rámec kreslení diagramů je dokument `/assets/diagramFrame-*.html` s hlavičkou `Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'` a bez `X-Frame-Options`. Proxy, která CSP přepisuje nebo všude přidává `X-Frame-Options: DENY`, rámec rozbije a diagramy se pak kreslí ve stránce (docs/operations.md).
+- API: `BoardBatchRequest` má pole `schema` (schéma editoru bloku, posílá web), položky `/contacts/live` a balík stránky nesou `version` kontaktu.
 - Záloha do gitu řekne, proč git nešel spustit (kód a zpráva systému), místo vždy „není nainstalován“.
 
 ## 5.3 · Vivid Vanilla
