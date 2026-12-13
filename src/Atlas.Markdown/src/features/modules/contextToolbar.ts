@@ -153,8 +153,11 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
   }
   const buttons = () => [...element.querySelectorAll<HTMLButtonElement>('button')]
     .filter(button => !button.disabled && !button.hidden && !button.closest('[hidden]'))
+  // Tab, and Alt+F10 as the editor's hint says, on the selected component: into its toolbar (arrows move in it, Esc back to the component).
+  // Alt+F10 in capture: the block grip's Alt+F10 (BlockHandle.vue) listens on the same element and skips a handled key.
   const fromEditor = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.target !== editor.view.dom || event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || isMarkdownComposition(event, editor)) return
+    const key = event.key === 'Tab' && !event.altKey || event.key === 'F10' && event.altKey
+    if (event.defaultPrevented || event.target !== editor.view.dom || !key || event.shiftKey || event.ctrlKey || event.metaKey || isMarkdownComposition(event, editor)) return
     refresh()
     if (element.hidden || !(editor.state.selection instanceof NodeSelection) || editor.state.selection.from !== options.getPos()) return
     const first = buttons()[0]
@@ -203,7 +206,9 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
     event.preventDefault(); event.stopPropagation(); editor.commands.setNodeSelection(position); editor.view.focus()
   }
   anchor.addEventListener('keydown', fromOwn)
+  const altF10 = (event: KeyboardEvent) => { if (event.key === 'F10') fromEditor(event) }
   editorElement.addEventListener('keydown', fromEditor)
+  editorElement.addEventListener('keydown', altF10, true)
   editorElement.addEventListener('keydown', activate, true)
   element.addEventListener('keydown', keyboard)
   anchor.addEventListener('keydown', throughBlock)
@@ -239,7 +244,7 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
     // toolbar) ProseMirror reads that mutation as an edit and turns the block selected by Esc into a selection of its text.
     positioning?.(); observer?.disconnect(); unregister(); stopIntentions(); element.remove(); anchor.classList.toggle('md-component-selected', false)
     anchor.removeEventListener('click', select); doc.removeEventListener('focusin', deferRefresh); doc.removeEventListener('focusout', deferRefresh)
-    editorElement.removeEventListener('keydown', fromEditor); editorElement.removeEventListener('keydown', activate, true); element.removeEventListener('keydown', keyboard); anchor.removeEventListener('keydown', throughBlock); anchor.removeEventListener('keydown', fromOwn)
+    editorElement.removeEventListener('keydown', fromEditor); editorElement.removeEventListener('keydown', altF10, true); editorElement.removeEventListener('keydown', activate, true); element.removeEventListener('keydown', keyboard); anchor.removeEventListener('keydown', throughBlock); anchor.removeEventListener('keydown', fromOwn)
     editor.off('selectionUpdate', refresh); editor.off('transaction', deferRefresh); editor.off('destroy', destroy); options.signal?.removeEventListener('abort', destroy)
   }
   anchor.addEventListener('click', select); doc.addEventListener('focusin', deferRefresh); doc.addEventListener('focusout', deferRefresh)
