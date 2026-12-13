@@ -8,7 +8,6 @@ public sealed record OpenBoardItemCollaboration(Guid BoardId, Guid ItemId, Markd
 public sealed record BindBoardItemSchema(Guid ItemId, Guid Generation, MarkdownDocumentSchema? Schema);
 public sealed record AppendBoardItemUpdate(Guid ItemId, Guid Generation, Guid ClientUpdateId, Guid AuthorId, DateTimeOffset ReceivedAtUtc, byte[] Update);
 public sealed record FlushBoardItemDocument(Guid ItemId, Guid Generation, byte[] State, long CoveredSequence);
-public sealed record MarkBoardItemSaved(Guid ItemId, Guid Generation, long Sequence);
 public sealed record DropBoardItemDocument(Guid ItemId, Guid Generation);
 /// <summary>Propagate what people typed in a block's live document into its props.block: keyed by the block, one at a time.</summary>
 public sealed record PropagateBoardItem(Guid ItemId, Guid Generation) : IOutboxMessage;

@@ -49,7 +49,7 @@ onErrorCaptured(() => { failure.value = t.preview.failedRender; return false; })
    DocumentEditor.vue relies on) — a `:deep(.md-renderer)` selector demands a
    *separate* scoped ancestor and silently never matches. */
 .md-renderer {
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-sans: var(--atlas-font-sans);
 }
 .history-version-toolbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; min-height: 42px; margin-bottom: 12px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; }
 .history-source { margin: 0; padding: 4px 0 36px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.7 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--text); animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out) both; }

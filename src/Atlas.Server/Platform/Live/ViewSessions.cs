@@ -29,8 +29,6 @@ namespace Atlas.Server.Platform.Live;
 // that delay after a grant starts to matter.
 // shortcut: a session created from a membership read that a concurrent batch overtook keeps the older membership until the view's
 // next change; order membership reads by a ticket if that window matters.
-// shortcut: whether a participant is told of a view's writers-only members (a page's draft) is decided when it joins; one that gains
-// write access hears them after joining again, one that loses it stops at the view's next membership read (a page's next save).
 // shortcut: presence shows the colleague's view (via) only to a recipient that already holds a decision on that view's object
 // (both in one board, or the board shows the page the colleague edits), "elsewhere" otherwise even if it could read it; decide
 // those views on demand and cache them if readers need the name more often.
@@ -409,6 +407,27 @@ public sealed class ViewSessions
         }
     }
 
+    /// <summary>Reads the membership of the open views of the object again, for what decides it beside the object's own changes: a
+    /// participant's write access to it (the relay's sweep, <see cref="ObjectLiveChannel.WriteAccessChangedAsync"/>).</summary>
+    public Task RefreshViewsAsync(Guid viewObjectId) => RefreshWhereAsync(session => session.ViewObjectId == viewObjectId);
+
+    /// <summary>The same for every open view of <paramref name="kind"/>: a space's publication mode, which its pages inherit, decides
+    /// which revision their readers read.</summary>
+    public Task RefreshViewsAsync(string kind) => RefreshWhereAsync(session => session.Key.StartsWith(kind + ":", StringComparison.Ordinal));
+
+    private async Task RefreshWhereAsync(Func<Session, bool> match)
+    {
+        List<Session> sessions;
+        lock (m_lock)
+        {
+            sessions = m_sessions.Values.Where(match).ToList();
+        }
+        foreach (var session in sessions)
+        {
+            await RefreshAsync(session);
+        }
+    }
+
     /// <summary>Whether a live session contains the object (a change of it has someone to reach).</summary>
     public bool Contains(Guid objectId)
     {
@@ -436,8 +455,8 @@ public sealed class ViewSessions
                 // The view is gone: the sweep revokes it from its participants.
                 return;
             }
-            // What each participant was shown and is shown now: a writers-only member (a page's draft) only to a participant joined as the
-            // view's writer, who stops being one when it may no longer write the view's object.
+            // What each participant was shown and is shown now: a writers-only member (a page's draft) only to a participant that may write
+            // the view's object as its subscription last decided, so one that gains or loses that right follows without joining again.
             List<(string Connection, LiveSubscriber Subscriber, ViewMember[] Added, Guid[] Removed)> changes = [];
             lock (m_lock)
             {
@@ -446,7 +465,11 @@ public sealed class ViewSessions
                 foreach (var connection in session.Viewports.Keys)
                 {
                     var wasWriter = session.Writers.Contains(connection);
-                    if (wasWriter && m_subscriptions.CanWrite(connection, Channel(session.ViewObjectId)) != true)
+                    if (m_subscriptions.CanWrite(connection, Channel(session.ViewObjectId)) == true)
+                    {
+                        session.Writers.Add(connection);
+                    }
+                    else
                     {
                         session.Writers.Remove(connection);
                     }

@@ -7,11 +7,14 @@ export const packageName = "@atlas/markdown";
 /** Written into the editor's dist after a build: the editorInputHash it was built from. */
 export const editorBuildStamp = ".atlas-build";
 
-/** The OpenAPI plugin's lazily loaded files; Scalar is `standalone-*` in source mode, `scalar-standalone-*` from the package. */
+/** The OpenAPI and diagrams plugins' lazily loaded files; Scalar is `standalone-*` in source mode, `scalar-standalone-*` from the package. */
 export const openApiAssets = [
   { name: "Scalar standalone bundle", pattern: /^(?:scalar-)?standalone-[\w-]+\.js$/ },
   // A file, never inlined as a data: URL (vite.config.ts assetsInlineLimit): the CSP would block it and the frame stay empty.
   { name: "OpenAPI reference frame script", pattern: /^scalarFrame-[\w-]+\.js$/ },
+  // The diagrams' render frame (src/plugins/diagrams/frame.ts): Mermaid's browser bundle and the frame's own script, files for the same reason.
+  { name: "Mermaid browser bundle", pattern: /^mermaid-standalone-[\w-]+\.js$/ },
+  { name: "Diagram render frame script", pattern: /^diagramFrame-[\w-]+\.js$/ },
   { name: "Monaco editor worker", pattern: /^editor\.worker-[\w-]+\.js$/ },
   { name: "Monaco JSON worker", pattern: /^json\.worker-[\w-]+\.js$/ },
   { name: "Monaco YAML worker", pattern: /^yaml\.worker-[\w-]+\.js$/ },

@@ -161,6 +161,8 @@ public static class MarkdownSyntaxReference
                 new("```` ```plantuml ````, ```` ```diagram ````, obrázek diagramu", "Jen ```` ```mermaid ```` (jiný jazyk je obyčejný kód)."),
                 new("Mermaid se zdrojem s `<script>` nebo `%%{init}%%`", "Zdroj bez HTML a bez direktiv."),
                 new("Popisek jako text nad blokem nebo `%%{init: {layout: elk}}%%`", "Popisek a vzhled jako volby na řádku ```` ```mermaid caption=\"…\" layout=elk ````."),
+                new("Text se závorkou bez uvozovek: `A[Krok (1)]`, `-->|ano (1)|`", "`A[\"Krok (1)\"]`, `-->|\"ano (1)\"|`; zápis takovou chybu vrátí jako upozornění."),
+                new("Uzel `end` malými písmeny (`A --> end`)", "`End` nebo jiný název: `end` uzavírá blok `subgraph`."),
             ],
         },
         new("contact", "Kontakt", SyntaxSupport.Write, ["contactCard", "contactInline"],

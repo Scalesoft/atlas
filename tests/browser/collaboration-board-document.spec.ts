@@ -204,10 +204,22 @@ test("COL2-9 F2 a code block two people edit at once is one live document: each 
     const [a, b] = [await signIn(ca), await signIn(cb)];
     const seeded = await seed(ca.request, "card");
     const block = randomUUID();
-    await send(ca.request, "post", `/api/boards/${seeded.board}/operations`, { operationId: randomUUID(), changes: [
+    // A web batch that writes a block names its block editor's schema (BoardBlockSchemaGuard): the one the web opens the note's live
+    // text with, so the seed also proves the server takes this build's own schema.
+    await openBoard(a, seeded.board);
+    const joined = a.waitForRequest(request => request.method() === "POST" && /\/items\/[^/]+\/collaboration$/.test(request.url()));
+    await editItem(a, seeded.note);
+    const schema = ((await joined).postDataJSON() as { schema: unknown }).schema;
+    await a.keyboard.press("Escape");
+    await send(ca.request, "post", `/api/boards/${seeded.board}/operations`, { operationId: randomUUID(), schema, changes: [
       { type: "create", item: { id: block, kind: "block", x: 0, y: 300, width: 360, height: 200, z: 3,
         props: { block: { type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: "const a = 1" }] } } } },
     ] });
+    // Without it (a tab of an older release) the same batch is refused for a reload.
+    const csrf = await (await ca.request.get("/api/auth/csrf")).json() as { token: string };
+    const stale = await ca.request.post(`/api/boards/${seeded.board}/operations`, { headers: { "X-CSRF-TOKEN": csrf.token }, data: { operationId: randomUUID(), changes: [
+      { type: "set", itemId: block, props: { block: { type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: "const old = 0" }] } } }] } });
+    expect([stale.status(), (await stale.json()).code]).toEqual([409, "schema_mismatch"]);
     await openBoard(a, seeded.board); await openBoard(b, seeded.board);
     for (const page of [a, b]) await editItem(page, block);
 

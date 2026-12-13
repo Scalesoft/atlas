@@ -127,6 +127,35 @@ public sealed class ContentPdfRendererTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>
+    /// A diagram on the print page reads the faces of its font for its render frame (src/Atlas.Markdown/src/plugins/diagrams/frame.ts);
+    /// the print page's policy has no connect-src, so the fetch is refused and the diagram draws in the page. The refused fetch is no
+    /// failed resource of the print: the export goes on.
+    /// </summary>
+    [ContentPdfImageScalingTests.ChromiumFact]
+    public async Task A_fetch_the_print_page_policy_refuses_does_not_fail_the_print()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "atlas-pdf-fetch", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "assets"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "print.html"), "<!doctype html><html><head><meta charset=\"utf-8\"><title>Tisk</title></head><body><script src=\"/assets/print.js\"></script></body></html>");
+            await File.WriteAllBytesAsync(Path.Combine(root, "assets", "face.woff2"), [0x77, 0x4f, 0x46, 0x32]);
+            await File.WriteAllTextAsync(Path.Combine(root, "assets", "print.js"), """
+                window.atlasPrint = async () => {
+                  let refused = false;
+                  try { await fetch('/assets/face.woff2', { cache: 'force-cache' }); } catch { refused = true; }
+                  if (!refused) throw new Error('fetched');
+                };
+                """);
+            using var renderer = Renderer(root, NullLogger<ContentPdfRenderer>.Instance);
+            var pdf = await renderer.RenderAsync(ContentPdfImageScalingTests.Archive([], []), "https://wiki.invalid/", PdfCoverDetails.All, CancellationToken.None);
+            await using var stream = pdf.Stream;
+            Assert.True(stream.Length > 0);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [ContentPdfImageScalingTests.ChromiumFact]
     public async Task A_print_that_overruns_its_deadline_names_the_step_and_leaves_no_browser_running()
     {

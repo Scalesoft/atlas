@@ -18,3 +18,13 @@ export function readStored(key: string): string | null {
 export function writeStored(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* the choice lasts the visit */ }
 }
+
+/** Removes every key that starts with `prefix` (a sign-out's removal of what was kept for an account). */
+export function removeStoredByPrefix(prefix: string): void {
+  const storage = browserStorage();
+  if (!storage) return;
+  try {
+    // Backwards: removing an item renumbers the ones after it.
+    for (let index = storage.length - 1; index >= 0; index--) { const key = storage.key(index); if (key?.startsWith(prefix)) storage.removeItem(key); }
+  } catch { /* blocked storage holds nothing of ours */ }
+}

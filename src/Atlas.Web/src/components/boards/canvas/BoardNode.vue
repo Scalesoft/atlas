@@ -356,7 +356,7 @@ watch(() => props.data.motion?.key, play, { flush: "post" });
 }
 /* Shown on the only selected item, as its resize handles are: on every item of a select all (450) they faded in by the thousand,
    most of the cost of selecting (UX SB4-3); hover still shows them on any item. */
-.board-node.is-single .board-handle, .board-canvas.is-connecting .board-node .board-handle { opacity: 1; }
+.board-node.is-single .board-handle, .board-canvas[data-connecting] .board-node .board-handle { opacity: 1; }
 /* Nor on a card the neighbour highlighting dims: its handles sticking out of its box kept its opacity from flattening into the
    board's layer, as a group's name did (one compositing layer per card). A dimmed card is not the one under the pointer. */
 .board-canvas[data-highlighting] .board-node:not([data-highlight], .is-single) .board-handle { visibility: hidden; }

@@ -301,7 +301,7 @@ Průběh:
    (do souborů ani výpisů se nezapisují) a počká na `/api/setup/status` s prázdnou databází.
 4. Spustí `first-run.spec.ts` s `ATLAS_E2E_ALLOW_SETUP=1`. Pokud je wiki nainstalovaná, pokračuje i při
    pozdějším selhání tohoto testu. Pak bez pauzy (ochrana přihlášení počítá jen neúspěšné pokusy; `-ThrottlePauseSeconds`)
-   běží dávky s `ATLAS_E2E_ALLOW_COLLAB/UPLOADS/IMPORT=1` (druhá dávka navíc s `csp.spec.ts`, třetí je `git-backup.spec.ts`, čtvrtá `ai-search.spec.ts`, pátá `storage-export.spec.ts`, šestá `projector-*.spec.ts`), nebo místo nich specifikace z `-Spec`.
+   běží dávky s `ATLAS_E2E_ALLOW_COLLAB/UPLOADS/IMPORT=1` (druhá dávka navíc s `csp.spec.ts` a `diagram-render-frame.spec.ts`, třetí je `git-backup.spec.ts`, čtvrtá `ai-search.spec.ts`, pátá `storage-export.spec.ts`, šestá `projector-*.spec.ts`), nebo místo nich specifikace z `-Spec`.
    Výchozí dávky běží souběžně, každá ve vlastním podu s vlastní databází a první instalací (`-Sequential` je spustí za sebou v jednom podu).
 5. Uloží výsledky a odstraní pod, kontejnery, svazek s klíči a secrets (kromě `-Keep`).
 
@@ -435,6 +435,20 @@ foreach ($browser in 'chromium', 'firefox', 'webkit') {
 
 Politika je ve výchozím stavu vynucená ([README](../../README.md) u Content-Security-Policy); spec musí být zelený
 na každém z těchto prohlížečů ve výchozím stavu i s `Enforce=false`.
+
+## Diagram mimo hlavní vlákno — `diagram-render-frame.spec.ts`
+
+Mermaid kreslí v rámci se sandboxem a neprůhledným původem (`src/Atlas.Markdown/src/plugins/diagrams/frame.ts`), který Chrome
+spouští ve vlastním procesu. Spec založí stránku s vývojovým diagramem o 400 uzlech, otevře ji a ověří, že se kresba objevila
+z rámce, že žádná úloha hlavního vlákna stránky nepřesáhla 400 ms (na stránce samotné kreslení trvalo 1,2 s při otevření
+a 2,1 s po každé pauze v psaní) a že rámec vzal ESM chunky Mermaidu hostitele, ne samostatný balík. Firefox a WebKit drží
+sandboxovaný rámec v procesu stránky (změřeno 2026-12-13: mezery časovače 1,2–2,2 s, resp. 1,6 s, stejně jako bez rámce),
+proto spec běží jen v Chromiu. Běží v plném headless Chromiu (`channel: "chromium"`): výchozí headless shell Playwrightu drží
+sandboxovaný rámec v procesu stránky. Proměnné jako `csp.spec.ts`; stránku po testu přesune do koše.
+
+```powershell
+pwsh tests/browser/e2e-podman.ps1 -Spec diagram-render-frame.spec.ts
+```
 
 ## Souběžná spolupráce — `collaboration-board-live.spec.ts`, `collaboration-convergence.spec.ts`
 

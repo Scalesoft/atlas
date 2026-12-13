@@ -2,6 +2,7 @@ using NHibernate;
 using Atlas.Server.Features.SpaceSettings.Contracts;
 using Atlas.Server.Features.SpaceSettings.Domain;
 using Atlas.Server.Features.SpaceSettings.Queries;
+using Atlas.Server.Platform.Live;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.SpaceSettings.Commands;
@@ -13,9 +14,11 @@ public sealed class SaveSpaceSettingsHandler
     private readonly IContentAccess m_access;
     private readonly IAtlasLocks m_locks;
     private readonly AccessChanges m_accessChanges;
+    private readonly ViewSessions m_views;
 
-    public SaveSpaceSettingsHandler(ISession session, IContentAccess access, IAtlasLocks locks, AccessChanges accessChanges)
+    public SaveSpaceSettingsHandler(ISession session, IContentAccess access, IAtlasLocks locks, AccessChanges accessChanges, ViewSessions views)
     {
+        m_views = views;
         m_session = session;
         m_access = access;
         m_locks = locks;
@@ -49,7 +52,13 @@ public sealed class SaveSpaceSettingsHandler
         space.CommentsEnabled = request.CommentsEnabled ?? space.CommentsEnabled;
         var mode = request.PublicationMode is null ? space.PublicationMode : PublicationModes.Parse(request.PublicationMode);
         // Živě decides who reads the live documents: their readers are re-authorized at the commit (AccessChanges).
-        if (mode != space.PublicationMode) m_accessChanges.Changed();
+        // Its pages' view sessions hold the contacts of the revision their readers read (PageObjectView); open pages are few and a mode
+        // change rare, so every page view reads its membership again, not only this space's.
+        if (mode != space.PublicationMode)
+        {
+            m_accessChanges.Changed();
+            m_accessChanges.AfterCommit(() => m_views.RefreshViewsAsync("page"));
+        }
         space.PublicationMode = mode;
         if (request.VerificationIntervalMonths is { } months)
         {

@@ -18,6 +18,8 @@ export interface FlowEdge {
   readonly fromSpan: readonly [number, number]; readonly toSpan: readonly [number, number]
   /** The link as written, its text left out (`-->`, `-.->`; `-- ano -->` reads `----->`). */
   readonly arrow: string
+  /** How many ranks the link spans (`-->` 1, `--->` 2, `-..->` 2), as Mermaid counts it. */
+  readonly length: number
   /** Its own id (`A e1@--> B`), which Mermaid gives the drawn edge instead of `L_A_B_0`. */
   readonly edgeId?: string
   /** The link joins more than one pair (`A & B --> C`): one change of it changes them all. */
@@ -100,6 +102,12 @@ function readGroup(text: string, at: number, line: number): { nodes: FlowNode[];
   }
 }
 
+// Mermaid's own count (flowDb `destructEndLink`): the dots of a dotted link, else its stem less one; a text form's closer says it.
+const linkLength = (link: string) => {
+  const line = link.replace(/^[<xo]/, '').slice(0, -1)
+  return line.split('.').length - 1 || Math.max(1, line.length - 1)
+}
+
 const unquote = (label: string) => label.length > 1 && label.startsWith('"') && label.endsWith('"') ? label.slice(1, -1) : label
 
 // The same source is read many times a keystroke (the runtime's update, completion) and on every pointer move over the drawing.
@@ -136,7 +144,7 @@ function parseFlowchart(source: string): Flowchart | undefined {
       if (!group) break
       group.nodes.forEach(remember); at = group.end
       for (;;) {
-        let label: FlowLabel | undefined, arrowEnd: number, written: string
+        let label: FlowLabel | undefined, arrowEnd: number, written: string, length: number
         const arrowStart = at
         edgeIdBefore.lastIndex = at
         const edgeId = edgeIdBefore.exec(text)?.[1]
@@ -148,12 +156,14 @@ function parseFlowchart(source: string): Flowchart | undefined {
           const start = text.indexOf(spoken[2]!, text.indexOf(spoken[1]!, at) + spoken[1]!.length)
           label = { line, start, end: start + spoken[2]!.length, text: unquote(spoken[2]!) }
           written = spoken[1]! + spoken[3]!
+          length = linkLength(spoken[3]!)
           at = arrowEnd = textArrow.lastIndex
         } else {
           arrow.lastIndex = at
           const link = arrow.exec(text)
           if (!link) break
           written = link[0].trim()
+          length = linkLength(written)
           at = arrowEnd = arrow.lastIndex
           pipeLabel.lastIndex = at
           const piped = pipeLabel.exec(text)
@@ -171,7 +181,7 @@ function parseFlowchart(source: string): Flowchart | undefined {
         const shared = group.nodes.length * next.nodes.length > 1
         const joined = group
         for (const [fromAt, from] of joined.nodes.entries()) for (const [toAt, to] of next.nodes.entries()) {
-          edges.push({ from: from.id, to: to.id, line, label, arrowStart, arrowEnd, next: at, fromSpan: joined.spans[fromAt]!, toSpan: next.spans[toAt]!, arrow: written, block: open.at(-1) ?? 0, ...shared && { shared }, ...edgeId && { edgeId } })
+          edges.push({ from: from.id, to: to.id, line, label, arrowStart, arrowEnd, next: at, fromSpan: joined.spans[fromAt]!, toSpan: next.spans[toAt]!, arrow: written, length, block: open.at(-1) ?? 0, ...shared && { shared }, ...edgeId && { edgeId } })
         }
         group = next; at = next.end
       }
@@ -215,8 +225,10 @@ export function renameEdge(source: string, from: string, to: string, index: numb
 
 export type EdgeLine = 'solid' | 'dotted' | 'thick'
 export type EdgeHead = 'arrow' | 'none' | 'both'
-/** A line's stem and what ends it without a mark (`---`, `-.-`, `===`); its marks go around (`<-->`, `o-.-o`, `==x`). */
-const stems: Record<EdgeLine, [string, string]> = { solid: ['--', '-'], dotted: ['-.-', ''], thick: ['==', '='] }
+/** A line's stem for its length and what ends it without a mark (`---`, `-.-`, `===`); its marks go around (`<-->`, `o-.-o`, `==x`). */
+const stems: Record<EdgeLine, (length: number) => [string, string]> = {
+  solid: length => ['-'.repeat(length + 1), '-'], dotted: length => [`-${'.'.repeat(length)}-`, ''], thick: length => ['='.repeat(length + 1), '='],
+}
 const heads: Record<EdgeHead, [string, string]> = { none: ['', ''], arrow: ['', '>'], both: ['<', '>'] }
 
 /** How a link is drawn; undefined for what the choices do not offer (`~~~` is invisible, `--o` and `--x` end in a circle or a cross). */
@@ -236,9 +248,7 @@ export function restyleEdge(source: string, from: string, to: string, index: num
   const spoken = !!edge.label && edge.label.start < edge.arrowEnd
   // A head left as it is keeps the link's own marks (`--o` drawn dotted is `-.-o`).
   const [start, end] = change.head ? heads[change.head] : [edge.arrow.match(/^[<xo]/)?.[0] ?? '', edge.arrow.match(/[>xo]$/)?.[0] ?? '']
-  const [stem, open] = stems[change.line ?? edgeStyle(edge.arrow).line ?? 'solid']
-  // shortcut: a longer link (`--->`, one rank more) drawn another way or written without its text (`-- a ---> B`) becomes the usual
-  // length; upgrade when someone misses it.
+  const [stem, open] = stems[change.line ?? edgeStyle(edge.arrow).line ?? 'solid'](edge.length)
   const link = change.line || change.head || spoken ? `${start}${stem}${end || open}` : edge.arrow
   return replaceLine(source, edge.line, text => {
     // A label left as it is keeps how it is written (`"`**Ano**`"` stays a Markdown string).

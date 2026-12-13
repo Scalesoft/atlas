@@ -1406,7 +1406,7 @@ defineExpose({
   --md-assist-warning-bg: var(--warning-bg);
 }
 .document-editor-surface :deep(.atlas-document-editor.md-editor.paper) {
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-sans: var(--atlas-font-sans);
   --z-sticky: 3;
   flex: 1;
   width: 100%;

@@ -179,6 +179,9 @@ public sealed class HttpHostingTests : IDisposable
             Assert.Equal("text/javascript", brotli.Content.Headers.ContentType?.MediaType);
             Assert.Contains("Accept-Encoding", brotli.Headers.Vary);
             Assert.Equal("public, max-age=31536000, immutable", brotli.Headers.CacheControl?.ToString());
+            // A fingerprinted asset is public and the same for everyone: a module script of the diagrams' sandboxed render frame (an opaque
+            // origin, src/Atlas.Markdown/src/plugins/diagrams/frame.ts) may load it, which a module script does in CORS mode.
+            Assert.Equal("*", Assert.Single(brotli.Headers.GetValues("Access-Control-Allow-Origin")));
 
             var gzip = await Get("/assets/index-12345678.js", "gzip, br;q=0");
             Assert.Equal("gzip variant", await gzip.Content.ReadAsStringAsync());
@@ -192,6 +195,7 @@ public sealed class HttpHostingTests : IDisposable
             var shell = await Get("/", "br");
             Assert.Equal("executable shell", await shell.Content.ReadAsStringAsync());
             Assert.Equal("no-cache", shell.Headers.CacheControl?.ToString());
+            Assert.False(shell.Headers.Contains("Access-Control-Allow-Origin"));
         }
         finally
         {

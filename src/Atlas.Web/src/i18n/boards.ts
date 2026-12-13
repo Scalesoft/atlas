@@ -54,7 +54,7 @@ const cs = {
       toolbar: "Lišta úprav výběru (Esc zpět na prvek)",
       nudge: "Posunout výběr o 1 px (se Shiftem o 10 px), bez výběru posunout plochu",
       resize: "Zúžit, rozšířit, zmenšit a zvětšit vybraný prvek o 1 px (se Shiftem o 10 px); komponentě s obsahem jen šířku",
-      connect: "Spojit vybraný prvek se sousedem, Enter spojí; na vybrané spojnici L přepojí její konec, Shift+L začátek",
+      connect: "Spojit vybraný prvek se sousedem, Shift a šipky vyberou bod napojení, Enter spojí; na vybrané spojnici L přepojí její konec, Shift+L začátek",
       selectAll: "Obsah vybraného rámu, podruhé vše",
       duplicate: "Duplikovat",
       group: "Seskupit",
@@ -93,12 +93,14 @@ const cs = {
       item_exists: "Změnu nešlo uložit: prvek už na tabuli je.",
       operation_conflict: "Změnu nešlo uložit kvůli souběžné úpravě.",
       invalid_board_change: "Změnu nešlo uložit: hodnota není platná.",
+      schema_mismatch: "Změnu bloku nešlo uložit: wiki mezitím dostala novější verzi editoru. Obnovte stránku a blok upravte znovu.",
     } as Record<string, string>,
     thisBoard: "tuto tabuli",
     page: (title: string) => (title ? `stránku ${title}` : "stránku"),
     otherBoard: "jinou tabuli",
     colleague: "Kolega",
     reloaded: "Tabule je načtená znovu.",
+    keptDropped: "Některé neuložené změny z minulé návštěvy tabule už nešlo bezpečně uložit (tabule se mezitím změnila nebo je otevřená v novější verzi Atlasu); tabule je načtená bez nich.",
   },
   timeline: {
     months: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"],
@@ -132,8 +134,16 @@ const cs = {
     removed: (count: number) => (count === 1 ? "Odebráno z tabule" : `Odebráno z tabule: ${count}`),
     deleted: (count: number) => (count === 1 ? "Prvek smazán" : `Smazáno prvků: ${count}`),
     converted: "Poznámka převedena na stránku; Zpět vrátí poznámku, stránka v prostoru zůstane",
-    connecting: (from: string | undefined, to: string | undefined) => `Spojit z ${from ?? "prvku"}. ${to ? `Cíl: ${to}. Enter spojí, Esc zruší.` : "Šipkami vyberte cíl, Enter spojí, Esc zruší."}`,
-    reconnecting: (end: "source" | "target", to: string | undefined) => `Přepojit ${end === "source" ? "začátek" : "konec"} spojnice${to ? ` na ${to}` : ""}. Šipkami vyberte prvek, Enter přepojí, Esc zruší.`,
+    connecting: (from: string | undefined, to: string | undefined) => `Spojit z ${from ?? "prvku"}. ${to ? `Cíl: ${to}. Shift a šipky vyberou bod napojení, Enter spojí, Esc zruší.` : "Šipkami vyberte cíl, Enter spojí, Esc zruší."}`,
+    reconnecting: (end: "source" | "target", to: string | undefined) => `Přepojit ${end === "source" ? "začátek" : "konec"} spojnice${to ? ` na ${to}` : ""}. Šipkami vyberte prvek, Shiftem a šipkami bod napojení, Enter přepojí, Esc zruší.`,
+    /** A connection point chosen from the keyboard (boardRoute.stepConnection: a corner is the side it starts clockwise). */
+    anchor: (side: "top" | "right" | "bottom" | "left", at: number) => {
+      const corner = { top: at === 0 && "levý horní", right: at === 0 && "pravý horní", bottom: at === 1 && "pravý dolní", left: at === 1 && "levý dolní" }[side];
+      if (corner) return `Bod napojení: ${corner} roh.`;
+      const across = side === "top" || side === "bottom";
+      const where = at === 0.5 ? "uprostřed" : at < 0.5 ? (across ? "vlevo" : "nahoře") : across ? "vpravo" : "dole";
+      return `Bod napojení: ${{ top: "horní", right: "pravá", bottom: "dolní", left: "levá" }[side]} strana, ${where}.`;
+    },
     selected: (count: number) => `Vybráno prvků: ${count}`,
     surfaceEdit: "Plocha tabule. Tab prochází prvky, šipky posouvají pohled nebo výběr (Shift o víc), Enter nebo F2 upraví, Ctrl+mezerník nabídne, co s prvkem jde dělat, Ctrl+Enter otevře kartu, L spojí vybraný prvek s jiným, na spojnici L přepojí její konec a Shift+L začátek, plus a minus přibližují, dvojklik přidá poznámku, lomítko otevře příkazy, Ctrl+A vybere vše.",
     surfaceRead: "Plocha tabule, jen ke čtení. Tab prochází prvky, šipky posouvají pohled, Ctrl+mezerník nabídne, co s prvkem jde dělat, Ctrl+Enter otevře kartu, plus a minus přibližují.",

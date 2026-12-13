@@ -25,6 +25,9 @@ html { scrollbar-gutter: stable; }
    (the dev gallery, which never mounts App.vue). The themed palettes, the status colours and the
    dark scale live in styles/palettes.css only. Rules below only ever reference the custom properties. */
 :root {
+  /* The app's typeface: the family @fontsource-variable/dm-sans (main.ts) registers. "DM Sans" was a family nobody registers, so the
+     whole app drew in the system font (fontFamily.guard.test.ts). */
+  --atlas-font-sans: "DM Sans Variable", system-ui, sans-serif;
   --input-line: #72959f;
   --canvas: #f0f9fb;
   --surface: #fff;
@@ -79,7 +82,7 @@ html { scrollbar-gutter: stable; }
   display: flex;
   color: var(--text);
   background: var(--canvas);
-  font-family: "DM Sans", system-ui, sans-serif;
+  font-family: var(--atlas-font-sans);
   font-size: 14px;
   line-height: 1.55;
   isolation: isolate;

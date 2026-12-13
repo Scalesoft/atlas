@@ -122,7 +122,7 @@ public sealed class LiveDocumentWriter(MarkdownSyncOptions options, DocumentRegi
         stream.WriteByte((byte)value);
     }
 
-    internal async Task<long> AppendAsync(LiveDocument doc, CollabUser author, byte[] update, UpdateOrigin origin, CancellationToken ct)
+    internal async Task<long> AppendAsync(LiveDocument doc, CollabUser author, byte[] update, UpdateOrigin origin, CancellationToken ct, Guid? updateId = null)
     {
         RequireWithinLimit(doc.DocumentId, doc.ApproxStateBytes() + update.Length);
         var context = new DocumentContentContext(doc.DocumentId, author.Id,
@@ -130,15 +130,15 @@ public sealed class LiveDocumentWriter(MarkdownSyncOptions options, DocumentRegi
         var admission = await guard.AdmitUpdateAsync(context, update, ct).ConfigureAwait(false);
         if (!admission.IsAccepted)
             throw new InvalidDataException($"[INVALID_CONTENT] The document does not accept this content ({admission.Reason}).");
-        var updateId = Guid.NewGuid();
+        var id = updateId ?? Guid.NewGuid();
         var receivedAt = clock.GetUtcNow();
         long sequence;
         IReadOnlyList<LogUpdate> relay;
         try
         {
             // Not cancellable, as the hub's: a store may commit and then observe the token.
-            var appended = await store.AppendUpdateAsync(doc.DocumentId, updateId, author.Id, receivedAt, update, origin, CancellationToken.None).ConfigureAwait(false);
-            relay = await registry.CommitDurableAsync(doc, appended, updateId, author.Id, receivedAt, update).ConfigureAwait(false);
+            var appended = await store.AppendUpdateAsync(doc.DocumentId, id, author.Id, receivedAt, update, origin, CancellationToken.None).ConfigureAwait(false);
+            relay = await registry.CommitDurableAsync(doc, appended, id, author.Id, receivedAt, update).ConfigureAwait(false);
             sequence = appended.Sequence;
         }
         catch
@@ -230,8 +230,10 @@ public sealed class LiveDocumentHold : IAsyncDisposable
     public Task AdoptAsync(DocSnapshot snapshot, CancellationToken ct) => m_writer.AdoptAsync(m_doc, snapshot, ct);
 
     /// <summary>Admits, appends and relays one update of <paramref name="author"/>; its sequence. The peers get it once the hold is released.</summary>
-    public Task<long> AppendAsync(CollabUser author, byte[] update, UpdateOrigin origin, CancellationToken ct)
-        => m_writer.AppendAsync(m_doc, author, update, origin, ct);
+    /// <param name="updateId">The update's id; a host that already stored the update under it in its own transaction (its store answers it
+    /// as a duplicate) passes it, so the document in memory and its peers catch up with what is durable.</param>
+    public Task<long> AppendAsync(CollabUser author, byte[] update, UpdateOrigin origin, CancellationToken ct, Guid? updateId = null)
+        => m_writer.AppendAsync(m_doc, author, update, origin, ct, updateId);
 
     public async ValueTask DisposeAsync()
     {

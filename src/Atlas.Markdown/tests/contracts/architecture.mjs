@@ -103,11 +103,11 @@ for (const entry of readdirSync(resolve(source, 'plugins'), { withFileTypes: tru
   }
 }
 
-// Instant page load: Monaco (source editor) and Scalar (API reference) are multi-megabyte and must cost
-// nothing until opened. Following only static, value-level imports from every published Vite entry, none
+// Instant page load: Monaco (source editor), Scalar (API reference) and Mermaid (diagrams, also its browser bundle for the
+// render frame) are multi-megabyte and must cost nothing until opened. Following only static, value-level imports from every published Vite entry, none
 // of them may be reached; they belong behind `import()`. tests/package/bundle-budget.test.mjs checks the
 // built output the same way.
-const lazyOnlyPackage = /^(monaco-editor|monaco-yaml|monaco-[\w-]+|@scalar\/)(?:\/|$)/
+const lazyOnlyPackage = /^(monaco-editor|monaco-yaml|monaco-[\w-]+|@scalar\/|mermaid)(?:\/|$)/
 function staticImports(file) {
   const text = readFileSync(file, 'utf8')
   const scripts = file.endsWith('.vue') ? [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1]) : [text]
@@ -258,4 +258,4 @@ for (const file of sourceFiles(source).filter(file => /\.(css|vue)$/.test(file) 
   }
 }
 for (const key of motionLiteralAllowlist.keys()) assert.ok(motionLiteralUsed.has(key), `Stale motion-literal allowlist entry (the baseline only shrinks, remove it): ${key}`)
-console.log(`PASS: ${visited.size} core modules are framework/transport neutral; plugins use public core/concealment/source entries; ${eagerVisited.size} eagerly loaded modules never reach Monaco or Scalar; none of the ${assistGraph.size} modules behind the other entries reaches the assist module, which uses only the public core; editor construction uses one factory; icons come from the registry; no stray D5 literals; motion tokens have one source and reduced motion switches nothing off; ${motionLiteralAllowlist.size} motion literals remain, all allowlisted with a reason`)
+console.log(`PASS: ${visited.size} core modules are framework/transport neutral; plugins use public core/concealment/source entries; ${eagerVisited.size} eagerly loaded modules never reach Monaco, Scalar or Mermaid; none of the ${assistGraph.size} modules behind the other entries reaches the assist module, which uses only the public core; editor construction uses one factory; icons come from the registry; no stray D5 literals; motion tokens have one source and reduced motion switches nothing off; ${motionLiteralAllowlist.size} motion literals remain, all allowlisted with a reason`)

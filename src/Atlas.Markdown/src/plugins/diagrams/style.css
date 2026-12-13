@@ -62,6 +62,10 @@
 /* Centred while it fits; a drawing larger than the preview starts at its top and left, where its scroll begins (centred, it overflowed above it). */
 .md-diagram-editor-preview > .md-diagram-visual { box-sizing: border-box; width: 100%; height: 100%; padding: 28px; align-items: safe center; justify-content: safe center; }
 .md-diagram-editor-preview .md-diagram-drawing { width: 100%; }
+/* The zoom stays in the preview's top right corner while the drawing scrolls under it (sticky in the one cell the drawing fills). */
+.md-diagram-zoom { grid-area: 1 / 1; align-self: start; justify-self: end; position: sticky; top: 10px; right: 10px; z-index: 2; display: flex; align-items: center; gap: 2px; margin: 10px; padding: 3px;
+  border: 1px solid var(--line, #d7dee6); border-radius: 8px; background: var(--paper, #fff); }
+.md-diagram-editor .md-diagram-zoom-level { min-width: 56px; height: 32px; padding: 0 6px; border-color: transparent; font-variant-numeric: tabular-nums; }
 .md-diagram-editor-hint { position: absolute; left: 14px; right: 14px; bottom: 8px; margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-dim, #586574); pointer-events: none; transition: color var(--md-motion-fast) var(--md-motion-ease); }
 /* A gesture under way (a connection dragged) says what it will do here, in the ink of the drawing's accent. */
 .md-diagram-editor-hint[data-live] { color: var(--accent-ink, #123f49); }

@@ -212,6 +212,43 @@ strict. HTML a konfigurační direktivy ve zdroji nejsou povolené. SVG se vklá
 inline do stínového DOM (označitelný text, Ctrl+F, čtečky) přes allowlist prvků
 a atributů bez skriptů, událostí, cizích odkazů a `url()` mimo kresbu; při
 syntaktické chybě zůstane poslední platný náhled a česká chyba u řádku zdroje.
+Náhled v dialogu diagramu se přibližuje a oddaluje (tlačítka, Ctrl+kolečko,
+sevření touchpadu) a „Přizpůsobit oknu“ ho vejde celý; zvolené přiblížení je
+podíl přirozené velikosti kresby, takže platí i pro kresby při dalším psaní.
+Tahátka (přímá úprava v náhledu) mají vývojový, stavový, třídní, ER a sekvenční
+diagram a myšlenková mapa; každé gesto zapíše jednu minimální textovou úpravu
+zdroje (vlastní krok Zpět, slučuje se se souběžným psaním jako text).
+Server Mermaid nespouští: zápis přes MCP (`atlas_create_draft`,
+`atlas_insert_section`, `atlas_update_section`, `atlas_replace_page`,
+`atlas_edit_board`) zkontroluje zdroj na nejčastější chyby
+(`MermaidSourceCheck`: typ diagramu, dva diagramy v jednom bloku, závorka
+v textu bez uvozovek, uzel `end`) a vrátí je jako upozornění s řádkem; diagram
+se uloží i tak. Případy jsou sdílené s testem editoru, který je drží proti
+samotnému Mermaidu (`tests/fixtures/content/mermaid-check.json`).
+Mermaid kreslí v **rámci se sandboxem** (`allow-scripts` bez `allow-same-origin`,
+[frame.ts](../../src/Atlas.Markdown/src/plugins/diagrams/frame.ts)): jeden skrytý `iframe`
+na dokument, založený s první kresbou, s vlastní politikou `default-src 'none'`, která pustí
+jen skripty ze složek jeho vlastních souborů. Jeho klasický skript `diagramFrame.js` načte
+Mermaid jako líné ESM chunky hostitele ([frameMermaid.ts](../../src/Atlas.Markdown/src/plugins/diagrams/frameMermaid.ts):
+tytéž, které by načetla stránka; vývojový diagram asi 220 KiB brotli). Chrome pro neprůhledný
+původ HTTP cache nepoužívá, takže stránka, která kreslí diagram, je stáhne při každém otevření
+znovu (změřeno: jeden požadavek na každé načtení i u neměnného souboru). Modul z neprůhledného
+původu se stahuje přes CORS, proto server posílá otisknutým souborům `/assets` hlavičku
+`Access-Control-Allow-Origin: *` (jsou veřejné a pro všechny stejné). Kde ji hostitel nepošle,
+vezme rámec samostatný balík Mermaidu `mermaid-standalone-*.js` (klasický skript, 1,16 MB
+brotli); editor ze zdrojů ve Vite (`ATLAS_EDITOR_MODE=source`) ho bere rovnou, protože Vite
+původu `null` CORS odmítá (v režimu balíku to zkusí a do konzole zapíše odmítnutí). Chrome a Edge spouštějí
+rámec v jiném procesu, takže kreslení velkého diagramu nezastaví psaní, posun ani gesta
+(400 uzlů: nejdelší úloha stránky ~0,1 s místo 1,2–2,1 s). Firefox a Safari ho drží v procesu
+stránky (změřeno: 1,2–2,2 s ve Firefoxu, 1,6 s ve WebKitu, stejně jako bez rámce); izolaci
+kreslení mají, plynulost ne. CSS autora při kreslení nic nestáhne a stránka dostane jen řetězec
+SVG, který dál čistí `drawing.ts`. Písmo kresby (`--font-sans`) přejde do rámce jako bajty jeho
+`@font-face` ze stránky, aby text měřil stejně (výstup je s kreslením ve stránce shodný). Kde
+rámec kreslit nemůže (prohlížeč bez `FontFace`, rámec, jehož skripty se nespustí, písmo, které
+nejde přečíst ani načíst), kreslí stránka sama jako dřív a před měřením počká na písmo.
+Hostitel musí soubory z `dist/assets` servírovat ze stejného původu (Vite je zkopíruje
+přes `new URL(…, import.meta.url)`); CSP hostitele potřebuje `script-src 'self'` a pro bajty písma
+`connect-src 'self'` (bez něj kreslí stránka sama).
 Matematika podporuje blok i inline výraz v LaTeXu; KaTeX vytváří nativní
 MathML bez globálního stylesheetu a bez důvěry v příkazy načítající zdroje.
 

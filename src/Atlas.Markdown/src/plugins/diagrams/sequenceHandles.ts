@@ -296,7 +296,14 @@ export function attachSequenceHandles(overlay: Overlay): DiagramKind {
       const before = below && messageNow(below), current = sequence()
       const present = (id: string) => !!current?.participants.some(item => item.id === id)
       if ((below && before === undefined) || !present(from) || !present(to)) { changed(); return }
-      const added = addMessage(host.source(), from, to, before, diagramsStrings.newMessage)
+      // The edges of blocks between the pointer and that message (or the end) say on which side of them it goes: a block's top and
+      // bottom and its sections' dividers (horizontal lines of a control structure), a `rect`'s background (a rectangle of the drawing's own).
+      const limit = below ? middle(parts.get(below)?.line ?? below) : Infinity
+      const edges = [...drawing()?.querySelectorAll('[data-et=control-structure] > line.loopLine') ?? []]
+        .filter(line => line.getAttribute('y1') === line.getAttribute('y2')).map(line => line.getBoundingClientRect().top)
+      for (const rect of drawing()?.querySelectorAll(':scope > rect.rect') ?? []) { const box = rect.getBoundingClientRect(); edges.push(box.top, box.bottom) }
+      const outside = edges.filter(y => y > event.clientY && y < limit).length
+      const added = addMessage(host.source(), from, to, before, diagramsStrings.newMessage, outside)
       if (!added) { overlay.note(diagramsStrings.messageInSource); return }
       pendingRename = { handle: messageHandle(added.index), from, to }
       host.write(added.source)

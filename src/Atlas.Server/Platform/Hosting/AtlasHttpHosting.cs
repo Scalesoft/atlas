@@ -239,10 +239,17 @@ public static partial class AtlasHttpHosting
             // index.html and other unversioned files revalidate by ETag (304, back/forward cache) instead of
             // being fetched again. A public share keeps the no-store UseAtlasPublicSharingHeaders already set:
             // the SPA fallback has rewritten its path to index.html by now.
+            var fingerprinted = IsFingerprintAsset(path) && context.File.Name != "index.html";
             headers.CacheControl =
-                IsFingerprintAsset(path) && context.File.Name != "index.html" ? "public,max-age=31536000,immutable"
+                fingerprinted ? "public,max-age=31536000,immutable"
                 : headers.CacheControl == "no-store" ? "no-store"
                 : "no-cache";
+            // Public and the same for everyone, so readable from any origin: the diagrams' sandboxed render frame (an opaque origin,
+            // src/Atlas.Markdown/src/plugins/diagrams/frame.ts) loads Mermaid's chunks as module scripts, which are fetched in CORS mode.
+            if (fingerprinted)
+            {
+                headers.AccessControlAllowOrigin = "*";
+            }
         }
     };
 

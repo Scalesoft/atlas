@@ -272,6 +272,25 @@ describe('a sequence diagram in the open editor', () => {
     expect([written.length, said.at(-1)]).toEqual([1, undefined])
   })
 
+  it('adds a message on the side of a block\'s edge it is dropped on: above its opening out of it, above its end into it', () => {
+    const looped = 'sequenceDiagram\n  K->>S: Požadavek\n  loop Každou minutu\n    S-->>K: Odpověď\n  end'
+    const drop = (y: number) => {
+      const kit = editor(looped, ['K', 'S'], ['Požadavek', 'Odpověď'])
+      // Mermaid draws the loop's four lines in a control structure (top at 160, bottom at 240) and a `rect` as a background rectangle.
+      const svg = kit.stage.querySelector('svg')!
+      svg.insertAdjacentHTML('beforeend', '<g data-et="control-structure"><line class="loopLine" y1="160" y2="160"/><line class="loopLine" y1="0" y2="1"/><line class="loopLine" y1="240" y2="240"/></g>')
+      const [top, side, bottom] = svg.querySelectorAll('.loopLine')
+      place(top!, 50, 160, 300, 0); place(side!, 350, 160, 0, 80); place(bottom!, 50, 240, 300, 0)
+      const point = kit.start('S')
+      press(point, 'pointerdown', { clientX: 200, clientY: 40 }); press(point, 'pointermove', { clientX: 110, clientY: y }); press(point, 'pointerup', { clientX: 110, clientY: y })
+      return kit.written.at(-1)!.split('\n').slice(2)
+    }
+    expect(drop(130)).toEqual(['  S->>K: Zpráva', '  loop Každou minutu', '    S-->>K: Odpověď', '  end'])
+    expect(drop(180)).toEqual(['  loop Každou minutu', '    S->>K: Zpráva', '    S-->>K: Odpověď', '  end'])
+    expect(drop(220)).toEqual(['  loop Každou minutu', '    S-->>K: Odpověď', '    S->>K: Zpráva', '  end'])
+    expect(drop(300)).toEqual(['  loop Každou minutu', '    S-->>K: Odpověď', '  end', '  S->>K: Zpráva'])
+  })
+
   it('adds no message among messages the drawing cannot match to the source, saying why; at the end it still can', () => {
     const { written, start, said } = editor(source, ['K', 'S'], ['Požadavek'])
     let point = start('S')

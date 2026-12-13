@@ -226,7 +226,7 @@ const tags = t.rendered.tags;
 <style scoped>
 .rendered-changes { display: grid; gap: 6px; padding: 16px 0 36px; min-width: 0; }
 /* See HistoryRevisionPreview: the renderer root takes this component's scope attribute. */
-.md-renderer { --font-sans: "DM Sans", system-ui, sans-serif; min-width: 0; }
+.md-renderer { --font-sans: var(--atlas-font-sans); min-width: 0; }
 /* The change boxes tint the background; the themes' own renderer surface (midnight) would cover it. */
 .rendered-changes .md-editor.md-renderer { background: transparent; }
 .rendered-note { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }

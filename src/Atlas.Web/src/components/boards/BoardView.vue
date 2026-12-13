@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import t from "../../i18n/boards";
+import shellMore from "../../i18n/shell-more";
 import { computed, markRaw, nextTick, onBeforeUnmount, onUnmounted, provide, reactive, ref, shallowRef, watch } from "vue";
 import type { BoardBlockNode, BoardEdit } from "../../boards/boardApi";
 import type { BoardItem } from "../../boards/boardModel";
 import { youtrackResolver, type PickedObject } from "../../boards/boardBlockNodes";
-import { boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
+import { boardBlockSchema, boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
 import { useModules } from "../../composables/useModules";
 import { kindOfNode, watchOverviewLevels, type OverviewBoardItem } from "../../overview/overviewKinds";
 import { useToast } from "../../composables/useToast";
@@ -13,6 +14,7 @@ import { api, errorMessage, post } from "../../api";
 import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 import type { YouTrackIssue } from "@atlas/markdown/plugins/youtrack";
 import { loadMarkdownDialect } from "@atlas/markdown/core";
+import { boardBatchStore } from "../../boards/boardBatchStore";
 import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { editorUndo } from "../../boards/editorUndo";
@@ -56,14 +58,18 @@ const BoardPageEditor = lazyComponent(() => import("./preview/BoardPageEditor.vu
  * carries the breadcrumbs through the tree, the actions and the avatars of who else is here (`meta`, `peers`, `goToPeer`);
  * this view the title, renamed in place like a page's, the state of saving, and the canvas filling the rest.
  */
-const props = defineProps<{ boardId: string; deps?: BoardSessionDeps; comments?: CommentApi; /** Opened locked (a touch screen, the profile's „Stránky otevírat: jen pro čtení“), as a page. */ openLocked?: boolean }>();
+const props = defineProps<{ boardId: string; deps?: BoardSessionDeps; comments?: CommentApi; /** Opened locked (a touch screen, the profile's „Stránky otevírat: jen pro čtení“), as a page. */ openLocked?: boolean;
+  /** The signed-in account, whose unconfirmed batches of this board outlive the tab (boardBatchStore). */ accountId?: string }>();
 interface BoardFrameMeta { spaceId: string; title: string; canEdit: boolean }
 /** `sessionExpired`: a save was answered 401; the shell checks the session and, if it is over, shows the sign-in as it does everywhere. */
 const emit = defineEmits<{ meta: [meta: BoardFrameMeta]; peers: [peers: readonly CollaborationPeer[]]; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; sessionExpired: [] }>();
 
 const state = shallowRef<BoardSessionState>();
-const session = createBoardSession(props.boardId, () => { state.value = session.state; }, props.deps);
+const session = createBoardSession(props.boardId, () => { state.value = session.state; },
+  { blockSchema: boardBlockSchema, ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
 state.value = session.state;
+/** A tab whose editor the server outgrew loads the new one (its unconfirmed batches are kept, boardBatchStore). */
+function reloadPage() { window.location.reload(); }
 // The lock of editing (3.6-F, contract K13): the page's lock on a board. Locked, the board reads as for a reader (its texts and blocks
 // read-only in place, no tools) until it is unlocked; only who may write has it.
 const locked = ref(!!props.openLocked);
@@ -369,7 +375,7 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
           <AtlasIcon name="file-text" :size="15" />{{ t.view.deploymentPage }}</a>
         <BoardRemoved v-if="writable && state!.status === 'ready'" :board-id="boardId" @restore="apply([{ type: 'restore', itemId: $event }])" />
       </header>
-      <ConflictNote v-if="state!.rejected" :text="state!.rejected" @dismiss="session.dismissRejection()" />
+      <ConflictNote v-if="state!.rejected" :text="state!.rejected" :reload-label="state!.stale ? shellMore.doc.refreshPage : undefined" @dismiss="session.dismissRejection()" @reload="reloadPage" />
       <ConflictNote v-if="convertError" :text="convertError" @dismiss="convertError = ''" />
       <ConflictNote v-if="state!.status === 'revoked'" :dismissible="false"
         :text="t.view.revokedText(state!.pending)" />
