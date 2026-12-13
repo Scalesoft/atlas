@@ -23,6 +23,11 @@ export const classDrawing = (classes: string[], relations: string[]) =>
   `<g class="root"><g class="edgePaths">${relations.map(id => `<path id="r-${id}" data-et="edge" data-id="${id}" d="M0,0L10,10"/>`).join('')}</g>`
   + `<g class="nodes">${classes.map((id, index) => `<g class="node default" id="r-classId-${id}-${index}"><rect/><text>${id}</text></g>`).join('')}</g></g>`
 
+/** An ER diagram's drawing: each entity `g.node` (`<render>-entity-<name>-<order>`) and each relationship `path[data-id=id_entity-…_entity-…_<n>]`. */
+export const erDrawing = (entities: string[], relations: string[]) =>
+  `<g class="root"><g class="edgePaths">${relations.map(id => `<path id="r-${id}" data-et="edge" data-id="${id}" d="M0,0L10,10"/>`).join('')}</g>`
+  + `<g class="nodes">${entities.map((id, index) => `<g class="node default" id="r-entity-${id}-${index}"><rect/><text>${id}</text></g>`).join('')}</g></g>`
+
 /** An editor over a drawing, in a shadow root like the diagram's. `source` is what the handles read and write; `type` changes it before the drawing does. */
 /** `room`: the part of the page the drawing is seen in (the editor's preview as it is scrolled), when the test says. */
 export function mount(initial: string, markup: string, options: { active?: boolean; room?: () => DOMRect } = {}) {
