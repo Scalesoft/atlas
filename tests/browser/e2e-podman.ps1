@@ -94,8 +94,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+. (Join-Path $repo 'tests/PodmanHost.ps1')
 $browserTests = Join-Path $repo 'tests/browser'
 $browserRepo = $repo
+# A checkout the Podman machine cannot read (beneath a junction it cannot follow): the browser tests run from a physical stage.
+if (-not $BrowserStageDir -and -not (Test-PodmanReadable $repo)) { $BrowserStageDir = Get-PodmanCheckout $repo }
 if ($BrowserStageDir) {
     $browserRepo = (Resolve-Path -LiteralPath $BrowserStageDir).Path
     # Podman on Windows cannot mount a checkout beneath a junction, even if its leaf is a plain directory.
@@ -229,9 +232,13 @@ function Build-Image([string]$tag, [string]$file, [string]$context, [string[]]$o
 if (-not $AppImage -and -not $AspNetImage) {
     $AspNetImage = 'localhost/atlas-e2e-runtime:latest'
     # The stage has no COPY and does not depend on the build stage: an empty context, no sources and no secrets.
-    $context = Join-Path ([System.IO.Path]::GetTempPath()) "$run-runtime-context"
+    # The Dockerfile goes into that context, so the machine reads it there wherever the checkout lies.
+    $context = Join-Path (Get-PodmanStageRoot) "$run-runtime-context"
     New-Item -ItemType Directory -Force $context | Out-Null
-    try { Build-Image $AspNetImage (Join-Path $repo 'Dockerfile') $context @('--target', 'runtime', '--platform', 'linux/amd64') } finally { Remove-Item $context -Recurse -Force -ErrorAction SilentlyContinue }
+    try {
+        Copy-Item -LiteralPath (Join-Path $repo 'Dockerfile') -Destination $context
+        Build-Image $AspNetImage (Join-Path $context 'Dockerfile') $context @('--target', 'runtime', '--platform', 'linux/amd64')
+    } finally { Remove-Item $context -Recurse -Force -ErrorAction SilentlyContinue }
 }
 if (-not $PostgresImage) {
     $PostgresImage = [regex]::Match((Get-Content (Join-Path $repo 'docker-compose.yml') -Raw), 'ATLAS_POSTGRES_IMAGE:-([^}]+)\}').Groups[1].Value
@@ -239,7 +246,8 @@ if (-not $PostgresImage) {
 }
 if (-not $GitServerImage) {
     $GitServerImage = 'localhost/atlas-e2e-git-server:latest'
-    Build-Image $GitServerImage (Join-Path $browserTests 'git-server/Containerfile') (Join-Path $browserTests 'git-server')
+    $gitServer = Get-PodmanReadablePath (Join-Path $browserTests 'git-server') 'git-server'
+    Build-Image $GitServerImage (Join-Path $gitServer 'Containerfile') $gitServer
 }
 # The publish goes into an image layer instead of a bind mount: on the WSL machine the Windows directory is a 9p mount, and
 # with five batch pods compiling Wolverine handlers at once, reading the reference assemblies there failed with "Cannot
@@ -263,7 +271,7 @@ function Build-AppImage([string]$runtime, [string]$publishDir) {
     if ($LASTEXITCODE -eq 0) {
         Write-Host "Reusing $tag (publish and runtime unchanged)"
     } else {
-        $file = Join-Path ([System.IO.Path]::GetTempPath()) "$run-app.Containerfile"
+        $file = Join-Path (Get-PodmanStageRoot) "$run-app.Containerfile"
         [System.IO.File]::WriteAllText($file, $containerfile)
         try { Build-Image $tag $file $publishDir @('--pull=never', '--platform', 'linux/amd64', '--label', $label) } finally { Remove-Item $file -Force -ErrorAction SilentlyContinue }
     }
@@ -279,7 +287,8 @@ if ($AppImage) {
     $AppImage = (Invoke-Podman image inspect $AppImage --format '{{.Id}}' | Out-String).Trim()
 } else {
     $AspNetImage = (Invoke-Podman image inspect $AspNetImage --format '{{.Id}}' | Out-String).Trim()
-    $AppImage = Build-AppImage $AspNetImage $PublishDir
+    # The publish is the image's build context: staged when the machine cannot read it where it was published.
+    $AppImage = Build-AppImage $AspNetImage (Get-PodmanReadablePath $PublishDir "publish-$EditorMode-linux-x64")
 }
 
 if ($needsSmb) {

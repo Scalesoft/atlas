@@ -66,9 +66,13 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$browserTests = Join-Path $repo 'tests/browser'
+. (Join-Path $repo 'tests/PodmanHost.ps1')
+# What the pods mount of this checkout (/repo: the browser tests, the outputs, the publishes): the checkout itself, or a physical
+# stage when the Podman machine cannot read it (beneath a junction it cannot follow; tests/PodmanHost.ps1).
+$checkout = Get-PodmanCheckout $repo
+$browserTests = Join-Path $checkout 'tests/browser'
 $run = 'atlas-upgrade-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
-$outRoot = Join-Path $repo "artifacts/upgrade-podman/$run"
+$outRoot = Join-Path $checkout "artifacts/upgrade-podman/$run"
 $outInPod = "/repo/artifacts/upgrade-podman/$run"
 $total = [System.Diagnostics.Stopwatch]::StartNew()
 New-Item -ItemType Directory -Force $outRoot | Out-Null
@@ -98,7 +102,7 @@ function Invoke-Podman {
     $output
 }
 
-function Publish-Server([string]$source, [string]$target, [string]$label) {
+function Publish-Server([string]$source, [string]$target, [string]$label, [string[]]$extra = @()) {
     Write-Host "Publishing $label ($source) to $target"
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
     New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
@@ -106,7 +110,7 @@ function Publish-Server([string]$source, [string]$target, [string]$label) {
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     Remove-Item Env:ATLAS_EDITOR_MODE, Env:ATLAS_EDITOR_SOURCE -ErrorAction SilentlyContinue
     $project = Join-Path $source 'src/Atlas.Server/Atlas.Server.csproj'
-    dotnet publish $project -c Release -o $target -p:UseAppHost=false *> $log
+    dotnet publish $project -c Release -o $target -p:UseAppHost=false @extra *> $log
     if ($LASTEXITCODE -ne 0) { Get-Content $log -Tail 30 | Write-Host; throw "dotnet publish ($label) failed; see $log" }
     if (-not (Test-Path (Join-Path $target 'wwwroot/index.html'))) { throw "$target has no wwwroot/index.html" }
     Write-Host ("  {0} published in {1:mm\:ss}" -f $label, $watch.Elapsed)
@@ -141,12 +145,13 @@ Write-Host "Old: $OldRef = $oldShort ($(git -C $repo log -1 --format='%ad %s' --
 Write-Host "New: working tree at $newHead with $dirty uncommitted paths"
 $createdWorktree = $null
 if (-not $OldWorktree) {
-    $OldWorktree = Join-Path ([System.IO.Path]::GetTempPath()) "$run-old"
+    $OldWorktree = Join-Path (Get-PodmanStageRoot) "$run-old"
     git -C $repo worktree add --detach $OldWorktree $oldSha 2>&1 | Write-Host
     if ($LASTEXITCODE -ne 0) { throw "git worktree add failed for $oldSha" }
     $createdWorktree = $OldWorktree
 }
 $OldWorktree = (Resolve-Path $OldWorktree).Path
+if (-not (Test-PodmanReadable $OldWorktree)) { throw "The Podman machine cannot read $OldWorktree (a junction it cannot follow); give a physical -OldWorktree." }
 $worktreeSha = (git -C $OldWorktree rev-parse HEAD)
 if ($worktreeSha -ne $oldSha) { throw "$OldWorktree is at $worktreeSha, expected $oldSha" }
 
@@ -169,12 +174,13 @@ if (-not $OldPostgresImage) {
 Write-Host "Database: $OldPostgresImage, then $PostgresImage on the same volume"
 
 if (-not $OldAppImage -and -not $OldPublishDir) {
-    $OldPublishDir = Join-Path $repo "artifacts/upgrade-podman/publish-old-$oldShort"
-    if (-not (Test-Path (Join-Path $OldPublishDir 'wwwroot/index.html'))) { Publish-Server $OldWorktree $OldPublishDir "old $oldShort" }
+    $OldPublishDir = Join-Path $checkout "artifacts/upgrade-podman/publish-old-$oldShort"
+    # A released tag cannot take advisories published after it: NuGet's audit gates new code, not the release upgraded from.
+    if (-not (Test-Path (Join-Path $OldPublishDir 'wwwroot/index.html'))) { Publish-Server $OldWorktree $OldPublishDir "old $oldShort" @('-p:NuGetAudit=false') }
     else { Write-Host "Reusing $OldPublishDir" }
 }
 if (-not $NewAppImage -and -not $NewPublishDir) {
-    $NewPublishDir = Join-Path $repo 'artifacts/upgrade-podman/publish-new'
+    $NewPublishDir = Join-Path $checkout 'artifacts/upgrade-podman/publish-new'
     Publish-Server $repo $NewPublishDir 'new working tree'
 }
 if (-not $OldAppImage) { $OldPublishDir = (Resolve-Path $OldPublishDir).Path }
@@ -306,7 +312,7 @@ function Invoke-Playwright([string]$phase, [string]$workdir, [string[]]$command,
     ) + $extraEnv
     Write-Host "`n=== $phase"
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    & podman run --rm --pod $run --name "$run-playwright" --init @envArgs -v "${repo}:/repo" @extraMounts -w $workdir $playwrightImage @command 2>&1 |
+    & podman run --rm --pod $run --name "$run-playwright" --init @envArgs -v "${checkout}:/repo" @extraMounts -w $workdir $playwrightImage @command 2>&1 |
         Tee-Object -FilePath (Join-Path $outRoot "$phase.log") | Out-Host
     $code = $LASTEXITCODE
     Write-Host ("=== $phase finished in {0:mm\:ss} with exit code $code" -f $watch.Elapsed)
