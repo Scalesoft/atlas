@@ -36,8 +36,9 @@ public sealed class PageGateStatementCountTests
             // 26 since 2026110935: the working search document too (SearchDocuments).
             // 22: the read-back keeps the account locked by the gate (no second lock, re-read and revocation check: - 3), and the
             // revision's contribution and notification go with the page's envelope (- 1). Its text is not the published one: a save
-            // back to the publication carries the publication over (97138c0b8), seven statements more.
-            ("SavePage with new content", 22, await f.RecordAsync<PageDto>(f.Writer, Save(page.Id, "Changed", 2))),
+            // back to the publication carries the publication over (97138c0b8), seven statements more. 23 since 5.4: the search
+            // document's body is computed in code from the revision's text, read in one statement (SearchDocuments).
+            ("SavePage with new content", 23, await f.RecordAsync<PageDto>(f.Writer, Save(page.Id, "Changed", 2))),
             // 12 since 5.2: the verification states of the space's pages, for the link chips.
             ("GetPageTree by a reader", 12, await f.RecordAsync<PageTreeDto>(f.Reader, new GetPageTree(f.SpaceId))),
             // 13 since PRF-S-7: the account is read under its lock in one statement (15 since COL2-6: the pending totals live on the head);

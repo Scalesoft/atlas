@@ -49,7 +49,8 @@ namespace Atlas.Server.Tests.PageGate;
 /// contribution and the live notification, sent with the page's envelope since they are read by nothing in their flush), a page's
 /// new version one (its envelope), a publication one (the notification), and an
 /// insert two (its space FOR UPDATE with its place, then its envelope and history). Since 2026110935 a change of a page's working
-/// or published revision or title adds one more: the refresh of its search document (SearchDocuments). Since 2026110941 an insert
+/// or published revision or title adds one more: the refresh of its search document (SearchDocuments); since 5.4 two, as the code
+/// reads the revisions' text and computes their bodies (SearchText.Body). Since 2026110941 an insert
 /// adds two: the access mode's history (PageAccessModeHistory: one statement decides and closes the current revision, one writes the new one).
 /// The traces cover only the messages below: the trace of any other copy is added in the commit before its slice converts,
 /// as the rows of PageGateMovedPageTests are.
@@ -109,7 +110,7 @@ public sealed class PageGateLockTraceTests
             PageCollaboration FOR UPDATE
             Page FOR SHARE
             read Page
-            """, 22); // 26 - 3: the read-back keeps the locked account; - 1: the revision's contribution goes with the envelope
+            """, 23); // 26 - 3: the read-back keeps the locked account; - 1: the revision's contribution goes with the envelope
         ExpectGate("EditAsync", """
             SELECT pg_advisory_xact_lock_shared(:p0)
             SELECT this_."SpaceId" as y0_ FROM "Page" this_ WHERE this_."Id" = :p0
@@ -129,7 +130,7 @@ public sealed class PageGateLockTraceTests
             update Page
             Page FOR SHARE
             read Page
-            """, 21); // 24 - 3: the read-back keeps the locked account
+            """, 22); // 24 - 3: the read-back keeps the locked account
         Expect("RestorePage", await f.RecordAsync<PageDto>(f.Writer, new RestorePage(page.Id, new RestorePageRequest(firstRevision, 2))), """
             advisory shared
             read Page.SpaceId
@@ -141,7 +142,7 @@ public sealed class PageGateLockTraceTests
             PageCollaboration FOR UPDATE
             Page FOR SHARE
             read Page
-            """, 24); // 28 - 3: the read-back keeps the locked account; - 1: the revision's contribution goes with the envelope
+            """, 25); // 28 - 3: the read-back keeps the locked account; - 1: the revision's contribution goes with the envelope
         var renamePage = Expect("RenamePage", await f.RecordAsync(f.Writer, new RenamePage(page.Id, new RenamePageRequest("Renamed", 3))), """
             advisory shared
             read Page.SpaceId
@@ -151,7 +152,7 @@ public sealed class PageGateLockTraceTests
             set actor
             Page FOR UPDATE
             update Page
-            """, 19); // +1: a rename waits while a live write's append is pending (reads PageCollaboration under the page lock); - 1: the
+            """, 20); // +1: a rename waits while a live write's append is pending (reads PageCollaboration under the page lock); - 1: the
             // revision's contribution goes with the envelope
         ExpectGate("RestructureAsync", """
             SELECT pg_advisory_xact_lock_shared(:p0)
@@ -175,7 +176,7 @@ public sealed class PageGateLockTraceTests
             read Space
             Page FOR SHARE
             read Page
-            """, 25); // 26 + the read of the parent decoration, which the new page inherits (plan 3.5 E), which takes no lock; - 3: the
+            """, 26); // 26 + the read of the parent decoration, which the new page inherits (plan 3.5 E), which takes no lock; - 3: the
             // read-back keeps the locked account; + 1 (5.2): the space's verification interval, whether the new page is verified
         Expect("AuthorizeAttachmentUpload", await f.RecordAsync(f.Writer, new AuthorizeAttachmentUpload(page.Id)), """
             advisory shared
@@ -436,12 +437,12 @@ public sealed class PageGateLockTraceTests
             UserAccount FOR SHARE
             set actor
             """, 6);
-        Expect("PublishPage with a review", await f.RecordAsync<PageDto>(admin, review), editLadder + "\nread Page\nupdate Page" + readBack, 19);
+        Expect("PublishPage with a review", await f.RecordAsync<PageDto>(admin, review), editLadder + "\nread Page\nupdate Page" + readBack, 20);
 
         Expect("RestorePage of the current revision", await f.RecordAsync<PageDto>(f.Writer, new RestorePage(page.Id, new RestorePageRequest(await f.RevisionAsync(page.Id, 1), 1))),
             editLadder + "\nPageCollaboration FOR UPDATE" + readBack, 18);
         var source = new ReplacePageSource(page.Id, new(PageGateFixture.Rich("Source"), "Source", 1));
-        Expect("ReplacePageSource", await f.RecordAsync<PageDto>(admin, source), editLadder + "\nupdate Page\nPageCollaboration FOR UPDATE" + readBack, 21);
+        Expect("ReplacePageSource", await f.RecordAsync<PageDto>(admin, source), editLadder + "\nupdate Page\nPageCollaboration FOR UPDATE" + readBack, 22);
         Expect("ReplacePageSource without a change", await f.RecordAsync<PageDto>(admin, source with { Request = source.Request with { ExpectedVersion = 2 } }),
             editLadder + "\nPageCollaboration FOR UPDATE" + readBack, 15);
 
@@ -461,10 +462,10 @@ public sealed class PageGateLockTraceTests
 
         // A create reads its page back, and a create from a template reads the template through PageReader first.
         Expect("CreatePage at the root", await f.RecordAsync<PageDto>(f.Writer, new CreatePage(new CreatePageRequest(f.SpaceId, null, "Root", PageGateFixture.Rich("Root"), "Root"))),
-            createLadder + "\nread Space\nSpace FOR UPDATE\ninsert Page" + readBack, 22);
+            createLadder + "\nread Space\nSpace FOR UPDATE\ninsert Page" + readBack, 23);
         Expect("CreatePage from a template", await f.RecordAsync<PageDto>(f.Writer,
                 new CreatePage(new CreatePageRequest(f.SpaceId, null, "From a template", PageGateFixture.Rich("x"), "x", false, template.Id))),
-            createLadder + "\nread Page" + readBack + "\nread Space\nSpace FOR UPDATE\ninsert Page" + readBack, 29); // 34 + the read of the template decoration, inherited by the new page (plan 3.5 E); - 6: two read-backs keep the locked account
+            createLadder + "\nread Page" + readBack + "\nread Space\nSpace FOR UPDATE\ninsert Page" + readBack, 30); // 34 + the read of the template decoration, inherited by the new page (plan 3.5 E); - 6: two read-backs keep the locked account
 
         // The MCP commands decide G5 under locks of their own and then run the shared handlers in the same transaction.
         const string mcpCreateLadder = createLadder + """
@@ -475,7 +476,7 @@ public sealed class PageGateLockTraceTests
         // accounts, page titles, uses: four statements, shown as "read Page"); the lexicon is cached, so the later writes read none.
         Expect("CreateMcpDraft", await OverMcpAsync<McpWriteResult>(f, f.Writer, agent,
                 new CreateMcpDraft(new(f.SpaceId, null, "Draft", McpSite.Rich(McpSite.Paragraph("Text")), "Text"))),
-            mcpCreateLadder + "\nread Space\nread Page\nSpace FOR UPDATE\ninsert Page" + readBack, 29);
+            mcpCreateLadder + "\nread Space\nread Page\nSpace FOR UPDATE\ninsert Page" + readBack, 30);
         // Text appended to a template is merged before the write, into the template as the read before it saw it: the create
         // copies the template, compares it with what was read, and saves the merged copy as its one revision. No save after it.
         var fromTemplate = new CreatePageRequest(f.SpaceId, null, "Draft 2", "", "", false, template.Id);
@@ -489,14 +490,14 @@ public sealed class PageGateLockTraceTests
                 appended = await f.As<McpWriteResult>(f.Writer, new CreateMcpDraft(create.Request, create.TemplateContentJson));
                 return recording.Statements;
             }),
-            mcpCreateLadder + "\nread Page" + readBack + "\nread Space\nSpace FOR UPDATE\ninsert Page" + readBack, 32); // 39 + the read of the template decoration, inherited by the new page (plan 3.5 E); - 9: the MCP ladder and two read-backs keep the locked account
+            mcpCreateLadder + "\nread Page" + readBack + "\nread Space\nSpace FOR UPDATE\ninsert Page" + readBack, 33); // 39 + the read of the template decoration, inherited by the new page (plan 3.5 E); - 9: the MCP ladder and two read-backs keep the locked account
         Assert.Equal([$"page {template.Id} FOR SHARE", $"page {appended.PageId} FOR SHARE"], locks.Calls.Where(call => call.StartsWith("page ", StringComparison.Ordinal)));
         // The MCP save decides G5 under the space lock (content shared, space FOR SHARE, the visibility read), then the shared save
         // runs its ladder and finds both held; the publication still looks at the page before the shared handler's locks.
         Expect("SaveMcpDraft", await OverMcpAsync<McpWriteResult>(f, f.Writer, agent,
                 new SaveMcpDraft(page.Id, new SavePageRequest("Trace", PageGateFixture.Rich("Agent"), "Agent", 2))),
             "advisory shared\nread Page.SpaceId\nSpace FOR SHARE\nread Page\nread Page.SpaceId\nUserAccount FOR SHARE\nset actor\nPage FOR UPDATE" +
-            "\nupdate Page\nPageCollaboration FOR UPDATE" + readBack, 25);
+            "\nupdate Page\nPageCollaboration FOR UPDATE" + readBack, 26);
 
         Assert.True(m_differences.Count == 0, string.Join(Environment.NewLine + Environment.NewLine, m_differences));
         // No message of this test upgrades a row. (A create from a template with appended text used to save the merged text after

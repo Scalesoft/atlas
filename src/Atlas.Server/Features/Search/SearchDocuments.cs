@@ -1,4 +1,5 @@
 using NHibernate;
+using NHibernate.Criterion;
 using Atlas.Server.Features.Pages.Domain;
 using Atlas.Server.Features.Search.Domain;
 using Atlas.Server.Platform.Jobs;
@@ -58,18 +59,18 @@ public static class SearchDocuments
 
     private static async Task ExecuteAsync(ISession session, bool working, bool published, Guid[] pages, CancellationToken ct)
     {
-        var revisions = new List<Guid>();
+        // One read of the revisions the statements write from: the pages' open ones, their published ones, each once.
+        var source = Restrictions.Disjunction();
         if (working)
         {
-            revisions.AddRange(await session.QueryOver<PageRevision>().WhereRestrictionOn(x => x.PageId).IsIn(pages).And(x => x.ActiveTo == null)
-                .Select(x => x.Id).ListAsync<Guid>(ct));
+            source.Add(Restrictions.And(Restrictions.On<PageRevision>(x => x.PageId).IsIn(pages), Restrictions.Where<PageRevision>(x => x.ActiveTo == null)));
         }
         if (published)
         {
-            revisions.AddRange(await session.QueryOver<Page>().WhereRestrictionOn(x => x.Id).IsIn(pages).And(x => x.PublishedRevisionId != null)
-                .Select(x => x.PublishedRevisionId).ListAsync<Guid>(ct));
+            source.Add(Subqueries.WhereProperty<PageRevision>(x => x.Id).In(QueryOver.Of<Page>().WhereRestrictionOn(x => x.Id).IsIn(pages)
+                .Select(x => x.PublishedRevisionId)));
         }
-        var rows = revisions.Count == 0 ? [] : await session.QueryOver<PageRevision>().WhereRestrictionOn(x => x.Id).IsIn(revisions.Distinct().ToArray())
+        var rows = await session.QueryOver<PageRevision>().Where(source)
             .SelectList(list => list.Select(x => x.Id).Select(x => x.Markdown).Select(x => x.ContentJson)).ListAsync<object[]>(ct);
         var sql = (working ? RefreshWorkingSql : "") + (working && published ? ";\n" : "") + (published ? RefreshPublishedSql : "");
         await session.CreateSQLQuery(NoJit + sql).SetParameter("pages", pages)
