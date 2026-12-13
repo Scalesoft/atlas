@@ -216,7 +216,11 @@ export async function pageMarkdown(session, page) {
   return (await session.get(`/api/pages/${page.id}/history/${current.id}`)).markdown;
 }
 
-/** Stable, comparable projection of what an API caller can observe about a page. */
+/**
+ * Stable, comparable projection of what an API caller can observe about a page. The stored document is compared (contentSha), not its
+ * Markdown, which the server derives on every read and may write better from one release to the next (5.4: a table of contents as its
+ * a-toc block instead of a sentence, § 4 P5; the writer itself is pinned by MarkdownConformanceTests). Every revision must still have one.
+ */
 export async function pageSnapshot(session, id) {
   const status = await session.status(`/api/pages/${id}`);
   if (status !== 200) return { status };
@@ -227,14 +231,15 @@ export async function pageSnapshot(session, id) {
   for (const item of history.items) {
     const revision = await session.get(`/api/pages/${id}/history/${item.id}`);
     if (markdown === undefined && item.version === page.version) markdown = revision.markdown;
+    if (typeof revision.markdown !== "string") throw new Error(`page ${id}: no Markdown for revision ${item.version}`);
     revisions.push({ id: item.id, version: item.version, title: item.title, isPublished: item.isPublished, authorId: item.authorId,
-      contentSha: sha256(revision.contentJson), markdownSha: sha256(revision.markdown) });
+      contentSha: sha256(revision.contentJson) });
   }
   if (typeof markdown !== "string") throw new Error(`page ${id}: no Markdown for version ${page.version}`);
   const tags = (await session.get(`/api/pages/${id}/tags`)).tags.map((tag) => ({ id: tag.id, name: tag.name })).sort((a, b) => a.name.localeCompare(b.name));
   return {
     status, id: page.id, spaceId: page.spaceId, parentId: page.parentId, title: page.title, version: page.version,
-    isPublished: page.isPublished, publishedVersion: page.publishedVersion, contentSha: sha256(page.contentJson), markdownSha: sha256(markdown),
+    isPublished: page.isPublished, publishedVersion: page.publishedVersion, contentSha: sha256(page.contentJson),
     decoration: page.decoration ? { icon: page.decoration.icon, color: page.decoration.color, revisionId: page.decoration.revisionId } : null,
     revisions: revisions.sort((a, b) => a.version - b.version), tags,
   };

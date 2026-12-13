@@ -74,16 +74,15 @@ function Get-PodmanReadablePath([string]$Path, [string]$Name) {
     return $(if ($isFile) { Join-Path $target (Split-Path -Leaf $full) } else { $target })
 }
 
-# The checkout as the pods read it: $Repo when the machine reads it; otherwise a physical stage of the parts the pods mount (the browser
-# tests with their dependencies, installed by npm ci there whenever package-lock.json changes, and the upgrade test's scripts). Outputs
-# written under it stay there.
+# The checkout as the pods read it: $Repo when the machine reads it; otherwise a physical stage of what the pods mount, the tests folder
+# (browser and upgrade tests, their fixtures) without dependencies and build outputs, and the browser tests' dependencies installed by
+# npm ci there whenever package-lock.json changes. Outputs written under it stay there.
 function Get-PodmanCheckout([string]$Repo) {
     if (Test-PodmanReadable $Repo) { return $Repo }
     $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Repo.ToLowerInvariant()))).Substring(0, 12)
     $stage = Join-Path (Get-PodmanStageRoot) "checkout-$hash"
     $tests = Join-Path $stage 'tests/browser'
-    Sync-PodmanStage (Join-Path $Repo 'tests/browser') $tests @('node_modules', 'test-results', 'playwright-report')
-    Sync-PodmanStage (Join-Path $Repo 'tests/upgrade') (Join-Path $stage 'tests/upgrade')
+    Sync-PodmanStage (Join-Path $Repo 'tests') (Join-Path $stage 'tests') @('node_modules', 'bin', 'obj', 'test-results', 'playwright-report', 'TestResults')
     $lock = (Get-FileHash -LiteralPath (Join-Path $Repo 'tests/browser/package-lock.json')).Hash
     $marker = Join-Path $tests 'node_modules/.atlas-package-lock'
     if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $lock) {
