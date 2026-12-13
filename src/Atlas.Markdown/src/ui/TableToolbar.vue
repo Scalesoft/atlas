@@ -135,6 +135,16 @@ function onEscape(event: KeyboardEvent) {
   event.stopPropagation()
 }
 watch([tableRowMenuOpen, tableColumnMenuOpen], values => emit('popover-open', values.some(Boolean)))
+/** A toolbar as the editor's others are: arrows, Home and End move between its enabled buttons (a menu's items have their own keys). */
+function onToolbarKeydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement, bar = event.currentTarget as HTMLElement
+  if (target.closest('.bb-popover') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  const buttons = [...bar.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > .bb-group > button')].filter(button => !button.disabled)
+  const index = buttons.indexOf(target as HTMLButtonElement)
+  if (index < 0) return
+  event.preventDefault()
+  buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length]!.focus()
+}
 function onOutsidePointer(event: PointerEvent) {
   const target = event.target as Node | null
   if (!target) return
@@ -163,7 +173,8 @@ onBeforeUnmount(() => {
       @mousedown.prevent
       class="bubble-menu table-menu"
       data-testid="table-menu"
-      role="group"
+      role="toolbar"
+      @keydown="onToolbarKeydown"
       :aria-label="tableStrings.toolbarLabel">
     <template v-if="built">
       <button type="button" class="bb" :class="{ on: isActive('tableHeader') }" :title="tableStrings.cellAsHeaderLabel" :aria-label="tableStrings.cellAsHeaderLabel" v-if="props.profile === 'rich'" data-testid="cell-toggle-header" @click="tableCmd('toggleHeaderCell')">

@@ -1,0 +1,33 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, type App } from 'vue'
+import type { Editor } from '@tiptap/core'
+import { MarkdownEditor, type MarkdownPlugin } from '../index'
+
+let app: App
+beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} }) })
+afterEach(() => { app?.unmount(); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('the table\'s bar is a toolbar like the others: arrows, Home and End move between its buttons', async () => {
+  let editor!: Editor
+  const plugins: MarkdownPlugin[] = [{ id: 'test.table', apiVersion: 1, create: () => ({ onAttach: context => { editor = context.editor } }) }]
+  const host = document.createElement('div'); document.body.append(host)
+  app = createApp({ render: () => h(MarkdownEditor, { modelValue: 'Text', ariaLabel: 'Table', plugins }) })
+  app.mount(host); await nextTick()
+  editor.setOptions({ editorProps: { handleScrollToSelection: () => true } })
+  const cell = (text: string) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+  editor.commands.insertContentAt(0, { type: 'table', content: [{ type: 'tableRow', content: [cell('a'), cell('b')] }, { type: 'tableRow', content: [cell('c'), cell('d')] }] })
+  ;(editor.view as unknown as { domObserver: { flush(): void } }).domObserver.flush = () => {}
+  host.querySelector<HTMLElement>('.ProseMirror')!.focus(); editor.commands.setTextSelection(4)
+  const bar = await vi.waitFor(() => { const element = document.querySelector<HTMLElement>('[data-testid=table-menu]'); expect(element?.querySelector('button')).toBeTruthy(); return element! })
+  expect(bar.getAttribute('role')).toBe('toolbar')
+  const buttons = [...bar.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > .bb-group > button')].filter(button => !button.disabled)
+  const key = (name: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+  buttons[0]!.focus()
+  key('ArrowRight'); expect(document.activeElement).toBe(buttons[1])
+  key('ArrowLeft'); key('ArrowLeft'); expect(document.activeElement).toBe(buttons.at(-1))
+  key('Home'); expect(document.activeElement).toBe(buttons[0])
+  key('End'); expect(document.activeElement).toBe(buttons.at(-1))
+  // The table's bubble menus update on a timer: let it run while the editor still stands.
+  await new Promise(resolve => setTimeout(resolve, 300))
+})
