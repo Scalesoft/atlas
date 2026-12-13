@@ -587,12 +587,16 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       // Not on the page: there an eased height reflowed the whole document every frame (a colleague's edit, a theme change), and
       // measuring it laid the page out for every diagram drawn.
       const from = hasVisual && opened ? drawing.stage.getBoundingClientRect().height : 0
-      for (const leaving of drawing.stage.querySelectorAll(':scope > svg:not([data-leaving])')) {
+      for (const leaving of drawing.stage.querySelectorAll<SVGSVGElement>(':scope > svg:not([data-leaving])')) {
+        // In the dialog it keeps the size its zoom gave it while it fades (the zoom's width is for the drawing shown, not a leaving one).
+        if (opened) Object.assign(leaving.style, { width: `${leaving.getBoundingClientRect().width}px`, maxWidth: 'none' })
         leaving.setAttribute('data-leaving', '')
         void animateMarkdownMotion(leaving, [{ opacity: 1 }, { opacity: 0 }], { duration }, motion).finished.then(() => leaving.remove(), () => leaving.remove())
       }
       if (drawing.host.parentElement !== visual) visual.replaceChildren(drawing.host)
       drawing.stage.append(next)
+      // Fitted before its height and its handles are measured below.
+      previewZoom.refit()
       animateMarkdownMotion(next, [{ opacity: 0 }, { opacity: 1 }], { duration, fill: 'none' }, motion)
       if (from) {
         const to = drawing.stage.getBoundingClientRect().height

@@ -17,7 +17,7 @@ export interface PreviewZoomOptions {
   readonly withDrawing?: readonly HTMLElement[]
 }
 
-export function attachPreviewZoom({ pane, host, drawing, zoomed, withDrawing = [] }: PreviewZoomOptions): { controls: HTMLElement; reset(): void; release(): void; destroy(): void } {
+export function attachPreviewZoom({ pane, host, drawing, zoomed, withDrawing = [] }: PreviewZoomOptions): { controls: HTMLElement; reset(): void; refit(): void; release(): void; destroy(): void } {
   const doc = pane.ownerDocument
   const controls = doc.createElement('div'); controls.className = 'md-diagram-zoom'; controls.setAttribute('role', 'group'); controls.setAttribute('aria-label', diagramsStrings.zoomLabel)
   const button = (label: string, icon?: MarkdownIconName) => {
@@ -41,12 +41,23 @@ export function attachPreviewZoom({ pane, host, drawing, zoomed, withDrawing = [
   }
   const apply = (value: number) => { host.style.setProperty('--md-preview-scale', String(value)); host.setAttribute('data-scaled', '') }
   const shown = () => scale ?? fitted(1) ?? 1
+  // The controls and the hint come and go with the drawing, fading (they would otherwise blink in and out over the source).
+  let away = false
+  const show = (hide: boolean) => {
+    if (away === hide) return
+    away = hide
+    const motion = markdownMotion(pane)
+    for (const element of [controls, ...withDrawing]) {
+      if (!hide) element.hidden = false
+      void animateMarkdownMotion(element, hide ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: motion.duration('fast'), fill: 'none' }, motion)
+        .finished.then(() => { if (away) element.hidden = true }, () => undefined)
+    }
+  }
   // Only in the open dialog (runtime.ts marks the drawing `data-zoomed`): on the page a new drawing measures nothing.
   const sync = () => {
     if (!host.hasAttribute('data-zoomed')) return
     const hidden = !drawing()
-    controls.hidden = hidden
-    for (const element of withDrawing) element.hidden = hidden
+    show(hidden)
     if (hidden) return
     if (scale === undefined) { const value = fitted(1); if (value !== undefined) apply(value) }
     const percent = formatMarkdownPercent(Math.round(shown() * 100))
@@ -99,6 +110,8 @@ export function attachPreviewZoom({ pane, host, drawing, zoomed, withDrawing = [
     controls,
     /** The drawing fitted to the preview again (the dialog opens so). */
     reset: () => { scale = undefined; sync() },
+    /** A new drawing fitted now (the redraw measures it and places its handles next; the stage's observer would come after). */
+    refit: () => sync(),
     /** The drawing back on the page: the page's own fitting. */
     release: () => { scale = undefined; host.style.removeProperty('--md-preview-scale'); host.removeAttribute('data-scaled') },
     destroy: () => { pane.removeEventListener('wheel', wheel); resized?.disconnect(); redrawn?.disconnect() },

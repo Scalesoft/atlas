@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachPreviewZoom } from './previewZoom'
 
 afterEach(() => { document.body.replaceChildren() })
@@ -51,6 +51,16 @@ describe('the diagram dialog\'s preview zoom', () => {
     expect(Number(small.scale())).toBeCloseTo(744 / 400, 5)
   })
 
+  it('fits a new drawing at once when asked, before the redraw measures it and places its handles', () => {
+    const { svg, scale, zoom } = preview(400)
+    zoom.reset()
+    expect(scale()).toBe('1')
+    // The redraw (runtime.ts show) appended a wider drawing; its observer would fit it only after the measuring.
+    svg.setAttribute('width', '1600'); svg.setAttribute('height', '400')
+    zoom.refit()
+    expect(Number(scale())).toBeCloseTo(744 / 1600, 5)
+  })
+
   it('zooms with Ctrl and the wheel (a touchpad\'s pinch) and leaves a plain wheel to scrolling', () => {
     const { pane, scale, zoom } = preview(400)
     zoom.reset()
@@ -75,13 +85,13 @@ describe('the diagram dialog\'s preview zoom', () => {
     expect(wide.scale()).toBe('0.05')
   })
 
-  it('shows its controls and the hint only over a drawing', () => {
+  it('shows its controls and the hint only over a drawing, fading', async () => {
     const { zoom, hint, undraw } = preview()
     zoom.reset()
     expect([zoom.controls.hidden, hint.hidden]).toEqual([false, false])
     // The source does not parse and nothing was drawn yet: the preview shows the source, no zoom and no hint over it.
     undraw(); zoom.reset()
-    expect([zoom.controls.hidden, hint.hidden]).toEqual([true, true])
+    await vi.waitFor(() => expect([zoom.controls.hidden, hint.hidden]).toEqual([true, true]))
   })
 
   it('measures nothing while the drawing is on the page', async () => {
