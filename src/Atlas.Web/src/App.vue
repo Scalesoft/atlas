@@ -67,6 +67,7 @@ import { verificationMark, verificationShown } from "./verification/verification
 import { isSpacePinned, pinnedFirst, setSpacePinned, SPACE_PIN_REQUIRED } from "./spacePins";
 import { downloadContentExport, rememberCoverDetails, rememberedCoverDetails, type PdfCoverDetail } from "./contentExport";
 import { plainTitle } from "./objects/relationsApi";
+import InlineMarkdown from "./components/InlineMarkdown.vue";
 import { isBoardNode, isPageNode, isReferenceNode, pageAncestors, resolveTreeInsert, resolveTreeMove, treePlaceOf, type TreeNodeType, type TreePage, type TreeDrop } from "./treeMove";
 import { carriesReference, readReferenceDrop, type ReferenceDrop } from "./boards/boardDrop";
 import type { TreeAction } from "./components/PageTree.vue";
@@ -523,6 +524,7 @@ const page = ref<Page>();
 const pageAccessTab = ref<PageAccessTab>();
 const documentValue = shallowRef<MarkdownRichValue>();
 const editor = ref<InstanceType<typeof DocumentEditorComponent>>();
+const documentTitle = ref<InstanceType<typeof DocumentTitle>>();
 /** The page editor has something to undo (its canUndo); the „Zpět“ wedge shows it to a writer on an unlocked page. */
 const pageCanUndo = ref(false);
 const title = ref("");
@@ -942,7 +944,7 @@ const commands = computed<WikiCommand[]>(() => {
   if (!user.value || pending.value || profileBusy.value || profilePending.value) return [];
   const items: WikiCommand[] = [];
   if (documentOpen.value) {
-    items.push({ id: 'copy', label: t.cmd.copyPageLink, detail: title.value, icon: 'link', run: () => copyPageLink.value?.copy() });
+    items.push({ id: 'copy', label: t.cmd.copyPageLink, detail: plainTitle(title.value), icon: 'link', run: () => copyPageLink.value?.copy() });
     for (const action of selectionAtSearch.value) items.push({ id: action.id, label: action.label, detail: t.cmd.selectedText, icon: action.icon?.replace(/^svg:/u, '') ?? 'search', run: action.run });
     if (pageHasRequirements.value && boardsEnabled.value && deploymentBoardOffered.value) items.push({ id: 'deployment-board', label: t.cmd.deploymentBoard, detail: t.cmd.openOrCompose, icon: 'layout-dashboard', keywords: ['tabule', 'moduly', 'závislosti', 'poskládat'], run: openBoardOfDeployment });
     if (personalState.value && !favoritePending.value) items.push({ id: 'favorite', label: personalState.value.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite, detail: t.cmd.currentPage, icon: 'star', run: toggleFavorite });
@@ -951,21 +953,21 @@ const commands = computed<WikiCommand[]>(() => {
       items.push({ id: 'save-version', label: t.common.saveVersion, detail: 'Ctrl S', icon: 'check', keywords: ['verze', 'historie', 'pojmenovat'], run: openSaveVersion });
       items.push({ id: 'history', label: t.common.pageHistory, detail: t.cmd.versionsRestore, icon: 'updates', run: openPageHistory });
       items.push({ id: 'organize', label: t.cmd.organize, detail: t.cmd.organizeDetail, icon: 'organize', run: () => { organizationOpen.value = 'page'; } });
-      items.push({ id: 'trash', label: t.cmd.pageToTrash, detail: title.value, icon: 'trash', keywords: ['smazat', 'odstranit'], run: () => { organizationOpen.value = 'pageTrash'; } });
+      items.push({ id: 'trash', label: t.cmd.pageToTrash, detail: plainTitle(title.value), icon: 'trash', keywords: ['smazat', 'odstranit'], run: () => { organizationOpen.value = 'pageTrash'; } });
     }
     // The header's Publikovat, through the control itself: the same preparation, checks and findings panel (keyboard pass).
     if (unpublishedChanges.value && canSaveEditor.value)
-      items.push({ id: 'publish', label: t.cmd.publishChanges, detail: title.value, icon: 'published', keywords: ['publikovat', 'zveřejnit'], run: () => publishControl.value?.publish() });
+      items.push({ id: 'publish', label: t.cmd.publishChanges, detail: plainTitle(title.value), icon: 'published', keywords: ['publikovat', 'zveřejnit'], run: () => publishControl.value?.publish() });
     if (canDiscard.value)
-      items.push({ id: 'discard', label: t.cmd.discardChanges, detail: title.value, icon: 'history', run: openDiscard });
+      items.push({ id: 'discard', label: t.cmd.discardChanges, detail: plainTitle(title.value), icon: 'history', run: openDiscard });
     if (page.value) items.push({ id: 'access', label: t.common.whoHasAccess, detail: t.cmd.accessDetail, icon: 'users', keywords: ['sdílet', 'sdílení', 'oprávnění', 'práva'], run: () => openPageAccess(page.value!.id) });
-    items.push({ id: 'readership', label: t.common.readership, detail: title.value, icon: 'bar-chart-3', run: () => { readershipOpen.value = true; } });
+    items.push({ id: 'readership', label: t.common.readership, detail: plainTitle(title.value), icon: 'bar-chart-3', run: () => { readershipOpen.value = true; } });
     items.push({ id: 'width', label: readingWidth.value === 'wide' ? t.cmd.comfortableWidth : t.cmd.wideDocument, detail: readingWidth.value === 'wide' ? t.cmd.comfortableLine : t.cmd.moreRoom, icon: 'page', run: toggleReadingWidth });
   }
   if (boardOpen.value) {
-    items.push({ id: 'copy-board', label: t.cmd.copyBoardLink, detail: boardTitle.value, icon: 'link', run: () => copyBoardLink.value?.copy() });
+    items.push({ id: 'copy-board', label: t.cmd.copyBoardLink, detail: plainTitle(boardTitle.value), icon: 'link', run: () => copyBoardLink.value?.copy() });
     if (personalState.value && !favoritePending.value) items.push({ id: 'favorite', label: personalState.value.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite, detail: t.cmd.currentBoard, icon: 'star', run: toggleFavorite });
-    if (boardFrame.value?.canEdit) items.push({ id: 'trash-board', label: t.cmd.boardToTrash, detail: boardTitle.value, icon: 'trash', keywords: ['smazat', 'odstranit'], run: () => { boardTrashOpen.value = true; boardTrashError.value = ''; } });
+    if (boardFrame.value?.canEdit) items.push({ id: 'trash-board', label: t.cmd.boardToTrash, detail: plainTitle(boardTitle.value), icon: 'trash', keywords: ['smazat', 'odstranit'], run: () => { boardTrashOpen.value = true; boardTrashError.value = ''; } });
   }
   if (currentSpace.value && canWrite.value && !profileOpen.value && !administrationOpen.value) {
     items.push({ id: 'create', label: t.common.newPage, detail: currentSpace.value.name, icon: 'plus', run: showCreatePage });
@@ -1082,8 +1084,8 @@ const searchGroups = computed(() => {
     return { board: false,
     key: `page-${result.id}-${result.isDraft}-${result.headingId ?? ''}`, result: { ...result, headingId }, widget: undefined as SearchWidget | undefined, live: false,
     passage, semantic: isSemanticRow(result, semanticOn.value) || undefined, mark: verificationMark(result.verificationState),
-    title: heading ? result.headingTitle || result.title : result.title,
-    detail: heading ? `${result.title} · ${result.spaceName}` : result.spaceName,
+    title: heading ? result.headingTitle || plainTitle(result.title) : plainTitle(result.title),
+    detail: heading ? `${plainTitle(result.title)} · ${result.spaceName}` : result.spaceName,
     href: pageLink(result.id, headingId ?? undefined), icon: heading ? 'hash' : 'page', color: heading ? 'green' : 'blue',
   }; });
   // A person (a directory contact) is one person, not one hit per page: their row opens the person dock, Ctrl+click their page.
@@ -1097,14 +1099,14 @@ const searchGroups = computed(() => {
     })));
   const boards = searchResources.value.filter(hit => hit.type === 'board').map(hit => ({ board: true, passage: undefined, semantic: undefined, key: `board-${hit.id}`, live: false,
     widget: undefined as SearchWidget | undefined, result: { id: hit.id, spaceId: hit.spaceId, spaceName: hit.spaceName, title: hit.title, snippet: hit.snippet } as SearchResult,
-    title: hit.title, detail: hit.spaceName, href: boardLink(hit.id), icon: 'layout-dashboard', color: 'blue',
+    title: plainTitle(hit.title), detail: hit.spaceName, href: boardLink(hit.id), icon: 'layout-dashboard', color: 'blue',
   }));
   // A comment leads to its object (and a page's heading); its title is the object's.
   const comments = searchResources.value.filter(hit => hit.type === 'comment' && hit.target).map(hit => {
     const target = hit.target!, onBoard = target.typeId === 'atlas.board';
     return { board: onBoard, passage: undefined, semantic: undefined, key: `comment-${hit.id}`, live: false, widget: undefined as SearchWidget | undefined,
       result: { id: target.objectId, spaceId: hit.spaceId, spaceName: hit.spaceName, title: hit.title, snippet: hit.snippet, headingId: onBoard ? undefined : target.anchor ?? undefined } as SearchResult,
-      title: hit.title, detail: t.cmd.commentIn(hit.spaceName), href: onBoard ? boardLink(target.objectId) : pageLink(target.objectId, target.anchor ?? undefined), icon: 'quote', color: 'green',
+      title: plainTitle(hit.title), detail: t.cmd.commentIn(hit.spaceName), href: onBoard ? boardLink(target.objectId) : pageLink(target.objectId, target.anchor ?? undefined), icon: 'quote', color: 'green',
     };
   });
   // Only issues placed on pages the reader can read (the server's widget index), never a free search of YouTrack; always after the content.
@@ -2703,7 +2705,7 @@ async function exportContent(kind: "pages" | "spaces", format: "zip" | "pdf" = "
       if (page.value?.id !== activePageId) throw new Error(t.toast.exportPageChanged);
       if (dirty.value) throw new Error(t.toast.exportMoreChanges);
     }
-    const name = (kind === "pages" ? page.value?.title : currentSpace.value?.name) ?? "";
+    const name = (kind === "pages" ? plainTitle(page.value?.title) : currentSpace.value?.name) ?? "";
     // The download starts when the server has rendered it; until then the click is answered by a toast (replaced by the success one).
     const toastId = "content-export";
     toaster.progress(format === "pdf" ? t.toast.pdfPreparing : t.toast.zipPreparing, toastId);
@@ -3374,7 +3376,7 @@ async function rebasedCheckpoint(checkpoint: Checkpoint): Promise<Checkpoint> {
   void loadTree(fresh.spaceId).catch(() => {});
   if (renamedHere && !renamedThere) return checkpoint;
   await adoptTitle(fresh.title);
-  if (renamedHere) titleError.value = t.toast.titleChangedByOther(fresh.title, mine);
+  if (renamedHere) titleError.value = t.toast.titleChangedByOther(plainTitle(fresh.title), plainTitle(mine));
   return { ...checkpoint, title: fresh.title };
 }
 /** Another writer's title as stored: the field shows it (watch(title) above), unless a title is being typed there. */
@@ -3439,7 +3441,7 @@ function leaveCheckpoint() {
   autosave.cancel();
   dirty.value = false;
   void autosave.flush().catch(() => {}).then(() => sendCheckpoint(checkpoint)).catch(failure => {
-    toaster.error(t.toast.checkpointFailed(checkpoint.title, errorMessage(failure)));
+    toaster.error(t.toast.checkpointFailed(plainTitle(checkpoint.title), errorMessage(failure)));
   });
 }
 function hidingTab() { if (document.visibilityState === "hidden" && dirty.value) void autosave.flush().catch(() => {}); }
@@ -4379,11 +4381,10 @@ function editorAsksHelp(event: Event) {
   keyboardHelpOpen.value = !keyboardHelpOpen.value;
 }
 function editorLeavesStart(event: Event) {
-  const title = document.querySelector<HTMLTextAreaElement>(".document-header .document-title-text");
-  if (!editable.value || !title || title.disabled || title.readOnly) return;
+  const title = document.querySelector<HTMLElement>(".document-header [data-document-title-field]");
+  if (!editable.value || !title || title.getAttribute("contenteditable") !== "true") return;
   event.preventDefault();
-  title.focus();
-  title.setSelectionRange(title.value.length, title.value.length);
+  documentTitle.value?.focusEnd();
 }
 function runShortcut(id: AppShortcutId, event: KeyboardEvent): boolean {
   const modal = document.querySelector("dialog[open]");
@@ -4920,16 +4921,16 @@ onUnmounted(() => {
                     <span class="breadcrumb-separator" aria-hidden="true">/</span
                     ><ActionDisclosure :label="t.nav.parentPages(ancestors.length)"
                       ><template #trigger><span class="breadcrumb-ellipsis" aria-hidden="true">…</span></template>
-                      <ActionDisclosureItem v-for="ancestor in ancestors" :key="ancestor.id" @click="openPage(ancestor.id)"><AtlasIcon name="page" />{{ ancestor.title }}</ActionDisclosureItem>
+                      <ActionDisclosureItem v-for="ancestor in ancestors" :key="ancestor.id" @click="openPage(ancestor.id)"><AtlasIcon name="page" /><InlineMarkdown :text="ancestor.title" /></ActionDisclosureItem>
                     </ActionDisclosure>
                   </li>
                   <li v-for="ancestor in (ancestors.length > 2 ? ancestors.slice(-1) : ancestors)" :key="ancestor.id">
                     <span class="breadcrumb-separator breadcrumb-ancestor" aria-hidden="true">/</span
-                    ><Tooltip><TooltipTrigger as-child><a class="breadcrumb-space breadcrumb-ancestor" :href="pageLink(ancestor.id)" @click="navigateLink($event, () => openPage(ancestor.id))">{{ ancestor.title }}</a></TooltipTrigger><TooltipContent>{{ ancestor.title }}</TooltipContent></Tooltip>
+                    ><Tooltip><TooltipTrigger as-child><a class="breadcrumb-space breadcrumb-ancestor" :href="pageLink(ancestor.id)" @click="navigateLink($event, () => openPage(ancestor.id))"><InlineMarkdown :text="ancestor.title" /></a></TooltipTrigger><TooltipContent>{{ plainTitle(ancestor.title) }}</TooltipContent></Tooltip>
                   </li>
                   <li v-if="page && pageAccessTab" class="breadcrumb-crumb">
                     <span class="breadcrumb-separator" aria-hidden="true">/</span
-                    ><Tooltip><TooltipTrigger as-child><a class="breadcrumb-space" data-breadcrumb-page :href="pageLink(page.id)" @click="navigateLink($event, () => openPage(page!.id))">{{ page.title }}</a></TooltipTrigger><TooltipContent>{{ page.title }}</TooltipContent></Tooltip>
+                    ><Tooltip><TooltipTrigger as-child><a class="breadcrumb-space" data-breadcrumb-page :href="pageLink(page.id)" @click="navigateLink($event, () => openPage(page!.id))"><InlineMarkdown :text="page.title" /></a></TooltipTrigger><TooltipContent>{{ plainTitle(page.title) }}</TooltipContent></Tooltip>
                   </li>
                   <li v-if="page && pageAccessTab" class="breadcrumb-crumb">
                     <span class="breadcrumb-separator" aria-hidden="true">/</span
@@ -4937,11 +4938,11 @@ onUnmounted(() => {
                   </li>
                   <li v-else-if="page" class="breadcrumb-crumb breadcrumb-title-crumb">
                     <span class="breadcrumb-separator" aria-hidden="true">/</span
-                    ><Tooltip><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page">{{ page.title }}</span></TooltipTrigger><TooltipContent>{{ page.title }}</TooltipContent></Tooltip>
+                    ><Tooltip><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page"><InlineMarkdown :text="page.title" /></span></TooltipTrigger><TooltipContent>{{ plainTitle(page.title) }}</TooltipContent></Tooltip>
                   </li>
                   <li v-else-if="boardId && boardsEnabled && boardTitle" class="breadcrumb-crumb breadcrumb-title-crumb" data-breadcrumb-board>
                     <span class="breadcrumb-separator" aria-hidden="true">/</span
-                    ><Tooltip><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page">{{ boardTitle }}</span></TooltipTrigger><TooltipContent>{{ boardTitle }}</TooltipContent></Tooltip>
+                    ><Tooltip><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page"><InlineMarkdown :text="boardTitle" /></span></TooltipTrigger><TooltipContent>{{ plainTitle(boardTitle) }}</TooltipContent></Tooltip>
                   </li>
                 </template>
               </ol>
@@ -5119,13 +5120,14 @@ onUnmounted(() => {
         </LibraryPage>
         <!-- A page on its way (3.6-G N4): its title from the tree at once, the body's skeleton after the defer token (LoadingSkeleton). -->
         <template v-else-if="arriving"
-          ><div class="document-header" data-page-arrival :data-header-image="arrivingHeader ? '' : undefined"><h1 class="document-title">{{ arriving.title }}</h1><div class="document-meta" :data-writable="canWrite || undefined" aria-hidden="true" /></div>
+          ><div class="document-header" data-page-arrival :data-header-image="arrivingHeader ? '' : undefined"><h1 class="document-title"><InlineMarkdown :text="arriving.title" /></h1><div class="document-meta" :data-writable="canWrite || undefined" aria-hidden="true" /></div>
           <section class="document-body" aria-busy="true"><LoadingSkeleton :rows="6" :label="t.nav.loadingPage" /></section></template>
         <PageSharingView v-else-if="page && pageAccessTab" :key="`access:${user.id}:${page.id}`" :page-id="page.id" :page-title="page.title" :tab="pageAccessTab" />
         <template v-else-if="page && documentValue"
           ><PageUndoWedge v-if="pageCanWrite" :editable="editable" :can-undo="pageCanUndo" @undo="editor?.undo()" /><div class="document-header" :data-header-image="pageHeader ? '' : undefined">
             <PageHeaderCover :key="page.id" :space="currentSpace ?? { id: page.spaceId, icon: '', color: '' }" :image="pageHeader" />
             <DocumentTitle
+              ref="documentTitle"
               v-model="titleDraft"
               :decoration="page.decoration"
               :readonly="!editable || publishedView"
@@ -5186,7 +5188,7 @@ onUnmounted(() => {
               :account-id="user?.id"
               :catalog="!!page.isCatalog"
               @update:catalog="setCatalog"
-              :document-title="title"
+              :document-title="plainTitle(title)"
               :unsaved="() => dirty"
               :identity="{ id: user.id, displayName: user.displayName }"
               :collaboration-allowed="pageCanWrite"
@@ -5327,7 +5329,7 @@ onUnmounted(() => {
     </ConfirmDialog>
     <!-- A copy with warnings keeps the dialog: what to set by hand stays in view until the copy is opened (as the summary menu). -->
     <!-- Both stay mounted on the last deployment (deploymentSeen): a closing one leaves with its motion and the form gives way to the result. -->
-    <ConfirmDialog v-if="deploymentSeen?.created" :open="!!deployment?.created" :title="t.dlg.deploymentCreated(deploymentSeen.created.title)" :confirm-label="t.common.open" confirm-icon="file-text"
+    <ConfirmDialog v-if="deploymentSeen?.created" :open="!!deployment?.created" :title="t.dlg.deploymentCreated(plainTitle(deploymentSeen.created.title))" :confirm-label="t.common.open" confirm-icon="file-text"
       :cancel-label="t.common.close" :destructive="false" @confirm="openCreated" @cancel="deployment = undefined">
       <div class="deployment-warnings" role="status" data-deployment-warnings>{{ t.dlg.deploymentPartial }}
         <ul><li v-for="warning in deploymentSeen.created.warnings" :key="warning"><AtlasIcon name="info" :size="14" />{{ warning }}</li></ul>
@@ -5346,7 +5348,7 @@ onUnmounted(() => {
       :dark="dark" :accent="appearance.accent" :prepare="saveBeforeDiscard" :before-restore="beforeHistoryRestore" @close="discardOpen = false" @restored="discarded" />
     <ConfirmDialog v-if="boardOpen" :open="boardTrashOpen" :title="t.dlg.boardTrashTitle" :confirm-label="t.common.moveToTrash" confirm-icon="trash"
       :busy="boardTrashBusy" :error="boardTrashError || undefined" @confirm="trashBoard" @cancel="boardTrashOpen = false">
-      <p><strong>{{ boardTitle }}</strong> {{ t.dlg.boardTrashText }}</p>
+      <p><strong><InlineMarkdown :text="boardTitle" /></strong> {{ t.dlg.boardTrashText }}</p>
       <UsagePanel v-if="boardId" :object-id="boardId" still />
     </ConfirmDialog>
     <PageReadership v-if="readershipOpen && page && user" :key="`${user.id}:${page.id}`" :page-id="page.id" @close="readershipOpen = false" />
@@ -5500,7 +5502,7 @@ onUnmounted(() => {
                 <time v-if="!item.widget && item.result.changedAt" class="search-result-when" :datetime="item.result.changedAt" :title="`${item.result.isDraft ? t.search.saved : t.common.publishedShort} ${formatDateTime(item.result.changedAt)}`">{{ formatShortDate(item.result.changedAt) }}</time></span>
                 <small class="search-result-meta"><span class="search-result-context"><i v-if="item.result.spaceId" class="search-space-dot" :data-color="spaces.find(s => s.id === item.result.spaceId)?.color" aria-hidden="true" /><SearchHighlight :text="item.detail" :query="query" /></span><PageStatusBadge v-if="item.result.isDraft" :is-published="false" :version="1" :published-version="null" /><AtlasIcon v-if="'mark' in item && item.mark" :name="item.mark.icon" :size="13" class="search-verification" :data-warn="item.mark.warn || undefined" role="img" :aria-label="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" :title="item.mark.warn ? t.common.verificationExpired : t.common.verifiedPage" data-search-verification /><SemanticBadge v-if="item.semantic" />
                   <span v-if="item.board" class="search-live-label" data-search-type>{{ t.common.board }}</span>
-                  <span v-else-if="item.widget && item.result.spaceName">{{ item.result.title }} · {{ item.result.spaceName }}<span v-if="item.widget.state"> · {{ item.widget.state }} {{ t.search.savedState }}</span></span>
+                  <span v-else-if="item.widget && item.result.spaceName">{{ plainTitle(item.result.title) }} · {{ item.result.spaceName }}<span v-if="item.widget.state"> · {{ item.widget.state }} {{ t.search.savedState }}</span></span>
                 </small>
                 <small v-if="item.result.matchedAlias" class="search-alias">{{ t.search.alsoFound }} <SearchHighlight :text="item.result.matchedAlias" :query="query" /></small>
                 <ResultPassage v-if="item.passage" :text="item.passage.text" :heading-title="item.passage.headingTitle" :query="query" />

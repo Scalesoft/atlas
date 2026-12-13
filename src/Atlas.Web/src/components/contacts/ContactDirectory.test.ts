@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { typeInto } from "../../testing/documentTitle";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
 import { ApiError } from "../../api";
@@ -50,7 +51,7 @@ it("brings up the contact the directory has when a new one has its address", asy
   show([summary("c1", "Jana")]);
   await flushPromises();
   await wrapper!.get("[data-contact-create]").trigger("click");
-  await wrapper!.get("[data-contact-name]").setValue("Karel N.");
+  await typeInto("[data-contact-name]", "Karel N.");
   await wrapper!.get("[data-contact-emails]").setValue("karel@example.cz");
   await wrapper!.get("[data-contact-form]").trigger("submit");
   await vi.waitFor(() => expect(wrapper!.find("[data-contact-note]").exists()).toBe(true));

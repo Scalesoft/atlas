@@ -1,4 +1,5 @@
 import { foldText } from "./lib/foldText";
+import { plainTitle } from "./plainTitle";
 
 /** A title as the server compares it (SearchText.Normalize): no case, no diacritics, punctuation as single spaces. */
 const searchable = (text: string) => foldText(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -24,7 +25,7 @@ export function titleMatch(title: string, query: string): number {
  */
 export function orderSearchGroups<G extends { items: readonly { title: string }[]; rankFloor?: number; named?: boolean }>(groups: readonly G[], query: string): G[] {
   const ranked = groups.map((group, position) => {
-    const items = group.items.map((item, index) => ({ item, index, rank: Math.min(titleMatch(item.title, query), group.named ? 2 : 3) }))
+    const items = group.items.map((item, index) => ({ item, index, rank: Math.min(titleMatch(plainTitle(item.title), query), group.named ? 2 : 3) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index);
     return { group: { ...group, items: items.map(entry => entry.item) } as G, position, rank: Math.max(group.rankFloor ?? 0, items[0]?.rank ?? 3) };
   });

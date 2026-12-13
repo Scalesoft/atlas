@@ -15,6 +15,8 @@ import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import "../settings/settings.css";
 import LoadMoreButton from "../LoadMoreButton.vue";
+import InlineMarkdown from "../InlineMarkdown.vue";
+import { plainTitle } from "../../objects/relationsApi";
 
 /**
  * Knihovna → Oznámení (inbox spec 2026-10-29): the reader's mentions and shares, newest event first and grouped by day, the
@@ -134,11 +136,11 @@ defineExpose({ load });
           <li v-for="(item, index) in group.items" :key="item.id" :style="{ '--i': arrived.has(item.id) ? 0 : Math.min(index, 8) }" :data-arrived="arrived.has(item.id) || undefined">
             <component :is="notificationLink(item) ? 'a' : 'button'" class="notification-row" :href="notificationLink(item)" :type="notificationLink(item) ? undefined : 'button'"
               :data-unread="!item.read || undefined" :data-notification="item.id" :data-focus-landing="item.id === landing || undefined"
-              :aria-label="t.notifications.rowLabel(item.read, actorLine(item), subjectTitle(item), item.count)" @click="open(item)">
+              :aria-label="t.notifications.rowLabel(item.read, actorLine(item), plainTitle(subjectTitle(item)), item.count)" @click="open(item)">
               <span class="notification-icon" aria-hidden="true"><AtlasIcon :name="kindOf(item.kind).icon" :size="16" /></span>
               <span class="notification-copy">
                 <span class="notification-line"><strong v-if="item.actorName">{{ item.actorName }}</strong> {{ item.actorName ? kindOf(item.kind).action : kindOf(item.kind).title }}</span>
-                <span class="notification-subject" :title="subjectTitle(item)" :data-redacted="item.subjectType === null || undefined">{{ subjectTitle(item) }}</span>
+                <span class="notification-subject" :title="plainTitle(subjectTitle(item))" :data-redacted="item.subjectType === null || undefined"><InlineMarkdown :text="subjectTitle(item)" /></span>
                 <span v-if="item.excerpt" class="notification-excerpt" :title="item.excerpt" data-notification-excerpt>„{{ item.excerpt }}“</span>
                 <span v-if="item.spaceName || item.count > 1" class="notification-meta">{{ item.spaceName }}<template v-if="item.spaceName && item.count > 1"> · </template><template v-if="item.count > 1">{{ item.count }}×</template></span>
               </span>

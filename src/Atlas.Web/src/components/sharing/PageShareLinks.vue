@@ -27,6 +27,7 @@ import { formatDate, formatDateTime } from "../../formatDate";
 import { shareLinkMaxDays, sharingApi, type ShareLink, type SharingPolicy } from "../../sharing";
 import t from "../../i18n/components-sharing";
 import LoadMoreButton from "../LoadMoreButton.vue";
+import { plainTitle } from "../../objects/relationsApi";
 
 /**
  * „Anonymní odkazy“ of one page: the links with their state and a confirmed Zneplatnit (the words of Nastavení
@@ -133,7 +134,7 @@ const steps = computed<FlowStep[]>(() => [
   { id: "link", label: t.links.stepLink.label, icon: "link", title: t.links.stepLink.title, hint: t.links.stepLink.hint, final: true },
 ]);
 const summary = computed<SummaryItem[]>(() => [
-  { key: "page", icon: "file-text", label: t.links.page, value: props.pageTitle },
+  { key: "page", icon: "file-text", label: t.links.page, value: plainTitle(props.pageTitle) },
   { key: "name", icon: "pencil", label: t.links.stepName.label, value: name.value.trim() },
   { key: "expires", icon: "calendar", label: t.links.validUntilLabel, value: formatDateTime(expiry.value) },
   { key: "who", icon: "globe", label: t.links.whoOpens, value: t.links.anyone },
@@ -258,7 +259,7 @@ onUnmounted(() => { disposed = true; issued.value = undefined; });
     </SettingsSection>
 
     <ConfirmDialog :open="!!revoking" :title="t.links.revokeTitle" :confirm-label="t.links.revokeConfirm" confirm-icon="unlink" :cancel-label="t.links.keep" :busy="busy" :error="revokeError" @confirm="revoke" @cancel="revoking = undefined">
-      <p>{{ t.links.revokeLink }} <strong>{{ revoking?.name }}</strong> {{ t.links.revokeOn(pageTitle) }}</p>
+      <p>{{ t.links.revokeLink }} <strong>{{ revoking?.name }}</strong> {{ t.links.revokeOn(plainTitle(pageTitle)) }}</p>
     </ConfirmDialog>
   </div>
 </template>

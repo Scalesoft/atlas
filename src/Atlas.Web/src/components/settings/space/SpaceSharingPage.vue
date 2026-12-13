@@ -23,6 +23,8 @@ import { disclosureHooks } from "../disclosure";
 import { useSettingsFlash } from "../flash";
 import type { StatusTone } from "../types";
 import LoadMoreButton from "../../LoadMoreButton.vue";
+import InlineMarkdown from "../../InlineMarkdown.vue";
+import { plainTitle } from "../../../objects/relationsApi";
 
 // Sdílení of a space: the anonymous links policy (turning it off revokes every active link, so it
 // asks first) and the inventory of the space's links, fifty at a time, each revocable. `embedded` renders the same
@@ -134,7 +136,7 @@ async function revoke() {
     links.value = page.items;
     hasMore.value = page.hasMore;
     revoking.value = undefined;
-    flash.notify(t.sharing.revoked(link.name, link.pageTitle), { icon: "unlink" });
+    flash.notify(t.sharing.revoked(link.name, plainTitle(link.pageTitle)), { icon: "unlink" });
   } catch (failure) {
     if (current(id, spaceId)) revokeError.value = errorMessage(failure);
   } finally {
@@ -193,7 +195,8 @@ function detail(link: ShareLink) {
       <InlineReveal :open="links.length > 0 || policy.enabled">
       <SettingsSection :title="t.sharing.spaceLinks" icon="link" :count="links.length" :description="active ? t.sharing.validNow(active, hasMore) : undefined">
         <SettingsList v-if="links.length" :label="t.sharing.list">
-          <SettingsListRow v-for="link in links" :key="link.id" :title="link.pageTitle" :description="detail(link)" icon="file-text" :data-share-link="link.id" :menu="link.status === 'active' && !busy ? [{ id: 'revoke', label: t.sharing.revoke, icon: 'unlink', shortcut: 'Delete', destructive: true }] : undefined" :menu-label="t.sharing.revokeLink(link.name)" @select="revoking = link; revokeError = ''">
+          <SettingsListRow v-for="link in links" :key="link.id" :title="plainTitle(link.pageTitle)" :description="detail(link)" icon="file-text" :data-share-link="link.id" :menu="link.status === 'active' && !busy ? [{ id: 'revoke', label: t.sharing.revoke, icon: 'unlink', shortcut: 'Delete', destructive: true }] : undefined" :menu-label="t.sharing.revokeLink(link.name)" @select="revoking = link; revokeError = ''">
+            <template #title><InlineMarkdown :text="link.pageTitle" /></template>
             <template #meta>
               <StatusBadge :tone="statusBadge[link.status].tone" :icon="statusBadge[link.status].icon" :label="link.status === 'active' ? t.sharing.until(formatDateTime(link.expiresAt)) : statusBadge[link.status].label" size="sm" />
             </template>
@@ -215,7 +218,7 @@ function detail(link: ShareLink) {
       <p>{{ t.sharing.disableNote }}</p>
     </ConfirmDialog>
     <ConfirmDialog :open="!!revoking" :title="t.sharing.revokeTitle" :confirm-label="t.sharing.revokeTitle" confirm-icon="unlink" :cancel-label="t.sharing.keep" :busy="busy" :error="revokeError" @confirm="revoke" @cancel="revoking = undefined">
-      <p>{{ t.sharing.revokeLead }} <strong>{{ revoking?.name }}</strong> {{ t.sharing.revokeMid }} {{ revoking?.pageTitle }} {{ t.sharing.revokeTail }}</p>
+      <p>{{ t.sharing.revokeLead }} <strong>{{ revoking?.name }}</strong> {{ t.sharing.revokeMid }} <InlineMarkdown :text="revoking?.pageTitle ?? ''" /> {{ t.sharing.revokeTail }}</p>
     </ConfirmDialog>
   </component>
 </template>

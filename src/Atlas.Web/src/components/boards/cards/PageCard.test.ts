@@ -29,6 +29,16 @@ it("shows the page: title, space, the first text and a link that opens it", asyn
   expect(wrapper!.emitted("open")).toHaveLength(1);
 });
 
+it("draws a Markdown title as inline marks and names it plainly in its tooltip", async () => {
+  // The Markdown reader loads only for a title with markup (InlineMarkdown): loaded first, so a cold transform does not count against the wait.
+  await Promise.all([import("../../../boards/editorBlocks"), import("../text/boardMarkdownText")]);
+  show({ target: { ...target, title: "Plán **vydání**" } });
+  const title = wrapper!.get(".bcard-title");
+  await vi.waitFor(() => expect(title.find("strong").text()).toBe("vydání"));
+  expect(title.text()).toBe("Plán vydání");
+  expect(title.attributes("title")).toBe("Plán vydání");
+});
+
 // 3.6 (owner, 2026-11-06): no „Upravit“ on the card; the board edits the page by Enter, F2 and a double-click (BoardCanvas).
 it("has no „Upravit“, not even for who may edit the page", () => {
   show({ target: { ...target, canEdit: true } });

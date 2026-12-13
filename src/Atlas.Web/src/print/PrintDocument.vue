@@ -9,6 +9,7 @@ import { formatPragueDay } from "../formatDate";
 import { editorChrome, editorOutline } from "../editor/editorSetup";
 import type { PrintSnapshot } from "./main";
 import { dropNeutralFilter } from "./printImages";
+import InlineMarkdown from "../components/InlineMarkdown.vue";
 const props = defineProps<{ snapshot: PrintSnapshot }>();
 const emit = defineEmits<{ ready: []; failure: [error: unknown] }>();
 const value = readDocument(props.snapshot.contentJson);
@@ -59,7 +60,7 @@ onMounted(async () => {
   <main>
     <section class="print-cover">
       <p class="print-kicker">{{ snapshot.space }} · Dokumentace</p>
-      <h1>{{ snapshot.title }}</h1>
+      <h1><InlineMarkdown :text="snapshot.title" /></h1>
       <dl v-if="['revision', 'state', 'revisionDate', 'exportedAt'].some(shows)" class="print-metadata">
         <div v-if="shows('revision')"><dt>Revize dokumentu</dt><dd>{{ snapshot.version }}</dd></div>
         <div v-if="shows('state')"><dt>Stav revize</dt><dd>{{ snapshot.isPublished ? 'Publikovaná' : 'Pracovní' }}</dd></div>
@@ -69,7 +70,7 @@ onMounted(async () => {
       <p v-if="shows('pageId')" class="print-identity">ID stránky · {{ snapshot.pageId }}</p>
     </section>
     <article class="print-content">
-      <h1 class="print-document-title">{{ snapshot.title }}</h1>
+      <h1 class="print-document-title"><InlineMarkdown :text="snapshot.title" /></h1>
       <!-- @vue-generic {'rich'} -->
       <MarkdownEditor v-if="loaded" :model-value="value" profile="rich" ariaLabel="Tisková sestava dokumentu" :plugins="plugins" readonly
         :code-block="codeBlock" v-bind="editorChrome" :outline="editorOutline" :show-block-add-button="false" :fullscreenable="false"

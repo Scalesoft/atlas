@@ -5,6 +5,7 @@ import t from "../../i18n/ai-answer";
 import { Button } from "../ui/button";
 import StatusBadge from "../settings/StatusBadge.vue";
 import { sourceLabel, sourceRoute } from "./aiAnswerText";
+import { plainTitle } from "../../plainTitle";
 
 /**
  * The sources of an answer, named wherever they appear (UX design §6.3). Not a search result row: that one is bound to App.vue
@@ -42,7 +43,7 @@ const open = (source: AiSourceView, event: MouseEvent) => {
         :href="sourceRoute(source)"
         :data-source-chip="source.number"
         :style="hiddenNumbers.includes(source.number) ? { visibility: 'hidden' } : undefined"
-        :aria-label="t.citation.source(source.number, source.title)"
+        :aria-label="t.citation.source(source.number, plainTitle(source.title))"
         @mouseenter="emit('highlight', source.number)"
         @mouseleave="emit('highlight', null)"
         @focus="emit('highlight', source.number)"

@@ -8,6 +8,8 @@ import { Input } from './ui/input';
 import EmptyState from './settings/EmptyState.vue';
 import { foldText } from '../lib/foldText';
 import { Button } from './ui/button';
+import InlineMarkdown from './InlineMarkdown.vue';
+import { plainTitle } from '../objects/relationsApi';
 
 type Location = { id: string; parentId: string | null; title: string; canEdit: boolean; sortOrder?: number };
 const props = defineProps<{ modelValue: string; items: Location[]; label: string; rootLabel?: string; excluded?: Set<string>; disabled?: boolean }>();
@@ -22,21 +24,21 @@ const children = computed(() => {
     const parent = item.parentId && byId.value.has(item.parentId) ? item.parentId : '';
     const group = map.get(parent) ?? []; group.push(item); map.set(parent, group);
   }
-  for (const group of map.values()) group.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title, 'cs'));
+  for (const group of map.values()) group.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || plainTitle(a.title).localeCompare(plainTitle(b.title), 'cs'));
   return map;
 });
 function path(item: Location) {
-  const names = [item.title], seen = new Set([item.id]);
+  const names = [plainTitle(item.title)], seen = new Set([item.id]);
   let parent = item.parentId ? byId.value.get(item.parentId) : undefined;
   while (parent && !seen.has(parent.id)) {
-    names.unshift(parent.title); seen.add(parent.id); parent = parent.parentId ? byId.value.get(parent.parentId) : undefined;
+    names.unshift(plainTitle(parent.title)); seen.add(parent.id); parent = parent.parentId ? byId.value.get(parent.parentId) : undefined;
   }
   return names.join(' / ');
 }
 const selectedPath = computed(() => byId.value.has(props.modelValue) ? path(byId.value.get(props.modelValue)!) : props.rootLabel ?? t.loc.rootLevel);
 const rows = computed(() => {
   const query = foldText(search.value.trim());
-  if (query) return props.items.filter(item => !props.excluded?.has(item.id) && foldText(item.title).includes(query)).map(item => ({ ...item, depth: 0 }));
+  if (query) return props.items.filter(item => !props.excluded?.has(item.id) && foldText(plainTitle(item.title)).includes(query)).map(item => ({ ...item, depth: 0 }));
   const result: (Location & { depth: number })[] = [], seen = new Set<string>();
   const pending = (children.value.get('') ?? []).map(item => ({ ...item, depth: 0 })).reverse();
   while (pending.length) {
@@ -104,9 +106,9 @@ watch([() => props.modelValue, byId], () => {
         :aria-selected="modelValue === item.id" :aria-disabled="!item.canEdit || disabled" :title="item.canEdit ? undefined : t.loc.readOnlyReason" :aria-description="item.canEdit ? undefined : t.loc.readOnlyReason" :aria-expanded="!search && children.has(item.id) ? expanded.has(item.id) : undefined"
         :tabindex="!disabled && focused === item.id ? 0 : -1" :data-first="item.id === first?.id || undefined" class="location-row" :style="{ paddingLeft: `${10 + Math.min(item.depth, 12) * 18}px` }"
         @focus="focused = item.id" @keydown="keys($event, item.id)" @click="select(item.id)">
-        <button v-if="!search && children.has(item.id)" type="button" tabindex="-1" class="location-expand" :data-open="expanded.has(item.id) || undefined" :disabled="disabled" :aria-label="`${expanded.has(item.id) ? t.loc.collapse : t.loc.expand} ${item.title}`" @click.stop="toggle(item.id)"><AtlasIcon name="right" :size="14" /></button>
+        <button v-if="!search && children.has(item.id)" type="button" tabindex="-1" class="location-expand" :data-open="expanded.has(item.id) || undefined" :disabled="disabled" :aria-label="`${expanded.has(item.id) ? t.loc.collapse : t.loc.expand} ${plainTitle(item.title)}`" @click.stop="toggle(item.id)"><AtlasIcon name="right" :size="14" /></button>
         <AtlasIcon v-else name="page" :size="15" class="location-leaf" />
-        <span>{{ item.title }}<small v-if="search">{{ path(item) }}</small></span><AtlasIcon v-if="modelValue === item.id" name="check" :size="16" />
+        <span><InlineMarkdown :text="item.title" /><small v-if="search">{{ path(item) }}</small></span><AtlasIcon v-if="modelValue === item.id" name="check" :size="16" />
       </div>
       <EmptyState v-if="search && !rows.length" inline icon="search" class="location-empty" :title="t.loc.noMatch" />
       <Button v-if="rows.length > limit" type="button" variant="ghost" class="location-more" :disabled="disabled" @click="limit += 80">{{ t.loc.showMore(rows.length - limit) }}</Button>

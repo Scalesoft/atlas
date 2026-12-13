@@ -31,6 +31,8 @@ import { useSettingsFlash } from "../flash";
 import { useSettingsRoute } from "../useSettingsRoute";
 import type { ChoiceOption } from "../types";
 import LoadMoreButton from "../../LoadMoreButton.vue";
+import InlineMarkdown from "../../InlineMarkdown.vue";
+import { plainTitle } from "../../../objects/relationsApi";
 
 /**
  * Stav obsahu (5.2, plan §6): what of a space is verified, what expires and what people actually read, in existing parts only: StatTile row that sets
@@ -188,7 +190,7 @@ async function trash(item: ContentHealthItem) {
   failure.value = undefined;
   try {
     const { undo } = await props.api.trash(props.spaceId, item.pageId);
-    toaster.success(t.health.trashed(item.title), { undo: () => void undo().then(() => load(false, true), (error) => toaster.error(errorMessage(error))) });
+    toaster.success(t.health.trashed(plainTitle(item.title)), { undo: () => void undo().then(() => load(false, true), (error) => toaster.error(errorMessage(error))) });
     await reload(inList);
   } catch (error) {
     failure.value = error instanceof ApiError && error.code === "subtree_confirmation_required"
@@ -233,7 +235,7 @@ const rowMenu = (item: ContentHealthItem) => [
 ];
 const rowAction = (item: ContentHealthItem, id: string) => { if (id === "verify") void verify([item]); else if (id === "steward") openPicker([item]); else if (id === "open") openPage(item.pageId); else void trash(item); };
 
-const rowText = (item: ContentHealthItem) => [item.path.length ? item.path.join(t.health.pathSep) : "", t.health.steward(item.stewardName)].filter(Boolean).join(" · ");
+const rowText = (item: ContentHealthItem) => [item.path.length ? item.path.map(plainTitle).join(t.health.pathSep) : "", t.health.steward(item.stewardName)].filter(Boolean).join(" · ");
 const rowDetail = (item: ContentHealthItem) => [t.health.readers(item.readers, periodDays()), t.health.lastPublished(item.lastPublishedAt ? formatDate(item.lastPublishedAt) : null)].join(" · ");
 const enabled = computed(() => !data.value || data.value.enabled);
 const empty = computed(() => !!data.value && !loading.value && !items.value.length);
@@ -273,9 +275,10 @@ const empty = computed(() => !!data.value && !loading.value && !items.value.leng
               <Button variant="outline" size="sm" type="button" :disabled="busy" data-health-from-author @click="fromAuthor"><AtlasIcon name="history" :size="15" />{{ t.health.fromAuthor }}</Button>
             </BulkSelectBar>
             <SettingsList v-if="items.length" :label="t.health.list">
-              <SettingsListRow v-for="(item, index) in items" :key="item.pageId" :title="item.title" :description="rowText(item)" :tabindex="index === active ? 0 : -1" class="health-row bulk-row" :menu="rowMenu(item)" :menu-label="t.health.rowActions(item.title)" :more="actionable(item)" data-health-row :data-page="item.pageId" :data-selected="selection.has(item.pageId) || undefined" @select="rowAction(item, $event)" @keydown="rowKey($event, index)" @focusin="active = index">
+              <SettingsListRow v-for="(item, index) in items" :key="item.pageId" :title="plainTitle(item.title)" :description="rowText(item)" :tabindex="index === active ? 0 : -1" class="health-row bulk-row" :menu="rowMenu(item)" :menu-label="t.health.rowActions(plainTitle(item.title))" :more="actionable(item)" data-health-row :data-page="item.pageId" :data-selected="selection.has(item.pageId) || undefined" @select="rowAction(item, $event)" @keydown="rowKey($event, index)" @focusin="active = index">
+                <template #title><InlineMarkdown :text="item.title" /></template>
                 <!-- A row it cannot verify keeps the checkbox's room (the titles stay in one line) without the checkbox. -->
-                <template #leading><Checkbox :model-value="selection.has(item.pageId)" :aria-label="t.health.selectRow(item.title)" tabindex="-1" class="bulk-box" :class="{ invisible: !actionable(item) }" :disabled="!actionable(item)" @update:model-value="selection.toggle(item.pageId)" /></template>
+                <template #leading><Checkbox :model-value="selection.has(item.pageId)" :aria-label="t.health.selectRow(plainTitle(item.title))" tabindex="-1" class="bulk-box" :class="{ invisible: !actionable(item) }" :disabled="!actionable(item)" @update:model-value="selection.toggle(item.pageId)" /></template>
                 <template #meta>
                   <span class="health-detail">{{ rowDetail(item) }}</span>
                   <StatusBadge :tone="verificationTone(item.state)" :icon="verificationIcon(item.state)" :label="verificationLabel(item)" size="sm" :data-health-state="item.state" />

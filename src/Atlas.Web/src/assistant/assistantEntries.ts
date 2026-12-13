@@ -3,6 +3,7 @@ import { glow, scrollBehavior } from "../motion/aiMotion";
 import { unfoldTo } from "../editor/headingFold";
 import { aiTarget } from "../assist/aiIntents";
 import t from "../i18n/assistant";
+import { plainTitle } from "../plainTitle";
 import { NO_CONTEXT, QUESTION_MAX_LENGTH, selectionPrefix, useAssistant, type AssistantContext } from "./useAssistant";
 
 // The entries of the Assistant that App.vue wires (plan phase 3 §15): what the screen is about, the two palette commands and
@@ -28,7 +29,7 @@ export function assistantContextFor({ documentOpen, editing, page, space, canWri
   if (!reading && !spaceFor) return NO_CONTEXT;
   return {
     pageId: reading ? page!.id : null,
-    pageTitle: reading ? page!.title : null,
+    pageTitle: reading ? plainTitle(page!.title) : null,
     spaceId: spaceFor?.id ?? null,
     spaceName: spaceFor?.name ?? null,
     canWrite: !!canWrite && !!spaceFor,

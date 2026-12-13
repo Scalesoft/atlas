@@ -3,6 +3,7 @@ import t from "../../i18n/components-history";
 import { locale } from "../../i18n";
 import { requirementStateLabel } from "../../projector/requirementSummary";
 import type { RequirementState } from "../../projector/requirementTypes";
+import { plainTitle } from "../../objects/relationsApi";
 
 const stateWord = (code: string) => {
   const label = code in { planned: 1, waiting_for_input: 1, in_progress: 1, done: 1, blocked: 1, not_applicable: 1 } ? requirementStateLabel(code as RequirementState) : code;
@@ -13,7 +14,7 @@ const names = (list: string[]) => list.length > 3 ? t.summary.names(list.slice(0
 /** What changed in the components, in human Czech: „3 požadavky → Hotovo“, „+2 požadavky“, „Kontakty +Jana Nováková“. */
 export function describeChanges(c: RevisionChanges): string[] {
   const lines: string[] = [];
-  if (c.titleBefore !== null) lines.push(t.summary.titleChanged(c.titleBefore));
+  if (c.titleBefore !== null) lines.push(t.summary.titleChanged(plainTitle(c.titleBefore)));
   const byTarget = new Map<string, number>();
   for (const s of c.states) byTarget.set(s.to, (byTarget.get(s.to) ?? 0) + 1);
   for (const [to, n] of byTarget) lines.push(`${t.summary.requirements(n)} → ${stateWord(to)}`);

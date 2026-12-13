@@ -6,6 +6,7 @@ import AtlasIcon from "../components/AtlasIcon.vue";
 import { useToast } from "../composables/useToast";
 import t from "../i18n/projector";
 import pageText from "../i18n/projector-page";
+import { plainTitle } from "../plainTitle";
 import { catalogChanged, catalogOf, isCatalogPage } from "./requirementCatalog";
 import type { ProjectorHost } from "./requirementsPlugin";
 
@@ -60,7 +61,7 @@ async function create() {
       return;
     }
     props.close();
-    toast.success(pageText.deploymentCreated(page.title), { action: { label: pageText.open, run: () => props.host.open(page.id) } });
+    toast.success(pageText.deploymentCreated(plainTitle(page.title)), { action: { label: pageText.open, run: () => props.host.open(page.id) } });
   } catch (failure) { error.value = errorMessage(failure); } finally { busy.value = false; }
 }
 async function toggleCatalog() {
@@ -77,7 +78,7 @@ async function toggleCatalog() {
 
 <template>
   <div v-if="created" class="md-context-fields summary-menu-created" role="status" data-summary-created>
-    <p class="md-context-field-wide summary-menu-done"><AtlasIcon name="circle-check" :size="16" />{{ pageText.deploymentCreated(created.title) }}</p>
+    <p class="md-context-field-wide summary-menu-done"><AtlasIcon name="circle-check" :size="16" />{{ pageText.deploymentCreated(plainTitle(created.title)) }}</p>
     <div class="md-context-field-wide summary-menu-note">{{ t.summaryMenu.accessPartial }}:
       <ul class="summary-menu-warnings"><li v-for="warning in created.warnings" :key="warning"><AtlasIcon name="info" :size="14" />{{ warning }}</li></ul>
     </div>

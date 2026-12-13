@@ -21,6 +21,7 @@ import { formatNumber } from "../../../../i18n";
 import t from "../../../../i18n/settings-ai";
 import { isIndexBuildComplete, isMissingEndpoint, pagesText, type AiProfileView, type GenerationMode, type GenerationState, type GenerationView, type IndexStatus } from "./aiAdmin";
 import { useSettingsFlash } from "../../flash";
+import InlineMarkdown from "../../../InlineMarkdown.vue";
 
 /**
  * Index: the generations of the knowledge index and the actions that start one. Postavit index (the
@@ -171,7 +172,7 @@ onBeforeUnmount(() => (disposed = true));
             </dl>
             <div v-if="active.missing.length" class="ai-missing" data-ai-missing>
               <p class="st-note"><AtlasIcon name="triangle-alert" :size="15" />{{ t.index.notIndexed(pagesText(active.missing.length)) }}<template v-if="active.eligiblePages - active.indexedPages > active.missing.length">{{ " " + t.index.shownFirst(active.missing.length) }}</template>.</p>
-              <ul><li v-for="page in active.missing.slice(0, 20)" :key="page.pageId"><a class="st-link" :href="`#/pages/${page.pageId}`">{{ page.title }}</a></li></ul>
+              <ul><li v-for="page in active.missing.slice(0, 20)" :key="page.pageId"><a class="st-link" :href="`#/pages/${page.pageId}`"><InlineMarkdown :text="page.title" /></a></li></ul>
             </div>
             <p v-if="status.queue.pending || status.queue.failing" class="st-note" data-ai-queue><AtlasIcon name="clock" :size="15" />{{ t.overview.queue(status.queue.pending, status.queue.failing) }}<template v-if="status.queue.oldestPendingAt"> · {{ t.index.oldestSince(formatDateTime(status.queue.oldestPendingAt)) }}</template>. {{ t.index.catchUp }}</p>
           </template>

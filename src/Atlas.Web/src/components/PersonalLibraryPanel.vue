@@ -18,6 +18,8 @@ import t from "../i18n/components-personal";
 // The rows enter one after another with the settings design system's step (--st-stagger).
 import "./settings/settings.css";
 import LoadMoreButton from "./LoadMoreButton.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
+import { plainTitle } from "../objects/relationsApi";
 
 // `embedded`: inside a page that already has the title and the refresh action (Váš profil → Historie
 // návštěv). It drops the own heading and padding; `#empty` and `#error` let that page use its own states.
@@ -90,9 +92,9 @@ onBeforeUnmount(() => { disposed = true; generation++; abort?.abort(); });
     <slot v-else-if="!error && !items.length" name="empty" :text="emptyText"><EmptyState :icon="presentation.icon" :title="presentation.emptyTitle" :text="presentation.emptyHint || undefined" /></slot>
     <ul v-if="items.length" class="library-items" :aria-label="presentation.title">
       <li v-for="(item, index) in items" :key="item.id" :style="{ '--i': Math.min(index % pageSize, 8) }">
-        <a class="library-item" :href="contentItemLink(item)" :aria-label="item.type === 'board' ? t.panel.openBoard(item.title) : t.panel.openPage(item.title)" :data-library-type="item.type ?? 'page'" @click="select(item, $event)">
+        <a class="library-item" :href="contentItemLink(item)" :aria-label="item.type === 'board' ? t.panel.openBoard(plainTitle(item.title)) : t.panel.openPage(plainTitle(item.title))" :data-library-type="item.type ?? 'page'" @click="select(item, $event)">
           <span class="library-document-icon"><AtlasIcon :name="item.type === 'board' ? 'layout-dashboard' : 'page'" :size="22" /></span>
-          <span class="library-copy"><strong>{{ item.title }}</strong><span class="library-meta">{{ item.spaceName }}<template v-if="item.parentTitle"><span aria-hidden="true"> › </span>{{ item.parentTitle }}</template><template v-if="!item.isPublished || item.version > (publishedVersion(item) ?? 0)"><span aria-hidden="true"> · </span><PageStatusBadge hide-published :is-published="item.isPublished" :version="item.version" :published-version="publishedVersion(item)" /></template></span><ChannelBadge v-if="tab === 'updates'" class="library-channel" :channel="item.publicationChannel" :token="item.publicationApiToken" detailed />
+          <span class="library-copy"><strong><InlineMarkdown :text="item.title" /></strong><span class="library-meta">{{ item.spaceName }}<template v-if="item.parentTitle"><span aria-hidden="true"> › </span><InlineMarkdown :text="item.parentTitle" /></template><template v-if="!item.isPublished || item.version > (publishedVersion(item) ?? 0)"><span aria-hidden="true"> · </span><PageStatusBadge hide-published :is-published="item.isPublished" :version="item.version" :published-version="publishedVersion(item)" /></template></span><ChannelBadge v-if="tab === 'updates'" class="library-channel" :channel="item.publicationChannel" :token="item.publicationApiToken" detailed />
           <span v-if="tab === 'updates' && item.changeSummary" class="library-change-summary" :title="item.changeSummary">{{ item.changeSummary }}</span></span>
           <span v-if="item.isFavorite" class="library-favorite" :aria-label="item.type === 'board' ? t.panel.favoriteBoard : t.panel.favoritePage"><AtlasIcon name="star" :size="16" /></span>
           <Tooltip v-if="timestamp(item)"><TooltipTrigger as-child><time :datetime="timestamp(item)!">{{ formatDateTime(timestamp(item)) }}</time></TooltipTrigger><TooltipContent>{{ tab === 'recent' ? t.panel.lastOpened : t.panel.lastPublished }}</TooltipContent></Tooltip>

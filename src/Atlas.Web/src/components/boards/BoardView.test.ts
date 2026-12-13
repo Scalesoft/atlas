@@ -5,10 +5,13 @@ import { loadMarkdownDialect } from "@atlas/markdown/core";
 import { nextTick, onBeforeUnmount } from "vue";
 import { toast } from "vue-sonner";
 import { hasUnsavedWork } from "../../lib/unsavedWork";
+import { leaveTitle, titleField, titleText, typeTitle } from "../../testing/documentTitle";
 
 // The board waits for the editor's dialect (BoardView `dialectSettled`); loaded cold it outlasted the first tests' flushPromises.
 // The undo wedge is a lazy chunk (990238839); cold, its first import outlasted a flushPromises too.
 beforeAll(() => Promise.all([loadMarkdownDialect(), import("../PageUndoWedge.vue")]), 60_000);
+/** Enter in the title, with its key code: ProseMirror reads a key by it. */
+const enter = (field: HTMLElement) => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() } }));
 import { ApiError } from "../../api";
@@ -70,7 +73,7 @@ it("says whether changes are saved, waiting offline or refused, next to the boar
   status("online");
   await flushPromises();
   const badge = () => wrapper!.get("[data-board-status]").text();
-  expect((wrapper.get(".board-view-title textarea").element as HTMLTextAreaElement).value).toBe("Plán");
+  await vi.waitFor(() => expect(titleText(wrapper!.element)).toBe("Plán"));
   expect(badge()).toBe("Uloženo");
 
   await wrapper.get('[data-board-item="a"]').trigger("keydown", { key: "Delete" });
@@ -117,7 +120,8 @@ it("zooms the board, not the browser page, with Ctrl and the wheel anywhere whil
   expect(zoom(wrapper.get("[data-board-placeholder]").element)).toBe(true);
   await flushPromises();
   // Over the board's title row and over a menu outside it (a popover lives in the body): the board zooms.
-  expect(zoom(wrapper.get(".board-view-title textarea").element)).toBe(true);
+  await vi.waitFor(() => expect(titleField(wrapper!.element)).not.toBeNull());
+  expect(zoom(titleField(wrapper.element)!)).toBe(true);
   await flushPromises();
   expect(wrapper.get("[data-board-zoom]").text()).toBe("115 %");
   expect(zoom(document.body.appendChild(document.createElement("div")))).toBe(true);
@@ -155,22 +159,23 @@ it("sits in the page's frame: reports itself to the shell's bar and is renamed i
   expect(wrapper.find("[data-board-back]").exists()).toBe(false);
   expect(wrapper.emitted("meta")).toEqual([[{ spaceId: "s1", title: "Plán", canEdit: true }]]);
   expect(wrapper.emitted("peers")?.at(-1)).toEqual([[]]);
-  const field = wrapper.get<HTMLTextAreaElement>(".board-view-title textarea");
-  expect(field.attributes("aria-label")).toBe("Název tabule");
-  await field.trigger("focus");
-  await field.setValue("Plán vydání ");
-  await field.trigger("keydown", { key: "Enter" });
-  await field.trigger("blur");
+  await vi.waitFor(() => expect(titleField(wrapper!.element)).not.toBeNull());
+  const field = titleField(wrapper.element)!;
+  expect(field.getAttribute("aria-label")).toBe("Název tabule");
+  field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  await typeTitle("Plán vydání ", wrapper.element);
+  enter(field);
+  leaveTitle(wrapper.element);
   await flushPromises();
   expect(api.submit).toHaveBeenCalledTimes(1);
   expect(api.submit.mock.calls[0]).toEqual(["b1", expect.any(String), [{ type: "rename", title: "Plán vydání" }], undefined]);
   expect(wrapper.emitted("meta")?.at(-1)).toEqual([{ spaceId: "s1", title: "Plán vydání", canEdit: true }]);
   // An emptied title goes back to the saved one and sends nothing.
-  await field.trigger("focus");
-  await field.setValue("  ");
-  await field.trigger("blur");
+  field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  await typeTitle("  ", wrapper.element);
+  leaveTitle(wrapper.element);
   await flushPromises();
-  expect(field.element.value).toBe("Plán vydání");
+  expect(titleText(wrapper.element)).toBe("Plán vydání");
   expect(api.submit).toHaveBeenCalledTimes(1);
 });
 
@@ -180,10 +185,11 @@ it("renames like every rename: Enter saves and gives the keys to the board, a to
   const api = { get: vi.fn(async () => board), submit: vi.fn(async (..._args: unknown[]) => ({ sequence: ++sequence, duplicate: false })), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
   wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } });
   await flushPromises();
-  const field = wrapper.get<HTMLTextAreaElement>(".board-view-title textarea");
-  field.element.focus();
-  await field.setValue("Plán vydání");
-  await field.trigger("keydown", { key: "Enter" });
+  await vi.waitFor(() => expect(titleField(wrapper!.element)).not.toBeNull());
+  const field = titleField(wrapper.element)!;
+  field.focus();
+  await typeTitle("Plán vydání", wrapper.element);
+  enter(field);
   await flushPromises();
   expect(document.activeElement).toBe(wrapper.get("[data-board-surface]").element);
   expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán vydání" }]);
@@ -203,11 +209,11 @@ it("renames like every rename: Enter saves and gives the keys to the board, a to
   await flushPromises();
   expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán" }]);
   // Esc throws the draft away (a single-line field, P3) and also leaves the keys on the board.
-  field.element.focus();
-  await field.setValue("Jiný");
-  await field.trigger("keydown", { key: "Escape" });
+  field.focus();
+  await typeTitle("Jiný", wrapper.element);
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
   await flushPromises();
-  expect(field.element.value).toBe("Plán");
+  expect(titleText(wrapper.element)).toBe("Plán");
   expect(document.activeElement).toBe(wrapper.get("[data-board-surface]").element);
   expect(api.submit).toHaveBeenCalledTimes(4);
 });
@@ -219,12 +225,13 @@ it("saves the title on Enter also while the canvas takes no focus (hidden behind
   await flushPromises();
   // Chrome does not focus an element under display:none; jsdom would.
   vi.spyOn(wrapper.get<HTMLElement>("[data-board-surface]").element, "focus").mockImplementation(() => undefined);
-  const field = wrapper.get<HTMLTextAreaElement>(".board-view-title textarea");
-  field.element.focus();
-  await field.setValue("Plán vydání");
-  await field.trigger("keydown", { key: "Enter" });
+  await vi.waitFor(() => expect(titleField(wrapper!.element)).not.toBeNull());
+  const field = titleField(wrapper.element)!;
+  field.focus();
+  await typeTitle("Plán vydání", wrapper.element);
+  enter(field);
   await flushPromises();
-  expect(document.activeElement).not.toBe(field.element);
+  expect(document.activeElement).not.toBe(field);
   expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán vydání" }]);
 });
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { leaveTitle, titleField, titleText, typeTitle } from "./testing/documentTitle";
 import { toast } from "vue-sonner";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -32,7 +33,7 @@ const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role=menu] 
 /** A button of the open UnsavedChangesDialog (Zůstat, Zahodit, Uložit); undefined while it is not asking. */
 const leaveButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find(item => item.textContent?.trim() === label);
 /** The title field's text (a writer's title is a textarea, not a heading; 3.6-A). */
-const titleOf = (app: VueWrapper) => (app.get('.document-title-text').element as HTMLTextAreaElement).value;
+const titleOf = (app: VueWrapper) => titleText(app.element);
 /** The collaboration session as the editor reports it once it has joined and synced: only then a checkpoint can be saved (3.6-B). */
 const synced = { enabled: true, canSave: true, connection: 'online', pendingChanges: 0, projectionSave: 'current', error: null, generation: 'session' };
 /**
@@ -306,7 +307,7 @@ describe("navigation responses belong to the authenticated account", () => {
     const leave = new Event(MARKDOWN_LEAVE_START_EVENT, { cancelable: true });
     window.dispatchEvent(leave);
     expect(leave.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(app.get('.document-header .document-title-text').element);
+    expect(document.activeElement).toBe(titleField(app.element));
   });
   it('opens page-tag results without requiring a text query and restores the tag through history', async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

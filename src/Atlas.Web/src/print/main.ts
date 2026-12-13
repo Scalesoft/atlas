@@ -3,6 +3,7 @@ import "@fontsource-variable/dm-sans";
 import "@atlas/markdown/styles/base.css";
 import "@atlas/markdown/themes/midnight.css";
 import "./print.css";
+import { plainTitle } from "../plainTitle";
 
 export interface PrintSnapshot {
   sourceOrigin: string; title: string; space: string; version: number; isPublished: boolean;
@@ -20,7 +21,7 @@ let failedImage = false;
 document.addEventListener("error", event => { if (event.target instanceof HTMLImageElement) failedImage = true; }, true);
 // Invoked only inside the server's credential-free, network-isolated browser context.
 window.atlasPrint = async snapshot => {
-  document.title = snapshot.title;
+  document.title = plainTitle(snapshot.title);
   const { default: PrintDocument } = await import("./PrintDocument.vue");
   await new Promise<void>((resolve, reject) => {
     const app = createApp(PrintDocument, { snapshot, onReady: resolve, onFailure: reject });

@@ -102,20 +102,7 @@ export function typeInfo(typeId: string) {
   return { label, plural: label, icon: "box" };
 }
 
-/**
- * The plain-text projection of a title (every text of an object is inline Markdown): what a list, a tooltip, a sort and a graph
- * card show as its words. Marks, links and escapes are gone, block prefixes too.
- */
-export function plainTitle(markdown: string | null | undefined): string {
-  return (markdown ?? "").split("\n").map(line => line.replace(/^\s*(?:#{1,6}\s+|>\s?|[-+*]\s+|\d+[.)]\s+)/, ""))
-    .join(" ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-    .replace(/(?<![\w\\*])([*_])(?=\S)(.+?)(?<=\S)\1(?![\w*])/g, "$2")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\\([\\`*_{}[\]()#+.!|<>~-])/g, "$1")
-    .replace(/\s+/g, " ").trim();
-}
+export { plainTitle } from "../plainTitle";
 
 /** An edge that touches an object, seen from it: `out` leads away from it, `in` leads to it; `node` is the other end (an id that is no node is a broken one). */
 export interface Neighbour { key: string; edge: RelationEdge; direction: "out" | "in"; node: RelationNode | undefined; readable: boolean }

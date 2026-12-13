@@ -178,6 +178,20 @@ describe("page organization", () => {
     expect(wrapper!.emitted("changed")).toEqual([[{ kind: "untrash", affectedIds: ["trashed"] }]]);
   });
 
+  it("shows a Markdown title as its marks in the trash and its plain text in the labels", async () => {
+    vi.mocked(organizationApi.tree).mockResolvedValue(tree());
+    vi.mocked(organizationApi.trashList).mockResolvedValue({ ...trashList(), items: [{ ...trashList().items[0]!, title: "Plán **vydání**" }] });
+    wrapper = mount(PageOrganizationPanel, { props: { spaceId: "space", spaceRole: "Admin", isWikiAdmin: false }, attachTo: document.body });
+    await flushPromises();
+    const row = wrapper.get('[data-trash-row="trashed"]');
+    expect(row.text()).not.toContain("**");
+    // The Markdown reader loads lazily; until then the row reads the plain text.
+    await vi.waitFor(() => expect(row.get("strong strong").text()).toBe("vydání"));
+    expect(row.get("[data-trash-restore]").attributes("aria-label")).toBe("Obnovit: Plán vydání");
+    await row.get("[data-trash-restore]").trigger("click"); await flushPromises();
+    expect(wrapper.get(".organization-restore h3").text()).toBe("Obnovit „Plán vydání“");
+  });
+
   it("lists a trashed board with the pages, restores it through its own endpoint and never offers a board as a parent", async () => {
     vi.mocked(organizationApi.tree).mockResolvedValue({ ...tree(), items: [...tree().items, { id: "plan", parentId: "target", title: "Plán", version: 0, sortOrder: 4096, isPublished: true, canEdit: true, type: "board" }] });
     vi.mocked(organizationApi.trashList).mockResolvedValue({ ...trashList(), items: [...trashList().items,

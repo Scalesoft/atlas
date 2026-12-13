@@ -8,6 +8,7 @@ import { foldText } from "../../lib/foldText";
 import { isPickEnter } from "../../lib/pickEnter";
 import { useSearchKeys } from "../../lib/searchKeys";
 import { useLexicon } from "../../linking/lexicon";
+import { plainTitle } from "../../plainTitle";
 import BoardPickerPanel from "./pickers/BoardPickerPanel.vue";
 
 /**
@@ -34,10 +35,10 @@ list.element.id = listId;
 
 const source = createPageSource(() => [], { spaceId: () => props.spaceId });
 const lexicon = useLexicon(() => props.spaceId);
-const row = (page: { id: string; title: string; detail?: string }) => ({ id: page.id, title: page.title, description: page.detail, icon: "svg:file-text" });
+const row = (page: { id: string; title: string; detail?: string }) => ({ id: page.id, title: plainTitle(page.title), description: page.detail, icon: "svg:file-text" });
 /** The lexicon's pages for the text, shown before (and when) nothing has answered; false when it knows none. */
 function showKnown(text: string): boolean {
-  const term = foldText(text.trim()), titled = (lexicon.value?.pages ?? []).map(page => ({ page, title: foldText(page.title) }));
+  const term = foldText(text.trim()), titled = (lexicon.value?.pages ?? []).map(page => ({ page, title: foldText(plainTitle(page.title)) }));
   const known = titled.filter(({ title }) => title.includes(term)).sort((a, b) => Number(!b.title.startsWith(term)) - Number(!a.title.startsWith(term)))
     .slice(0, 8).map(({ page }) => row(page));
   if (!known.length) return false;

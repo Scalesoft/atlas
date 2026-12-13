@@ -12,6 +12,7 @@ import { isPlainNavigationClick } from "../../pageLinks";
 import type { LibraryItem } from "../../personalLibrary";
 import type { DashboardCardDefinition } from "./dashboardCards";
 import t from "../../i18n/components-home";
+import { plainTitle } from "../../objects/relationsApi";
 
 // Čeká na mě, from what exists: the unread count the sidebar badge already keeps (no request of its own) and the newest drafts with
 // unpublished changes of Knihovna → Moje koncepty.
@@ -53,7 +54,7 @@ onBeforeUnmount(() => abort?.abort());
         <AtlasIcon name="notifications" :size="18" /><span>{{ unreadNotifications ? t.waiting.unread(unreadNotifications) : t.waiting.noUnread }}</span>
         <AtlasIcon name="right" :size="16" /></a></li>
       <li class="waiting-heading">{{ drafts.length ? t.waiting.drafts : t.waiting.noDrafts }}</li>
-      <li v-for="item in drafts" :key="item.id"><HomePageRow :item="item" :label="t.waiting.openDraft(item.title)"
+      <li v-for="item in drafts" :key="item.id"><HomePageRow :item="item" :label="t.waiting.openDraft(plainTitle(item.title))"
         @open="emit('select', $event.id, 'page')" /></li>
     </ul>
   </DashboardCard>

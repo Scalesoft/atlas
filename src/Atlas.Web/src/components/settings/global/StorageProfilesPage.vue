@@ -24,6 +24,8 @@ import StatusBadge from "../StatusBadge.vue";
 import { useSettingsContext } from "../context";
 import { useDraftGuard } from "../dirtyGuard";
 import t from "../../../i18n/settings-global";
+import InlineMarkdown from "../../InlineMarkdown.vue";
+import { plainTitle } from "../../../objects/relationsApi";
 
 const context = useSettingsContext();
 /** One page's automatic PDF in the overview of all exports (the storage administrator's view). */
@@ -222,9 +224,10 @@ onBeforeUnmount(() => { disposed = true; generation++; password.value = ""; wind
         <ErrorState v-if="exportsError" :title="t.storage.exportsFailed" :text="exportsError" @retry="loadExports" />
         <LoadingNote v-else-if="!pdfExports" :label="t.storage.exportsLoading" />
         <SettingsList v-else-if="pdfExports.length" :label="t.storage.exportsLabel">
-          <SettingsListRow v-for="row in pdfExports" :key="row.pageId" :title="row.pageTitle || t.storage.untitled" icon="file-text" :data-pdf-export-row="row.pageId"
+          <SettingsListRow v-for="row in pdfExports" :key="row.pageId" :title="plainTitle(row.pageTitle) || t.storage.untitled" icon="file-text" :data-pdf-export-row="row.pageId"
             :menu="[{ id: 'open', label: t.storage.openSettings, icon: 'arrow-right' }, { id: 'retry', label: t.storage.retryExport, icon: 'refresh', disabled: !row.enabled || !!retrying }]"
             @select="id => id === 'open' ? context.openPage(row.pageId, true) : retry(row)">
+            <template #title><InlineMarkdown :text="row.pageTitle || t.storage.untitled" /></template>
             <template #description>
               <code class="st-mono">{{ row.path }}</code>
               <p>{{ t.storage.exportDetail(row.spaceName, row.publishedOnly, row.keepVersions, row.lastExportedAt ? formatDateTime(row.lastExportedAt) : null) }}</p>

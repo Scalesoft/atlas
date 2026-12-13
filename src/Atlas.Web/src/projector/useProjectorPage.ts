@@ -1,6 +1,7 @@
 import { computed, ref, type Ref } from "vue";
 import { errorMessage, type Page } from "../api";
 import t from "../i18n/projector-page";
+import { plainTitle } from "../plainTitle";
 import { projectorApi } from "./projectorApi";
 
 export interface ProjectorPageDeps {
@@ -75,7 +76,7 @@ export function useProjectorPage(page: Ref<Page | undefined>, enabled: Readonly<
         return;
       }
       deployment.value = undefined;
-      deps.toast.success(t.deploymentCreated(created.title), { action: { label: t.open, run: () => void deps.openPage(created.id) } });
+      deps.toast.success(t.deploymentCreated(plainTitle(created.title)), { action: { label: t.open, run: () => void deps.openPage(created.id) } });
       if (page.value?.id === current.id) await deps.openPage(created.id);
     } catch (failure) { asked.error = errorMessage(failure); asked.busy = false; }
   }

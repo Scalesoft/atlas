@@ -8,6 +8,7 @@ import { protectionModeLabels, type ProtectionMode } from "../../protection";
 import { vaultFieldLabels, type VaultField } from "../../vaults";
 import { buildShellHashEncoded } from "../../shellRoute";
 import { locale } from "../../i18n";
+import { plainTitle } from "../../objects/relationsApi";
 import t from "../../i18n/settings-activity";
 import type { ActivityDetail, ActivityItem } from "./activity";
 
@@ -483,7 +484,7 @@ export function auditActivity(event: AccessAuditEvent): ActivityItem {
     const space = event.action === "space.purged";
     return { id: event.id, at: event.occurredAt, actorId: event.actorId ?? "system", actor,
       action: (event.action === "object.purged" && event.objectTypeId && a.purgedObjects[event.objectTypeId]) || knownAction!,
-      target: (space ? (event.spaceName ?? event.objectTitle) : event.objectTitle) ?? undefined, context: !space && event.spaceName ? a.space(event.spaceName) : undefined,
+      target: (space ? (event.spaceName ?? event.objectTitle) : event.objectTitle != null ? plainTitle(event.objectTitle) : null) ?? undefined, context: !space && event.spaceName ? a.space(event.spaceName) : undefined,
       category: "trash", outcome: "changed", icon: known.icon, spaceId: event.spaceId ?? undefined };
   }
   const resource = event.action === "resource_grant.added" || event.action === "resource_grant.removed";
@@ -503,7 +504,7 @@ export function auditActivity(event: AccessAuditEvent): ActivityItem {
   // A tool call reads by what it did to which page ("upravil(a) sekci stránky Nabídka přes MCP"); the token goes to the context.
   const tool = known?.category === "api" || known?.category === "assistant" ? a.via[viaChannel[event.action]!] : undefined;
   const result = tool && event.apiOutcome ? apiResult(event.apiOutcome) : undefined;
-  const page = tool ? (event.pageTitle ?? (event.pageId ? a.unpublishedPage : undefined)) : undefined;
+  const page = tool ? ((event.pageTitle != null ? plainTitle(event.pageTitle) : null) ?? (event.pageId ? a.unpublishedPage : undefined)) : undefined;
   // The event's own action ("upravil(a) koncept přes MCP") already names the channel; an operation's verb does not.
   const verb = tool ? operationVerb(event.apiOperation, event.apiOutcome) : undefined;
   const target = tool ? page : resource
@@ -541,7 +542,7 @@ export function auditActivity(event: AccessAuditEvent): ActivityItem {
     href: tool && event.pageId ? buildShellHashEncoded({ view: "page", pageId: event.pageId }) : undefined,
     via: verb && !event.apiOperation?.startsWith("assistant.") ? tool : undefined,
     badge: result?.badge,
-    context: [whom, !tool && event.pageTitle ? a.page(event.pageTitle) : undefined, tool && event.apiTokenName ? a.token(event.apiTokenName) : undefined, secret && event.vaultName ? a.vault(event.vaultName) : undefined, event.spaceName && !spaceRole ? a.space(event.spaceName) : undefined, level, apiContext].filter(Boolean).join(" · ") || undefined,
+    context: [whom, !tool && event.pageTitle ? a.page(plainTitle(event.pageTitle)) : undefined, tool && event.apiTokenName ? a.token(event.apiTokenName) : undefined, secret && event.vaultName ? a.vault(event.vaultName) : undefined, event.spaceName && !spaceRole ? a.space(event.spaceName) : undefined, level, apiContext].filter(Boolean).join(" · ") || undefined,
     category: resource ? (vault ? "vault" : "page") : (known?.category ?? "account"),
     outcome: result?.outcome ?? "changed",
     icon: resource ? (vault ? (added ? "key-round" : "lock") : "page") : (known?.icon ?? "history"),

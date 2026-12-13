@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { leaveTitle, titleField, titleText, typeTitle } from "./testing/documentTitle";
 import { defineComponent, h, onMounted, watch } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
@@ -86,7 +87,7 @@ describe("publication check in the shell", () => {
     history.pushState(null, "", "/#/pages/page-2");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await settle();
-    expect((app.get(".document-title-text").element as HTMLTextAreaElement).value).toBe("Other draft");
+    expect(titleText(app.element)).toBe("Other draft");
     complete(response({ version: 3, links }));
     await settle();
     expect(requests.filter(request => request.path.endsWith("/publish"))).toEqual([]);

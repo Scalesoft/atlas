@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { plainTitle } from "../../../objects/relationsApi";
 import t from "../../../i18n/boards";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { markdownOverlaysFor, type MarkdownRichValue } from "@atlas/markdown/core";
@@ -196,7 +197,7 @@ function leave() {
   autosave.cancel();
   dirty.value = false;
   void autosave.flush().catch(() => {}).then(() => send(snapshot)).catch(failure => {
-    toaster.error(t.pageEditor.saveFailed(page.value?.title ?? "", errorMessage(failure)));
+    toaster.error(t.pageEditor.saveFailed(plainTitle(page.value?.title), errorMessage(failure)));
   });
 }
 function hidden() { if (document.visibilityState === "hidden") leave(); }
@@ -223,7 +224,7 @@ onBeforeUnmount(() => {
 <template>
   <!-- Inline, only the body: the preview's card is its frame. -->
   <component :is="inline ? 'div' : AppDialog" class="board-page-editor" :data-inline="inline || undefined"
-    v-bind="inline ? {} : { title: page?.title ?? title ?? t.pageEditor.page, size: 'side', open, closeLabel: t.pageEditor.close }" @close="close" @closed="emit('close')">
+    v-bind="inline ? {} : { title: plainTitle(page?.title ?? title) || t.pageEditor.page, size: 'side', open, closeLabel: t.pageEditor.close }" @close="close" @closed="emit('close')">
     <template v-if="!inline" #header-extra>
       <CollaboratorAvatars v-if="peers.length" class="board-page-editor-peers" :peers="peers" :label="t.pageEditor.whoEdits" />
     </template>
@@ -233,7 +234,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <p v-if="!canEdit" class="notice" role="status">{{ t.pageEditor.readOnly }}</p>
         <DocumentEditor ref="editor" :value="value" :readonly="!canEdit" :dark="dark" :accent="accent" :space-id="page.spaceId" :page-id="page.id" :editor-class="inline ? 'board-text' : undefined"
-          :document-title="page.title" :identity="identity" :collaboration-allowed="canEdit" :can-edit="canEdit" :collaboration="page.bundle?.collaboration"
+          :document-title="plainTitle(page.title)" :identity="identity" :collaboration-allowed="canEdit" :can-edit="canEdit" :collaboration="page.bundle?.collaboration"
           @change="changed" @can-undo="setEditorUndo(token, $event, () => editor?.undo())" @ready="ready" @collaboration-status="statusChanged" @collaboration-peers="peers = $event" />
       </template>
     </div>

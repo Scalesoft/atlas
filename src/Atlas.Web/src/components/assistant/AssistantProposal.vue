@@ -11,8 +11,10 @@ import { findingsFor } from "../../mcpPublish";
 import type { PublicationCheck } from "../../publishing/publication";
 import { linkFindings } from "../../publishing/publicationChecks";
 import { tagKey, tagTone } from "../../pageTags";
+import { plainTitle } from "../../plainTitle";
 import AtlasIcon from "../AtlasIcon.vue";
 import HistoryChanges from "../HistoryChanges.vue";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import PageIcon from "../PageIcon.vue";
 import PublishFindings from "../publishing/PublishFindings.vue";
 import ImpactPreview from "../settings/ImpactPreview.vue";
@@ -199,7 +201,7 @@ const explanation = computed(() => ({ expired: t.proposal.expired, superseded: t
             class="asp-check"
             :model-value="selected.has(item.index)"
             :disabled="busy"
-            :aria-label="`${item.title}, ${item.path}`"
+            :aria-label="`${plainTitle(item.title)}, ${item.path}`"
             @update:model-value="(on) => toggle(item.index, on)"
           />
           <span v-else class="asp-mark" :data-status="item.status ?? undefined" aria-hidden="true">
@@ -208,15 +210,15 @@ const explanation = computed(() => ({ expired: t.proposal.expired, superseded: t
           <div class="asp-main">
             <label class="asp-body" :for="choosing ? `${hintId}-${item.index}` : undefined">
               <span v-if="item.kind === 'rename'" class="asp-title asp-rename" data-proposal-rename>
-                <del class="asp-name">{{ item.text?.before }}</del><span class="sr-only">{{ t.proposal.renameTo }}</span><AtlasIcon name="arrow-right" :size="12" /><ins class="asp-name">{{ item.text?.after }}</ins>
+                <del class="asp-name"><InlineMarkdown :text="item.text?.before ?? ''" /></del><span class="sr-only">{{ t.proposal.renameTo }}</span><AtlasIcon name="arrow-right" :size="12" /><ins class="asp-name"><InlineMarkdown :text="item.text?.after ?? ''" /></ins>
               </span>
               <span v-else-if="item.kind === 'move' || item.kind === 'publish'" class="asp-title">
                 <AtlasIcon :name="item.kind === 'move' ? 'folder-input' : 'published'" :size="14" />
-                <span class="asp-name">{{ item.kind === "move" ? t.proposal.moveTitle(item.title) : t.proposal.publishTitle(item.title) }}</span>
+                <span class="asp-name">{{ item.kind === "move" ? t.proposal.moveTitle(plainTitle(item.title)) : t.proposal.publishTitle(plainTitle(item.title)) }}</span>
               </span>
               <span v-else-if="item.kind !== 'labels'" class="asp-title">
                 <AtlasIcon :name="item.kind === 'draft' ? 'file-plus' : 'pencil'" :size="14" />
-                <span class="asp-name">{{ item.kind === "draft" ? t.proposal.newDraft(item.title) : item.title }}</span>
+                <span class="asp-name"><template v-if="item.kind === 'draft'">{{ t.proposal.newDraft(plainTitle(item.title)) }}</template><InlineMarkdown v-else :text="item.title" /></span>
               </span>
               <span v-else class="asp-title">
                 <span class="asp-icons">
@@ -225,7 +227,7 @@ const explanation = computed(() => ({ expired: t.proposal.expired, superseded: t
                   <PageIcon v-if="item.after?.icon" :decoration="{ revisionId: '', icon: item.after.icon, color: item.after.color }" :size="16" />
                   <span v-else class="sr-only">{{ t.proposal.noIcon }}</span>
                 </span>
-                <span class="asp-name">{{ item.title }}</span>
+                <span class="asp-name"><InlineMarkdown :text="item.title" /></span>
               </span>
               <small v-if="item.move" class="asp-path asp-move" data-proposal-move>
                 <span class="asp-from"><span class="sr-only">{{ t.proposal.from }}</span>{{ item.move.before }}</span>

@@ -15,6 +15,7 @@ import type { ChoiceOption, FlowStep, SummaryItem } from "../types";
 import type { ReauthTarget } from "../../../protection";
 import { accessKind, allLevelOptions, grantableKinds, levelOptions, type AccessKind } from "./accessKinds";
 import type { AccessLevel, AccessResource } from "./accessModel";
+import { plainTitle } from "../../../objects/relationsApi";
 
 /**
  * GrantFlow in the other direction: the person (or group) is fixed, opened from their card, and the target is chosen.
@@ -68,12 +69,12 @@ const kindOptions = computed<ChoiceOption[]>(() =>
     description: item.parent ? t.flow.inside(accessKind(item.parent).one.toLocaleLowerCase(locale)) : t.flow.wholeResource,
   })),
 );
-const detail = (item: AccessResource) => [item.spaceName, item.parentTitle, item.note].filter(Boolean).join(" · ") || undefined;
+const detail = (item: AccessResource) => [item.spaceName, plainTitle(item.parentTitle), item.note].filter(Boolean).join(" · ") || undefined;
 // The chosen target stays listed while a new search runs, so the selection never disappears under the cursor.
 const targetOptions = computed<ChoiceOption[]>(() => {
   const list = props.targets.filter((item) => item.kind === kind.value);
   const shown = target.value && !list.some((item) => item.id === target.value!.id) ? [target.value, ...list] : list;
-  return shown.map((item) => ({ value: item.id, label: item.title, description: detail(item), icon: accessKind(item.kind).icon }));
+  return shown.map((item) => ({ value: item.id, label: plainTitle(item.title), description: detail(item), icon: accessKind(item.kind).icon }));
 });
 const levels = computed(() => (kind.value ? levelOptions(kind.value) : []));
 const levelOption = computed(() => levels.value.find((item) => item.value === level.value));
@@ -102,7 +103,7 @@ watch(targetId, (id) => {
 
 const steps = computed<FlowStep[]>(() => [
   { id: "kind", label: t.flow.kindStep, icon: "layers", title: t.flow.kindTitle(props.subject), summary: kindName.value || undefined, ready: !!kind.value },
-  { id: "target", label: t.flow.targetStep, icon: kind.value ? accessKind(kind.value).icon : "search", title: t.flow.targetTitle(kindName.value || t.flow.target), hint: t.flow.targetHint, summary: target.value?.title, ready: !!target.value },
+  { id: "target", label: t.flow.targetStep, icon: kind.value ? accessKind(kind.value).icon : "search", title: t.flow.targetTitle(kindName.value || t.flow.target), hint: t.flow.targetHint, summary: target.value ? plainTitle(target.value.title) : undefined, ready: !!target.value },
   { id: "level", label: t.flow.levelStep, icon: "key-round", title: props.subjectKind === "group" ? t.flow.levelTitleGroup : t.flow.levelTitleUser, hint: t.flow.levelHint, summary: levelOption.value?.label, ready: !!levelOption.value },
   { id: "validity", label: t.flow.validityStep, icon: "calendar", title: t.flow.validityTitle, hint: t.flow.validityHint, summary: startAt.value || expiresAt.value ? t.flow.limited : t.flow.unlimited, ready: !error.value },
   {
@@ -118,7 +119,7 @@ const steps = computed<FlowStep[]>(() => [
 ]);
 const summary = computed<SummaryItem[]>(() => [
   { key: "subject", icon: props.subjectKind === "group" ? "users" : "account", label: props.subjectKind === "group" ? t.flow.group : t.flow.who, value: props.subject },
-  { key: "target", icon: kind.value ? accessKind(kind.value).icon : "layers", label: kindName.value || t.flow.target, value: target.value ? [target.value.title, detail(target.value)].filter(Boolean).join(" · ") : undefined },
+  { key: "target", icon: kind.value ? accessKind(kind.value).icon : "layers", label: kindName.value || t.flow.target, value: target.value ? [plainTitle(target.value.title), detail(target.value)].filter(Boolean).join(" · ") : undefined },
   { key: "level", icon: "key-round", label: t.flow.levelStep },
   { key: "validity", icon: "calendar", label: t.flow.validityStep, value: validitySummary(startAt.value, expiresAt.value) },
 ]);

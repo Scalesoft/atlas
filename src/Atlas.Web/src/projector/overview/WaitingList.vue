@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from "vue";
 import AtlasIcon from "../../components/AtlasIcon.vue";
+import InlineMarkdown from "../../components/InlineMarkdown.vue";
+import { plainTitle } from "../../plainTitle";
 import LoadingRegion from "../../components/LoadingRegion.vue";
 import EmptyState from "../../components/settings/EmptyState.vue";
 import ErrorState from "../../components/settings/ErrorState.vue";
@@ -78,8 +80,8 @@ defineExpose({ refresh: load });
               <a :href="item.href" class="waiting-item">
                 <span class="waiting-item-text">
                   <strong :title="item.title">{{ item.title }}</strong>
-                  <span class="waiting-muted" :title="item.pageTitle">
-                    <AtlasIcon :name="directionIcons[item.direction]" :size="12" />{{ directionLabel(item.direction) }} · {{ item.pageTitle }}
+                  <span class="waiting-muted" :title="plainTitle(item.pageTitle)">
+                    <AtlasIcon :name="directionIcons[item.direction]" :size="12" />{{ directionLabel(item.direction) }} · <InlineMarkdown :text="item.pageTitle" />
                   </span>
                 </span>
                 <!-- The list is of what waits for input; only a block in another state says which. -->

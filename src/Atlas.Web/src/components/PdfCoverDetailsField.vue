@@ -6,6 +6,7 @@ import { ALL_PDF_COVER_DETAILS, PDF_COVER_DETAILS, type PdfCoverDetail } from ".
 import { Checkbox } from "./ui/checkbox";
 import OptionPills from "./settings/OptionPills.vue";
 import { DisclosureGroup, disclosureHooks } from "./settings/disclosure";
+import InlineMarkdown from "./InlineMarkdown.vue";
 // Also opened from a page, outside the settings shell (PagePdfExportDialog.vue explains why the stylesheets come along).
 import "./settings/settings.css";
 import "./settings/settings-tailwind.css";
@@ -66,11 +67,11 @@ const documentTitle = computed(() => props.title.trim() || t.pdfcover.documentTi
     <figure class="pdf-cover-preview" :aria-label="t.pdfcover.previewLabel">
       <div class="pdf-paper" aria-hidden="true">
         <div class="pdf-paper-header">
-          <span class="pdf-paper-header-title">{{ documentTitle }}</span>
+          <span class="pdf-paper-header-title"><InlineMarkdown :text="documentTitle" /></span>
           <span :data-active="pointed === 'revision' || undefined"><Transition name="pdf-cover-fade"><span v-if="has('revision')">{{ t.pdfcover.revisionN(sample.revision) }}</span></Transition></span>
         </div>
         <p class="pdf-paper-kicker">{{ space || t.pdfcover.space }} · {{ t.pdfcover.documentation }}</p>
-        <p class="pdf-paper-title">{{ documentTitle }}</p>
+        <p class="pdf-paper-title"><InlineMarkdown :text="documentTitle" /></p>
         <dl class="pdf-paper-metadata">
           <DisclosureGroup>
             <div v-for="row in rows" :key="row.detail" class="pdf-paper-row" :data-active="pointed === row.detail || undefined">

@@ -8,6 +8,7 @@ import { pageLink } from "../../pageLinks";
 import { showTopicDock } from "../../contacts/topicDock";
 import { useToast } from "../../composables/useToast";
 import AtlasIcon from "../AtlasIcon.vue";
+import InlineMarkdown from "../InlineMarkdown.vue";
 import { Button } from "../ui/button";
 import SkillBars from "./SkillBars.vue";
 import PersonMoreLink from "./PersonMoreLink.vue";
@@ -93,7 +94,7 @@ async function copy() {
         <li v-if="match.skill!.selfNote || match.skill!.myNote"><AtlasIcon name="quote" :size="14" />{{ t.note(match.skill!.selfNote ?? match.skill!.myNote ?? '') }}</li>
         <li v-if="match.skill!.updatedAt"><AtlasIcon name="clock" :size="14" />{{ t.updated(ago(match.skill!.updatedAt)) }}</li>
         <li v-for="page in match.pages" :key="page.pageId"><AtlasIcon name="page" :size="14" />
-          <span><a :href="pageLink(page.pageId)">{{ page.title }}</a> <span class="person-knowledge-muted">· {{ page.spaceName }}</span></span></li>
+          <span><a :href="pageLink(page.pageId)"><InlineMarkdown :text="page.title" /></a> <span class="person-knowledge-muted">· {{ page.spaceName }}</span></span></li>
       </ul>
     </section>
 

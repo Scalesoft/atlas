@@ -244,6 +244,17 @@ describe("where focus lands after navigation", () => {
     expect(field.tagName).toBe("TEXTAREA");
     expect([field.selectionStart, field.selectionEnd]).toEqual([11, 11]);
   });
+  it("lands in an editable title (the page editor's inline field) with the caret at its end", () => {
+    document.body.innerHTML = '<main id="main"><div class="document-title-input"><div contenteditable="true" data-focus-landing><p>Návod k <strong>VPN</strong></p></div></div></main>';
+    landFocus(document.getElementById("main"));
+    const field = document.activeElement as HTMLElement;
+    expect(field.hasAttribute("data-focus-landing")).toBe(true);
+    const selection = document.getSelection()!;
+    expect(selection.isCollapsed).toBe(true);
+    expect([selection.anchorNode, selection.anchorOffset]).toEqual([field, field.childNodes.length]);
+    // Still reached with Tab: a landing never takes an editable text out of the order.
+    expect(field.hasAttribute("tabindex")).toBe(false);
+  });
   it("does not take the focus from where the reader already is", () => {
     document.body.innerHTML = '<main id="main"><h1>Návod</h1></main><input id="field">';
     document.getElementById("field")!.focus();

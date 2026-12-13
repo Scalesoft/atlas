@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { typeInto } from "../../../testing/documentTitle";
 import { DOMWrapper, mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { ApiError } from "../../../api";
@@ -112,7 +113,7 @@ it("reveals the form of a new contact under the list; the contact it makes joins
   await body().get("[data-board-contact-new]").trigger("click");
   expect(body().get("[data-board-contact-new]").attributes("aria-expanded")).toBe("true");
   expect(body().find("[data-contact-form]").exists()).toBe(true);
-  await body().get("[data-contact-name]").setValue("Marie Nová");
+  await typeInto("[data-contact-name]", "Marie Nová");
   await body().get("[data-contact-emails]").setValue("marie@example.cz");
   await body().get("[data-contact-form]").trigger("submit");
   await vi.waitFor(() => expect(body().find("[data-pick-count]").exists()).toBe(true));
@@ -141,7 +142,7 @@ it("lets a contact carry no character the editor or the server would refuse", as
   await show();
   await body().get("[data-board-contact-new]").trigger("click");
   const bidi = String.fromCharCode(0x202e);
-  await body().get("[data-contact-name]").setValue(`Marie${bidi}\tNová`);
+  await typeInto("[data-contact-name]", `Marie${bidi}\tNová`);
   await body().get("[data-contact-form]").trigger("submit");
   await vi.waitFor(() => expect(body().find(".pick-tag").exists()).toBe(true));
   expect(body().get(".pick-tag").text()).toBe("Marie Nová");

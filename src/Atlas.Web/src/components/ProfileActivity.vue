@@ -24,6 +24,7 @@ import { periodQuery, shiftDay, validPeriod, type ActivitySummary, type Activity
 import { pragueNow } from "@atlas/markdown/core";
 import LoadMoreButton from "./LoadMoreButton.vue";
 import PersonLink from "./contacts/PersonLink.vue";
+import InlineMarkdown from "./InlineMarkdown.vue";
 
 /**
  * Aktivita (profile): the calendar of saved changes for a year, the changes of a chosen day and the
@@ -154,7 +155,7 @@ onUnmounted(() => { summaryRequest?.abort(); detailRequest?.abort(); popularRequ
         <LoadingRegion :loading="detailLoading" :ready="detailLoaded" :rows="3" row-height="56px" :label="t.activity.loadingChanges" class="activity-rows">
           <SettingsList v-if="changes.length" :key="shownDay" :label="t.activity.dayChanges" class="activity-fade">
             <SettingsListRow v-for="change in changes" :key="change.pageId + ':' + change.version" title="" icon="page" :description="t.activity.changeLine(change.authorName, formatActivityTime(change.at), change.version)">
-              <template #title><a class="activity-page-link" :href="pageLink(change.pageId)" data-change-page @click="open(change.pageId, $event)">{{ change.title }}</a></template>
+              <template #title><a class="activity-page-link" :href="pageLink(change.pageId)" data-change-page @click="open(change.pageId, $event)"><InlineMarkdown :text="change.title" /></a></template>
             </SettingsListRow>
           </SettingsList>
           <EmptyState v-else-if="!detailError" compact icon="calendar" :title="t.activity.noChanges" :text="t.activity.noChangesDay" />
@@ -198,7 +199,7 @@ onUnmounted(() => { summaryRequest?.abort(); detailRequest?.abort(); popularRequ
       <LoadingRegion v-else-if="!periodError" :loading="popularLoading" :ready="popularLoaded" :rows="5" row-height="56px" :label="t.activity.loadingReadership" class="activity-rows">
         <SettingsList v-if="popular.length" :key="periodKey" :label="t.activity.popularPages" class="activity-fade">
           <SettingsListRow v-for="item in popular" :key="item.pageId" title="" icon="page" :description="`${t.activity.views(item.views)} · ${t.activity.readers(item.readers)}`">
-            <template #title><a class="activity-page-link" :href="pageLink(item.pageId)" data-popular-page @click="open(item.pageId, $event)">{{ item.title }}</a></template>
+            <template #title><a class="activity-page-link" :href="pageLink(item.pageId)" data-popular-page @click="open(item.pageId, $event)"><InlineMarkdown :text="item.title" /></a></template>
           </SettingsListRow>
         </SettingsList>
         <EmptyState v-else compact icon="bar-chart-3" :title="t.activity.noViews" :text="t.activity.noViewsPeriod" />

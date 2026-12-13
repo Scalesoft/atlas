@@ -21,6 +21,7 @@ import StepFlow from "../StepFlow.vue";
 import type { FlowStep } from "../types";
 import { useDraftGuard } from "../dirtyGuard";
 import { disclosureHooks } from "../disclosure";
+import { plainTitle } from "../../../objects/relationsApi";
 
 const props = defineProps<{ version: string }>();
 const emit = defineEmits<{ cancel: []; applied: [result: HubMigrationResult] }>();
@@ -51,13 +52,13 @@ const localOptions = computed(() => (inventory.value?.groups ?? []).filter(group
 const externalOptions = computed(() => (matches.value?.groups ?? []).map(group => ({ value: group.id, label: group.name, description: group.id, icon: "users", disabled: busy.value || groups.value.some(mapping => mapping.externalGroupId === group.id) || inventory.value?.bindings.some(binding => binding.externalGroupId === group.id), disabledReason: t.hubMigration.groupTaken })));
 const currentGrants = computed(() => inventory.value?.grants.filter(grant => grant.activeTo === null) ?? []);
 const administrators = computed(() => inventory.value?.users.filter(user => user.isWikiAdmin) ?? []);
-const pageOptions = computed(() => (inventory.value?.pages ?? []).filter(item => !item.isTrashed && !item.isTemplate && !boundaries.value.some(boundary => boundary.pageId === item.id)).map(item => ({ value: item.id, label: item.title, description: `${spaceName(item.spaceId)} · ${item.id}`, icon: "page", disabled: busy.value })));
+const pageOptions = computed(() => (inventory.value?.pages ?? []).filter(item => !item.isTrashed && !item.isTemplate && !boundaries.value.some(boundary => boundary.pageId === item.id)).map(item => ({ value: item.id, label: plainTitle(item.title), description: `${spaceName(item.spaceId)} · ${item.id}`, icon: "page", disabled: busy.value })));
 const pageGroupOptions = computed(() => (inventory.value?.groups ?? []).filter(group => !pageGrants.value.some(grant => grant.groupId === group.id)).map(group => ({ value: group.id, label: group.name, description: group.id, icon: "users", disabled: busy.value })));
 const roleOptions = [{ value: "Reader", label: t.hubMigration.roles.reader }, { value: "Writer", label: t.hubMigration.roles.writer }, { value: "Admin", label: t.hubMigration.roles.admin }];
 const userName = (id: string) => inventory.value?.users.find(user => user.id === id)?.displayName ?? id;
 const groupName = (id: string) => inventory.value?.groups.find(group => group.id === id)?.name ?? id;
 const spaceName = (id: string) => inventory.value?.spaces.find(space => space.id === id)?.name ?? id;
-const pageName = (id: string) => inventory.value?.pages.find(item => item.id === id)?.title ?? id;
+const pageName = (id: string) => { const page = inventory.value?.pages.find(item => item.id === id); return page ? plainTitle(page.title) : id; };
 const role = (value: number) => ({ 1: t.hubMigration.roles.reader, 2: t.hubMigration.roles.writer, 3: t.hubMigration.roles.admin })[value] ?? String(value);
 const subject = (grant: { userId: string | null; groupId: string | null }) => grant.groupId ? t.hubMigration.subjectGroup(groupName(grant.groupId)) : grant.userId ? userName(grant.userId) : t.hubMigration.subjectUnknown;
 const grantLabel = (grant: HubMigrationGrant) => `${subject(grant)} · ${role(grant.role)} · ${grant.pageId ? pageName(grant.pageId) : spaceName(grant.spaceId!)}`;

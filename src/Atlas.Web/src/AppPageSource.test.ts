@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { titleText } from "./testing/documentTitle";
 import { defineComponent, h, onMounted } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
@@ -218,12 +219,11 @@ describe("page source in the host", () => {
 
   it("fills an empty title from imported Markdown only while the editor takes input", async () => {
     const app = await start("Admin", (path, init) => path === "/api/pages/page-1" && (init?.method ?? "GET") === "GET" ? Promise.resolve(response({ ...page, title: "" })) : undefined);
-    const input = () => app.get('[aria-label="Název stránky"]').element as HTMLTextAreaElement;
     editor.emit!("importTitle", "Imported"); await flushPromises();
-    expect(input().value).toBe("");
+    expect(titleText(app.element)).toBe("");
     await beginEditing(app);
     editor.emit!("importTitle", "Imported"); await flushPromises();
-    expect(input().value).toBe("Imported");
+    await vi.waitFor(() => expect(titleText(app.element)).toBe("Imported"));
     expect(app.get("[data-page-save-state]").text()).toContain("Ukládám");
   });
 });

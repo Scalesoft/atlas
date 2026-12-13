@@ -5,6 +5,7 @@ import { Decoration } from "@tiptap/pm/view";
 import { createIconElement, createMarkdownChip, historyStampText, openMarkdownContextPopover, openMarkdownRowMenu, pragueNow } from "@atlas/markdown/core";
 import { h, render, type AppContext, type Component } from "vue";
 import t from "../i18n/projector";
+import { plainTitle } from "../plainTitle";
 import { collapseHeight, glow } from "../motion/aiMotion";
 import { createDependencyLine, type DependencyCandidate, type DependencyChip } from "./dependencyLine";
 import { lazyVueComponent, openVuePopover } from "./openVuePopover";
@@ -138,7 +139,7 @@ function searchOthers(editor: Editor, id: string) {
     const taken = new Set(sectionOf(editor.state.doc, id)?.facts.dependencies.map(dependency => `${dependency.headingId}@${dependency.pageId}`));
     const rows = await host.api.searchRequirements!(spaceId, query, signal, page);
     return rows.filter(row => row.pageId !== page && row.requirement.key && !taken.has(`${row.requirement.key}@${row.pageId.toLowerCase()}`)).slice(0, 8)
-      .map(row => ({ id: `${row.requirement.key}@${row.pageId}`, title: row.requirement.title || row.requirement.key, description: t.heading.otherPage(row.pageTitle),
+      .map(row => ({ id: `${row.requirement.key}@${row.pageId}`, title: row.requirement.title || row.requirement.key, description: t.heading.otherPage(plainTitle(row.pageTitle)),
         ...(row.requirement.state ? { state: row.requirement.state as RequirementState } : {}) }));
   };
 }

@@ -7,6 +7,8 @@ import RelativeTime from "../RelativeTime.vue";
 import { isPlainNavigationClick, pageLink } from "../../pageLinks";
 import type { RecentChange } from "./homeApi";
 import t from "../../i18n/components-home";
+import InlineMarkdown from "../InlineMarkdown.vue";
+import { plainTitle } from "../../objects/relationsApi";
 
 /**
  * One page in Co se změnilo: the page and its space, who changed it and when, and how — a person (nothing more), or with AI: the word
@@ -28,10 +30,10 @@ function open(event: MouseEvent) {
 
 <template>
   <div class="change-row" data-change-row :data-ai="change.isAi || undefined">
-    <a class="change-open" :href="href" :aria-label="t.changes.openPage(change.title)" @click="open">
+    <a class="change-open" :href="href" :aria-label="t.changes.openPage(plainTitle(change.title))" @click="open">
       <SubjectAvatar kind="user" :name="change.authorName" :user-id="change.authorId" size="sm" />
       <span class="change-copy">
-        <strong class="change-title" :title="change.title">{{ change.title }}</strong>
+        <strong class="change-title" :title="plainTitle(change.title)"><InlineMarkdown :text="change.title" /></strong>
         <span class="change-meta">
           <span v-if="change.spaceName" class="change-space" :title="change.spaceName">{{ change.spaceName }}</span>
           <span class="change-author">{{ change.authorName }}</span>
@@ -43,7 +45,7 @@ function open(event: MouseEvent) {
       </span>
       <span v-if="change.furtherChanges > 0" class="change-further change-further-side">{{ t.changes.further(change.furtherChanges) }}</span>
     </a>
-    <button v-if="change.canOpenHistory" type="button" class="change-history" :aria-label="t.changes.openHistory(change.title)" :title="t.changes.history"
+    <button v-if="change.canOpenHistory" type="button" class="change-history" :aria-label="t.changes.openHistory(plainTitle(change.title))" :title="t.changes.history"
       data-change-history @click="emit('history', change)"><AtlasIcon name="history" :size="16" /><span class="change-history-label">{{ t.changes.history }}</span></button>
   </div>
 </template>

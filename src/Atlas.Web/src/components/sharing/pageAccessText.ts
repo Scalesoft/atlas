@@ -2,6 +2,7 @@ import type { AccessPerson, AccessSource, PageAccessExplanation } from "../../sh
 import { formatShortDate, formatTime } from "../../formatDate";
 import t from "../../i18n/components-sharing";
 import type { AccessPath, ChoiceOption } from "../settings/types";
+import { plainTitle } from "../../objects/relationsApi";
 
 /** Page roles on the access staircase, lowest first, in the words of roles.ts (Čte → Upravuje → Spravuje). */
 export const pageRoles = ["Reader", "Writer", "Admin"] as const;
@@ -53,7 +54,7 @@ export function accessPaths(sources: AccessSource[], where: { spaceName: string;
         ? { via: "group", label: source.name, scope: t.access.pathSpaceAsAdmin(where.spaceName), level: source.role, locked: true, until }
         : { via: "spaceAdmin", label: t.access.pathSpaceAdmin(where.spaceName), scope: t.access.pathSpacePages(where.spaceName), level: source.role, locked: true, until };
       case "space": return { via: source.groupId ? "group" : "direct", label: source.name, scope: t.access.pathSpaceDefault(where.spaceName), level: source.role, until };
-      default: return { via: source.groupId ? "group" : "direct", label: source.name, scope: t.access.pathPage(where.pageTitle), level: source.role, until };
+      default: return { via: source.groupId ? "group" : "direct", label: source.name, scope: t.access.pathPage(plainTitle(where.pageTitle)), level: source.role, until };
     }
   });
 }

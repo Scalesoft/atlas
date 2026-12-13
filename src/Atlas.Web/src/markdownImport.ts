@@ -9,6 +9,7 @@ import type {
   MarkdownWikiLinkResolution,
   MarkdownWikiLinkResolver,
 } from "@atlas/markdown/core";
+import { plainTitle } from "./plainTitle";
 import { pageLink } from "./pageLinks";
 
 /** The fields of a `[[target#heading|alias]]` link or `![[…]]` embed request Atlas reads. */
@@ -65,7 +66,7 @@ function fileName(target: string) {
 export function createMarkdownImportHooks(context: MarkdownImportContext): MarkdownImportHooks {
   function page(request: WikiLinkRequest) {
     const pages = context.pages();
-    return unique(pages, item => item.title, request.target) ?? (request.alias ? unique(pages, item => item.title, request.alias) : undefined);
+    return unique(pages, item => plainTitle(item.title), request.target) ?? (request.alias ? unique(pages, item => plainTitle(item.title), request.alias) : undefined);
   }
   return {
     onMarkdownImport({ title, leadingHeading }) {
@@ -82,14 +83,14 @@ export function createMarkdownImportHooks(context: MarkdownImportContext): Markd
       const target = page(request);
       if (!target) return null;
       // GitHub order `[[Link text|Page-Name]]`: the page came from the alias, the target is the text.
-      const label = key(target.title) === key(request.target) ? undefined : request.target;
+      const label = key(plainTitle(target.title)) === key(request.target) ? undefined : request.target;
       return label ? { href: pageLink(target.id), label } : { href: pageLink(target.id) };
     },
     resolveEmbed(request) {
       const file = unique(context.files(), item => item.name, fileName(request.target));
       if (file) return file.image ? { src: file.url, alt: request.alias ?? file.name } : { href: file.url, label: request.alias ?? file.name };
       const target = page(request);
-      return target ? { href: pageLink(target.id), label: request.alias ?? target.title } : null;
+      return target ? { href: pageLink(target.id), label: request.alias ?? plainTitle(target.title) } : null;
     },
   };
 }

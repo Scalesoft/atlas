@@ -53,7 +53,7 @@ export const kindLabels = (): Record<NotificationKind, { title: string; action: 
 });
 /** The kinds a preference switches; a share's change and end follow „Sdílení“. */
 export const preferenceKinds: NotificationKind[] = ["comment.mention", "page.mention", "item.shared", "page.verification_due", "page.reported_outdated"];
-/** What the row names: the subject's title, or for an ended share only that it was one. */
+/** What the row names: the subject's title (inline Markdown), or for an ended share only that it was one. */
 export const subjectTitle = (item: Pick<NotificationItem, "subjectType" | "subjectTitle">) =>
   item.subjectType === null ? t.notifications.noAccess : item.subjectTitle;
 export function kindOf(kind: string) {

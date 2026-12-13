@@ -163,6 +163,7 @@ import BrandMotionExample from "./BrandMotionExample.vue";
 import AiGalleryPage from "./AiGalleryPage.vue";
 import RefreshGalleryPage from "./RefreshGalleryPage.vue";
 import PageHeaderExample from "./PageHeaderExample.vue";
+import InlineMarkdownExample from "./InlineMarkdownExample.vue";
 import pageHeaderSource from "./PageHeaderExample.vue?raw";
 import { applyGalleryMotion } from "./galleryMotion";
 import peopleSource from "./PeopleExample.vue?raw";
@@ -486,6 +487,7 @@ const steps: FlowStep[] = [
             <Button variant="outline" size="icon" aria-label="Upravit"><AtlasIcon name="pencil" /></Button>
           </div>
         </SettingsSection>
+         <SettingsSection title="Jednořádkový text objektu (inline Markdown)" description="InlineMarkdownField.vue · InlineMarkdown.vue · plainTitle — titulek stránky či tabule a jméno ve formuláři kontaktu: editor stránky v jednom řádku (Ctrl+B, **, výběrová lišta; Enter předá kurzor dál), čtenáři vykreslené značky, do řetězců prostý text. Text položky tabule má BoardTextEditor inline (vazba na tabuli, živý dokument). Komponenty editoru (titulek diagramu, název grafu) zatím vlastní pole nemají."><InlineMarkdownExample /></SettingsSection>
         <SettingsSection title="Zámek úprav" description="EditLockToggle.vue — jen pro čtení (odznak a Upravit), odemčeno, pulz při pokusu o úpravu a omezený pohyb."><EditLockExample /></SettingsSection>
         <SettingsSection title="Zpět nad stránkou" description="PageUndoWedge.vue — skryto, tiché po změně, plné při najetí a fokusu s nápovědou Zpět (Ctrl+Z), stisk, po posledním kroku zmizí."><PageUndoExample /></SettingsSection>
         <SettingsSection title="Stav ukládání" description="SaveState.vue — Ukládám…, Uloženo, Offline a Chyba u stránky i tabule, které se ukládají samy."><SaveStateExample /></SettingsSection>

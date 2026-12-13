@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { typeInto } from "../../testing/documentTitle";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { normalizeContact, type MarkdownContact } from "@atlas/markdown/plugins/contacts";
@@ -79,9 +80,8 @@ it("makes a new contact of the typed name, warns of the people who already have 
   await key("End");
   await key("Enter");
   await nextTick();
-  const name = wrapper!.get<HTMLInputElement>("[data-contact-name]");
-  expect(name.element.value).toBe("jan novak");
-  await name.setValue("Jan Novák");
+  await vi.waitFor(() => expect(document.querySelector("[data-contact-name]")?.textContent).toBe("jan novak"));
+  await typeInto("[data-contact-name]", "Jan Novák");
   expect(wrapper!.get("[data-contact-picker-same]").text()).toContain("Kontakt se jménem Jan Novák už existuje 2×");
   // The list steps aside while the form is open: the people of the name are offered above the form instead (PR-11).
   expect(wrapper!.get<HTMLElement>(".contact-picker-list").element.style.display).toBe("none");
@@ -113,7 +113,7 @@ it("puts the directory object id on the picked contact and on the one just writt
   await type("jan novak");
   await key("End");
   await key("Enter");
-  await wrapper!.get("[data-contact-name]").setValue("Nový Člověk");
+  await typeInto("[data-contact-name]", "Nový Člověk");
   await wrapper!.get("[data-contact-form]").trigger("submit");
   await vi.waitFor(() => expect(created.pick).toHaveBeenCalledWith({ name: "Nový Člověk", objectId: id }));
 });
@@ -123,7 +123,7 @@ it("puts an existing person in from the warning instead", async () => {
   await type("jan novak");
   await key("End");
   await key("Enter");
-  await wrapper!.get("[data-contact-name]").setValue("Jan Novák");
+  await typeInto("[data-contact-name]", "Jan Novák");
   await wrapper!.findAll("[data-contact-picker-same] button")[1]!.trigger("click");
   expect(pick).toHaveBeenCalledWith({ name: "Jan Novák", emails: ["jan@b.cz"] });
 });
