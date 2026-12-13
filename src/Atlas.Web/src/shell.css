@@ -13,8 +13,8 @@ html { scrollbar-gutter: stable; }
    root's background repaints the whole page, and fading it held every frame of the dialog's motion at 100+ ms on a 175 kB page.
    On screen only: print paints its own page. */
 @media screen {
-  html { --atlas-root-dim: 0%; background-color: color-mix(in srgb, var(--canvas), var(--backdrop-tone) var(--atlas-root-dim)); }
-  html[data-layout="connected"] { background-color: color-mix(in srgb, var(--surface), var(--backdrop-tone) var(--atlas-root-dim)); }
+  html { background-color: color-mix(in srgb, var(--atlas-root-bg, var(--canvas)), var(--backdrop-tone) var(--atlas-root-dim, 0%)); }
+  html[data-layout="connected"] { --atlas-root-bg: var(--surface); }
   html:is([data-backdrop], [data-menu-backdrop]) { --atlas-root-dim: var(--backdrop-alpha); }
 }
 .atlas:not(.md-editor):not(.md-editor *),

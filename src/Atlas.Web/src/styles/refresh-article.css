@@ -273,16 +273,13 @@
 }
 @media (max-width: 680px) {
   .atlas { --article-gutter: 20px; }
-  /* The shell insets the header items by 20 px; the header itself has no side padding. */
-  .atlas[data-document-open="true"] .workspace-content > .document-header:not(.md-editor *) { padding: 20px 0 0; }
+  /* The shell insets the header items by 20 px; the header's own 12 px on the left start them where the text does, as the editor
+     keeps its 32 px gutter for the block grip at every width (section A: title and body share the left edge). */
+  .atlas[data-document-open="true"] .workspace-content > .document-header:not(.md-editor *) { padding: 20px 0 0 12px; }
   .atlas[data-document-open="true"] .document-header :is(h1.document-title, .document-title-input):not(.md-editor *) { margin-bottom: 12px; font-size: 27px; line-height: 1.2; letter-spacing: -0.01em; }
   .atlas[data-document-open="true"] .document-header .document-meta:not(.md-editor *) { gap: 6px; }
   .atlas[data-document-open="true"] .document-header .document-status:not(.md-editor *) { flex: none; }
   .atlas[data-document-open="true"] .document-header .document-outline:not(.md-editor *) { width: calc(100% - 40px); margin-top: 14px; }
-  /* The header's items start where the text does: the editor keeps its 32 px gutter for the block grip at every width (section A). */
-  .atlas[data-document-open="true"] .workspace-content > .document-header :is(h1, .document-title-input, .document-meta, .document-outline):not(.md-editor *) {
-    width: auto; max-width: none; margin-left: max(var(--article-gutter), 32px); margin-right: var(--article-gutter);
-  }
   .atlas .document-body { --article-top: 28px; }
   .atlas .document-body .md-editor.paper .editor-body { font-size: 15px; line-height: 1.65; }
   .atlas .document-body .md-editor.paper .editor-body h2 { margin-top: 24px; font-size: 20px; }
