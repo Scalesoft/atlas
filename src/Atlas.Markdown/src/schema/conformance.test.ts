@@ -37,9 +37,6 @@ const corpusPath = local('../../../../tests/fixtures/content/conformance.json')
  */
 const PENDING: Readonly<Record<string, { reasons: string; why: string }>> = {
   'block heading aligned': { reasons: 'lossy', why: 'Markdown carries no alignment of a paragraph or heading; carrying it by the block identity is 5.5 (P7).' },
-  'block bulletList': { reasons: 'round-trip', why: 'A nested ordered list from 3 does not interrupt its item paragraph (CommonMark: only from 1); both writers should separate it with a blank line, 5.5 (P7).' },
-  'block bulletList in bullet': { reasons: 'round-trip', why: 'The same list, nested once more.' },
-  'block bulletList in quote': { reasons: 'round-trip', why: 'The same list in a quote.' },
   'block table+chart': { reasons: 'round-trip', why: 'The table holds column widths, a colour, a row height and a cell aligned apart from its column, which Markdown does not carry; carrying them by identity is 5.5 (P7). Without them the pair is text (the next test).' },
 }
 

@@ -1251,6 +1251,11 @@ public sealed partial class EditorMarkdownWriter
             adjacent++;
         }
         var separator = adjacent % 2 == 1 ? ") " : ". ";
+        // CommonMark lets only a list from 1 interrupt a paragraph: after a tight item's paragraph the list starts after a blank line (kit.ts orderedListApart).
+        if (start != 1 && m_inTightList && m_closed is not null && Type(m_closed) == "paragraph")
+        {
+            FlushClose(2);
+        }
         RenderList(node, new string(' ', width + 2), i =>
         {
             var number = Number(start + i);
