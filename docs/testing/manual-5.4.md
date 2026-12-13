@@ -10,13 +10,13 @@ plán [atlas-5.4-plan.md](../atlas-5.4-plan.md).
 
 - [ ] Místní instance běží ze zdrojů v režimu Development (server `dotnet run`, Vite na 5173) nad kopií dat. → `GET /api/setup/status`
       hlásí právě testovaný build 5.4 (ne 5.3.x a ne starší commit), staré dev servery jsou zastavené.
-- [ ] Přihlášení „Přihlásit jako vývojář“ v hlavním okně a **druhým účtem** ze seedu v anonymním okně jiného prohlížeče (nebo jiném profilu).
+- [ ] Přihlášení „Přihlásit jako vývojář“ v hlavním okně a **druhým účtem** `tester@example.test` (Writer) v anonymním okně jiného prohlížeče (nebo jiném profilu).
       → Obě okna vidí prostor **„Atlas 5.4 – proklikání“**.
 - [ ] Prohlížeč na 100 % lupy, světlý motiv; tmavý a „Omezit animace“ se zkoušejí v § 9.
 
 ### Co má obsahovat seed „Atlas 5.4 – proklikání“ (pro impl-54)
 
-Prostor s oběma účty jako pisateli (vývojář a druhý účet `kolega@example.test` s heslem pro přihlášení v druhém okně; nic firemního).
+Prostor s oběma účty jako pisateli: vývojář a existující účet `tester@example.test` (role Writer, v UI „Upravuje“) pro přihlášení v druhém okně; nic firemního.
 Stránky (všechny publikované, živé úpravy zapnuté):
 
 1. **Diagramy – vývojový:** malý vývojový diagram s rozhodnutím (`A[Požadavek] --> B{Schváleno?}`, `B -->|ano| C[Nasazení]`), s popiskem
@@ -38,7 +38,7 @@ Stránky (všechny publikované, živé úpravy zapnuté):
 11. **Tabule „Hustá“:** 450 prvků (karty a spojnice) pro výkon.
 12. **Stránka pro MCP:** prázdná stránka „MCP zápis“ a tabule „MCP tabule“ s jedním blokem a jednou poznámkou.
 
-Token MCP (rozsah Zápis) pro vývojáře, aby šlo zapisovat z Claude Code nebo jiného klienta MCP.
+Token MCP seed nepřipravuje: vlastník si ho vydá sám na začátku § 7.
 
 ## 1. Co je nového (úvodní obrazovka)
 
@@ -158,6 +158,13 @@ Stránka „Zdroj stránky“.
 ## 7. MCP do otevřené stránky a bloku
 
 Okno A má otevřenou stránku „MCP zápis“ (v úpravě) a tabuli „MCP tabule“ s rozepsaným blokem a poznámkou.
+
+- [ ] **Token:** Profil → Osobní API → Nový API token: název (např. „Proklikání 5.4“), rozsah **Zápis**, kanál **MCP**, krátká platnost.
+      → Token se ukáže jednou; uložte ho do proměnné `ATLAS_TOKEN` (PowerShell: `$env:ATLAS_TOKEN = '<token>'`). Modul MCP musí být
+      zapnutý (Administrace → Moduly a integrace).
+- [ ] **Připojení:** v terminálu `claude mcp add --transport http atlas-54 http://localhost:5154/mcp --header "Authorization: Bearer $env:ATLAS_TOKEN"`
+      (server na 5154, ne Vite), v Claude Code `/mcp`. → Server `atlas-54` je připojený a nabízí zápisové nástroje (`atlas_edit_board`,
+      `atlas_replace_page`). Podrobně [mcp-claude-code.md](../mcp-claude-code.md). Po proklikání token v profilu zrušte a `claude mcp remove atlas-54`.
 
 - [ ] Přes MCP `atlas_update_section` / `atlas_replace_page` zapište do „MCP zápis“ odstavec a diagram s popiskem
       (```` ```mermaid caption="Z MCP" ````). → V okně A se text objeví živě jako úprava kolegy, diagram je diagram s popiskem (ne text).
