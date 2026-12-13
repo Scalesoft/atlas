@@ -7,6 +7,27 @@ import type { createChartRenderer } from './chartRenderer'
 import styles from './style.css?inline'
 
 const loadRenderer = createMarkdownModuleLoader(() => import('./chartRenderer'))
+let revealCount = 0
+
+/**
+ * Where the data panel stands: a line (no height) at the top of the block, or under the block's own toolbar when that sits lower (the
+ * block scrolled under the window's edge keeps its toolbar there). The panel opens below it and never flips above, so it never covers
+ * the toolbar, whatever the window's size and scroll.
+ */
+export function chartPanelAnchor(block: HTMLElement, toolbar: HTMLElement | undefined): { getBoundingClientRect(): DOMRect; contextElement: Element } {
+  return { contextElement: block, getBoundingClientRect() {
+    const box = block.getBoundingClientRect(), bar = toolbar && !toolbar.hidden ? toolbar.getBoundingClientRect() : undefined
+    const top = bar && bar.height > 0 ? Math.max(box.top, bar.bottom) : box.top
+    return { x: box.left, y: top, left: box.left, right: box.right, top, bottom: top, width: box.width, height: 0, toJSON: () => ({}) } as DOMRect
+  } }
+}
+
+/** The block's top under its toolbar and well up the window, so the panel has the room (and Apply is in reach), also on a phone. */
+function scrollForPanel(block: HTMLElement): void {
+  const top = block.getBoundingClientRect().top, height = block.ownerDocument.defaultView?.innerHeight ?? 0
+  if (!height || (top >= 64 && top <= height * 0.4)) return
+  block.style.scrollMarginTop = '72px'; block.scrollIntoView?.({ block: 'start' }); block.style.scrollMarginTop = ''
+}
 export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
   // The plot is read (tooltips, a reader's zoom): a click selects the chart, Enter or the toolbar's button opens its data.
   editOnClick: false,
@@ -18,10 +39,16 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     const title = doc.createElement('h3'); title.className = 'md-chart-title'
     const visual = doc.createElement('div'); visual.className = 'md-chart-visual'; visual.setAttribute('role', 'img')
     const status = doc.createElement('p'); status.setAttribute('role', 'status'); status.className = 'md-chart-status'
-    const details = doc.createElement('details'), summary = doc.createElement('summary'); summary.textContent = chartsStrings.dataCaption; details.append(summary)
-    const table = doc.createElement('table'); table.className = 'md-chart-data'; details.append(table)
+    // The data disclosure unfolds in height and opacity (reversible midway, as the contact's QR code does): a button and its region, not a
+    // <details>, whose content appears and goes at once. The closed region is inert, so its table is neither read nor focused.
+    const details = doc.createElement('div'), summary = doc.createElement('button'); summary.type = 'button'; summary.className = 'md-chart-data-toggle'; summary.textContent = chartsStrings.dataCaption
+    const reveal = doc.createElement('div'); reveal.className = 'md-chart-data-reveal'; reveal.id = `md-chart-data-${++revealCount}`; summary.setAttribute('aria-controls', reveal.id)
+    const inner = doc.createElement('div'); inner.className = 'md-chart-data-inner'; reveal.append(inner)
+    const setDataOpen = (open: boolean) => { summary.setAttribute('aria-expanded', String(open)); reveal.dataset.open = String(open); reveal.inert = !open }
+    setDataOpen(false); summary.onclick = () => setDataOpen(summary.getAttribute('aria-expanded') !== 'true')
+    const table = doc.createElement('table'); table.className = 'md-chart-data'; inner.append(table); details.append(summary, reveal)
     const head = doc.createElement('div'); head.className = 'md-chart-head'; head.append(title)
-    // The data disclosure and the read actions share a line: the actions stay outside <details>, whose closed content is not rendered.
+    // The data disclosure and the read actions share a line: the actions stay outside the unfolding region.
     const foot = doc.createElement('div'); foot.className = 'md-chart-foot'; foot.append(details)
     container.append(head, visual, status, foot)
     // What a reader may do with the chart too (J1.3): enlarge it and take its data, in the line of its data disclosure.
@@ -41,7 +68,7 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     let renderer: ReturnType<typeof createChartRenderer> | undefined
     let preparation: Promise<boolean> = Promise.resolve(false)
     let closeType: (() => void) | undefined, closeEdit: (() => void) | undefined
-    let typeButton: HTMLButtonElement | undefined, chip: HTMLButtonElement | undefined
+    let typeButton: HTMLButtonElement | undefined, editing = false
     const canEdit = () => !!(context.editor && context.update && context.editor.isEditable && !signal.aborted)
     const openType = (anchor: HTMLElement) => {
       closeType?.()
@@ -51,20 +78,18 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     let endTitle: (() => void) | undefined
     // The edit affordances follow editability in place (contract J1.2): a flip rebuilds neither the chart nor its renderer.
     const setEditable = (on: boolean) => {
-      if (!context.editor || !context.update || on === !!chip) return
+      if (!context.editor || !context.update || on === editing) return
+      editing = on
       container.toggleAttribute('data-editable', on)
       if (!on) {
         endTitle?.(); closeType?.(); closeEdit?.()
-        typeButton?.remove(); chip?.remove(); typeButton = chip = undefined
+        typeButton?.remove(); typeButton = undefined
         for (const name of ['tabindex', 'title', 'aria-label']) title.removeAttribute(name)
         title.onclick = title.onkeydown = table.onclick = null; table.removeAttribute('title')
         return
       }
+      // The type is changed in the block's toolbar, the one way; the title and the data table edit where they are shown.
       if (toolbar) typeButton = toolbar.addButton({ label: chartsStrings.typeLabel, onClick: openType })
-      // The type is a chip on the chart; the title and the data table edit where they are shown.
-      chip = doc.createElement('button'); chip.type = 'button'; chip.className = 'md-chart-kind-chip'
-      chip.onclick = event => { event.preventDefault(); if (canEdit()) openType(chip!) }
-      head.append(chip)
       title.tabIndex = 0; title.title = chartsStrings.titleEditLabel; title.setAttribute('aria-label', chartsStrings.titleEditLabel)
       const editTitle = () => {
         if (!canEdit() || title.querySelector('input')) return
@@ -105,12 +130,10 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
         : data.sourceStatus === 'linked' ? chartsStrings.linked
         : data.sourceStatus === 'missing' ? chartsStrings.sourceMissing
         : data.sourceStatus === 'invalid' ? chartsStrings.sourceInvalid : ''
-      for (const control of [typeButton, chip]) {
-        if (!control) continue
+      if (typeButton) {
         const label = doc.createElement('span'); label.textContent = chartKindLabels[data.kind]
-        control.replaceChildren(createChartKindIcon(doc, data.kind), label)
+        typeButton.replaceChildren(createChartKindIcon(doc, data.kind), label)
       }
-      chip?.setAttribute('aria-label', chartsStrings.typeChipLabel(chartKindLabels[data.kind]))
       const nextSignature = JSON.stringify([data.title, data.grid])
       if (signature === nextSignature) return
       signature = nextSignature
@@ -139,7 +162,7 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
         return renderer.prepare ? await renderer.prepare() : true
       } catch {
         if (signal.aborted || stopped) return false
-        failed = true; refreshContent(); details.open = true; container.append(retry)
+        failed = true; refreshContent(); setDataOpen(true); container.append(retry)
         return false
       } finally { loading = false }
     }
@@ -179,6 +202,8 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   if (!editor || !update) return () => {}
   const doc = editor.view.dom.ownerDocument
   const anchor = context.anchor ?? context.container
+  // The panel belongs to the block, not to the table it was opened from (which sits at the block's bottom): it stands under the block's toolbar.
+  const block = anchor.closest<HTMLElement>('[data-md-module]') ?? anchor
   // Registered before the popover's own press handler (which closes it): the draft applies first. An invalid draft keeps the panel
   // (D3): its press counts as the panel's own for the popover, and still reaches whatever was pressed.
   // shortcut: a per-panel stand-in for the shared D3 veto openMarkdownContextPopover lacks; move there once it has one.
@@ -188,7 +213,8 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   doc.addEventListener('pointerdown', outside, true)
   const stop = () => doc.removeEventListener('pointerdown', outside, true)
   // The panel follows the chart, not the selection: a click into the page's text with an invalid draft must not close it.
-  const close = openMarkdownContextPopover({ editor, anchor, title: chartsStrings.editTitle, signal, className: 'md-chart-inspector', trackSelection: false, interactionRoots: kept, render(dialog, close) {
+  scrollForPanel(block)
+  const close = openMarkdownContextPopover({ editor, anchor, positionAnchor: chartPanelAnchor(block, context.toolbar?.element), below: true, title: chartsStrings.editTitle, signal, className: 'md-chart-inspector', trackSelection: false, interactionRoots: kept, render(dialog, close) {
   const style = doc.createElement('style'); style.textContent = styles; dialog.append(style)
   const form = doc.createElement('form')
   const titleLabel = doc.createElement('label'); titleLabel.textContent = chartsStrings.titleFieldLabel
@@ -227,7 +253,6 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
       const tr = doc.createElement('tr')
       row.forEach((value, c) => {
         const cell = doc.createElement(r === 0 ? 'th' : 'td'), input = doc.createElement('input')
-        if (r === 0 && c === 0 && !draft.source) input.autofocus = true
         input.value = value; input.maxLength = 2000; input.disabled = !!draft.source
         input.setAttribute('aria-label', r === 0 ? c === 0 ? chartsStrings.categoryNameAriaLabel : chartsStrings.seriesNameAriaLabel(c) : c === 0 ? chartsStrings.rowLabelAriaLabel(r) : chartsStrings.cellAriaLabel(r, c))
         if (r > 0 && c > 0) input.inputMode = 'decimal'
@@ -277,7 +302,8 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   leave = event => { if (away(event.target) && !apply()) kept.push(event.target as HTMLElement) }
   form.addEventListener('focusout', event => { if (away(event.relatedTarget) && form.isConnected) apply() })
   renderGrid()
-  ;(draft.source ? editSource : gridHost.querySelector<HTMLInputElement>('input'))?.focus()
+  // The title first: it names what the panel edits, and the cells follow it in Tab order.
+  title.focus()
   // Writing stopped with the panel open: the draft is kept for the next edit, announced, and nothing is written.
   return () => {
     stop()

@@ -31,14 +31,14 @@ const sharedRows: Readonly<Record<string, { id: string; priority: number }>> = {
 let toolbarCount = 0
 
 /** `frames: false`: a virtual anchor is followed through its `contextElement` (resize, move, scroll) instead of read every frame; the returned stop's `update` re-places it. */
-function place(anchor: MarkdownPopoverAnchor, element: HTMLElement, placement: 'top-start' | 'bottom-start' | 'inside-top-end' | 'right', alive: () => boolean, frames = true): (() => void) & { update: () => void } {
+function place(anchor: MarkdownPopoverAnchor, element: HTMLElement, placement: 'top-start' | 'bottom-start' | 'inside-top-end' | 'right', alive: () => boolean, frames = true, flipSide = true): (() => void) & { update: () => void } {
   let revision = 0
   const update = () => {
     const current = ++revision
     const inside = placement === 'inside-top-end'
     // A popover above or below its anchor never slides over it (a block's detail covered the row it edits): too tall for either
     // side, it keeps the roomier one and scrolls (size). A toolbar inside its block follows the block's top into view.
-    void computePosition(anchor, element, { placement: inside ? 'top-end' : placement, strategy: 'fixed', middleware: [inside ? offset(({ rects }) => -rects.floating.height - 6) : offset(6), ...inside || placement === 'right' ? [] : [flip()], shift({ padding: 12, crossAxis: inside }),
+    void computePosition(anchor, element, { placement: inside ? 'top-end' : placement, strategy: 'fixed', middleware: [inside ? offset(({ rects }) => -rects.floating.height - 6) : offset(6), ...inside || placement === 'right' || !flipSide ? [] : [flip()], shift({ padding: 12, crossAxis: inside }),
       size({ padding: 12, apply({ availableHeight }) { if (alive()) element.style.maxHeight = `${Math.max(80, availableHeight)}px` } }),
       hide(),
     ] }).then(({ x, y, middlewareData }) => {
@@ -275,7 +275,9 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
  * „Použít“ does; a form its own check keeps open (an invalid value, its error at the field) keeps the panel open, otherwise it closes.
  * One at a place in the text (its anchor the editor) closes unchanged then as well, so none stays behind while the person goes on.
  */
-export function openMarkdownContextPopover(options: { editor: Editor; anchor: HTMLElement; positionAnchor?: MarkdownPopoverAnchor; title: string; variant?: 'panel' | 'menu'; readonly?: boolean; trackSelection?: boolean; signal?: AbortSignal; className?: string; interactionRoots?: readonly HTMLElement[]
+export function openMarkdownContextPopover(options: { editor: Editor; anchor: HTMLElement; positionAnchor?: MarkdownPopoverAnchor
+  /** Stays below its position anchor and scrolls when short of room, never flipping above it (over a toolbar that stands there). */
+  below?: boolean; title: string; variant?: 'panel' | 'menu'; readonly?: boolean; trackSelection?: boolean; signal?: AbortSignal; className?: string; interactionRoots?: readonly HTMLElement[]
   /** Where the keyboard goes back when the panel closes, when not to where it was opened from (that one was redrawn by the save). */
   returnFocus?: () => HTMLElement | null | undefined
   render: (container: HTMLElement, close: () => void) => void | (() => void) }): () => void {
@@ -413,7 +415,7 @@ export function openMarkdownContextPopover(options: { editor: Editor; anchor: HT
   try {
     const release = options.render(body, () => close())
     if (closed) release?.(); else {
-      cleanup = release; positioning = place(options.positionAnchor ?? anchor, element, 'bottom-start', () => !closed)
+      cleanup = release; positioning = place(options.positionAnchor ?? anchor, element, 'bottom-start', () => !closed, true, !options.below)
       navigation?.focus()
       if (!element.contains(doc.activeElement)) (body.querySelector<HTMLElement>('input,textarea,select,button,[tabindex="0"]') ?? element).focus({ preventScroll: true })
     }

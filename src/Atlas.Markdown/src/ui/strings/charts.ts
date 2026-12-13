@@ -50,7 +50,6 @@ export interface ChartsStrings {
   /** aria-label/title of the chart title when it is editable in place. */
   titleEditLabel: string
   /** aria-label of the chart type chip; the argument is the current kind label. */
-  typeChipLabel: (kindLabel: string) => string
   /** Title of the data table under the chart when a click opens the editor. */
   dataTableEditTitle: string
   /** The panel's data were changed by someone else while it was open: confirming again writes the draft over them. */

@@ -100,7 +100,6 @@ const plugins: Plugins = {
     linkedDataCaption: "Linked data (read-only)",
     editSourceButton: "Edit data",
     titleEditLabel: "Edit chart title",
-    typeChipLabel: (kindLabel) => `Chart type: ${kindLabel}. Change`,
     dataTableEditTitle: "Edit chart data",
     changedMeanwhile: "Someone changed the chart in the meantime. Check the data and confirm again, otherwise their changes will be overwritten.",
     editDataCaption: "Edit chart data",

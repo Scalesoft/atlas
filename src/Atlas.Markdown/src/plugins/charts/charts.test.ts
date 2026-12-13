@@ -5,7 +5,7 @@ import { CellSelection, TableMap } from '@tiptap/pm/tables'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../../core'
 import { createChartsPlugin, defaultChart, insertChart, insertChartFromSelection, normalizeChart, parseChartNumber, type ChartData } from './index'
-import { chartRuntime, openChartEditor } from './runtime'
+import { chartPanelAnchor, chartRuntime, openChartEditor } from './runtime'
 import { readChart } from './source'
 
 const canvasMocks = vi.hoisted(() => ({ cleanup: vi.fn(), render: vi.fn(), update: vi.fn() }))
@@ -209,8 +209,8 @@ describe('lazy readonly chart rendering', () => {
     expect(container.querySelector('caption')!.textContent).toBe(defaultChart.title)
     expect(container.querySelectorAll('th[scope="col"]')).toHaveLength(2)
     expect(container.querySelectorAll('td')[0].textContent).toBe('12')
-    // A reader has no editing control; zoom and copy are for everyone.
-    expect([...container.querySelectorAll('button')].filter(button => !button.classList.contains('md-read-action'))).toEqual([])
+    // A reader has no editing control; the data disclosure, zoom and copy are for everyone.
+    expect([...container.querySelectorAll('button')].filter(button => !button.classList.contains('md-read-action') && !button.classList.contains('md-chart-data-toggle'))).toEqual([])
     if (typeof cleanup === 'function') cleanup()
     else cleanup?.destroy()
     expect(canvasMocks.cleanup).toHaveBeenCalledTimes(1)
@@ -240,10 +240,10 @@ describe('lazy readonly chart rendering', () => {
 })
 
 describe('chart edited where it is shown', () => {
-  async function shown() {
+  async function shown(toolbar?: unknown) {
     HTMLDialogElement.prototype.showModal = vi.fn()
     const { editor } = mount(), update = vi.fn(), abort = new AbortController(), container = document.createElement('div'); document.body.append(container)
-    await chartRuntime.render({ container, data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update })
+    await chartRuntime.render({ container, data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update, toolbar } as never)
     return { editor, update, container }
   }
   it('edits the title in place: Enter saves, Esc cancels', async () => {
@@ -257,18 +257,43 @@ describe('chart edited where it is shown', () => {
     input.value = 'Nový název'; input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     expect(update).toHaveBeenCalledTimes(1); expect(update.mock.calls[0][0].title).toBe('Nový název'); expect(update.mock.calls[0][0].grid).toEqual(defaultChart.grid)
   })
-  it('shows the type as a chip that opens the choices and applies at once', async () => {
-    const { update, container } = await shown()
-    const chip = container.querySelector<HTMLButtonElement>('.md-chart-kind-chip')!
-    expect(chip.textContent).toBe('Sloupcový'); chip.click()
-    document.querySelector<HTMLButtonElement>('button[aria-label="Spojnicový"]')!.click()
+  it('changes the type in one way only, the toolbar\'s button: no second control on the chart, the choices apply at once', async () => {
+    const buttons: { label: string; onClick: (anchor: HTMLElement) => void }[] = []
+    const toolbar = { addButton: (options: { label: string; onClick: (anchor: HTMLElement) => void }) => { buttons.push(options); return document.createElement('button') } }
+    const { update, container } = await shown(toolbar)
+    expect(container.querySelector('.md-chart-kind-chip')).toBeNull()
+    expect(buttons.map(button => button.label)).toEqual(['Typ grafu'])
+    buttons[0]!.onClick(container); document.querySelector<HTMLButtonElement>('button[aria-label="Spojnicový"]')!.click()
     expect(update.mock.calls[0][0].kind).toBe('line')
   })
-  it('opens the data editor from the data table, focuses the first cell and applies with Ctrl+Enter', async () => {
+  it('opens and closes the data disclosure with an animation state, not abruptly: the button flips aria-expanded and the region its data-open', async () => {
+    const { container } = await shown()
+    const toggle = container.querySelector<HTMLButtonElement>('.md-chart-data-toggle')!, region = container.querySelector<HTMLElement>('.md-chart-data-reveal')!
+    expect([toggle.getAttribute('aria-expanded'), region.dataset.open, region.inert]).toEqual(['false', 'false', true])
+    expect(toggle.getAttribute('aria-controls')).toBe(region.id)
+    toggle.click()
+    expect([toggle.getAttribute('aria-expanded'), region.dataset.open, region.inert]).toEqual(['true', 'true', false])
+    toggle.click()
+    expect([toggle.getAttribute('aria-expanded'), region.dataset.open, region.inert]).toEqual(['false', 'false', true])
+  })
+  it('puts the panel under the block\'s toolbar, never over it', () => {
+    const rect = (top: number, bottom: number) => ({ x: 10, y: top, left: 10, right: 300, top, bottom, width: 290, height: bottom - top }) as DOMRect
+    const block = document.createElement('div'), bar = document.createElement('div')
+    vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(rect(300, 700)); vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(254, 290))
+    // The toolbar above the block: the panel starts at the block's top, a line of zero height.
+    expect(chartPanelAnchor(block, bar).getBoundingClientRect()).toMatchObject({ top: 300, bottom: 300, height: 0, left: 10, width: 290 })
+    // The block scrolled up under the window's edge and the toolbar kept at it: under the toolbar.
+    vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(rect(-80, 320)); vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(12, 48))
+    expect(chartPanelAnchor(block, bar).getBoundingClientRect()).toMatchObject({ top: 48, bottom: 48, height: 0 })
+    // No toolbar (a hidden one reports nothing): the block's top.
+    expect(chartPanelAnchor(block, undefined).getBoundingClientRect()).toMatchObject({ top: -80 })
+  })
+  it('opens the data editor from the data table, focuses the title first and applies with Ctrl+Enter', async () => {
     const { update, container } = await shown()
     container.querySelector<HTMLElement>('table.md-chart-data')!.click()
-    const first = document.querySelector<HTMLInputElement>('.md-chart-inspector input[aria-label="Název kategorií"]')!
-    expect(first.autofocus).toBe(true); expect(document.activeElement).toBe(first)
+    const title = document.querySelector<HTMLInputElement>('.md-chart-inspector input[maxlength="300"]')!
+    expect(document.activeElement).toBe(title)
+    expect(document.querySelector<HTMLInputElement>('.md-chart-inspector input[aria-label="Název kategorií"]')!.autofocus).toBe(false)
     const cell = document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
     cell.value = '20'; cell.dispatchEvent(new Event('input'))
     cell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))

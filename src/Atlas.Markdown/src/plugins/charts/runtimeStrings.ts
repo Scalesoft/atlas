@@ -31,7 +31,6 @@ export const chartsStrings: MarkdownStrings['charts'] = registerMarkdownStrings(
   linkedDataCaption: 'Propojená data (jen pro čtení)',
   editSourceButton: 'Upravit data',
   titleEditLabel: 'Upravit název grafu',
-  typeChipLabel: kindLabel => `Typ grafu: ${kindLabel}. Změnit`,
   dataTableEditTitle: 'Upravit data grafu',
   changedMeanwhile: 'Graf mezitím někdo změnil. Zkontrolujte data a potvrďte znovu, jinak se jeho změny přepíšou.',
   editDataCaption: 'Upravit data grafu',

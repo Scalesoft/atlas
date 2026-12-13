@@ -24,8 +24,7 @@ describe("graf", () => {
     selector: '[data-md-module="chart"]',
     // The module renders lazily at the viewport; jsdom has no layout, so the page is asked to finish them.
     settle: settleModules,
-    // The type chip is laid over the end of the header: an extra control that takes no room.
-    affordances: [".md-chart-kind-chip"],
+    // The type is changed in the block's toolbar alone: the chart itself carries no control an editor adds (the title is edited where it is).
     // The title edited where it is shown: click, type, Enter.
     act: ({ root }) => {
       const title = root()!.querySelector<HTMLElement>(".md-chart-title")!;
