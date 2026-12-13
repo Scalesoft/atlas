@@ -4,7 +4,14 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { Editor } from "@tiptap/core";
 import type { BoardBlockNode } from "../../../boards/boardApi";
 import { useEditorBlockModules } from "../../../boards/editorBlocks";
+import { requestBlockMount } from "../../../boards/blockMounting";
 import BoardBlock from "./BoardBlock.vue";
+
+// As it is, watched: what a block says about being in view while it waits for its editor.
+vi.mock("../../../boards/blockMounting", async importOriginal => {
+  const original = await importOriginal<typeof import("../../../boards/blockMounting")>();
+  return { ...original, requestBlockMount: vi.fn(original.requestBlockMount) };
+});
 
 // The board loads the editor's `a-` dialect as it opens (BoardView); a block's editor writes its Markdown with it.
 beforeAll(() => loadMarkdownDialect());
@@ -47,7 +54,8 @@ describe("BoardBlock at rest", () => {
 
   it("mounts no editor for a block outside the view, and mounts it once the block comes near", async () => {
     const observers: ((entries: Partial<IntersectionObserverEntry>[]) => void)[] = [];
-    vi.stubGlobal("IntersectionObserver", class { constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) { observers.push(callback); } observe() {} disconnect() {} });
+    // The observer of the view's surroundings (its margin): the block asks for its editor once it is near.
+    vi.stubGlobal("IntersectionObserver", class { constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void, options?: IntersectionObserverInit) { if (options?.rootMargin) observers.push(callback); } observe() {} disconnect() {} });
     try {
       show({ block: contact });
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -56,6 +64,41 @@ describe("BoardBlock at rest", () => {
       observers.at(-1)!([{ isIntersecting: true, boundingClientRect: { left: 0, top: 0, right: 100, bottom: 100 } as DOMRectReadOnly }]);
       await vi.waitFor(() => expect(wrapper!.text()).toContain("Jana Nováková"));
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("goes first once it is in the view itself, not only near it (a pan brought it in while it waited)", async () => {
+    const observers: { callback: (entries: Partial<IntersectionObserverEntry>[]) => void; margin?: string }[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void, options?: IntersectionObserverInit) { observers.push({ callback, margin: options?.rootMargin }); }
+      observe() {} disconnect() {}
+    });
+    try {
+      show({ block: contact });
+      await flushPromises();
+      const near = observers.find(observer => observer.margin)!, inside = observers.find(observer => !observer.margin)!;
+      near.callback([{ isIntersecting: true, boundingClientRect: { left: 0, top: innerHeight + 100, right: 100, bottom: innerHeight + 200 } as DOMRectReadOnly }]);
+      await flushPromises();
+      const visible = vi.mocked(requestBlockMount).mock.calls.at(-1)![1];
+      expect(visible()).toBe(false);
+      inside.callback([{ isIntersecting: true }]);
+      expect(visible()).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("watches no DOM changes of its read-only editor at rest (each read the page's selection and laid the board out), and watches them while edited", async () => {
+    show({ block: { type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: "const a = 1" }] } });
+    const element = await vi.waitFor(() => document.querySelector<HTMLElement & { editor?: Editor }>(".board-block .ProseMirror") ?? Promise.reject(new Error("not drawn")));
+    const reads = vi.spyOn(document, "getSelection");
+    element.setAttribute("data-probe", "1");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(reads).not.toHaveBeenCalled();
+    await wrapper!.setProps({ editing: true });
+    await liveEditor();
+    reads.mockClear();
+    element.querySelector("pre")?.setAttribute("data-probe", "2");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(reads).toHaveBeenCalled();
+    reads.mockRestore();
   });
 
   it("keeps the editor of a block edited before its turn when the editing ends, instead of the tile and a second fade-in", async () => {

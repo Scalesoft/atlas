@@ -172,22 +172,21 @@ const drawnTone = ref(props.tone ?? "");
 // Drawn once, it stays drawn: zooming out again costs nothing; a block never drawn waits until the board is close enough and the
 // block is near the view, so a fit view after a close look draws only what that look had shown. Then it waits for its turn
 // (blockMounting.ts: an editor a frame, the blocks in view first), so a board of many opens without one long task.
-const drawn = ref(false), inView = ref(typeof IntersectionObserver === "undefined"), seen = ref(true);
+const drawn = ref(false), inView = ref(typeof IntersectionObserver === "undefined"), seen = ref(typeof IntersectionObserver === "undefined");
 // The tile has been on screen (a frame has passed since mounting): a block drawn at once does not fade.
 let shown = false;
 onMounted(() => requestAnimationFrame(() => { shown = true; }));
-let viewObserver: IntersectionObserver | undefined;
+let viewObserver: IntersectionObserver | undefined, seenObserver: IntersectionObserver | undefined;
+const stopObserving = () => { viewObserver?.disconnect(); seenObserver?.disconnect(); };
 watch(root, box => {
-  viewObserver?.disconnect();
+  stopObserving();
   if (!box || drawn.value || typeof IntersectionObserver === "undefined") return;
-  // Near the view (200 px round it) it asks for its editor; in the view itself it goes first. No layout read of its own: the
-  // observer's entry has the box.
-  viewObserver = new IntersectionObserver(([entry]) => {
-    const r = entry?.boundingClientRect;
-    inView.value = !!entry?.isIntersecting;
-    seen.value = !!r && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
-  }, { rootMargin: "200px" });
+  // Near the view (200 px round it) it asks for its editor; in the view itself it goes first, also when a pan brings it in while it
+  // waits (the near one's observer says nothing then: it reports crossing its margin only). No layout read of its own.
+  viewObserver = new IntersectionObserver(([entry]) => { inView.value = !!entry?.isIntersecting; }, { rootMargin: "200px" });
+  seenObserver = new IntersectionObserver(([entry]) => { seen.value = !!entry?.isIntersecting; });
   viewObserver.observe(box);
+  seenObserver.observe(box);
 });
 // Drawn in place of a preview tile, it fades in as content taking a skeleton's place does (LoadingRegion `data-arrived`).
 const arrived = ref(false);
@@ -199,7 +198,7 @@ watch(() => ownControls.value || !!props.insert || editable.value, now => {
   cancelMount?.();
   cancelMount = undefined;
   drawn.value = true;
-  viewObserver?.disconnect();
+  stopObserving();
 }, { immediate: true });
 watch(() => !props.overview && inView.value, now => {
   cancelMount?.();
@@ -209,10 +208,10 @@ watch(() => !props.overview && inView.value, now => {
     cancelMount = undefined;
     arrived.value = shown;
     drawn.value = true;
-    viewObserver?.disconnect();
+    stopObserving();
   }, () => seen.value);
 }, { immediate: true });
-onBeforeUnmount(() => { viewObserver?.disconnect(); cancelMount?.(); });
+onBeforeUnmount(() => { stopObserving(); cancelMount?.(); });
 const previewName = computed(() => blockName(props.block?.type));
 let toneTimer: ReturnType<typeof setTimeout> | undefined;
 // Never while it is edited: drawing anew is a new editor, which would end the editing; the colour follows once it ends.
@@ -348,11 +347,39 @@ const restTabStop = Extension.create({
 });
 watch(atRest, () => { if (editor && !editor.isDestroyed) editor.view.updateState(editor.state); });
 const resting = restingSpellcheck(() => editable.value);
+/**
+ * A read-only editor watches no changes of its DOM: prosemirror-view takes them in only while the editor is writable, so at rest its
+ * MutationObserver did nothing but read the page's selection after each one (a module drawing, a diagram's frame answering), and each
+ * read laid the board out (1.5 s at 4x CPU on a board of twenty diagrams). It watches again once the editor is writable; the
+ * selection still reaches it through its own `selectionchange` listener. Reaches into the view's DOM observer (no public option); a
+ * prosemirror-view without one keeps its own behaviour.
+ */
+type DomObserver = { observer?: MutationObserver; started?: boolean; start(): void; stop(): void };
+const restObserver = Extension.create({
+  name: "atlasBoardRestObserver",
+  addProseMirrorPlugins: () => [new Plugin({
+    view: view => {
+      const watcher = (view as unknown as { domObserver?: DomObserver }).domObserver;
+      if (!watcher?.observer || typeof watcher.start !== "function" || typeof watcher.stop !== "function") return {};
+      const { start, stop } = watcher;
+      // The view started it before the plugins' views: it watches until it is told otherwise.
+      let watching = !!watcher.started;
+      watcher.start = function start_() { if (view.editable) { start.call(this); watching = true; } else this.started = true; };
+      watcher.stop = function stop_() { stop.call(this); watching = false; };
+      const follow = () => {
+        if (!view.editable && watching) { watcher.observer!.disconnect(); watching = false; }
+        else if (view.editable && !watching && watcher.started) { start.call(watcher); watching = true; }
+      };
+      follow();
+      return { update: follow, destroy() { watcher.start = start; watcher.stop = stop; } };
+    },
+  })],
+});
 // The mini editor's ProseMirror editor, for what the controller's commands cannot do: select the component.
 const startEditing: MarkdownPlugin = {
   id: "atlas-board-block-editing", apiVersion: 1,
   create: () => ({
-    extensions: [restTabStop],
+    extensions: [restTabStop, restObserver],
     onAttach: ({ editor: attached }) => {
       editor = attached;
       queueMicrotask(begin);

@@ -293,8 +293,13 @@ Dlouhé úlohy (> 50 ms) z `PerformanceObserver`:
   Pravidlo jednoho editoru zůstává (`oneEditor.test.ts`). Vrstva tahátek diagramu navíc četla `getAnimations` pro každé tahátko každé
   nové kresby (280 přepočtů stylů); teď jednou a jen když je co uklidit. 1× CPU: karty 1,48 → 0,64 s, 20 kreseb 4,2 → 2,8 s, dlouhé
   úlohy 656 → 89 ms (nejdelší 446 → 83 ms). 4× CPU: karty 5,7 → 3,3 s, kresby 21 → 12 s, dlouhé úlohy 14 → 8,5 s (nejdelší 4,7 →
-  0,5 s). Zbytek při 4× je hlavně ProseMirror: editor jen pro čtení čte při každé změně svého DOM výběr stránky (`hasFocusAndSelection`
-  vynechá jen editovatelný), což vynutí rozvržení.
+  0,5 s). Editor jen pro čtení navíc četl při každé změně svého DOM výběr stránky (prosemirror-view změny bere jen
+  u editovatelného, `hasFocusAndSelection` čte výběr u needitovatelného vždy) a každé čtení rozvrhlo tabuli: blok v klidu teď změny
+  svého DOM nesleduje (plugin `atlasBoardRestObserver` v `BoardBlock.vue` odpojí `MutationObserver` pohledu, dokud není zapisovatelný;
+  výběr chodí dál přes jeho `selectionchange`). Při 4× CPU (A/B v jednom sezení): dlouhé úlohy 7,2 → 6,0 s, kresby 11,6 → 10,6 s,
+  čtení výběru po změnách 1,8 s → 0. Zbývá jedno čtení výběru při vzniku každého editoru (konstruktor `EditorView`, ≈ 25 ms za
+  blok při 4×, po jednom za snímek). Blok, který čeká na editor, jde dopředu, jakmile se ocitne přímo v pohledu (druhý
+  `IntersectionObserver` bez okraje), ne až když přejde okraj 200 px.
 - **Vedení spojnic** (Node, deska 240 karet a 312 spojnic z `boardRouting.test.ts`, medián 7 běhů): všechny lomené otevření
   25 ms, snímek tažení 0,6 ms, puštění 7 ms; všechny oblé s popisky 15 ms / 0,7 ms / 4 ms; rovné 3 ms / 0,5 ms / 1,5 ms.
   Rozpočet snímku zůstává 8 ms (`ROUTE_BUDGET`).
