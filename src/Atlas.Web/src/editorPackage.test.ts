@@ -37,16 +37,16 @@ describe("editor package verification", () => {
     expect(editorInputHash(editor, lockfile)).not.toBe(changed);
   });
 
-  it("finds the Scalar bundle, its frame script, Mermaid's bundle, its frame script and the three Monaco workers in package and source builds", () => {
-    const packaged = ["scalar-standalone-CMkGv8G--CMkGv8G-.js", "scalarFrame-BXp2YcQ1.js", "mermaid-standalone-BmBxY0XC-BmBxY0XC.js", "diagramFrame-Cq2nT1aZ.js", "editor.worker-CmawOYbg-D_J60jWM.js", "json.worker-Cyx8GFRT-CgRY1D0Y.js", "yaml.worker-DesFrTa1-BjQl_X_i.js"];
-    const source = ["standalone-CMkGv8G-.js", "scalarFrame-D2rJk8aL.js", "mermaid-standalone-BmBxY0XC.js", "diagramFrame-D9xQ2wLm.js", "editor.worker-CBY86rJS.js", "json.worker-DnNLsSL2.js", "yaml.worker-CI1_dCTi.js"];
+  it("finds the Scalar bundle, its frame script, Mermaid's bundle, its frame document and the three Monaco workers in package and source builds", () => {
+    const packaged = ["scalar-standalone-CMkGv8G--CMkGv8G-.js", "scalarFrame-BXp2YcQ1.js", "mermaid-standalone-BmBxY0XC-BmBxY0XC.js", "diagramFrame-Cq2nT1aZ.html", "editor.worker-CmawOYbg-D_J60jWM.js", "json.worker-Cyx8GFRT-CgRY1D0Y.js", "yaml.worker-DesFrTa1-BjQl_X_i.js"];
+    const source = ["standalone-CMkGv8G-.js", "scalarFrame-D2rJk8aL.js", "mermaid-standalone-BmBxY0XC.js", "diagramFrame-D9xQ2wLm.html", "editor.worker-CBY86rJS.js", "json.worker-DnNLsSL2.js", "yaml.worker-CI1_dCTi.js"];
     expect(missingAssets(["index-uBHD7TA5.js", ...packaged])).toEqual([]);
     expect(missingAssets(source)).toEqual([]);
     expect(missingAssets(["index-uBHD7TA5.js", "json.worker-DnNLsSL2.js"])).toEqual([
       "Scalar standalone bundle",
       "OpenAPI reference frame script",
       "Mermaid browser bundle",
-      "Diagram render frame script",
+      "Diagram render frame document",
       "Monaco editor worker",
       "Monaco YAML worker",
     ]);

@@ -147,8 +147,9 @@ export default defineConfig({
     build: {
         outDir: "dist", emptyOutDir: true, sourcemap: false,
         // A script inlined as a data: URL is refused by the CSP (script-src 'self'): the editor package's small scalarFrame.js
-        // (the OpenAPI reference frame, referenced as new URL(…, import.meta.url)) must stay a file.
-        assetsInlineLimit: (file) => (file.endsWith(".js") ? false : undefined),
+        // (the OpenAPI reference frame, referenced as new URL(…, import.meta.url)) must stay a file. So must the diagrams' frame
+        // document (diagramFrame.html): as a data: URL it would inherit the page's policy, and the server gives it its own.
+        assetsInlineLimit: (file) => (file.endsWith(".js") || file.endsWith(".html") ? false : undefined),
         rolldownOptions: {
             input: { index: resolve(webRoot, "index.html"), print: resolve(webRoot, "print.html") },
             ...(sourceMode ? { output: { assetFileNames: editorAssetFileName } } : {}),

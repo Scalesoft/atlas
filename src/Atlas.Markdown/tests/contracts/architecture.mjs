@@ -48,9 +48,9 @@ function localImport(file, specifier) {
     return { dependency: packageOf(aliased) }
   }
   const target = aliased ?? resolve(dirname(file), specifier.replace(viteQuery, ''))
-  // A plain .js file is only ever an emitted asset (`?url`), such as the OpenAPI frame's own script.
+  // A plain .js or .html file is only ever an emitted asset (`?url`), such as the OpenAPI frame's own script or the diagrams' frame document.
   const found = [target, `${target}.ts`, `${target}.vue`, resolve(target, 'index.ts')].find(candidate => existsSync(candidate)
-    && (/\.(ts|vue|css|json)$/.test(candidate) || /\?url\b/.test(specifier) && candidate.endsWith('.js')))
+    && (/\.(ts|vue|css|json)$/.test(candidate) || /\?url\b/.test(specifier) && /\.(js|html)$/.test(candidate)))
   assert.ok(found, `Unresolved source import ${label(file)} -> ${specifier}`)
   return { file: found }
 }

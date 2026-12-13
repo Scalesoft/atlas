@@ -103,6 +103,13 @@ public static partial class AtlasHttpHosting
             context.Response.OnStarting(() =>
             {
                 var response = context.Response;
+                if (IsDiagramFrameDocument(context.Request.Path.Value ?? ""))
+                {
+                    response.Headers.ContentSecurityPolicy = DiagramFramePolicy;
+                    // frame-ancestors says it; beside it the pipeline's X-Frame-Options: DENY would only draw a warning (Firefox ignores it).
+                    response.Headers.Remove("X-Frame-Options");
+                    return Task.CompletedTask;
+                }
                 if (response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true
                     && !context.Request.Path.StartsWithSegments("/scalar")
                     && response.Headers.ContentSecurityPolicy.Count == 0)
@@ -128,6 +135,19 @@ public static partial class AtlasHttpHosting
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; " +
         "font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self'; object-src 'none'; " +
         "base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+    /// <summary>
+    /// The diagrams' render frame (src/Atlas.Markdown/src/plugins/diagrams/diagramFrame.html): a sandboxed document of the page, whose own
+    /// policy in the document runs its one script by hash and the Mermaid bundle the page hands over as a blob: URL, and fetches nothing.
+    /// The document policy would refuse that blob:, so it gets this one instead, which adds what a meta policy cannot say: it is sandboxed
+    /// (an opaque origin, however it is framed or opened) and only the page may frame it.
+    /// </summary>
+    private const string DiagramFramePolicy = "sandbox allow-scripts; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
+
+    private static bool IsDiagramFrameDocument(string path) => DiagramFrameDocument().IsMatch(path);
+
+    [GeneratedRegex(@"\A/assets/diagramFrame-[A-Za-z0-9_-]{8,}\.html\z", RegexOptions.CultureInvariant, 100)]
+    private static partial Regex DiagramFrameDocument();
 
     public static void UseAtlasStaticFiles(this IApplicationBuilder app, IFileProvider files)
     {
@@ -239,17 +259,10 @@ public static partial class AtlasHttpHosting
             // index.html and other unversioned files revalidate by ETag (304, back/forward cache) instead of
             // being fetched again. A public share keeps the no-store UseAtlasPublicSharingHeaders already set:
             // the SPA fallback has rewritten its path to index.html by now.
-            var fingerprinted = IsFingerprintAsset(path) && context.File.Name != "index.html";
             headers.CacheControl =
-                fingerprinted ? "public,max-age=31536000,immutable"
+                IsFingerprintAsset(path) && context.File.Name != "index.html" ? "public,max-age=31536000,immutable"
                 : headers.CacheControl == "no-store" ? "no-store"
                 : "no-cache";
-            // Public and the same for everyone, so readable from any origin: the diagrams' sandboxed render frame (an opaque origin,
-            // src/Atlas.Markdown/src/plugins/diagrams/frame.ts) loads Mermaid's chunks as module scripts, which are fetched in CORS mode.
-            if (fingerprinted)
-            {
-                headers.AccessControlAllowOrigin = "*";
-            }
         }
     };
 
