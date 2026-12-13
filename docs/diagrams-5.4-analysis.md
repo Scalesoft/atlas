@@ -287,6 +287,14 @@ Dlouhé úlohy (> 50 ms) z `PerformanceObserver`:
   vrstev inline SVG (při 4× CPU ≈ 1 s na 40 snímků tažení proti 0,4 s); vlastní vrstva pro každý diagram (`will-change`)
   ho zmenšila jen napůl, nespolehlivě a za cenu rozmazaného textu při přiblížení, proto se nepoužívá. Při 1× CPU je každý
   snímek posunu, přiblížení i tažení pod 16,7 ms.
+- **Otevření tabule s 20 diagramy** (po vykreslování v rámci, Chromium new headless, medián 3 otevření): každý blok měl svůj editor jen
+  pro čtení a všech 20 se připojilo v jedné úloze. Teď si blok o editor řekne, až je u pohledu (`blockMounting.ts`): jeden za snímek
+  (víc, dokud stačí 8 ms), bloky v pohledu dřív, vzdálené až když se přiblíží; do té doby drží místo dlaždice a editor se pak prolne.
+  Pravidlo jednoho editoru zůstává (`oneEditor.test.ts`). Vrstva tahátek diagramu navíc četla `getAnimations` pro každé tahátko každé
+  nové kresby (280 přepočtů stylů); teď jednou a jen když je co uklidit. 1× CPU: karty 1,48 → 0,64 s, 20 kreseb 4,2 → 2,8 s, dlouhé
+  úlohy 656 → 89 ms (nejdelší 446 → 83 ms). 4× CPU: karty 5,7 → 3,3 s, kresby 21 → 12 s, dlouhé úlohy 14 → 8,5 s (nejdelší 4,7 →
+  0,5 s). Zbytek při 4× je hlavně ProseMirror: editor jen pro čtení čte při každé změně svého DOM výběr stránky (`hasFocusAndSelection`
+  vynechá jen editovatelný), což vynutí rozvržení.
 - **Vedení spojnic** (Node, deska 240 karet a 312 spojnic z `boardRouting.test.ts`, medián 7 běhů): všechny lomené otevření
   25 ms, snímek tažení 0,6 ms, puštění 7 ms; všechny oblé s popisky 15 ms / 0,7 ms / 4 ms; rovné 3 ms / 0,5 ms / 1,5 ms.
   Rozpočet snímku zůstává 8 ms (`ROUTE_BUDGET`).
