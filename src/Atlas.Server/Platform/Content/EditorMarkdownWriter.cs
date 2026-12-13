@@ -41,6 +41,9 @@ public sealed partial class EditorMarkdownWriter
     };
 
     private readonly bool m_projection;
+
+    /// <summary>A specification as its summary line, for a model (<see cref="WriteForModel"/>).</summary>
+    private bool m_summaries;
     private readonly JsonObject m_document;
     private HashSet<string>? m_chartTables;
     private IReadOnlyDictionary<string, string>? m_dependencyNames;
@@ -111,6 +114,17 @@ public sealed partial class EditorMarkdownWriter
     {
         var writer = new EditorMarkdownWriter(false, document);
         writer.RenderContent(content);
+        return writer.m_out.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="Write"/> for a model (<c>OutboundDocument.AiText</c>): an OpenAPI specification is its summary line, as before 5.4,
+    /// since its operations and schemas follow as sections of their own (<see cref="OpenApiSearchText"/>).
+    /// </summary>
+    internal static string WriteForModel(JsonObject document)
+    {
+        var writer = new EditorMarkdownWriter(false, document) { m_summaries = true };
+        writer.RenderContent(document);
         return writer.m_out.ToString();
     }
 
@@ -953,7 +967,7 @@ public sealed partial class EditorMarkdownWriter
                     CloseBlock(node);
                 }
                 break;
-            case "openapi" when MarkdownDialect.OpenApiMarkdown(node["attrs"]?["data"] as JsonObject) is { } openApi:
+            case "openapi" when !m_summaries && MarkdownDialect.OpenApiMarkdown(node["attrs"]?["data"] as JsonObject) is { } openApi:
                 // The dialect's ```a-openapi (5.4, plugins/openapi/index.ts openApiMarkdown).
                 Text(openApi, false);
                 CloseBlock(node);
@@ -1271,7 +1285,8 @@ public sealed partial class EditorMarkdownWriter
         }
         var separator = adjacent % 2 == 1 ? ") " : ". ";
         // CommonMark lets only a list from 1 interrupt a paragraph: after a tight item's paragraph the list starts after a blank line (kit.ts orderedListApart).
-        if (start != 1 && m_inTightList && m_closed is not null && Type(m_closed) == "paragraph")
+        // After an empty paragraph nothing is interrupted, and an item that starts with two blank lines would end empty.
+        if (start != 1 && m_inTightList && m_closed is not null && Type(m_closed) == "paragraph" && Children(m_closed).Count > 0)
         {
             FlushClose(2);
         }

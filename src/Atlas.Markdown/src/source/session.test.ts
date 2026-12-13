@@ -1009,6 +1009,15 @@ describe('Markdown source session: a protected item or cell (P7)', () => {
     expect(errors(intoBullets)).toEqual([[lineOf(task!.id, intoBullets), expect.stringContaining(task!.id)]])
   })
 
+  it('writes a nested ordered list after an empty item paragraph without a blank line (review of 5.4)', () => {
+    // An item that starts with two blank lines ends empty in CommonMark: the blank line goes only after a paragraph with text.
+    const nested = (start: number, text: string): JSONContent => ({ type: 'orderedList', attrs: { start }, content: [{ type: 'listItem', content: [p(text)] }] })
+    const value = rich([p('Úvod.'), { type: 'orderedList', attrs: { start: 12 }, content: [{ type: 'listItem', content: [empty(), nested(12, 'vnitřní')] }] }])
+    const session = open(value)
+    expect(session.text).toContain('12. \n    12. vnitřní')
+    expectNoOp(session, value)
+  })
+
   it('keeps a protected cell as it was when a row with layout before it is deleted (review)', () => {
     const coloured: JSONContent = { type: 'table', content: [
       { type: 'tableRow', content: [cell('tableHeader', p('A')), cell('tableHeader', p('B'))] },

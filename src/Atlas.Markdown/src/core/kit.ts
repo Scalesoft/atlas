@@ -206,7 +206,8 @@ const orderedListApart = (list: AnyExtension): AnyExtension => list.extend({
   addStorage() {
     return { ...this.parent?.(), markdown: { parse: {}, serialize(state: OrderedListState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
       const start = (node.attrs.start as number) || 1
-      if (start !== 1 && state.inTightList && state.closed?.type.name === 'paragraph') state.flushClose(2)
+      // After an empty paragraph nothing is interrupted, and an item that starts with two blank lines would end empty.
+      if (start !== 1 && state.inTightList && state.closed?.type.name === 'paragraph' && state.closed.content.size > 0) state.flushClose(2)
       const width = String(start + node.childCount - 1).length
       // Adjacent ordered lists alternate the delimiter so they stay separate lists.
       let adjacent = 0
