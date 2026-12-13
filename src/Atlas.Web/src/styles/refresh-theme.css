@@ -98,6 +98,7 @@
   /* Returning, the rail is visible at once and slides in: a `visibility` in transition still computes to hidden at
      its first instant, which is when the shell hands the focus to the rail's own toggle, and the browser refuses to
      focus what is hidden (the keyboard lost its place every time the rail was shown again). */
+  /* Animates the rail's margin (the workspace widens with it) on purpose: measured ~1 ms of layout per frame on a 175 kB page (5.4), and a FLIP would make the workspace slide instead of widen. */
   .atlas .sidebar:not(.md-editor):not(.md-editor *) {
     transition:
       margin-inline-start var(--atlas-motion-slow) var(--atlas-ease-inout),
