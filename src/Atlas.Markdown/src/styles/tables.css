@@ -536,7 +536,9 @@ body.tt-row-resizing {
    at least 28 px left and 16 px right, as Atlas's article does), the wrapper reaches into them by its gutter, so the table's edges
    line up with the text and the code blocks; elsewhere (a board's text, print) the table keeps its gutter inside, as in a wide
    document. Reader and writer share it (J7.1). */
-.md-editor.paper .editor-body { container: md-document / inline-size; }
+/* Not one-line text (a title, a contact's name: `is-inline`): a size container has no width of its own, so in a row sized by its content
+   it collapsed to 0 px, a letter per line; one line holds no table to fit. */
+.md-editor.paper:not(.is-inline) .editor-body { container: md-document / inline-size; }
 @container md-document (max-width: 600px) {
   .md-editor .editor-body .tableWrapper { margin-inline: calc(-28px * var(--md-table-reach, 0)) calc(-16px * var(--md-table-reach, 0)); }
 }

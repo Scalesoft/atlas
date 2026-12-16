@@ -31,6 +31,16 @@ function rules(text) {
   return found
 }
 
+// A size container has no width of its own: one-line text (`is-inline`, a title or a contact's name) made one collapsed to 0 px in a
+// row sized by its content and broke into a letter per line.
+test('only a document body is a size container, never one-line text', () => {
+  const containers = sheets.flatMap(({ name, text }) => rules(text.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .filter(rule => /container(-type)?\s*:[^;]*inline-size/.test(rule.body)).map(rule => ({ name, selector: rule.selector })))
+  const editorBody = containers.filter(({ selector }) => /\.editor-body/.test(selector))
+  assert.ok(editorBody.length > 0, 'the document body is still a container')
+  for (const { name, selector } of editorBody) assert.match(selector, /:not\(\.is-inline\)/, `${name}: ${selector}`)
+})
+
 test('exactly one :focus-visible rule sets outline, and it uses var(--focus-ring)', () => {
   const outlineRules = []
   for (const { name, text } of sheets) {
