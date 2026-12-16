@@ -60,7 +60,7 @@ describe('inline diagram drawing', () => {
     const drawing = diagramDrawing('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12000 400"><text>A</text></svg>', document)!
     expect([drawing.hasAttribute('data-natural'), drawing.style.getPropertyValue('--md-natural-width'), drawing.style.getPropertyValue('--md-natural-ratio')]).toEqual([true, '12000px', '30'])
     const rule = (selector: string) => drawingStyles.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
-    expect(rule(':host(:not([data-zoomed])) svg[data-natural]')).toMatch(/width:\s*clamp\(calc\(var\(--md-natural-width\) \* \.5\), min\(100%, calc\(640px \* var\(--md-natural-ratio\)\)\), var\(--md-natural-width\)\)/)
+    expect(rule(':host(:not([data-zoomed])) .stage > svg[data-natural]')).toMatch(/width:\s*clamp\(calc\(var\(--md-natural-width\) \* \.5\), min\(100%, calc\(640px \* var\(--md-natural-ratio\)\)\), var\(--md-natural-width\)\)/)
     expect(rule(':host(:not([data-zoomed])) .stage')).toMatch(/max-height:\s*640px;\s*overflow:\s*auto;\s*justify-content:\s*safe center;\s*align-items:\s*flex-start/)
   })
 
@@ -71,6 +71,14 @@ describe('inline diagram drawing', () => {
     expect(rule(styles, '.md-diagram-editor-preview > .md-diagram-visual')).toMatch(/align-items:\s*safe center;.*justify-content:\s*safe center/)
     expect(rule(drawingStyles, ':host([data-zoomed]) .stage')).not.toMatch(/align-items:\s*center/)
     expect(drawingStyles).toMatch(/:host\(\[data-zoomed\]\) \.stage \{[^}]*align-items:\s*safe center/)
+  })
+
+  // The handles' bars draw their icons as svg in the same shadow root: a bare `svg` rule of the drawing sized them too, and zoomed in the
+  // editor (`--md-natural-width` is the drawing's own) every icon of a selected node's bar was 0 px wide, an empty bar.
+  it('sizes only the stage\'s own drawing, never the icons of the handles\' bars', () => {
+    const selectors = [...drawingStyles.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(match => match[1]!.split(','))
+    const bare = selectors.map(selector => selector.trim()).filter(selector => /(^|[\s>(])svg\b/.test(selector) && !/\.stage(\[[^\]]*\])*\s*>\s*svg/.test(selector))
+    expect(bare).toEqual([])
   })
 
   it('cleans CSS of imports, outside URLs, escapes that spell them and image functions', () => {
