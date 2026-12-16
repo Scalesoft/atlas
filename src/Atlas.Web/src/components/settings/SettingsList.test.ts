@@ -99,8 +99,9 @@ describe("SettingsList", () => {
 });
 
 describe("SettingsList keys and the row menu", () => {
-  // The row menu is the editor's, a lazy chunk: loaded before the test, so a busy machine does not spend the test's time importing it.
-  beforeAll(async () => { await loadActionsMenu(); });
+  // The row menu is the editor's, a lazy chunk, and the test imports the row itself: both loaded before the test, so a busy machine
+  // does not spend the test's time importing them.
+  beforeAll(async () => { await Promise.all([loadActionsMenu(), import("./SettingsListRow.vue")]); });
   it("walks the rows with the arrows and opens a row's menu from its ⋯", async () => {
     const { default: SettingsListRow } = await import("./SettingsListRow.vue");
     const picked: string[] = [];

@@ -5,6 +5,10 @@ import BoardContextToolbar from "./BoardContextToolbar.vue";
 import { contactCardShare } from "../../../boards/contactCardShare";
 import { liveObjects } from "../../../objects/liveObjects";
 
+// The QR code is a chain of lazy chunks (ContactQr, the editor's contact plugin, the encoder): loaded here, so the wait for the drawn
+// code is not for their cold transform under a busy run.
+await Promise.all([import("../../contacts/ContactQr.vue"), import("@atlas/markdown/plugins/contacts"), import("uqr")]);
+
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; });
 
