@@ -2038,16 +2038,23 @@ function hoverNode(id?: string) {
 const links = computed(() => restingEdges.value.map(edge => (edge.data?.merged
   ? { id: edge.id, from: edge.source, to: edge.target }
   : linkOf({ id: edge.id, from: edge.source, to: edge.target, props: edge.data?.item.props }))));
+// What the highlighting was before a drag began: it stays so for the drag. Turning it off at the press restyled the whole board (its dimming
+// is one attribute of the canvas, the rules reach every card, line and label: 3 800 elements, 40-50 ms before the first frame of a drag
+// moved), and so would the rest timer running out mid-drag.
+let highlightedBefore: Highlight | null = null;
 const highlight = steady<Highlight | null>(() => {
   // Connecting (by the pointer or the keys): the target must not dim.
-  if (dragging.value || dragActive.value || connecting.value || linking.value) return null;
-  if (hovered.value) {
-    const around = neighbourhood(links.value, hovered.value, keys.value.shift);
-    return around.links.size ? around : null;
-  }
-  const chosen = selectedItems.value.filter(item => item.kind !== "connector");
-  if (chosen.length === 2) return pathBetween(links.value, chosen[0]!.id, chosen[1]!.id);
-  return null;
+  if (connecting.value || linking.value) return null;
+  if (dragging.value || dragActive.value) return highlightedBefore;
+  return (highlightedBefore = (() => {
+    if (hovered.value) {
+      const around = neighbourhood(links.value, hovered.value, keys.value.shift);
+      return around.links.size ? around : null;
+    }
+    const chosen = selectedItems.value.filter(item => item.kind !== "connector");
+    if (chosen.length === 2) return pathBetween(links.value, chosen[0]!.id, chosen[1]!.id);
+    return null;
+  })());
 });
 onMounted(() => {
   // An opened board takes the keys at once, unless the focus already is somewhere (BD-1; the shell's landing comes too early

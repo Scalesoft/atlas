@@ -1272,6 +1272,32 @@ describe("BoardCanvas: command panel (objects spec §5.2)", () => {
 });
 
 describe("BoardCanvas: neighbours and detail (objects spec §5.3, §6)", () => {
+  it("keeps the highlighting as it was for the length of a drag: no toggle at the press (it restyled the whole board), none if the pointer rests mid-drag", async () => {
+    const board = canvas({ items: [note("a"), note("b", { x: 250 }), note("c", { x: 500 }), link("ab", "a", "b")] });
+    await flushPromises();
+    const on = () => document.querySelector(".board-canvas")?.hasAttribute("data-highlighting");
+    // Resting on a card with relations: highlighted; the press and the drag leave it so.
+    flow().vm.$emit("nodeMouseEnter", { node: { id: "a" } });
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await nextTick();
+    expect(on()).toBe(true);
+    await drag("a", ["a"], { x: 30, y: 40 });
+    expect(on()).toBe(true);
+    await stop();
+    expect(on()).toBe(true);
+    // A press before the pointer rested: nothing lights up while it moves, even when the rest timer runs out.
+    flow().vm.$emit("nodeMouseLeave", { node: { id: "a" } });
+    await nextTick();
+    expect(on()).toBe(false);
+    flow().vm.$emit("nodeMouseEnter", { node: { id: "a" } });
+    await drag("a", ["a"], { x: 60, y: 80 });
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await nextTick();
+    expect(on()).toBe(false);
+    await stop();
+    void board;
+  });
+
   it("highlights no neighbours while the keys connect: the target the arrows chose never dims", async () => {
     const board = canvas({ items: [note("a"), note("b", { x: 250 }), note("c", { x: 500 }), link("ab", "a", "b")] });
     await flushPromises();
