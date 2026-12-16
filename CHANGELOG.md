@@ -4,7 +4,8 @@ Změny Atlasu evidované od zavedení verzování.
 
 Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · Performant Pear`) a pod ním své opravné verze jako menší oddíly (`### 3.5.1 — datum`), od nejstarší.
 
-## 5.4 · Woven Wolfberry (nevydáno)
+## 5.4 · Woven Wolfberry
+*5.4.0 — 2026-12-16*
 
 ### Editor diagramů
 - Zdroj Mermaid v Monacu ze sdíleného `@atlas/markdown/source`: zvýraznění, doplňování (typy diagramů se šablonou, uzly podle id i popisku, šipky a příkazy daného typu), Ctrl+Z/Y v historii dokumentu, změna od kolegy bez skoku kurzoru. Na dotyku a do načtení Monaca textové pole.
@@ -109,6 +110,7 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Atlas se konečně kreslí písmem DM Sans: všechna místa psala rodinu `DM Sans`, kterou nikdo neregistroval (balík ji registruje jako `DM Sans Variable`), takže aplikace i diagramy používaly systémové písmo. Rodina je teď v jednom tokenu `--atlas-font-sans`.
 - Psaní ve velké stránce je rychlejší: pravidla CSS `:has()` nad editorem a kořenem stránky nahradily třídy a atributy, které nastavuje vlastník stavu (velká stránka: styly na jednu změnu DOM 41,75 → 0,60 ms). Hlídací test nová drahá pravidla nepustí.
 - Dialog, paleta hledání ani zásuvka se při otevření neposunou o šířku posuvníku (`scrollbar-gutter: stable`); clona otevřeného dialogu barví i vyhrazený pruh.
+- Uložení ze zdroje stránky, obnovení verze z historie i velká změna se na stránce s publikací Automaticky nebo Živě zveřejní po 30 minutách bez úprav jako každé jiné uložení; dřív zůstaly nepublikované, když po nich už nic nenásledovalo.
 - Otevření stránky už nikdy nezapíše novou verzi: živé uložení dokumentu, který se od uložené verze liší jen úpravou při otevření (koncový odstavec, výchozí atributy, oprava tabulky), se bere jako beze změny.
 - Lišty bloků editoru a lišty a nabídky tabule mají písmo DM Sans (byly v Arialu a Inter); jeden vzhled fokusu i na čáře diagramu (obrys s mezerou jako u spojnice tabule); nabídky „⋯“, lomítka a „Co s tím jde dělat“ odcházejí prolnutím; první otevření líně načteného dialogu animaci dokončí. Stylový kontrakt editoru běží v CI.
 - Klávesnice: Alt+F10 vede do lišty vybraného bloku a Esc vrací na blok; vybraná spojnice je jedna zastávka Tabu (úchyty Page Down / Page Up).
