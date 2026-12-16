@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
-import { defineMarkdownBlockModule, defineMarkdownCommand, pickNamedChoice, registerMarkdownDialectForm, type MarkdownPlugin, type MarkdownPluginCommand } from '../../core'
+import { defineMarkdownBlockModule, defineMarkdownCommand, pickNamedChoice, plainInlineMarkdown, registerMarkdownDialectForm, type MarkdownPlugin, type MarkdownPluginCommand } from '../../core'
 import { chartsStrings } from './strings'
 import { chartMarkdownLossy, chartText, defaultChart, normalizeChart, type ChartData, type ChartKind } from './data'
 import { ChartReferences, ensureChartReferences, selectedChartSource } from './source'
@@ -28,7 +28,8 @@ function definition(insertCommand?: MarkdownPluginCommand<ChartData>) {
     normalize: normalizeChart, text: chartText, extensions: [ChartReferences],
     // Editor dialect: core marks a ```a-chart fence and its linked table; data failing validation stays a code block.
     dialect: { tag: 'div[data-md-fence="a-chart"]', lossy: chartMarkdownLossy, write: (data, document) => form().chartMarkdown(data, document), read: element => form().readChartFence(element) },
-    html: data => ['figure', {}, ['figcaption', {}, data.title],
+    // The title's words (it is one line of inline Markdown); the clipboard's HTML carries no marks of it.
+    html: data => ['figure', {}, ['figcaption', {}, plainInlineMarkdown(data.title)],
       ['table', {}, ['caption', {}, chartsStrings.dataCaption], ...data.grid.map((row, r) => ['tr', {}, ...row.map((cell, c) => [r === 0 || c === 0 ? 'th' : 'td', r === 0 || c === 0 ? { scope: r === 0 ? 'col' : 'row' } : {}, cell])])]],
     load: () => import('./runtime').then(runtime => runtime.chartRuntime),
   })

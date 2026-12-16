@@ -12,6 +12,7 @@ export function plainTitle(markdown: string | null | undefined): string {
   return (lines.length > 1 ? lines.map(line => line.replace(/^\s*(?:#{1,6}\s+|>\s?|[-+*]\s+|\d+[.)]\s+)/, "")) : lines)
     .join(" ")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<((?:https?|mailto):[^\s<>]+)>/gi, "$1")
     .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
     .replace(/(?<![\w\\*])([*_])(?=\S)(.+?)(?<=\S)\1(?![\w*])/g, "$2")
     .replace(/`([^`]+)`/g, "$1")

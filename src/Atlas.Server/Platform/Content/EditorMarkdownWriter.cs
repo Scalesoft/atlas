@@ -940,7 +940,8 @@ public sealed partial class EditorMarkdownWriter
                 }
                 else
                 {
-                    Text((caption.Length > 0 ? caption + "\n" : "") + "Diagram (Mermaid):\n" + source);
+                    // The caption's words, as the editor's text form of a diagram writes them (diagrams/index.ts `text`).
+                    Text((caption.Length > 0 ? InlineMarkdownText.Plain(caption) + "\n" : "") + "Diagram (Mermaid):\n" + source);
                 }
                 CloseBlock(node);
                 break;

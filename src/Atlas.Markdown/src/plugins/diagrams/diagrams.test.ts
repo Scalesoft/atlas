@@ -611,14 +611,18 @@ describe('diagram module', () => {
     expect(dialog.querySelector('textarea')!.readOnly).toBe(false)
     // A writer renames it in place; Hotovo sits where the page source has Použít.
     expect(dialog.querySelector<HTMLElement>('.md-diagram-editor-head h2')!.hidden).toBe(true)
-    const name = dialog.querySelector<HTMLInputElement>('.md-diagram-name')!
-    expect([name.hidden, name.value, name.getAttribute('aria-label')]).toEqual([false, 'Postup', 'Název diagramu'])
+    // The name is one line of inline Markdown, written with the page editor's inline field.
+    const name = dialog.querySelector<HTMLElement>('.md-diagram-name')!
+    const field = name.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')!
+    expect([name.hidden, field.textContent, field.getAttribute('aria-label')]).toEqual([false, 'Postup', 'Název diagramu'])
     expect(dialog.querySelector('.md-diagram-editor-tools > .md-btn-primary')!.textContent).toBe('Hotovo')
-    name.value = 'Schválení'; name.dispatchEvent(new Event('input', { bubbles: true }))
-    expect(controller.getProjection().markdown).toContain('```mermaid caption="Schválení"')
-    expect(host.querySelector('figcaption')!.textContent).toBe('Schválení')
-    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    expect(document.activeElement).toBe(dialog.querySelector('textarea'))
+    field.editor!.chain().selectAll().insertContent('Schválení ').toggleBold().insertContent('plánu').run()
+    expect(controller.getProjection().markdown).toContain('```mermaid caption="Schválení **plánu**"')
+    // Read under the drawing: its marks drawn, its plain text the drawing's name.
+    expect(host.querySelector('figcaption')!.innerHTML).toBe('Schválení <strong>plánu</strong>')
+    expect(dialog.getAttribute('aria-label') === 'Upravit diagram' || dialog.getAttribute('aria-label') === 'Schválení plánu').toBe(true)
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(dialog.querySelector('textarea')))
   })
   it('stores empty source and closes editing on readonly without accepting late inputs', async () => {
     const { controller, host, textarea, input, editor } = await mountedEditor()

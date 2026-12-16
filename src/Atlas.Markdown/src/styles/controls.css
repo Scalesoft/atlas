@@ -128,14 +128,15 @@
 }
 /* One field treatment for URL editing, module properties and optional content pickers.
    Specialized controls (range, checkbox, radio) retain their native interaction. */
-:is(.md-picker-input, .md-editor .link-input, .md-context-popover :is(input:not([type=range], [type=checkbox], [type=radio]), textarea, select)) {
+/* A panel's line of inline Markdown (core/inlineField.ts, a chart's title) takes the same box. */
+:is(.md-picker-input, .md-editor .link-input, .md-context-popover :is(input:not([type=range], [type=checkbox], [type=radio]), textarea, select, .md-inline-field)) {
   box-sizing: border-box; width: 100%; min-width: 0;
   padding: 8px 10px; border: 1px solid var(--line, #d4e4e7);
   border-radius: var(--radius-sm, 6px); font: inherit; font-size: 13px;
   background: var(--bg-3, #e2eef0); color: var(--text, #102f36);
   transition: border-color var(--md-motion-fast) var(--md-motion-ease);
 }
-:is(.md-picker-input, .md-editor .link-input, .md-context-popover :is(input, textarea, select)):focus {
+:is(.md-picker-input, .md-editor .link-input, .md-context-popover :is(input, textarea, select)):focus, .md-context-popover .md-inline-field:focus-within {
   border-color: var(--accent-line, #9dcbd6);
 }
 .md-editor .link-label { width: 100%; font-size: 12px; color: var(--text-dim, #49676e); }

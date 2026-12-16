@@ -30,8 +30,11 @@
    it is a field; an unnamed diagram shows „Pojmenovat diagram“. */
 .md-diagram-editor-head h2, .md-diagram-name { flex: 0 1 auto; min-width: 0; box-sizing: border-box; margin: 0; padding: 2px 0; font: inherit; font-size: 20px;
   font-weight: 650; letter-spacing: -.02em; line-height: 1.3; color: var(--text, #17212b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.md-diagram-name { min-width: 10ch; max-width: min(440px, 45%); field-sizing: content; border: 0; border-radius: var(--radius-sm, 6px); background: transparent; }
-.md-diagram-name::placeholder { color: var(--text-dim, #586574); opacity: 1; }
+.md-diagram-name { min-width: 10ch; max-width: min(440px, 45%); }
+/* The inline field's line stays one row of the bar: it scrolls under the caret instead of wrapping. */
+.md-diagram-name .ProseMirror { white-space: pre; overflow-x: auto; scrollbar-width: none; }
+/* The name's box clips: its focus ring sits inside it. */
+.md-diagram-name .ProseMirror:focus-visible { outline-offset: -2px; }
 /* The drawing's look: icon choices in the header, the chosen one filled (.md-btn[aria-pressed]). */
 .md-diagram-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .md-diagram-pills { display: inline-flex; }

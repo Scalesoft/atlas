@@ -47,7 +47,8 @@ internal static partial class EditorComponentText
     public static string Chart(JsonObject? data)
     {
         var rows = (data?["grid"] as JsonArray ?? []).Select(row => string.Join(Separator, (row as JsonArray ?? []).Select(cell => Text(cell))));
-        return Text(data?["title"]) + "\n" + string.Join("\n", rows);
+        // The title's words: it is one line of inline Markdown (the editor's chartText reads it the same).
+        return InlineMarkdownText.Plain(Text(data?["title"])) + "\n" + string.Join("\n", rows);
     }
 
     /// <summary>Name, size (Czech format, binary units), description and URL of an attachment, the empty ones left out.</summary>

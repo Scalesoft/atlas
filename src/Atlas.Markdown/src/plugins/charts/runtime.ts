@@ -1,4 +1,4 @@
-import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, zoomMarkdownBlock, openMarkdownContextPopover, retainMarkdownDraft, takeMarkdownDraft, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
+import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, zoomMarkdownBlock, openMarkdownContextPopover, retainMarkdownDraft, takeMarkdownDraft, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
 import { chartsStrings } from './runtimeStrings'
 import { defaultChart, mergeChart, normalizeChart, type ChartData } from './data'
 import { focusChartSource, readChart, selectedChartSource } from './source'
@@ -52,7 +52,7 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     const foot = doc.createElement('div'); foot.className = 'md-chart-foot'; foot.append(details)
     container.append(head, visual, status, foot)
     // What a reader may do with the chart too (J1.3): enlarge it and take its data, in the line of its data disclosure.
-    const zoom = (opener: HTMLElement) => zoomMarkdownBlock({ opener, editor: context.editor, signal, label: context.data.title || chartsStrings.dataCaption,
+    const zoom = (opener: HTMLElement) => zoomMarkdownBlock({ opener, editor: context.editor, signal, label: plainInlineMarkdown(context.data.title) || chartsStrings.dataCaption,
         render(body) {
           const host = doc.createElement('div'); host.className = 'md-chart-visual'; host.setAttribute('role', 'img'); host.setAttribute('aria-label', visual.getAttribute('aria-label') ?? ''); body.append(host)
           let big: ReturnType<typeof createChartRenderer> | undefined
@@ -92,9 +92,12 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
       if (toolbar) typeButton = toolbar.addButton({ label: chartsStrings.typeLabel, onClick: openType })
       title.tabIndex = 0; title.title = chartsStrings.titleEditLabel; title.setAttribute('aria-label', chartsStrings.titleEditLabel)
       const editTitle = () => {
-        if (!canEdit() || title.querySelector('input')) return
-        const input = doc.createElement('input'); input.className = 'md-chart-title-input'; input.maxLength = 300
-        input.value = takeMarkdownDraft<string>(context.editor!, 'chart-title', context.data) ?? context.data.title; input.setAttribute('aria-label', chartsStrings.titleFieldLabel)
+        if (!canEdit() || title.querySelector('.md-inline-field')) return
+        // The title is one line of inline Markdown, written with the page editor's inline field (bold, italic, strike, code, link).
+        title.replaceChildren()
+        const input = createInlineMarkdownField(title, { value: takeMarkdownDraft<string>(context.editor!, 'chart-title', context.data) ?? context.data.title,
+          label: chartsStrings.titleFieldLabel, maxLength: 300, onContinue: event => { if (event.key === 'Enter') finish(true) } })
+        input.element.classList.add('md-chart-title-input')
         let done = false
         // The right went with the field open: the render is replaced, so the text is kept for the next edit and announced.
         signal.addEventListener('abort', () => { if (!done && input.value !== context.data.title) retainMarkdownDraft(context.editor!, 'chart-title', chartsStrings.titleFieldLabel, context.data, input.value) }, { once: true })
@@ -103,20 +106,27 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
           if (done) return
           done = true
           const value = input.value
-          title.textContent = context.data.title
+          input.destroy()
+          renderInlineMarkdown(title, context.data.title, context.editor)
           if (save && value !== context.data.title && canEdit()) { try { context.update!(normalizeChart({ ...context.data, title: value })) } catch { /* invalid title: keep the old one */ } }
           if (refocus && (doc.activeElement === doc.body || !doc.activeElement)) title.focus()
         }
-        input.onkeydown = event => {
+        // Its keys are its own; Esc throws the change away (Enter saves through the field's onContinue).
+        input.element.addEventListener('keydown', event => {
           event.stopPropagation()
-          if (event.key === 'Enter') { event.preventDefault(); finish(true) } else if (event.key === 'Escape') { event.preventDefault(); finish(false) }
-        }
-        input.onblur = () => finish(true, false)
+          if (event.key === 'Escape') { event.preventDefault(); finish(false) }
+        })
+        // A blur that stays inside the field (its link field, its bubble) is not one.
+        input.element.addEventListener('focusout', event => { if (!input.element.contains(event.relatedTarget as Node | null)) finish(true, false) })
         // Writing stopped with the field open: the text is kept for the next edit, as when the render is replaced.
         endTitle = () => { if (!done && input.value !== context.data.title) retainMarkdownDraft(context.editor!, 'chart-title', chartsStrings.titleFieldLabel, context.data, input.value); finish(false, false) }
-        title.replaceChildren(input); input.focus(); input.select()
+        input.focus()
       }
-      title.onclick = event => { if (event.target === title) { event.preventDefault(); editTitle() } }
+      // Its formatted words (strong, code) are the title too; a click inside the open field is the field's.
+      title.onclick = event => {
+        const target = event.target as Element | null
+        if (target && title.contains(target) && !target.closest('.md-inline-field')) { event.preventDefault(); editTitle() }
+      }
       title.onkeydown = event => { if (event.target === title && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); editTitle() } }
       table.title = chartsStrings.dataTableEditTitle
       table.onclick = event => { event.preventDefault(); openData(table) }
@@ -124,8 +134,8 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     let signature = ''
     const refreshContent = () => {
       const data = context.data
-      if (!title.querySelector('input')) title.textContent = data.title
-      visual.setAttribute('aria-label', chartsStrings.visualAriaLabel(chartKindLabels[data.kind], data.title))
+      if (!title.querySelector('.md-inline-field')) renderInlineMarkdown(title, data.title, context.editor)
+      visual.setAttribute('aria-label', chartsStrings.visualAriaLabel(chartKindLabels[data.kind], plainInlineMarkdown(data.title)))
       status.textContent = failed ? chartsStrings.renderFailed
         : data.sourceStatus === 'linked' ? chartsStrings.linked
         : data.sourceStatus === 'missing' ? chartsStrings.sourceMissing
@@ -228,7 +238,12 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   const opened = current()
   let seen = JSON.stringify(opened)
   const restored = takeMarkdownDraft<ChartData>(editor, 'chart', opened)
-  const title = doc.createElement('input'); title.value = restored?.title ?? context.data.title; title.maxLength = 300; titleLabel.append(title)
+  // The title is one line of inline Markdown (the page editor's inline field); Enter in it confirms the panel, as a form's field does.
+  // Enter confirms, Down goes on into the data's first cell; Ctrl+Enter reaches the form as from any of its fields.
+  const title = createInlineMarkdownField(titleLabel, { value: restored?.title ?? context.data.title, label: chartsStrings.titleFieldLabel, maxLength: 300,
+    onContinue: event => { if (event.key === 'Enter') form.requestSubmit(); else gridHost.querySelector<HTMLElement>('input')?.focus() } })
+  // A contenteditable takes no label: a click on the label's words focuses the line.
+  titleLabel.addEventListener('click', event => { if (!(event.target as Element | null)?.closest('.md-inline-field')) { event.preventDefault(); title.focus() } })
   const help = doc.createElement('p'); help.className = 'md-chart-help'; help.textContent = context.data.source ? chartsStrings.linkedHelp : chartsStrings.manualHelp
   let draft = normalizeChart(restored ?? context.data)
   const gridHost = doc.createElement('div'); gridHost.className = 'md-chart-grid-scroll'
@@ -308,6 +323,7 @@ export function openChartEditor(context: MarkdownModuleContext<ChartData>): () =
   return () => {
     stop()
     const unsaved = { ...draft, title: title.value }
+    title.destroy()
     if (JSON.stringify(unsaved) !== JSON.stringify(opened)) retainMarkdownDraft(editor, 'chart', chartsStrings.editTitle, opened, unsaved)
   }
   } })

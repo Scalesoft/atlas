@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, vi } from "vitest";
+import type { Editor } from "@tiptap/core";
 import { loadMarkdownDialect, type MarkdownRichValue } from "@atlas/markdown/core";
 import { runEditabilityContract } from "./editability";
 import { settleModules } from "./editability.modules";
@@ -29,10 +30,11 @@ describe("graf", () => {
     act: ({ root }) => {
       const title = root()!.querySelector<HTMLElement>(".md-chart-title")!;
       title.click();
-      const input = title.querySelector<HTMLInputElement>("input");
-      if (!input) return;
-      input.value = "Nový název";
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      // The title is the inline field (the page editor's one line).
+      const field = title.querySelector<HTMLElement & { editor?: Editor }>(".md-inline-field .ProseMirror");
+      if (!field?.editor) return;
+      field.editor.chain().selectAll().insertContent("Nový název").run();
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
     },
     // The data inspector: a click on the data table.
     open: async ({ root }) => {
