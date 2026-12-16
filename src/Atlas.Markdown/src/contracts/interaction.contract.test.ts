@@ -244,6 +244,9 @@ function type(descriptor: Descriptor) {
   if (descriptor.choose) { const choice = [...document.querySelectorAll<HTMLElement>(descriptor.choose)].find(visible); if (choice) { choice.focus(); click(choice) } return !!choice }
   const field = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(descriptor.field!)].find(visible)
   if (!field) return false
+  // An inline Markdown field (a chart's title, createInlineMarkdownField) is an editor of its own: the text is typed into its line.
+  const line = field.matches('input, textarea') ? null : field.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')
+  if (line?.editor) { line.focus(); line.editor.chain().selectAll().insertContent(descriptor.value!).run(); return true }
   field.focus(); field.value = descriptor.value!; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true }))
   return true
 }

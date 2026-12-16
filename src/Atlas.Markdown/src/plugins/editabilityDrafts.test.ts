@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMarkdownEditorController, markdownInputErrorEvent, writeModuleGrid, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../core'
 import { chartNode, createChartsPlugin, type ChartData } from './charts'
-import { createDiagramsPlugin } from './diagrams'
+import { createDiagramsPlugin, DIAGRAM_SOURCE_LIMIT } from './diagrams'
 import { createMathPlugin } from './math'
 import { createTocPlugin } from './toc'
 import { createAttachmentsPlugin, type AttachmentsPluginOptions } from './attachments'
@@ -120,14 +120,16 @@ describe('an interaction that loses the right to write', () => {
   it('diagram: keeps text the node does not accept and puts it back into the panel', async () => {
     const { controller, host, announced, stored } = mount(createDiagramsPlugin(), [{ type: 'diagram', attrs: { data: { version: 1, source: 'flowchart LR\n  A --> B', caption: 'Postup' } } }])
     await ready(host)
-    const caption = () => host.querySelector<HTMLInputElement>('.md-diagram-source-editor input')!
-    input(caption(), 'x'.repeat(501))
+    // The name is an inline field that refuses a line past its limit as it is typed; a source past DIAGRAM_SOURCE_LIMIT is what the node refuses.
+    const source = () => host.querySelector<HTMLTextAreaElement>('.md-diagram-source-editor textarea')!
+    const refused = `flowchart LR\n  A --> B\n%%${'x'.repeat(DIAGRAM_SOURCE_LIMIT)}`
+    input(source(), refused)
     const before = stored()
     controller.setEditable(false); await rest(); await ready(host)
     expect(stored()).toBe(before)
     expect(announced).toHaveLength(1)
     controller.setEditable(true); await rest(); await ready(host)
-    expect(caption().value).toHaveLength(501)
+    expect(source().value).toBe(refused)
   })
 
   it('table of contents: keeps the title being typed', async () => {
