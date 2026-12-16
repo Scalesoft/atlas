@@ -134,10 +134,8 @@ public static partial class RevisionVersions
         {
             outbox.Enqueue(new VersionClosed(pageId, next.Id, VersionCloseReasons.Explicit), key);
         }
-        else
-        {
-            outbox.Enqueue(new VersionPauseCheck(pageId, next.Id), key, Pause);
-        }
+        // An explicit version is closed at once, and the pause still closes it when nothing follows: automatic publication waits for that.
+        outbox.Enqueue(new VersionPauseCheck(pageId, next.Id), key, Pause);
     }
 
     /// <summary>The stored changes of a revision; null for one from before 3.6.</summary>
