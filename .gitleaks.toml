@@ -65,6 +65,8 @@ paths = [
   '''(^|/)tests/Atlas\.Markdown\.Sync\.Tests/Fixtures/yjs\-materializer/fixture\-web\-document/expected\.jsonl$''',
   '''(^|/)tests/Atlas\.Markdown\.Sync\.Tests/MarkdownDocumentValidatorTests\.cs$''',
   '''(^|/)tests/Atlas\.Yjs\.Tests/Fixtures/yjs\-writer/cases\.json\.gz$''',
+  '''(^|/)tests/fixtures/content/conformance\.json$''',
+  '''(^|/)tests/fixtures/content/expected/conformance\.json$''',
 ]
 
 [[rules.allowlists]]
