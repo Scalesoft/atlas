@@ -5,6 +5,9 @@ import { ApiError, type Page } from "../api";
 import { organizationApi, type OrganizationTree, type TrashList } from "../organization";
 import { objectApi } from "../objects/objectApi";
 
+// InlineMarkdown's reader is a lazy chunk: loaded here, so the wait for a drawn title is not for a cold transform under a busy run.
+await Promise.all([import("../boards/editorBlocks"), import("./boards/text/boardMarkdownText")]);
+
 vi.mock("../organization", () => ({ organizationApi: {
   tree: vi.fn(), trashList: vi.fn(), move: vi.fn(), moveSpace: vi.fn(), trash: vi.fn(), untrash: vi.fn(),
 } }));

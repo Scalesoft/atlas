@@ -5,6 +5,9 @@ import NotificationInbox from "./NotificationInbox.vue";
 import { inboxOpened, unreadNotifications, useUnreadNotifications } from "../../notifications";
 import { groupByDay, notificationLink, type NotificationApi, type NotificationItem } from "./notificationInbox";
 
+// InlineMarkdown's reader is a lazy chunk: loaded here, so the wait for a drawn title is not for a cold transform under a busy run.
+await Promise.all([import("../../boards/editorBlocks"), import("../boards/text/boardMarkdownText")]);
+
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; });
 
@@ -68,7 +71,8 @@ describe("notification inbox", () => {
     wrapper = mount(NotificationInbox, { props: { api, now }, attachTo: document.body });
     await flushPromises();
     const row = wrapper.get('[data-notification="m"]');
-    expect(row.get(".notification-subject strong").text()).toBe("vydání");
+    // The Markdown reader of a title loads lazily (InlineMarkdown); until then the subject reads the plain text.
+    await vi.waitFor(() => expect(row.get(".notification-subject strong").text()).toBe("vydání"));
     expect(row.get(".notification-subject").attributes("title")).toBe("Plán vydání");
     expect(row.attributes("aria-label")).toContain("Plán vydání");
     expect(row.attributes("aria-label")).not.toContain("**");

@@ -28,6 +28,11 @@ function renderTooltips() {
     attachTo: document.body,
     global: { stubs: { Tooltip: false, TooltipTrigger: false, TooltipContent: false, TooltipProvider: false } },
   });
+  // The provider opens a tip only on a keyboard focus (:focus-visible, TooltipProvider.vue), which jsdom never matches: these focuses are a keyboard's.
+  for (const trigger of wrapper.findAll("[data-test-trigger]")) {
+    const element = trigger.element, matches = element.matches.bind(element);
+    element.matches = ((selector: string) => selector === ":focus-visible" || matches(selector)) as Element["matches"];
+  }
   return wrapper;
 }
 describe("tooltip opening during an exit animation", () => {
