@@ -26,8 +26,10 @@ public sealed class RevalidatingDownloadTests
         var execution = result.ExecuteAsync(new DefaultHttpContext());
         await response.Started.Task;
         clock.Advance(TimeSpan.FromSeconds(2));
-        await execution.WaitAsync(TimeSpan.FromSeconds(5));
+        // The step of the clock aborts the response. The renewal it cancels at once resumes on another thread (Task.Delay), so the
+        // transfer ends there; a loaded test run may take seconds to get to it, and a hang is the run's to report.
         Assert.True(response.Cancelled);
+        await execution;
         Assert.True(stream.Disposed);
     }
 
@@ -97,7 +99,7 @@ public sealed class RevalidatingDownloadTests
         {
             if (++checks == 1) return null;
             checking.SetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await UntilCancelled(ct);
             return null;
         }
         using var request = new CancellationTokenSource();
@@ -198,7 +200,7 @@ public sealed class RevalidatingDownloadTests
         async Task<DateTime?> Authorize(CancellationToken ct)
         {
             checking.SetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await UntilCancelled(ct);
             return null;
         }
         using var request = new CancellationTokenSource();
@@ -227,6 +229,18 @@ public sealed class RevalidatingDownloadTests
         }
     }
 
+    /// <summary>
+    /// A wait that ends when <paramref name="token"/> is cancelled, resuming its awaiter on the thread that cancels it: the step of
+    /// the clock whose timer aborts the transfer has then ended it before it returns. <c>Task.Delay(Infinite, token)</c> resumes its
+    /// awaiter later on another thread instead, which a loaded test run may not reach for seconds.
+    /// </summary>
+    private static Task UntilCancelled(CancellationToken token)
+    {
+        var cancelled = new TaskCompletionSource();
+        token.Register(() => cancelled.TrySetCanceled(token));
+        return cancelled.Task;
+    }
+
     /// <summary>The end of an authority that lasts the given seconds from the start of the clock; null is unbounded.</summary>
     private static DateTime? End(DownloadClock clock, int? seconds)
     {
@@ -240,7 +254,7 @@ public sealed class RevalidatingDownloadTests
         public async Task ExecuteAsync(HttpContext context)
         {
             Started.SetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted); }
+            try { await UntilCancelled(context.RequestAborted); }
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { Cancelled = true; }
         }
     }
