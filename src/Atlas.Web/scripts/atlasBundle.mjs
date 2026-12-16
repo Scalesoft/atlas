@@ -132,7 +132,12 @@ export function atlasBundle(options = {}) {
   // the audit's fixes add 307 (CSS 223: the typeface tokens, the page frame's container queries, the menus' exit, the root's dimming
   // under a modal; script 84: AppDialog's handover of a lazy dialog's frame, the Tooltip and the avatars' announcements). All of it is
   // the shell's own (nothing loads later). 333 898 bytes: 0.25 KiB over. Raised by 0.25 KiB.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 2.25;
+  // 5.4 (2026-12-16, titles as inline Markdown, AGENTS.md „Every text of every object is Markdown“): measured against d9fd3c5dc
+  // (333 883 bytes) the merged tip has 336 914, +3 031 (script 2 842, CSS 189). Most of it is the shell drawing a title: InlineMarkdown
+  // and plainTitle in the tree, the breadcrumbs, the headings and the lists, which show a title's plain text at once; the Markdown reader
+  // stays lazy (it loads for a title with markup). The rest are the audit reviews' fixes in the shell (unsavedWork, the keyboard
+  // navigation, the library's segmented thumb). None of it can load later without a title appearing late. Raised by 3 KiB.
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 5.25;
   let chunks = new Map();
   let root = process.cwd();
   return {
