@@ -64,7 +64,7 @@ test.beforeEach(async ({ context, page }) => {
   expect(created.status()).toBe(200);
   fixture = await created.json();
   await page.goto(`/#/pages/${fixture!.id}`);
-  await expect(page.getByRole('textbox', { name: 'Název stránky', exact: true })).toHaveValue(fixture!.title);
+  await expect(page.getByRole('textbox', { name: 'Název stránky', exact: true })).toHaveText(fixture!.title);
 });
 
 test.afterEach(async ({ context }) => {

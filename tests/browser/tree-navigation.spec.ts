@@ -41,11 +41,11 @@ test("native tree drag moves a saved page, retains its editor, and keeps typed c
   await expect(editor).toHaveAttribute("data-tree-acceptance","original");
   await expect(page.locator("a.breadcrumb-ancestor")).toHaveText(parent.title);
   await page.locator("a.breadcrumb-ancestor").click();
-  await expect(page.getByRole("textbox",{name:"Název stránky",exact:true})).toHaveValue(parent.title);
+  await expect(page.getByRole("textbox",{name:"Název stránky",exact:true})).toHaveText(parent.title);
   await page.getByRole("button",{name:`Sbalit ${parent.title}`,exact:true}).click();
   await expect(page.getByRole("button",{name:`Rozbalit ${parent.title}`,exact:true})).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("textbox",{name:"Název stránky",exact:true})).toHaveValue(parent.title);
+  await expect(page.getByRole("textbox",{name:"Název stránky",exact:true})).toHaveText(parent.title);
   await expect(page.getByRole("button",{name:`Rozbalit ${parent.title}`,exact:true})).toBeVisible();
   await page.getByRole("button",{name:/^Hledat ve wiki/}).click();
   await page.getByRole("dialog",{name:"Hledat ve wiki",exact:true}).getByRole("combobox",{name:/^Hledat ve wiki – /}).fill(child.title);

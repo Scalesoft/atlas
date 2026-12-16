@@ -49,7 +49,7 @@ test("kopie nasazení KBN → Kostelec: průběh se vynuluje, klíče, závislos
 
     // --- what the user sees on the copy (a new page opens for its author; editing shows the blocks live) ---
     await ensureEditing(page);
-    await expect(page.getByRole("textbox", { name: "Název stránky" })).toHaveValue("Kostelec — Production");
+    await expect(page.getByRole("textbox", { name: "Název stránky" })).toHaveText("Kostelec — Production");
     await expect.poll(() => titlesOnPage(page)).toEqual(["Napojení na NIS", "Notifikace", "Portál: Strukturované požadavky", "SSL certifikát", "Test řetězce certifikátů", "SMS brána"]);
     await expect(percentOf(page)).toHaveText(/^0\s*%$/);
     for (const title of await titlesOnPage(page)) {
