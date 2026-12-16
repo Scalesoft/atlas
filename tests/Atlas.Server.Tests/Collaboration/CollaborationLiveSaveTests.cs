@@ -112,6 +112,25 @@ public sealed class CollaborationLiveSaveTests
     }
 
     /// <summary>
+    /// The same document in another form is no change, but a setting that differs only by being null is one where null is not the
+    /// attribute's default: concealed content that never conceals again (its default 1500 ms), a link that opens in place (its default
+    /// a new tab).
+    /// </summary>
+    [Theory]
+    [InlineData("""{"type":"concealedContent","attrs":{"reveal":"button"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Tajenka"}]}]}""",
+        """{"type":"concealedContent","attrs":{"reveal":"button","reconcealAfterMs":null},"content":[{"type":"paragraph","content":[{"type":"text","text":"Tajenka"}]}]}""")]
+    [InlineData("""{"type":"paragraph","content":[{"type":"text","marks":[{"type":"link","attrs":{"href":"https://example.test/a"}}],"text":"Odkaz"}]}""",
+        """{"type":"paragraph","content":[{"type":"text","marks":[{"type":"link","attrs":{"href":"https://example.test/a","target":null}}],"text":"Odkaz"}]}""")]
+    public async Task A_save_that_sets_an_attribute_to_null_where_null_is_not_its_default_is_a_new_revision(string before, string after)
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        string Envelope(string block) => """{"format":"atlas-rich","version":1,"plugins":[{"id":"concealed","version":2}],"document":{"type":"doc","content":[""" + block + "]}}";
+        var stored = await f.Pages.SaveAsync(f.Page.Id, new("Initial", Envelope(before), "", f.Page.Version), f.Writer, default);
+
+        Assert.Equal(stored.Version + 1, (await f.Pages.SaveAsync(f.Page.Id, new("Initial", Envelope(after), "", stored.Version), f.Writer, default)).Version);
+    }
+
+    /// <summary>
     /// Campaign 2026-11-05: the snapshotter went quiet after an update. A save waits (collaboration_pending, nothing stored) and goes through,
     /// with nothing of the log lost, once the next snapshotter (MarkdownSyncHub.TakeSnapshotterFromPassivePeer) stores a snapshot covering it.
     /// </summary>

@@ -237,7 +237,10 @@ public sealed class RichDocument
         var result = new JsonObject();
         foreach (var (key, item) in attributes)
         {
-            if (item is not null && (identity || key is not ("headingId" or "tight")) && !IsDefault(type, key, item))
+            // As written: null is the default only where the schema says so (a secret's auto-hide of 60 s set to null never hides).
+            var absent = identity ? IsDefault(type, key, item) || (item is null && !DefaultOf(type, key).Declared)
+                : item is null || key is "headingId" or "tight" || IsDefault(type, key, item);
+            if (!absent)
             {
                 result[key] = Comparable(item, identity);
             }
@@ -282,11 +285,17 @@ public sealed class RichDocument
         {
             return Comparable(mark, identity)!;
         }
-        // A link is its target and title; target, rel and class are the editor's fixed defaults.
-        var attributes = new JsonObject { ["href"] = Text(mark["attrs"]?["href"]) ?? "" };
-        if (Text(mark["attrs"]?["title"]) is { Length: > 0 } title)
+        // A link is its target and title; target, rel and class are the editor's fixed defaults. As written, where it opens counts too
+        // when it is not the default new tab (null: in place).
+        var stored = mark["attrs"] as JsonObject;
+        var attributes = new JsonObject { ["href"] = Text(stored?["href"]) ?? "" };
+        if (Text(stored?["title"]) is { Length: > 0 } title)
         {
             attributes["title"] = title;
+        }
+        if (identity && stored is not null && stored.TryGetPropertyValue("target", out var target) && !IsDefault("link", "target", target))
+        {
+            attributes["target"] = target?.DeepClone();
         }
         return new JsonObject { ["type"] = "link", ["attrs"] = attributes };
     }
