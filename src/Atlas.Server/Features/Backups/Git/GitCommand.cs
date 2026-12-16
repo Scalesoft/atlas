@@ -131,6 +131,9 @@ public sealed class GitCommand
             process.StandardInput.Close();
             await process.WaitForExitAsync(limit.Token);
             var result = new GitResult(process.ExitCode, await output, await error);
+            // Through ionice a program that does not start is ionice's exit (127: not found, 126: refused), never a Win32Exception.
+            if (s_ionice is not null && result.ExitCode is 126 or 127 && result.Error.StartsWith("ionice:", StringComparison.Ordinal))
+                throw result.ExitCode == 127 ? Missing(program) : Refused(program, result.Error.Trim());
             if (check && result.ExitCode != 0)
                 throw new GitException(Describe(program, arguments, result));
             return result;
@@ -150,9 +153,13 @@ public sealed class GitCommand
     /// so a full machine is never reported as a missing git.
     /// </summary>
     public static GitException StartFailure(string program, System.ComponentModel.Win32Exception error)
-        => error.NativeErrorCode is 2 or 3
-            ? new GitException($"Program {program} není na serveru dostupný. Nainstalujte git a OpenSSH klienta.", error)
-            : new GitException($"Program {program} se nepodařilo spustit (systémová chyba {error.NativeErrorCode}: {error.Message}).", error);
+        => error.NativeErrorCode is 2 or 3 ? Missing(program, error) : Refused(program, $"systémová chyba {error.NativeErrorCode}: {error.Message}", error);
+
+    private static GitException Missing(string program, Exception? inner = null)
+        => new($"Program {program} není na serveru dostupný. Nainstalujte git a OpenSSH klienta.", inner);
+
+    private static GitException Refused(string program, string reason, Exception? inner = null)
+        => new($"Program {program} se nepodařilo spustit ({reason}).", inner);
 
     /// <summary>"git push" or "ssh-keygen": enough to tell the failing step, never the arguments (URLs, paths).</summary>
     private static string Name(string program, IEnumerable<string> arguments)
