@@ -34,6 +34,7 @@ public static class PagesModule
         services.AddJob<RequirementsOverviewJob>();
         services.AddJob<DiagramSourceJob>();
         services.AddJob<ChartGridJob>();
+        services.AddJob<PublicationHealJob>();
         services.AddJob<RequirementsHeadingsJob>();
         services.AddJob<RequirementSystemsJob>();
         return services;
