@@ -304,9 +304,11 @@ public sealed class KdbxReaderTests
     public async Task Key_derivation_is_single_flight()
     {
         var derivation = new KdbxKeyDerivation();
-        var reader = Reader(keyDerivation: derivation);
-        // Occupy the derivation with a long AES-KDF (about a second); its wrong HMAC does not matter.
-        var slow = WithKdfValue(Read("aeskdf-aes-none.kdbx"), "R", BitConverter.GetBytes(40_000_000UL));
+        // Occupy the derivation with an AES-KDF that never ends by itself: only its cancellation below releases the gate. A finite one
+        // (40 million rounds, about a second alone) ran out under suite load while the polling below waited for its turn, and the second
+        // read then took the free gate.
+        var reader = Reader(new VaultOptions { MaxAesKdfRounds = long.MaxValue }, derivation);
+        var slow = WithKdfValue(Read("aeskdf-aes-none.kdbx"), "R", BitConverter.GetBytes((ulong)long.MaxValue));
         using var stopSlow = new CancellationTokenSource();
         var slowToken = stopSlow.Token;
         var running = Task.Run(() => Record.Exception(() => reader.Read(slow, "x", false, slowToken)));
