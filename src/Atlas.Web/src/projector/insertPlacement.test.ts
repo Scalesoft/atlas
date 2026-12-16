@@ -11,6 +11,8 @@ afterEach(() => { editor?.destroy(); editor = undefined; document.body.replaceCh
 
 /** Three paragraphs; the caret in the last one, whose line `caretTop` places on the screen (900 px tall); the first block in view. */
 function page(caretTop: number) {
+  // A test that builds two pages destroys the first: a live view's DOM observer flushes on a timer after jsdom is gone.
+  editor?.destroy();
   editor = new Editor({ element: document.body.appendChild(document.createElement("div")), extensions: [Document, Paragraph, Text],
     content: { type: "doc", content: ["Úvod", "Střed", "Konec"].map(text => ({ type: "paragraph", content: [{ type: "text", text }] })) } });
   vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
