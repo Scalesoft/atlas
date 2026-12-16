@@ -47,6 +47,8 @@ interface Entry {
   labelAt?: number; label?: string; labelBox?: Box; square: boolean; bezier?: { through: readonly Point[]; path: string }; radius: number;
   /** Its label was placed in a gesture's frame, clear of cards and labels but not of other lines: placed again once the gesture ends. */
   rough?: boolean;
+  /** How far a gesture's frame carried this route and its label with its two ends (no search); taken by the label pass, once. */
+  carry?: Point;
 }
 
 /** How far around its two ends a connector looks for cards and routes to keep clear of (as cardsNear). */
@@ -152,7 +154,13 @@ export function createRouter() {
       const area = { x1: Math.min(from.x, to.x) - REACH, y1: Math.min(from.y, to.y) - REACH, x2: Math.max(from.x, to.x) + REACH, y2: Math.max(from.y, to.y) + REACH };
       // The cards near it: only worked out when it may be routed (during a gesture, only for the connectors it moves) and the cards
       // changed since (a colleague typing in a card changes none: every line looked again on each save).
-      const reuse = !!old && old.key === key && (!settled || old.among === obstacles);
+      // A gesture's frame in which both ends moved by the same amount (a group of cards dragged together) carries the line: its old route
+      // shifted, with its label, the cards near it as they were. Found without a search (a drag of 40 cards searched every line
+      // between them each frame, most of the frame); once the gesture ends it is routed round the cards and lines as any.
+      const was = old?.result.from, then = old?.result.to;
+      const carry = !settled && !manual && old && old.key !== key && old.key.startsWith(`${kind} `) && !!was && !!then && was.side === from.side && then.side === to.side
+        && to.x - then.x === from.x - was.x && to.y - then.y === from.y - was.y && (from.x !== was.x || from.y !== was.y) ? { x: from.x - was.x, y: from.y - was.y } : undefined;
+      const reuse = !!carry || (!!old && old.key === key && (!settled || old.among === obstacles));
       const near = reuse ? old?.near ?? [] : cardsNear(obstacles, from, to, [input.source, input.target]);
       const moved = !old || old.key !== key;
       const sameNear = !!old && (old.near === near || sameBoxes(old.near, near));
@@ -178,7 +186,12 @@ export function createRouter() {
         const kept = avoid.length > AVOID ? [...avoid].sort((a, b) => distance(a.box) - distance(b.box)).slice(0, AVOID) : avoid;
         const elbow = () => routeElbow(from, to, [input.sourceBox, input.targetBox, ...near], { avoid: kept.map(other => other.drawn), follow });
         let points: Point[], bezier: Entry["bezier"], square = kind === "elbow";
-        if (kind === "straight") points = [{ x: from.x, y: from.y }, { x: to.x, y: to.y }];
+        const shift = (line: readonly Point[]) => line.map(p => ({ x: p.x + carry!.x, y: p.y + carry!.y }));
+        if (carry) {
+          points = shift(old!.drawn);
+          square = old!.square;
+          bezier = old!.bezier && { through: [], path: curveThrough(from, to, []).path };
+        } else if (kind === "straight") points = [{ x: from.x, y: from.y }, { x: to.x, y: to.y }];
         else if (kind === "curved") {
           const routed = manual ? { curve: curveThrough(from, to, input.corners!) } : curveRoute(from, to, [input.sourceBox, input.targetBox], near, elbow);
           if ("curve" in routed) { points = routed.curve.samples; bezier = { through: input.corners ?? [], path: routed.curve.path }; }
@@ -186,7 +199,7 @@ export function createRouter() {
         } else points = manual ? manualRoute(from, to, input.corners!) : elbow();
         const drawn = square ? simplify(points) : points, radius = kind === "straight" ? 0 : kind === "curved" ? CURVE_RADIUS : 12;
         entry = {
-          key, near, among: reuse ? old?.among : obstacles, area, drawn, line: radius === CURVE_RADIUS && square ? roundedLine(drawn, radius) : drawn, box: boxOf(drawn), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector),
+          key, near, among: reuse ? old?.among : obstacles, area, drawn, line: carry ? shift(old!.line) : radius === CURVE_RADIUS && square ? roundedLine(drawn, radius) : drawn, box: boxOf(drawn), ...(carry && { carry }), hops: old?.hops ?? [], result: old?.result ?? ({} as RoutedConnector),
           labelAt: old?.labelAt, label: old?.label, labelBox: old?.labelBox, square, bezier, radius,
         };
         // A new route, or one that left or joined the hand-routed ones at the front of the order, changes what comes after it.
@@ -223,7 +236,15 @@ export function createRouter() {
       const path = !entry.bezier ? roundedPath(entry.drawn, entry.radius, hops)
         : hops.some(found => found.length) ? hoppedCurve(start, end, entry.bezier.through, along(entry.drawn, hops)) : entry.bezier.path;
       let label: Point, labelBox: Box | undefined;
-      if (input.labelAt === undefined && text) {
+      const carried = entry.carry && old?.labelBox && old.result.label ? entry.carry : undefined;
+      entry.carry = undefined;
+      if (carried && input.labelAt === undefined && text) {
+        // Carried with its line (its place is checked against the others once the gesture ends).
+        label = { x: old!.result.label.x + carried.x, y: old!.result.label.y + carried.y };
+        const b = old!.labelBox!;
+        labelBox = { x1: b.x1 + carried.x, y1: b.y1 + carried.y, x2: b.x2 + carried.x, y2: b.y2 + carried.y };
+        entry.rough = true;
+      } else if (input.labelAt === undefined && text) {
         // Clear of other lines too only in a settled call within its budget (at least one a call): a drag frame places each moved line's
         // label, and testing every line near it was most of a frame; past the budget the rest wait for a later call.
         const full = settled && (small || placed < 1 || performance.now() < deadline);
