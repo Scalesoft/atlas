@@ -75,6 +75,23 @@ describe('the gestures every kind of diagram shares', () => {
     expect(kit.written).toHaveLength(1)
   })
 
+  // A phone's preview is narrower than a bar of twelve choices: the bar stays in one row inside it and scrolls there, and it never stands
+  // over what the host reserves (the zoom control in a corner).
+  it('keeps the bar of a node inside a narrow preview in one scrolling row, and out of the room the host reserves', () => {
+    const at = (room: DOMRect, reserved: DOMRect[] = []) => {
+      const kit = mount(chart, drawing(['A', 'B', 'C'], ['L_A_B_0', 'L_B_C_0']), { room: () => room, reserved: () => reserved })
+      place(kit.node('C'), room.left + 100, room.top + 300, 80, 40)
+      click(kit.node('C'))
+      return kit.bar('node')
+    }
+    const wide = at(new DOMRect(0, 0, 900, 700)), narrow = at(new DOMRect(0, 0, 388, 700))
+    expect([wide.hasAttribute('data-scroll'), narrow.hasAttribute('data-scroll'), narrow.style.maxWidth]).toEqual([false, true, '372px'])
+    // Above the node by default; the corner's zoom control is in the way there, so the bar goes below the node.
+    expect(narrow.hasAttribute('data-below')).toBe(false)
+    const avoiding = at(new DOMRect(0, 0, 388, 700), [new DOMRect(0, 0, 388, 290)])
+    expect(avoiding.hasAttribute('data-below')).toBe(true)
+  })
+
   it('lets the outline of the node selected before a line is drawn from it ease off', () => {
     const kit = room()
     click(kit.node('A')); kit.pointerOver(kit.node('A'))

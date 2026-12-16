@@ -21,6 +21,8 @@ export interface DiagramHandleHost {
    * which scrolls away with a drawing wider or taller than the preview.
    */
   room?(): DOMRect
+  /** What a bar must not stand over (screen pixels): the preview's zoom control in its corner. */
+  reserved?(): readonly DOMRect[]
 }
 
 export type Box = { left: number; top: number; width: number; height: number }
@@ -105,6 +107,8 @@ export function createOverlay(host: DiagramHandleHost) {
     return grip
   })
   const bars: HTMLElement[] = []
+  /** A room narrower than this (a phone's preview) has its bars in one scrolling row. */
+  const NARROW = 480
   let selected: { element: Element; selection: Selection } | undefined
   let editing: { commit(text: string): string | undefined; focusAfter?: string; was: string; alive?: () => boolean } | undefined
   let noted = false
@@ -170,11 +174,14 @@ export function createOverlay(host: DiagramHandleHost) {
     })
     track(bar, () => selection.rect(), box => {
       const area = local(room())
-      // A bar that is wide (a relation's has thirteen choices) or has a narrow room wraps into rows instead of being cut off.
+      // A bar that is wide (a relation's has thirteen choices) wraps into rows instead of being cut off; in a room of a phone's width it is
+      // one row that scrolls inside it, as a board's selection toolbar is. Its own padding and border count in its width.
+      bar.toggleAttribute('data-scroll', area.width < NARROW)
       bar.style.maxWidth = `${Math.max(0, Math.min(area.width - 16, 380))}px`
       const drawn = drawing(), outside = drawn ? { ...box, ...(({ left, width }) => ({ left, width }))(local(drawn.getBoundingClientRect())) } : box
-      // The room of the grips: a bar over one would take the press meant for it.
-      const ends = (selection.ends?.() ?? []).filter((_, index) => selection.movable?.[grips[index]!.dataset.end as 'from' | 'to'] !== false).map(point => local(new DOMRect(point.x - 15, point.y - 15, 30, 30)))
+      // The room of the grips (a bar over one would take the press meant for it) and what the host reserves.
+      const ends = [...(selection.ends?.() ?? []).filter((_, index) => selection.movable?.[grips[index]!.dataset.end as 'from' | 'to'] !== false).map(point => local(new DOMRect(point.x - 15, point.y - 15, 30, 30))),
+        ...(host.reserved?.() ?? []).map(local)]
       type Spot = { x: number; y: number; side?: 'right' | 'left'; upright: boolean; below?: boolean }
       const measure = (upright: boolean) => { bar.toggleAttribute('data-upright', upright); return { w: bar.offsetWidth, h: bar.offsetHeight } }
       /** The bar box at (left, top) is within the preview and over no grip. */

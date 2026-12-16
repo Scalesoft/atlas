@@ -106,6 +106,10 @@
 .bar[data-upright] > .separator { width: 18px; height: 1px; margin: 3px 0; }
 .bar[data-for=node][data-below] { translate: -50% 20px; }
 .bar > .separator { width: 1px; height: 18px; margin: 0 3px; background: var(--line, #d7dee6); }
+/* In a preview as narrow as a phone's: one row inside it that scrolls sideways (the board's selection toolbar does), the choices keeping their size. */
+.bar { box-sizing: border-box; }
+.bar[data-scroll]:not([data-upright]) { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line, #d7dee6) transparent; }
+.bar[data-scroll] > * { flex: none; }
 :is(.bar > button, .rename):focus-visible { outline: var(--state-focus-ring, 2px solid var(--accent, #176b77)); outline-offset: var(--state-focus-offset, 2px); }
 /* An edge answers along its whole line: a wide invisible stroke over it (handles.ts) shows a halo of the accent under the pointer,
    and the selected edge keeps a stronger one and draws its line in the accent; focus is a ring with a gap around the line, as a board's
