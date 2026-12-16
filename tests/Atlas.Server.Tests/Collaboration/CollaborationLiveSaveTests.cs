@@ -1,3 +1,4 @@
+using Atlas.Server.Features.Pages.Domain;
 using Atlas.Server.Tests.Platform;
 using Xunit;
 
@@ -67,6 +68,66 @@ public sealed class CollaborationLiveSaveTests
         var seeded = Envelope(Opened);
         Assert.Equal(stored.Version, (await f.Pages.SaveAsync(f.Page.Id, new("Initial", seeded, "", stored.Version, opened.Generation), f.Writer, default)).Version);
         Assert.Equal(2, await f.RevisionCount());
+    }
+
+    /// <summary>
+    /// 5.4 release candidate: a page stored by an older release, opened by a writer, was saved as a new revision with nobody typing. The
+    /// editor holds the same document in its own form: the current envelope and plugin declarations, no attribute at its default (a
+    /// heading's level 1, a link's target and rel), adjacent text with the same marks as one node, a paragraph after a final list. Only a
+    /// change of the content itself (here a heading's level) is a new revision.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_live_save_of_a_page_stored_by_an_older_release_is_a_new_revision_only_when_its_content_changed(bool changed)
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        const string Link = """{"type":"link","attrs":{"href":"https://example.test/accounts","target":"_blank","rel":"noopener noreferrer"}}""";
+        const string Legacy = """{"format":"scalesoft-rich","version":1,"document":{"type":"doc","content":[""" +
+            """{"type":"heading","attrs":{"level":1,"headingId":"nasazeni"},"content":[{"type":"text","text":"Nasazení"}]},""" +
+            """{"type":"paragraph","content":[{"type":"text","text":"Účet "},{"type":"text","marks":[""" + Link + """],"text":"\\uzivatel"},""" +
+            """{"type":"text","marks":[""" + Link + """],"text":" např. ab"}]},""" +
+            """{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Krok"}]}]}]}""" +
+            """]},"plugins":[{"id":"heading-anchors","version":1}]}""";
+        using (var session = f.Host.OpenSession())
+        {
+            var current = await session.QueryOver<PageRevision>().Where(x => x.PageId == f.Page.Id && x.ActiveTo == null).SingleOrDefaultAsync();
+            current.ContentJson = Legacy;
+            await session.FlushAsync();
+        }
+        var opened = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        await f.Append(opened.DocumentId, System.Guid.NewGuid(), [1]);
+        var heading = changed ? """{"level":2,"headingId":"nasazeni"}""" : """{"headingId":"nasazeni"}""";
+        var document = """{"type":"doc","content":[""" +
+            """{"type":"heading","attrs":""" + heading + ""","content":[{"type":"text","text":"Nasazení"}]},""" +
+            """{"type":"paragraph","content":[{"type":"text","text":"Účet "},""" +
+            """{"type":"text","marks":[{"type":"link","attrs":{"href":"https://example.test/accounts"}}],"text":"\\uzivatel např. ab"}]},""" +
+            """{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Krok"}]}]}]},""" +
+            """{"type":"paragraph"}]}""";
+        await f.Store.FlushAsync(opened.DocumentId, CollaborationFixture.Snapshot(1, document), default);
+
+        var live = """{"format":"atlas-rich","version":1,"plugins":[{"id":"heading-anchors","version":2}],"document":""" + document + "}";
+        Assert.Equal(f.Page.Version + (changed ? 1 : 0),
+            (await f.Pages.SaveAsync(f.Page.Id, new("Initial", live, "", f.Page.Version, opened.Generation), f.Writer, default)).Version);
+    }
+
+    /// <summary>
+    /// The same document in another form is no change, but a setting that differs only by being null is one where null is not the
+    /// attribute's default: concealed content that never conceals again (its default 1500 ms), a link that opens in place (its default
+    /// a new tab).
+    /// </summary>
+    [Theory]
+    [InlineData("""{"type":"concealedContent","attrs":{"reveal":"button"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Tajenka"}]}]}""",
+        """{"type":"concealedContent","attrs":{"reveal":"button","reconcealAfterMs":null},"content":[{"type":"paragraph","content":[{"type":"text","text":"Tajenka"}]}]}""")]
+    [InlineData("""{"type":"paragraph","content":[{"type":"text","marks":[{"type":"link","attrs":{"href":"https://example.test/a"}}],"text":"Odkaz"}]}""",
+        """{"type":"paragraph","content":[{"type":"text","marks":[{"type":"link","attrs":{"href":"https://example.test/a","target":null}}],"text":"Odkaz"}]}""")]
+    public async Task A_save_that_sets_an_attribute_to_null_where_null_is_not_its_default_is_a_new_revision(string before, string after)
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        string Envelope(string block) => """{"format":"atlas-rich","version":1,"plugins":[{"id":"concealed","version":2}],"document":{"type":"doc","content":[""" + block + "]}}";
+        var stored = await f.Pages.SaveAsync(f.Page.Id, new("Initial", Envelope(before), "", f.Page.Version), f.Writer, default);
+
+        Assert.Equal(stored.Version + 1, (await f.Pages.SaveAsync(f.Page.Id, new("Initial", Envelope(after), "", stored.Version), f.Writer, default)).Version);
     }
 
     /// <summary>

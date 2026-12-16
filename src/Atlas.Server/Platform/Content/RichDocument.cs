@@ -171,12 +171,21 @@ public sealed class RichDocument
     /// ordinal order, so two equal nodes also write equal JSON whatever key order they were built in (the parser writes a text
     /// node's text before its marks, the editor after them).
     /// </summary>
-    public static JsonNode? Comparable(JsonNode? node)
+    public static JsonNode? Comparable(JsonNode? node) => Comparable(node, identity: false);
+
+    /// <summary>
+    /// The one form of a document whatever wrote it, the editor or a store of an older release: <see cref="Comparable(JsonNode?)"/>
+    /// with its heading identities and list tightness, which a document holds even where Markdown does not. Two documents of equal
+    /// canonical form are the same page.
+    /// </summary>
+    public static JsonNode? Canonical(JsonNode? document) => Comparable(document, identity: true);
+
+    private static JsonNode? Comparable(JsonNode? node, bool identity)
     {
         switch (node)
         {
             case JsonArray array:
-                return new JsonArray(array.Select(Comparable).ToArray());
+                return new JsonArray(array.Select(item => Comparable(item, identity)).ToArray());
             case JsonObject value:
             {
                 var type = TypeOf(value);
@@ -186,19 +195,19 @@ public sealed class RichDocument
                     switch (key)
                     {
                         case "attrs" when item is JsonObject attributes:
-                            if (Attributes(type, attributes) is { Count: > 0 } kept)
+                            if (Attributes(type, attributes, identity) is { Count: > 0 } kept)
                             {
                                 result["attrs"] = kept;
                             }
                             break;
                         case "marks" when item is JsonArray marks:
-                            if (marks.OfType<JsonObject>().OrderBy(MarkRank).Select(Mark).ToArray() is { Length: > 0 } ordered)
+                            if (marks.OfType<JsonObject>().OrderBy(MarkRank).Select(mark => Mark(mark, identity)).ToArray() is { Length: > 0 } ordered)
                             {
                                 result["marks"] = new JsonArray(ordered);
                             }
                             break;
                         case "content" when item is JsonArray content:
-                            if (MergeText(content.Select(Comparable)) is { Count: > 0 } children)
+                            if (MergeText(content.Select(child => Comparable(child, identity))) is { Count: > 0 } children)
                             {
                                 result["content"] = children;
                             }
@@ -223,14 +232,17 @@ public sealed class RichDocument
     /// them (the editor's toJSON, the Markdown parser): a heading's level 1, a list's start 1, a cell's single span, the requirement
     /// heading's and the dependency line's attributes Markdown carries none of.
     /// </summary>
-    private static JsonObject Attributes(string type, JsonObject attributes)
+    private static JsonObject Attributes(string type, JsonObject attributes, bool identity)
     {
         var result = new JsonObject();
         foreach (var (key, item) in attributes)
         {
-            if (item is not null && key is not ("headingId" or "tight") && !IsDefault(type, key, item))
+            // As written: null is the default only where the schema says so (a secret's auto-hide of 60 s set to null never hides).
+            var absent = identity ? IsDefault(type, key, item) || (item is null && !DefaultOf(type, key).Declared)
+                : item is null || key is "headingId" or "tight" || IsDefault(type, key, item);
+            if (!absent)
             {
-                result[key] = Comparable(item);
+                result[key] = Comparable(item, identity);
             }
         }
         switch (type)
@@ -266,18 +278,24 @@ public sealed class RichDocument
         return sorted;
     }
 
-    private static JsonNode Mark(JsonObject mark)
+    private static JsonNode Mark(JsonObject mark, bool identity)
     {
         var type = TypeOf(mark);
         if (type != "link")
         {
-            return Comparable(mark)!;
+            return Comparable(mark, identity)!;
         }
-        // A link is its target and title; target, rel and class are the editor's fixed defaults.
-        var attributes = new JsonObject { ["href"] = Text(mark["attrs"]?["href"]) ?? "" };
-        if (Text(mark["attrs"]?["title"]) is { Length: > 0 } title)
+        // A link is its target and title; target, rel and class are the editor's fixed defaults. As written, where it opens counts too
+        // when it is not the default new tab (null: in place).
+        var stored = mark["attrs"] as JsonObject;
+        var attributes = new JsonObject { ["href"] = Text(stored?["href"]) ?? "" };
+        if (Text(stored?["title"]) is { Length: > 0 } title)
         {
             attributes["title"] = title;
+        }
+        if (identity && stored is not null && stored.TryGetPropertyValue("target", out var target) && !IsDefault("link", "target", target))
+        {
+            attributes["target"] = target?.DeepClone();
         }
         return new JsonObject { ["type"] = "link", ["attrs"] = attributes };
     }
