@@ -795,6 +795,8 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       write: setSource,
       // What is seen of the drawing: in the dialog the preview as it is scrolled (a large drawing scrolls in it), on the page the block.
       room: () => (opened ? previewPane : visual).getBoundingClientRect(),
+      // The zoom control stands over the drawing in the preview's corner: no bar over it.
+      reserved: () => { if (!opened || previewZoom.controls.hidden) return []; const box = previewZoom.controls.getBoundingClientRect(); return [new DOMRect(box.left - 8, box.top - 8, box.width + 16, box.height + 16)] },
       // A drag says what it will do on the hint line under the drawing, never over the drawing's own labels.
       // A drag says the same sentence on most moves: a line written again laid the whole page out on every move, so only a change is written
       // (also back over the rest hint another update wrote meanwhile).
