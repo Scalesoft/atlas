@@ -16,6 +16,25 @@ public static class PagePublications
             open?.ApiTokenId, ct);
     }
 
+    /// <summary>
+    /// The publication carries over to <paramref name="current"/> when it is the published page in another form (its title, and its
+    /// document canonically, plugin declarations and what opening normalizes not counting): 5.4.0 rewrote pages of older releases as a
+    /// new, unpublished revision when a writer opened them, which left readers „changes to publish“ nobody made. Content stays as stored.
+    /// The page row must be held for update.
+    /// </summary>
+    /// <returns>True when the publication moved.</returns>
+    public static async Task<bool> HealAsync(ISession session, Outbox outbox, Page page, PageRevision current, Guid actorId, CancellationToken ct)
+    {
+        if (page.PublishedRevisionId is not { } publishedId || publishedId == current.Id
+            || await session.GetAsync<PageRevision>(publishedId, ct) is not { } published || published.Title != current.Title
+            || !PageDocuments.Same(published.ContentJson, current.ContentJson, live: true))
+        {
+            return false;
+        }
+        await CarryOverAsync(session, outbox, page, current.Id, actorId, ct);
+        return true;
+    }
+
     /// <summary>Publishes <paramref name="revisionId"/>: closes the current PagePublication, opens the new one, moves the page's pointer
     /// and announces it (ContentRevised <c>published</c>: mentions, AI index, backups, PDF). The page row must be held for update.</summary>
     public static async Task RecordAsync(ISession session, Outbox outbox, Page page, Guid revisionId, Guid publisherId, string? changeSummary,

@@ -93,6 +93,9 @@ nebo prochází obsah (přepis dokumentů, přepočet, přestavba katalogu či i
   jejich autora (`CheckpointLivePage`, kontrolní bod serveru) a stránku převede i s nimi; odloží jen stránku, na které se právě píše.
   `pages.requirement-systems` (migrace `2026111150`) doplní požadavkům bez služby (`system`) službu položky katalogu, ze které vznikly
   (`from`); vyplněné hodnoty nemění a nic nezačne, dokud čeká `pages.requirements-headings`. Stránku, na které se právě píše, odloží a další běh čte jen odložené stránky (vymazanou službu znovu nedoplní); opuštěné neuložené úpravy nejdřív uloží, a když to nejde, běh skončí bez opakování. Po doplnění katalogu ji správce spustí znovu; po obnově zálohy starší než migrace se vyžádá sama (`InstallationModules.DataMigrations`).
+  `pages.publication-heal` (migrace `2026121330`, 5.4, „Oprava publikace stránek otevřených bez úprav“) přesune publikaci stránky na pracovní
+  verzi, která je tentýž dokument jako publikovaná, jen v podobě editoru (kandidát 5.4.0 ji uložil při pouhém otevření stránky starší verze);
+  obsah, revize ani živý stav nemění a skutečný koncept nechá nepublikovaný. Po obnově starší zálohy se vyžádá sama.
 - **Test** jako u každé migrace: serverový test nad existujícími řádky (stav před migrací, migrace, `IJobRunner.RunToEndAsync`, výsledek)
   a druhý běh, který už nic nezmění.
 

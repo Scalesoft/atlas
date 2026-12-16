@@ -146,7 +146,7 @@ public sealed class SavePageHandler
         request = request with { ContentJson = RichDocument.WithoutDefaultAttributes(request.ContentJson) };
         // The document decides, not its Markdown: a revision saved before the Markdown writer changed is the same page ("Zahodit
         // změny" sends it back, review W3-4), and only its stored projection is brought up to date in place.
-        if (previous.Title == title && SameDocument(previous.ContentJson, request.ContentJson, live: request.CollaborationGeneration is not null))
+        if (previous.Title == title && PageDocuments.Same(previous.ContentJson, request.ContentJson, live: request.CollaborationGeneration is not null))
         {
             if (previous.Markdown != markdown)
             {
@@ -156,6 +156,7 @@ public sealed class SavePageHandler
                     ? SearchDocuments.RefreshAsync(m_session, [page.Id], ct)
                     : SearchDocuments.RefreshWorkingAsync(m_session, [page.Id], ct));
             }
+            await PagePublications.HealAsync(m_session, m_outbox, page, previous, actor.Id, ct);
             if (request.CollaborationGeneration is null)
             {
                 await m_checkpoints.ResetAsync(page, previous, ct);
@@ -194,13 +195,13 @@ public sealed class SavePageHandler
         // Exactly what readers see: the publication moves to it, so nothing is left to publish. The whole document decides, as above.
         var liveSave = request.CollaborationGeneration is not null;
         var start = revision.GroupId != revision.Id ? loaded.Find(x => x.Id == revision.BaseRevisionId) : null;
-        if (start is not null && start.Title == title && SameDocument(start.ContentJson, request.ContentJson, liveSave))
+        if (start is not null && start.Title == title && PageDocuments.Same(start.ContentJson, request.ContentJson, liveSave))
         {
             revision.SameAsRevisionId = start.SameAsRevisionId ?? start.Id;
         }
         var published = loaded.Find(x => x.Id == page.PublishedRevisionId && x != previous);
         var republish = published is not null && (published == start ? revision.SameAsRevisionId is not null
-            : published.Title == title && SameDocument(published.ContentJson, request.ContentJson, liveSave));
+            : published.Title == title && PageDocuments.Same(published.ContentJson, request.ContentJson, liveSave));
         await m_session.SaveAsync(revision, ct);
         // Its Markdown is the server's projection of its content: the next checkpoint compares against it without projecting it again.
         RevisionMarkdown.Remember(revision);
@@ -257,58 +258,4 @@ public sealed class SavePageHandler
         return redirected.Length == 0 ? null : root.ToJsonString(RichDocument.JsonWrite);
     }
 
-    /// <summary>
-    /// The same document is the same page (D-M2), compared in its canonical form (<see cref="RichDocument.Canonical"/>): a stored revision
-    /// written by another serializer, with its attributes at their default, a link's fixed target and rel or adjacent text of the same
-    /// marks in two nodes (an older release stored them so, the editor keeps them as one), and the legacy envelope name, does not make an
-    /// unchanged save a new revision. A live save (<paramref name="live"/>) declares the editor's plugins whatever the stored revision
-    /// declared (an API write or an older release declared fewer): the session seeded from that revision, so its declarations are no
-    /// change either, and neither is what opening it normalized (<see cref="BrowserSeed.Prepare"/>: the trailing paragraph after a final
-    /// block, the table repair, the chart references), which a writer's editor checkpoints with nobody typing.
-    /// </summary>
-    private static bool SameDocument(string stored, string requested, bool live)
-    {
-        if (stored == requested)
-        {
-            return true;
-        }
-        try
-        {
-            var before = JsonNode.Parse(stored, documentOptions: MarkdownDocumentValidator.JsonOptions);
-            var after = JsonNode.Parse(requested, documentOptions: MarkdownDocumentValidator.JsonOptions);
-            if (before is not JsonObject { } storedEnvelope || after is not JsonObject { } requestedEnvelope
-                || !JsonNode.DeepEquals(Envelope(storedEnvelope, live), Envelope(requestedEnvelope, live)))
-            {
-                return false;
-            }
-            var document = RichDocument.Canonical(requestedEnvelope["document"]);
-            if (JsonNode.DeepEquals(RichDocument.Canonical(storedEnvelope["document"]), document))
-            {
-                return true;
-            }
-            return live && storedEnvelope["document"] is JsonObject opened
-                && JsonNode.DeepEquals(RichDocument.Canonical(BrowserSeed.Prepare((JsonObject)opened.DeepClone())), document);
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>The envelope around the document as it counts: the legacy format name is the format, a live save's plugins do not count.</summary>
-    private static JsonObject Envelope(JsonObject envelope, bool live)
-    {
-        var result = new JsonObject();
-        foreach (var (key, value) in envelope)
-        {
-            if (key == "document" || (live && key == "plugins"))
-            {
-                continue;
-            }
-            result[key] = key == "format" && value is JsonValue name && name.TryGetValue<string>(out var format) && MarkdownDocumentValidator.IsFormat(format)
-                ? MarkdownDocumentValidator.Format
-                : value?.DeepClone();
-        }
-        return result;
-    }
 }
