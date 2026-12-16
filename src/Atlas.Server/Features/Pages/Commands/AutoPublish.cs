@@ -4,8 +4,8 @@ using ISession = NHibernate.ISession;
 namespace Atlas.Server.Features.Pages.Commands;
 
 /// <summary>3.6-I: the automatic publication's own delivery of <see cref="VersionClosed"/>: only a version the pause closed (30 minutes
-/// without a save, „po nečinnosti“). A version closed by its publication, a restore, a name, the day or AI is no inactivity, and a
-/// publication's own close never comes back here.</summary>
+/// without a save, „po nečinnosti“). A version closed by its publication, a name, the day or AI is no inactivity, and a publication's own
+/// close never comes back here. A restore, a source replacement or a large change closes at once and, when nothing follows, by the pause too.</summary>
 public sealed record AutoPublishOnVersionClosed(VersionClosed Event) : IOutboxDelivery<VersionClosed>
 {
     public static bool Takes(VersionClosed message) => message.Reason == VersionCloseReasons.Pause;

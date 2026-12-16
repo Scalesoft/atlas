@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Atlas.Server.Features.PageHistory.Commands;
 using Atlas.Server.Features.Pages.Commands;
+using Atlas.Server.Features.PageSource.Commands;
 using Atlas.Server.Platform.Events;
 using Atlas.Server.Tests.Events;
 using Atlas.Server.Tests.Platform;
@@ -202,6 +203,34 @@ public sealed class RevisionVersionsTests
         Assert.Equal(
             [new VersionClosed(page, revisions[1], "ai"), new VersionClosed(page, revisions[2], "named"), new VersionClosed(page, revisions[3], "pause")],
             VersionClosedProbeHandler.Of(page));
+    }
+
+    /// <summary>A replacement from the page source (like a restore or a large change) is a version of its own, closed at once; when nothing
+    /// follows it, the pause closes it too, so a page with automatic or live publication publishes it as it publishes any other save.</summary>
+    [PostgreSqlFact]
+    public async Task A_source_replacement_that_nothing_follows_is_published_after_the_pause_on_a_live_page()
+    {
+        await using var host = await AtlasTestHost.CreateAsync("atlas_version_closed_", outbox: true);
+        host.Actor.Current = await host.SeedUserAsync("writer", isWikiAdmin: true);
+        var space = await host.SeedSpaceAsync("Plány");
+        static string Rich(string text) => ProjectorDocuments.Json(ProjectorDocuments.Paragraph(text));
+        var page = (await host.InvokeAsync<PageDto>(new CreatePage(new CreatePageRequest(space, null, "A", Rich("A"), null)))).Id;
+        await host.InvokeAsync<PageDto>(new PublishPage(page, new PublishPageRequest(1)));
+        await host.InvokeAsync<Atlas.Server.Features.Pages.Queries.PagePublicationState>(new SetPagePublication(page, new("Live")));
+        var replaced = await host.InvokeAsync<PageDto>(new ReplacePageSource(page, new(Rich("Ze zdroje"), null, 1)));
+        Guid revision;
+        using (var session = host.OpenSession())
+        {
+            revision = await session.QueryOver<PageRevision>().Where(x => x.PageId == page && x.ActiveTo == null).Select(x => x.Id).SingleOrDefaultAsync<Guid>();
+        }
+
+        await host.InvokeAsync(new VersionPauseCheck(page, revision));
+        await OutboxTests.DrainAsync(host);
+
+        Assert.Equal([new VersionClosed(page, revision, "explicit"), new VersionClosed(page, revision, "pause")], VersionClosedProbeHandler.Of(page)[1..]);
+        using var check = host.OpenSession();
+        Assert.Equal(revision, (await check.GetAsync<Page>(page)).PublishedRevisionId);
+        Assert.Equal(2, replaced.Version);
     }
 
     private static RevisionVersions.Snapshot Snapshot(string title, string markdown, params JsonNode[] content)
