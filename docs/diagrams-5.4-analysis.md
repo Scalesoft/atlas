@@ -311,6 +311,16 @@ Dlouhé úlohy (> 50 ms) z `PerformanceObserver`:
   v dalších průchodech: `pending()` hlásí i je). Směrovač po puštění 257 ms (popisky 19 ms, `runsThrough` 6 ms, oblé čáry 11 ms),
   dlouhé úlohy při puštění 128–239 ms → 73 ms při prvním puštění a pak žádná při 1× i 4× CPU; snímek tažení 4,7 → 3,1 ms
   (lomené) a 10,4 → 4,0 ms (oblé) v Node, desky 240 karet a 312 čar s popisky: puštění celkem 76 → 36 ms, nejdelší volání 28 → 17 ms.
+- **Tažení 40 karet na husté tabuli** (558 prvků, 6 rámů; hlavní vlákno z časové osy Chromia, úlohy nad 8 ms, 4 otevření po 60 pohybech;
+  starý kód = stav před těmito změnami, měřeno střídavě v jednom sezení). Profil snímků tažení ukázal, že směrovač spotřeboval
+  asi 60 % snímku (`route` 2162 ms za 56 pohybů): spojnice mezi dvěma tažené karty se hledaly mřížkou, jako by se hnuly samy. Teď
+  se spojnice, jejíž oba konce se pohnuly o totéž (stejné strany), v tažení jen posune i s popiskem (`carry` v `boardRouting.ts`) a
+  okolo karet se vede až po puštění; `route` 2162 → 549 ms. Druhá věc byla při stisku: zvýraznění sousedů (jeden atribut plátna, jehož
+  pravidla se týkají každé karty, čáry a popisku) se při stisku vypínalo a přepočet stylů celé tabule (3 770 prvků) trval 40–50 ms
+  (hit test prvního pohybu ho vynutil, úloha 100 ms); zvýraznění teď během tažení zůstane, jaké bylo při stisku. 1× CPU: žádná
+  úloha nad 50 ms před ani po (nejdelší 34–39 ms, start 11–15 ms; dřívější „≈ 100 ms“ měřil pozorovatel dlouhých úloh, který do
+  tažení počítal i najetí kurzoru a puštění); 4× CPU: úloh nad 50 ms 22/11/12/11 → 13/7/6/12, nejdelší 219–522 → 191–206 ms (to je
+  tentýž snímek přepočtený na 4×, ne výkyv). Zbytek snímku je hlavně přepočet stylů a malování ~800 pohybujících se prvků.
 - „Popisek mimo karty a jiné popisky“ (plán § 2, Později) znamená jedno: popisek se klade podél čáry tak, aby nezakrýval
   karty ani popisky dříve vedených spojnic (`placeLabel` v `boardRouting.ts`, desetiny délky čáry od poloviny); ručně
   posunutý popisek (`labelAt`) zůstává, kde je. Analýza ani plán jiný druh popisků (např. popisky u konců) neuvádějí.

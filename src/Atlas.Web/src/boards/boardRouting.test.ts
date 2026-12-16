@@ -9,7 +9,7 @@ import { createRouter, keepObstacles, type RouteInput } from "./boardRouting";
 // As it is, watched: which lines look for the cards near them.
 vi.mock("./boardRoute", async importOriginal => {
   const original = await importOriginal<typeof import("./boardRoute")>();
-  return { ...original, cardsNear: vi.fn(original.cardsNear) };
+  return { ...original, cardsNear: vi.fn(original.cardsNear), routeElbow: vi.fn(original.routeElbow) };
 });
 
 type Card = Geometry & { id: string };
@@ -303,6 +303,25 @@ describe("a board of 450 items", () => {
     while (sliced.pending() && calls < 2000) { result = sliced(lines, all, true, 0); calls++; }
     expect(off(result)).toBe(0);
     for (const [id, route] of whole) expect(result.get(id)!.label).toEqual(route.label);
+  });
+
+  it("carries a line whose two ends move together in a drag frame (no search), and routes it round the cards once the gesture ends", () => {
+    const route = createRouter();
+    const first = route(inputs, cards);
+    // Both ends of e0-1 (and nothing else) move 40 px along: the line is its old route shifted, found without a search.
+    const by = { x: 40, y: 24 }, one = inputs.find(line => line.id === "e0-1")!;
+    const a = { ...one.sourceBox, x: one.sourceBox.x + by.x, y: one.sourceBox.y + by.y }, b = { ...one.targetBox, x: one.targetBox.x + by.x, y: one.targetBox.y + by.y };
+    const moved = inputs.map(line => (line.id === "e0-1" ? { ...line, sourceBox: a, targetBox: b } : line));
+    const all = cards.map(card => (card.id === one.source ? { ...card, ...a } : card.id === one.target ? { ...card, ...b } : card));
+    vi.mocked(routeElbow).mockClear();
+    vi.mocked(cardsNear).mockClear();
+    const frame = route(moved, all, false).get("e0-1")!;
+    expect(routeElbow).not.toHaveBeenCalled();
+    expect(cardsNear).not.toHaveBeenCalled();
+    expect(frame.points).toEqual(first.get("e0-1")!.points.map(p => ({ x: p.x + by.x, y: p.y + by.y })));
+    // Dropped: routed anew, as a router that never saw the drag routes it.
+    const dropped = route(moved, all).get("e0-1")!;
+    expect(dropped.path).toBe(createRouter()(moved, all).get("e0-1")!.path);
   });
 
   it("routes all connectors at once, then in a drag frame redraws only the lines the moved card touches", () => {
