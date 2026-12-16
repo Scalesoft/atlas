@@ -699,12 +699,15 @@ const scenarios: Record<string, AppDescriptor["scenario"]> = {
       return rows.filter(row => row.includes("Jan Novák")).length === 2 ? true : `the first render lists ${shown(rows)}, not the two known people of the typed text`;
     },
     async "P7.return"() {
+      // The form's name field is the page editor's inline field, a lazy chunk: loaded first, so the wait below is for the field, not for a cold import.
+      await import("../components/InlineMarkdownField.vue");
       const picker = await openContactPicker(false);
       await picker.type("novak");
       await picker.key("End");
       await picker.key("Enter");
-      const name = find<HTMLInputElement>("[data-contact-name]");
+      const name = await vi.waitFor(() => find<HTMLElement>("[data-contact-name]") ?? Promise.reject(new Error("no field"))).catch(() => null);
       if (!name) return "Enter on „Nový kontakt“ did not open the form";
+      if (document.activeElement !== name) return "the new-contact form did not take the keyboard";
       press(name, "Escape");
       await flush();
       return document.activeElement === picker.field ? true : "Esc in the new-contact form did not return the keyboard to the search";

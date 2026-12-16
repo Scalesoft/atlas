@@ -104,7 +104,7 @@ async function put(contact: MarkdownContact, picked?: (linked: MarkdownContact) 
   try {
     const linked = await props.link(contact, ask);
     if (linked) { props.pick(linked); picked?.(linked); }
-    else void nextTick(() => (creating.value ? formHost.value?.querySelector<HTMLInputElement>("[data-contact-name]") : input.value)?.focus());
+    else void nextTick(() => (creating.value ? focusName() : input.value?.focus()));
   } catch (failure) {
     error.value = errorMessage(failure);
   } finally {
@@ -117,8 +117,10 @@ function startNew() {
   form.value = { ...emptyContactForm(), name: query.value.trim() };
   errors.value = {};
   creating.value = true;
-  void nextTick(() => formHost.value?.querySelector<HTMLInputElement>("[data-contact-name]")?.focus());
+  void nextTick(focusName);
 }
+/** The new contact's name field: its editor loads lazily, so it is focused here when it is there already, or when it says it is ready. */
+function focusName() { formHost.value?.querySelector<HTMLElement>("[data-contact-name]")?.focus(); }
 
 /** The people of the name the new contact has, to take instead. */
 const same = computed(() => (creating.value ? sameName(form.value.name, hits.value) : []));
@@ -171,7 +173,7 @@ onBeforeUnmount(() => { lookup.cancel(); list.destroy(); });
           <p>{{ t.picker.same(form.name.trim(), same.length) }}</p>
           <button v-for="hit in same" :key="hit.key" type="button" class="md-btn" @click="put(withObjectId(hit))">{{ hit.contact.name }}<small v-if="sameLines.get(hit.key)"> · {{ sameLines.get(hit.key) }}</small></button>
         </div>
-        <ContactForm v-model="form" :errors="errors" :busy="busy" :submit-label="t.picker.submit" @submit="add" />
+        <ContactForm v-model="form" :errors="errors" :busy="busy" :submit-label="t.picker.submit" @submit="add" @name-ready="creating && focusName()" />
       </div>
     </InlineReveal>
     <p v-if="error" class="contact-picker-error" role="alert">{{ error }}</p>

@@ -21,7 +21,8 @@ import type { ContactFormErrors, ContactFormValues } from "../../contacts/contac
  */
 const values = defineModel<ContactFormValues>({ required: true });
 const props = withDefaults(defineProps<{ errors: ContactFormErrors; busy?: boolean; submitLabel?: string }>(), { busy: false, submitLabel: t.formView.submit });
-const emit = defineEmits<{ submit: [] }>();
+/** `nameReady`: the name field's editor is there (it loads lazily), so a host can put the caret in it. */
+const emit = defineEmits<{ submit: []; nameReady: [] }>();
 
 const more = ref(false);
 watch(() => props.errors, errors => { if (errors.website || errors.address) more.value = true; });
@@ -32,7 +33,7 @@ function update(key: keyof ContactFormValues, value: string | number) { values.v
   <form class="contact-form" novalidate data-contact-form @submit.prevent="emit('submit')">
     <FormField class="wide" :label="t.formView.name" :error="errors.name" v-slot="{ describedBy }">
       <InlineMarkdownField class="contact-form-line" :model-value="values.name" :label="t.formView.name" :disabled="busy"
-        :field-attrs="{ 'aria-invalid': !!errors.name || undefined, 'aria-describedby': describedBy, 'aria-required': 'true', 'data-contact-name': '', }" @update:model-value="update('name', $event)" @continue="emit('submit')" />
+        :field-attrs="{ 'aria-invalid': !!errors.name || undefined, 'aria-describedby': describedBy, 'aria-required': 'true', 'data-contact-name': '', }" @update:model-value="update('name', $event)" @continue="emit('submit')" @ready="emit('nameReady')" />
     </FormField>
     <FormField :label="t.formView.title" :error="errors.title" v-slot="{ describedBy }">
       <InlineMarkdownField class="contact-form-line" :model-value="values.title" :label="t.formView.title" :disabled="busy"
