@@ -258,12 +258,13 @@ public sealed class SavePageHandler
     }
 
     /// <summary>
-    /// The same JSON value is the same document (D-M2): a stored revision written with escaped letters (a server or client serializer
-    /// with the default encoder), another key order or its attributes at their default (saved before 3.6 stored them without) does not
-    /// make an unchanged save a new revision. A live save (<paramref name="live"/>) declares the editor's plugins whatever the stored
-    /// revision declared (an API write declares none): the session seeded from that revision, so its declarations are no change either,
-    /// and neither is what opening it normalized (<see cref="BrowserSeed.Prepare"/>: the trailing paragraph after a final block, the
-    /// table repair, the chart references), which a writer's editor checkpoints with nobody typing.
+    /// The same document is the same page (D-M2), compared in its canonical form (<see cref="RichDocument.Canonical"/>): a stored revision
+    /// written by another serializer, with its attributes at their default, a link's fixed target and rel or adjacent text of the same
+    /// marks in two nodes (an older release stored them so, the editor keeps them as one), and the legacy envelope name, does not make an
+    /// unchanged save a new revision. A live save (<paramref name="live"/>) declares the editor's plugins whatever the stored revision
+    /// declared (an API write or an older release declared fewer): the session seeded from that revision, so its declarations are no
+    /// change either, and neither is what opening it normalized (<see cref="BrowserSeed.Prepare"/>: the trailing paragraph after a final
+    /// block, the table repair, the chart references), which a writer's editor checkpoints with nobody typing.
     /// </summary>
     private static bool SameDocument(string stored, string requested, bool live)
     {
@@ -273,28 +274,41 @@ public sealed class SavePageHandler
         }
         try
         {
-            var before = JsonNode.Parse(RichDocument.WithoutDefaultAttributes(stored), documentOptions: MarkdownDocumentValidator.JsonOptions);
+            var before = JsonNode.Parse(stored, documentOptions: MarkdownDocumentValidator.JsonOptions);
             var after = JsonNode.Parse(requested, documentOptions: MarkdownDocumentValidator.JsonOptions);
-            if (!live || before is not JsonObject storedEnvelope || after is not JsonObject liveEnvelope)
-            {
-                return JsonNode.DeepEquals(before, after);
-            }
-            storedEnvelope.Remove("plugins");
-            liveEnvelope.Remove("plugins");
-            if (JsonNode.DeepEquals(before, after))
-            {
-                return true;
-            }
-            if (storedEnvelope["document"] is not JsonObject document)
+            if (before is not JsonObject { } storedEnvelope || after is not JsonObject { } requestedEnvelope
+                || !JsonNode.DeepEquals(Envelope(storedEnvelope, live), Envelope(requestedEnvelope, live)))
             {
                 return false;
             }
-            storedEnvelope["document"] = RichDocument.WithoutDefaultAttributes(BrowserSeed.Prepare((JsonObject)document.DeepClone()));
-            return JsonNode.DeepEquals(before, after);
+            var document = RichDocument.Canonical(requestedEnvelope["document"]);
+            if (JsonNode.DeepEquals(RichDocument.Canonical(storedEnvelope["document"]), document))
+            {
+                return true;
+            }
+            return live && storedEnvelope["document"] is JsonObject opened
+                && JsonNode.DeepEquals(RichDocument.Canonical(BrowserSeed.Prepare((JsonObject)opened.DeepClone())), document);
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
             return false;
         }
+    }
+
+    /// <summary>The envelope around the document as it counts: the legacy format name is the format, a live save's plugins do not count.</summary>
+    private static JsonObject Envelope(JsonObject envelope, bool live)
+    {
+        var result = new JsonObject();
+        foreach (var (key, value) in envelope)
+        {
+            if (key == "document" || (live && key == "plugins"))
+            {
+                continue;
+            }
+            result[key] = key == "format" && value is JsonValue name && name.TryGetValue<string>(out var format) && MarkdownDocumentValidator.IsFormat(format)
+                ? MarkdownDocumentValidator.Format
+                : value?.DeepClone();
+        }
+        return result;
     }
 }
