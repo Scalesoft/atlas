@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, onMounted } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { emptyDocument } from "./document";
-import { jsonResponse as response, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
+import { jsonResponse as response, loadPageChrome, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
 
 /*
  * One signal for everything a tree row shows (TreeChanged on tree:{spaceId}): the server raises it for every such write, whoever made it
@@ -45,13 +45,7 @@ const site: Route = path => {
 
 let wrapper: VueWrapper | undefined;
 const settle = async () => { await flushPromises(); await vi.dynamicImportSettled(); await flushPromises(); };
-// Opening a page fetches its chrome with it (App.vue `pageChrome`), chunks cold on their first use in this file: imported once up front,
-// so the test's 5 s are the tree's and not the transform of those modules under a busy run.
-beforeAll(() => Promise.all([
-  import("./components/PageTags.vue"), import("./components/PageIconPicker.vue"), import("./components/PageOutline.vue"),
-  import("./components/PageConnections.vue"), import("./comments/pageCommentHost"), import("./components/comments/CommentThread.vue"),
-  import("./components/PageSidePanel.vue"), import("./components/PageHeaderCover.vue"),
-]), 60_000);
+beforeAll(loadPageChrome, 60_000);
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); attached = undefined; treeReads = 0; live.invoked.length = 0; });
 
 describe("App: a loaded tree follows its space", () => {

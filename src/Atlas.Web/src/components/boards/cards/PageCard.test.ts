@@ -3,6 +3,10 @@ import { mount, type VueWrapper } from "@vue/test-utils";
 import PageCard from "./PageCard.vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 
+// The Markdown reader loads only for a title with markup (InlineMarkdown), a lazy chunk: loaded with the file, so its cold transform under a
+// busy run counts against neither the wait nor the test's time.
+await Promise.all([import("../../../boards/editorBlocks"), import("../text/boardMarkdownText")]);
+
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers(); });
 
@@ -30,8 +34,6 @@ it("shows the page: title, space, the first text and a link that opens it", asyn
 });
 
 it("draws a Markdown title as inline marks and names it plainly in its tooltip", async () => {
-  // The Markdown reader loads only for a title with markup (InlineMarkdown): loaded first, so a cold transform does not count against the wait.
-  await Promise.all([import("../../../boards/editorBlocks"), import("../text/boardMarkdownText")]);
   show({ target: { ...target, title: "Plán **vydání**" } });
   const title = wrapper!.get(".bcard-title");
   await vi.waitFor(() => expect(title.find("strong").text()).toBe("vydání"));

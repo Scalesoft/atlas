@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import ContactCard from "./ContactCard.vue";
+import { inertBlockHost } from "../../boards/editorBlocks";
 
 let wrapper: VueWrapper | undefined;
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; });
@@ -189,7 +190,6 @@ it("shows the aliases people search by and edits them in place, one per line, ea
 // Owner guard: a contact's own field is that contact's text; typing a name there never searches people nor makes a mention.
 it("types a known name into its own name field as plain text, without any people search", async () => {
   const search = vi.fn(async () => [{ name: "Jana Nováková", objectId: "0b5f3c1e-2d4a-4e8b-9f7a-1c2d3e4f5a6b" }]);
-  const { inertBlockHost } = await import("../../boards/editorBlocks");
   wrapper = mount(ContactCard, { attachTo: document.body, props: { contact: { name: "Nový" }, editable: true, host: { ...inertBlockHost, contacts: { search, get: async () => null } } } });
   await wrapper.get('[data-contact-field="name"]').trigger("click");
   type Editable = HTMLElement & { editor?: import("@tiptap/core").Editor };

@@ -63,6 +63,17 @@ export const quietRoutes: Route = (path) => {
   if (/^\/api\/objects\/[^/]+\/comments(\?|$)/.test(path)) return jsonResponse({ items: [], hasMore: false, count: 0, canPost: true });
 };
 
+/**
+ * The page's chrome (App.vue `pageChrome`: tags, icon, outline, connections, comments, dock, header image), which opening a page fetches
+ * with it: chunks cold on their first use in a test file. A file that opens pages imports them up front (`beforeAll(loadPageChrome, 60_000)`),
+ * so a test's 5 s are its own and not the transform of those modules under a busy run. AppPerformance keeps its own list (no dock).
+ */
+export const loadPageChrome = () => Promise.all([
+  import("../components/PageTags.vue"), import("../components/PageIconPicker.vue"), import("../components/PageOutline.vue"),
+  import("../components/PageConnections.vue"), import("../comments/pageCommentHost"), import("../components/comments/CommentThread.vue"),
+  import("../components/PageSidePanel.vue"), import("../components/PageHeaderCover.vue"),
+]);
+
 /** Clears the CSRF token, puts the address in place, installs `fetch` and mounts App.vue into the document. */
 export function mountApp(options: { url: string; fetch: (input: string, init?: RequestInit) => Promise<Response>; stubs?: Record<string, Component | boolean> }) {
   clearCsrf();

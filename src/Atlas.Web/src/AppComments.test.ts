@@ -1,10 +1,12 @@
 // Comments in the shell (comments spec §4, §5): the section „Diskuse“ under a page being read, read after the page itself, and
 // comment hits of the search in their own group leading to the page's heading.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { emptyDocument } from "./document";
 import { pageLink } from "./pageLinks";
-import { jsonResponse as response, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
+import { jsonResponse as response, loadPageChrome, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
+
+beforeAll(loadPageChrome, 60_000);
 
 const space = { id: "space-1", name: "Provoz", icon: "book", color: "blue", role: "Writer", pinPolicy: "None", pinned: true, pageCount: 1, lastChangedAt: null };
 const page = { id: "page-1", spaceId: space.id, parentId: null, title: "Runbook", version: 1, isPublished: true, contentJson: JSON.stringify(emptyDocument()), markdown: "", publishedVersion: 1 };
