@@ -1,0 +1,8 @@
+/* The inline field (core/inlineField.ts): one line of the page editor where no editor surface is around it (a diagram's name, a
+   chart's title). It takes the type of where it stands; its line is a paragraph without the page's spacing. */
+.md-inline-field { min-width: 0; }
+.md-inline-field .ProseMirror { min-height: 1lh; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-sm, 6px); }
+.md-inline-field .ProseMirror:focus-visible { outline: var(--focus-ring, 2px solid var(--accent, #0f6e7a)); outline-offset: 2px; }
+.md-inline-field .ProseMirror p { margin: 0; }
+.md-inline-field .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-dim, #586574); pointer-events: none; }
+.md-inline-field code, .md-inline-markdown code { padding: .05em .3em; border-radius: 4px; background: var(--bg-3, #e2eef0); font-family: var(--font-mono, "SFMono-Regular", Consolas, "Liberation Mono", monospace); font-size: .86em; }

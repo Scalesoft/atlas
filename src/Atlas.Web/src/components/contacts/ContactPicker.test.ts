@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, beforeAll } from "vitest";
 import { typeInto } from "../../testing/documentTitle";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
@@ -6,6 +6,9 @@ import { normalizeContact, type MarkdownContact } from "@atlas/markdown/plugins/
 import type { ContactAsk } from "../../contacts/contactLinking";
 import type { PersonHit } from "../../contacts/contactSearch";
 import ContactPicker from "./ContactPicker.vue";
+
+// The form's fields load their editor lazily; cold, the first import outlasts a waitFor.
+beforeAll(() => import("../InlineMarkdownField.vue"), 60_000);
 
 let wrapper: VueWrapper | undefined;
 beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));

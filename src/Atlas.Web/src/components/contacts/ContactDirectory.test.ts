@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi, beforeAll } from "vitest";
 import { typeInto } from "../../testing/documentTitle";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
@@ -7,6 +7,9 @@ import { createLiveObjects } from "../../objects/liveObjects";
 import type { ObjectDto, ObjectList, ObjectSummary, TrashedObject } from "../../objects/objectApi";
 import ContactDirectory from "./ContactDirectory.vue";
 import { showContactDetail } from "../../contacts/contactDock";
+
+// The form's fields load their editor lazily; cold, the first import outlasts a waitFor.
+beforeAll(() => import("../InlineMarkdownField.vue"), 60_000);
 
 vi.mock("../../contacts/contactDock", () => ({ showContactDetail: vi.fn() }));
 

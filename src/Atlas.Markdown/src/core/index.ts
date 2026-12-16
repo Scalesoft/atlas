@@ -88,3 +88,7 @@ export { chartSourceRectangle } from './tableMarkdown'
 export { markdownChartPalette } from './chartPalette'
 export { defineMarkdownAttributeValidator } from '../schema/constraints'
 export type { MarkdownConstraintEnforcement, MarkdownJsonSchema, MarkdownStructuredValidator, MarkdownValueConstraint } from '../schema/constraints'
+export {
+  INLINE_FIELD_FORMATTING, createInlineFieldPlugin, createInlineMarkdownField, escapeInlineFieldMarkdown, inlineFieldMarkdown, inlineFieldValue, plainInlineMarkdown,
+  renderInlineMarkdown, type InlineFieldPluginOptions, type InlineMarkdownField, type InlineMarkdownFieldOptions,
+} from './inlineField'

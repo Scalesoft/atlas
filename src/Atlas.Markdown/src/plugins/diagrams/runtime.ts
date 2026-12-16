@@ -1,5 +1,5 @@
 import { markdownStrings, addMarkdownReadActions, copyMarkdownOverlayTheme, createIconElement, registerMarkdownOverlay, type MarkdownIconName, animateMarkdownMotion, copyMarkdownText, markdownMotion, zoomMarkdownBlock, createMarkdownModuleLoader, isMarkdownComposition, retainMarkdownDraft, takeMarkdownDraft, trackMarkdownComposition, type MarkdownModuleRuntime } from '../../core'
-import { mapTextPosition, markdownChartPalette, markdownOutsideCarets, mergeTexts, textEdits } from '../../core'
+import { mapTextPosition, markdownChartPalette, markdownOutsideCarets, mergeTexts, textEdits, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type InlineMarkdownField } from '../../core'
 import { mountSourceEditor, prefetchSourceEditor, type SourceEditor } from '../../source'
 import { diagramsStrings } from './runtimeStrings'
 import { DIAGRAM_EDGE_LIMIT, DIAGRAM_SOURCE_LIMIT, normalizeDiagram, type MarkdownDiagramData } from './index'
@@ -276,13 +276,27 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const panelHead = doc.createElement('header'); panelHead.className = 'md-diagram-editor-head'
     // The name is the caption under the drawing: a writer renames it in place, a reader reads it as the dialog's title.
     const title = doc.createElement('h2')
-    const captionInput = doc.createElement('input'); captionInput.className = 'md-diagram-name'; captionInput.maxLength = 500
-    captionInput.placeholder = diagramsStrings.captionPlaceholder; captionInput.setAttribute('aria-label', diagramsStrings.captionLabel)
+    // The name is one line of inline Markdown, written with the page editor's inline field (bold, italic, strike, code, link).
+    const nameHost = doc.createElement('div'); nameHost.className = 'md-diagram-name'
+    // Its callbacks reach what the dialog builds below.
+    let onName = () => {}, onNameEnter = () => {}
+    // Its editor is built when a writer opens the dialog, not for every diagram of the page; until then the name is a value.
+    let nameField: InlineMarkdownField | undefined, nameValue = context.data.caption, nameReadOnly = true
+    const captionInput = {
+      get value() { return nameField?.value ?? nameValue },
+      set value(value: string) { nameValue = value; if (nameField) nameField.value = value },
+      set readOnly(value: boolean) { nameReadOnly = value; if (nameField) nameField.readOnly = value },
+    }
+    const mountName = () => {
+      nameField ??= createInlineMarkdownField(nameHost, { value: nameValue, label: diagramsStrings.captionLabel, placeholder: diagramsStrings.captionPlaceholder,
+        maxLength: 500, readOnly: nameReadOnly, onInput: () => onName(), onContinue: () => onNameEnter() })
+    }
+    signal.addEventListener('abort', () => nameField?.destroy(), { once: true })
     const look = doc.createElement('div'); look.className = 'md-diagram-look'
     const maximize = iconButton(diagramsStrings.fullscreenEnter, 'maximize-2'); maximize.classList.add('md-diagram-maximize')
     const close = doc.createElement('button'); close.type = 'button'
     const headTools = doc.createElement('div'); headTools.className = 'md-diagram-editor-tools'; headTools.append(maximize, close)
-    panelHead.append(title, captionInput, look, headTools)
+    panelHead.append(title, nameHost, look, headTools)
     // The textarea holds the source at all times: the field on touch and while Monaco loads, its mirror once Monaco is there.
     const sourceLabel = doc.createElement('label'); sourceLabel.className = 'md-diagram-source-field'
     const textarea = doc.createElement('textarea'); textarea.maxLength = DIAGRAM_SOURCE_LIMIT; textarea.spellcheck = false
@@ -339,7 +353,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     previewPane.append(previewZoom.controls)
     const zoom = (opener: HTMLElement) => {
       const drawn = current(); if (!drawn) return
-      zoomMarkdownBlock({ opener, editor: context.editor, signal, label: context.data.caption || diagramsStrings.title, render(body) {
+      zoomMarkdownBlock({ opener, editor: context.editor, signal, label: plainInlineMarkdown(context.data.caption) || diagramsStrings.title, render(body) {
         const copy = drawingHost(doc); copy.stage.append(drawn.cloneNode(true)); copy.host.dataset.zoomed = ''; body.append(copy.host)
       } })
     }
@@ -417,11 +431,11 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       : readMindmap(context.data.source) ? diagramsStrings.editHintMindmap : diagramsStrings.editHint
     /** The open dialog edits (the reader may write) or only shows the diagram. */
     let writing = false
-    const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : context.data.caption || diagramsStrings.title)
+    const nameDialog = () => open?.dialog.setAttribute('aria-label', writing ? diagramsStrings.sourceEditorTitle : plainInlineMarkdown(context.data.caption) || diagramsStrings.title)
     const syncMode = () => {
       writing = editable()
       panel.toggleAttribute('data-readonly', !writing)
-      title.hidden = writing; captionInput.hidden = !writing; nameDialog()
+      title.hidden = writing; nameHost.hidden = !writing; if (writing) mountName(); nameDialog()
       // The confirmation sits where the page source has its Použít: „Hotovo“ for a writer, „Zavřít“ for a reader.
       close.textContent = writing ? diagramsStrings.hideSource : markdownStrings.close
       close.className = writing ? 'md-btn-primary' : 'md-btn'
@@ -442,7 +456,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     const stillCopy = () => {
       const still = doc.createElement('div'); still.className = 'md-diagram-visual'
       const drawn = current()
-      if (drawn) { const copy = drawingHost(doc); copy.host.classList.add('md-diagram-still'); copy.stage.append(drawn.cloneNode(true)); copy.host.setAttribute('role', 'img'); copy.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title); still.append(copy.host) }
+      if (drawn) { const copy = drawingHost(doc); copy.host.classList.add('md-diagram-still'); copy.stage.append(drawn.cloneNode(true)); copy.host.setAttribute('role', 'img'); copy.host.setAttribute('aria-label', plainInlineMarkdown(context.data.caption) || diagramsStrings.title); still.append(copy.host) }
       return still
     }
     /** Opens or closes the editor; `instant` when writing was taken away (it goes at once, contract J1.2). */
@@ -560,10 +574,12 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
     }
     close.onclick = () => { showEditor(false); returnFocus() }
     const syncContent = () => {
-      caption.textContent = context.data.caption; caption.hidden = !context.data.caption
+      // The name read: its inline Markdown drawn under the drawing and as the dialog's title, its plain text for a label.
+      renderInlineMarkdown(caption, context.data.caption, context.editor); caption.hidden = !context.data.caption
       // A long name truncates in the bar and shows whole as its tooltip.
-      title.textContent = context.data.caption || diagramsStrings.title; title.title = captionInput.title = context.data.caption; nameDialog()
-      drawing.host.setAttribute('aria-label', context.data.caption || diagramsStrings.title)
+      if (context.data.caption) renderInlineMarkdown(title, context.data.caption, context.editor); else title.textContent = diagramsStrings.title
+      title.title = nameHost.title = plainInlineMarkdown(context.data.caption); nameDialog()
+      drawing.host.setAttribute('aria-label', plainInlineMarkdown(context.data.caption) || diagramsStrings.title)
       const chart = readFlowchart(context.data.source), direction = chart?.direction === 'TB' ? 'TD' : chart?.direction ?? 'TD'
       directionChoice.group.hidden = !chart; directionChoice.sync(direction)
       // Flowcharts, state diagrams, class diagrams and sequence diagrams have handles; the other kinds only jump to the line. Closed, the panel reads the same to
@@ -790,7 +806,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       },
     })
     handlesOnPage.add(handles)
-    textarea.oninput = save; captionInput.oninput = save
+    textarea.oninput = save; onName = save
     // A copied block brings its fence or text projection, and a whole diagram pasted into one replaces it (§ 4.3).
     textarea.addEventListener('paste', event => {
       const text = event.clipboardData?.getData('text/plain')
@@ -803,8 +819,9 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       save()
     })
     if (kept) { save(); showEditor(true) }
-    textarea.onfocus = captionInput.onfocus = () => context.closeHistory?.()
-    textarea.onblur = captionInput.onblur = () => context.closeHistory?.()
+    textarea.onfocus = () => context.closeHistory?.()
+    textarea.onblur = () => context.closeHistory?.()
+    nameHost.addEventListener('focusin', () => context.closeHistory?.()); nameHost.addEventListener('focusout', () => context.closeHistory?.())
     const keyboard = (event: KeyboardEvent) => {
       if (composition.active() || isMarkdownComposition(event, context.editor)) return
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); showEditor(false); returnFocus(); return }
@@ -814,11 +831,11 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       }
     }
     textarea.onkeydown = keyboard
-    // Enter in the name goes on into the source, as a page title's goes on into its text.
-    captionInput.onkeydown = event => {
-      if (event.key === 'Enter' && !event.isComposing && !composition.active()) { event.preventDefault(); (monaco ?? textarea).focus(); return }
-      keyboard(event)
-    }
+    // Enter in the name goes on into the source, as a page title's goes on into its text (the inline field's own Enter). Esc, Ctrl+Z and
+    // Ctrl+Y are the dialog's (its undo is the diagram's, not the name's): taken before the name's editor sees them.
+    // Once the name's editor has finished with its key (it keeps the focus while it handles it).
+    onNameEnter = () => { if (!composition.active()) setTimeout(() => { if (!signal.aborted) (monaco ?? textarea).focus() }) }
+    nameHost.addEventListener('keydown', keyboard, true)
     // Ctrl+Z on a node of the preview undoes the gesture made there (the rename field keeps its own text undo).
     drawing.root.addEventListener('keydown', keyEvent => {
       const event = keyEvent as KeyboardEvent
@@ -833,7 +850,7 @@ export const diagramRuntime: MarkdownModuleRuntime<MarkdownDiagramData> = {
       event.preventDefault(); event.stopPropagation()
       if (event.inputType === 'historyRedo') redo(); else undo()
     }
-    textarea.addEventListener('beforeinput', beforeInput); captionInput.addEventListener('beforeinput', beforeInput)
+    textarea.addEventListener('beforeinput', beforeInput); nameHost.addEventListener('beforeinput', beforeInput, true)
     // A theme change can come in a burst (a class and tokens set one by one): the theme is read once it has settled.
     let themeCheck: number | undefined
     const themeObserver = view?.MutationObserver ? new view.MutationObserver(records => {

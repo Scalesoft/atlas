@@ -18,6 +18,9 @@
 .md-chart-inspector { width: min(560px, calc(100vw - 24px)) !important; }
 .md-chart-inspector form { display: grid; gap: 12px; }
 .md-chart-inspector label { display: grid; gap: 6px; font-size: 12px; font-weight: 550; }
+/* The title's line is the field's text, not the label's: normal weight; its box draws the focus, inside it. */
+.md-chart-inspector .md-inline-field { font-weight: 400; cursor: text; }
+.md-chart-inspector .md-inline-field .ProseMirror:focus-visible { outline-offset: -2px; }
 .md-chart-help { color: var(--text-dim, #49676e); font-size: 11px; line-height: 1.5; margin: 0; }
 .md-chart-inspector .md-chart-grid-scroll { border: 1px solid var(--line, #d4e4e7); border-radius: 8px; max-height: min(240px, 32vh); }
 .md-chart-inspector .md-chart-data { font-size: 12px; }

@@ -13,6 +13,8 @@
 @import '../features/timed/timedList.css';
 /* The recognition underline lives with the linking engine (core cannot import CSS), loaded here for the same surfaces. */
 @import '../core/recognition/recognition.css';
+/* One line of an object's text (a diagram's name, a chart's title), written with the inline field (core cannot import CSS). */
+@import '../core/inlineField.css';
 @import './editor-tools.css';
 @import './tables.css';
 @import './drag.css';

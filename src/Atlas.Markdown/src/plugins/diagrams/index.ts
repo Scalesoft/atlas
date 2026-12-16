@@ -1,5 +1,5 @@
 import { estimateDiagramHeight } from './estimate'
-import { defineMarkdownBlockModule, pickNamedChoice, type MarkdownPlugin } from '../../core'
+import { defineMarkdownBlockModule, pickNamedChoice, plainInlineMarkdown, type MarkdownPlugin } from '../../core'
 import { diagramsStrings } from './strings'
 import { diagramStarters } from './starters'
 
@@ -67,13 +67,14 @@ const module = defineMarkdownBlockModule<MarkdownDiagramData>({
   parameter: { get label() { return diagramsStrings.title }, data: text => { const kind = starter(text); return kind && { version: 1, source: diagramStarters[kind].source, caption: '' } },
     title: text => starterTitle(starter(text)!) },
   normalize: normalizeDiagram,
-  text: data => `${data.caption ? `${data.caption}\n` : ''}Diagram (Mermaid):\n${data.source}`,
+  // The caption's words: it is one line of inline Markdown, and the text has no marks.
+  text: data => `${data.caption ? `${plainInlineMarkdown(data.caption)}\n` : ''}Diagram (Mermaid):\n${data.source}`,
   // The editor dialect parses a ```mermaid fence back into a diagram, its caption and options from the fence line.
   markdown: data => {
     const info = diagramFenceInfo(data)
     return info === undefined || /[\r\0]/.test(data.source) ? undefined : codeFence(info ? `mermaid ${info}` : 'mermaid', data.source)
   },
-  html: data => ['figure', {}, ['pre', {}, ['code', {}, data.source]], ['figcaption', {}, data.caption]],
+  html: data => ['figure', {}, ['pre', {}, ['code', {}, data.source]], ['figcaption', {}, plainInlineMarkdown(data.caption)]],
   // Core marks a ```mermaid fence (editor dialect), and a diagram's text form; source failing validation stays a code block.
   parseHTML: [{ tag: 'div[data-md-fence="mermaid"]', data: element => ({ version: 1, source: element.getAttribute('data-md-source') ?? '', ...diagramFenceOptions(element.getAttribute('data-md-info') ?? '') }) }],
   load: () => import('./runtime').then(module => module.diagramRuntime),

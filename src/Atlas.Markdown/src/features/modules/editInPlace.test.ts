@@ -33,7 +33,8 @@ describe('editing where a component is shown, in an editor', { timeout: 60_000 }
     const chart = mount(createChartsPlugin(), 'charts', { type: 'chart', attrs: { data: { version: 1, kind: 'bar', title: 'T', grid: [['a', 'b'], ['x', '1']] } } })
     const title = await vi.waitFor(() => { const element = chart.host.querySelector<HTMLElement>('.md-chart-title'); expect(element).not.toBeNull(); return element! }, { timeout: 30_000 })
     title.click()
-    expect(document.activeElement?.tagName).toBe('INPUT')
+    // The chart's title is written with the inline field: its editable text holds the keyboard.
+    expect(document.activeElement?.closest('.md-chart-title .md-inline-field, input')).not.toBeNull()
   })
   it('a click inside the open formula panel keeps it open; Esc gives the keyboard back to the editor', async () => {
     const { host, editor } = mount(createMathPlugin(), 'math', { type: 'mathBlock', attrs: { data: { version: 1, expression: 'x^2' } } })

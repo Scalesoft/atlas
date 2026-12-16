@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, vi } from "vitest";
+import type { Editor } from "@tiptap/core";
 import { loadMarkdownDialect, type MarkdownRichValue } from "@atlas/markdown/core";
 import { runEditabilityContract } from "./editability";
 import { settleModules } from "./editability.modules";
@@ -23,11 +24,13 @@ describe("diagram", () => {
     document: value,
     selector: '[data-md-module="diagram"]',
     settle: settleModules,
-    // The caption typed in the source panel: every keystroke is the node's typing step.
-    act: ({ root }) => {
-      const field = root()!.querySelector<HTMLInputElement>(".md-diagram-source-editor input")!;
-      field.value = "Nový popisek";
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+    // The caption typed in the source panel: every keystroke is the node's typing step. The name is the inline field, built when the
+    // panel opens for writing.
+    act: async ({ root }) => {
+      const field = () => globalThis.document.querySelector<HTMLElement & { editor?: Editor }>(".md-diagram-name .ProseMirror");
+      if (!field()) root()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      const typed = await vi.waitFor(() => { const found = field(); if (!found?.editor) throw new Error("no name field"); return found; }).catch(() => null);
+      typed?.editor!.chain().selectAll().insertContent("Nový popisek").run();
     },
     // The source panel: Enter on the block opens it.
     open: async ({ root }) => {

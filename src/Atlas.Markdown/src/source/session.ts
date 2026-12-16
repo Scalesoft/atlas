@@ -936,10 +936,17 @@ class SourceSession implements MarkdownSourceSession {
     return found
   }
 
-  /** A known marker left as text (changed, or not a whole item or cell of a top-level list or table) is the reader's mistake (P7). */
+  /**
+   * A known marker left as text (changed, or not a whole item or cell of a top-level list or table) is the reader's mistake (P7), and so
+   * is a marker of an id the page has none of (its id changed): applied, its text would replace the protected item. One the page's own
+   * text shows (a sample of this feature) is text.
+   */
   private strayMarkers(node: JSONContent): void {
     for (const match of node.type === 'text' ? node.text!.matchAll(MARKER_ID) : []) {
-      if (this.markers.has(match[1]!) && !this.markerIssues.has(match[1]!)) this.markerIssues.set(match[1]!, sourceStrings.protectedItemMisplaced(match[1]!))
+      const id = match[1]!
+      if (this.markerIssues.has(id)) continue
+      if (this.markers.has(id)) this.markerIssues.set(id, sourceStrings.protectedItemMisplaced(id))
+      else if (!this.text.includes(match[0])) this.markerIssues.set(id, sourceStrings.unknownProtectedBlock(id))
     }
     node.content?.forEach(child => this.strayMarkers(child))
   }

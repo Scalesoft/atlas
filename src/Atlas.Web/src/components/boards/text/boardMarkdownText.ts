@@ -1,4 +1,4 @@
-import type { MarkdownPlugin } from "@atlas/markdown/core";
+import { escapeInlineFieldMarkdown, inlineFieldMarkdown, type MarkdownPlugin } from "@atlas/markdown/core";
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 
@@ -79,21 +79,12 @@ export function keepBoardLinks<T extends { document: unknown }>(value: T): T {
   return { ...value, document: strip(value.document as LinkedJson) };
 }
 
-/** One line, its start escaped where Markdown would begin a block (heading, quote, list, rule, fence), for inline rendering. */
-export function escapeInlineMarkdown(text: string): string {
-  const line = text.replace(/\s*\n\s*/g, " ");
-  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) return line.replace(/^(\s*)/, "$1\\");
-  return line
-    .replace(/^(\s*)(#{1,6}(?=\s|$)|>|[-+*](?=\s)|```|~~~)/, "$1\\$2")
-    .replace(/^(\s*\d+)([.)])(?=\s)/, "$1\\$2");
-}
+/** One line, its start escaped where Markdown would begin a block (heading, quote, list, rule, fence), for inline rendering: the
+ *  editor's own rule for one line of an object's text (core/inlineField.ts). */
+export const escapeInlineMarkdown = escapeInlineFieldMarkdown;
 
-/** The inline text of what an editor made of a label: block markup at the start of each line dropped, the lines joined. */
-export function flattenInlineMarkdown(markdown: string): string {
-  return markdown.split("\n")
-    .map(line => line.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+|(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/, "").trim())
-    .filter(Boolean).join(" ");
-}
+/** The inline text of what an editor made of a label: block markup at the start of each line dropped, the lines joined (the same). */
+export const flattenInlineMarkdown = inlineFieldMarkdown;
 
 /**
  * Whether Markdown renders as one plain paragraph of exactly this text: a letter first, then only letters, digits, spaces and calm

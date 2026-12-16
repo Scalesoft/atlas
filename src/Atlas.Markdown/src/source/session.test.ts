@@ -1056,9 +1056,19 @@ describe('Markdown source session: a protected item or cell (P7)', () => {
     const session = open(rich([p('Úvod.'), list('bulletList', 'listItem', 'a*b*')]))
     const [item] = [...session.blocks.values()]
     expect(item!.text).toContain('a\\*b\\*')
-    const result = session.apply(session.text.replace(item!.text, item!.text.replace('a', 'á')))
+    // The item's own text, not the first „a“ of the line: the marker's random id may hold one (it did in one run of nine).
+    const result = session.apply(session.text.replace(item!.text, item!.text.replace('a\\*b\\*', 'á\\*b\\*')))
     expect(result.ok).toBe(false)
     expect(result.diagnostics[0]!.message).toContain(item!.text)
+  })
+
+  it('refuses a marker whose id was changed, whatever character changed', () => {
+    const session = open(rich([p('Úvod.'), list('bulletList', 'listItem', 'a*b*')]))
+    const [item] = [...session.blocks.values()]
+    const changed = item!.text.replace(`⟦md-protected ${item!.id}`, `⟦md-protected ${item!.id.slice(0, -1)}${item!.id.endsWith('a') ? 'z' : 'a'}`)
+    expect(changed).not.toBe(item!.text)
+    const result = session.apply(session.text.replace(item!.text, changed))
+    expect(result.ok).toBe(false)
   })
 
   it('names a protected item of a draft on an older text by its marker (merge)', () => {

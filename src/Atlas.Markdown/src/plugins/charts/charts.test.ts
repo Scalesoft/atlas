@@ -7,6 +7,7 @@ import { createMarkdownEditorController, type MarkdownEditorController, type Mar
 import { createChartsPlugin, defaultChart, insertChart, insertChartFromSelection, normalizeChart, parseChartNumber, type ChartData } from './index'
 import { chartPanelAnchor, chartRuntime, openChartEditor } from './runtime'
 import { readChart } from './source'
+import { chartText } from './data'
 
 const canvasMocks = vi.hoisted(() => ({ cleanup: vi.fn(), render: vi.fn(), update: vi.fn() }))
 vi.mock('./chartRenderer', () => ({ createChartRenderer: (...args: unknown[]) => { canvasMocks.render(...args); return { destroy: canvasMocks.cleanup, update: canvasMocks.update } } }))
@@ -240,22 +241,43 @@ describe('lazy readonly chart rendering', () => {
 })
 
 describe('chart edited where it is shown', () => {
-  async function shown(toolbar?: unknown) {
+  async function shown(toolbar?: unknown, data: ChartData = defaultChart) {
     HTMLDialogElement.prototype.showModal = vi.fn()
     const { editor } = mount(), update = vi.fn(), abort = new AbortController(), container = document.createElement('div'); document.body.append(container)
-    await chartRuntime.render({ container, data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update, toolbar } as never)
+    await chartRuntime.render({ container, data, document: editor.getJSON(), signal: abort.signal, editor, update, toolbar } as never)
     return { editor, update, container }
   }
+  it('opens a formatted title for editing from any of its words, and its panel confirms with Ctrl+Enter from the title', async () => {
+    const { update, container } = await shown(undefined, { ...defaultChart, title: 'Tržby **2026**' })
+    const title = container.querySelector<HTMLElement>('.md-chart-title')!
+    expect(title.querySelector('strong')?.textContent).toBe('2026')
+    title.querySelector('strong')!.click()
+    expect(title.querySelector('.md-inline-field')).not.toBeNull()
+    title.querySelector<HTMLElement>('.md-inline-field .ProseMirror')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    container.querySelector<HTMLElement>('table.md-chart-data')!.click()
+    const field = document.querySelector<HTMLElement & { editor?: Editor }>('.md-chart-inspector .md-inline-field .ProseMirror')!
+    field.editor!.chain().selectAll().insertContent('Výnosy ').toggleItalic().insertContent('2026').run()
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true }))
+    expect(update).not.toHaveBeenCalled()
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, ctrlKey: true, bubbles: true, cancelable: true }))
+    expect(update.mock.calls.at(-1)![0].title).toBe('Výnosy *2026*')
+  })
+  it('reads a title of inline Markdown as its words where only text fits (the text projection)', () => {
+    expect(chartText({ ...defaultChart, title: 'Tržby **2026** a `kód`' }).split('\n')[0]).toBe('Tržby 2026 a kód')
+  })
   it('edits the title in place: Enter saves, Esc cancels', async () => {
     const { update, container } = await shown()
     const title = container.querySelector<HTMLElement>('.md-chart-title')!
     title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    let input = title.querySelector('input')!
-    input.value = 'Zrušeno'; input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    // The title is one line of inline Markdown, written with the page editor's inline field.
+    const field = () => title.querySelector<HTMLElement & { editor?: Editor }>('.md-inline-field .ProseMirror')!
+    field().editor!.chain().selectAll().insertContent('Zrušeno').run()
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(update).not.toHaveBeenCalled(); expect(title.textContent).toBe(defaultChart.title)
-    title.click(); input = title.querySelector('input')!
-    input.value = 'Nový název'; input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    expect(update).toHaveBeenCalledTimes(1); expect(update.mock.calls[0][0].title).toBe('Nový název'); expect(update.mock.calls[0][0].grid).toEqual(defaultChart.grid)
+    title.click()
+    field().editor!.chain().selectAll().insertContent('Nový ').toggleBold().insertContent('název').run()
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))
+    expect(update).toHaveBeenCalledTimes(1); expect(update.mock.calls[0][0].title).toBe('Nový **název**'); expect(update.mock.calls[0][0].grid).toEqual(defaultChart.grid)
   })
   it('changes the type in one way only, the toolbar\'s button: no second control on the chart, the choices apply at once', async () => {
     const buttons: { label: string; onClick: (anchor: HTMLElement) => void }[] = []
@@ -291,8 +313,9 @@ describe('chart edited where it is shown', () => {
   it('opens the data editor from the data table, focuses the title first and applies with Ctrl+Enter', async () => {
     const { update, container } = await shown()
     container.querySelector<HTMLElement>('table.md-chart-data')!.click()
-    const title = document.querySelector<HTMLInputElement>('.md-chart-inspector input[maxlength="300"]')!
+    const title = document.querySelector<HTMLElement>('.md-chart-inspector .md-inline-field .ProseMirror')!
     expect(document.activeElement).toBe(title)
+    expect(title.getAttribute('aria-label')).toBe('Název grafu')
     expect(document.querySelector<HTMLInputElement>('.md-chart-inspector input[aria-label="Název kategorií"]')!.autofocus).toBe(false)
     const cell = document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
     cell.value = '20'; cell.dispatchEvent(new Event('input'))

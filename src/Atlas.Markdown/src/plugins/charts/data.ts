@@ -1,5 +1,5 @@
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { chartSourceRectangle } from '../../core'
+import { chartSourceRectangle, plainInlineMarkdown } from '../../core'
 import { chartsStrings } from './strings'
 
 export type ChartKind = 'bar' | 'line' | 'pie' | 'doughnut'
@@ -79,7 +79,8 @@ export function normalizeChart(value: unknown, merged = false): ChartData {
 }
 
 export function chartText(data: ChartData): string {
-  return `${data.title}\n${data.grid.map(row => row.join(' · ')).join('\n')}`
+  // The title's words: it is one line of inline Markdown (server EditorComponentText.Chart reads it the same).
+  return `${plainInlineMarkdown(data.title)}\n${data.grid.map(row => row.join(' · ')).join('\n')}`
 }
 
 /**

@@ -714,7 +714,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           return { dom, stopEvent: event => {
             if (event.type === 'contextmenu') return false
             const origin = (event.composedPath?.()[0] ?? event.target) as HTMLElement | null
-            return (origin !== event.target && /^(?:key|beforeinput|input|composition|cut|copy|paste|drag|drop)/.test(event.type)) || !!origin?.closest?.('button,input,textarea,select,a,details')
+            return (origin !== event.target && /^(?:key|beforeinput|input|composition|cut|copy|paste|drag|drop)/.test(event.type)) || !!origin?.closest?.('button,input,textarea,select,a,details,.md-inline-field')
           }, ignoreMutation: () => true,
             selectNode() { dom.classList.add('ProseMirror-selectednode'); mounted?.activate() },
             deselectNode() { dom.classList.remove('ProseMirror-selectednode') },
