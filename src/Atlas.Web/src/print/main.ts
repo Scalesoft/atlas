@@ -3,7 +3,7 @@ import "@fontsource-variable/dm-sans";
 import "@atlas/markdown/styles/base.css";
 import "@atlas/markdown/themes/midnight.css";
 import "./print.css";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 
 export interface PrintSnapshot {
   sourceOrigin: string; title: string; space: string; version: number; isPublished: boolean;

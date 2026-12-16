@@ -3,7 +3,7 @@ import { glow, scrollBehavior } from "../motion/aiMotion";
 import { unfoldTo } from "../editor/headingFold";
 import { aiTarget } from "../assist/aiIntents";
 import t from "../i18n/assistant";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { NO_CONTEXT, QUESTION_MAX_LENGTH, selectionPrefix, useAssistant, type AssistantContext } from "./useAssistant";
 
 // The entries of the Assistant that App.vue wires (plan phase 3 §15): what the screen is about, the two palette commands and

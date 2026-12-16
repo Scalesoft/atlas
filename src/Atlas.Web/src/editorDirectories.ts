@@ -8,7 +8,7 @@ import { foldText } from "./lib/foldText";
 import { relatedPeople } from "./assist/relatedPeople";
 import { lexiconOf, lexiconReady } from "./linking/lexicon";
 import { objectApi } from "./objects/objectApi";
-import { plainTitle } from "./plainTitle";
+import { plainTitle } from "./lib/plainTitle";
 import { referenceAnswers, referencesOnTheWay } from "./linking/pageReferenceAnswers";
 import { buildShellHashEncoded } from "./shellRoute";
 import { verificationMark } from "./verification/verificationMark";

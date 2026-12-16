@@ -1,6 +1,6 @@
 import type { SearchResult } from "./api";
 import { highlightSearch } from "./searchHighlight";
-import { plainTitle } from "./plainTitle";
+import { plainTitle } from "./lib/plainTitle";
 
 /** The passage a row shows instead of its snippet: sent with a hit, or (meaning-only) the snippet itself with its heading. */
 export interface RowPassage { text: string; headingTitle: string | null; headingId: string | null }

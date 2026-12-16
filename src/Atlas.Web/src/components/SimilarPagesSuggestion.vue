@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from "vue";
 import { animateAtlas, literalMs, meterFill, PROTOTYPE_MS, prefersReducedMotion } from "../motion/aiMotion";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { pageLink } from "../pageLinks";
 import { matchPercent, type SimilarPage } from "../similarPages";
 import InlineMarkdown from "./InlineMarkdown.vue";

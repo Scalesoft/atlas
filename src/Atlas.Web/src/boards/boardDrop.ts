@@ -1,6 +1,6 @@
 import type { PasteItem } from "./boardPaste";
 import { refusedChars } from "./boardTargets";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 
 /** The most items one paste or drop makes on a board. */
 export const maxPasteItems = 100;

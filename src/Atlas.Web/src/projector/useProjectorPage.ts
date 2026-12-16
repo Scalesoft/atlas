@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from "vue";
 import { errorMessage, type Page } from "../api";
 import t from "../i18n/projector-page";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { projectorApi } from "./projectorApi";
 
 export interface ProjectorPageDeps {

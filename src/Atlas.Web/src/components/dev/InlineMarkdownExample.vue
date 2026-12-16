@@ -3,7 +3,7 @@ import { ref } from "vue";
 import DocumentTitle from "../DocumentTitle.vue";
 import InlineMarkdown from "../InlineMarkdown.vue";
 import InlineMarkdownField from "../InlineMarkdownField.vue";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 
 // A page's title and a form's line: the same inline Markdown, written in place, drawn where it is read, plain where only text fits.
 const title = ref("Audit – **komponenty** a `kód`");

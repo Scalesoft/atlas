@@ -8,7 +8,7 @@ import { suggestionTypes } from "../aiPreferences";
 import t from "../i18n/assist";
 import secrets from "../i18n/secrets";
 import { reportAiInteraction } from "../ai/interactions";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { createModelIntentSource } from "./modelIntents";
 import { createWritingActions, undoApplied } from "./writing";
 import { writingApi } from "./writingApi";

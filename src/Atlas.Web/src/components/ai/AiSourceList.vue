@@ -5,7 +5,7 @@ import t from "../../i18n/ai-answer";
 import { Button } from "../ui/button";
 import StatusBadge from "../settings/StatusBadge.vue";
 import { sourceLabel, sourceRoute } from "./aiAnswerText";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 
 /**
  * The sources of an answer, named wherever they appear (UX design §6.3). Not a search result row: that one is bound to App.vue

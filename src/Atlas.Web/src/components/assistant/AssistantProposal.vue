@@ -11,7 +11,7 @@ import { findingsFor } from "../../mcpPublish";
 import type { PublicationCheck } from "../../publishing/publication";
 import { linkFindings } from "../../publishing/publicationChecks";
 import { tagKey, tagTone } from "../../pageTags";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 import AtlasIcon from "../AtlasIcon.vue";
 import HistoryChanges from "../HistoryChanges.vue";
 import InlineMarkdown from "../InlineMarkdown.vue";

@@ -5,7 +5,7 @@ import { Decoration } from "@tiptap/pm/view";
 import { createIconElement, createMarkdownChip, historyStampText, openMarkdownContextPopover, openMarkdownRowMenu, pragueNow } from "@atlas/markdown/core";
 import { h, render, type AppContext, type Component } from "vue";
 import t from "../i18n/projector";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { collapseHeight, glow } from "../motion/aiMotion";
 import { createDependencyLine, type DependencyCandidate, type DependencyChip } from "./dependencyLine";
 import { lazyVueComponent, openVuePopover } from "./openVuePopover";

@@ -1,4 +1,4 @@
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import type { Edge, Node } from "@vue-flow/core";
 import type { BoardInsert } from "./boardBlockNodes";
 import { COLLAPSED_GROUP, collapsedOwners, copiedParents, depthOf } from "./boardGroups";

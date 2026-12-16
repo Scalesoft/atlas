@@ -6,7 +6,7 @@ import AtlasIcon from "../components/AtlasIcon.vue";
 import { useToast } from "../composables/useToast";
 import t from "../i18n/projector";
 import pageText from "../i18n/projector-page";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { catalogChanged, catalogOf, isCatalogPage } from "./requirementCatalog";
 import type { ProjectorHost } from "./requirementsPlugin";
 

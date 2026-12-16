@@ -9,7 +9,7 @@ import { emptyDocument, readDocument } from "../document";
 import { createPageTemplateContent, pageTemplates, projectorTemplate } from "../pageTemplates";
 import { pageTemplateApi, type PageTemplateSummary } from "../pageTemplateApi";
 import { boardApi } from "../boards/boardApi";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import CatalogPicker from "../projector/CatalogPicker.vue";
 import { projectorApi } from "../projector/projectorApi";
 import t from "../i18n/components-creation";

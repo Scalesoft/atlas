@@ -9,7 +9,7 @@ import type {
   MarkdownWikiLinkResolution,
   MarkdownWikiLinkResolver,
 } from "@atlas/markdown/core";
-import { plainTitle } from "./plainTitle";
+import { plainTitle } from "./lib/plainTitle";
 import { pageLink } from "./pageLinks";
 
 /** The fields of a `[[target#heading|alias]]` link or `![[…]]` embed request Atlas reads. */

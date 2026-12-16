@@ -1,5 +1,5 @@
 import type { AiSourceView } from "../../ai/assistantApi";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 import { buildShellHashEncoded } from "../../shellRoute";
 import t from "../../i18n/ai";
 

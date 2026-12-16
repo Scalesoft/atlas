@@ -4,7 +4,7 @@ import { afterPaint } from "../../idle";
 import { gridKeys, rovingInit } from "../../keyboard/navigation";
 import AtlasIcon from "../../components/AtlasIcon.vue";
 import InlineMarkdown from "../../components/InlineMarkdown.vue";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 import LoadingRegion from "../../components/LoadingRegion.vue";
 import EmptyState from "../../components/settings/EmptyState.vue";
 import ErrorState from "../../components/settings/ErrorState.vue";

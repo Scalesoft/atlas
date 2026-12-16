@@ -6,7 +6,7 @@ import { itemLabel, pageTargetOf } from "../../../boards/boardFlow";
 import type { BoardViewItem } from "../../../boards/boardSession";
 import AtlasIcon from "../../AtlasIcon.vue";
 import InlineMarkdown from "../../InlineMarkdown.vue";
-import { plainTitle } from "../../../plainTitle";
+import { plainTitle } from "../../../lib/plainTitle";
 import EmptyState from "../../settings/EmptyState.vue";
 import { Button } from "../../ui/button";
 import type { BoardBlockHost } from "../../../boards/editorBlocks";

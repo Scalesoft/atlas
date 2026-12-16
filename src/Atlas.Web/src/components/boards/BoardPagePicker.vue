@@ -8,7 +8,7 @@ import { foldText } from "../../lib/foldText";
 import { isPickEnter } from "../../lib/pickEnter";
 import { useSearchKeys } from "../../lib/searchKeys";
 import { useLexicon } from "../../linking/lexicon";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 import BoardPickerPanel from "./pickers/BoardPickerPanel.vue";
 
 /**

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { h, shallowRef, watch, type VNode } from "vue";
 import type { JSONContent } from "@tiptap/core";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 
 /**
  * One line of inline Markdown (a page's or board's title, a caption) where it is read: inside a heading, a breadcrumb, a dialog's

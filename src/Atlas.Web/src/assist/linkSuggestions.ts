@@ -4,7 +4,7 @@ import type { Editor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { api } from "../api";
 import t from "../i18n/assist";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { buildShellHash } from "../shellRoute";
 import { fnv1a, linkPhrases, type LinkPhrase, type TextSpan } from "./rules";
 import { spansOverlap } from "./rules/span";

@@ -5,7 +5,7 @@ import { detectSecrets } from "../assist/rules/secretDetector";
 import { sessionSecretExamples, type SecretExamples } from "../assist/rules/examples";
 import { spanText } from "../assist/rules/span";
 import type { RevealTarget } from "../editor/revealTarget";
-import { plainTitle } from "../plainTitle";
+import { plainTitle } from "../lib/plainTitle";
 import { buildShellHashEncoded } from "../shellRoute";
 import type { PublicationCheck, PublicationCheckRun } from "./publication";
 

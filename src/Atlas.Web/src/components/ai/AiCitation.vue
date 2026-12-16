@@ -5,7 +5,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import StatusBadge from "../settings/StatusBadge.vue";
 import { sourceLabel, sourceRoute } from "./aiAnswerText";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 import { cleanSnippet } from "../../searchHighlight";
 
 /**

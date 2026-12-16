@@ -102,7 +102,7 @@ export function typeInfo(typeId: string) {
   return { label, plural: label, icon: "box" };
 }
 
-export { plainTitle } from "../plainTitle";
+export { plainTitle } from "../lib/plainTitle";
 
 /** An edge that touches an object, seen from it: `out` leads away from it, `in` leads to it; `node` is the other end (an id that is no node is a broken one). */
 export interface Neighbour { key: string; edge: RelationEdge; direction: "out" | "in"; node: RelationNode | undefined; readable: boolean }

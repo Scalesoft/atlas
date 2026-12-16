@@ -1,5 +1,5 @@
 import { foldText } from "./lib/foldText";
-import { plainTitle } from "./plainTitle";
+import { plainTitle } from "./lib/plainTitle";
 
 /** A title as the server compares it (SearchText.Normalize): no case, no diacritics, punctuation as single spaces. */
 const searchable = (text: string) => foldText(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim();

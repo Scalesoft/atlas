@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { ApiError, errorMessage } from "../../api";
 import { useToast } from "../../composables/useToast";
 import { rowKeys } from "../../keyboard/navigation";
-import { plainTitle } from "../../plainTitle";
+import { plainTitle } from "../../lib/plainTitle";
 import { unlinkedApi, type UnlinkedApi, type UnlinkedChoice, type UnlinkedMention } from "../../linking/unlinkedApi";
 import ActionMenu, { type ActionMenuItem } from "../ActionMenu.vue";
 import AtlasIcon from "../AtlasIcon.vue";
