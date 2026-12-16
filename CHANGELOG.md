@@ -101,10 +101,19 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Kurzor zůstane, kde pisatel byl, když se stránka nahrazená jinde (Použít ze zdroje, obnova verze) tiše znovu připojí; dřív skočil na začátek stránky.
 - Text napsaný hned po nahrazení stránky někým jiným se uloží, nikdy falešné „Uloženo“: dopíše se i úprava z doby, kdy se čekalo na projekci, a napsané bloky se vrátí na své místo, ne podruhé.
 
+### Názvy jako Markdown
+- Název stránky a tabule se píše přímo na místě jednořádkovým Markdownem (tučně, kurzíva, přeškrtnutí, kód, odkaz; Ctrl+B a další zkratky editoru), stejně jako název diagramu, titulek grafu a jednořádková pole kontaktu. Jedno pole pro všechny (`createInlineMarkdownField` v jádru editoru, `InlineMarkdownField` na webu). Drobečková navigace, seznamy, dialogy a historie název vykreslí; záložka prohlížeče, aria, řazení, upozornění, exporty, PDF a záloha do gitu použijí prostý text. Uložené názvy zůstávají, jak jsou (bez migrace).
+- `[[Název]]` ve zdroji stránky se při Použít změní na odkaz na stránku jako přes MCP; víc stránek téhož názvu, žádná nebo bez spojení nechají text s upozorněním u řádku.
+
 ### Vzhled a výkon
 - Atlas se konečně kreslí písmem DM Sans: všechna místa psala rodinu `DM Sans`, kterou nikdo neregistroval (balík ji registruje jako `DM Sans Variable`), takže aplikace i diagramy používaly systémové písmo. Rodina je teď v jednom tokenu `--atlas-font-sans`.
 - Psaní ve velké stránce je rychlejší: pravidla CSS `:has()` nad editorem a kořenem stránky nahradily třídy a atributy, které nastavuje vlastník stavu (velká stránka: styly na jednu změnu DOM 41,75 → 0,60 ms). Hlídací test nová drahá pravidla nepustí.
 - Dialog, paleta hledání ani zásuvka se při otevření neposunou o šířku posuvníku (`scrollbar-gutter: stable`); clona otevřeného dialogu barví i vyhrazený pruh.
+- Otevření stránky už nikdy nezapíše novou verzi: živé uložení dokumentu, který se od uložené verze liší jen úpravou při otevření (koncový odstavec, výchozí atributy, oprava tabulky), se bere jako beze změny.
+- Lišty bloků editoru a lišty a nabídky tabule mají písmo DM Sans (byly v Arialu a Inter); jeden vzhled fokusu i na čáře diagramu (obrys s mezerou jako u spojnice tabule); nabídky „⋯“, lomítka a „Co s tím jde dělat“ odcházejí prolnutím; první otevření líně načteného dialogu animaci dokončí. Stylový kontrakt editoru běží v CI.
+- Klávesnice: Alt+F10 vede do lišty vybraného bloku a Esc vrací na blok; vybraná spojnice je jedna zastávka Tabu (úchyty Page Down / Page Up).
+- Tabule: klik na popisek vybere spojnici, čáry obcházejí název rámu, karta, do které kolega píše, ukazuje „… píše“, dock tabuli nepřeskočí a lišta nástrojů na telefonu má 44px tlačítka bez vodorovného posuvu; tažení mnoha karet na husté tabuli nemá dlouhou úlohu nad 50 ms.
+- Domů je na širokém monitoru omezené šířkou stránky, dlaždice přehledu prostoru se zalomí místo oříznutí, dialog diagramu se na telefonu vejde celý a přiblížení diagramu a tabule má stejné kroky a meze. Panel grafu nezakryje vlastní lištu; typ grafu mění jen lišta.
 - Zakázané ovládací prvky mají všude stejnou průhlednost 0,5, nabídky editoru písmo DM Sans a skrytý kurzor editoru nerozšíří stránku na telefonu. Otevřený požadavek (úroveň K) drží ztmavení přesně, dokud je vidět.
 
 ### Provoz

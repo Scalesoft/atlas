@@ -309,6 +309,13 @@ recenzí), sloučeno do 5.4 2026-12-13. Data grafu na uzlech ano, **offline úpr
   zastaralé gallery a e2e specy (`responsive-*`, `ui-consistency`, `editor-surfaces`, `usability`) a co odhalily (zakázané prvky 0,5,
   písmo nabídek editoru, kurzor mimo stránku).
 
+**Kontrola konzistence UI a UX (2026-12-13/16).** Čtyři nezávislé audity (shell, editor, tabule, statický kontrakt) bez blokujících nálezů;
+přes 40 nálezů opraveno v sedmi session a sloučeno: otevření stránky nezapíše verzi, názvy stránek, tabulí, diagramů a grafů jako inline
+Markdown (jedno pole), stylový kontrakt editoru v CI, písma DM Sans v lištách, jeden fokus, odchody nabídek a dialogů, Alt+F10 do lišty
+bloku, šířky (Domů, dlaždice, telefon), tabule (popisek, název rámu, „píše“, dock, tah husté tabule pod 50 ms). Vědomě ponecháno:
+sbalení postranního panelu animuje okraj (~1 ms rozvržení na snímek, zdůvodněno v kódu); text poznámky vidí divák až po propsání
+(jako u bloků), s ukazatelem „píše“; Firefox a Safari kreslí Mermaid v procesu stránky.
+
 Historie původního odkladu (vlastník 2026-12-11), dnes hotovo:
 
 - **Kreslení diagramů mimo hlavní vlákno.** Po pauze v psaní kreslí Mermaid jednou na hlavním vlákně a u největších diagramů tím stránku
