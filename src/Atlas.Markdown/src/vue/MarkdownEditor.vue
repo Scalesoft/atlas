@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<ContentSource<P> & {
   showBlockAddButton?: boolean
   /** Reveal a subtle insertion control between document blocks (default false). */
   showBlockInserter?: boolean
+  /** No block grip and no block menu: a line that holds no blocks (an inline field), whatever the variant (default false). */
+  hideBlockHandle?: boolean
   /** The selection bubble on <body>, fixed: for an editor inside a zoomed or clipping host (a board's canvas). */
   bubbleOnBody?: boolean
   /** False when the host draws its own bar over a reader's text selection: the reader's bubble stays off (one bar for readers). */
@@ -162,7 +164,7 @@ defineExpose({ controller })
 
 <template>
   <EditorSurface :controller="controller" :ariaLabel="ariaLabel" :variant="variant" :readonly="readonlyMode"
-    :show-block-add-button="showBlockAddButton" :show-block-inserter="showBlockInserter" :bubble-on-body="bubbleOnBody" :reader-bubble="readerBubble"
+    :show-block-add-button="showBlockAddButton" :show-block-inserter="showBlockInserter" :hide-block-handle="hideBlockHandle" :bubble-on-body="bubbleOnBody" :reader-bubble="readerBubble"
     :visible-lines="visibleLines" :fullscreenable="fullscreenable" :document-title="documentTitle" :formatting="formatting" :show-markdown-source="showMarkdownSource" :outline="outline"
     :toolbar-presentation="toolbarPresentation" :show-profile-label="showProfileLabel" :show-presence="showPresence">
     <template v-if="$slots.toolbar" #toolbar><slot name="toolbar" :controller="controller" :state="state" /></template>

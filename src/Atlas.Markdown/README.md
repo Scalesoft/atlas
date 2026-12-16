@@ -68,7 +68,9 @@ Pro editor uvnitř rámečku lze ponechat vlevo jen úchyt a přidávat bloky je
 `showBlockInserter` (výchozí `false`) zobrazí plus u mezery pod ukazatelem,
 včetně začátku a konce dokumentu. Obě volby lze měnit za běhu a podporuje je
 také `EditorSurface` a legacy `PoolEditor`. Compact a readonly režim meziblokové
-ovládání nezobrazují. `Alt+Insert` zaměří plus za aktuálním blokem; na dotyku
+ovládání nezobrazují. `hideBlockHandle` (výchozí `false`) skryje úchyt a nabídku
+bloku i v režimu dokumentu: pro jednořádkové pole, které žádné bloky nemá (název
+stránky, `InlineMarkdownField`). `Alt+Insert` zaměří plus za aktuálním blokem; na dotyku
 se nabídne po klepnutí do bloku. Kliknutí otevře stejnou slash nabídku jako boční
 plus a vytvoří samostatný krok undo. Linka i plus používají akcent a jemné
 prolínání společné s vizualizací přesunu, respektují reduced motion a nezabírají

@@ -116,7 +116,7 @@ const classes = computed(() => [theme.value, "atlas-document-editor", "board-tex
 <template>
   <div ref="root" class="inline-markdown-field-root" v-bind="$attrs" @focusin="focusin" @focusout="focusout">
     <!-- @vue-generic {'rich'} --><MarkdownEditor v-model="draft" profile="rich" :ariaLabel="label" :plugins="plugins" :placeholder="placeholder"
-      :readonly="disabled" :outline="editorOutline" v-bind="editorChrome" :fullscreenable="false" bubble-on-body :formatting="formatting"
+      :readonly="disabled" :outline="editorOutline" v-bind="editorChrome" :fullscreenable="false" bubble-on-body hide-block-handle :formatting="formatting"
       :class="classes" @created="created" @change="changed" />
   </div>
 </template>

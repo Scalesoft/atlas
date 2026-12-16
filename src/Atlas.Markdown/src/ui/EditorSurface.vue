@@ -30,6 +30,8 @@ const props = withDefaults(defineProps<{
   ariaLabel: string
   showBlockAddButton?: boolean
   showBlockInserter?: boolean
+  /** No block grip and no block menu (an inline field: one line, no blocks). */
+  hideBlockHandle?: boolean
   /** The selection bubble on <body>, fixed: for an editor inside a zoomed or clipping host (a board's canvas). */
   bubbleOnBody?: boolean
   /** False when the host draws its own bar over a reader's text selection: the reader's bubble stays off (one bar for readers). */
@@ -212,7 +214,7 @@ const teleportTarget = computed(() => shell.value?.ownerDocument.body)
         <EditorControls v-if="engine":editor="engine" :profile="controller.profile" :boundary="shell"
           :show-block-add-button="showBlockAddButton" :show-block-inserter="showBlockInserter" :bubble-on-body="bubbleOnBody"
           :reader-bubble="readerBubble" :formatting="formatting" :controller="controller"
-          :compact="variant === 'compact'" :hide-block-handle="false" @formatting-popover="formattingPopover = $event" @table-popover="tablePopover = $event" />
+          :compact="variant === 'compact'" :hide-block-handle="hideBlockHandle" @formatting-popover="formattingPopover = $event" @table-popover="tablePopover = $event" />
         <header v-if="fullscreen" class="md-fs-header">
           <span class="md-fs-header-label">{{ documentTitle || ariaLabel }}</span>
           <span class="md-fs-header-actions">

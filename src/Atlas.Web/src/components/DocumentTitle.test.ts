@@ -31,6 +31,11 @@ const press = (field: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
 const emitted = () => wrapper!.emitted<[string]>("update:modelValue")?.map(([value]) => value) ?? [];
 
 describe("document title", () => {
+  it("is one line: its field has no block grip and no block menu", async () => {
+    await title();
+    expect(document.querySelector("[data-testid=block-drag-btn]")).toBeNull();
+  });
+
   it("renders the optional icon without changing the heading text", () => {
     wrapper = mount(DocumentTitle, { props: { modelValue: "Dokumentace", readonly: true, decoration: { revisionId: "r1", icon: "book-open", color: "blue" } } });
     expect(wrapper.get("h1").text()).toBe("Dokumentace");
