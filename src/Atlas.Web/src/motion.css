@@ -504,8 +504,9 @@
    --atlas-motion-scale. The Atlas tokens carry the slow-down and the reduced path themselves, so
    --md-motion-time-scale stays untouched (it only multiplies the editor's JavaScript literals).
    Not mapped on purpose: --md-motion-rise and --md-motion-pop-from (the editor's geometry, which it zeroes by
-   itself under reduced motion), --md-motion-surface (an alias of --md-motion-target), --md-motion-time-scale and the
-   --md-conceal-* group (the invisible ink and the vault keep the editor's signature timing). The --md-assist-*
+   itself under reduced motion), --md-motion-surface (an alias of --md-motion-target), --md-motion-time-scale,
+   --md-motion-breathe (the editor's signature breath of a waiting status, which keeps its length under reduced motion; Atlas has
+   no such token) and the --md-conceal-* group (the invisible ink and the vault keep the editor's signature timing). The --md-assist-*
    names default to the core tokens above, so only the module's own tokens are mapped. */
 :root,
 .atlas :where(.md-editor, .md-renderer) {
@@ -521,6 +522,7 @@
   --md-motion-pulse: var(--atlas-motion-pulse);
   --md-motion-ease: var(--atlas-ease-out);
   --md-motion-ease-io: var(--atlas-ease-inout);
+  --md-motion-press: var(--atlas-press);
   --md-assist-morph: var(--atlas-ai-morph);
   --md-assist-solidify: var(--atlas-ai-solidify);
   --md-assist-glow-color: var(--atlas-ai-glow-color);

@@ -19,6 +19,7 @@ const LEFT_ALONE: Record<string, string> = {
   "--md-motion-pop-from": "geometry of the editor; reduced motion resets it itself",
   "--md-motion-surface": "alias of --md-motion-target",
   "--md-motion-time-scale": "multiplies only the editor's JavaScript literals; Atlas slows its tokens directly",
+  "--md-motion-breathe": "the editor's signature breath of a waiting status, kept under reduced motion; Atlas has no such token",
 };
 
 const declared = (css: string, prefix: string) =>
