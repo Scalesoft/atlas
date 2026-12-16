@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Atlas.Server.Features.Pages.Contracts;
 using Atlas.Server.Features.Pages.Domain;
 using Atlas.Server.Tests.Platform;
 using Xunit;
@@ -109,6 +111,46 @@ public sealed class CollaborationLiveSaveTests
         var live = """{"format":"atlas-rich","version":1,"plugins":[{"id":"heading-anchors","version":2}],"document":""" + document + "}";
         Assert.Equal(f.Page.Version + (changed ? 1 : 0),
             (await f.Pages.SaveAsync(f.Page.Id, new("Initial", live, "", f.Page.Version, opened.Generation), f.Writer, default)).Version);
+    }
+
+    /// <summary>
+    /// A page the 5.4 release candidate rewrote on open: its published revision in an older release's form, its current one the same
+    /// document as the editor holds it (another envelope, a paragraph after the final block), so readers saw „changes to publish“ nobody
+    /// made. The next unchanged save (a writer's editor checkpointing on open) carries the publication over to the current revision, its
+    /// content as it is; a real unpublished change stays unpublished.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unchanged_save_of_a_revision_equal_to_the_published_one_publishes_it_and_a_real_draft_stays_unpublished(bool draft)
+    {
+        await using var f = await CollaborationFixture.CreateAsync();
+        const string Blocks = """{"type":"heading","attrs":{"level":1,"headingId":"nasazeni"},"content":[{"type":"text","text":"Nasazení"}]},""" +
+            """{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Krok"}]}]}]}""";
+        var published = await f.Pages.SaveAsync(f.Page.Id, new("Initial",
+            """{"format":"scalesoft-rich","version":1,"document":{"type":"doc","content":[""" + Blocks + """]},"plugins":[{"id":"heading-anchors","version":1}]}""",
+            "", f.Page.Version), f.Writer, default);
+        published = await f.Pages.PublishAsync(f.Page.Id, new PublishPageRequest(published.Version), f.Writer, default);
+        var text = draft ? "Krok a další" : "Krok";
+        var document = """{"type":"doc","content":[{"type":"heading","attrs":{"headingId":"nasazeni"},"content":[{"type":"text","text":"Nasazení"}]},""" +
+            """{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":""" + JsonSerializer.Serialize(text) +
+            """}]}]}]},{"type":"paragraph"}]}""";
+        var editor = """{"format":"atlas-rich","version":1,"plugins":[{"id":"heading-anchors","version":2}],"document":""" + document + "}";
+        // The rewrite as it happened: a revision of the same document in the editor's form, not published.
+        var current = await f.Pages.SaveAsync(f.Page.Id, new("Initial", editor, "", published.Version), f.Writer, default);
+        Assert.Equal(published.Version + 1, current.Version);
+        Guid? Published() { using var session = f.Host.OpenSession(); return session.Get<Page>(f.Page.Id).PublishedRevisionId; }
+        var before = Published();
+
+        var opened = await f.Store.OpenAsync(f.Page.Id, f.Writer);
+        await f.Append(opened.DocumentId, System.Guid.NewGuid(), [1]);
+        await f.Store.FlushAsync(opened.DocumentId, CollaborationFixture.Snapshot(1, document), default);
+        Assert.Equal(current.Version, (await f.Pages.SaveAsync(f.Page.Id, new("Initial", editor, "", current.Version, opened.Generation), f.Writer, default)).Version);
+
+        using var check = f.Host.OpenSession();
+        var head = check.QueryOver<PageRevision>().Where(x => x.PageId == f.Page.Id && x.ActiveTo == null).SingleOrDefault();
+        Assert.Equal(editor, head.ContentJson);
+        Assert.Equal(draft ? before : head.Id, Published());
     }
 
     /// <summary>

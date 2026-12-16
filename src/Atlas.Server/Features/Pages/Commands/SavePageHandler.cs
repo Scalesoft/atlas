@@ -156,6 +156,13 @@ public sealed class SavePageHandler
                     ? SearchDocuments.RefreshAsync(m_session, [page.Id], ct)
                     : SearchDocuments.RefreshWorkingAsync(m_session, [page.Id], ct));
             }
+            // A current revision that is the published page in another form (5.4.0 rewrote pages of older releases on open) leaves
+            // nothing to publish: the publication carries over to it as is, as it does to a save that returns to the published page.
+            var shown = loaded.Find(x => x.Id == page.PublishedRevisionId && x != previous);
+            if (shown is not null && shown.Title == previous.Title && SameDocument(shown.ContentJson, previous.ContentJson, live: true))
+            {
+                await PagePublications.CarryOverAsync(m_session, m_outbox, page, previous.Id, actor.Id, ct);
+            }
             if (request.CollaborationGeneration is null)
             {
                 await m_checkpoints.ResetAsync(page, previous, ct);
