@@ -22,6 +22,8 @@ export const diagramDirections = ['TB', 'TD', 'BT', 'RL', 'LR'] as const
 const plainTypes = diagramTypes.filter(type => !['flowchart', 'graph', 'pie'].includes(type)).sort((a, b) => b.length - a.length)
 const header = new RegExp(String.raw`^\s*(?:(?:flowchart|graph)(?:\s+(?:${diagramDirections.join('|')}))?\s*;?$|(?:${plainTypes.join('|')})(?![\w-])|pie(?:\s+(?:showData|title\b).*)?\s*$)`)
 const projection = /^\s*Diagram \(Mermaid\):\s*$/
+// The marker of a block pasted in the middle of a line: glued to the end of that line's text.
+const gluedProjection = /\S\s*Diagram \(Mermaid\):\s*$/
 const comment = /^\s*(?:%%.*)?$/
 
 /**
@@ -33,6 +35,7 @@ export function secondDiagramLine(source: string): number | undefined {
   let seenFirst = false
   for (const [index, line] of lines.entries()) {
     if (projection.test(line)) return seenFirst ? index + 1 : undefined
+    if (gluedProjection.test(line)) return index + 1
     if (comment.test(line)) continue
     if (!seenFirst) { seenFirst = true; continue }
     if (header.test(line)) return index + 1
@@ -200,6 +203,17 @@ export async function twoDiagramsProblem(source: string, parses: (text: string) 
   const second = secondDiagramLine(source)
   if (second === undefined) return undefined
   const lines = source.split('\n'), before = lines.slice(0, second - 1)
+  const fix = (first: string) => ({ line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: first } })
+  // The diagram's own block pasted into its source at the caret: `head` + marker + the whole source again + the rest of the line
+  // the caret split. That copy repeats `head`, then the rest twice; the original is `head` and the rest once.
+  const markerLine = lines[second - 1]!
+  if (gluedProjection.test(markerLine) || projection.test(markerLine)) {
+    const marker = before.join('\n').length + (before.length ? 1 : 0) + markerLine.lastIndexOf('Diagram (Mermaid):')
+    const end = source.indexOf('\n', marker), head = source.slice(0, marker), copy = end < 0 ? '' : source.slice(end + 1)
+    const rest = copy.startsWith(head) ? copy.slice(head.length) : undefined, half = rest === undefined ? -1 : rest.length / 2
+    if (rest && Number.isInteger(half) && rest.slice(0, half) === rest.slice(half)) return fix(head + rest.slice(0, half))
+    if (!projection.test(markerLine)) return fix(head.trimEnd())
+  }
   let first = before.join('\n').trimEnd()
   if (projection.test(lines[second - 1]!)) {
     let above = before.length - 1
@@ -208,7 +222,7 @@ export async function twoDiagramsProblem(source: string, parses: (text: string) 
     const paragraph = above > 0 && !before[above - 1]!.trim()
     if (above > 0 && without.split('\n').some(line => !comment.test(line)) && !(await parses(first)) && (paragraph || await parses(without))) first = without
   }
-  return { line: second, message: diagramsStrings.problemTwoDiagrams(second), fix: { label: diagramsStrings.fixKeepFirst, source: first } }
+  return fix(first)
 }
 
 /**

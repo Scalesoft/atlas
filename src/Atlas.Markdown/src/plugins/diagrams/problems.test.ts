@@ -28,6 +28,17 @@ describe('diagram source problems', () => {
     expect(secondDiagramLine('%% note\nflowchart LR\n  A --> B')).toBeUndefined()
   })
 
+  it('takes out a copy of the diagram pasted into its own source, also in the middle of a line', async () => {
+    // The owner's page: the copied block landed before the last ` dev`, its „Diagram (Mermaid):“ glued to the line.
+    const original = 'flowchart LR\n  D["develop"] --> F["feature/"]\n  classDef dev fill:#ede9fe\n  class D,F dev'
+    const glued = `flowchart LR\n  D["develop"] --> F["feature/"]\n  classDef dev fill:#ede9fe\n  class D,FDiagram (Mermaid):\n${original} dev`
+    expect(secondDiagramLine(glued)).toBe(4)
+    expect(await twoDiagramsProblem(glued, parses)).toMatchObject({ line: 4, fix: { source: original } })
+    // Pasted at the start of a line, the marker has a line of its own; the rest of that line follows the copy.
+    const atLineStart = `flowchart LR\n  A --> B\nDiagram (Mermaid):\nflowchart LR\n  A --> B\n  B --> C  B --> C`
+    expect(await twoDiagramsProblem(atLineStart, parses)).toMatchObject({ line: 3, fix: { source: 'flowchart LR\n  A --> B\n  B --> C' } })
+  })
+
   it('strips what a copied block carries and replaces a source that already is a diagram', () => {
     expect(cleanPaste('Postup\nDiagram (Mermaid):\nflowchart LR\n  A --> B', 'flowchart TD\n  X')).toEqual({ text: 'flowchart LR\n  A --> B', replace: true })
     expect(cleanPaste('```mermaid\nsequenceDiagram\n  A->>B: x\n```', '')).toEqual({ text: 'sequenceDiagram\n  A->>B: x', replace: false })
