@@ -130,6 +130,12 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - API: `BoardBatchRequest` má pole `schema` (schéma editoru bloku, posílá web), položky `/contacts/live` a balík stránky nesou `version` kontaktu.
 - Záloha do gitu řekne, proč git nešel spustit (kód a zpráva systému), místo vždy „není nainstalován“.
 
+### 5.4.1 — 2026-12-17
+
+#### Opravy
+- Diagram, do jehož zdroje se před 5.4 vložil zkopírovaný blok téhož diagramu uprostřed řádku („Diagram (Mermaid):“ přilepené k textu řádku), nabízel „Ponechat jen první“, které nechalo zdroj rozbitý. Oprava teď vrátí původní zdroj: vložená kopie zopakuje začátek zdroje a zbytek rozděleného řádku dvakrát, ponechá se jednou (i pro vložení na začátek řádku). Nová vložení čistí už 5.4.0.
+- Promo stránka (GitHub Pages) nahrává a nasazuje ve dvou jobech: v jednom `deploy-pages` vypsal artefakty běhu dřív, než se nahraný objevil (actions/deploy-pages#458), a stránka 5.4 se nenasadila.
+
 ## 5.3 · Vivid Vanilla
 
 *5.3.0 — 2026-12-01*
