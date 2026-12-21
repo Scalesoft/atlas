@@ -1,17 +1,40 @@
 # Atlas 5.5 — roadmapa (rozpracováno)
 
-Stav: **otevřeno 2026-12-08**, obsah se teprve skládá. Nic se zatím nestaví. Rozsah verze se potvrdí po bráně
-spiku editoru (§ 1.3), asi dva týdny po začátku.
+Stav: **otevřeno 2026-12-08**, 2026-12-21 rozšířeno o výsledek celkového auditu (§ 9–14). Drobné a střední nálezy auditu
+se opravují hned; sem patří jen velké věci. Rozsah auditních témat je **návrh**, potvrdí ho vlastník (§ 14). Rozsah mobilní
+linie se potvrdí po bráně spiku editoru (§ 1.3), asi dva týdny po začátku.
 
-Kódové jméno: **(bude vybráno)**. Podle AGENTS.md jsou to dvě slova na stejné písmeno, druhé je ovoce, a písmena jdou
+Kódové jméno: **(bude vybráno)**, návrh **Xenial Ximenia** („pohostinný“ sedí k verzi o spolupráci;
+ximénie je jedlý plod tropického keře, anglicky „sour plum“). Podle AGENTS.md jsou to dvě slova na stejné písmeno, druhé je ovoce, a písmena jdou
 abecedou: po Woven Wolfberry (5.4) přichází **X**. Až bude jméno vybrané, přibude značka
 `tooling/brand/<název>-mark.mjs` a `src/Atlas.Web/src/assets/brand/<název>.svg`.
 
 Podklad: [mobile-app-analysis.md](mobile-app-analysis.md) (analýza rozsahu nativní aplikace, 2026-12-08).
 
-Obsah verze:
+Verze má dvě linie, které na sobě nezávisí:
 
-1. **Editor na telefonu** (§ 1): hlavní téma a kritická cesta. Rozhoduje o strategii celé mobilní aplikace.
+**Linie A: spolehlivá spolupráce a srozumitelný Atlas** (§ 9–13, z auditu). Doporučené hlavní téma verze: pocítí ji každý
+uživatel hned.
+
+| Téma | § | Priorita | Odhad (dny) |
+|---|---|---|---|
+| A1 Nic se neztratí | 9.1 | 1 | 25–41 |
+| A2 Historie všeho | 9.2 | 1 | 15–20 |
+| A3 Koš a obnova pro každého | 9.3 | 1 | 6–10 |
+| A4 Sdílený koncept | 10.1 | 1 | 8–12 |
+| A5 Sledování a oznámení | 10.2 | 1 | 12–18 |
+| A6 Diskuse 2 | 10.3 | 2 | 12–16 |
+| A7 Navigace, domov a nový kolega | 11.1 | 2 | 16–24 |
+| A8 Jeden model akcí nad objekty | 11.2 | 2 | 10–15 |
+| A9 Psaní: vkládání, seznamy a tabulky | 11.3 | 2 | 15–25 |
+| A10 Správa a nastavení | 11.4 | 2 | 12–18 |
+| A11 Architektura webu | 12.1 | 1 (první kroky) | 25–35 |
+| A12 Architektura serveru | 12.2 | 2 | 22–33 |
+| A13 Slovník a jazyk | 11.5 | 2, ale jako první | 3–5 |
+
+**Linie B: mobil** (§ 1–8, beze změny):
+
+1. **Editor na telefonu** (§ 1): kritická cesta linie B. Rozhoduje o strategii celé mobilní aplikace.
 2. **Serverové předpoklady aplikace** (§ 2): OAuth a relace zařízení, `/api/v1` se schopnostmi, předání relace do
    WebView, vstup editoru. Vycházejí v běžných vydáních Atlasu a mají cenu i bez aplikace.
 3. **Mobilní aplikace: technický náhled** (§ 3): co z fází aplikace patří do 5.5 a co přijde později.
@@ -368,3 +391,219 @@ Otevřené (z analýzy § 8):
 - Fáze 1–4 aplikace (§ 3): čtení a offline v 5.6, push v 5.7, 1.0 do obchodů, tablet a tabule v 1.x.
 - Offline úpravy přes durable V2 (`collab/recovery/durableJournal.ts`, `MarkdownSyncHub.Authority.cs`).
 - Zbytek `/api/v1` pro čtení (Knihovna, kanál změn, obsah prostoru, předvolby upozornění) a náhledy obrázků (S6).
+
+---
+
+# Linie A: spolehlivá spolupráce a srozumitelný Atlas
+
+Podklad: audit 2026-12-21 nad `3458c1e70` (5.5.0-dev). Devět nezávislých průchodů: klient spolupráce, trvalost dat na serveru,
+tabule a objekty, shell a responzivita, nastavení a lidé, editor, architektura webu, architektura serveru, koncepty produktu.
+Nálezy jsou doložené reprodukcí v běžící aplikaci se dvěma až třemi účty, nebo přesným místem v kódu. Odhady jsou hrubé, z četby
+kódu, ne z měření.
+
+Co audit potvrdil jako zdravé, a proto se **nemění**: dva synchronizační mechanismy (Yjs pro text, serverem řazené změny pro
+strukturu); potvrzení až po zápisu do databáze (po tvrdém zabití serveru zůstalo 98 z 98 potvrzených změn); outbox a oznámení až
+po zápisu; úplnost zálohy proti schématu; samostatné implementace Markdownu v C# a v TypeScriptu držené zlatými testy (jejich
+přepis se do 5.5 nenavrhuje).
+
+## 9. Nic se neztratí
+
+### 9.1 A1: Nic se neztratí
+
+**Problém.** Napsaný text je v bezpečí, až když ho potvrdí server. Mezi stiskem klávesy a potvrzením existuje jen v paměti karty.
+Audit našel přes dvacet cest, kterými se tiše ztrácel: odchod ze stránky, konec relace, přesun nebo koš od kolegy, odmítnutá
+dávka tabule, obnova verze. Opravují se jednotlivě a hned. Společná příčina ale zůstává: každé místo řeší „co s nepotvrzeným
+a neuloženým“ po svém.
+
+**Cíl.** Jedno pravidlo na obou stranách:
+
+1. Server nikdy nesmaže text, který potvrdil, dokud není v revizi.
+2. Klient nikdy nezahodí text, který server nepotvrdil, bez vědomí autora.
+3. Stav uložení říká pravdu, a to třemi slovy: *Uloženo*, *Jen v tomto okně*, *Nepodařilo se uložit*.
+
+| Krok | Obsah | Odhad | Závisí na |
+|---|---|---|---|
+| N1 Server: „nejdřív ulož, pak přepiš“ | Jediný krok pod zámkem dokumentu před každou výměnou generace (stránky i položky tabule) místo dnešních čtyř pravidel (odmítnout cizí, zahodit vlastní, uložit předem jen pro MCP, zahodit vše). Co nejde uložit, zůstane jako obnovitelný koncept autora. Odstraní varianty `RequireNoForeignUnsavedAsync` a `RefusesOwnUnsaved`. | 5–8 | oprava SYNC-1 až 3 |
+| N2 Publikovat a pojmenovat verzi, i když kolega píše | Dnes klient čeká na klid, který nepřijde, a po 10 s to vzdá (77 ze 78 pokusů skončilo 409). Server si vezme zámek dokumentu, promítne aktuální stav a uloží ho, jako to už umí `LivePageWrites.CheckpointAsync`. Cizí úpravy zůstanou podepsané svým autorem. | 2–3 | N1 |
+| N3 Revize tvoří jen server | Klient posílá úpravy a ukazuje, co není potvrzené. Titulek má vlastní malý endpoint. Zmizí `pageAutosave.ts`, smyčka opakování v `savePage.ts` a volba klienta, který dělá snímky (`SYNC-L2`). | 8–12 | N2 |
+| N4 Fronta tabule, která se přizpůsobí | Odmítnutá dávka se nad novým stavem přepočítá a pošle znovu. Co už nejde použít, ukáže panel „Neuložené změny“ s kopírováním a obnovou. | 5–8 | opravy BOARD-1 až 4 |
+| N5 Odolnost proti pádu karty (**rozhodnutí vlastníka, § 14**) | Malý místní deník nepotvrzených úprav v IndexedDB: zapíše se při odeslání, smaže při potvrzení, patří účtu a instalaci, vyprší za 14 dní, odhlášení ho smaže. Po návratu: „Obnovili jsme neodeslané úpravy z 14:32“. Stejně rozepsané komentáře. **Není to práce offline**, bez spojení se dál nepíše. | 5–10 | N3 |
+
+**Nepoužitý protokol V2** (trvalý journal, `DurableSignalRYjsProvider`, `collab/recovery`, autorita na serveru; tisíce řádků včetně
+testů): Atlas neimplementuje jeho úložiště, přepisuje celý snímek při každém úhozu a neumí vyměněnou generaci. Doporučuji
+odstranit a offline úpravy (mobil 1.x) navrhnout nad N3 a N5. Do rozhodnutí se nerozšiřuje.
+
+**Testy.** Trvalá sada „ztráta textu“ v `tests/browser`: zpoždění 0, 150 a 1 000 ms a výpadek × způsob odchodu (odkaz, Zpět,
+odhlášení, konec relace, koš, přesun, odebrání práva, obnova verze) × stránka, poznámka, blok, komentář, formulář. Měří se počet
+ztracených znaků, limit je nula nebo výslovná nabídka textu.
+
+**Rizika.** Pořadí zámků (dokument před databází) u podstromu; cena promítání na serveru (změřit); soukromý text na sdíleném
+počítači (N5).
+
+### 9.2 A2: Historie všeho
+
+**Problém.** Verze a obnovu má jen stránka. Tabule má provozní log (500 dávek nebo 30 dní), Zpět žije v paměti jedné karty a
+„Odebrané“ vrátí položku, ne její dřívější obsah nebo místo. Kontakt a poznámka nemají nic; karta Historie u nich slibuje, co
+neexistuje.
+
+**Tvar.** Tabulka `BoardRevision` (komprimovaný snímek, autor, čas, nepovinný název) při pauze v úpravách a před velkým mazáním.
+Náhled na plátně jen pro čtení, obnova jako jedna běžná dávka, takže jde vzít zpět. Historie polí kontaktu a poznámky. Obrazovky
+se berou z historie stránky. **Není cílem** grafické porovnání dvou tabulí.
+**Data.** Nová tabulka, začíná prázdná; pravidlo uchování; doplnit do modulů zálohy. **Riziko:** velikost (snímek až 4 MiB) → prořeďování.
+
+### 9.3 A3: Koš a obnova pro každého
+
+**Problém.** Autor nevrátí ani nenajde, co sám zahodil: nabídka „Zpět“ chybí, výpis koše i obnova odpoví 403. Nepublikovaný
+koncept obnoví jen správce wiki. Koš je na čtyřech místech.
+**Tvar.** Kdo položku zahodil a dál tam smí psát, vidí ji v „Smazal jsem já“ a obnoví ji; každé zahození nabízí „Zpět“. Jeden
+pohled Koš pro stránky, tabule, poznámky, kontakty a komentáře nad dnešními výpisy. Stejné pravidlo pro MCP. **Není cílem** měnit
+dobu uchování. **Riziko:** podstrom s různými vlastníky (kontrola každé stránky). Mění přijatou odchylku P6 v
+`interaction-rules.md` → § 14.
+
+## 10. Psát spolu a vědět o sobě
+
+### 10.1 A4: Sdílený koncept
+
+**Problém.** Nepublikovaná stránka je pro spoluautory 404. Udělené právo zápisu na koncept se přijme, ale nic nedělá. Dva lidé
+tak spolu novou stránku před publikací nenapíšou. Přitom tabule je vidět hned všem a poznámka má vlastní sdílení: tři pravidla
+pro „právě jsem něco vytvořil“.
+**Tvar.** Koncept je *jen můj*, *vybraní lidé* nebo *autoři prostoru*; stav je vždy vidět v hlavičce a mění se na místě. Práva na
+koncept platí. „Požádat o kontrolu“ pošle oznámení; správce prostoru koncepty vidí a schvaluje (dnes jen správce wiki).
+`PageVisibility` zůstane jediným místem pravidla. **Není cílem** vícestupňové schvalování.
+**Data.** Jeden sloupec; stávající koncepty zůstanou „jen můj“. **Riziko:** každý dotaz, který pravidlo opakuje (strom, hledání,
+MCP, statistiky); nejdřív je najít a sjednotit.
+
+### 10.2 A5: Sledování a oznámení
+
+**Problém.** O komentáři na mé stránce se nedozvím, pokud mě nikdo nezmíní. Stránka sdílená přímo se mnou nepřijde jako oznámení
+a chybí v „Sdíleno se mnou“. Sledovat nejde nic. Nepřečtené v diskusi se počítá jen v paměti.
+**Tvar.** Sledovat stránku, tabuli, prostor; samo pro autora, správce obsahu a komentující. Nové druhy: komentář, sdílení,
+publikace sledované stránky, žádost o kontrolu. Ztlumit jednu věc; denní souhrn. Staví na `NotificationRequested`, slučování a
+předvolbách, které už jsou. **Druhý krok** (§ 14): e-mail nebo web push. **Riziko:** šum → opatrné výchozí hodnoty.
+
+### 10.3 A6: Diskuse 2
+
+Odpověď na komentář (jedna úroveň), „Vyřešeno“, ukotvení k označenému textu (relativní pozice Yjs, záložně citace), uložené
+„přečteno“, Zpět po smazání. Bez reakcí a hlubokých vláken. Po A5.
+
+**Později:** návrhy změn od čtenářů (`document-proposals-design.md`, 20–30 dní) a úkoly s osobou a termínem (12–18 dní, nejdřív
+ověřit u uživatelů, aby nevzniklo třetí místo vedle YouTracku a Projectoru).
+
+## 11. Srozumitelný produkt
+
+### 11.1 A7: Navigace, domov a nový kolega
+
+- **Jedno místo pro jednu otázku.** Šest z devíti karet Knihovny opakuje postranní panel, „Nedávné“ má čtyři názvy, „Nový“ je v jednom
+  pohledu dvakrát až třikrát, „Můj prostor“ není prostor. Návrh: panel = Domů, Hledat, Oznámení, Moje; Knihovna = prostory,
+  publikované, lidé. Staré adresy přesměrují.
+- **Domů** odpovídá na „co čeká na mě“, „kde jsem byl“, „co se změnilo u toho, co sleduju“.
+- **Prostor má úvodní stránku** (libovolná stránka prostoru); dnešní inventární tabulka je pohled pro správu.
+- **Požádat o přístup** přímo z „Stránka není dostupná“; odpověď přijde do oznámení. Žádost nesmí potvrdit, že skrytá stránka existuje.
+- **Strom v hloubce:** odsazení má strop, cesta je v titulku; přednost má výška pro strom.
+
+Závisí na A3, A5 a na kroku W5 (§ 12.1).
+
+### 11.2 A8: Jeden model akcí nad objekty
+
+**Problém.** Stejná akce na jednom objektu je a na druhém ne:
+
+| Akce | Stránka | Tabule | Poznámka | Kontakt |
+|---|---|---|---|---|
+| duplikovat | ne | ne | ne | ne |
+| přesun do jiného prostoru | ano | ne | – | – |
+| historie a obnova | ano | ne (A2) | ne (A2) | ne (A2) |
+| obnova z koše autorem | ne (A3) | ne (A3) | neověřeno | ano |
+| kopírovat odkaz | ano | ano | ne | neověřeno |
+| export | ZIP, PDF | ne | ne | vCard |
+
+Dnes má strom, nabídka „…“ a Ctrl K každý vlastní seznam akcí; nabídka stránky má 27 položek, z toho 13 vkládá bloky.
+**Tvar.** Jeden seznam akcí na typ objektu, stejné pořadí a názvy, tři místa použití. Vkládání bloků patří do „/“, ne do nabídky
+stránky. Duplikovat stránku, tabuli a poznámku; poznámka → stránka; export tabule. Tajemství se při kopírování zůstávají odkazem.
+
+### 11.3 A9: Psaní
+
+- **Jedna cesta vkládání s hlášením.** Zdroj (Word, Excel, Google, web, TSV, Markdown, prostý text) → normalizace → kontrola po blocích →
+  vložení a věta o tom, co se změnilo. Blok, který neprojde, se vloží jako text; nikdy se nezahodí celé vložení. Audit našel osm děr
+  v jednom místě (jednotlivé opravy běží hned). Sada skutečných schránek ve `fixtures`, společná s E4 (§ 1.10).
+- **Položky seznamů a řádky tabulek jako samostatné jednotky.** Dnes Ctrl+D, přesun i smazání v položce seznamu pracují s celým
+  seznamem. Přetažení, duplikace a příkazy v nabídce akcí, řazení podle sloupce, nahrazování v hledání.
+- **Úklid starého editoru.** `PoolEditor.vue`, `legacy/`, `createMarkdownKit.ts`, recenze sekcí a panel obnovy Atlas nepoužívá
+  (§ 14). Lišta tabulky přejde na sdílenou lištu komponent.
+
+### 11.4 A10: Správa a nastavení
+
+- **Jeden vlastník neuložené práce.** Dnes jsou čtyři stráže odchodu a nejméně čtyři kopie cyklu načíst – upravit – uložit –
+  konflikt. Jeden registr, jeden dialog, každý verzovaný formulář na `useSettingsDocument` se sloučením po polích, koncepty přežijí
+  nové přihlášení (dialog nad stránkou místo zahození). 4–6 dní.
+- **Jedno „Úložiště“.** Síťové úložiště s heslem se zadává na třech místech (profil úložiště, umístění trezoru, cíl zálohy). Jedna
+  definice s povolenými účely; vyžaduje převod dat a nové zašifrování hesel. 5–8 dní.
+- **Struktura Správy wiki.** Z asi 25 položek sedm oddílů podle úkolu správce: Přehled · Lidé · Prostory · Hesla · Integrace · Data ·
+  Provoz. Staré adresy přesměrují, hledání zná staré názvy. Mění rozhodnutí v `access-model.md` § 4 (§ 14). 3–4 dny.
+
+### 11.5 A13: Slovník a jazyk
+
+Slovník pojmů v `docs/`, jeden pojem = jedno slovo (publikovat, tag, verze, stránka, Nedávné), hlídací test proti zakázaným slovům a
+proti hotovým českým větám ze serveru v anglickém rozhraní. Udělat **jako první**, než přibydou nové texty.
+
+## 12. Architektura
+
+Pravidlo: každý krok je samostatně vydatelný, chování drží charakterizační testy napsané předem, žádná nová závislost.
+
+### 12.1 A11: Web
+
+`App.vue` má 5 580 řádků a otevřený pohled drží asi dvanáct stavů, které ručně nuluje kolem deseti míst. Většina drobných chyb shellu
+z auditu jsou zapomenuté nulování.
+
+| Krok | Obsah | Odhad |
+|---|---|---|
+| W1 | `enterView()` místo osmi opakovaných vstupů; chyba patří operaci, ne stránce | 2–3 |
+| W2 | `useSearchPalette` a `SearchDialog.vue` (≈ 900 řádků, nejmíň svázaná část) | 2–3 |
+| W3 | `useSpaceTree` (≈ 600 řádků) | 2–3 |
+| W4 | `usePageSession`: stránka, titulek, uložení, publikace, jeden `leave()` pro navigaci, odhlášení i zavření; společný pro stránku a kartu stránky na tabuli. Po N3 | 6–8 |
+| W5 | Jedna hodnota `route` místo souběžných stavů, pohledy jako komponenty; každý store má `reset()` | 5–7 |
+| W6 | `BoardCanvas.vue` (2 340 řádků): klávesnice, gesta, spojování, schránka, nakonec beze změny tok Vue Flow; `useBoardItemEditing` pro text i blok | 8–11 |
+
+Průběžně: `useGuardedLoad` jako jediný vzor načítání (dnes 62 vlastních počítadel verzí), dotazy na šířku podle kontejneru místo okna,
+sloučení dvojích pravidel CSS mezi `shell.css` a `refresh.css`.
+
+### 12.2 A12: Server
+
+| Krok | Obsah | Odhad |
+|---|---|---|
+| S-a | **Převod požadavků z 3.6** běží při každém čtení, publikaci i exportu (≈ 1 500 řádků, 15 míst, dvě tabulky „do příštího vydání“, limit odvozený z jedné instalace). Převádět jen při obnově staré zálohy a při importu. Migrace odmítne běžet, dokud starý tvar existuje, a vyjmenuje stránky. Rozhodnutí § 14. | 4–6 |
+| S-b | **Jedna úloha pro převod tvaru dokumentu** místo kopie pro každou změnu (diagramy, grafy, přehledy). | 2–3 |
+| S-c | **Pravidlo „prostor mimo AI“** rozhodovat jen ve sdílené bráně; dnes ho opakuje asi 20 míst a kvůli tomu na MCP závisí Stránky, Tabule i Historie. | 3–4 |
+| S-d | **Závislosti mezi moduly:** 50 z 59 tvoří jeden cyklus. Vyjmout sdílená jádra (rozsahy API, hledané dokumenty, viditelnost pro AI) a test, který počet hran nechá jen klesat. | 5–10 |
+| S-e | **Společný kód živého dokumentu** pro stránku a položku tabule; tabulky zůstanou oddělené (rozhodnutí 5.4). Po N1. | 6–8 |
+| S-f | **Časová zóna jako nastavení instalace** (dnes napevno Praha) a odstranění koncových bodů, které nikdo nevolá. | 2 |
+
+## 13. Pořadí linie A
+
+```
+vlna 0  opravy z auditu (mimo tuto roadmapu) ─► A13 slovník
+vlna 1  N1 ─► N2 ─► N3 ─► N5?      W1 ─► W2 ─► W3        A3 koš
+vlna 2  N4 ─► A2 historie          W4 ─► W5              A5 oznámení ─► A4 sdílený koncept
+vlna 3  A8 akce   A7 navigace   A6 diskuse   A9 psaní   A10 nastavení
+průběžně A12 server (S-a, S-b, S-c dřív; S-d, S-e, S-f podle místa), W6 tabule
+```
+
+Jádro (A1–A5, A13 a W1–W5) je ≈ 86–130 dní, celá linie A ≈ 181–272 dní, k tomu linie B ≈ 74–106 dní. Na jednu verzi je to
+hodně i jako „velká“ verze. Doporučení: **vydat vlny jako 5.5, 5.6 a 5.7**, nebo linii B posunout za vlnu 1. Pořadí uvnitř linie A
+na tom nezávisí.
+
+## 14. Rozhodnutí vlastníka k linii A
+
+1. **Hlavní téma 5.5:** linie A (doporučeno), nebo dál mobil první?
+2. **Místní deník nepotvrzeného textu (N5).** Offline úpravy přes journal V2 vlastník 2026-12-13 odmítl. Tohle je užší: jen záchrana už
+   napsaného po pádu karty, bez psaní offline. Doporučuji ano.
+3. **Odstranit protokol V2?** Doporučuji ano, zůstane v historii gitu.
+4. **Smí autor obnovit, co sám zahodil (A3)?** Doporučuji ano, bez časového limitu, dokud tam smí psát.
+5. **Sdílený koncept (A4):** má být nový koncept ve výchozím stavu *jen můj* (jako dnes, doporučeno), nebo *autoři prostoru*?
+6. **E-mail nebo web push (A5)?** Podle plánu 5.2 Atlas e-maily neposílá.
+7. **Kdo vidí jména čtenářů v „Čtenosti“?** Dnes každý čtenář, zatímco „Historie otevření“ je jen pro správce. Doporučuji počty všem,
+   jména a časy správcům stránky.
+8. **Klik na obrázek** dnes otevře popisek, i když pravidlo 2 v `decision-editor-component-ui.md` říká, že vybírá (Delete a Ctrl+C pak
+   pracují v poli). Doporučuji podle pravidla.
+9. **Zálohy starší než 3.6 (S-a):** převádět jen při obnově (doporučeno), nebo je odmítnout?
+10. **Starý veřejný editor v balíku (A9):** odstranit?
+11. **Struktura Správy wiki (A10)** mění dřívější rozhodnutí. Souhlas?
