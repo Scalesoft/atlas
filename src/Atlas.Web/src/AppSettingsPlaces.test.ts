@@ -204,6 +204,20 @@ describe("the rail of three places", () => {
     expect(app.get("textarea").isVisible()).toBe(true);
   });
 
+  it.each([[200, true], [500, false]])("saves a settings draft from the question on the way out, and stays when the save is refused (%i)", async (status, leaves) => {
+    const saved: string[] = [];
+    const app = await start("#/spaces/space-1/settings/general", { routes: (path, init) => {
+      if (path !== "/api/spaces/space-1/settings" || init?.method !== "PUT") return undefined;
+      saved.push(JSON.parse(init.body as string).name);
+      return response(status === 200 ? { ...space("space-1", "Tým X"), description: "", version: "2" } : { title: "Nejde uložit" }, status);
+    } });
+    await app.findAll<HTMLInputElement>("[data-settings-host] input").find(input => input.element.value === "Tým")!.setValue("Tým X");
+    await app.get(".settings-back").trigger("click"); await settle();
+    await answer(app, "Uložit"); await settle();
+    expect(saved).toEqual(["Tým X"]);
+    expect(app.find("[data-settings-host]").exists()).toBe(!leaves);
+    expect(unsavedDialog(app)).toBeUndefined();
+  });
   it("does not carry the space switcher into the profile (SHELL-16)", async () => {
     const app = await start("#/spaces/space-1/settings/general");
     expect(app.findComponent({ name: "SpaceSwitcher" }).exists()).toBe(true);

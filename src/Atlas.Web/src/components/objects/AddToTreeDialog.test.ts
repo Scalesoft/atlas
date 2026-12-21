@@ -11,7 +11,7 @@ afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 // Its hosts keep the dialog mounted, so a second opening starts from the state the first one left (FE-2).
 it("can be submitted at every opening, not only the first", async () => {
   wrapper = mount(AddToTreeDialog, { attachTo: document.body, props: { open: false, object: { id: "object-1", typeId: "atlas.contact", title: "Jana" } } });
-  const submit = () => document.querySelector<HTMLButtonElement>("button[form=add-to-tree-form]")!;
+  const submit = () => document.querySelector<HTMLButtonElement>("button[type=submit][form]")!;
   for (let opening = 1; opening <= 2; opening++) {
     await wrapper.setProps({ open: true }); await flushPromises();
     expect(submit().disabled, `opening ${opening}`).toBe(false);

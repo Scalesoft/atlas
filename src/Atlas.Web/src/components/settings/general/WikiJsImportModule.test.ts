@@ -150,7 +150,7 @@ describe("Wiki.js import", () => {
     expect(entries[1]!.text()).toContain("3×, poprvé na řádku 28");
     expect(entries[2]!.text()).toContain("Jen v ZIP");
     expect(entries[2]!.find("code").exists()).toBe(false);
-    expect(view.get('ul[aria-label="Štítky stránky"]').text()).toBe("ops");
+    expect(view.get('ul[aria-label="Tagy stránky"]').text()).toBe("ops");
     expect(view.text()).toContain("1 stránka má části, které se nepřenesly beze změny");
     expect(view.text()).toContain("Old page");
     await view.get('[data-import-show] [data-value="findings"]').trigger("click");

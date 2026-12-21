@@ -1754,7 +1754,7 @@ async function logout() {
   await run(async () => {
     // What was typed last goes while the session may still write; what does not get through is the person's to decide about.
     if (await untilTypingSaved(5000)) await signOut();
-    else leaveRequest.value = { message: t.toast.unsentSignOut, resume: () => void run(signOut) };
+    else leaveSurface.value = null, leaveRequest.value = { message: t.toast.unsentSignOut, resume: () => void run(signOut) };
   });
 }
 /** Resolves once the server has everything typed here (the open page, pages left before it); false when it has not after `timeoutMs`. */
@@ -2355,12 +2355,33 @@ function currentRoute() {
 const leaveRequest = ref<{ resume: () => void; message?: string } | null>(null);
 /** Runs once the leave question has closed (UnsavedChangesDialog `closed`); a new question drops one still waiting. */
 let afterLeaveQuestion: (() => void) | undefined;
+/** What the settings and the profile expose for the question on the way out: whether and how their drafts can be saved. */
+interface LeaveSurface { canSave: boolean; message?: string; save(): Promise<boolean> }
+const settingsHost = ref<LeaveSurface | null>(null), profilePage = ref<LeaveSurface | null>(null);
+/** The surface the open question is about, none for a creation flow or an export; kept while the question fades out. */
+const leaveSurface = shallowRef<LeaveSurface | null>(null);
+const leaveSaving = ref(false);
+/** Uložit in the question. Something refused stays unsaved: the question closes, so the surface's own reason shows. */
+async function saveLeaving() {
+  leaveSaving.value = true;
+  try { return !!(await leaveSurface.value?.save()); }
+  finally { leaveSaving.value = false; }
+}
 function askLeave(fromHistory: boolean, resume?: () => void) {
   afterLeaveQuestion = undefined;
   const target = location.href;
   if (fromHistory) { searchUrl(false); history.pushState(null, "", currentRoute()); }
+  leaveSurface.value = pdfExportDirty.value || templateDirty.value ? null : settingsDirty.value ? settingsHost.value : profilePage.value;
   leaveRequest.value = { resume: resume ?? (() => { history.pushState(null, "", target); void historyNavigation(); }) };
 }
+async function saveAndLeave() {
+  const asked = leaveRequest.value;
+  const saved = await saveLeaving();
+  if (!asked || leaveRequest.value !== asked) return;
+  if (saved) discardAndLeave();
+  else leaveRequest.value = null;
+}
+/** Also after Uložit, when nothing is left to discard. */
 function discardAndLeave() {
   const next = leaveRequest.value;
   leaveRequest.value = null;
@@ -3962,7 +3983,6 @@ function resetProfile(keepOpen = false) {
 // window.confirm() stacked on top of ProfilePage's own UnsavedChangesDialog. It now
 // reuses that same dialog so there is exactly one, consistent leave-confirmation UI.
 const profileLeaveGuard = ref<{ fromHistory: boolean; keepOpen: boolean; resolve: (proceed: boolean) => void } | null>(null);
-const profileLeaveSaving = ref(false);
 function leaveProfile(fromHistory = false, keepOpen = false): boolean | Promise<boolean> {
   if (!profileOpen.value) return true;
   if (profilePending.value || profileBusy.value) {
@@ -3973,6 +3993,7 @@ function leaveProfile(fromHistory = false, keepOpen = false): boolean | Promise<
     resetProfile(keepOpen);
     return true;
   }
+  leaveSurface.value = profilePage.value;
   return new Promise<boolean>(resolve => { profileLeaveGuard.value = { fromHistory, keepOpen, resolve }; });
 }
 function stayInProfile() {
@@ -3989,17 +4010,11 @@ function discardProfileAndLeave() {
   guard?.resolve(true);
 }
 async function saveProfileLeaveGuard() {
-  profileLeaveSaving.value = true;
-  try {
-    await saveProfile();
-    if (profileError.value) return;
-    const guard = profileLeaveGuard.value;
-    profileLeaveGuard.value = null;
-    resetProfile(guard?.keepOpen);
-    guard?.resolve(true);
-  } finally {
-    profileLeaveSaving.value = false;
-  }
+  const asked = profileLeaveGuard.value;
+  const saved = await saveLeaving();
+  if (!asked || profileLeaveGuard.value !== asked) return;
+  if (saved) discardProfileAndLeave();
+  else stayInProfile();
 }
 // „Profil a vzhled“ (the account button, Ctrl K, the shortcut) opens what it names; Přehled, one's own person, is a section of it.
 async function openProfile(tab: ProfileTab = "account", fromHistory = false) {
@@ -5263,7 +5278,7 @@ onUnmounted(() => {
         <UnsentTextNotice />
         <!-- The workspace row under the top bar: the view, and beside it the one side panel (boards 03, 18). -->
         <div class="workspace-body">
-        <ProfilePage v-if="profileOpen" :key="user.id" :tab="profileTab" :appearance="appearance" :contact-id="user.contactId ?? undefined"
+        <ProfilePage v-if="profileOpen" ref="profilePage" :key="user.id" :tab="profileTab" :appearance="appearance" :contact-id="user.contactId ?? undefined"
           :username="user.username" :user-id="user.id" :is-wiki-admin="user.isWikiAdmin" :version="status?.version"
           :appearance-dirty="appearanceDirty" :appearance-pending="profilePending" :appearance-error="profileError" :back-label="settingsBackLabel"
           :reading-width="readingWidth" @preview-reading-width="readingWidth = $event"
@@ -5272,9 +5287,9 @@ onUnmounted(() => {
           @dirty="profileDirty = $event" @busy="profileBusy = $event"
           @ai-preferences-saved="searchAnswer.refreshPreference(); assistant.refreshPreference()" @open-conversations="showMyConversations" @account-saved="user.displayName = $event" @session-changed="refreshSession" @access-changed="refreshProfileAccess" @select-page="openContent" @logout="logout" />
         <KeyboardHelpDialog v-if="lazyDialogs.help" :open="keyboardHelpOpen" :ai="assistantReachable" @close="keyboardHelpOpen = false" />
-        <UnsavedChangesDialog :open="!!leaveRequest" :can-save="false" :message="leaveRequest?.message" @stay="leaveRequest = null" @discard="discardAndLeave"
+        <UnsavedChangesDialog :open="!!leaveRequest" :saving="leaveSaving" :can-save="!!leaveSurface?.canSave" :message="leaveRequest?.message ?? leaveSurface?.message" @stay="leaveRequest = null" @discard="discardAndLeave" @save="saveAndLeave"
           @closed="afterLeaveQuestion?.(); afterLeaveQuestion = undefined" />
-        <UnsavedChangesDialog :open="!!profileLeaveGuard" :saving="profileLeaveSaving" :can-save="appearanceDirty && !profileDirty"
+        <UnsavedChangesDialog :open="!!profileLeaveGuard" :saving="leaveSaving" :can-save="!!leaveSurface?.canSave" :message="leaveSurface?.message"
           @stay="stayInProfile" @discard="discardProfileAndLeave" @save="saveProfileLeaveGuard" />
         <div v-show="!profileOpen" ref="readingContent" class="workspace-content">
         <WhatsNewPage v-if="whatsNewOpen" :key="`whats-new-${whatsNewSince ?? ''}`" :current="releaseOf(status?.version)" :since="whatsNewSince"
@@ -5288,6 +5303,7 @@ onUnmounted(() => {
           @dirty="templateDirty = $event" @busy="templateBusy = $event" />
         <SettingsHost
           v-else-if="administrationOpen && settingsLocation"
+          ref="settingsHost"
           :key="settingsLocation.scope === 'space' ? `space:${user.id}:${settingsLocation.spaceId}` : settingsLocation.scope === 'person' && 'contactId' in settingsLocation ? `person:${user.id}:${settingsLocation.contactId}` : `global:${user.id}`"
           :scope="settingsLocation.scope"
           :space-id="settingsLocation.scope === 'space' ? settingsLocation.spaceId : undefined"

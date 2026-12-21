@@ -54,10 +54,10 @@ public sealed partial class EnglishTextsTests
 
         var mine = await AtlasHttpSite.Json(await admin.GetAsync("/api/access/me"), HttpStatusCode.OK);
         var wiki = mine["entries"]!.AsArray().Single(entry => (string?)entry!["kind"] == "wiki")!;
-        Assert.Equal(("The whole wiki", "Wiki admin"), ((string?)wiki["title"], (string?)wiki["sources"]![0]!["label"]));
+        Assert.Equal(("Whole wiki", "Wiki admin"), ((string?)wiki["title"], (string?)wiki["sources"]![0]!["label"]));
         var access = await AtlasHttpSite.Json(await admin.GetAsync($"/api/access/resources/space/{space}"), HttpStatusCode.OK);
         Assert.StartsWith("Stránky", (string?)access["resource"]!["title"]);
-        Assert.Equal(("Wiki admins", "Have access to all spaces"), ((string?)access["automatic"]![0]!["label"], (string?)access["automatic"]![0]!["detail"]));
+        Assert.Equal(("Wiki admins", "They have access to every space"), ((string?)access["automatic"]![0]!["label"], (string?)access["automatic"]![0]!["detail"]));
 
         var modules = await AtlasHttpSite.Json(await admin.GetAsync("/api/admin/modules"), HttpStatusCode.OK);
         Assert.Contains("Company sign-in", modules["items"]!.AsArray().Select(module => (string?)module!["title"]));
