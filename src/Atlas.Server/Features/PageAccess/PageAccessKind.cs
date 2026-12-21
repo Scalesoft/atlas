@@ -122,7 +122,9 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
         var viewer = await m_content.LockActorAsync(page.SpaceId, ct);
         var space = (await m_session.GetAsync<Space>(page.SpaceId, ct))!;
         var title = (await AccessPageTitles.EntriesAsync(m_session, [page.Id], ct))[page.Id];
-        var parents = await AccessPageTitles.EntriesAsync(m_session, page.ParentId is { } parent ? [parent] : [], ct);
+        // Who manages only this page may not list the page above it.
+        var parents = await AccessPageTitles.EntriesAsync(m_session,
+            page.ParentId is { } parent ? (await m_listing.ListedAsync(viewer, [parent], ct)).Keys.ToArray() : [], ct);
         var direct = view == AccessView.Direct;
         var groups = (await PageAccessDirectory.GroupsAsync(m_session, page, "", ct)).Select(group =>
         {

@@ -264,6 +264,30 @@ public sealed class AccessHttpTests
             .AsArray().Select(r => r!["id"]!.GetValue<string>()).ToArray());
     }
 
+    /// <summary>Who manages only the page may not list its parent, so the access screen does not name it; a wiki admin sees the path.</summary>
+    [PostgreSqlFact]
+    public async Task The_access_of_a_page_names_no_parent_its_manager_cannot_list()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_access_parent_");
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var space = await FirstSpaceAsync(admin);
+        var (manager, managerId) = await PersonAsync(site, admin, "spravce");
+        var parent = await PageAsync(admin, space, "Utajený projekt");
+        var child = await PageAsync(admin, space, "Zápis", parent);
+        await Send(admin, HttpMethod.Put, $"/api/pages/{child}/access/grants", new { userId = managerId, role = "Admin" },
+            HttpStatusCode.NoContent, await AtlasHttpSite.ReauthAsync(admin, site.Password));
+
+        async Task<string?> ParentAsync(HttpClient client)
+            => (await AtlasHttpSite.Json(await client.GetAsync($"/api/access/resources/page/{child}"), HttpStatusCode.OK))["resource"]!["parentTitle"]?.GetValue<string>();
+        Assert.Null(await ParentAsync(manager));
+        Assert.Equal("Utajený projekt", await ParentAsync(admin));
+        // Reading the parent brings its name.
+        await Send(admin, HttpMethod.Put, $"/api/pages/{parent}/access/grants", new { userId = managerId, role = "Reader" },
+            HttpStatusCode.NoContent);
+        Assert.Equal("Utajený projekt", await ParentAsync(manager));
+    }
+
     /// <summary>The generic grant endpoints write through each kind's handler: manage on a space or page, every vault grant and the
     /// WikiAdmin switch need a fresh sign-in (then the session window covers the rest), levels the kind does not use are refused,
     /// and CAS versions from the resource list revoke.</summary>
