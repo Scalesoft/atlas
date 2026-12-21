@@ -222,11 +222,11 @@ async function saveNetwork(draft: NetworkRuleDraft, proof: string | null) {
   try {
     const saved = await networksApi.create({ name: draft.name, kind: draft.kind, range: draft.cidr, isActive: true, expectedVersion: networks.value.version }, proof);
     flash.notify(t.networks.networkAdded(draft.name, saved.warnings.join(" ")), { icon: networkKinds[draft.kind].icon, highlight: saved.id });
-    router.navigate("security/networks");
+    router.visit(router.href("security/networks"));
   } catch (failure) {
     if (isConflict(failure)) {
       conflict.value = conflictMessage();
-      router.navigate("security/networks");
+      router.visit(router.href("security/networks"));
     } else actionError.value = securityErrorText(failure);
   } finally {
     busy.value = false;
@@ -244,7 +244,7 @@ async function saveNetwork(draft: NetworkRuleDraft, proof: string | null) {
     <LoadingSkeleton v-else-if="loading && !networks" :label="t.networks.loading" />
     <template v-else-if="networks && proxies && connection">
       <SettingsSection v-if="props.adding" :label="t.networks.addTrusted">
-        <NetworkRuleWizard :existing="activeRules" :impact="networkImpact" :busy="busy" :error="actionError" @save="saveNetwork" @cancel="router.navigate('security/networks')" />
+        <NetworkRuleWizard :existing="activeRules" :impact="networkImpact" :busy="busy" :error="actionError" @save="saveNetwork" @cancel="router.visit(router.href('security/networks'))" />
       </SettingsSection>
       <template v-else>
         <SettingsSection :title="t.networks.yourConnection" icon="activity" :description="t.networks.yourConnectionText">

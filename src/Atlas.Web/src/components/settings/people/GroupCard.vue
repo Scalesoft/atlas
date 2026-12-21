@@ -66,7 +66,7 @@ const description = computed(() => [props.group.source === "hub" ? t.common.mana
 const spaces = computed(() => new Map((access.value?.entries ?? []).map((entry) => [entryKey(entry), entry.spaceId])));
 const rowHref = computed(() => globalRowHref(router, path.value, (row) => spaces.value.get(row.key)));
 function granted(message: string) {
-  router.navigate(path.value);
+  router.visit(router.href(path.value));
   flash.notify(message);
   void load();
 }
@@ -77,7 +77,7 @@ function granted(message: string) {
     <ErrorState v-if="error && !access" :title="t.common.loadAccessFailed" :text="error" :busy="loading" @retry="load()" />
     <LoadingNote v-else-if="!access" :label="t.common.loadingAccess" />
     <SettingsSection v-else :label="t.common.addAccess">
-      <PrincipalGrant :access="access" @done="granted" @cancel="router.navigate(path)" />
+      <PrincipalGrant :access="access" @done="granted" @cancel="router.visit(router.href(path))" />
     </SettingsSection>
   </SettingsPage>
 

@@ -82,11 +82,11 @@ async function save(setting: ProtectionSetting, proof: string | null) {
   try {
     state.value = await protectionApi.set("instance", undefined, setting, state.value.version, proof);
     flash.notify(t.protection.saved(modeInfo[setting].label), { icon: modeInfo[setting].icon });
-    router.navigate("security/protection");
+    router.visit(router.href("security/protection"));
   } catch (failure) {
     if (isConflict(failure)) {
       conflict.value = conflictMessage();
-      router.navigate("security/protection");
+      router.visit(router.href("security/protection"));
       await load();
     } else saveError.value = securityErrorText(failure);
   } finally {
@@ -112,7 +112,7 @@ async function save(setting: ProtectionSetting, proof: string | null) {
           :busy="saving"
           :error="saveError"
           @save="save"
-          @cancel="router.navigate('security/protection')"
+          @cancel="router.visit(router.href('security/protection'))"
         />
       </SettingsSection>
       <template v-else>

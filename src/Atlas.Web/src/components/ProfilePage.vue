@@ -40,6 +40,7 @@ import ErrorState from "./settings/ErrorState.vue";
 import LoadingNote from "./settings/LoadingNote.vue";
 import OptionPills from "./settings/OptionPills.vue";
 import SaveBar from "./settings/SaveBar.vue";
+import { createDirtyGuard, provideDirtyGuard } from "./settings/dirtyGuard";
 import SettingsPage from "./settings/SettingsPage.vue";
 import SettingsRow from "./settings/SettingsRow.vue";
 import SettingsSection from "./settings/SettingsSection.vue";
@@ -175,11 +176,14 @@ const account = ref<ProfileAccount>();
 const name = ref(""), email = ref(""), error = ref(""), conflict = ref(""), saveError = ref("");
 const loading = ref(false), pending = ref(false);
 const changed = computed(() => !!account.value && (name.value !== account.value.displayName || email.value !== (account.value.email ?? "")));
-const childDirty = reactive({ password: false, identities: false, tokens: false, ai: false });
+const childDirty = reactive({ password: false, identities: false, ai: false });
+// What a section holds by itself (the form of a new token, its secret, knowledge being edited), as in Správa wiki.
+const guard = createDirtyGuard();
+provideDirtyGuard(guard);
 const childBusy = reactive({ password: false, identities: false, tokens: false, ai: false });
 const aiSection = ref<InstanceType<typeof AiPreferencesSection>>();
 const busy = computed(() => pending.value || Object.values(childBusy).some(Boolean));
-watch(() => changed.value || Object.values(childDirty).some(Boolean), (value) => emit("dirty", value), { flush: "sync" });
+watch(() => changed.value || guard.dirty.value || Object.values(childDirty).some(Boolean), (value) => emit("dirty", value), { flush: "sync" });
 watch(busy, (value) => emit("busy", value), { flush: "sync" });
 let request: AbortController | undefined;
 async function loadAccount() {
@@ -385,13 +389,13 @@ const visitsRefresh = ref(0);
 
 // Leaving a section or the profile with a draft asks explicitly, with a real save where there is one.
 const sectionDirty = computed(() => {
+  if (guard.dirty.value) return true;
   if (accountPage.value) return changed.value || props.appearanceDirty;
   if (props.tab === "security") return childDirty.password || childDirty.identities;
-  if (props.tab === "api") return childDirty.tokens;
   if (props.tab === "ai") return childDirty.ai;
   return false;
 });
-const canSaveSection = computed(() => accountPage.value || props.tab === "ai");
+const canSaveSection = computed(() => (guard.dirty.value ? guard.canSave.value : accountPage.value || props.tab === "ai"));
 // Without an AI capability a section that holds no draft has nothing to show any more.
 watch(aiAvailable, (value) => { if (!value && props.tab === "ai" && !childDirty.ai && !locked.value) emit("navigate", "account"); });
 const locked = computed(() => busy.value || props.appearancePending);
@@ -443,14 +447,14 @@ function proceedPending() {
   else emit("back");
 }
 function discardAndLeave() {
+  guard.discard();
   if (accountPage.value) {
     cancelAccount();
     if (props.appearanceDirty) emit("cancelAppearance");
   } else if (props.tab === "security") {
     childDirty.password = false;
     childDirty.identities = false;
-  } else if (props.tab === "api") childDirty.tokens = false;
-  else if (props.tab === "ai") aiSection.value?.discard();
+  } else if (props.tab === "ai") aiSection.value?.discard();
   proceedPending();
 }
 function waitAppearanceSaved(): Promise<void> {
@@ -469,6 +473,8 @@ function waitAppearanceSaved(): Promise<void> {
 async function saveAndLeave() {
   dialogSaving.value = true;
   try {
+    await guard.save();
+    if (guard.dirty.value) return;
     if (accountPage.value) {
       // Both halves save as their own bars do: the account first, then the appearance; a refusal stays here.
       if (changed.value) {
@@ -483,7 +489,7 @@ async function saveAndLeave() {
     } else if (props.tab === "ai") {
       if (!(await aiSection.value?.save())) return;
     }
-    // Security and API drafts live inside their own forms; leaving discards them like "Zahodit".
+    // Security drafts live inside their own forms; leaving discards them like "Zahodit".
   } finally {
     dialogSaving.value = false;
   }
@@ -635,12 +641,12 @@ async function saveAndLeave() {
 
         <LoadingNote v-else-if="apiCatalogLoading && !apiCatalog" :label="ct.profilePage.loadingApi" />
         <ErrorState v-else-if="apiCatalogError && !apiCatalog" :title="ct.profilePage.apiFailed" :text="apiCatalogError" :busy="apiCatalogLoading" @retry="loadApiCatalog" />
-        <PersonalApiTokens v-else :initial-catalog="apiCatalog" :account-href="ownAccountHref" @catalog-updated="apiCatalog = $event" @dirty="childDirty.tokens = $event" @busy="childBusy.tokens = $event" />
+        <PersonalApiTokens v-else :initial-catalog="apiCatalog" :account-href="ownAccountHref" @catalog-updated="apiCatalog = $event" @busy="childBusy.tokens = $event" />
       </SettingsPage>
       </Transition>
     </SettingsShell>
 
-    <UnsavedChangesDialog :open="pendingNav !== null" :saving="dialogSaving" :can-save="canSaveSection" @stay="pendingNav = null" @discard="discardAndLeave" @save="saveAndLeave" />
+    <UnsavedChangesDialog :open="pendingNav !== null" :saving="dialogSaving" :can-save="canSaveSection" :message="guard.message.value" @stay="pendingNav = null" @discard="discardAndLeave" @save="saveAndLeave" />
     <ConfirmDialog :open="confirmReload" :title="ct.profilePage.reloadTitle" :confirm-label="ct.profilePage.reloadConfirm" confirm-icon="refresh" @confirm="reloadDiscarding" @cancel="confirmReload = false">
       <p>{{ ct.profilePage.reloadText }}</p>
     </ConfirmDialog>

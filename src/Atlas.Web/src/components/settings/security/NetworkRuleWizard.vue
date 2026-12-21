@@ -90,7 +90,7 @@ function confirm(proofId: string | null) {
 </script>
 
 <template>
-  <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="t.rule.label" :context="t.rule.context" :busy="busy" @cancel="emit('cancel')">
+  <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="[kind, name, cidr]" :label="t.rule.label" :context="t.rule.context" :busy="busy" @cancel="emit('cancel')">
     <template #kind>
       <ChoiceCards v-model="kind" :options="kindOptions" :label="t.rule.kindLabel" hide-label :columns="3" />
     </template>

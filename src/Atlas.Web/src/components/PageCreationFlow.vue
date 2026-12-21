@@ -309,7 +309,7 @@ async function create() {
   <div ref="root" class="page-creation-flow settings-ui" @keydown.esc="escape">
     <SettingsPage :title="asBoard ? t.flow.newBoard : asTemplate ? t.flow.newTemplate : deployment ? t.flow.newDeployment : t.flow.newPage" :description="asTemplate ? t.flow.templateDescription(space.name) : t.flow.spaceDescription(space.name)" :icon="asBoard ? 'layout-dashboard' : deployment ? 'list-checks' : 'file-plus'">
       <SettingsSection :label="asBoard ? t.flow.creatingBoard : asTemplate ? t.flow.creatingTemplate : t.flow.creatingPage">
-        <ProgressiveFlow v-model="step" :steps="steps" :label="asBoard ? t.flow.newBoard : asTemplate ? t.flow.newTemplate : t.flow.newPage" :busy="submitting" @next="create()" @cancel="emit('cancel')">
+        <ProgressiveFlow v-model="step" :steps="steps" :draft="dirty" :label="asBoard ? t.flow.newBoard : asTemplate ? t.flow.newTemplate : t.flow.newPage" :busy="submitting" @next="create()" @cancel="emit('cancel')">
           <template #details>
             <SettingsRow v-slot="{ id, describedBy }" :label="asBoard ? t.flow.titleOfBoard : asTemplate ? t.flow.titleOfTemplate : isDeployment ? t.flow.titleOfDeployment : t.flow.titleOfPage" :help="asTemplate ? t.flow.helpTemplate : asBoard ? t.flow.helpBoard : isDeployment ? t.flow.helpDeployment : t.flow.helpPage" stacked>
               <Input :id="id" v-model="title" name="page-title" :aria-describedby="describedBy" maxlength="200" required autocomplete="off" data-step-focus @keydown.enter="createOnEnter" @keydown.down="toSimilarPages" @focus="selectPrefilled" @input="nameTyped = true" />

@@ -99,7 +99,7 @@ const rowHref = computed(() => globalRowHref(router, props.embedded ? "" : path.
 const groupHref = (id: string) => settingsHref(`people/groups/${id}`);
 
 function granted(message: string) {
-  router.navigate(path.value);
+  router.visit(router.href(path.value));
   flash.notify(message);
   void load();
 }
@@ -162,7 +162,7 @@ async function revokeAll(proof: string | null) {
     <ErrorState v-if="error && !access" :title="t.common.loadAccessFailed" :text="error" :busy="loading" @retry="load()" />
     <LoadingNote v-else-if="!access" :label="t.common.loadingAccess" />
     <SettingsSection v-else :label="t.common.addAccess">
-      <PrincipalGrant :access="access" @done="granted" @cancel="router.navigate(path)" />
+      <PrincipalGrant :access="access" @done="granted" @cancel="router.visit(router.href(path))" />
     </SettingsSection>
   </SettingsPage>
 

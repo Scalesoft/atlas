@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { REDUCED_MOTION_PREVIEW } from "../../motion/aiMotion";
 import { defineComponent, h, ref } from "vue";
 import ProgressiveFlow from "./ProgressiveFlow.vue";
+import { createDirtyGuard, provideDirtyGuard } from "./dirtyGuard";
 import type { FlowStep } from "./types";
 
 enableAutoUnmount(afterEach);
@@ -15,7 +16,7 @@ const steps = (kind = false, fields = false): FlowStep[] => [
 
 // U2-14: one phase (Nová tabule: name and place) is a form with its button, not a stepper of one step.
 it("shows no progress for a single step", async () => {
-  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "details", label: "Nová tabule", steps: [{ id: "details", label: "Název", title: "Pojmenujte tabuli", manual: true, nextLabel: "Vytvořit tabuli" }] },
+  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "details", label: "Nová tabule", draft: "", steps: [{ id: "details", label: "Název", title: "Pojmenujte tabuli", manual: true, nextLabel: "Vytvořit tabuli" }] },
     slots: { details: '<input aria-label="Název" />' }, attachTo: document.body });
   expect(wrapper.find("[data-step-chip]").exists()).toBe(false);
   expect(wrapper.find("ol").exists()).toBe(false);
@@ -23,7 +24,7 @@ it("shows no progress for a single step", async () => {
 });
 
 it("reveals valid dependencies without navigation or submission and chips only focus", async () => {
-  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "kind", label: "Ukázka", steps: steps() }, slots: { kind: '<input aria-label="Druh" />', fields: '<input aria-label="Údaje" />', summary: "Shrnutí" }, attachTo: document.body });
+  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "kind", label: "Ukázka", draft: "", steps: steps() }, slots: { kind: '<input aria-label="Druh" />', fields: '<input aria-label="Údaje" />', summary: "Shrnutí" }, attachTo: document.body });
   expect(wrapper.find('[data-step="fields"]').exists()).toBe(false);
   expect(wrapper.text()).toContain("Údaje");
   expect(wrapper.find("[data-flow-next]").exists()).toBe(false);
@@ -44,7 +45,7 @@ it("reveals valid dependencies without navigation or submission and chips only f
 });
 
 it("keeps revealed summary but prevents stale submission after an earlier input becomes invalid", async () => {
-  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "kind", label: "Ukázka", steps: steps(true, true) }, slots: { summary: '<button type="button">Potvrdit</button>' } });
+  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "kind", label: "Ukázka", draft: "", steps: steps(true, true) }, slots: { summary: '<button type="button">Potvrdit</button>' } });
   await wrapper.setProps({ steps: steps(true, false) });
   expect(wrapper.find('[data-step="summary"]').exists()).toBe(true);
   expect(wrapper.get('[data-step="summary"] fieldset').attributes("disabled")).toBeDefined();
@@ -59,7 +60,7 @@ it("keeps revealed summary but prevents stale submission after an earlier input 
 it("keeps explicit operations as boundaries and reveals their result only when completed", async () => {
   const input: FlowStep = { id: "source", label: "Zdroj", title: "Zdroj", ready: true, manual: true, nextLabel: "Připravit náhled" };
   const review: FlowStep = { id: "review", label: "Náhled", title: "Náhled", ready: false, manual: true, nextLabel: "Importovat" };
-  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "source", label: "Import", steps: [input, review] } });
+  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "source", label: "Import", draft: "", steps: [input, review] } });
   await wrapper.get('[data-flow-next]').trigger("click");
   expect(wrapper.find('[data-step="review"]').exists()).toBe(false);
   await wrapper.setProps({ steps: [{ ...input, complete: true }, review], modelValue: "review" });
@@ -72,7 +73,7 @@ it("keeps explicit operations as boundaries and reveals their result only when c
 
 it("leads a press on a step that is not ready to its first invalid field instead of going on (UX cycle 1, SH-11)", async () => {
   const step: FlowStep = { id: "details", label: "Název", title: "Název", ready: false, manual: true, nextLabel: "Vytvořit" };
-  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "details", label: "Nová stránka", steps: [step] }, slots: { details: '<input name="title" required />' }, attachTo: document.body });
+  const wrapper = mount(ProgressiveFlow, { props: { modelValue: "details", label: "Nová stránka", draft: "", steps: [step] }, slots: { details: '<input name="title" required />' }, attachTo: document.body });
   await wrapper.get("[data-flow-next]").trigger("click");
   expect(wrapper.emitted("next")).toBeUndefined();
   expect(document.activeElement).toBe(wrapper.get('input[name="title"]').element);
@@ -101,7 +102,7 @@ function motion() {
     finish: async () => { for (const run of [...runs]) run.animation.dispatchEvent(new Event("finish")); await flushPromises(); },
   };
 }
-const live = (list: FlowStep[]) => mount(ProgressiveFlow, { attachTo: document.body, props: { modelValue: "kind", label: "Ukázka", steps: list }, slots: { summary: "Shrnutí", done: "Hotovo" }, global: { stubs: { Transition: false, TransitionGroup: false } } });
+const live = (list: FlowStep[]) => mount(ProgressiveFlow, { attachTo: document.body, props: { modelValue: "kind", label: "Ukázka", draft: "", steps: list }, slots: { summary: "Shrnutí", done: "Hotovo" }, global: { stubs: { Transition: false, TransitionGroup: false } } });
 const form = (wrapper: ReturnType<typeof live>) => [...wrapper.element.children].filter((child) => child.matches(".inline-reveal-root, .progressive-actions"));
 
 it("folds the form away while the final step unfolds and removes the steps when their fold ends", async () => {
@@ -246,7 +247,7 @@ it("returns focus to its opener when cancelled", async () => {
   const Host = defineComponent({ setup() {
     const open = ref(false);
     return () => h("div", [h("button", { id: "opener", onClick: () => (open.value = true) }, "Pozvat"),
-      open.value ? h(ProgressiveFlow, { modelValue: "kind", label: "Pozvat", steps: steps(), autofocus: true, onCancel: () => (open.value = false) }, { kind: () => h("input", { "aria-label": "Druh" }) }) : null]);
+      open.value ? h(ProgressiveFlow, { modelValue: "kind", label: "Pozvat", draft: "", steps: steps(), autofocus: true, onCancel: () => (open.value = false) }, { kind: () => h("input", { "aria-label": "Druh" }) }) : null]);
   } });
   const wrapper = mount(Host, { attachTo: document.body });
   const opener = wrapper.get("#opener").element as HTMLElement;
@@ -257,4 +258,25 @@ it("returns focus to its opener when cancelled", async () => {
   await flushPromises();
   expect(wrapper.find(".progressive-flow").exists()).toBe(false);
   expect(document.activeElement).toBe(opener);
+});
+
+// Every wizard states its draft, so leaving any of them asks; saved (the final step) or put back as it was, it does not.
+it("holds what was filled in until it is saved", async () => {
+  const guard = createDirtyGuard();
+  const draft = ref({ name: "" }), current = ref("kind");
+  mount(defineComponent({
+    setup() { provideDirtyGuard(guard); return () => h(ProgressiveFlow, { modelValue: current.value, "onUpdate:modelValue": (value: string) => (current.value = value), label: "Pozvat", steps: steps(true, true), draft: draft.value }); },
+  }));
+  expect(guard.dirty.value).toBe(false);
+  draft.value = { name: "Jana" };
+  await flushPromises();
+  expect(guard.dirty.value).toBe(true);
+  expect(guard.canSave.value).toBe(false);
+  draft.value = { name: "" };
+  await flushPromises();
+  expect(guard.dirty.value).toBe(false);
+  draft.value = { name: "Jana" };
+  current.value = "done";
+  await flushPromises();
+  expect(guard.dirty.value).toBe(false);
 });

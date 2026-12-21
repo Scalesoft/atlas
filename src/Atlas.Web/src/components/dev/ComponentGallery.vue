@@ -666,7 +666,7 @@ const steps: FlowStep[] = [
           <p>Vyberte druh a napište název: další část se ihned plynule rozbalí, bez Další. Dřívější volby zůstávají viditelné. Chips ukazují aktuální platnost; kliknutí jen zaměří otevřenou část. Barva se přelévá a fajfka se vykreslí při dokončení.</p>
           <p>Potom název smažte: otevřený souhrn zůstane, přepočítá se, ukáže chybějící část a zablokuje potvrzení. Doplňte ho a potvrďte samostatným tlačítkem. Omezený pohyb zachová jemné prolnutí.</p>
           <ResultBanner v-if="progressiveSaved" :message="`Ukázka potvrzena: ${progressiveSaved}. Nic se neuložilo.`" @dismiss="progressiveSaved = ''" />
-          <ProgressiveFlow v-model="progressiveStep" :steps="progressiveSteps" label="Ukázka průběžného formuláře" @next="confirmProgressive" @cancel="progressiveType = ''; progressiveName = ''; progressiveSaved = ''">
+          <ProgressiveFlow v-model="progressiveStep" :steps="progressiveSteps" :draft="[progressiveType, progressiveName]" label="Ukázka průběžného formuláře" @next="confirmProgressive" @cancel="progressiveType = ''; progressiveName = ''; progressiveSaved = ''">
             <template #type><OptionPills v-model="progressiveType" :options="[{ value: 'personal', label: 'Osobní' }, { value: 'team', label: 'Týmový' }]" label="Druh přehledu" /></template>
             <template #name><SettingsRow v-slot="{ id }" label="Název přehledu"><Input :id="id" v-model="progressiveName" placeholder="Například Provoz" /></SettingsRow></template>
             <template #summary><SummaryList :items="[{ key: 'type', icon: 'layout-dashboard', label: 'Druh', value: progressiveType === 'team' ? 'Týmový' : progressiveType ? 'Osobní' : 'Vyberte druh' }, { key: 'name', icon: 'pencil', label: 'Název', value: progressiveName.trim() || 'Doplňte název' }]" label="Aktuální souhrn ukázky" /></template>
@@ -806,7 +806,7 @@ const steps: FlowStep[] = [
             <p><strong>Průvodce pro delší proces:</strong> horní postup odděluje zadání sítě, kontrolu dopadu a potvrzení. Postupné odkrývání řeší závislosti polí a může fungovat i uvnitř jednoho kroku. Používejte stejné komponenty polí; dva způsoby navigace pro tentýž use case nezavádějte. <a class="st-link" :href="router.href('layouts')">Krátký formulář s odkrýváním →</a></p>
             <ResultBanner v-if="completed" message="Ukázka dokončena. Nic se neuložilo." @dismiss="completed = false" />
             <SettingsSection label="Ukázkový průvodce sítí">
-              <StepFlow v-model="step" :steps="steps" label="Sítě a proxy" @cancel="step = 'range'; completed = false" @next="completed = $event.id === 'confirm'">
+              <StepFlow v-model="step" :steps="steps" :draft="name" label="Sítě a proxy" @cancel="step = 'range'; completed = false" @next="completed = $event.id === 'confirm'">
                 <template #vpn><p>Firemní VPN — ukázková volba.</p></template>
                 <template #range>
                   <SettingsRow v-slot="{ id, describedBy }" label="Název" help="Jak se síť zobrazí v seznamu, diagnostice a auditu." stacked>

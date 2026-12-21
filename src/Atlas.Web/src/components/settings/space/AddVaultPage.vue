@@ -79,7 +79,7 @@ function open(result: VaultWizardResult) {
         :list-files="listFiles"
         @done="done"
         @open="open"
-        @cancel="router.navigate(backPath)"
+        @cancel="router.visit(router.href(backPath))"
       />
     </SettingsSection>
   </SettingsPage>

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import t from "../../i18n/settings-flow";
-import { onBeforeUnmount, ref, useId } from "vue";
+import { computed, onBeforeUnmount, ref, useId } from "vue";
 import AtlasIcon from "../AtlasIcon.vue";
 import { FEEDBACK_HOLD_MS } from "../../motion/aiMotion";
 import { Button } from "../ui/button";
+import { useDraftGuard } from "./dirtyGuard";
+import { disclosureHooks } from "./disclosure";
 
 /**
  * A secret shown exactly once (a new vault's master password). It can be revealed and copied;
  * continuing requires confirming it has been stored, and afterwards the value is gone from the
- * page. The parent must drop its own copy on `done`.
+ * page. The parent must drop its own copy on `done`. Until then leaving asks first: nobody can read it again.
  */
 const props = withDefaults(defineProps<{ value: string; label?: string; note?: string; confirmLabel?: string; finishedText?: string }>(), {
   label: undefined,
@@ -21,18 +23,22 @@ const uid = useId();
 const visible = ref(false);
 const stored = ref(false);
 const copied = ref(false);
+const copyFailed = ref(false);
 const finished = ref(false);
 const shown = ref(props.value);
 let timer: ReturnType<typeof setTimeout> | undefined;
+useDraftGuard(computed(() => !finished.value), { message: t.oneTime.leave });
 
 async function copy() {
   try {
     await navigator.clipboard.writeText(shown.value);
     copied.value = true;
+    copyFailed.value = false;
     clearTimeout(timer);
     timer = setTimeout(() => (copied.value = false), FEEDBACK_HOLD_MS);
   } catch {
     copied.value = false;
+    copyFailed.value = true;
   }
 }
 function finish() {
@@ -66,6 +72,9 @@ onBeforeUnmount(() => {
           <AtlasIcon :name="copied ? 'check' : 'copy'" :size="15" :class="{ 'ots-copied': copied }" /><span class="ots-label" :data-sizer="t.oneTime.copied">{{ copied ? t.oneTime.copied : t.oneTime.copy }}</span>
         </Button>
       </div>
+      <Transition :css="false" v-bind="disclosureHooks">
+        <p v-if="copyFailed" class="ots-copy-failed" role="alert"><AtlasIcon name="triangle-alert" :size="15" />{{ t.oneTime.copyFailed }}</p>
+      </Transition>
       <label class="ots-confirm">
         <input v-model="stored" type="checkbox" />
         <span>{{ confirmLabel ?? t.oneTime.confirm }}</span>
@@ -89,6 +98,7 @@ onBeforeUnmount(() => {
 .ots-label { display: inline-flex; flex-direction: column; align-items: center; }
 .ots-label::after { content: attr(data-sizer); height: 0; overflow: hidden; visibility: hidden; }
 .ots-copied { animation: st-pop var(--atlas-motion-pop) var(--atlas-ease-out); color: var(--success); }
+.ots-copy-failed { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--error); font-size: 13px; font-weight: 550; }
 .ots-confirm { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
 .ots-confirm input { width: 17px; height: 17px; accent-color: var(--accent); }
 .ots-actions { display: flex; justify-content: flex-end; }

@@ -16,7 +16,6 @@ import SettingsSection from "../SettingsSection.vue";
 import StatusBadge from "../StatusBadge.vue";
 import SubjectAvatar from "../SubjectAvatar.vue";
 import { useSettingsContext } from "../context";
-import { useDirtyGuard } from "../dirtyGuard";
 import { useSettingsFlash } from "../flash";
 import { locale } from "../../../i18n";
 import t from "../../../i18n/settings-people";
@@ -51,7 +50,6 @@ const requests = useAccessRequestFeed();
 const context = useSettingsContext();
 const router = useSettingsRoute();
 const flash = useSettingsFlash();
-const guard = useDirtyGuard();
 
 // The server answers one page (adminPageLimit rows) of the accounts matching the typed search; `more` = a full page, so another may follow.
 const users = ref<DirectoryUser[]>([]);
@@ -190,19 +188,14 @@ const statusOptions = computed<ChoiceOption[]>(() => {
 const takenUsernames = computed(() => users.value.map((user) => user.username));
 const submitInvite = (draft: InviteDraft, proof?: string | null) => adminApi.createUser(draft, proof);
 async function invited(invitation: Invitation) {
-  if (guard) guard.dirty.value = false;
-  router.navigate("people/accounts");
+  router.visit(router.href("people/accounts"));
   const name = invitation.user?.displayName ?? t.accounts.newAccount;
   flash.notify(t.accounts.invited(name), { icon: "user-check", highlight: invitation.user?.id });
   // The new row rises in highlighted once the directory is read again.
   await load();
 }
 function cancelInvite() {
-  if (guard) guard.dirty.value = false;
-  router.navigate("people/accounts");
-}
-function setDirty(value: boolean) {
-  if (guard) guard.dirty.value = value;
+  router.visit(router.href("people/accounts"));
 }
 
 // Refresh 2.5 (board 09): people as an aligned table with their groups. Memberships come from the groups' member lists,
@@ -338,7 +331,7 @@ function replace(saved: DirectoryUser) {
     <LoadingNote v-else-if="!loaded || finding" :label="t.accounts.loading" />
 
     <SettingsSection v-else-if="mode === 'new'" :label="t.accounts.inviteTitle">
-      <InviteAccountWizard :submit="submitInvite" :taken-usernames="takenUsernames" @done="invited" @cancel="cancelInvite" @dirty="setDirty" />
+      <InviteAccountWizard :submit="submitInvite" :taken-usernames="takenUsernames" @done="invited" @cancel="cancelInvite" />
     </SettingsSection>
 
     <EmptyState v-else-if="mode === 'detail'" icon="account" :title="t.accounts.notFound" :text="t.accounts.notFoundText">

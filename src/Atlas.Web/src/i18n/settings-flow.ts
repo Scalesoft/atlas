@@ -114,6 +114,8 @@ const cs = {
     hide: "Skrýt",
     copied: "Zkopírováno",
     copy: "Kopírovat",
+    copyFailed: "Hodnotu se nepodařilo zkopírovat. Zobrazte ji a zkopírujte ručně.",
+    leave: "Hodnota se zobrazuje jen jednou a ještě jste nepotvrdili, že ji máte uloženou. Když odejdete, už ji nikdo nezobrazí.",
     next: "Pokračovat",
   },
   suggestion: { label: "Návrh", apply: "Použít", dismiss: "Zahodit", stale: "Návrh už neodpovídá textu.", applied: "Použito", why: "Důvod návrhu" },

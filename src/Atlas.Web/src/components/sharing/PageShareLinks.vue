@@ -189,7 +189,7 @@ onUnmounted(() => { disposed = true; issued.value = undefined; });
       </template>
       <InlineReveal :open="creating">
         <div class="page-links-create" role="group" :aria-label="t.links.newLinkLabel">
-          <ProgressiveFlow v-model="step" :steps="steps" :label="t.links.newLinkLabel" :busy="createBusy" @next="create" @cancel="stopCreating">
+          <ProgressiveFlow v-model="step" :steps="steps" :draft="[name, days, customExpiry]" :label="t.links.newLinkLabel" :busy="createBusy" @next="create" @cancel="stopCreating">
             <template #name>
               <SettingsRow v-slot="{ id, describedBy }" :label="t.links.linkName" :help="t.links.linkNameHelp">
                 <input :id="id" v-model="name" class="st-input" name="name" maxlength="100" autocomplete="off" :aria-describedby="describedBy" data-step-focus />

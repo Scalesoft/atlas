@@ -7,12 +7,14 @@ import { Button } from "../ui/button";
 import { DisclosureGroup } from "./disclosure";
 import FlowProgress from "./FlowProgress.vue";
 import InlineReveal from "./InlineReveal.vue";
+import { useDraftGuard } from "./dirtyGuard";
 import type { FlowStep } from "./types";
 
 // Field dependencies reveal themselves; only manual operations and confirmation need an action.
 // `autofocus`: a flow opened by a button (Přidat přístup, Pozvat člověka…) starts with the caret in its first field
 // (`[data-step-focus]`, else the first control of the current step), and Esc is its Zrušit (UX cycle 5, AD5-1).
-const props = withDefaults(defineProps<{ steps: FlowStep[]; label: string; context?: string; busy?: boolean; cancelLabel?: string; cancelDisabled?: boolean; autofocus?: boolean }>(), { context: undefined, busy: false, cancelLabel: undefined, cancelDisabled: false, autofocus: false });
+// `draft`: everything the person has chosen and typed so far. Once it differs from what the flow opened with, leaving asks, until a `final` step.
+const props = withDefaults(defineProps<{ steps: FlowStep[]; draft: unknown; label: string; context?: string; busy?: boolean; cancelLabel?: string; cancelDisabled?: boolean; autofocus?: boolean }>(), { context: undefined, busy: false, cancelLabel: undefined, cancelDisabled: false, autofocus: false });
 const current = defineModel<string>({ required: true });
 const emit = defineEmits<{ next: [step: FlowStep]; cancel: [] }>();
 const uid = useId();
@@ -20,6 +22,8 @@ const root = ref<HTMLElement>();
 const revealed = ref(new Set<string>());
 const final = computed(() => props.steps.find((item) => item.id === current.value && item.final));
 const inputs = computed(() => props.steps.filter((item) => !item.final));
+const opened = JSON.stringify(props.draft);
+useDraftGuard(computed(() => !final.value && JSON.stringify(props.draft) !== opened));
 const passes = (item: FlowStep) => item.ready !== false && (!(item.manual || item.hideNext) || item.complete === true);
 const boundary = computed(() => {
   const index = inputs.value.findIndex((item, index) => !passes(item) || index === inputs.value.length - 1);

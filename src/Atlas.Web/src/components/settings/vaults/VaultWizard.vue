@@ -287,7 +287,7 @@ function finish() {
 </script>
 
 <template>
-  <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="t.wizard.label" :context="space ? t.wizard.inSpace(space.label) : t.wizard.vaults" :busy="busy" @next="onNext" @cancel="emit('cancel')">
+  <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="[mode, spaceId, locationId, newLocation, name, fileName, attachFile, password, attachPassword]" :label="t.wizard.label" :context="space ? t.wizard.inSpace(space.label) : t.wizard.vaults" :busy="busy" @next="onNext" @cancel="emit('cancel')">
     <template #mode>
       <ChoiceCards v-model="mode" :options="modeOptions" :label="t.wizard.whatLabel" hide-label :columns="2" size="hero" />
     </template>

@@ -6,14 +6,15 @@ import { api, post } from "../../api";
 vi.mock("../../api", async (original) => ({ ...(await original<object>()), api: vi.fn(), post: vi.fn() }));
 // The module forms are the real settings forms; here they only report a draft through the host's guard.
 vi.mock("../settings/general/OidcModule.vue", async () => {
-  const { defineComponent, h } = await import("vue");
-  const { useDirtyGuard } = await import("../settings/dirtyGuard");
+  const { defineComponent, h, ref } = await import("vue");
+  const { useDraftGuard } = await import("../settings/dirtyGuard");
   return {
     __esModule: true,
     default: defineComponent({
       setup() {
-        const guard = useDirtyGuard();
-        return () => h("div", [h("button", { onClick: () => guard && (guard.dirty.value = true) }, "Edit config"), h("button", { onClick: () => guard && (guard.dirty.value = false) }, "Cancel config")]);
+        const dirty = ref(false);
+        useDraftGuard(dirty);
+        return () => h("div", [h("button", { onClick: () => (dirty.value = true) }, "Edit config"), h("button", { onClick: () => (dirty.value = false) }, "Cancel config")]);
       },
     }),
   };

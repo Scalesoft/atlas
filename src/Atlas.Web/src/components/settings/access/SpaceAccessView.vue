@@ -93,7 +93,7 @@ const description = computed(() =>
     : t.space.descriptionScoped,
 );
 function added(message: string) {
-  router.navigate(props.base);
+  router.visit(router.href(props.base));
   flash.notify(message);
   context.accessChanged();
 }
@@ -116,7 +116,7 @@ function onLoaded(access: ResourceAccessState) {
 
   <SettingsPage v-else-if="section === 'new'" key="new" :title="t.space.add" :description="t.space.newDescription(spaceName)" :back="{ href: router.href(base), label: center ? spaceName : t.space.access }">
     <SettingsSection :label="t.space.newLabel(spaceName)">
-      <ResourceGrantFlow kind="space" :id="spaceId" :name="targetName('space', spaceName)" @done="added" @cancel="router.navigate(base)" />
+      <ResourceGrantFlow kind="space" :id="spaceId" :name="targetName('space', spaceName)" @done="added" @cancel="router.visit(router.href(base))" />
     </SettingsSection>
   </SettingsPage>
 

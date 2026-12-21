@@ -47,7 +47,6 @@ const testing = ref("");
 const testError = ref<Record<string, string>>({});
 /** Index of the provider in the wizard, "new" for a new one, null when the list is shown. */
 const editing = ref<number | "new" | null>(null);
-const wizardDirty = ref(false);
 /** The fresh sign-in of the save: open while it is asked for, the proof it gave while the save runs. */
 const confirming = ref(false), attempt = ref(0);
 let proof: string | null = null, refused = false;
@@ -87,11 +86,8 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
     notice.value = t.oidc.saved;
   },
 });
-const pending = computed(() => dirty.value || wizardDirty.value);
-
 function discard() {
   editing.value = null;
-  wizardDirty.value = false;
   reset();
 }
 function reloadAfterConflict() {
@@ -100,9 +96,8 @@ function reloadAfterConflict() {
   void load();
 }
 
-const guard = useDraftGuard(pending, { save, discard });
-// While the wizard is open its draft is not part of the configuration yet: leaving can only discard it.
-watch(editing, (value) => guard?.register(value === null ? { save, discard } : { discard }));
+// While the wizard is open it holds its own draft: that one is not part of the configuration yet, so leaving can only discard it.
+useDraftGuard(dirty, { save, discard });
 
 function startAdding() {
   if (providers.value.length >= maxOidcProviders) return;
@@ -115,11 +110,9 @@ function applyProvider(provider: OidcProviderDraft) {
     if (!origin.value.trim()) origin.value = location.origin;
   } else if (editing.value !== null) providers.value.splice(editing.value, 1, provider);
   editing.value = null;
-  wizardDirty.value = false;
 }
 function cancelWizard() {
   editing.value = null;
-  wizardDirty.value = false;
 }
 function originMissing() {
   return providers.value.length > 0 && !origin.value.trim();
@@ -202,7 +195,7 @@ onBeforeUnmount(() => {
       <!-- The list and the wizard swap like the tabs and the authentication parts do: the old one leaves, the new one rises in. -->
       <Transition name="st-step" mode="out-in">
       <SettingsSection v-if="editing !== null" key="wizard" :label="editing === 'new' ? t.oidc.wizardAdd : t.oidc.wizardEdit">
-        <OidcProviderWizard :key="String(editing)" :provider="editedProvider" :taken-ids="takenIds" :origin="shownOrigin" @done="applyProvider" @cancel="cancelWizard" @dirty="wizardDirty = $event" />
+        <OidcProviderWizard :key="String(editing)" :provider="editedProvider" :taken-ids="takenIds" :origin="shownOrigin" @done="applyProvider" @cancel="cancelWizard" />
       </SettingsSection>
 
       <div v-else key="list" class="oidc-list">

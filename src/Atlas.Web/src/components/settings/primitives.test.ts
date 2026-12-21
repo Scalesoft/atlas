@@ -31,6 +31,8 @@ import TileCard from "./TileCard.vue";
 import { Switch } from "../ui/switch";
 import { Checkbox } from "../ui/checkbox";
 import { provideReauthEnvironment } from "./useReauth";
+import { createDirtyGuard, provideDirtyGuard } from "./dirtyGuard";
+import { hasUnsavedWork } from "../../lib/unsavedWork";
 import type { ActivityItem } from "./activity";
 import type { ChoiceOption } from "./types";
 
@@ -327,6 +329,30 @@ describe("choices and states", () => {
     await wrapper.get("[data-one-time-done]").trigger("click");
     expect(wrapper.emitted("done")).toHaveLength(1);
     expect(wrapper.html()).not.toContain("tajne-heslo-123");
+  });
+
+  it("OneTimeSecret keeps the reader from leaving until the secret is stored, and says when it could not be copied", async () => {
+    const guard = createDirtyGuard();
+    const wrapper = mount(defineComponent({
+      setup() { provideDirtyGuard(guard); return () => h(OneTimeSecret, { value: "tajne-heslo-123" }); },
+    }));
+    expect(guard.dirty.value).toBe(true);
+    expect(guard.canSave.value).toBe(false);
+    expect(guard.message.value).toContain("jen jednou");
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => { throw new Error("denied"); } } });
+    await wrapper.findAll("button")[1]!.trigger("click");
+    await flushPromises();
+    vi.unstubAllGlobals();
+    expect(wrapper.get('[role="alert"]').text()).toContain("zkopírovat");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    await wrapper.get("[data-one-time-done]").trigger("click");
+    expect(guard.dirty.value).toBe(false);
+
+    // Outside a settings surface (a page's sharing) closing the tab asks.
+    const alone = mount(OneTimeSecret, { props: { value: "https://wiki.example.test/s/abc" } });
+    expect(hasUnsavedWork()).toBe(true);
+    alone.unmount();
+    expect(hasUnsavedWork()).toBe(false);
   });
 
   it("ui Switch and Checkbox are the shadcn primitives with their roles", async () => {

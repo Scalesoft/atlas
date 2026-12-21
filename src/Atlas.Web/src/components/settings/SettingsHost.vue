@@ -162,7 +162,7 @@ async function saveAndLeave() {
     <GlobalSettings v-if="scope === 'global'" />
     <PersonPage v-else-if="scope === 'person' && contactId" :key="contactId" :contact-id="contactId" />
     <SpaceSettings v-else-if="spaceId" :key="spaceId" :space-id="spaceId" />
-    <UnsavedChangesDialog :open="!!pending" :saving="saving" :can-save="guard.canSave.value" @stay="pending = undefined" @discard="discardAndLeave" @save="saveAndLeave" />
+    <UnsavedChangesDialog :open="!!pending" :saving="saving" :can-save="guard.canSave.value" :message="guard.message.value" @stay="pending = undefined" @discard="discardAndLeave" @save="saveAndLeave" />
   </div>
 </template>
 

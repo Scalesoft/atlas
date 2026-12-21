@@ -43,7 +43,7 @@ import { dismissOut, popStatus, revealHeight } from "../../motion/aiMotion";
  * used yet says so in its row. A token outlives the session that issues it, so issuing one is confirmed by a fresh sign-in
  * (ConfirmWithReauth in the summary step, SEC-A-2); the ten-minute window keeps a series of tokens cheap.
  */
-const emit = defineEmits<{ dirty: [value: boolean]; busy: [value: boolean]; catalogUpdated: [value: TokenCatalog] }>();
+const emit = defineEmits<{ busy: [value: boolean]; catalogUpdated: [value: TokenCatalog] }>();
 interface TokenInfo {
   id: string;
   name: string;
@@ -170,8 +170,6 @@ const expiresPreview = computed(() => (daysError.value ? "" : formatDate(new Dat
 const accessLabel = computed(() => apiLevelInfo[draft.access].label);
 const channelsLabel = computed(() => apiChannels(draft.channels).map((channel) => apiChannelInfo[channel].label).join(t.tokens.and));
 const channelsError = computed(() => (draft.channels.length ? "" : t.tokens.channelsError));
-const drafted = computed(() => creating.value && !issued.value && (!!draft.name.trim() || draft.access !== "read" || draft.channels.join() !== "rest" || days.value !== 90));
-watch(computed(() => drafted.value || !!issued.value), (value) => emit("dirty", value), { flush: "sync" });
 watch(busy, (value) => emit("busy", value), { flush: "sync" });
 
 const steps = computed<FlowStep[]>(() => [
@@ -344,7 +342,6 @@ onUnmounted(() => {
   disposeDocs?.(); disposeDocs = undefined;
   disposed = true;
   issued.value = undefined;
-  emit("dirty", false);
   emit("busy", false);
 });
 </script>
@@ -355,7 +352,7 @@ onUnmounted(() => {
     <ErrorState v-else-if="loadError && !catalog" :title="t.tokens.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <Transition v-else-if="catalog" name="st-step" mode="out-in" @before-leave="rememberHeight" @enter="easeHeight" @after-enter="entered">
       <SettingsSection v-if="creating" key="create" :label="t.tokens.newToken">
-        <ProgressiveFlow v-model="step" :steps="steps" :label="t.tokens.newToken" :context="t.tokens.newTokenContext" :busy="busy" @cancel="leaveCreate()">
+        <ProgressiveFlow v-model="step" :steps="steps" :draft="draft" :label="t.tokens.newToken" :context="t.tokens.newTokenContext" :busy="busy" @cancel="leaveCreate()">
           <template #name>
             <SettingsRow v-slot="{ id, describedBy }" :label="t.tokens.tokenName" :help="t.tokens.maxChars" stacked>
               <Input :id="id" v-model="draft.name" maxlength="100" :placeholder="t.tokens.namePlaceholder" autocomplete="off" :aria-describedby="describedBy" data-step-focus data-token-name />

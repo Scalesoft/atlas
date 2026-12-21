@@ -142,7 +142,7 @@ function onNext(current: FlowStep) {
 
 <template>
   <div ref="root" class="grant-flow">
-    <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="g.add" :context="caption" :busy="busy" @next="onNext" @cancel="emit('cancel')">
+    <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="[kind, subjectId, level, startAt, expiresAt]" :label="g.add" :context="caption" :busy="busy" @next="onNext" @cancel="emit('cancel')">
       <template #kind>
         <ChoiceCards :model-value="kind" :options="kindOptions" :label="g.kind.label" hide-label :columns="2" @update:model-value="selectKind" />
       </template>
