@@ -198,6 +198,39 @@ public sealed class ServerCheckpointTests
             """, ("page", Guid.Parse(page.Id))));
     }
 
+    /// <summary>5.5 (SYNC-6): the checkpoint that ended without storing is asked for again while others type, not only when everyone leaves.</summary>
+    [PostgreSqlFact]
+    public async Task A_tail_whose_checkpoint_could_not_be_stored_is_tried_again_while_a_colleague_types()
+    {
+        await using var f = await McpSite.CreateAsync(services: services =>
+        {
+            CollaborationContentGuardHttpTests.BrowserSeeds(services);
+            services.Replace(ServiceDescriptor.Singleton(new MarkdownSyncOptions { ServerCheckpointInterval = TimeSpan.FromMilliseconds(500) }));
+        });
+        var (live, page, generation) = await McpLiveWriteTests.OpenLiveAsync(f);
+        await using var hub = live.Hub;
+        var (second, _) = await SecondWriterAsync(f, live.DocumentId);
+        await using var other = second;
+        var first = Typed([], "Text A. První.");
+        Assert.Equal(1L, await live.Hub.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), first));
+        await RevokeAsync(f, live.UserId);
+        // His checkpoint ends with nobody to store it as (later than this it would only find the colleague's text too).
+        await Task.Delay(TimeSpan.FromSeconds(6));
+
+        var updates = new List<byte[]> { first };
+        for (var n = 2; n <= 66; n++)
+        {
+            await Task.Delay(60); // under the hub's updates per second
+            var update = Typed(updates, $"Text B. Druhý {n}.", paragraph: 3);
+            Assert.Equal(n, await second.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), update));
+            updates.Add(update);
+        }
+
+        await WaitForAsync(async () => await SavedAsync(f, page.Id) is { } saved && !saved.EndsWith(":0", StringComparison.Ordinal));
+        Assert.Contains("První.", (string)(await f.Site.ScalarAsync(
+            "SELECT \"Markdown\" FROM \"PageRevision\" WHERE \"PageId\"=@page AND \"ActiveTo\" IS NULL", ("page", Guid.Parse(page.Id))))!);
+    }
+
     private static async Task CheckpointAsync(McpSite f, string pageId, object? generation)
     {
         await using var scope = f.Site.Services.CreateAsyncScope();
