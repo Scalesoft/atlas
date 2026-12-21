@@ -123,7 +123,7 @@ describe("document collaboration lifecycle", () => {
     const collaboration = { documentId: "page", generation: "bundle", currentVersion: 4, readOnly: false };
     wrapper = shallowMount(DocumentEditor, { props: { ...props, readonly: false, collaboration } });
     await flushPromises();
-    expect(openBundledCollaboration).toHaveBeenCalledExactlyOnceWith(collaboration, props.identity);
+    expect(openBundledCollaboration).toHaveBeenCalledExactlyOnceWith(collaboration, props.identity, expect.any(Function));
     expect(joinPageCollaboration).not.toHaveBeenCalled();
     expect(wrapper.getComponent({ name: "MarkdownEditor" }).props("collaboration")).toBe(adapter);
   });
@@ -132,7 +132,7 @@ describe("document collaboration lifecycle", () => {
     vi.mocked(joinPageCollaboration).mockResolvedValue({ lease: { documentId: "page", generation: "joined", currentVersion: 4 }, adapter: {} as MarkdownCollaborationAdapter });
     wrapper = shallowMount(DocumentEditor, { props: { ...props, readonly: false, collaboration: { documentId: "page", generation: "bundle", currentVersion: 4, readOnly: false } } });
     await flushPromises();
-    expect(joinPageCollaboration).toHaveBeenCalledExactlyOnceWith("page", props.identity, false);
+    expect(joinPageCollaboration).toHaveBeenCalledExactlyOnceWith("page", props.identity, false, undefined, expect.any(Function));
   });
   // UX open blink: the body showed the page with nothing in it for the editor's whole build, and the joining line pushed the page down.
   it("keeps the page's skeleton until the bundled editor stands, then keeps that very editor through the session's arrival", async () => {
@@ -325,7 +325,7 @@ describe("document collaboration lifecycle", () => {
     expect(offline).toHaveLength(4);
     for (const status of offline)
       expect(status).toEqual({ enabled: true, generation: "session", canSave: false, checkpointReady: false, sourceCheckpointReady: false, connection: "offline",
-        pendingChanges: 1, error: null, projectionSave: "current", currentVersion: 3 });
+        pendingChanges: 1, error: null, projectionSave: "current", currentVersion: 3, unsent: true });
     // Nobody was here: an empty list again is no news (d8a06fbd1, the avatars stopped re-measuring per change).
     expect(wrapper.emitted("collaborationPeers")).toBeUndefined();
     // Transport back but the outbox not yet acknowledged: still not savable.
@@ -405,7 +405,7 @@ describe("document collaboration lifecycle", () => {
     vi.mocked(joinPageCollaboration).mockReturnValue(new Promise(() => {}));
     wrapper = mount(DocumentEditor, { props: { ...props, readonly: false }, attachTo: document.body });
     await flushPromises();
-    expect(joinPageCollaboration).toHaveBeenCalledExactlyOnceWith("page", props.identity, false);
+    expect(joinPageCollaboration).toHaveBeenCalledExactlyOnceWith("page", props.identity, false, undefined, expect.any(Function));
     await vi.waitFor(() => expect(wrapper!.get(".tiptap").attributes("contenteditable")).toBe("false"));
     // The page's status chip says a slow join (documentNotice); the document itself never carries the line.
     expect(wrapper.text()).not.toContain("Připojujeme");

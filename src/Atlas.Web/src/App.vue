@@ -39,6 +39,7 @@ import {
   ApiError,
   clearCsrf,
   errorMessage,
+  isTransientFailure,
   dropEarlyReads,
   onSessionEnded,
   post,
@@ -315,6 +316,8 @@ import { truncatedTitle } from "./lib/truncatedTitle";
 import { clearOnEscape } from "./lib/searchKeys";
 import { forgetUnsavedWork, hasUnsavedWork } from "./lib/unsavedWork";
 import { createCheckpointScheduler, untilQuiet } from "./editor/pageAutosave";
+import { forgetUnsentText, holdUnsentText, setUnsentAccount, untilDelivered, unsentTextLeft } from "./editor/unsentText";
+import UnsentTextNotice from "./components/UnsentTextNotice.vue";
 import { contactApi } from "./contacts/contactApi";
 import { forgetPageReferences, seedPageReferences } from "./linking/pageReferenceAnswers";
 import { forgetPageConnections } from "./pageConnections";
@@ -445,7 +448,7 @@ async function loadPublicShare() {
 const wikiName = computed(() => status.value?.workspaceName?.trim() || "Atlas");
 const user = ref<User>();
 // The account's own live channel is the session's, set at sign-in and cleared at sign-out (accountChannel.ts).
-watch(() => user.value?.id, id => { liveAccount.value = id; setLexiconAccount(id ?? null); if (id) void loadPreferredColors(); }, { immediate: true });
+watch(() => user.value?.id, id => { liveAccount.value = id; setLexiconAccount(id ?? null); setUnsentAccount(id); if (id) void loadPreferredColors(); }, { immediate: true });
 // The sidebar's Oznámení badge and the signal an open inbox reloads with (user: channel of the one live connection).
 const { unread: unreadNotifications, signal: notificationSignal } = useUnreadNotifications(computed(() => user.value?.id));
 const loading = ref(true);
@@ -1640,14 +1643,14 @@ function completeSetup() {
     toaster.success(t.toast.wikiReady);
   });
 }
-/** A component's own unconfirmed input on the page (an OpenAPI YAML draft, the page source draft): the component asks about it. */
-const documentDraft = () => detailDirty.value || sourceDirty.value;
+/** A component's own unconfirmed input on the page (an OpenAPI YAML draft, the page source draft, typing behind a lost connection): the component asks about it. */
+const documentDraft = () => detailDirty.value || sourceDirty.value || !!collaborationStatus.value?.unsent;
 /** Something is still being saved or set up: the reader stays until it is done. */
 const leaveBlocked = () => moduleSetup.value || profilePending.value || profileBusy.value || templateBusy.value || pdfExportBusy.value;
 const unsaved = () => settingsDirty.value || pdfExportDirty.value || profileDirty.value || appearanceDirty.value || templateDirty.value;
 /**
  * Whether the reader may go on now. The page asks nothing (3.6-B, decision 7): its last changes go as a checkpoint on the way, and
- * until then they live in the page's shared session. Only a component with an unconfirmed input asks, for itself; other unsaved work
+ * the session goes on without its editor until the server has them (editor/unsentText); only a lost connection makes the editor ask. Only a component with an unconfirmed input asks, for itself; other unsaved work
  * (settings, a creation flow, the profile) asks with the shared UnsavedChangesDialog (Zahodit / Zůstat), never window.confirm. Once
  * answered, `resume` continues where the reader was going (`leaveRequest`).
  */
@@ -1673,6 +1676,7 @@ function askComponentDraft(fromHistory: boolean, resume?: () => void) {
 async function resolveComponentDrafts() {
   if (detailDirty.value && !((await editor.value?.resolveDetailDraft()) ?? true)) return false;
   if (sourceDirty.value && !((await editor.value?.resolveSourceDraft()) ?? true)) return false;
+  if (collaborationStatus.value?.unsent && !((await editor.value?.resolveUnsent()) ?? true)) return false;
   return true;
 }
 /**
@@ -1684,6 +1688,7 @@ async function resolveComponentDrafts() {
  */
 function resetSessionState() {
   sessionGeneration++;
+  holdOpenTitle();
   // Drafts typed outside the page's editor (a comment, a note) belong to the account, never to the next one in the tab.
   forgetUnsavedWork();
   useAiCapabilities().stop();
@@ -1747,12 +1752,32 @@ function resetSessionState() {
 async function logout() {
   if (!confirmLeave(false, () => void logout())) return;
   await run(async () => {
-    await post("/auth/logout");
-    // A deliberate sign-out leaves nothing typed in this browser; a session the server ended keeps the kept source drafts and board batches for its account.
-    forgetPageSourceBackups();
-    forgetBoardBatches();
-    await crossFade(resetSessionState);
+    // What was typed last goes while the session may still write; what does not get through is the person's to decide about.
+    if (await untilTypingSaved(5000)) await signOut();
+    else leaveRequest.value = { message: t.toast.unsentSignOut, resume: () => void run(signOut) };
   });
+}
+/** Resolves once the server has everything typed here (the open page, pages left before it); false when it has not after `timeoutMs`. */
+async function untilTypingSaved(timeoutMs: number) {
+  const pending = () => (collaborationStatus.value?.pendingChanges ?? 0) > 0;
+  let timer: ReturnType<typeof setTimeout> | undefined, stop = () => {};
+  await Promise.race([
+    (async () => {
+      if (pending()) await new Promise<void>(resolve => { stop = watch(pending, waiting => { if (!waiting) resolve(); }); });
+      await Promise.all([leavingSaves, untilDelivered(timeoutMs)]);
+    })(),
+    new Promise(resolve => { timer = setTimeout(resolve, timeoutMs); }),
+  ]);
+  clearTimeout(timer); stop();
+  return !pending() && !unsentTextLeft();
+}
+async function signOut() {
+  await post("/auth/logout");
+  // A deliberate sign-out leaves nothing typed in this browser; a session the server ended keeps the kept source drafts and board batches for its account.
+  forgetPageSourceBackups();
+  forgetBoardBatches();
+  forgetUnsentText();
+  await crossFade(resetSessionState);
 }
 // Tree requests in the order they were asked for, and the last one shown of each space: a rename leaves the tree's version as it was,
 // so an answer that comes after a later request's one is told apart only by its order.
@@ -2327,7 +2352,7 @@ function currentRoute() {
  * The open leave question: Zahodit drops every draft (settings, a creation flow, the profile) and continues where the reader was
  * going (`resume`, or the history entry).
  */
-const leaveRequest = ref<{ resume: () => void } | null>(null);
+const leaveRequest = ref<{ resume: () => void; message?: string } | null>(null);
 /** Runs once the leave question has closed (UnsavedChangesDialog `closed`); a new question drops one still waiting. */
 let afterLeaveQuestion: (() => void) | undefined;
 function askLeave(fromHistory: boolean, resume?: () => void) {
@@ -3412,7 +3437,10 @@ async function commitTitle() {
   title.value = next;
   if (collaborationStatus.value?.enabled) { documentChanged(); void autosave.flush().catch(() => {}); return; }
   try { await pageRenamed(await organizationApi.rename(current.id, next, current.version)); }
-  catch (failure) { if (page.value?.id === current.id) { title.value = titleDraft.value = current.title; titleError.value = errorMessage(failure); } }
+  catch (failure) {
+    if (page.value?.id === current.id) { title.value = titleDraft.value = current.title; titleError.value = errorMessage(failure); }
+    else { if (user.value) holdTitle({ account: user.value.id, pageId: current.id, title: next, storedTitle: current.title }); toaster.error(t.toast.checkpointFailed(plainTitle(next), errorMessage(failure))); }
+  }
 }
 /** A change of the live document (local or a colleague's): it waits for the next checkpoint. */
 function documentChanged() {
@@ -3421,10 +3449,10 @@ function documentChanged() {
   autosave.changed();
 }
 /** What a checkpoint sends, taken at once: leaving captures it before the editor goes. */
-interface Checkpoint { pageId: string; version: number; title: string; edits: number; snapshot: ReturnType<NonNullable<typeof editor.value>["capture"]>; aiEpoch: number; aiAssisted: boolean }
+interface Checkpoint { account: string; pageId: string; version: number; title: string; storedTitle: string; edits: number; snapshot: ReturnType<NonNullable<typeof editor.value>["capture"]>; aiEpoch: number; aiAssisted: boolean }
 function captureCheckpoint(): Checkpoint | undefined {
-  if (!page.value || !editor.value) return undefined;
-  return { pageId: page.value.id, version: page.value.version, title: title.value, edits: documentEditEpoch.value,
+  if (!user.value || !page.value || !editor.value) return undefined;
+  return { account: user.value.id, pageId: page.value.id, version: page.value.version, title: title.value, storedTitle: page.value.title, edits: documentEditEpoch.value,
     snapshot: editor.value.capture({ checkpoint: true }), aiEpoch: aiAppliedEpoch, aiAssisted: pendingAiAssisted.value };
 }
 /** `timed`: a timed checkpoint asks once; the scheduler's backoff and the server's own checkpoint (3.6) cover a pending answer. */
@@ -3441,7 +3469,7 @@ async function sendCheckpoint(checkpoint: Checkpoint, timed = false, rebased = f
   } catch (failure) {
     // A live checkpoint's body is the shared session's whatever the version: refused for a version another writer's rename moved on,
     // it goes once more on the stored version (rebasedCheckpoint).
-    if (rebased || !snapshot.collaborationGeneration || page.value?.id !== pageId || !(failure instanceof ApiError && failure.code === "version_conflict")) throw failure;
+    if (rebased || !snapshot.collaborationGeneration || !(failure instanceof ApiError && failure.code === "version_conflict")) throw failure;
     return sendCheckpoint(await rebasedCheckpoint(checkpoint), timed, true);
   }
   savedSnapshot = { pageId, version: updated.version, title: checkpoint.title, contentJson: snapshot.contentJson, generation: snapshot.collaborationGeneration };
@@ -3463,7 +3491,12 @@ async function sendCheckpoint(checkpoint: Checkpoint, timed = false, rebased = f
 async function rebasedCheckpoint(checkpoint: Checkpoint): Promise<Checkpoint> {
   const fresh = await api<Page>(`/pages/${encodeURIComponent(checkpoint.pageId)}`);
   const current = page.value;
-  if (current?.id !== checkpoint.pageId) return { ...checkpoint, title: fresh.title };
+  if (current?.id !== checkpoint.pageId) {
+    // The page was left: a title typed there goes unless somebody else renamed the page meanwhile.
+    const won = checkpoint.title !== checkpoint.storedTitle && fresh.title !== checkpoint.storedTitle;
+    if (won) holdTitle(checkpoint);
+    return { ...checkpoint, version: fresh.version, title: won || checkpoint.title === checkpoint.storedTitle ? fresh.title : checkpoint.title };
+  }
   const mine = checkpoint.title.trim(), renamedHere = mine !== current.title.trim(), renamedThere = fresh.title !== current.title;
   page.value = { ...current, title: fresh.title, version: fresh.version, parentId: fresh.parentId, isPublished: fresh.isPublished, publishedVersion: fresh.publishedVersion };
   void loadTree(fresh.spaceId).catch(() => {});
@@ -3526,16 +3559,49 @@ watch(() => collaborationStatus.value?.projectionSave, projection => {
   if (projection === "current" && dirty.value && autosave.retries > 0 && !autosave.busy) autosave.soon();
 });
 watch(() => page.value?.id, () => { autosave.cancel(); checkpointError.value = ""; });
-/** Leaving the page or the tab: its last changes go now, captured before the editor goes, after a checkpoint still on its way. */
+/** The open page is taken from its writer (the session or the right to write ended): what its title field holds goes with it. */
+function holdOpenTitle() {
+  if (user.value && page.value && editable.value) holdTitle({ account: user.value.id, pageId: page.value.id, title: titleDraft.value.trim(), storedTitle: page.value.title });
+}
+/** The checkpoints of pages left, still on their way: a sign-out waits for them. */
+let leavingSaves: Promise<unknown> = Promise.resolve();
+/** Leaving the page or the tab: its last changes go now (a title typed and not confirmed too), captured before the editor goes, after a
+ *  checkpoint still on its way. */
 function leaveCheckpoint() {
-  if (!dirty.value || !canSaveEditor.value) return;
+  if (editable.value && titleDirty() && titleDraft.value.trim()) {
+    if (collaborationStatus.value?.enabled || dirty.value) { title.value = titleDraft.value.trim(); dirty.value = true; }
+    else void commitTitle();
+  }
+  if (!dirty.value || !editorReady.value) return;
+  const ready = canSaveEditor.value;
+  // Behind a lost connection the reader has answered already, and what is typed reaches the server with the session alone.
+  if (!ready && !(browserOnline.value && collaborationStatus.value?.connection === "online")) return;
   const checkpoint = captureCheckpoint();
-  if (!checkpoint) return;
+  // Not ready: the last keystrokes are on their way in the live session, whose generation is all a checkpoint names.
+  if (!checkpoint || (!ready && !checkpoint.snapshot.collaborationGeneration)) return;
   autosave.cancel();
   dirty.value = false;
-  void autosave.flush().catch(() => {}).then(() => sendCheckpoint(checkpoint)).catch(failure => {
+  const sent = autosave.flush().catch(() => {}).then(() => sendLeaving(ready ? checkpoint : { ...checkpoint, edits: -1 })).catch(failure => {
+    holdTitle(checkpoint);
     toaster.error(t.toast.checkpointFailed(plainTitle(checkpoint.title), errorMessage(failure)));
   });
+  leavingSaves = Promise.all([leavingSaves, sent]);
+}
+/** The checkpoint of a page that was left, tried again for half a minute; the server stores a live page's text by itself, so only a title is waited for longer. */
+async function sendLeaving(checkpoint: Checkpoint) {
+  for (let wait = 1000; ; wait *= 2) {
+    try { return await sendCheckpoint(checkpoint); }
+    catch (failure) {
+      if (!checkpointWaits(failure) && !isTransientFailure(failure)) throw failure;
+      if (checkpoint.snapshot.collaborationGeneration && checkpoint.title === checkpoint.storedTitle) return;
+      if (wait > 16_000) throw failure;
+      await new Promise(resolve => setTimeout(resolve, wait));
+    }
+  }
+}
+/** A title that could not be saved and no field shows any more: its writer can copy it. */
+function holdTitle({ account, pageId, title: typed, storedTitle }: Pick<Checkpoint, "account" | "pageId" | "title" | "storedTitle">) {
+  if (typed && typed !== storedTitle) holdUnsentText({ account, pageId, title: storedTitle, markdown: () => typed });
 }
 function hidingTab() { if (document.visibilityState === "hidden" && dirty.value) void autosave.flush().catch(() => {}); }
 /**
@@ -3544,15 +3610,9 @@ function hidingTab() { if (document.visibilityState === "hidden" && dirty.value)
  * page's reader gets saved revisions from the shared session. A burst of changes is read once, after it.
  */
 const pageGone = ref<string>();
-/** The right to write the open page went while it was open: the notice says so and keeps the writer's unsaved text (Markdown) to copy. */
-const writeRevoked = ref<{ pageId: string; unsaved?: string; copied?: boolean }>();
-watch(() => page.value?.id, id => { if (id && writeRevoked.value?.pageId !== id) writeRevoked.value = undefined; });
-async function copyRevokedText() {
-  const held = writeRevoked.value;
-  if (!held?.unsaved) return;
-  try { await navigator.clipboard.writeText(held.unsaved); held.copied = true; toaster.success(t.toast.revokedTextCopied); }
-  catch { toaster.error(t.toast.revokedTextCopyFailed); }
-}
+/** The page whose right to write went while it was open: the notice says so (what was not saved is held to copy, editor/unsentText). */
+const writeRevoked = ref<string>();
+watch(() => page.value?.id, id => { if (id && writeRevoked.value !== id) writeRevoked.value = undefined; });
 let pageFollow: { close(): void } | undefined, followTimer: ReturnType<typeof setTimeout> | undefined, followAll = false;
 watch(() => page.value?.id, pageId => {
   pageFollow?.close();
@@ -3618,15 +3678,21 @@ async function followPage(pageId: string, all: boolean) {
   }
   if (page.value?.id !== pageId) return;
   void loadTree(fresh.spaceId).catch(() => {});
-  // Back from the trash, moved to another space (a new live generation) or the right to write came or went: the page opens again.
+  // Moved to another space and still written: the editor stays and joins the new live generation by itself, with what is being typed.
+  if (fresh.spaceId !== current.spaceId && current.canEdit && fresh.canEdit && pageGone.value !== pageId) {
+    page.value = { ...page.value, ...fresh, title: page.value.title, version: fresh.title === page.value.title ? fresh.version : page.value.version, bundle: page.value.bundle };
+    selectedSpace.value = fresh.spaceId;
+    void loadTree(current.spaceId).catch(() => {});
+    expandSpace(fresh.spaceId);
+    await followRename(pageId, fresh);
+    return;
+  }
+  // Back from the trash, moved to another space or the right to write came or went: the page opens again.
   if (pageGone.value === pageId || fresh.spaceId !== current.spaceId || fresh.canEdit !== current.canEdit) {
-    // Only this tab holds what it typed after the right went (the server refused it): kept for the notice, or it would vanish unsaid.
     const revoked = current.canEdit && !fresh.canEdit && pageGone.value !== pageId && fresh.spaceId === current.spaceId;
-    let unsaved: string | undefined;
-    if (revoked && (dirty.value || !!checkpointError.value || (collaborationStatus.value?.pendingChanges ?? 0) > 0))
-      try { unsaved = editor.value?.capture().markdown; } catch { /* a failed editor holds nothing to copy */ }
+    holdOpenTitle();
     await reopenPage(pageId);
-    if (revoked && page.value?.id === pageId) writeRevoked.value = { pageId, unsaved: unsaved || undefined };
+    if (page.value?.id === pageId) writeRevoked.value = revoked ? pageId : undefined;
     return;
   }
   // A reader shows what they may read: a new publication, or the page going live or back to its publication (Živě ↔ Ručně).
@@ -3665,8 +3731,9 @@ function pageWentAway(pageId: string) {
   void loadTree(current.spaceId).catch(() => {});
 }
 // The server ended the page's channel with the trash, so an untrash by someone else is never pushed here: the page is read again whenever
-// the tab is looked at, and followPage opens it when it is readable again (the banner and the read-only state go with the reopen).
-watch(pageGone, (id, _before, onCleanup) => {
+// the tab is looked at, and followPage opens it when it is readable again (the banner and the read-only state go with the reopen). A right
+// to write given back is not announced to a reader either, so a page that lost it is read the same way.
+watch(() => pageGone.value ?? writeRevoked.value, (id, _before, onCleanup) => {
   if (!id) return;
   // Waking a tab fires focus and visibilitychange together, and a page that is still gone answers 404 to each: one read at a time.
   let reading = false;
@@ -4601,7 +4668,7 @@ function globalKeys(event: KeyboardEvent) {
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   // Live edits the server has not acknowledged yet (reconnecting, offline or refused) exist only in this tab.
-  if ((collaborationStatus.value?.pendingChanges ?? 0) > 0 || (!!writeRevoked.value?.unsaved && !writeRevoked.value.copied) || documentDraft() || hasUnsavedWork() || titleDirty() || settingsDirty.value || pdfExportDirty.value || pdfExportBusy.value || profileDirty.value || appearanceDirty.value || profilePending.value || profileBusy.value || templateDirty.value || templateBusy.value) {
+  if ((collaborationStatus.value?.pendingChanges ?? 0) > 0 || unsentTextLeft() || documentDraft() || hasUnsavedWork() || titleDirty() || settingsDirty.value || pdfExportDirty.value || pdfExportBusy.value || profileDirty.value || appearanceDirty.value || profilePending.value || profileBusy.value || templateDirty.value || templateBusy.value) {
     event.preventDefault();
     event.returnValue = "";
   }
@@ -4787,6 +4854,7 @@ onUnmounted(() => {
         >
         <template v-else
           ><h1 id="entry-title">{{ t.nav.signInHeading }}</h1>
+          <p v-if="unsentTextLeft()" class="notice" role="status" data-unsent-waiting>{{ t.nav.unsentWaiting }}</p>
           <LoginMethods :version="status.version" @signed-in="loginComplete"
         /></template>
         <Transition :css="false" v-bind="disclosureHooks"><p v-if="error" class="notice error" role="alert">{{ error }}</p></Transition>
@@ -5184,6 +5252,7 @@ onUnmounted(() => {
             {{ t.nav.downloadUnsaved }}
           </button>
         </div>
+        <UnsentTextNotice />
         <!-- The workspace row under the top bar: the view, and beside it the one side panel (boards 03, 18). -->
         <div class="workspace-body">
         <ProfilePage v-if="profileOpen" :key="user.id" :tab="profileTab" :appearance="appearance" :contact-id="user.contactId ?? undefined"
@@ -5195,7 +5264,7 @@ onUnmounted(() => {
           @dirty="profileDirty = $event" @busy="profileBusy = $event"
           @ai-preferences-saved="searchAnswer.refreshPreference(); assistant.refreshPreference()" @open-conversations="showMyConversations" @account-saved="user.displayName = $event" @session-changed="refreshSession" @access-changed="refreshProfileAccess" @select-page="openContent" @logout="logout" />
         <KeyboardHelpDialog v-if="lazyDialogs.help" :open="keyboardHelpOpen" :ai="assistantReachable" @close="keyboardHelpOpen = false" />
-        <UnsavedChangesDialog :open="!!leaveRequest" :can-save="false" @stay="leaveRequest = null" @discard="discardAndLeave"
+        <UnsavedChangesDialog :open="!!leaveRequest" :can-save="false" :message="leaveRequest?.message" @stay="leaveRequest = null" @discard="discardAndLeave"
           @closed="afterLeaveQuestion?.(); afterLeaveQuestion = undefined" />
         <UnsavedChangesDialog :open="!!profileLeaveGuard" :saving="profileLeaveSaving" :can-save="appearanceDirty && !profileDirty"
           @stay="stayInProfile" @discard="discardProfileAndLeave" @save="saveProfileLeaveGuard" />
@@ -5291,9 +5360,7 @@ onUnmounted(() => {
           <p v-if="personalError" class="personal-error notice error" role="alert">{{ t.nav.favoritesError(personalError) }} <Button v-if="!personalState" variant="link" size="sm" @click="loadPersonalState(page.id)">{{ t.common.retry }}</Button></p>
           <p v-if="pageGone === page.id" class="notice" role="status" data-page-gone>{{ t.nav.pageGone }}
             <button v-if="currentSpace && spaceCanManage(currentSpace)" type="button" @click="organizationOpen = 'trash'">{{ t.nav.restoreFromTrash }}</button></p>
-          <p v-else-if="writeRevoked?.pageId === page.id" class="notice" role="status" data-page-write-revoked>{{ t.nav.writeRevoked }}
-            <template v-if="writeRevoked.unsaved">{{ t.nav.writeRevokedUnsaved }}
-              <button type="button" @click="copyRevokedText">{{ writeRevoked.copied ? t.nav.copyAgain : t.nav.copyMyText }}</button></template></p>
+          <p v-else-if="writeRevoked === page.id" class="notice" role="status" data-page-write-revoked>{{ t.nav.writeRevoked }}</p>
           <section v-if="publishedView" class="document-body document-published" :aria-label="t.nav.publishedReadOnly" :aria-busy="!publishedRevision && !publishedRevisionError" data-published-view>
             <p v-if="publishedRevisionError" class="notice error" role="alert">{{ publishedRevisionError }}</p>
             <LoadingNote v-else-if="!publishedRevision" :label="t.nav.loadingPublished" />

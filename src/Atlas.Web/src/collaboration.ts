@@ -6,6 +6,7 @@ import type {
   MarkdownPlugin,
   MarkdownRichValue,
 } from "@atlas/markdown/core";
+import type { SignalRMarkdownAdapterOptions } from "@atlas/markdown/collaboration/signalr";
 import { api, checkSessionAfterLiveFailure } from "./api";
 import t from "./i18n/shell";
 import { markdownProjection } from "./pageSourceDraft";
@@ -121,6 +122,8 @@ export interface CollaborationStatus {
   error: MarkdownEditorState["error"];
   projectionSave: MarkdownEditorState["projectionSave"];
   currentVersion?: number;
+  /** The connection is down with typing the server does not have: leaving asks first (`resolveUnsent`). */
+  unsent?: boolean;
 }
 export function collaborationCanSave(state: MarkdownEditorState) {
   return state.editable && collaborationCheckpointReady(state);
@@ -142,6 +145,7 @@ export function collaborationCheckpointReady(state: MarkdownEditorState) {
 const signalrTransport = () => import("@atlas/markdown/collaboration/signalr");
 void signalrTransport().catch(() => {});
 export type BundledCollaboration = NonNullable<NonNullable<import("./api").Page["bundle"]>["collaboration"]>;
+type OnUnsent = SignalRMarkdownAdapterOptions["onUnsent"];
 // No colour: the server stamps the person's (their „Moje barva“ unless someone present has it) on what others receive.
 const presenceOf = (identity: CollaborationIdentity) => ({ id: identity.id, name: identity.displayName });
 /**
@@ -150,7 +154,7 @@ const presenceOf = (identity: CollaborationIdentity) => ({ id: identity.id, name
  * same generation untouched. A reader of a live page gets it read-only. Undefined without the state (none to serve, or one of another
  * generation, read across a reset): the editor then joins through the server.
  */
-export async function openBundledCollaboration(bundled: BundledCollaboration, identity: CollaborationIdentity): Promise<{
+export async function openBundledCollaboration(bundled: BundledCollaboration, identity: CollaborationIdentity, onUnsent?: OnUnsent): Promise<{
   lease: CollaborationLease;
   adapter: MarkdownCollaborationAdapter;
 } | undefined> {
@@ -164,20 +168,22 @@ export async function openBundledCollaboration(bundled: BundledCollaboration, id
     lease: { documentId: bundled.documentId, generation: bundled.generation, currentVersion: bundled.currentVersion },
     adapter: createSignalRMarkdownAdapter({
       hubUrl: "/hubs/markdown", documentId: bundled.documentId, presence: presenceOf(identity), allowOfflineEditing: false,
-      initialState: new Uint8Array(state), initialWritable: !bundled.readOnly, ...(bundled.readOnly ? { reader: true } : {}),
+      initialState: new Uint8Array(state), initialWritable: !bundled.readOnly, ...(bundled.readOnly ? { reader: true } : { onUnsent }),
     }),
   };
 }
 /**
  * `read`: a reader of a page published live (3.6-I, Publikace Živě) joins the session that writers keep (`GET`, never creating one) and
  * the server takes nothing from it. Without such a session the server answers 404 `no_live_session`: the page stays static.
- * `signal` gives up the lease's request (the page left before the join was used).
+ * `signal` gives up the lease's request (the page left before the join was used). `onUnsent` takes the session over when its editor
+ * goes with typing the server has not acknowledged.
  */
 export async function joinPageCollaboration(
   pageId: string,
   identity: CollaborationIdentity,
   read = false,
   signal?: AbortSignal,
+  onUnsent?: OnUnsent,
 ): Promise<{
   lease: CollaborationLease;
   adapter: MarkdownCollaborationAdapter;
@@ -204,6 +210,7 @@ export async function joinPageCollaboration(
       // The server's colour of the user, so their caret here matches their pointer and avatars on boards.
       presence: presenceOf(identity),
       allowOfflineEditing: false,
+      onUnsent,
     }),
   };
 }

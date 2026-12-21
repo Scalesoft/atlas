@@ -162,6 +162,8 @@ const cs = {
     technicalDetails: "Technické podrobnosti",
     refreshPage: "Obnovit stránku",
     reconnect: "Připojit znovu",
+    unsentOffline: "Spojení se serverem je přerušené a poslední změny na stránce ještě neodešly. Zkopírujte si svůj text, nebo počkejte, až se spojení obnoví.",
+    copyAndLeave: "Zkopírovat a odejít",
     openFailed: (reason: string) => `Dokument se nepodařilo otevřít: ${reason} Uložený obsah nebyl změněn.`,
     pageView: "Zobrazení stránky",
     pageContent: "Obsah stránky",

@@ -1,9 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { computed, defineComponent, h, onMounted, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { MarkdownEditorState } from '@atlas/markdown/core';
 import DocumentEditor from './DocumentEditor.vue';
 import { emptyDocument } from '../document';
+import { joinPageCollaboration } from '../collaboration';
+import { forgetUnsentText, setUnsentAccount, unsentTextLeft, unsentTexts } from '../editor/unsentText';
 
 const doc = (...texts: string[]) => ({ type: 'doc', content: texts.map(text => ({ type: 'paragraph', content: [{ type: 'text', text }] })) });
 type Doc = ReturnType<typeof doc>;
@@ -25,7 +27,7 @@ vi.mock('@atlas/markdown/vue', () => ({
   MarkdownDraftConfirmation: defineComponent({ render: () => null }),
   useMarkdownSourceDraft: () => ({ dirty: computed(() => false), busy: ref(false), apply: async () => true, discard() {}, close() {} }),
   MarkdownEditor: defineComponent({
-    props: ['modelValue', 'collaboration', 'readonly'], emits: ['created'],
+    name: 'StubEditor', props: ['modelValue', 'collaboration', 'readonly'], emits: ['created'],
     setup(props, { expose, emit }) {
       const shared = !!props.collaboration;
       let current = shared ? sessions.starts.shift()! : undefined;
@@ -52,7 +54,11 @@ vi.mock('@atlas/markdown/vue', () => ({
     },
   }),
 }));
-afterEach(() => { vi.clearAllMocks(); sessions.live.length = 0; sessions.starts.length = 0; });
+beforeEach(() => setUnsentAccount('u'));
+afterEach(() => { vi.clearAllMocks(); sessions.live.length = 0; sessions.starts.length = 0; forgetUnsentText(); });
+const mountWriter = () => mount(DocumentEditor, { attachTo: document.body, props: { value: emptyDocument(), readonly: false, dark: false, accent: 'blue', spaceId: 's', pageId: 'p',
+  documentTitle: 'Page', identity: { id: 'u', displayName: 'Test' }, collaborationAllowed: true } });
+const copies = () => unsentTexts.value.map(text => text.markdown().trim());
 
 // A replace ends the session on the writer's next write (SUPERSEDED), or at once: the server revalidates the older generation's peers
 // (FORBIDDEN, CollaborationGenerationFence). Either way the writer joins the new generation and what it typed goes along.
@@ -115,4 +121,115 @@ it('puts the caret of the writer back into the editor of the new session, which 
     expect(second.editor.selected).toHaveBeenCalledExactlyOnceWith('caret in the new document');
     expect(second.editor.focus).toHaveBeenCalledExactlyOnceWith(undefined, { scrollIntoView: false });
   } finally { wrapper.unmount(); }
+});
+
+// Whatever ended the session: what was typed and never acknowledged stays on screen and is held to copy (COLL-2, COLL-4).
+it.each([
+  ['the server refused the change', 'Server odmítl poslední změny a dokument se přestal ukládat.'],
+  ['the right to write went', '[READ_ONLY] Stránku už nesmíte upravovat.'],
+])('keeps the unsent text when %s, also after the page is joined again', async (_, message) => {
+  sessions.starts.push(doc('A', 'B'), doc('A', 'B'));
+  const wrapper = mountWriter();
+  try {
+    await flushPromises();
+    sessions.live[0]!.type(doc('A typed', 'B'));
+    sessions.live[0]!.publish({ pendingChanges: 1 });
+    sessions.live[0]!.publish({ lifecycle: 'failed', connection: 'failed', editable: false, error: { kind: 'collaboration', message, recoverable: false } });
+    await flushPromises();
+    expect(copies()).toEqual(['A typed\n\nB']);
+    expect(unsentTexts.value[0]).toMatchObject({ account: 'u', pageId: 'p', title: 'Page' });
+    expect((wrapper.getComponent({ name: 'StubEditor' }).props() as { modelValue: { document: unknown } }).modelValue.document).toEqual(doc('A typed', 'B'));
+    await wrapper.get('.editor-connection-error button').trigger('click');
+    await flushPromises();
+    expect(copies()).toEqual(['A typed\n\nB']);
+  } finally { wrapper.unmount(); }
+});
+
+it('holds the unsent text of a replaced page only until it is back in the new session', async () => {
+  const replaced = { lifecycle: 'failed', connection: 'failed', editable: false, error: { kind: 'collaboration', message: '[SUPERSEDED] Replaced.', recoverable: false } } as const;
+  sessions.starts.push(doc('A'), doc('A by AI'));
+  const wrapper = mountWriter();
+  try {
+    await flushPromises();
+    vi.mocked(joinPageCollaboration).mockRejectedValueOnce(new Error('Stránka není dostupná.'));
+    sessions.live[0]!.type(doc('A typed'));
+    sessions.live[0]!.publish({ pendingChanges: 1 });
+    sessions.live[0]!.publish(replaced);
+    await flushPromises();
+    expect(copies()).toEqual(['A typed']);
+    await wrapper.get('.editor-connection-error button').trigger('click');
+    await flushPromises();
+    expect(sessions.live[1]!.editor.commands.setContent).toHaveBeenCalledOnce();
+    expect(copies()).toEqual([]);
+  } finally { wrapper.unmount(); }
+});
+
+/** What the page's session hands over when its editor goes with unacknowledged typing (createSignalRMarkdownAdapter `onUnsent`). */
+function leftBehind() {
+  let settle!: (acknowledged: boolean) => void;
+  const settled = new Promise<boolean>(resolve => { settle = resolve; });
+  return { pendingChanges: 1, settled, settle, stop: vi.fn(() => settle(false)) };
+}
+
+it('goes on delivering the typing of a page that was left, and offers it to copy when that fails (COLL-1)', async () => {
+  sessions.starts.push(doc('A'));
+  const wrapper = mountWriter();
+  await flushPromises();
+  const onUnsent = vi.mocked(joinPageCollaboration).mock.calls[0]![4]!;
+  sessions.live[0]!.type(doc('A typed'));
+  sessions.live[0]!.publish({ pendingChanges: 1 });
+  wrapper.unmount();
+  const session = leftBehind();
+  onUnsent(session);
+  expect(session.stop).not.toHaveBeenCalled();
+  expect(unsentTextLeft()).toBe(true);
+  session.settle(false);
+  await flushPromises();
+  expect(copies()).toEqual(['A typed']);
+});
+
+it('asks before leaving only while the connection is down with typing the server does not have', async () => {
+  sessions.starts.push(doc('A'));
+  const wrapper = mountWriter();
+  const status = () => wrapper.emitted('collaborationStatus')!.at(-1)![0] as { unsent: boolean };
+  const editor = wrapper.vm as unknown as { resolveUnsent(): Promise<boolean> };
+  const button = (name: string) => [...document.querySelectorAll('button')].find(item => item.textContent?.trim() === name)!;
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  await flushPromises();
+  const session = sessions.live[0]!;
+  session.type(doc('A typed'));
+  session.publish({ pendingChanges: 1 });
+  // Connected: it is on its way, nothing to ask.
+  expect(status().unsent).toBe(false);
+  await expect(editor.resolveUnsent()).resolves.toBe(true);
+  session.publish({ connection: 'reconnecting' });
+  expect(status().unsent).toBe(true);
+  let answer = editor.resolveUnsent();
+  await flushPromises();
+  button('Zůstat').click();
+  await expect(answer).resolves.toBe(false);
+  answer = editor.resolveUnsent();
+  await flushPromises();
+  button('Zkopírovat a odejít').click();
+  await expect(answer).resolves.toBe(true);
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining('A typed'));
+  // Answered: the host goes on without asking again, until something else is typed.
+  expect(status().unsent).toBe(false);
+  session.publish({ connection: 'online', pendingChanges: 0 });
+  session.publish({ connection: 'offline', pendingChanges: 1 });
+  expect(status().unsent).toBe(true);
+  answer = editor.resolveUnsent();
+  await flushPromises();
+  button('Zahodit').click();
+  await expect(answer).resolves.toBe(true);
+  // Discarded: dropped with the editor, neither delivered nor held.
+  const onUnsent = vi.mocked(joinPageCollaboration).mock.calls[0]![4]!;
+  wrapper.unmount();
+  const left = leftBehind();
+  onUnsent(left);
+  expect(left.stop).toHaveBeenCalled();
+  await flushPromises();
+  expect(unsentTextLeft()).toBe(false);
+  Reflect.deleteProperty(navigator, 'clipboard');
 });

@@ -258,6 +258,7 @@ const cs = {
     permissionChanged: "Oprávnění upravovat se změnilo. Neuložené změny zůstávají v tomto okně; můžete si je stáhnout.",
     restoreSaveFailed: (reason: string) => `Vaše poslední úpravy se nepodařilo uložit, obnova proto neproběhla: ${reason}`,
     titleChangedByOther: (fresh: string, mine: string) => `Název stránky mezitím změnil jiný uživatel na „${fresh}“. Váš název „${mine}“ se neuložil; můžete ho zadat znovu.`,
+    unsentSignOut: "Poslední změny se ještě nepodařilo uložit na server. Když se odhlásíte, přijdete o ně.",
     checkpointFailed: (title: string, reason: string) => `Poslední změny stránky „${title}“ se nepodařilo uložit, zůstávají ve společných úpravách: ${reason}`,
     restoredBy: (author: string) => `Stránku obnovil ${author} z historie.`,
     versionSavedNamed: (label: string) => `Verze „${label}“ je uložená v historii.`,
@@ -267,7 +268,7 @@ const cs = {
     creationRefused: "Tohle v tomto prostoru založit nemůžete.",
     addressUnknown: "Tahle adresa ve wiki není, otevřeli jsme Domů.",
     revokedTextCopied: "Váš text je zkopírovaný.",
-    revokedTextCopyFailed: "Text se nepodařilo zkopírovat. Označte ho na stránce a zkopírujte ručně.",
+    revokedTextCopyFailed: "Text se nepodařilo zkopírovat. Zkuste to znovu.",
   },
   nav: {
     // Must equal i18n/projector plugin.group: the page menu keeps the projector group by its label.
@@ -352,7 +353,8 @@ const cs = {
     editedAt: (when: string) => `Upraveno ${when}`,
     pageGone: "Stránku mezitím někdo přesunul do koše, nebo k ní už nemáte přístup. Text zůstává zobrazený jen pro čtení.",
     writeRevoked: "Už nemáte oprávnění tuto stránku upravovat. Text zůstává zobrazený jen pro čtení.",
-    writeRevokedUnsaved: "Co jste napsali a nestihlo se uložit, tu není; zkopírujte si to.",
+    unsentText: (title: string) => `Poslední změny, které jste napsali na stránce „${title}“, server nepřevzal. Jsou jen v tomto okně, zkopírujte si je.`,
+    unsentWaiting: "Něco z toho, co jste napsali, se nestihlo uložit. Nechte toto okno otevřené a přihlaste se stejným účtem, pak si text zkopírujete.",
     copyMyText: "Kopírovat můj text",
     copyAgain: "Zkopírovat znovu",
     noPinnedBefore: "Žádný prostor nemáte připnutý. Připněte si ty, se kterými pracujete, v",

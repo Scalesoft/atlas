@@ -232,25 +232,18 @@ describe("history integration", () => {
     expect(await pageActions(app)).toEqual([]);
     expect(app.find("button.document-updated").exists()).toBe(false);
   });
-  it("says so when the right to write goes while typing, drops the stale save state and keeps the unsaved text to copy", async () => {
+  it("says so when the right to write goes while typing, drops the stale save state and turns the page read-only", async () => {
     let writable = true;
     const app = await start("Writer", path => path === "/api/pages/page-1" ? Promise.resolve(response({ ...page, canEdit: writable })) : undefined);
     await startEditing(app);
     await app.get(".editor-test-change").trigger("click");
-    counters.hydratedMarkdown = "Typed after the downgrade";
     writable = false;
-    const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     app.getComponent(DocumentEditor).vm.$emit("collaborationStatus", { enabled: true, canSave: false, pendingChanges: 1, error: { message: "[READ_ONLY] Stránku už nesmíte upravovat." } });
     await vi.waitFor(() => expect(app.find("[data-page-write-revoked]").exists()).toBe(true));
     expect(app.get("[data-page-write-revoked]").text()).toContain("Už nemáte oprávnění tuto stránku upravovat");
     expect(app.find("[data-page-save-state]").exists()).toBe(false);
     expect(app.getComponent(DocumentEditor).props("readonly")).toBe(true);
-    const unload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(unload);
-    expect(unload.defaultPrevented).toBe(true);
-    await app.get("[data-page-write-revoked] button").trigger("click"); await flushPromises();
-    expect(writeText).toHaveBeenCalledWith("Typed after the downgrade");
+    // What was not saved is held to copy by the editor itself (DocumentEditor.unsent.test.ts, AppUnsentText.test.ts).
   });
 });
 
