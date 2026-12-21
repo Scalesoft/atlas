@@ -7,7 +7,7 @@ const en: HomeMessages = {
   cards: "Overview",
   showAll: "Show all",
   showAllOf: (title: string) => `Show all: ${title}`,
-  retry: "Try again",
+  retry: "Retry",
   loadFailed: (title: string) => `${title} could not be loaded`,
   loading: (title: string) => `Loading: ${title}…`,
   changes: {

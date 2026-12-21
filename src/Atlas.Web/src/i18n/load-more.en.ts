@@ -4,6 +4,6 @@ const en: LoadMoreMessages = {
   more: "Load more",
   older: "Older…",
   failed: "Loading more failed",
-  retry: "Try again",
+  retry: "Retry",
 };
 export default en;

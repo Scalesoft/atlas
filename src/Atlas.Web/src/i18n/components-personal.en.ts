@@ -38,7 +38,7 @@ const en: PersonalMessages = {
     create: "Create note",
     privateHelp: "Only you see it until you share it.",
     loadFailed: { mine: "Could not load My space", shared: "Could not load shared notes" },
-    reload: "Reload",
+    reload: "Retry",
     loading: { mine: "Loading My space…", shared: "Loading shared notes…" },
     listLabel: { mine: "My notes", shared: "Shared notes" },
     actions: (title: string) => `Actions: ${title}`,

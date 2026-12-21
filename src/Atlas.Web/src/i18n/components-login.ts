@@ -31,7 +31,7 @@ const cs = {
   backToSignIn: "Zpět k přihlášení",
   activate: "Aktivovat účet / obnovit heslo",
   recover: "Obnovit přístup správce",
-  reload: "Načíst znovu",
+  reload: "Zkusit znovu",
 };
 export type LoginMessages = typeof cs;
 

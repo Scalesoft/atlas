@@ -33,7 +33,7 @@ const cs = {
     purgeTitle: "Smazat trvale?",
     emptyTitle: "Koš je prázdný",
     failed: "Koš se nepodařilo načíst",
-    reload: "Načíst znovu",
+    reload: "Zkusit znovu",
     loading: "Načítání koše…",
     restore: "Obnovit",
     restoreItem: (title: string) => `Obnovit: ${title}`,

@@ -14,7 +14,7 @@ const en: ObjectsMessages = {
     title: "Unlinked mentions",
     intro: "Names, page titles and issues that the pages of the space mention without a link. Enter links the most likely one, the arrows move to the next.",
     loadFailed: "Could not load the unlinked mentions",
-    reload: "Reload",
+    reload: "Retry",
     loading: "Loading unlinked mentions…",
     allLinked: "Everything is linked",
     allLinkedText: "The pages of the space mention nobody and nothing that could be linked.",

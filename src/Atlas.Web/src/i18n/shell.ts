@@ -151,7 +151,7 @@ const cs = {
     sorting: "Řazení",
     byRelevance: "Podle relevance",
     tagPages: "Stránky s vybraným tagem. Dotaz filtruje jejich názvy.",
-    retry: "Zkusit hledání znovu",
+    retry: "Zkusit znovu",
     noPages: "Žádné odpovídající stránky",
     tryClear: "Zkuste zrušit filtry nebo použít jiná slova.",
     twoChars: "Zadejte alespoň dva znaky",

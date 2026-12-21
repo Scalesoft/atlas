@@ -30,6 +30,6 @@ const en: LoginMessages = {
   backToSignIn: "Back to sign-in",
   activate: "Activate account / reset password",
   recover: "Recover administrator access",
-  reload: "Reload",
+  reload: "Retry",
 };
 export default en;

@@ -34,7 +34,7 @@ const en: SettingsShellMessages = {
     purgeTitle: "Delete permanently?",
     emptyTitle: "Trash is empty",
     failed: "Couldn't load the trash",
-    reload: "Reload",
+    reload: "Retry",
     loading: "Loading trash…",
     restore: "Restore",
     restoreItem: (title) => `Restore: ${title}`,

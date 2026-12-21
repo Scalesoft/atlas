@@ -31,7 +31,7 @@ const en: ComponentsSearchMessages = {
     concern: "Mentions and shares that concern you.",
     markAll: "Mark all as read",
     loadError: "Could not load notifications",
-    reload: "Reload",
+    reload: "Retry",
     loading: "Loading notifications…",
     emptyTitle: "No notifications",
     emptyText: "When someone mentions you or shares something with you, you will see it here.",

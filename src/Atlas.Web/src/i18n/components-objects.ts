@@ -14,7 +14,7 @@ const cs = {
     title: "Nepropojené zmínky",
     intro: "Jména, názvy stránek a úkoly, které stránky prostoru zmiňují bez odkazu. Enter propojí nejpravděpodobnější, šipky přejdou na další.",
     loadFailed: "Nepropojené zmínky se nepodařilo načíst",
-    reload: "Načíst znovu",
+    reload: "Zkusit znovu",
     loading: "Načítání nepropojených zmínek…",
     allLinked: "Všechno je propojené",
     allLinkedText: "Stránky prostoru nezmiňují nikoho ani nic, co by šlo propojit.",

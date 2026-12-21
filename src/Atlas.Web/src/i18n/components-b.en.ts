@@ -253,7 +253,7 @@ const en: ComponentsBMessages = {
       ready: (time: string) => `PDF ready ${time}`,
       file: (name: string) => `file ${name}`,
       failed: "The PDF could not be saved",
-      retry: "Try again",
+      retry: "Retry",
       download: "Download PDF",
       downloadHint: "Creates the PDF from the saved version right now, without waiting for the automatic export.",
     },

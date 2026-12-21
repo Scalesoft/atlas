@@ -32,7 +32,7 @@ const cs = {
     concern: "Zmínky a sdílení, které se vás týkají.",
     markAll: "Označit vše jako přečtené",
     loadError: "Oznámení se nepodařilo načíst",
-    reload: "Načíst znovu",
+    reload: "Zkusit znovu",
     loading: "Načítání oznámení…",
     emptyTitle: "Žádná oznámení",
     emptyText: "Až vás někdo zmíní nebo s vámi něco sdílí, uvidíte to tady.",

@@ -147,7 +147,7 @@ const en: ShellMessages = {
     sorting: "Sorting",
     byRelevance: "By relevance",
     tagPages: "Pages with the selected tag. The query filters their titles.",
-    retry: "Retry search",
+    retry: "Retry",
     noPages: "No matching pages",
     tryClear: "Try clearing the filters or using different words.",
     twoChars: "Enter at least two characters",

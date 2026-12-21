@@ -25,7 +25,7 @@ const cs = {
   emptyTitle: "Žádné moduly k nastavení",
   emptyText: "Tato instalace nemá žádný modul, který by šlo nastavit.",
   loadFailed: "Moduly se nepodařilo načíst",
-  reload: "Načíst znovu",
+  reload: "Zkusit znovu",
   adminOnlyTitle: "Jen pro správce wiki",
   adminOnlyText: "Moduly a integrace nastavuje správce wiki.",
 };
