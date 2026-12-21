@@ -25,6 +25,7 @@ const startsWithParagraph = new Set(['listItem', 'taskItem', 'timedItem'])
  *   siblings, a nested one goes below its parent.
  * - Link attributes (Atlas 4.0): a target other than _blank, a rel other than noopener noreferrer and any class are dropped (the
  *   attribute takes its default), as the editor renders none of them.
+ * - A page link an API client stored as Markdown writes it, `atlas://pages/{id}`, is the editor's `#/pages/{id}`, its `?heading=` kept.
  * - A diagram's source (Atlas 5.4, diagrams 4) is the node's text, so two people typing into it merge per character: `attrs.data.source`
  *   becomes the text of a diagram that has none, and leaves `data` (one with text keeps its text).
  * - A chart's grid (Atlas 5.4, charts 2) is the node's rows of cells, so two people changing different cells both keep their change:
@@ -142,13 +143,17 @@ function stamped(item: JSONContent | undefined): boolean {
   return !!timedStamp(text)
 }
 
-/** A link mark without the attributes the editor no longer stores: a target but _blank, a rel but its own, a class; any other mark as it is. */
+const ATLAS_PAGE = /^atlas:\/\/pages\/(?=[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:\?heading=[a-z\d][\w.-]{0,127})?$)/i
+
+/** A link mark as the editor stores it: a page by its `#/pages/`, no target but _blank, rel but its own, or class; any other mark as it is. */
 function linkMark(mark: NonNullable<JSONContent['marks']>[number]): NonNullable<JSONContent['marks']>[number] {
   const attrs = mark?.type === 'link' ? mark.attrs : undefined
   if (!attrs) return mark
   const dropped = [attrs.target != null && attrs.target !== '_blank' && 'target', attrs.rel != null && attrs.rel !== LINK_REL && 'rel', attrs.class != null && 'class']
     .filter((name): name is string => !!name)
-  return dropped.length ? { ...mark, attrs: Object.fromEntries(Object.entries(attrs).filter(([name]) => !dropped.includes(name))) } : mark
+  const href = typeof attrs.href === 'string' ? attrs.href.replace(ATLAS_PAGE, '#/pages/') : attrs.href
+  if (!dropped.length && href === attrs.href) return mark
+  return { ...mark, attrs: Object.fromEntries(Object.entries({ ...attrs, href }).filter(([name]) => !dropped.includes(name))) }
 }
 
 /** {@link repairLegacyDocument} on the document of a rich envelope; any other value is returned as it is. */

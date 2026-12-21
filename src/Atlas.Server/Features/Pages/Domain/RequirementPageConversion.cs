@@ -287,10 +287,15 @@ public sealed class RequirementPageConversion(ISession session, IAtlasLocks lock
     /// the conversion cannot carry without a loss no reported case explains is refused (400), never stored as it came; unreadable JSON is
     /// returned as it is, for the validation to refuse. No budget: the approved cases are counted for the stored pages only. The old shape
     /// is read from the parsed JSON (<see cref="RequirementHeadingConverter.OldShape"/>), whatever its spacing.
+    /// A page named as Markdown names it (<c>atlas://pages/</c>) is stored as the editor's own link: the page link index reads the stored JSON.
     /// </summary>
     /// <param name="refusal">The message of the refusal; the default speaks of written content.</param>
     public async Task<string> ConvertWriteAsync(Guid pageId, Guid spaceId, string json, CancellationToken ct, string? refusal = null)
     {
+        if (json.Contains("atlas://pages/", StringComparison.Ordinal))
+        {
+            json = LegacyDocumentRepair.Repair(json);
+        }
         if (!RequirementHeadingConverter.OldShape(json))
         {
             return json;

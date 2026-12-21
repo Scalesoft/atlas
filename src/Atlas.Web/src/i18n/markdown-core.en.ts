@@ -600,7 +600,7 @@ const core: Core = {
     editorFailed: "The source editor could not be loaded. The text stays available as read-only.",
     readOnly: "The page source is read-only.",
     saving: "Saving the page source…",
-    loadFailed: "The page source could not be prepared. Check your connection and try again.",
+    loadFailed: "The page source could not be prepared. Try again; if it does not help, edit the page in the editor.",
     noticeSaved: "The page source was saved.",
     noticeUnchanged: "The page content has not changed.",
     noticeInvalid: "The source contains errors. Fix them and apply the changes again.",

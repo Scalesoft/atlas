@@ -72,6 +72,33 @@ public sealed class RequirementWriteConversionTests
         AssertHeadings(await StoredAsync(f, page), page);
     }
 
+    /// <summary>A client's rich JSON may name a page as Markdown does (<c>atlas://pages/</c>); it is stored as the editor's own link, so the
+    /// page opens in Source and the link counts as a page link.</summary>
+    [PostgreSqlFact]
+    public async Task Create_save_and_source_store_an_atlas_page_link_as_the_editors_own()
+    {
+        await using var f = await ProjectorFixture.CreateAsync();
+        var target = await f.PageAsync("Cíl", Json(Paragraph("Text")), publish: false);
+        string Linked(string scheme) => Json(new JsonObject { ["type"] = "paragraph", ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "odkaz",
+            ["marks"] = new JsonArray(new JsonObject { ["type"] = "link", ["attrs"] = new JsonObject { ["href"] = $"{scheme}{target:D}" } }) }) });
+
+        var created = (await f.Pages.CreateAsync(new CreatePageRequest(f.SpaceId, null, "Odkazy", Linked("atlas://pages/"), null), f.Admin, default)).Id;
+        Assert.Equal(Linked("#/pages/"), await StoredAsync(f, created));
+
+        var page = await f.PageAsync("Druhá", Json(Paragraph("Text")), publish: false);
+        await f.Pages.SaveAsync(page, new SavePageRequest("Druhá", Linked("atlas://pages/"), null, await VersionAsync(f, page)), f.Admin, default);
+        Assert.Equal(Linked("#/pages/"), await StoredAsync(f, page));
+
+        await f.Pages.SaveAsync(page, new SavePageRequest("Druhá", Json(Paragraph("Jinak")), null, await VersionAsync(f, page)), f.Admin, default);
+        await f.As<PageDto>(f.Admin, new ReplacePageSource(page, new ReplacePageSourceRequest(Linked("atlas://pages/"), null, await VersionAsync(f, page))));
+        Assert.Equal(Linked("#/pages/"), await StoredAsync(f, page));
+
+        // Written again it is the same content: no new version.
+        var version = await VersionAsync(f, page);
+        await f.As<PageDto>(f.Admin, new ReplacePageSource(page, new ReplacePageSourceRequest(Linked("atlas://pages/"), null, version)));
+        Assert.Equal(version, await VersionAsync(f, page));
+    }
+
     /// <summary>Old blocks the conversion cannot carry (a block in a quote: the gate sees it lost) are refused, never stored: 400 with the
     /// code requirement_shape over the API, the same refusal through the MCP draft's save, and its own message for a restore of history.</summary>
     [PostgreSqlFact]

@@ -81,6 +81,24 @@ public sealed class LegacyDocumentRepairTests
         Assert.Same(plain, LegacyDocumentRepair.Repair(plain));
     }
 
+    /// <summary>A page link an API client wrote as <c>atlas://pages/</c>, which the editor cannot read (legacyDocument.test.ts).</summary>
+    [Fact]
+    public void A_page_link_stored_as_atlas_reads_as_the_editors_own_and_any_other_address_stays()
+    {
+        const string page = "3a0f6f0e-5a0e-4d58-9b7e-0d6f6f0f1a11";
+        static string Linked(string href) => Envelope($$$"""{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"{{{href}}}"}}]}]}""");
+        var changes = new List<LegacyDocumentChange>();
+        var repaired = LegacyDocumentRepair.Repair(Linked($"atlas://pages/{page}?heading=uvod"), changes);
+        Assert.Equal($"#/pages/{page}?heading=uvod", (string?)JsonNode.Parse(repaired)!["document"]!["content"]![0]!["content"]![0]!["marks"]![0]!["attrs"]!["href"]);
+        Assert.Equal(LegacyDocumentRepair.PageLink, Assert.Single(changes).Code);
+        Assert.Same(repaired, LegacyDocumentRepair.Repair(repaired));
+        foreach (var href in new[] { $"atlas://attachments/{page}", "atlas://pages/nic", $"https://example.com/?a=atlas://pages/{page}" })
+        {
+            var other = Linked(href);
+            Assert.Same(other, LegacyDocumentRepair.Repair(other));
+        }
+    }
+
     [Fact]
     public void A_list_item_gets_an_empty_leading_paragraph_and_keeps_its_content()
     {
