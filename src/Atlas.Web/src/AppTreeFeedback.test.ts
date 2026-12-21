@@ -276,7 +276,8 @@ describe("the tree says what it did, with Zpět", () => {
     [true, "Stránka byla přesunuta do koše. Obnovit ji může správce prostoru."],
     [false, "Koncept byl přesunut do koše. Obnovit ho může správce wiki."],
   ])("tells a writer truly who can restore the page just trashed (published: %s)", async (published, text) => {
-    tree[0]!.isPublished = published;
+    const trashed = tree.find(item => item.id === "page-1")!;
+    trashed.isPublished = published;
     try {
       const success = vi.spyOn(toast, "success");
       await start();
@@ -286,7 +287,7 @@ describe("the tree says what it did, with Zpět", () => {
       document.querySelector<HTMLButtonElement>("[data-confirm-action]")!.click();
       await settle();
       expect(success).toHaveBeenCalledWith(text, expect.not.objectContaining({ action: expect.anything() }));
-    } finally { tree[0]!.isPublished = true; }
+    } finally { trashed.isPublished = true; }
   });
   it("moves a space to the trash and Zpět restores it: the wiki admin who trashed it may always take it back", async () => {
     const success = vi.spyOn(toast, "success");
