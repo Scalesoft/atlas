@@ -43,11 +43,11 @@ public sealed class RedeemActivationHandler
         m_policy.Validate(request.NewPassword);
         if (string.IsNullOrEmpty(request.Token) || request.Token.Length != TokenLength)
         {
-            throw new ApiException(400, "Aktivační odkaz je neplatný nebo vypršel.");
+            throw new ApiException(400, "Aktivační kód je neplatný nebo vypršel.");
         }
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(request.Token));
         var found = await m_session.QueryOver<BuiltinAccountToken>().Where(x => x.TokenHash == hash).SingleOrDefaultAsync(ct)
-            ?? throw new ApiException(400, "Aktivační odkaz je neplatný nebo vypršel.");
+            ?? throw new ApiException(400, "Aktivační kód je neplatný nebo vypršel.");
         var userId = found.UserId;
         await m_locks.LockAccountForUpdateAsync(userId, ct);
         // The winner of a concurrent redeem committed while we waited on the account lock; the identity map still holds its stale copy.
@@ -58,7 +58,7 @@ public sealed class RedeemActivationHandler
         if (token is null || token.ConsumedAt is not null || token.ExpiresAt <= DateTime.UtcNow
             || user is null || !user.IsActive || credential is null)
         {
-            throw new ApiException(400, "Aktivační odkaz je neplatný nebo vypršel.");
+            throw new ApiException(400, "Aktivační kód je neplatný nebo vypršel.");
         }
         credential.PasswordHash = m_hasher.HashPassword(new UserAccount { Id = userId }, request.NewPassword);
         token.ConsumedAt = DateTime.UtcNow;

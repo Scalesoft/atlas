@@ -9,6 +9,7 @@ import AtlasIcon from "../AtlasIcon.vue";
 import AtlasBrandLogo from "../AtlasBrandLogo.vue";
 import { Label } from "../ui/label";
 import type { SetupStatus } from "../../api";
+import { useFormErrors } from "./useFormErrors";
 import t from "../../i18n/components-auth";
 interface SetupForm {
   workspaceName: string;
@@ -25,6 +26,7 @@ const props = defineProps<{
   error: string;
 }>();
 const emit = defineEmits<{ "update:step": [step: number]; complete: [] }>();
+const { errors, check, forget } = useFormErrors();
 const heading = ref<HTMLElement>();
 const stage = ref<HTMLElement>();
 const copied = ref(false),
@@ -112,18 +114,23 @@ async function copyPath() {
       <form
         v-if="step === 1"
         class="sw-form"
-        @submit.prevent="emit('update:step', 2)"
+        novalidate
+        @submit.prevent="check($event) && emit('update:step', 2)"
+        @input="forget"
       >
         <fieldset :disabled="pending">
           <Label for="sw-name">{{ t.setup.wikiName }}</Label
           ><Input
             id="sw-name"
             v-model="form.workspaceName"
+            name="workspaceName"
+            :aria-invalid="errors.workspaceName ? true : undefined"
+            :aria-describedby="errors.workspaceName ? 'sw-workspaceName-error' : undefined"
             required
             maxlength="100"
             autocomplete="organization"
             :placeholder="t.setup.wikiNamePlaceholder"
-          />
+          /><p v-if="errors.workspaceName" id="sw-workspaceName-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.workspaceName }}</p>
           <p class="sw-hint">{{ t.setup.wikiNameHint }}</p>
         </fieldset>
         <div class="sw-preview" aria-hidden="true">
@@ -142,7 +149,7 @@ async function copyPath() {
           </Button>
         </footer>
       </form>
-      <form v-else class="sw-form" @submit.prevent="emit('complete')">
+      <form v-else class="sw-form" novalidate @submit.prevent="check($event) && emit('complete')" @input="forget">
         <fieldset :disabled="pending">
           <div class="sw-fields">
             <div>
@@ -150,22 +157,28 @@ async function copyPath() {
               ><Input
                 id="sw-display-name"
                 v-model="form.displayName"
+                name="displayName"
+                :aria-invalid="errors.displayName ? true : undefined"
+                :aria-describedby="errors.displayName ? 'sw-displayName-error' : undefined"
                 required
                 maxlength="100"
                 autocomplete="name"
                 :placeholder="t.setup.namePlaceholder"
-              />
+              /><p v-if="errors.displayName" id="sw-displayName-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.displayName }}</p>
             </div>
             <div>
               <Label for="sw-username">{{ t.setup.username }}</Label
               ><Input
                 id="sw-username"
                 v-model="form.username"
+                name="username"
+                :aria-invalid="errors.username ? true : undefined"
+                :aria-describedby="errors.username ? 'sw-username-error' : undefined"
                 required
                 maxlength="100"
                 autocomplete="username"
                 :placeholder="t.setup.usernamePlaceholder"
-              />
+              /><p v-if="errors.username" id="sw-username-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.username }}</p>
             </div>
           </div>
           <Label for="sw-password"
@@ -176,12 +189,15 @@ async function copyPath() {
           ><Input
             id="sw-password"
             v-model="form.password"
+            name="password"
+            :aria-invalid="errors.password ? true : undefined"
+            :aria-describedby="errors.password ? 'sw-password-error' : undefined"
             required
             :minlength="status.passwordMinimumLength ?? 12"
             maxlength="128"
             type="password"
             autocomplete="new-password"
-          />
+          /><p v-if="errors.password" id="sw-password-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.password }}</p>
           <section
             v-if="status.bootstrapTokenRequired"
             class="sw-token"
@@ -196,12 +212,15 @@ async function copyPath() {
             ><Input
               id="sw-token"
               v-model="form.bootstrapToken"
+              name="bootstrapToken"
+              :aria-invalid="errors.bootstrapToken ? true : undefined"
+              :aria-describedby="errors.bootstrapToken ? 'sw-bootstrapToken-error' : undefined"
               required
               type="password"
               autocomplete="off"
               spellcheck="false"
               :placeholder="t.setup.tokenPlaceholder"
-            />
+            /><p v-if="errors.bootstrapToken" id="sw-bootstrapToken-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.bootstrapToken }}</p>
             <details class="sw-token-help">
             <summary>{{ t.setup.whereToken }}</summary>
             <div class="sw-token-guide">
@@ -453,6 +472,15 @@ async function copyPath() {
   font-size: 11px;
   font-weight: 400;
   color: var(--muted);
+}
+.sw-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--error);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .sw-hint {
   color: var(--muted);

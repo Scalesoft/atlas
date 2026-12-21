@@ -54,6 +54,55 @@ describe("login and one-time activation", () => {
     expect(wrapper.emitted("signedIn")).toBeUndefined();
   });
 });
+describe("a form that cannot be sent", () => {
+  const field = (name: string) => wrapper!.get<HTMLInputElement>(`input[name="${name}"]`);
+  it("says at each field what it needs, in the language of the wiki, and starts the keyboard at the first one", async () => {
+    vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
+    wrapper = mount(LoginMethods, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get("form").attributes("novalidate")).toBeDefined();
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.findAll('form [role="alert"]').map((alert) => alert.text())).toEqual(["Vyplňte toto pole.", "Vyplňte toto pole."]);
+    expect(field("username").attributes("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("username").element);
+    await field("username").setValue("jana");
+    expect(wrapper.findAll('form [role="alert"]')).toHaveLength(1);
+    expect(post).not.toHaveBeenCalled();
+  });
+  it("returns to the password after a wrong one and keeps what was typed", async () => {
+    vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
+    vi.mocked(post).mockRejectedValue(new Error("Neplatné přihlašovací údaje."));
+    wrapper = mount(LoginMethods, { attachTo: document.body });
+    await flushPromises();
+    await field("username").setValue("jana");
+    await field("password").setValue("wrong");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Neplatné přihlašovací údaje.");
+    expect(document.activeElement).toBe(field("password").element);
+    expect(field("password").element.value).toBe("wrong");
+  });
+  it("shows the activation code as it is typed, and a refused one above the way back", async () => {
+    vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
+    vi.mocked(post).mockRejectedValue(new Error("Aktivační kód je neplatný nebo vypršel."));
+    wrapper = mount(LoginMethods, { attachTo: document.body });
+    await flushPromises();
+    await wrapper.get(".login-alternative").trigger("click");
+    expect(field("activationCode").attributes("type") ?? "text").toBe("text");
+    await field("activationCode").setValue("wrong-code");
+    await field("newPassword").setValue("short");
+    await field("confirmPassword").setValue("a-long-new-password");
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.get('form [role="alert"]').text()).toBe("Zadejte alespoň 12 znaků.");
+    expect(post).not.toHaveBeenCalled();
+    await field("newPassword").setValue("a-long-new-password");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    const alert = wrapper.get(".notice.error");
+    expect(alert.element.compareDocumentPosition(wrapper.get(".login-alternative").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(field("activationCode").element);
+  });
+});
 describe("where the keyboard starts", () => {
   it("puts the caret in the user name once the sign-in methods load, and the first provider when there is no local account", async () => {
     vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });

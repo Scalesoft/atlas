@@ -5,6 +5,8 @@ const en: LoginMessages = {
   tagline: { title: "Knowledge comes alive.", text: "Connections that move you forward." },
   label: "Sign-in",
   loading: "Loading sign-in…",
+  fieldRequired: "Fill in this field.",
+  fieldTooShort: (length: number) => `Enter at least ${length} characters.`,
   passwordMismatch: "The new passwords don't match.",
   activated: "Your password has been set. Now sign in with your username.",
   badProviderUrl: "The sign-in service has an invalid address. Contact your administrator.",

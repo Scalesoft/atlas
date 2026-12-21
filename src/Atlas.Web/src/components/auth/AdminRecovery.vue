@@ -6,6 +6,7 @@ import FormField from "../FormField.vue";
 import { disclosureHooks } from "../settings/disclosure";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { api, clearCsrf, errorMessage, post, type User } from "../../api";
+import { useFormErrors } from "./useFormErrors";
 import t from "../../i18n/components-auth";
 interface RecoveryStatus {
   available: boolean;
@@ -19,6 +20,7 @@ const status = ref<RecoveryStatus>(),
   busy = ref(false),
   error = ref("");
 const form = reactive({ token: "", newPassword: "", confirmPassword: "" });
+const { errors, check, forget } = useFormErrors();
 let disposed = false;
 async function load() {
   loading.value = true;
@@ -32,12 +34,13 @@ async function load() {
     loading.value = false;
   }
 }
-async function recover() {
+async function recover(event: Event) {
   if (busy.value || !status.value?.available)
     return;
   error.value = "";
+  if (!check(event)) return;
   if (form.newPassword !== form.confirmPassword) {
-    error.value = t.recovery.mismatch;
+    errors.value.confirmPassword = t.recovery.mismatch;
     return;
   }
   busy.value = true;
@@ -76,27 +79,35 @@ onUnmounted(() => {
       <form
         v-if="status.available"
         :aria-label="t.recovery.formLabel"
+        novalidate
         @submit.prevent="recover"
+        @input="forget"
       >
         <fieldset :disabled="busy">
-          <FormField :label="t.recovery.token"
+          <FormField v-slot="{ describedBy, invalid }" :label="t.recovery.token" :error="errors.token"
             ><Input
               v-model="form.token"
+              name="token"
+              :aria-describedby="describedBy" :aria-invalid="invalid"
               required
               type="password"
               autocomplete="off"
               spellcheck="false" /></FormField
-          ><FormField :label="t.recovery.newPassword"
+          ><FormField v-slot="{ describedBy, invalid }" :label="t.recovery.newPassword" :error="errors.newPassword"
             ><Input
               v-model="form.newPassword"
+              name="newPassword"
+              :aria-describedby="describedBy" :aria-invalid="invalid"
               required
               type="password"
               minlength="12"
               maxlength="128"
               autocomplete="new-password" /></FormField
-          ><FormField :label="t.recovery.confirmPassword"
+          ><FormField v-slot="{ describedBy, invalid }" :label="t.recovery.confirmPassword" :error="errors.confirmPassword"
             ><Input
               v-model="form.confirmPassword"
+              name="confirmPassword"
+              :aria-describedby="describedBy" :aria-invalid="invalid"
               required
               type="password"
               minlength="12"

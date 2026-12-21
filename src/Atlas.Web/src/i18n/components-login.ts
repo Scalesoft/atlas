@@ -6,6 +6,8 @@ const cs = {
   tagline: { title: "Znalosti ožívají.", text: "Souvislosti, které vás posunou dál." },
   label: "Přihlášení",
   loading: "Načítání přihlášení…",
+  fieldRequired: "Vyplňte toto pole.",
+  fieldTooShort: (length: number) => `Zadejte alespoň ${length} znaků.`,
   passwordMismatch: "Nová hesla se neshodují.",
   activated: "Heslo bylo nastaveno. Nyní se přihlaste svým uživatelským jménem.",
   badProviderUrl: "Přihlašovací služba má neplatnou adresu. Obraťte se na správce.",

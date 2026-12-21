@@ -15,6 +15,7 @@ import StatusBadge from "../settings/StatusBadge.vue";
 import { api, errorMessage, post } from "../../api";
 import type { AuthMethods } from "../../administration";
 import { formatDate } from "../../formatDate";
+import { useFormErrors } from "./useFormErrors";
 import t from "../../i18n/components-auth";
 
 /**
@@ -83,10 +84,12 @@ function cancel() {
   error.value = "";
   if (providerId) void focus(`[data-identity="${providerId}"] [data-identity-link]`);
 }
-async function link() {
+const { errors, check, forget } = useFormErrors();
+async function link(event: Event) {
   if (!selected.value || busy.value) return;
-  busy.value = true;
   error.value = "";
+  if (!check(event)) return;
+  busy.value = true;
   try {
     const result = await post<{ loginUrl: string }>(`/profile/identities/${encodeURIComponent(selected.value)}/link`, {
       ...(passwordRequired.value ? { password: password.value } : {}),
@@ -144,10 +147,10 @@ onUnmounted(() => {
               <Button variant="outline" size="sm" type="button" :disabled="busy || selected === provider.id" :aria-expanded="selected === provider.id" data-identity-link @click="start(provider.id)"><AtlasIcon name="link" :size="15" />{{ t.identity.link }}</Button>
             </template>
             <InlineReveal :open="selected === provider.id">
-              <form class="identity-confirm" :aria-label="t.identity.confirmLabel" @submit.prevent="link">
+              <form class="identity-confirm" :aria-label="t.identity.confirmLabel" novalidate @submit.prevent="link" @input="forget">
                 <p class="st-note"><AtlasIcon name="info" :size="15" />{{ t.identity.continueTo(selectedName ?? "") }}</p>
-                <SettingsRow v-if="passwordRequired" v-slot="{ id, describedBy }" :label="t.identity.confirmPassword" :help="t.identity.confirmPasswordHelp" stacked>
-                  <Input :id="id" v-model="password" type="password" required autocomplete="current-password" :aria-describedby="describedBy" :disabled="busy" />
+                <SettingsRow v-if="passwordRequired" v-slot="{ id, describedBy, invalid }" :error="errors.password" :label="t.identity.confirmPassword" :help="t.identity.confirmPasswordHelp" stacked>
+                  <Input :id="id" v-model="password" name="password" type="password" required autocomplete="current-password" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="busy" />
                 </SettingsRow>
                 <p v-else class="st-note"><AtlasIcon name="fingerprint" :size="15" />{{ t.identity.recentSignIn }}</p>
                 <Transition name="st-fade"><p v-if="error" class="identity-error" role="alert"><AtlasIcon name="triangle-alert" :size="15" />{{ error }}</p></Transition>
