@@ -155,7 +155,9 @@ it("says that writing is paused, waits or goes out while a text is edited in its
 // BOARD-1, BOARD-3: what was written into an item a colleague deleted stays with the person until they decide about it.
 it("keeps the text written into a deleted item beside the board: to copy, and to restore the item with it", async () => {
   const { views } = fakeViews();
-  const api = { get: vi.fn(async () => board), submit: vi.fn(() => new Promise<never>(() => {})), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  let answer!: { resolve: (value: unknown) => void; reject: (error: unknown) => void };
+  const submit = vi.fn(() => new Promise<never>((resolve, reject) => { answer = { resolve: resolve as (value: unknown) => void, reject }; }));
+  const api = { get: vi.fn(async () => board), submit, after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
   const open = () => { wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } }); return flushPromises(); };
   await open();
   const lose = async (change: object, over?: boolean) => { wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("lost", change, over); await nextTick(); };
@@ -176,6 +178,19 @@ it("keeps the text written into a deleted item beside the board: to copy, and to
   expect(notice().exists()).toBe(true);
   await notice().get("[data-board-lost-restore]").trigger("click");
   expect(api.submit).toHaveBeenCalledWith("b1", expect.any(String), [{ type: "restore", itemId: "x" }, written], undefined);
+  // The text stays until the server has it: refused (whatever the reason, also twice the same), it can be restored again.
+  const restore = () => notice().get("[data-board-lost-restore]");
+  for (let refused = 1; refused <= 2; refused++) {
+    expect(restore().attributes("disabled")).toBeDefined();
+    answer.reject(new ApiError(400, "Text nelze uložit.", "invalid_text"));
+    await flushPromises();
+    expect(notice().text()).toContain("Rozepsaný **text**");
+    expect(restore().attributes("disabled")).toBeUndefined();
+    await restore().trigger("click");
+    expect(submit).toHaveBeenCalledTimes(refused + 1);
+  }
+  answer.resolve({ sequence: 2, duplicate: false });
+  await flushPromises();
   expect(notice().exists()).toBe(false);
   // Too long to be stored: only to copy, and gone once the item's text is stored after all.
   await lose({ type: "set", itemId: "a", text: "dlouhý" }, true);
@@ -184,6 +199,30 @@ it("keeps the text written into a deleted item beside the board: to copy, and to
   wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "recorded", itemId: "a", property: "text", before: "", after: "kratší" }]);
   await nextTick();
   expect(notice().exists()).toBe(false);
+});
+
+it("keeps a restored text the person discards with the changes the server keeps failing on, and folds a notice with its text", async () => {
+  vi.useFakeTimers();
+  const { views } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(async (): Promise<never> => { throw new ApiError(500, "Chyba serveru"); }), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [], retryMs: () => 1 } } });
+  await vi.waitFor(() => expect(wrapper!.findComponent({ name: "BoardCanvas" }).exists()).toBe(true));
+  wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("lost", { type: "set", itemId: "x", text: "Rozepsaný text" });
+  await nextTick();
+  await wrapper.get("[data-board-lost-restore]").trigger("click");
+  await vi.waitFor(() => expect(wrapper!.find("[data-board-discard]").exists()).toBe(true));
+  await wrapper.get("[data-board-discard]").trigger("click");
+  await flushPromises();
+  const notice = wrapper.get("[data-board-lost]");
+  expect(notice.get("[data-board-lost-restore]").attributes("disabled")).toBeUndefined();
+
+  let finish = () => {};
+  notice.element.animate = (() => ({ addEventListener: (type: string, done: () => void) => { if (type === "finish") finish = done; } })) as never;
+  await notice.get(".conflict-note-close").trigger("click");
+  expect(notice.element.isConnected).toBe(true);
+  expect(notice.text()).toContain("Rozepsaný text");
+  finish();
+  expect(wrapper.find("[data-board-lost]").exists()).toBe(false);
 });
 
 it("zooms the board, not the browser page, with Ctrl and the wheel anywhere while the board is open", async () => {

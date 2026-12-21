@@ -129,7 +129,7 @@ describe("Administrace → AI", () => {
     expect(view.get("[data-ai-switch-state]").text()).toBe("Vypnuto");
     expect(guard.dirty.value).toBe(false);
 
-    // A stale version: the draft stays, the note offers Načíst znovu.
+    // A stale version: the draft stays, the note offers to throw it away.
     view.unmount();
     useAiMock({ enabled: true, configured: true }, (method, path) => (method === "PUT" && path === "/admin/ai/switch" ? problem(409, "Nastavení změnil jiný správce.") : undefined));
     const { wrapper: second } = await open();
@@ -139,7 +139,8 @@ describe("Administrace → AI", () => {
     await flushPromises();
     confirmButton()!.click();
     await flushPromises();
-    expect(second.find("[data-ai-conflict]").exists()).toBe(true);
+    expect(second.get("[data-ai-conflict]").text()).toContain("„Zahodit moje změny“ ji zahodí");
+    expect(second.get("[data-ai-conflict] button").text()).toBe("Zahodit moje změny");
     expect(second.get("[data-ai-switch-state]").text()).toBe("Zapnuto");
     expect(second.get("[data-save-bar-save]").element).toBeTruthy();
   });

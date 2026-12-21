@@ -99,10 +99,10 @@ const SetsShell = defineComponent({
       <GrantValidityFields v-model:start-at="startAt" v-model:expires-at="expiresAt" :error="validityError(startAt, expiresAt) || undefined" />
     </SettingsSection>
 
-    <SettingsSection title="ConflictNote" description="settings/ConflictNote.vue — někdo změnil totéž mezitím (409), řečeno u toho, co selhalo. Okamžitá akce (grant, přepínač) už načetla aktuální stav a jen to oznámí. Stránka s konceptem (SaveBar) koncept nikdy nenahradí: nabídne „Načíst znovu“, které ho zahodí. Pro chybu s opakováním je ErrorState, pro úspěch ResultBanner.">
+    <SettingsSection title="ConflictNote" description="settings/ConflictNote.vue — někdo změnil totéž mezitím (409), řečeno u toho, co selhalo. Okamžitá akce (grant, přepínač) už načetla aktuální stav a jen to oznámí. Stránka s konceptem (SaveBar) koncept nikdy nenahradí: nabídne „Zahodit moje změny“, po kterém zůstane jen aktuální stav. Pro chybu s opakováním je ErrorState, pro úspěch ResultBanner.">
       <ConflictNote v-if="conflict" text="Přístupy mezitím změnil někdo jiný. Načetli jsme aktuální stav; zkontrolujte ho a změnu případně zopakujte." @dismiss="conflict = false" />
       <p v-else class="st-note"><button type="button" class="st-link" @click="conflict = true">Zobrazit znovu</button></p>
-      <ConflictNote text="Prostor mezitím upravil někdo jiný. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální hodnoty." reload-label="Načíst znovu" :dismissible="false" />
+      <ConflictNote text="Prostor mezitím upravil někdo jiný. Vaše změny zůstaly neuložené; „Zahodit moje změny“ je zahodí a ukáže aktuální hodnoty." reload-label="Zahodit moje změny" :dismissible="false" />
     </SettingsSection>
   </SettingsPage>
 </template>

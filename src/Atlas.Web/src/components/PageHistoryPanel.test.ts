@@ -373,7 +373,7 @@ it("downloads the explicitly selected historical PDF and keeps its preview on fa
   await wrapper!.findAll(".history-version")[1]!.trigger("click"); await flushPromises();
   vi.mocked(downloadContentExport).mockRejectedValueOnce(new Error("PDF není dostupné."));
   await wrapper!.get("[data-history-pdf]").trigger("click"); await flushPromises();
-  expect(downloadContentExport).toHaveBeenCalledWith("pages", "page", "pdf", expect.objectContaining({ revisionId: "revision-2", coverDetails: ["revision"], name: expect.stringContaining("revize 2") }));
+  expect(downloadContentExport).toHaveBeenCalledWith("pages", "page", "pdf", expect.objectContaining({ revisionId: "revision-2", coverDetails: ["revision"], name: expect.stringContaining("verze 2") }));
   expect(wrapper!.text()).toContain("PDF není dostupné.");
   expect(wrapper!.get("[data-preview]").text()).toBe("historical-2");
 });

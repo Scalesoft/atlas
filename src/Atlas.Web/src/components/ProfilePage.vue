@@ -411,6 +411,8 @@ const sectionDirty = computed(() => {
   if (props.tab === "ai") return childDirty.ai;
   return false;
 });
+// What the guard holds may say what is lost; the drafts beside it (the account, the appearance, the password, AI) are the plain question. Once nothing is unsaved the text stays while the dialog fades out.
+const unsavedMessage = computed<string | undefined>((before) => (guard.dirty.value ? guard.message.value : sectionDirty.value ? undefined : before));
 const canSaveSection = computed(() => (guard.dirty.value ? guard.canSave.value : accountPage.value || props.tab === "ai"));
 // Without an AI capability a section that holds no draft has nothing to show any more.
 watch(aiAvailable, (value) => { if (!value && props.tab === "ai" && !childDirty.ai && !locked.value) emit("navigate", "account"); });
@@ -516,7 +518,7 @@ async function saveAndLeave() {
   if (await saveSection()) proceedPending();
 }
 /** For the shell's question on the way out of the profile: the same answers as between its sections. */
-defineExpose({ canSave: canSaveSection, message: guard.message, save: saveSection });
+defineExpose({ canSave: canSaveSection, message: unsavedMessage, save: saveSection });
 </script>
 
 <template>
@@ -668,7 +670,7 @@ defineExpose({ canSave: canSaveSection, message: guard.message, save: saveSectio
       </Transition>
     </SettingsShell>
 
-    <UnsavedChangesDialog :open="pendingNav !== null" :saving="dialogSaving" :can-save="canSaveSection" :message="guard.message.value" @stay="pendingNav = null" @discard="discardAndLeave" @save="saveAndLeave" />
+    <UnsavedChangesDialog :open="pendingNav !== null" :saving="dialogSaving" :can-save="canSaveSection" :message="unsavedMessage" @stay="pendingNav = null" @discard="discardAndLeave" @save="saveAndLeave" />
     <ConfirmDialog :open="confirmReload" :title="ct.profilePage.reloadTitle" :confirm-label="ct.profilePage.reloadConfirm" confirm-icon="refresh" @confirm="reloadDiscarding" @cancel="confirmReload = false">
       <p>{{ ct.profilePage.reloadText }}</p>
     </ConfirmDialog>

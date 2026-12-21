@@ -41,6 +41,7 @@ async function recover(event: Event) {
   if (!check(event)) return;
   if (form.newPassword !== form.confirmPassword) {
     errors.value.confirmPassword = t.recovery.mismatch;
+    (event.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>('input[name="confirmPassword"]')?.focus();
     return;
   }
   busy.value = true;
@@ -84,7 +85,7 @@ onUnmounted(() => {
         @input="forget"
       >
         <fieldset :disabled="busy">
-          <FormField v-slot="{ describedBy, invalid }" :label="t.recovery.token" :error="errors.token"
+          <FormField quiet v-slot="{ describedBy, invalid }" :label="t.recovery.token" :error="errors.token"
             ><Input
               v-model="form.token"
               name="token"
@@ -93,7 +94,7 @@ onUnmounted(() => {
               type="password"
               autocomplete="off"
               spellcheck="false" /></FormField
-          ><FormField v-slot="{ describedBy, invalid }" :label="t.recovery.newPassword" :error="errors.newPassword"
+          ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.recovery.newPassword" :error="errors.newPassword"
             ><Input
               v-model="form.newPassword"
               name="newPassword"
@@ -103,7 +104,7 @@ onUnmounted(() => {
               minlength="12"
               maxlength="128"
               autocomplete="new-password" /></FormField
-          ><FormField v-slot="{ describedBy, invalid }" :label="t.recovery.confirmPassword" :error="errors.confirmPassword"
+          ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.recovery.confirmPassword" :error="errors.confirmPassword"
             ><Input
               v-model="form.confirmPassword"
               name="confirmPassword"

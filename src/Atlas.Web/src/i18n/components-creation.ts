@@ -46,7 +46,6 @@ const cs = {
     creatingPage: "Vytvoření stránky",
     spaceTemplate: "Šablona prostoru",
     preset: (count: number) => `Sada · ${plural(count, { one: "# požadavek", few: "# požadavky", other: "# požadavků" })}, bez stavu a termínů`,
-    templateUnavailable: "Nedostupná šablona",
     deploymentLabel: "Nasazení",
     deploymentTitle: "Pojmenujte nasazení a vyberte moduly",
     deploymentHint: "Požadavky vybraných modulů i to, na čem závisí, se vloží pod nadpis každého modulu, souhrn nahoru. Stránka začne jako koncept.",

@@ -29,6 +29,7 @@ import ConflictNote from "../settings/ConflictNote.vue";
 import EmptyState from "../settings/EmptyState.vue";
 import ErrorState from "../settings/ErrorState.vue";
 import StatusBadge from "../settings/StatusBadge.vue";
+import { DisclosureGroup } from "../settings/disclosure";
 import SaveState, { type SaveStateKind } from "../SaveState.vue";
 import type { StatusTone } from "../settings/types";
 import { Button } from "../ui/button";
@@ -73,12 +74,26 @@ const state = shallowRef<BoardSessionState>();
  * (`over`). It stays above the canvas until they restore, copy or close it, also over a visit of another page (`drafts`).
  */
 const lostKey = `board-lost:${props.boardId}`;
-const lostTexts = ref((drafts.get(lostKey) as { change: LostText; over: boolean; copied: boolean }[] | undefined) ?? []);
+const lostTexts = ref((drafts.get(lostKey) as { change: LostText; over: boolean; copied: boolean; restoring?: boolean }[] | undefined) ?? []);
 drafts.delete(lostKey);
 const keepDraft = draftKeeper();
 function lose(change: LostText, over = false) { dropLost(change.itemId); lostTexts.value.push({ change, over, copied: false }); }
 function dropLost(itemId: string) { lostTexts.value = lostTexts.value.filter(entry => entry.change.itemId !== itemId); }
-function restoreLost(change: LostText) { apply([{ type: "restore", itemId: change.itemId }, change]); dropLost(change.itemId); }
+/** Restored, a text stays until the server has it: a refused batch is dropped by the session, and the text would go with it. */
+function restoreLost(entry: (typeof lostTexts.value)[number]) {
+  // An older refusal is not this one's answer.
+  if (state.value?.rejected) session.dismissRejection();
+  const waiting = session.state.pending;
+  apply([{ type: "restore", itemId: entry.change.itemId }, entry.change]);
+  entry.restoring = session.state.pending > waiting;
+}
+watch(state, (now, before) => {
+  const restored = lostTexts.value.filter(entry => entry.restoring);
+  if (!restored.length || !now) return;
+  // Refused, or thrown away with the queue the server kept failing on; shortcut: a refusal of another change counts too, the text then only stays longer.
+  if (now.rejected || (before?.blocked && !now.pending)) for (const entry of restored) entry.restoring = false;
+  else if (!now.pending) for (const entry of restored) dropLost(entry.change.itemId);
+});
 /** How it begins, so several of them can be told apart. */
 function lostStart({ text }: LostText) { const line = flattenInlineMarkdown(text ?? "").trim(); return line && ` (${line.slice(0, 60)}${line.length > 60 ? "…" : ""})`; }
 async function copyLost(entry: (typeof lostTexts.value)[number]) {
@@ -86,7 +101,7 @@ async function copyLost(entry: (typeof lostTexts.value)[number]) {
   try { await navigator.clipboard.writeText(text ?? blockMarkdown(written!.block!)); entry.copied = true; toaster.success(shell.toast.revokedTextCopied); }
   catch { toaster.error(shell.toast.revokedTextCopyFailed); }
 }
-onUnmounted(() => { const undecided = lostTexts.value.filter(entry => !entry.copied); if (undecided.length) keepDraft(lostKey, undecided); });
+onUnmounted(() => { const undecided = lostTexts.value.filter(entry => !entry.copied); if (undecided.length) keepDraft(lostKey, undecided.map(entry => ({ ...entry, restoring: false }))); });
 const session = createBoardSession(props.boardId, () => { state.value = session.state; },
   { blockSchema: boardBlockSchema, lost: texts => texts.forEach(change => lose(change)), ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
 state.value = session.state;
@@ -420,13 +435,13 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
         <BoardRemoved v-if="writable && state!.status === 'ready'" :board-id="boardId" @restore="apply([{ type: 'restore', itemId: $event }])" />
       </header>
       <ConflictNote v-if="state!.rejected" :text="state!.rejected" :reload-label="state!.stale ? shellMore.doc.refreshPage : undefined" @dismiss="session.dismissRejection()" @reload="reloadPage" />
-      <div v-for="entry in lostTexts" :key="entry.change.itemId" class="board-view-blocked" data-board-lost>
+      <DisclosureGroup><div v-for="entry in lostTexts" :key="entry.change.itemId" class="board-view-blocked" data-board-lost>
         <ConflictNote :text="(entry.over ? t.view.overText : t.view.lostText) + lostStart(entry.change)" @dismiss="dropLost(entry.change.itemId)" />
         <div class="board-view-choices">
-          <Button v-if="!entry.over && writable && (entry.change.text?.length ?? 0) <= maxBoardText" size="sm" type="button" data-board-lost-restore @click="restoreLost(entry.change)"><AtlasIcon name="undo-2" :size="15" />{{ t.view.restoreWithText }}</Button>
+          <Button v-if="!entry.over && writable && (entry.change.text?.length ?? 0) <= maxBoardText" size="sm" type="button" :disabled="entry.restoring" data-board-lost-restore @click="restoreLost(entry)"><AtlasIcon name="undo-2" :size="15" />{{ t.view.restoreWithText }}</Button>
           <Button variant="outline" size="sm" type="button" data-board-lost-copy @click="copyLost(entry)"><AtlasIcon name="copy" :size="15" />{{ entry.copied ? shell.nav.copyAgain : shell.nav.copyMyText }}</Button>
         </div>
-      </div>
+      </div></DisclosureGroup>
       <ConflictNote v-if="convertError" :text="convertError" @dismiss="convertError = ''" />
       <ConflictNote v-if="state!.status === 'revoked'" :dismissible="false"
         :text="t.view.revokedText(state!.pending)" />

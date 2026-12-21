@@ -80,7 +80,8 @@ it("retains a conflicted draft until explicit reload without resubmitting the st
   await wrapper.get('[data-save-bar-save]').trigger("click");
   await flushPromises();
   expect((wrapper.get('[data-hub-url]').element as HTMLInputElement).value).toBe("https://new-hub.example/hub");
-  expect(wrapper.get('[data-hub-conflict]').text()).toContain("Načíst znovu");
+  expect(wrapper.get('[data-hub-conflict]').text()).toContain("„Zahodit moje změny“ je zahodí");
+  expect(wrapper.get('[data-hub-conflict] button').text()).toBe("Zahodit moje změny");
   await wrapper.get('[data-save-bar-save]').trigger("click");
   await flushPromises();
   expect(calls.filter(call => call.method === "PUT")).toHaveLength(1);

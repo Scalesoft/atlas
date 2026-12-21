@@ -58,7 +58,7 @@ const en: ComponentsHistoryMessages = {
     unknownDate: "Unknown date",
     unknownTime: "Unknown time",
     upToDate: (version) => `The history is up to date. Restoring creates a new draft on top of working version ${version}.`,
-    pdfName: (title, version) => `${title} – revision ${version}`,
+    pdfName: (title, version) => `${title} – version ${version}`,
     conflict: "Someone changed the page in the meantime. The selected historical version stays open. Reload the current history, then confirm the restore again.",
     notAllowed: "History is available to authors and space admins.",
     savedVersions: "Saved versions of the page",

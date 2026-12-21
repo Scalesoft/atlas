@@ -31,7 +31,7 @@ import { disclosureHooks } from "../disclosure";
  * Firemní přihlášení (module `oidc`): the public origin and the providers with their state, the
  * discovery test and the callback address. A provider is added or edited in OidcProviderWizard,
  * which changes only the draft; the SaveBar saves the whole configuration in one PUT (with the
- * CAS version), as before. The client secret stays in the draft only until the next save attempt.
+ * CAS version), as before. The client secret stays in the draft only until it is stored or thrown away.
  * The providers decide who signs in and who becomes a wiki administrator, so the save is a security
  * change confirmed by a fresh sign-in (SEC-A-1), and removing a saved provider says first how many
  * accounts sign in through it (UX-N-12).
@@ -68,8 +68,6 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
       throw failure;
     } finally {
       proof = null;
-      // The typed secret went out with this request; it is never kept for a retry.
-      providers.value.forEach((provider) => (provider.clientSecret = ""));
     }
   },
   fill: (current) => {

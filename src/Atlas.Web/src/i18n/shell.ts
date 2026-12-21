@@ -296,7 +296,7 @@ const cs = {
     pageActions: "Další akce stránky",
     boardActions: "Další akce tabule",
     exportZipHint: "ZIP uložené verze včetně příloh; nejde o zálohu serveru.",
-    exportPdfHint: "PDF uložené verze s titulním listem a číslováním stran; údaje o revizi zvolíte.",
+    exportPdfHint: "PDF uložené verze s titulním listem a číslováním stran; údaje o verzi zvolíte.",
     exportPage: "Exportovat stránku",
     exportPdf: "Exportovat do PDF…",
     autoPdf: "Automatický export PDF…",
@@ -437,16 +437,16 @@ const cs = {
   },
   pdf: {
     revision: {
-      label: "Číslo revize",
+      label: "Číslo verze",
       description: "Na titulní straně i v záhlaví stránek.",
     },
     state: {
-      label: "Stav revize",
+      label: "Stav verze",
       description: "Publikovaná, nebo pracovní.",
     },
     revisionDate: {
-      label: "Datum revize",
-      description: "Kdy byla revize uložena.",
+      label: "Datum verze",
+      description: "Kdy byla verze uložena.",
     },
     exportedAt: {
       label: "Datum exportu",

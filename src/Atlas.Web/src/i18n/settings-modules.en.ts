@@ -3,8 +3,7 @@ import type { SettingsModulesMessages } from "./settings-modules";
 
 const en: SettingsModulesMessages = {
   common: {
-    conflictChanges: "Another admin changed these settings in the meantime. Your changes are still unsaved; Reload discards them and shows the current state.",
-    reload: "Reload",
+    conflictChanges: "Another admin changed these settings in the meantime. Your changes are still unsaved; “Discard my changes” discards them and shows the current state.",
     on: "On",
     off: "Off",
     remove: "Remove",

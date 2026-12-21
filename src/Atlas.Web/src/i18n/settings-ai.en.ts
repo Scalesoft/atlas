@@ -209,8 +209,7 @@ const en: AiMessages = {
   },
   overview: {
     region: "AI overview",
-    conflict: "Another admin changed the switch in the meantime. Your change is still unsaved; Reload discards it and shows the current state.",
-    reload: "Reload",
+    conflict: "Another admin changed the switch in the meantime. Your change is still unsaved; “Discard my changes” discards it and shows the current state.",
     loadFailed: "Couldn't load the AI overview",
     loading: "Loading the AI overview…",
     switchTitle: "Main switch",

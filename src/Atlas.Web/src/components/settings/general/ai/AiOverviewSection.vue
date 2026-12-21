@@ -8,6 +8,7 @@ import { ApiError, api, errorMessage, put } from "../../../../api";
 import { formatAgo, formatDateTime } from "../../../../formatDate";
 import { formatNumber } from "../../../../i18n";
 import t from "../../../../i18n/settings-ai";
+import shell from "../../../../i18n/settings-shell";
 import { meterFill } from "../../../../motion/aiMotion";
 import ConfirmDialog from "../../ConfirmDialog.vue";
 import { disclosureHooks } from "../../disclosure";
@@ -123,7 +124,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="ai-overview" role="region" :aria-label="t.overview.region" data-ai-overview>
-    <ConflictNote v-if="conflict" :text="t.overview.conflict" :reload-label="t.overview.reload" :busy="loading || saving" data-ai-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="t.overview.conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-ai-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
     <ErrorState v-if="loadError" :title="t.overview.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !sw" :label="t.overview.loading" />
     <template v-else-if="sw">

@@ -266,14 +266,14 @@ onUnmounted(() => {
         </div>
         <form v-if="methods.builtinEnabled" novalidate @submit.prevent="login" @input="forget">
           <fieldset :disabled="busy">
-            <FormField v-slot="{ describedBy, invalid }" :label="t.username" :error="errors.username"
+            <FormField quiet v-slot="{ describedBy, invalid }" :label="t.username" :error="errors.username"
               ><Input
                 v-model="credentials.username"
                 name="username"
                 required
                 autocomplete="username"
                 :aria-describedby="describedBy" :aria-invalid="invalid" /></FormField
-            ><FormField v-slot="{ describedBy, invalid }" :label="t.password" :error="errors.password"
+            ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.password" :error="errors.password"
               ><Input
                 v-model="credentials.password"
                 name="password"
@@ -314,7 +314,7 @@ onUnmounted(() => {
         </p>
         <fieldset :disabled="busy">
           <!-- Readable: the code works once and may be retyped from paper. -->
-          <FormField v-slot="{ describedBy, invalid }" :label="t.activationCode" :error="errors.activationCode"
+          <FormField quiet v-slot="{ describedBy, invalid }" :label="t.activationCode" :error="errors.activationCode"
             ><Input
               v-model="activation.token"
               name="activationCode"
@@ -323,7 +323,7 @@ onUnmounted(() => {
               autocapitalize="off"
               spellcheck="false"
               :aria-describedby="describedBy" :aria-invalid="invalid" /></FormField
-          ><FormField v-slot="{ describedBy, invalid }" :label="t.newPassword" :error="errors.newPassword"
+          ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.newPassword" :error="errors.newPassword"
             ><Input
               v-model="activation.newPassword"
               name="newPassword"
@@ -333,7 +333,7 @@ onUnmounted(() => {
               minlength="12"
               maxlength="128"
               autocomplete="new-password" /></FormField
-          ><FormField v-slot="{ describedBy, invalid }" :label="t.confirmPassword" :error="errors.confirmPassword"
+          ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.confirmPassword" :error="errors.confirmPassword"
             ><Input
               v-model="activation.confirmPassword"
               name="confirmPassword"

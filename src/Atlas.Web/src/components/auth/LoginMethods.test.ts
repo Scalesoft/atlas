@@ -56,17 +56,20 @@ describe("login and one-time activation", () => {
 });
 describe("a form that cannot be sent", () => {
   const field = (name: string) => wrapper!.get<HTMLInputElement>(`input[name="${name}"]`);
+  const errors = () => wrapper!.findAll('form p[id$="-error"]').map((error) => error.text());
   it("says at each field what it needs, in the language of the wiki, and starts the keyboard at the first one", async () => {
     vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
     wrapper = mount(LoginMethods, { attachTo: document.body });
     await flushPromises();
     expect(wrapper.get("form").attributes("novalidate")).toBeDefined();
     await wrapper.get("form").trigger("submit");
-    expect(wrapper.findAll('form [role="alert"]').map((alert) => alert.text())).toEqual(["Vyplňte toto pole.", "Vyplňte toto pole."]);
+    expect(errors()).toEqual(["Vyplňte toto pole.", "Vyplňte toto pole."]);
+    // The first field reads its own error (aria-describedby); alerts would say all of them at once.
+    expect(wrapper.find('form [role="alert"]').exists()).toBe(false);
     expect(field("username").attributes("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(field("username").element);
     await field("username").setValue("jana");
-    expect(wrapper.findAll('form [role="alert"]')).toHaveLength(1);
+    expect(errors()).toHaveLength(1);
     expect(post).not.toHaveBeenCalled();
   });
   it("returns to the password after a wrong one and keeps what was typed", async () => {
@@ -93,7 +96,7 @@ describe("a form that cannot be sent", () => {
     await field("newPassword").setValue("short");
     await field("confirmPassword").setValue("a-long-new-password");
     await wrapper.get("form").trigger("submit");
-    expect(wrapper.get('form [role="alert"]').text()).toBe("Zadejte alespoň 12 znaků.");
+    expect(errors()).toEqual(["Zadejte alespoň 12 znaků."]);
     expect(post).not.toHaveBeenCalled();
     await field("newPassword").setValue("a-long-new-password");
     await wrapper.get("form").trigger("submit");

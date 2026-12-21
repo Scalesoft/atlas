@@ -130,7 +130,7 @@ async function copyPath() {
             maxlength="100"
             autocomplete="organization"
             :placeholder="t.setup.wikiNamePlaceholder"
-          /><p v-if="errors.workspaceName" id="sw-workspaceName-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.workspaceName }}</p>
+          /><Transition :css="false" v-bind="disclosureHooks"><p v-if="errors.workspaceName" id="sw-workspaceName-error" class="sw-error"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.workspaceName }}</p></Transition>
           <p class="sw-hint">{{ t.setup.wikiNameHint }}</p>
         </fieldset>
         <div class="sw-preview" aria-hidden="true">
@@ -164,7 +164,7 @@ async function copyPath() {
                 maxlength="100"
                 autocomplete="name"
                 :placeholder="t.setup.namePlaceholder"
-              /><p v-if="errors.displayName" id="sw-displayName-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.displayName }}</p>
+              /><Transition :css="false" v-bind="disclosureHooks"><p v-if="errors.displayName" id="sw-displayName-error" class="sw-error"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.displayName }}</p></Transition>
             </div>
             <div>
               <Label for="sw-username">{{ t.setup.username }}</Label
@@ -178,7 +178,7 @@ async function copyPath() {
                 maxlength="100"
                 autocomplete="username"
                 :placeholder="t.setup.usernamePlaceholder"
-              /><p v-if="errors.username" id="sw-username-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.username }}</p>
+              /><Transition :css="false" v-bind="disclosureHooks"><p v-if="errors.username" id="sw-username-error" class="sw-error"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.username }}</p></Transition>
             </div>
           </div>
           <Label for="sw-password"
@@ -197,7 +197,7 @@ async function copyPath() {
             maxlength="128"
             type="password"
             autocomplete="new-password"
-          /><p v-if="errors.password" id="sw-password-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.password }}</p>
+          /><Transition :css="false" v-bind="disclosureHooks"><p v-if="errors.password" id="sw-password-error" class="sw-error"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.password }}</p></Transition>
           <section
             v-if="status.bootstrapTokenRequired"
             class="sw-token"
@@ -220,7 +220,7 @@ async function copyPath() {
               autocomplete="off"
               spellcheck="false"
               :placeholder="t.setup.tokenPlaceholder"
-            /><p v-if="errors.bootstrapToken" id="sw-bootstrapToken-error" class="sw-error" role="alert"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.bootstrapToken }}</p>
+            /><Transition :css="false" v-bind="disclosureHooks"><p v-if="errors.bootstrapToken" id="sw-bootstrapToken-error" class="sw-error"><AtlasIcon name="triangle-alert" :size="14" />{{ errors.bootstrapToken }}</p></Transition>
             <details class="sw-token-help">
             <summary>{{ t.setup.whereToken }}</summary>
             <div class="sw-token-guide">

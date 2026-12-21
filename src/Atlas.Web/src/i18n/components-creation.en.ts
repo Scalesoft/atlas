@@ -46,7 +46,6 @@ const en: ComponentsCreationMessages = {
     creatingPage: "Creating a page",
     spaceTemplate: "Space template",
     preset: (count) => `Set · ${plural(count, { one: "# requirement", other: "# requirements" })}, without states and due dates`,
-    templateUnavailable: "Template unavailable",
     deploymentLabel: "Deployment",
     deploymentTitle: "Name the deployment and choose modules",
     deploymentHint: "The requirements of the chosen modules, and what they depend on, are inserted under each module’s heading, with the summary at the top. The page starts as a draft.",

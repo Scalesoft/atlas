@@ -291,7 +291,7 @@ const en: ShellMessages = {
     pageActions: "More page actions",
     boardActions: "More board actions",
     exportZipHint: "ZIP of the saved version with attachments; not a server backup.",
-    exportPdfHint: "PDF of the saved version with a cover page and page numbers; you choose the revision details.",
+    exportPdfHint: "PDF of the saved version with a cover page and page numbers; you choose the version details.",
     exportPage: "Export page",
     exportPdf: "Export to PDF…",
     autoPdf: "Automatic PDF export…",
@@ -432,16 +432,16 @@ const en: ShellMessages = {
   },
   pdf: {
     revision: {
-      label: "Revision number",
+      label: "Version number",
       description: "On the cover and in the page headers.",
     },
     state: {
-      label: "Revision state",
+      label: "Version state",
       description: "Published or working.",
     },
     revisionDate: {
-      label: "Revision date",
-      description: "When the revision was saved.",
+      label: "Version date",
+      description: "When the version was saved.",
     },
     exportedAt: {
       label: "Export date",

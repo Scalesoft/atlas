@@ -16,7 +16,6 @@ const cs = {
     name: "Název",
     cancel: "Zrušit",
     remove: "Odebrat",
-    reload: "Načíst znovu",
     loadMore: "Načíst další",
     deactivated: "Deaktivovaný",
     wikiAdmin: "Správce wiki",
@@ -107,7 +106,7 @@ const cs = {
   },
   groupDetail: {
     nameEmpty: "Název skupiny nesmí být prázdný.",
-    nameConflict: "Skupinu mezitím změnil někdo jiný. Vaše změna názvu zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
+    nameConflict: "Skupinu mezitím změnil někdo jiný. Vaše změna názvu zůstala neuložená; „Zahodit moje změny“ ji zahodí a ukáže aktuální stav.",
     notSaved: "Neuloženo, skupinu mezitím změnil někdo jiný.",
     account: "Účet",
     added: (name: string, group: string) => `${name} je členem skupiny ${group}.`,

@@ -58,7 +58,7 @@ const cs = {
     unknownDate: "Neznámé datum",
     unknownTime: "Neznámý čas",
     upToDate: (version: number) => `Historie je aktuální. Obnova vytvoří nový koncept nad pracovní verzí ${version}.`,
-    pdfName: (title: string, version: number) => `${title} – revize ${version}`,
+    pdfName: (title: string, version: number) => `${title} – verze ${version}`,
     conflict: "Stránku mezitím někdo změnil. Vybraná historická verze zůstává otevřená. Načtěte aktuální historii a poté obnovu potvrďte znovu.",
     notAllowed: "Historie je dostupná autorům a správcům prostoru.",
     savedVersions: "Uložené verze stránky",

@@ -16,7 +16,6 @@ const en: SettingsPeopleMessages = {
     name: "Name",
     cancel: "Cancel",
     remove: "Remove",
-    reload: "Reload",
     loadMore: "Load more",
     deactivated: "Deactivated",
     wikiAdmin: "Wiki admin",
@@ -107,7 +106,7 @@ const en: SettingsPeopleMessages = {
   },
   groupDetail: {
     nameEmpty: "The group name must not be empty.",
-    nameConflict: "Someone else changed the group in the meantime. Your name change was not saved; Reload discards it and shows the current state.",
+    nameConflict: "Someone else changed the group in the meantime. Your name change was not saved; “Discard my changes” discards it and shows the current state.",
     notSaved: "Not saved, someone else changed the group in the meantime.",
     account: "Account",
     added: (name, group) => `${name} was added to group ${group}.`,

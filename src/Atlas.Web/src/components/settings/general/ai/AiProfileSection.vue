@@ -67,7 +67,6 @@ const { saved: view, loading, loadError, saving, saveError, conflict, dirty, loa
   load: () => api<AiProfileView>(endpoint.value),
   save: async (current) => {
     needsGeneration.value = false;
-    // The finally also covers building the request, so a typed key never outlives an attempt.
     try {
       // "Nenastaveno" on an already configured profile switches it off; the stored values stay for later.
       // "Použít profil Chat" keeps the stored values and switches the profile on; it needs no provider fields of its own.
@@ -78,11 +77,9 @@ const { saved: view, loading, loadError, saving, saveError, conflict, dirty, loa
       // The index needs a new generation first: not a version conflict, so no conflict note, only the text and the way to the swap.
       needsGeneration.value = true;
       throw new Error(failure.message);
-    } finally {
-      // The key only ever lives in the request and the field.
-      draft.apiKey = "";
     }
   },
+  // The key only ever lives in the request and the field, which `fill` empties once it is stored.
   fill: (current) => {
     Object.assign(draft, draftFromView(current));
     mode.value = initialMode.value;

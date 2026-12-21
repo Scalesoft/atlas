@@ -12,7 +12,7 @@ import setup from "./settings-setup";
 import settings from "./settings-shell";
 import shell from "./shell";
 
-// SHELL-22: a failed load is retried under one name. „Načíst znovu“ stays only where it discards a draft after a conflict.
+// SHELL-22: a failed load is retried under one name. What discards a draft after a conflict is „Zahodit moje změny“.
 describe("retry wording", () => {
   it("says „Zkusit znovu“ wherever a failed load is retried", () => {
     const labels = [auth.recovery.reload, home.retry, login.reload, objects.unlinked.reload, personal.items.reload, personal.panel.retry, search.notifications.reload,

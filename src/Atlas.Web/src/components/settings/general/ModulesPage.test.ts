@@ -173,7 +173,7 @@ describe("Firemní přihlášení", () => {
     expect(view.text()).toContain("Přihlášení ho použije po restartu serveru.");
   });
 
-  it("keeps a conflicted draft over the settings another administrator saved, and clears the submitted secret", async () => {
+  it("keeps a conflicted draft over the settings another administrator saved, the submitted secret with it", async () => {
     let theirs = false;
     api((method, path) => {
       if (path !== "/admin/modules/oidc") return undefined;
@@ -197,15 +197,44 @@ describe("Firemní přihlášení", () => {
     expect((view.get("[data-oidc-origin]").element as HTMLInputElement).value).toBe("https://new-wiki.example");
     expect(guard.dirty.value).toBe(true);
     expect(view.find("[data-module-conflict] [data-conflict-overwrite]").exists()).toBe(false);
-    // The secret went out with the failed request and is not kept for a retry.
+    // The secret was not stored either: it stays with the other changes until the next save.
     await view.get("[data-edit-provider]").trigger("click");
-    expect((view.get("[data-provider-secret]").element as HTMLInputElement).value).toBe("");
+    expect((view.get("[data-provider-secret]").element as HTMLInputElement).value).toBe("typed-secret");
     // The explicit way out: the draft goes, the settings of the other administrator stay.
     await view.get("[data-module-conflict] [data-conflict-reload]").trigger("click");
     await flushPromises();
     expect((view.get("[data-oidc-origin]").element as HTMLInputElement).value).toBe("https://their-wiki.example");
     expect(guard.dirty.value).toBe(false);
     expect(view.find("[data-module-conflict]").exists()).toBe(false);
+  });
+
+  it("says that a secret typed alone was not saved on a conflict, and sends it again after any refusal until it is stored", async () => {
+    let answer: () => unknown = () => problem(409, "Nastavení změnil jiný správce.");
+    let theirs = false;
+    api((method, path) => path !== "/admin/modules/oidc" ? undefined : method === "PUT" ? answer()
+      : theirs ? { ...oidc(), version: "theirs", publicOrigin: "https://their-wiki.example" } : oidc());
+    const { wrapper: view, guard } = await open("oidc");
+    const save = async () => { await view.get("[data-save-bar-save]").trigger("click"); await flushPromises(); await reauthenticate(); };
+    const puts = () => calls.filter((call) => call.method === "PUT").map((call) => call.body);
+    await view.get("[data-edit-provider]").trigger("click");
+    await view.get("[data-provider-secret]").setValue("typed-secret");
+    await view.get("[data-flow-next]").trigger("click");
+    await flushPromises();
+    theirs = true;
+    await save();
+    expect(view.get("[data-module-conflict]").text()).toContain("vaše úpravy zůstaly");
+    expect(guard.dirty.value).toBe(true);
+    // A refused fresh sign-in asks again; the save it confirms still carries the secret.
+    answer = () => problem(403, "Potvrďte změnu novým přihlášením.", "reauth_required");
+    await save();
+    expect(guard.dirty.value).toBe(true);
+    answer = () => ({ ...oidc(), version: "stored" });
+    await reauthenticate();
+    expect(puts()).toHaveLength(3);
+    for (const body of puts().slice(1)) expect(body).toMatchObject({ expectedVersion: "theirs", providers: [{ id: "hub", clientSecret: "typed-secret" }] });
+    expect(guard.dirty.value).toBe(false);
+    await view.get("[data-edit-provider]").trigger("click");
+    expect((view.get("[data-provider-secret]").element as HTMLInputElement).value).toBe("");
   });
 
   it("tests only the saved provider and shows the result next to it", async () => {
@@ -311,7 +340,7 @@ describe("YouTrack", () => {
     expect(guard.dirty.value).toBe(false);
   });
 
-  it("answers a conflict with the note, keeps the address, drops the typed token and saves over the version of the other administrator", async () => {
+  it("answers a conflict with the note, keeps the address and the typed token and saves both over the version of the other administrator", async () => {
     let theirs = false;
     api((method, path) => {
       if (path !== "/admin/integrations/youtrack") return undefined;
@@ -334,7 +363,7 @@ describe("YouTrack", () => {
     expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ token: "fixture-only", expectedVersion: "observed" });
     expect(view.find("[data-module-conflict]").exists()).toBe(true);
     expect((view.get("[data-youtrack-url]").element as HTMLInputElement).value).toBe("https://new.example");
-    expect((view.get("[data-youtrack-token]").element as HTMLInputElement).value).toBe("");
+    expect((view.get("[data-youtrack-token]").element as HTMLInputElement).value).toBe("fixture-only");
 
     hold = true;
     await view.get("[data-save-bar-save]").trigger("click");
@@ -343,7 +372,38 @@ describe("YouTrack", () => {
     expect(view.find("[data-module-conflict]").exists()).toBe(false);
     release();
     await flushPromises();
-    expect(calls.filter((call) => call.method === "PUT")[1]!.body).toMatchObject({ expectedVersion: "theirs", baseUrl: "https://new.example", spaceProjects: [{ spaceId: "space", projectIds: ["0-99"] }] });
+    expect(calls.filter((call) => call.method === "PUT")[1]!.body).toMatchObject({ expectedVersion: "theirs", baseUrl: "https://new.example", token: "fixture-only", spaceProjects: [{ spaceId: "space", projectIds: ["0-99"] }] });
+  });
+
+  it("says that a token typed alone was not saved, whatever the refusal, and keeps it until it is stored or thrown away", async () => {
+    let current = youtrack();
+    let answer: () => unknown = () => { current = { ...current, version: "theirs", spaceProjects: [] }; return problem(409, "Nastavení změnil jiný správce."); };
+    api((method, path) => path !== "/admin/integrations/youtrack" ? undefined : method === "PUT" ? answer() : current);
+    const { wrapper: view, guard } = await open("youtrack");
+    const token = () => (view.get("[data-youtrack-token]").element as HTMLInputElement).value;
+    await view.get("[data-youtrack-token]").setValue("fixture-only");
+    await view.get("[data-save-bar-save]").trigger("click");
+    await flushPromises();
+    expect(view.get("[data-module-conflict]").text()).toContain("vaše úpravy zůstaly");
+    expect(view.text()).toContain("Neuloženo");
+    expect(guard.dirty.value).toBe(true);
+    expect(token()).toBe("fixture-only");
+    // Theirs was a new token too, which nobody can see: the server's reason stands beside the typed one.
+    answer = () => { current = { ...current, version: "theirs again" }; return problem(409, "Nastavení změnil jiný správce."); };
+    await view.get("[data-save-bar-save]").trigger("click");
+    await flushPromises();
+    expect(view.text()).toContain("Nastavení změnil jiný správce.");
+    expect(token()).toBe("fixture-only");
+    // No other version, only a failure: said in the bar, with the token still to save.
+    answer = () => problem(503, "YouTrack neodpovídá.");
+    await view.get("[data-save-bar-save]").trigger("click");
+    await flushPromises();
+    expect(view.get(".save-bar").text()).toContain("YouTrack neodpovídá.");
+    expect(guard.dirty.value).toBe(true);
+    expect(token()).toBe("fixture-only");
+    await view.get("[data-save-bar-cancel]").trigger("click");
+    expect(token()).toBe("");
+    expect(guard.dirty.value).toBe(false);
   });
 
   it("tests only the stored connection and reports an upstream failure beside the button", async () => {

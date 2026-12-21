@@ -210,8 +210,7 @@ const cs = {
   },
   overview: {
     region: "Přehled AI",
-    conflict: "Vypínač mezitím změnil jiný správce. Vaše změna zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
-    reload: "Načíst znovu",
+    conflict: "Vypínač mezitím změnil jiný správce. Vaše změna zůstala neuložená; „Zahodit moje změny“ ji zahodí a ukáže aktuální stav.",
     loadFailed: "Přehled AI se nepodařilo načíst",
     loading: "Načítání přehledu AI…",
     switchTitle: "Hlavní vypínač",

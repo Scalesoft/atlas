@@ -41,7 +41,11 @@ export interface SettingsDocumentOptions<T> {
    * rejects `save()`. It is skipped when the page is gone.
    */
   onSaved?: (saved: T) => void;
-  /** The draft's fields as plain values: what survives a conflict. A list is held by key, so that two people may change different items of it. */
+  /**
+   * The draft's fields as plain values: what survives a conflict. A list is held by key, so that two people may change different items of it.
+   * A typed secret (a token, a key) is one of them: `fill` empties it, so it leaves its field once it is stored or thrown away. A page that
+   * took it after a failed save would have nothing unsaved and hide the failure.
+   */
   draft: Record<string, Ref<unknown>>;
   /** The visible name of the field at `path` (a key of `draft` first), for the note about what both changed. */
   label: (path: string[]) => string;

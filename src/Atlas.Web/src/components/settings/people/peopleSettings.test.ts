@@ -856,6 +856,8 @@ describe("groups", () => {
     await settle();
     await click("[data-save-bar-save]");
     expect(view.get("[data-group-conflict]").text()).toContain("mezitím změnil někdo jiný");
+    expect(view.get("[data-group-conflict]").text()).toContain("„Zahodit moje změny“ ji zahodí");
+    expect(view.get("[data-conflict-reload]").text()).toBe("Zahodit moje změny");
     expect((view.get("[data-group-rename]").element as HTMLInputElement).value).toBe("Jinak");
     await click("[data-conflict-reload]");
     expect((view.get("[data-group-rename]").element as HTMLInputElement).value).toBe("Provoz");

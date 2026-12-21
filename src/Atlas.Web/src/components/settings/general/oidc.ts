@@ -33,7 +33,7 @@ export interface OidcTestResult {
 
 /**
  * One provider as edited. The client secret lives only here and in the save request: it is never
- * returned by the server, and the page clears it after every save attempt. `savedId` is the id the
+ * returned by the server, and the page clears it once it is stored or thrown away. `savedId` is the id the
  * provider has on the server (null until saved); the discovery test runs against that one.
  */
 export interface OidcProviderDraft {

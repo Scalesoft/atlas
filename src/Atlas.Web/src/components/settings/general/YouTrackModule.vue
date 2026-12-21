@@ -56,20 +56,15 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
   load: () => api<YouTrackSettings>(endpoint),
   save: async (current) => {
     // Credentials stay only in the request and the field; never in storage, URLs or messages.
-    // The finally also covers building the body, so a typed token never outlives an attempt.
-    try {
-      const body = {
-        enabled: enabled.value,
-        baseUrl: baseUrl.value.trim(),
-        token: token.value || undefined,
-        clearToken: clearToken.value,
-        expectedVersion: current.version,
-        spaceProjects: current.spaces.map((space) => ({ spaceId: space.id, projectIds: projects.value[space.id] ?? [] })),
-      };
-      return await put<YouTrackSettings>(endpoint, body);
-    } finally {
-      token.value = "";
-    }
+    const body = {
+      enabled: enabled.value,
+      baseUrl: baseUrl.value.trim(),
+      token: token.value || undefined,
+      clearToken: clearToken.value,
+      expectedVersion: current.version,
+      spaceProjects: current.spaces.map((space) => ({ spaceId: space.id, projectIds: projects.value[space.id] ?? [] })),
+    };
+    return await put<YouTrackSettings>(endpoint, body);
   },
   fill: (current) => {
     enabled.value = current.enabled;
@@ -79,7 +74,7 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
     projects.value = Object.fromEntries(current.spaces.map((space) => [space.id, storedProjects(space.id)]));
   },
   dirty: (current) => enabled.value !== current.enabled || baseUrl.value !== current.baseUrl || token.value.length > 0 || clearToken.value || current.spaces.some((space) => idsText(projects.value[space.id]) !== idsText(storedProjects(space.id))),
-  draft: { enabled, baseUrl, clearToken, projects },
+  draft: { enabled, baseUrl, token, clearToken, projects },
   label: ([field, space]): string => (space ? state.value?.spaces.find((item) => item.id === space)?.name ?? space
     : field === "enabled" ? t.youTrack.useConnection : field === "baseUrl" ? t.youTrack.url.label : t.youTrack.token.label),
 });

@@ -207,6 +207,31 @@ describe('profile navigation state', () => {
     expect(last('dirty')).toBe(false);
   });
 
+  it('speaks of the one-time value only while it is unsaved, not of a later draft of the account', async () => {
+    configure();
+    const base = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, options) => path === '/profile/api-tokens' && issuing(options)
+      ? { secret: 'one-time-test-secret', token: { id: 'token-1', name: 'Automation', expiresAt: '2026-10-01T00:00:00Z' } } : base(path, options));
+    wrapper = mount(ProfilePage, { props: { ...props, tab: 'api' } });
+    await vi.waitFor(() => expect(wrapper!.find('[data-token-new]').exists()).toBe(true), { timeout: 5000 });
+    await wrapper.get('[data-token-new]').trigger('click');
+    await wrapper.get('[data-token-name]').setValue('Automation');
+    await confirmIssue(); await flushPromises();
+    const message = () => (wrapper!.vm as unknown as { message?: string }).message;
+    const secret = message();
+    expect(secret).toBeTruthy();
+    await wrapper.get('[data-token-secret] input[type="checkbox"]').setValue(true);
+    await wrapper.get('[data-one-time-done]').trigger('click');
+    // Nothing is unsaved: the text stays for a dialog that is fading out.
+    expect(message()).toBe(secret);
+    await wrapper.setProps({ tab: 'account' }); await flushPromises();
+    await wrapper.get('input[autocomplete=name]').setValue('Draft name');
+    expect(message()).toBeUndefined();
+    await wrapper.get(tab('security')).trigger('click');
+    expect(wrapper.get('dialog').text()).toContain('Chcete je uložit, nebo zahodit?');
+    expect(wrapper.get('dialog').text()).not.toContain(secret);
+  });
+
   it('gives every navigation item its own icon', async () => {
     configure();
     wrapper = mount(ProfilePage, { props }); await flushPromises();

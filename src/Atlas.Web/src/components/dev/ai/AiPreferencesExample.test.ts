@@ -28,6 +28,7 @@ it("shows the space switch with its impact preview, a conflict and the hidden se
   await switches[1]!.trigger("click");
   await wrapper.findAll("[data-save-bar-save]")[1]!.trigger("click");
   await flushPromises();
-  expect(wrapper.find("[data-space-ai-conflict]").exists()).toBe(true);
+  expect(wrapper.text()).toContain("Nastavení mezitím změnil jiný správce.");
+  expect(switches[1]!.attributes("aria-checked")).toBe("false");
   expect(wrapper.text()).toContain("Tato sekce neexistuje");
 });

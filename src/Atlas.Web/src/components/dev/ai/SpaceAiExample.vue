@@ -24,8 +24,12 @@ function local(behaviour: "ok" | "conflict" | "hidden"): SpaceAiApi {
       return current;
     },
     save: async (_space, included) => {
-      if (behaviour === "conflict") throw new ApiError(409, "Conflict");
-      current = { included, version: "v2" };
+      // The first save meets the version of another administrator; the switch itself is as it was, so the bar says it and the next save goes through.
+      if (behaviour === "conflict" && current.version === "v1") {
+        current = { ...current, version: "v2" };
+        throw new ApiError(409, "Nastavení mezitím změnil jiný správce.");
+      }
+      current = { included, version: "v3" };
       return current;
     },
   };
@@ -57,7 +61,7 @@ const hidden = local("hidden");
     <SettingsSection title="SpaceAiPage" description="Vypněte přepínač: ukáže se, co se změní a co zůstane. Uložit pošle verzi (CAS).">
       <Shell :api="normal" />
     </SettingsSection>
-    <SettingsSection title="Souběh správců" description="Uložení narazí na novější verzi: změna zůstane a Načíst znovu ukáže aktuální stav.">
+    <SettingsSection title="Souběh správců" description="Uložení narazí na novější verzi: změna zůstane, lišta řekne důvod a dalším Uložit se uloží nad aktuální verzí.">
       <Shell :api="conflicting" />
     </SettingsSection>
     <SettingsSection title="Bez oprávnění" description="Server odpoví 404 komukoli, kdo není správcem prostoru; sekce pak neexistuje.">

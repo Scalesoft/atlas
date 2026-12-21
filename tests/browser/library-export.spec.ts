@@ -42,7 +42,7 @@ test('personal favorites and recent pages navigate to a downloadable revision',a
   const exportDialog=page.getByRole('dialog',{name:'Export do PDF'});
   await exportDialog.getByRole('radio',{name:'Formální',exact:true}).click();
   await expect(exportDialog.locator('.pdf-paper')).not.toContainText('ID stránky');
-  await expect(exportDialog.locator('.pdf-paper')).toContainText('Revize 12');
+  await expect(exportDialog.locator('.pdf-paper')).toContainText('Verze 12');
   const pdfDownloading=page.waitForEvent('download');
   await exportDialog.getByRole('button',{name:'Exportovat PDF',exact:true}).click();
   const pdfDownload=await pdfDownloading;
