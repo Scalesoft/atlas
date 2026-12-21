@@ -24,11 +24,18 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
                       SELECT 1 FROM "EffectiveWikiAdmin" h WHERE h."UserId"=u."Id"))))))
         )
         """;
+    // A change as the home page and a person's profile count it (ListRecentChangesHandler): one per version, its group's newest revision.
+    private const string Change = """
+
+        AND r."SameAsRevisionId" IS NULL
+        AND NOT EXISTS (SELECT 1 FROM "PageRevision" n WHERE n."PageId"=r."PageId" AND n."GroupId"=r."GroupId" AND n."Version">r."Version")
+
+        """;
     private const string RevisionFilter = """
         FROM "PageRevision" r JOIN visible p ON p."Id"=r."PageId" AND p."Role">=2
         WHERE r."ActiveFrom">=:start AND r."ActiveFrom"<:end
         AND (:all OR r."AuthorId"=:actor)
-        """;
+        """ + Change;
 
     public async Task<ActivitySummary> Handle(GetActivity query, CancellationToken ct)
     {
@@ -45,6 +52,7 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
             FROM "PageRevision" r JOIN visible p ON p."Id"=r."PageId" AND p."Role">=2
             JOIN "UserAccount" u ON u."Id"=r."AuthorId"
             WHERE r."ActiveFrom">=:start AND r."ActiveFrom"<:end AND (:all OR r."AuthorId"=:actor)
+            """ + Change + """
             GROUP BY r."AuthorId", u."DisplayName" ORDER BY count(*) DESC, u."DisplayName", r."AuthorId"
             """, actor, start, end, all).SetMaxResults(20).ListAsync<object[]>(ct);
         return new ActivitySummary((long)totals[0], (long)totals[1],
@@ -63,6 +71,7 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
             FROM "PageRevision" r JOIN visible p ON p."Id"=r."PageId" AND p."Role">=2
             JOIN "UserAccount" u ON u."Id"=r."AuthorId"
             WHERE r."ActiveFrom">=:start AND r."ActiveFrom"<:end AND (:all OR r."AuthorId"=:actor)
+            """ + Change + """
             ORDER BY r."ActiveFrom" DESC, r."Id"
             """, actor, start, end, all).SetFirstResult(query.Offset).SetMaxResults(PageSize + 1).ListAsync<object[]>(ct);
         return new ActivityChanges(rows.Take(PageSize).Select(row => new ActivityChange(
