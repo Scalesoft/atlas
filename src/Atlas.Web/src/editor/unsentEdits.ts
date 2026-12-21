@@ -74,6 +74,8 @@ export function createUnsentEdits(liveEditor: () => Pick<Editor, "state" | "isDe
   { single = false, applied }: { single?: boolean; applied?: () => void } = {}) {
   /** The shared document as the server acknowledged it last (a ProseMirror node, kept by reference). */
   let acknowledged: { toJSON(): JSONContent } | undefined;
+  /** Changes the server has not acknowledged, by the last state; undefined between sessions. */
+  let waiting: number | undefined;
   let unsent: { acknowledged: JSONContent; local: JSONContent } | undefined, applying = false;
   return {
     /** Edits wait to be put back. */
@@ -97,14 +99,18 @@ export function createUnsentEdits(liveEditor: () => Pick<Editor, "state" | "isDe
           applied?.();
         });
       }
-      if (state.pendingChanges === 0) acknowledged = liveEditor()?.state.doc;
+      waiting = state.pendingChanges;
+      if (waiting) return;
+      const doc = liveEditor()?.state.doc;
+      // The editor's own change comes here just before the session counts it: with that change counted, this is not the acknowledged one.
+      queueMicrotask(() => { if (waiting === 0) acknowledged = doc; });
     },
     /** The session ended (`replaced`: on a new generation) with `pending` changes: keeps them for the next session; true when it did. */
     capture(replaced: boolean, pending: number) {
       const editor = liveEditor();
       const kept = replaced && !!acknowledged && !!editor && pending > 0;
       if (kept) unsent = { acknowledged: acknowledged!.toJSON(), local: editor!.state.doc.toJSON() };
-      acknowledged = undefined;
+      acknowledged = waiting = undefined;
       return kept;
     },
   };
