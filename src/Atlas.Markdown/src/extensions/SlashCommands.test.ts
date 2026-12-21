@@ -164,11 +164,11 @@ describe('slash parameter', () => {
     const input = new InputEvent('beforeinput', { inputType: 'insertText', data: '/tabulka 2x2', bubbles: true, cancelable: true })
     root.dispatchEvent(input)
     expect(input.defaultPrevented).toBe(true)
-    expect(editor.getText()).toBe('/tabulka 2×2')
+    expect(editor.getText()).toBe('/tabulka 2x2')
     expect(key(root, 'Enter').defaultPrevented).toBe(true)
     const table = editor.getJSON().content?.find(node => node.type === 'table') as JSONContent | undefined
     expect(table?.content).toHaveLength(2)
-    expect(editor.getText()).not.toMatch(/tabulka|2×2/)
+    expect(editor.getText()).not.toMatch(/tabulka|2x2/)
   })
   it('puts text arriving as one input at a caret the browser moved before ProseMirror read it (a click, then the text at once)', () => {
     const { editor, root } = mount()

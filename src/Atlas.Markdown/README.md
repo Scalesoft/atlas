@@ -32,7 +32,7 @@ npm install vue @tiptap/core @tiptap/vue-3 @tiptap/starter-kit @tiptap/pm \
   @tiptap/extension-table-cell @tiptap/extension-table-header \
   @tiptap/extension-table-row @tiptap/extension-task-item \
   @tiptap/extension-task-list @tiptap/extension-text-align \
-  @tiptap/extension-typography @tiptap/extension-underline \
+  @tiptap/extension-underline \
   @tiptap/suggestion @floating-ui/dom tiptap-markdown
 ```
 
