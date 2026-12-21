@@ -24,7 +24,7 @@ public sealed class SendVerificationNoticesHandler(ISession session, Outbox outb
     public async Task<int> Handle(SendVerificationNotices command, CancellationToken ct)
     {
         // By Prague days (O3): „vypršelo“ on the day the verification ends, „brzy vyprší“ 14 days before it, whatever its time of day.
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(command.Now, Queries.SpaceReadership.Prague));
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(command.Now, AtlasTime.Zone));
         var end = PersonalLibrary.AnalyticsHandler.Period(today, today).End;
         var soon = PersonalLibrary.AnalyticsHandler.Period(today, today.AddDays(PageVerificationStates.Warning.Days)).End;
         var due = await session.ReadRowsAsync($"""

@@ -114,7 +114,7 @@ public sealed class PageGrantCopier(ISession session, ResourceGrantSnapshots gra
         : (await session.GetAsync<UserGroup>(row.GroupId!.Value, ct))?.Name ?? "";
 
     private static string Prague(DateTime utc)
-        => TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.SpecifyKind(utc, DateTimeKind.Utc), "Europe/Prague").ToString("d. M. yyyy H:mm", CultureInfo.InvariantCulture);
+        => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), AtlasTime.Zone).ToString("d. M. yyyy H:mm", CultureInfo.InvariantCulture);
 
     private static DateTimeOffset? Offset(DateTime? value) => value is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null;
 }

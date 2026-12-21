@@ -27,7 +27,6 @@ public static partial class RevisionVersions
     public const int LargeLines = 20;
     private const int MaxListed = 20;
     private const int MaxText = 200;
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>A change with AI: over MCP, the personal API or the assistant, or one its author marked as written with AI.</summary>
@@ -201,7 +200,7 @@ public static partial class RevisionVersions
         };
     }
 
-    private static DateOnly Day(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone));
+    private static DateOnly Day(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), AtlasTime.Zone));
 
     /// <summary>
     /// The positions of the items <paramref name="after"/> added and <paramref name="before"/> lost, as multisets past the common start and

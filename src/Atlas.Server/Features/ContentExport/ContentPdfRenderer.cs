@@ -396,7 +396,7 @@ public sealed class ContentPdfRenderer(IWebHostEnvironment environment, ContentE
         using var zipGate = new SemaphoreSlim(1);
         var page = await context.NewPageAsync();
         await page.SetViewportAsync(new ViewPortOptions { Width = 794, Height = 1123 });
-        await page.EmulateTimezoneAsync("Europe/Prague");
+        await page.EmulateTimezoneAsync(AtlasTime.ZoneId);
         await page.Client.SendAsync("Emulation.setLocaleOverride", new { locale = "cs-CZ" });
         // No service worker can register (the page never sees the API), and no other page of the context lives: a popup would not be intercepted.
         await page.Client.SendAsync("Page.addScriptToEvaluateOnNewDocument", new { source = "delete Navigator.prototype.serviceWorker;" });

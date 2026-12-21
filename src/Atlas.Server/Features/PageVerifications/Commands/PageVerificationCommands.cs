@@ -242,7 +242,7 @@ public sealed class PageVerificationHandler(ISession session, OrganizationLocks 
             return chosen.ToUniversalTime();
         }
         var local = chosen.TimeOfDay == TimeSpan.Zero ? chosen.AddDays(1).AddTicks(-10) : chosen;
-        var zone = Queries.SpaceReadership.Prague;
+        var zone = AtlasTime.Zone;
         return TimeZoneInfo.ConvertTimeToUtc(zone.IsInvalidTime(local) ? local.AddHours(1) : local, zone);
     }
 

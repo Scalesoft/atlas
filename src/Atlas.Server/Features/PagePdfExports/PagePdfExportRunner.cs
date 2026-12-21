@@ -273,7 +273,7 @@ public sealed class PagePdfExportRunner(AtlasDatabase database, IServiceScopeFac
     /// share a name and the later replaces the earlier.</summary>
     public static string DatedName(string fileName, DateTime utc)
     {
-        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague"));
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), AtlasTime.Zone);
         return $"{Path.GetFileNameWithoutExtension(fileName)} {local:yyyy-MM-dd HH-mm}.pdf";
     }
     private static readonly System.Text.RegularExpressions.Regex s_dated = new(@" \d{4}-\d\d-\d\d \d\d-\d\d\.pdf$");
