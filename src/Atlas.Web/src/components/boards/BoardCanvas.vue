@@ -2288,7 +2288,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
         <template #connection-line="line">
           <BoardConnectorPreview v-if="connectionPreview(line)" v-bind="connectionPreview(line)!" />
         </template>
-        <MiniMap v-if="minimap" class="board-minimap" pannable zoomable :node-class-name="minimapClass" :width="180" :height="120" :aria-label="t.canvas.minimap" />
+        <MiniMap v-if="minimap" class="board-minimap" mask-color="color-mix(in oklab, var(--text) 12%, transparent)" pannable zoomable :node-class-name="minimapClass" :width="180" :height="120" :aria-label="t.canvas.minimap" />
       </VueFlow>
       <BoardGuides :guides="guides" :viewport="viewport" />
       <svg v-if="linkPreview" class="board-link-preview" aria-hidden="true">
