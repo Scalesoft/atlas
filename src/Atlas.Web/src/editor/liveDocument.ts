@@ -12,9 +12,10 @@ const DRAIN_MS = 10_000;
 const SETTLE_MS = 500;
 /**
  * What an editor holds that is not saved yet: `saving`, its typing on the way to the live document; `offline`, the same without a
- * connection; `paused`, nothing, but its live document takes no typing until the connection is back; true, typed text its own save waits for.
+ * connection; `paused`, nothing, but its live document takes no typing until the connection is back; `over`, a text too long to be stored;
+ * true, typed text its own save waits for.
  */
-export type HeldText = boolean | "saving" | "offline" | "paused";
+export type HeldText = boolean | "saving" | "offline" | "paused" | "over";
 
 /**
  * One live document an editor edits while it is open (F2: a board block's), with a page editor's session rules (DocumentEditor): the

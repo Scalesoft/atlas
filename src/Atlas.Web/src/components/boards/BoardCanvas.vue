@@ -47,7 +47,7 @@ import { loadConnectorStyle, rememberConnectorStyle, saveConnectorStyle, type Co
 import { nearestConnection, pointOn, stepConnection, type Port } from "../../boards/boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "../../boards/boardRouting";
 import { linkOf, neighbourhood, pathBetween, type Highlight } from "../../boards/boardNeighbours";
-import type { BoardItem } from "../../boards/boardModel";
+import { sameJson, type BoardItem } from "../../boards/boardModel";
 import { planConnectorMotion, planGroupMotion, planMotion } from "../../boards/boardMotion";
 import { appPasteContext, dropAccepts, parsePaste, placedContacts, readDrop, type PasteContext, type PasteItem } from "../../boards/boardPaste";
 import type { BoardBlockHost, EditorBlockModule } from "../../boards/editorBlocks";
@@ -55,7 +55,7 @@ import type { BoardDetailTab } from "../../boards/boardDetail";
 import { whenIdle } from "../../idle";
 import { preheatTextEditor } from "./text/textEditorChunk";
 import { freeSpot, nearestInDirection, readingOrder, type Direction } from "../../boards/boardPlacement";
-import type { BoardViewItem, PresencePayload, RemoteDrag } from "../../boards/boardSession";
+import type { BoardViewItem, LostText, PresencePayload, RemoteDrag } from "../../boards/boardSession";
 import { snapMove, snapResize, type GridSnap, type Guide } from "../../boards/boardSnap";
 import { timelineTicks, xOfDate } from "../../boards/boardTimeline";
 import { readBoardPlace, saveBoardPlace } from "../../boards/boardPlace";
@@ -79,7 +79,6 @@ import type { HeldText } from "../../editor/liveDocument";
 import type { EditorView } from "@tiptap/pm/view";
 import { useToast } from "../../composables/useToast";
 import t from "../../i18n/boards";
-import { drafts } from "../../lib/unsavedWork";
 
 /**
  * The board surface (Atlas 3, module Boards), on Vue Flow in
@@ -127,7 +126,7 @@ const props = withDefaults(defineProps<{
 }>(), { preselect: null, canEdit: false, remote: () => [], canUndo: false, canRedo: false, settings: () => defaultBoardSettings, pickPage: undefined, pickIssues: undefined, pickContacts: undefined, pasteContext: undefined, resolveIssue: undefined, blockHost: undefined, createPage: undefined });
 /** `openDetail`: the object detail of a page card or, at its Diskuse, of any item (its item id), or of the board itself (null). */
 /** `change`'s `coalesce`: the editing whose saves (each pause in typing) are one undo step. */
-const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: []; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: HeldText]; selection: [ids: string[]] }>();
+const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: []; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: HeldText]; selection: [ids: string[]]; lost: [change: LostText, over?: boolean] }>();
 
 const flowId = `board-${useId()}`;
 const flow = useVueFlow(flowId);
@@ -927,23 +926,27 @@ function inserted(node: BoardBlockNode, others: readonly BoardBlockNode[] = []) 
   inserting.value = null;
   insert([node, ...others].map(block => ({ kind: "block" as const, block })), at);
 }
-const saveBlock = (id: string, node: BoardBlockNode) => send(styleChanges(items.value, [id], { props: { block: node } }), [], editingRun(id));
+function saveBlock(id: string, node: BoardBlockNode) {
+  if (byId.value.has(id)) send(styleChanges(items.value, [id], { props: { block: node } }), [], editingRun(id));
+  else loseWritten(id, { props: { block: node } });
+}
 function commitBlock(id: string, node: BoardBlockNode) {
   saveBlock(id, node);
   endEdit(id);
 }
 /** The server holds the block (its live document wrote it): the board's history takes the editing as one step, its undo a batch. */
 function recordBlock(id: string, before: BoardBlockNode, after: BoardBlockNode) {
-  if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id)); }
+  if (!byId.value.has(id)) loseWritten(id, { props: { block: after } });
+  else if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id)); }
   endEdit(id);
 }
 /**
  * The server holds the text (its live document wrote it, F3): the board's history takes the editing as one step, its undo a batch. It is a
- * gesture, so a new note typed into is not taken back as untouched (`endEdit`) while the server's text is on its way. A note removed by
- * someone else meanwhile keeps what was typed as its draft, with a way back (`keepLostText`), as a saved text does.
+ * gesture, so a new note typed into is not taken back as untouched (`endEdit`) while the server's text is on its way. What was
+ * typed into a note removed by someone else meanwhile is handed over (`loseWritten`), as a saved text is.
  */
 function recordText(id: string, before: string, after: string) {
-  if (!byId.value.get(id)) { if (lost?.id === id) keepLostText(lost, after); }
+  if (!byId.value.has(id)) loseWritten(id, { text: after });
   else if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "text", before, after }], editingRun(id)); }
   endEdit(id);
 }
@@ -1069,29 +1072,30 @@ const editingRun = (id: string) => (editing.value === id ? `${id}#${editRun}` : 
 function saveText(id: string, text: string) {
   const item = byId.value.get(id);
   if (item) send(textChanges(item, text), [], editingRun(id));
-  else if (lost?.id === id) keepLostText(lost, text);
+  else loseWritten(id, { text });
+}
+/** The editing was taken away while its text was too long to be stored: the board keeps the text before, and the person is told. */
+function overText(id: string, text: string) {
+  if (byId.value.has(id)) emit("lost", { type: "set", itemId: id, text }, true);
+  else loseWritten(id, { text });
 }
 /**
- * The item being typed into was removed by someone else. Its editor ends at once; what was typed is kept as the text's draft (the next
- * editing of the item, once it is restored, starts from it) and said with a way back (`keepLostText`), and the keys still arriving
- * for it belong to no shortcut of the board (`holdKeys`).
+ * The item being written into was removed by someone else. Its editor ends at once; what was written is handed to the view, which keeps
+ * it with a way back (`loseWritten`), and the keys still arriving for it belong to no shortcut of the board (`holdKeys`).
  */
 let lost: BoardViewItem | undefined;
 let lostTyping = 0;
 function loseEditing(id: string) {
   const item = itemsBefore.get(id);
-  if (!item || !(textKinds.has(item.kind) || item.kind === "connector")) return;
+  if (!item || !(textKinds.has(item.kind) || item.kind === "connector" || item.kind === "block")) return;
   lost = item;
   if (itemElement(id)?.contains(document.activeElement)) { lostTyping = performance.now() + 800; void nextTick(focusSurface); }
 }
-function keepLostText(item: BoardViewItem, text: string) {
+function loseWritten(id: string, written: Pick<LostText, "text" | "props">) {
+  if (lost?.id !== id) return;
+  const before = lost;
   lost = undefined;
-  if (text === (item.text ?? "")) return;
-  const key = `board-text:${item.id}`;
-  drafts.set(key, text);
-  toaster.success(t.canvas.lostText, {
-    action: { label: t.canvas.restoreWithText, run: () => { drafts.delete(key); send([{ type: "restore", itemId: item.id }, ...textChanges(item, text)]); } },
-  });
+  if (written.text === undefined ? !sameJson(written.props?.block, before.props?.block) : written.text !== (before.text ?? "")) emit("lost", { type: "set", itemId: id, ...written });
 }
 function commitText(id: string, text: string) {
   saveText(id, text);
@@ -2197,7 +2201,7 @@ provide(boardCanvasKey, {
   selectItem: (id, toggle) => { const next = new Set(toggle ? selected.value : []); if (toggle && next.has(id)) next.delete(id); else next.add(id); select(next); },
   flowId, canEdit: computed(() => props.canEdit), tool: activeTool, editing, editPoint, entering, single, overview, storedHeight: id => storedHeights.value.get(id), shift: computed(() => keys.value.shift), highlight, hoveredEdge, dropTarget: landing,
   per: perItemState(),
-  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, recordText, remove: removeItem, editedObject,
+  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, recordText, overText, remove: removeItem, editedObject,
   restyle: (id: string, patch: { props: BoardPropsPatch }, coalesce?: string) => send(styleChanges(items.value, [id], patch), [], coalesce),
   toneOf, obstacles, endRadius, toBoard, draftRoute: (id, draft) => { routeDraft.value = draft && { id, ...draft }; }, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
 });

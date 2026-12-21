@@ -50,6 +50,8 @@ export interface BoardCanvasContext {
   saveText(id: string, text: string): void;
   /** Saves `text` of `id` as one `set`, unless it did not change, and ends its edit. */
   commitText(id: string, text: string): void;
+  /** `text` of `id` is too long to be stored and its edit was taken away. */
+  overText(id: string, text: string): void;
   /** Ends the edit of `id` without a change. */
   endEdit(id: string): void;
   /** Whether the editor of `id` holds typed text not yet saved. */

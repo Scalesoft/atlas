@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import t from "../../i18n/boards";
+import shell from "../../i18n/shell";
 import shellMore from "../../i18n/shell-more";
 import { computed, markRaw, nextTick, onBeforeUnmount, onUnmounted, provide, reactive, ref, shallowRef, watch } from "vue";
 import type { BoardBlockNode, BoardEdit } from "../../boards/boardApi";
 import type { BoardItem } from "../../boards/boardModel";
 import { youtrackResolver, type PickedObject } from "../../boards/boardBlockNodes";
-import { boardBlockSchema, boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
+import { blockMarkdown, boardBlockSchema, boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
 import { useModules } from "../../composables/useModules";
 import { kindOfNode, watchOverviewLevels, type OverviewBoardItem } from "../../overview/overviewKinds";
 import { useToast } from "../../composables/useToast";
@@ -15,12 +16,12 @@ import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 import type { YouTrackIssue } from "@atlas/markdown/plugins/youtrack";
 import { loadMarkdownDialect } from "@atlas/markdown/core";
 import { boardBatchStore } from "../../boards/boardBatchStore";
-import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem } from "../../boards/boardSession";
+import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem, type LostText } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { editorUndo } from "../../boards/editorUndo";
 import type { HeldText } from "../../editor/liveDocument";
 import { lazyComponent } from "../../lazyComponent";
-import { holdUnsavedWork } from "../../lib/unsavedWork";
+import { draftKeeper, drafts, holdUnsavedWork } from "../../lib/unsavedWork";
 import type { CollaborationPeer } from "../../collaborationPresence";
 import { keepPeers } from "../../composables/usePageViewPresence";
 import DocumentTitle from "../DocumentTitle.vue";
@@ -44,6 +45,7 @@ import { isCommentsChange } from "../../comments/commentThread";
 import AtlasIcon from "../AtlasIcon.vue";
 import { hostViewKey } from "./preview/hostView";
 import { isPlainNavigationClick, pageLink } from "../../pageLinks";
+import { maxBoardText } from "../../boards/boardText";
 import { flattenInlineMarkdown } from "./text/boardMarkdownText";
 import "../settings/settings.css";
 
@@ -66,8 +68,27 @@ interface BoardFrameMeta { spaceId: string; title: string; canEdit: boolean }
 const emit = defineEmits<{ meta: [meta: BoardFrameMeta]; peers: [peers: readonly CollaborationPeer[]]; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; sessionExpired: [] }>();
 
 const state = shallowRef<BoardSessionState>();
+/**
+ * What this person wrote and the board does not hold: into an item a colleague deleted meanwhile, or a text too long to be stored
+ * (`over`). It stays above the canvas until they restore, copy or close it, also over a visit of another page (`drafts`).
+ */
+const lostKey = `board-lost:${props.boardId}`;
+const lostTexts = ref((drafts.get(lostKey) as { change: LostText; over: boolean; copied: boolean }[] | undefined) ?? []);
+drafts.delete(lostKey);
+const keepDraft = draftKeeper();
+function lose(change: LostText, over = false) { dropLost(change.itemId); lostTexts.value.push({ change, over, copied: false }); }
+function dropLost(itemId: string) { lostTexts.value = lostTexts.value.filter(entry => entry.change.itemId !== itemId); }
+function restoreLost(change: LostText) { apply([{ type: "restore", itemId: change.itemId }, change]); dropLost(change.itemId); }
+/** How it begins, so several of them can be told apart. */
+function lostStart({ text }: LostText) { const line = flattenInlineMarkdown(text ?? "").trim(); return line && ` (${line.slice(0, 60)}${line.length > 60 ? "…" : ""})`; }
+async function copyLost(entry: (typeof lostTexts.value)[number]) {
+  const { text, props: written } = entry.change;
+  try { await navigator.clipboard.writeText(text ?? blockMarkdown(written!.block!)); entry.copied = true; toaster.success(shell.toast.revokedTextCopied); }
+  catch { toaster.error(shell.toast.revokedTextCopyFailed); }
+}
+onUnmounted(() => { const undecided = lostTexts.value.filter(entry => !entry.copied); if (undecided.length) keepDraft(lostKey, undecided); });
 const session = createBoardSession(props.boardId, () => { state.value = session.state; },
-  { blockSchema: boardBlockSchema, ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
+  { blockSchema: boardBlockSchema, lost: texts => texts.forEach(change => lose(change)), ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
 state.value = session.state;
 /** A tab whose editor the server outgrew loads the new one (its unconfirmed batches are kept, boardBatchStore). */
 function reloadPage() { window.location.reload(); }
@@ -94,7 +115,7 @@ const leaving = () => { if (document.visibilityState === "hidden") session.flush
 window.addEventListener("pagehide", session.flushOnHide);
 document.addEventListener("visibilitychange", leaving);
 onUnmounted(() => { window.removeEventListener("pagehide", session.flushOnHide); document.removeEventListener("visibilitychange", leaving); });
-onUnmounted(holdUnsavedWork(() => !!session.state.pending || (!!holdingText.value && holdingText.value !== "paused")));
+onUnmounted(holdUnsavedWork(() => !!session.state.pending || lostTexts.value.some(entry => !entry.copied) || (!!holdingText.value && holdingText.value !== "paused")));
 // The shell routes by the address (App.vue goBack / home do the same for an unavailable page).
 const goHome = () => { location.hash = "#/library/spaces"; };
 const goBack = () => { if (history.length > 1) history.back(); else goHome(); };
@@ -118,6 +139,7 @@ const badge = computed<{ save: SaveStateKind } | { tone: StatusTone; label: stri
   if (current.signedOut) return { tone: "danger", label: t.view.signedOut, icon: "lock" };
   if (current.blocked) return { save: "error" };
   if (!current.canEdit) return { tone: "neutral", label: t.view.readOnly, icon: "eye" };
+  if (holdingText.value === "over") return { tone: "danger", label: t.view.tooLong, icon: "triangle-alert" };
   // The text being written is read only until its connection is back; its own channel may know before the board's.
   if (holdingText.value === "paused") return { save: "paused" };
   if (current.offline || current.connection === "offline" || current.connection === "reconnecting")
@@ -343,7 +365,12 @@ function titleKeys(event: KeyboardEvent) {
 }
 // My moves through the board's history (gestures, undos, redos): the rename's „Zpět“ acts only while the rename is the last of them.
 let steps = 0;
-function apply(changes: readonly BoardEdit[], coalesce?: string) { steps++; session.apply(changes, coalesce); }
+function apply(changes: readonly BoardEdit[], coalesce?: string) {
+  steps++;
+  session.apply(changes, coalesce);
+  // A text that was too long is stored after all.
+  for (const { change, over } of lostTexts.value) if (over && changes.some(edit => (edit.type === "recorded" || edit.type === "set") && edit.itemId === change.itemId)) dropLost(change.itemId);
+}
 function undo() { steps++; session.undo(); }
 function redo() { steps++; session.redo(); }
 /** On a board Ctrl/⌘ + wheel (a pinch too) zooms the board wherever the pointer is (its title row, the app around it, a menu or
@@ -385,6 +412,13 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
         <BoardRemoved v-if="writable && state!.status === 'ready'" :board-id="boardId" @restore="apply([{ type: 'restore', itemId: $event }])" />
       </header>
       <ConflictNote v-if="state!.rejected" :text="state!.rejected" :reload-label="state!.stale ? shellMore.doc.refreshPage : undefined" @dismiss="session.dismissRejection()" @reload="reloadPage" />
+      <div v-for="entry in lostTexts" :key="entry.change.itemId" class="board-view-blocked" data-board-lost>
+        <ConflictNote :text="(entry.over ? t.view.overText : t.view.lostText) + lostStart(entry.change)" @dismiss="dropLost(entry.change.itemId)" />
+        <div class="board-view-choices">
+          <Button v-if="!entry.over && writable && (entry.change.text?.length ?? 0) <= maxBoardText" size="sm" type="button" data-board-lost-restore @click="restoreLost(entry.change)"><AtlasIcon name="undo-2" :size="15" />{{ t.view.restoreWithText }}</Button>
+          <Button variant="outline" size="sm" type="button" data-board-lost-copy @click="copyLost(entry)"><AtlasIcon name="copy" :size="15" />{{ entry.copied ? shell.nav.copyAgain : shell.nav.copyMyText }}</Button>
+        </div>
+      </div>
       <ConflictNote v-if="convertError" :text="convertError" @dismiss="convertError = ''" />
       <ConflictNote v-if="state!.status === 'revoked'" :dismissible="false"
         :text="t.view.revokedText(state!.pending)" />
@@ -401,7 +435,7 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
         :settings="state!.settings" :can-undo="state!.canUndo" :can-redo="state!.canRedo" :pick-page="pickPage" :pick-issues="pickIssues"
         :pick-contacts="pickContacts" :resolve-issue="resolveIssue" :block-host="blockHost" :create-page="writable ? createPage : undefined"
         @change="apply" @preview="session.presence($event)" @viewport="session.viewport($event)" @undo="undo" @redo="redo" @open-page="(pageId, heading, block) => emit('openPage', pageId, heading, block)"
-        @open-object="(id, typeId) => emit('openObject', id, typeId)" @open-detail="openDetail" @unsaved="holdingText = $event" @keydown="lockKey" />
+        @open-object="(id, typeId) => emit('openObject', id, typeId)" @open-detail="openDetail" @unsaved="holdingText = $event" @lost="lose" @keydown="lockKey" />
       <BoardPagePicker :open="!!picking" :anchor="canvas?.$el" :space-id="state!.spaceId" @pick="picked" @cancel="picked(null)" />
       <BoardIssuePicker :open="pickingBlocks?.kind === 'issue'" :anchor="canvas?.$el" :space-id="state!.spaceId" :fetch-issues="searchIssues" @pick="pickedBlocks" @cancel="pickedBlocks(null)" />
       <BoardContactPicker :open="!!pickingContacts" :anchor="canvas?.$el" @pick="pickedContacts" @cancel="pickedContacts(null)" />

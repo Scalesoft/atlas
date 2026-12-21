@@ -312,7 +312,7 @@ watch(() => !!label.value || editing.value || !!recorded.value, on => { if (on) 
 // The label is inline Markdown, edited by the page editor in its one-line mode (Enter, Esc or a click outside end it); in its live document
 // where the board offers one (F3).
 const live = ctx.blockHost?.liveBlock;
-const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown),
+const binding: TextBinding = { read: () => label.value, commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown), over: markdown => ctx.overText(props.id, markdown),
   ...(live && { live: (signal: AbortSignal) => live(props.id, signal), record: (before: string, after: string) => { recorded.value = after; ctx.recordText(props.id, before, after); } }) };
 
 const labelBox = ref<HTMLElement>();

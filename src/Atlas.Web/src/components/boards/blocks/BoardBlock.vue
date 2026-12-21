@@ -138,7 +138,11 @@ const shared = useLiveDocument({ join: signal => props.host.liveBlock!(props.ite
 const sharedRequested = computed(() => editable.value && !props.insert && !!props.itemId && !!props.host.liveBlock);
 // A closed editing's shared editor stays while the server still takes its typing (useLiveDocument `close`).
 const collaborative = computed(() => (sharedRequested.value || shared.draining.value) && !!shared.session.value);
-watch(sharedRequested, requested => { if (requested) void shared.open(); else shared.close(); }, { immediate: true });
+watch(sharedRequested, (requested, before) => {
+  if (requested) { void shared.open(); return; }
+  if (before) finish(true);
+  shared.close();
+}, { immediate: true });
 // The shared editor takes over: editing begins anew in it once it holds the document.
 watch(collaborative, () => { begun = false; });
 // A session that ends for good: the editor goes on alone with what the shared document held, as this person's change of the block.
@@ -246,7 +250,7 @@ let done = false;
 let begun = false;
 let opening: ReturnType<typeof setTimeout> | undefined;
 watch(editable, open => {
-  if (!open) return;
+  if (!open) { finish(true); return; }
   done = begun = false;
   opened = props.block;
   // A live block keeps its editor: editing begins in it once it is writable.
@@ -456,19 +460,24 @@ function openForm(tries: number) {
   else opening = setTimeout(() => openForm(tries - 1), 50);
 }
 
-function finish() {
-  if (done || !editable.value) return;
+/** `taken`: the board ended the editing (its item deleted, another one edited): what was written still reaches it. */
+function finish(taken = false) {
+  if (done || !(editable.value || taken)) return;
   done = true;
   clearTimeout(opening);
   savePause.cancel();
   hold(false);
   // A session not holding the document yet (joining, its editor not ready): nothing could be typed, and the stand-in's value is old.
-  if (sharedRequested.value && !shared.failure.value && !shared.ready.value) {
+  // One that joins again held this person's writing before (its item deleted: the board hands it over).
+  const sharing = !props.insert && !!props.itemId && !!props.host.liveBlock && !shared.failure.value;
+  if (sharing && !shared.ready.value) {
+    const held = shared.last.value && firstBlock(shared.last.value.document);
     shared.close();
-    emit("cancel");
+    if (held && opened && !sameJson(asStoredNode(held), opened)) emit("record", opened, asStoredNode(held));
+    else emit("cancel");
     return;
   }
-  if (collaborative.value && controller) {
+  if (sharing && controller) {
     // The shared document holds everyone's text merged already, and the server writes it into the board: one history step, no batch.
     const edited = firstBlock(controller.getValue().document);
     shared.close();

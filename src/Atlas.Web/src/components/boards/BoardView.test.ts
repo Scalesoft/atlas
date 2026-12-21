@@ -90,8 +90,11 @@ it("says whether changes are saved, waiting offline or refused, next to the boar
   status("online");
   answer.reject(new ApiError(409, "Conflict", "item_deleted"));
   await flushPromises();
+  // It fits the board as it was read again: sent once more, and refused once more.
+  answer.reject(new ApiError(409, "Conflict", "item_deleted"));
+  await flushPromises();
   expect(wrapper.get("[data-conflict-note]").text()).toContain("prvek mezitím někdo smazal");
-  expect(api.get).toHaveBeenCalledTimes(2);
+  expect(api.get).toHaveBeenCalledTimes(3);
   expect(wrapper.find('[data-board-item="a"]').exists()).toBe(true);
   expect(badge()).toBe("Uloženo");
 });
@@ -129,6 +132,40 @@ it("says that writing is paused, waits or goes out while a text is edited in its
   opener.status!("offline");
   await nextTick();
   expect(wrapper.get("[data-board-status]").text()).toBe("Offline: psaní je pozastavené");
+});
+
+// BOARD-1, BOARD-3: what was written into an item a colleague deleted stays with the person until they decide about it.
+it("keeps the text written into a deleted item beside the board: to copy, and to restore the item with it", async () => {
+  const { views } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(() => new Promise<never>(() => {})), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  const open = () => { wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } }); return flushPromises(); };
+  await open();
+  const lose = async (change: object, over?: boolean) => { wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("lost", change, over); await nextTick(); };
+  const written = { type: "set", itemId: "x", text: "Rozepsaný **text**" };
+  await lose(written);
+  const notice = () => wrapper!.find("[data-board-lost]");
+  expect(notice().text()).toContain("někdo mezitím smazal");
+  expect(hasUnsavedWork()).toBe(true);
+  // Left undecided, it waits for the next opening of the board.
+  wrapper!.unmount();
+  expect(hasUnsavedWork()).toBe(true);
+  await open();
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  try { await notice().get("[data-board-lost-copy]").trigger("click"); await flushPromises(); } finally { vi.unstubAllGlobals(); }
+  expect(writeText).toHaveBeenCalledWith("Rozepsaný **text**");
+  expect(hasUnsavedWork()).toBe(false);
+  expect(notice().exists()).toBe(true);
+  await notice().get("[data-board-lost-restore]").trigger("click");
+  expect(api.submit).toHaveBeenCalledWith("b1", expect.any(String), [{ type: "restore", itemId: "x" }, written], undefined);
+  expect(notice().exists()).toBe(false);
+  // Too long to be stored: only to copy, and gone once the item's text is stored after all.
+  await lose({ type: "set", itemId: "a", text: "dlouhý" }, true);
+  expect(notice().text()).toContain("delší");
+  expect(notice().find("[data-board-lost-restore]").exists()).toBe(false);
+  wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "recorded", itemId: "a", property: "text", before: "", after: "kratší" }]);
+  await nextTick();
+  expect(notice().exists()).toBe(false);
 });
 
 it("zooms the board, not the browser page, with Ctrl and the wheel anywhere while the board is open", async () => {

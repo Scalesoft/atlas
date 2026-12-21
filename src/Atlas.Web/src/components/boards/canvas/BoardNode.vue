@@ -86,7 +86,7 @@ const shapePath = computed(() => {
 // place). Its commit is one `set` of the text; Esc, a click outside and (for a title) Enter end it. Where the board offers live documents
 // (F3), the text is edited in its own: a note's, a text's and a shape's, and a frame's or group's one-line name.
 const live = ctx.blockHost?.liveBlock;
-const binding: TextBinding = { read: () => item.value.text ?? "", commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown),
+const binding: TextBinding = { read: () => item.value.text ?? "", commit: markdown => ctx.commitText(props.id, markdown), save: markdown => ctx.saveText(props.id, markdown), over: markdown => ctx.overText(props.id, markdown),
   ...(live && { live: (signal: AbortSignal) => live(props.id, signal), record: (before: string, after: string) => ctx.recordText(props.id, before, after) }) };
 const editLabels: Record<string, string> = { note: t.node.noteText, text: t.node.text, shape: t.node.shapeText, frame: t.node.frameName, group: t.node.groupName };
 /**

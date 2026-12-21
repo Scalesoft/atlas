@@ -739,6 +739,34 @@ describe("BoardCanvas: editing", () => {
     expect(changes().at(-1)).toEqual([{ type: "set", itemId: created.id, text: "R4" }]);
   });
 
+  // BOARD-3: a colleague deletes the item under the person writing in it.
+  it("hands over what was written into an item a colleague deletes meanwhile: a text, a component, and one too long to be stored", async () => {
+    const block = (text: string) => ({ type: "codeBlock", content: [{ type: "text", text }] });
+    const code: BoardViewItem = { id: "code", kind: "block", x: 400, y: 0, width: 300, height: 200, z: 2, props: { block: block("a") } };
+    const board = canvas({ items: [note("a"), code, note("b", { x: 800 })], blockHost: { ...inertBlockHost, liveBlock: vi.fn(() => new Promise(() => {})) } });
+    const lost = () => board.emitted("lost") ?? [];
+    flow().vm.$emit("nodeDoubleClick", { node: { id: "a" } });
+    await nextTick();
+    const binding = node("a").findComponent(EditorStub).props("binding") as TextBinding;
+    await board.setProps({ items: [code, note("b", { x: 800 })] });
+    binding.record!("a", "Rozepsaný text");
+    expect(lost()).toEqual([[{ type: "set", itemId: "a", text: "Rozepsaný text" }]]);
+
+    flow().vm.$emit("nodeDoubleClick", { node: { id: "code" } });
+    await vi.waitFor(() => expect(wrapper!.findComponent({ name: "BoardBlock" }).props("editing")).toBe(true));
+    const component = wrapper!.findComponent({ name: "BoardBlock" });
+    await board.setProps({ items: [note("b", { x: 800 })] });
+    component.vm.$emit("record", block("a"), block("b"));
+    expect(lost().at(-1)).toEqual([{ type: "set", itemId: "code", props: { block: block("b") } }]);
+
+    // Too long, in an item that is still there: said apart, since the board keeps the text before.
+    flow().vm.$emit("nodeDoubleClick", { node: { id: "b" } });
+    await nextTick();
+    (node("b").findComponent(EditorStub).props("binding") as TextBinding).over!("x".repeat(5000));
+    expect(lost().at(-1)).toEqual([{ type: "set", itemId: "b", text: "x".repeat(5000) }, true]);
+    expect(changes()).toEqual([]);
+  });
+
   // BOARD-2: offline the shared editor turns read only under the caret, so its root is no writable field: its keys stay the text's.
   it.each([["a note", "a"], ["a component", "code"]])("runs no shortcut of the board from inside %s being edited whose editor turned read only", async (_kind, id) => {
     const code: BoardViewItem = { id: "code", kind: "block", x: 400, y: 0, width: 300, height: 200, z: 2, props: { block: { type: "codeBlock", content: [{ type: "text", text: "a" }] } } };

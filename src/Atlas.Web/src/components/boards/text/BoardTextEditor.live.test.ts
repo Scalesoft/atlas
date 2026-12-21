@@ -214,6 +214,42 @@ describe("BoardTextEditor in its live document", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  // BOARD-3: the server ends the document of a deleted item; the session joins again just as the board takes the editing away.
+  it("hands over what its document held when it is taken away while its ended session joins again", async () => {
+    const binding = edit(vi.fn().mockResolvedValueOnce(session("g1")).mockReturnValue(new Promise(() => {})));
+    await flushPromises();
+    const { controller, move } = sharedEditor("Ahoj světe");
+    sharedEditorOf().vm.$emit("created", controller);
+    sharedEditorOf().vm.$emit("change", paragraph("Ahoj světe"), { origin: "local" });
+    move({ lifecycle: "failed", connection: "failed", error: { kind: "collaboration", message: "[FORBIDDEN] Document gone.", recoverable: false } });
+    await flushPromises();
+    await wrapper!.setProps({ active: false });
+    expect(binding.record).toHaveBeenCalledExactlyOnceWith("Ahoj", "Ahoj světe");
+  });
+
+  // BOARD-5: the server cannot write a text over the limit into the board; the person must know without scrolling to the text's end.
+  it("says that a live text is over the limit, also one opened again, and hands it over when it is taken away", async () => {
+    const long = "x".repeat(4100);
+    const over = vi.fn();
+    const binding = { ...edit(vi.fn().mockResolvedValue(session("g1"))), over };
+    await wrapper!.setProps({ binding });
+    await flushPromises();
+    vi.useFakeTimers();
+    try {
+      sharedEditorOf().vm.$emit("created", sharedEditor(long).controller);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper!.find("[data-board-text-limit]").text()).toContain("100 znaků");
+      expect(wrapper!.emitted("unsaved")!.at(-1)).toEqual(["over"]);
+      sharedEditorOf().vm.$emit("change", paragraph(long), { origin: "local" });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(wrapper!.emitted("unsaved")!.at(-1)).toEqual(["over"]);
+      await wrapper!.setProps({ active: false });
+      expect(over).toHaveBeenCalledExactlyOnceWith(long);
+      expect(binding.record).not.toHaveBeenCalled();
+      expect(wrapper!.emitted("unsaved")!.at(-1)).toEqual([false]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("edits as before, never joining, when the binding offers no live document", async () => {
     const binding = edit(undefined);
     await flushPromises();

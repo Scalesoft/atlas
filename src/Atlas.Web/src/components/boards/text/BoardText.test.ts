@@ -360,7 +360,7 @@ describe("BoardTextEditor", () => {
       await flushPromises();
       vi.advanceTimersByTime(1000);
       expect(save).not.toHaveBeenCalled();
-      expect(wrapper!.emitted("unsaved")?.at(-1)).toEqual([true]);
+      expect(wrapper!.emitted("unsaved")?.at(-1)).toEqual(["over"]);
     });
 
     it("saves at once when the page is hidden or left", async () => {
