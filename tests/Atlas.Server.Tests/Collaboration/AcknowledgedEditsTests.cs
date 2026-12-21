@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Atlas.Markdown.Sync;
+using Atlas.Server.Features.Backups.Archive;
 using Atlas.Server.Features.Collaboration;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Tests.Platform;
@@ -90,6 +91,24 @@ public sealed class AcknowledgedEditsTests
         Assert.Equal("Napsáno.", await f.TextAsync(page));
     }
 
+    /// <summary>SYNC-2: the restore of an archive over existing pages stores what anyone typed in them first, as every other write.</summary>
+    [PostgreSqlFact]
+    public async Task A_restore_of_an_archive_keeps_what_was_typed_in_its_pages()
+    {
+        // A site of its own: an archive holds every page of the installation and the restore writes them all.
+        await using var f = await Fixture.CreateAsync("acknowledged-restore");
+        var page = await f.PageAsync("Stránka");
+        var import = f.Site.Services.GetRequiredService<WikiBackupImport>();
+        using var archive = await f.Site.Services.GetRequiredService<WikiBackupArchive>().CreateAsync("full", default);
+        await f.TypeAsync(page, "Napsáno.");
+
+        await using var zip = File.OpenRead(archive.Path);
+        await import.ImportAsync(zip, "restore", f.UserId, default);
+
+        Assert.Equal("Text.", await f.TextAsync(page));
+        Assert.Equal(1L, await f.Site.ScalarAsync("SELECT count(*) FROM \"PageRevision\" WHERE \"PageId\"=@page AND \"Version\"=2 AND \"Markdown\" LIKE 'Napsáno.%'", ("page", page)));
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
         private static readonly YjsDocumentMaterializer Reader = new(HostDocumentValidator.Instance.Schema);
@@ -107,9 +126,9 @@ public sealed class AcknowledgedEditsTests
         public string SpaceId { get; }
         public string SpaceName { get; }
 
-        public static async Task<Fixture> CreateAsync()
+        public static async Task<Fixture> CreateAsync(string? sharedAs = null)
         {
-            var site = await AtlasHttpSite.CreateAsync("atlas_acknowledged_");
+            var site = await AtlasHttpSite.CreateAsync("atlas_acknowledged_", sharedAs: sharedAs);
             var client = site.Client();
             var account = await site.CompleteSetupAsync(client);
             var name = TestLogin.For("Prostor");
