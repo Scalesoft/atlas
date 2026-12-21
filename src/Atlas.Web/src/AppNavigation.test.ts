@@ -94,6 +94,14 @@ describe("a failure is said where it belongs", () => {
     expect(location.hash).toBe("#/pages/page-2");
   });
 
+  // The tree is only the sidebar's: the page itself is here (FE-8's sibling in openPage).
+  it("keeps a page that opened when only its space's tree does not load", async () => {
+    const app = await start("/#/pages/page-1", path => path === "/api/spaces/space-1/tree" ? failed() : undefined);
+    expect(titleText(app.element)).toBe("První článek");
+    expect(app.get(".document-status-text").text()).not.toContain("Server neodpověděl.");
+    expect(document.querySelector(".sidebar-space-retry")).not.toBeNull();
+  });
+
   it("keeps the open page, whose text may not be saved yet, when another one fails to load, and says so in a toast", async () => {
     const error = vi.spyOn(toast, "error");
     const app = await start("/#/pages/page-1", path => path === "/api/pages/page-2" ? failed() : undefined);

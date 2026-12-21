@@ -23,10 +23,12 @@ const page = (id: string, title: string) => ({ id, spaceId: "space-1", parentId:
 const tree = [page("page-1", "První článek"), page("page-2", "Druhý článek")];
 const requests: { method: string; path: string; body?: Record<string, unknown> }[] = [];
 let wikiAdmin = false, refuseRename = false, refuseMove = false, holdFirstRename: Promise<void> | undefined, holdMove: Promise<void> | undefined;
+let treeAnswer: (() => Promise<Response>) | undefined;
 const site: Route = (path, init) => {
   if (init?.method && init.method !== "GET") requests.push({ method: init.method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
   if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: wikiAdmin, appearance: { layout: "connected", accent: "blue", mode: "system" } });
   if (path === "/api/spaces") return response([{ id: "space-1", name: "Engineering", role: wikiAdmin ? "Admin" : "Writer", icon: "book", color: "blue" }]);
+  if (path === "/api/spaces/space-1/tree" && treeAnswer) return treeAnswer();
   if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: tree });
   if (path === "/api/spaces/space-1/settings") return response({ id: "space-1", name: "Engineering", icon: "book", color: "blue", description: "", pinPolicy: "None", version: "v1", cover: null });
   // What a wiki admin's shell and the space's Obecné ask besides.
@@ -56,7 +58,7 @@ const site: Route = (path, init) => {
 let wrapper: VueWrapper | undefined;
 const settle = async () => { await flushPromises(); await vi.dynamicImportSettled(); await flushPromises(); };
 beforeAll(async () => { await import("./App.vue"); });
-beforeEach(() => { requests.length = 0; wikiAdmin = false; refuseRename = false; refuseMove = false; holdFirstRename = undefined; holdMove = undefined; vi.stubGlobal("localStorage", memoryStorage().storage); });
+beforeEach(() => { requests.length = 0; wikiAdmin = false; refuseRename = false; refuseMove = false; holdFirstRename = undefined; holdMove = undefined; treeAnswer = undefined; vi.stubGlobal("localStorage", memoryStorage().storage); });
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 async function start() {
   wrapper = mountApp({ url: "/#/pages/page-1", fetch: routedFetch(site, sessionRoutes, quietRoutes) });
@@ -216,6 +218,29 @@ describe("the tree says what it did, with Zpět", () => {
     await settle();
     expect(moves()).toHaveLength(3);
     expect(moves().at(-1)!.body).toEqual({ parentId: null, beforePageId: null, expectedTreeVersion: 1 });
+  });
+
+  // FE-9: a rename does not raise the tree's version, so of two answers with one version the one asked for later stands.
+  it("does not put an old title back when an older answer of the tree arrives last", async () => {
+    await start();
+    const answers: ((items: typeof tree) => void)[] = [];
+    treeAnswer = () => new Promise(resolve => answers.push(items => resolve(response({ spaceId: "space-1", version: 1, items }))));
+    row("page-2").focus();
+    key(row("page-2"), { key: "ArrowRight", altKey: true });
+    await settle();
+    key(row("page-2"), { key: "F2" });
+    await settle();
+    const field = document.querySelector<HTMLInputElement>(".tree-rename")!;
+    field.value = "Nový název";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    key(field, { key: "Enter" });
+    await settle();
+    expect(answers).toHaveLength(2);
+    answers[1](tree.map(item => item.id === "page-2" ? { ...item, title: "Nový název" } : item));
+    await settle();
+    answers[0](tree);
+    await settle();
+    expect(row("page-2").textContent).toContain("Nový název");
   });
 
   it("moves a space to the trash and Zpět restores it: the wiki admin who trashed it may always take it back", async () => {

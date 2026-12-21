@@ -1675,7 +1675,7 @@ function resetSessionState() {
   searchViewToRestore = undefined;
   // Profile (also clears the page-scoped message and its timer) and administration.
   resetProfile();
-  profileTab.value = "account"; profileBusy.value = false; profileReturnRoute.value = buildShellHash({ view: "home" }); wikiReturnRoute.value = buildShellHash({ view: "home" });
+  profileTab.value = "account"; profileBusy.value = false; profileReturnRoute.value = buildShellHash({ view: "home" }); wikiReturnRoute.value = buildShellHash({ view: "home" }); personReturnRoute.value = buildShellHash({ view: "home" });
   toaster.dismissAll();
   administrationOpen.value = false; settingsDirty.value = false; moduleSetup.value = false; settingsLocation.value = undefined;
   pageAccessTab.value = undefined;
@@ -1692,6 +1692,9 @@ function resetSessionState() {
   title.value = ""; requestedHeading.value = undefined; requestedBlock.value = undefined;
   editorActive.value = false; dirty.value = false; detailDirty.value = false; sourceDirty.value = false; editorReady.value = false;
   editorActions.value = []; historyOpen.value = false; pdfExportOpen.value = false; pdfDownloadOpen.value = false; readershipOpen.value = false; organizationOpen.value = undefined;
+  saveVersionOpen.value = false; keyboardHelpOpen.value = false; leaveRequest.value = null;
+  // Built for the author's own disabled suggestions and mode; the next account loads its own.
+  editorAssist.value = null;
   collaborationSaveReady.value = false; collaborationStatus.value = null; collaborators.value = [];
   personalState.value = undefined; personalError.value = ""; favoritePending.value = false;
   // Spaces and the tree.
@@ -1699,7 +1702,7 @@ function resetSessionState() {
   pagesBySpace.value = {};
   // A shared tree load or a start-up page request of the previous account must not serve the next one.
   treeLoads.clear(); pagePrefetches.clear(); forgetPageReferences(); forgetPageConnections(); contactApi.forget();
-  treeVersions.value = {}; treeDrag.value = undefined; rootDrop.value = undefined;
+  treeVersions.value = {}; rootByTitle.value = {}; contentCounts.value = {}; unlinkedCounts.value = {}; treeDrag.value = undefined; rootDrop.value = undefined;
   openedSpaces.value = new Set(); collapsedPages.value = new Set(); treeFailures.value = new Set(); pinPendingIds.value = new Set();
   // The account itself.
   clearCsrf();
@@ -1722,10 +1725,14 @@ async function logout() {
     await crossFade(resetSessionState);
   });
 }
+// Tree requests in the order they were asked for, and the last one shown of each space: a rename leaves the tree's version as it was,
+// so an answer that comes after a later request's one is told apart only by its order.
+let treeRequests = 0;
+const treeShown = new Map<string, number>();
 async function loadTree(spaceId: string) {
   const owner = user.value;
   if (!owner) return;
-  const accessVersion = treeAccessVersion;
+  const accessVersion = treeAccessVersion, request = ++treeRequests;
   let tree;
   try {
     tree = await (takePrefetchedTree(spaceId) ?? organizationApi.tree(spaceId));
@@ -1739,7 +1746,10 @@ async function loadTree(spaceId: string) {
     throw failure;
   }
   if (user.value !== owner || accessVersion !== treeAccessVersion) return;
-  if (treeVersions.value[spaceId] !== undefined && tree.version < treeVersions.value[spaceId]!) return;
+  const shown = treeVersions.value[spaceId];
+  if (shown !== undefined && (tree.version < shown || tree.version === shown && request < (treeShown.get(spaceId) ?? 0))) return;
+  treeShown.set(spaceId, request);
+  if (treeFailures.value.has(spaceId)) treeFailures.value = new Set([...treeFailures.value].filter(id => id !== spaceId));
   treeVersions.value[spaceId] = tree.version;
   rootByTitle.value[spaceId] = !!tree.rootByTitle;
   const items = tree.items.map(item => ({ ...item, spaceId }));
@@ -2470,9 +2480,11 @@ const deploymentBoardOffered = computed(() => {
 async function openBoardOfDeployment() {
   const current = page.value;
   if (!current) return;
-  const { openDeploymentBoard } = await import("./projector/composeDeploymentBoard");
-  const document = (JSON.parse(current.contentJson) as { document?: DeploymentDocument }).document ?? {};
-  await openDeploymentBoard({ pageId: current.id, spaceId: current.spaceId, document, title: current.title }, canWrite.value && boardsEnabled.value);
+  try {
+    const { openDeploymentBoard } = await import("./projector/composeDeploymentBoard");
+    const document = (JSON.parse(current.contentJson) as { document?: DeploymentDocument }).document ?? {};
+    await openDeploymentBoard({ pageId: current.id, spaceId: current.spaceId, document, title: current.title }, canWrite.value && boardsEnabled.value);
+  } catch (failure) { toaster.error(errorMessage(failure)); }
 }
 /**
  * The editor's actions by group: a group Atlas's plugin names as a label (capitalised, „Nasazení“) is a group of its own; the
@@ -4162,8 +4174,6 @@ function scheduleSearch() {
   searchAbort = abort;
   searching.value = true;
   let previewShown = false;
-  void findSearchPeople(text, version, abort.signal);
-  void findSearchKnowledge(text, version, abort.signal);
   async function searchPass(prefixOnly: boolean) {
     try {
       const found = await api<{ items: SearchResult[]; hasMore: boolean; spaces?: typeof searchSpaces.value; resources?: typeof searchResources.value; nextOffset?: number | null; semantic?: boolean; didYouMean?: string; relaxed?: boolean }>(
@@ -4224,7 +4234,11 @@ function scheduleSearch() {
   let firstPass = Promise.resolve();
   const typingNow = performance.now(), typingFast = typingNow - lastSearchScheduleAt < SEARCH_TYPING_DEBOUNCE_MS;
   lastSearchScheduleAt = typingNow;
-  searchTimer = setTimeout(() => { firstPass = searchPass(progressive); }, text.length > 1 && typingFast ? SEARCH_TYPING_DEBOUNCE_MS : 0);
+  searchTimer = setTimeout(() => {
+    void findSearchPeople(text, version, abort.signal);
+    void findSearchKnowledge(text, version, abort.signal);
+    firstPass = searchPass(progressive);
+  }, text.length > 1 && typingFast ? SEARCH_TYPING_DEBOUNCE_MS : 0);
   searchEnrichmentTimer = setTimeout(async () => {
     if (!progressive) return;
     // Serialize the two wiki requests: no duplicate DB work or late preview overwriting the full list.

@@ -1198,11 +1198,14 @@ describe("omnisearch request lifecycle", () => {
     const app = await mountApp(fetchMock);
     await app.get('.search-launch').trigger('click');
     const input = app.get('.omnisearch-input textarea');
-    const searches = () => fetchMock.mock.calls.filter(([path]) => String(path).startsWith('/api/search?')).length;
+    const requests = (prefix: string) => fetchMock.mock.calls.filter(([path]) => String(path).startsWith(prefix)).length;
+    const searches = () => requests('/api/search?');
     await input.setValue('gu'); await vi.advanceTimersByTimeAsync(30);
     await input.setValue('gui'); await vi.advanceTimersByTimeAsync(30);
     await input.setValue('guid'); await vi.advanceTimersByTimeAsync(100); await flushPromises();
     expect(searches()).toBe(2); // the first key at once, the keys typed behind it as one trailing request
+    // The people beside the results keep the same pace (FE-6).
+    expect([requests('/api/objects?'), requests('/api/skills/people?')]).toEqual([2, 2]);
   });
   it("requests fifty results per batch and keeps the selected result when more are appended", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
