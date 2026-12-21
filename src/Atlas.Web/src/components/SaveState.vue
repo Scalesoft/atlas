@@ -36,7 +36,7 @@ function fadeIn(el: Element, done: () => void) { el.classList.add("save-state-in
       <PopoverTrigger as-child>
         <button type="button" class="save-state-button save-state-in"><StatusBadge size="sm" :tone="badge.tone" :label="badge.label" :icon="badge.icon" /></button>
       </PopoverTrigger>
-      <PopoverContent class="grid justify-items-start gap-3 text-sm" align="end" data-save-state-detail>
+      <PopoverContent class="grid justify-items-start gap-3 text-sm" align="start" data-save-state-detail>
         <p>{{ error }}</p>
         <Button v-if="retry" variant="outline" size="sm" type="button" data-save-state-retry @click="retry()">{{ t.suggestions.retry }}</Button>
       </PopoverContent>
