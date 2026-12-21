@@ -138,8 +138,6 @@ function filterKeys(event: KeyboardEvent) {
 }
 
 onMounted(async () => {
-  // Arriving, the keyboard starts at the summary; back from a job, at its row (below).
-  if (!returnFocus.id) root.value?.querySelector<HTMLElement>("[data-job-summary]")?.focus({ preventScroll: true });
   await load();
   // „Zpět na úlohy“ returns the focus to the row the detail was opened from, unless the user has begun to type in the filter meanwhile;
   // a done one-off job's row is in the fold, which then opens (before the first render of the list, so it opens without a motion).

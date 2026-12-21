@@ -215,12 +215,12 @@ describe("the overview", () => {
     job("links", "Propojit kontakty", { lastRun: run(33, "links", "succeeded"), completedAt: iso(-60) }),
   ];
 
-  it("stands with „…“ while the list loads and takes the focus, then counts and links each tile to its filter", async () => {
+  it("stands with „…“ while the list loads and leaves the focus where it was, then counts and links each tile to its filter", async () => {
     let release!: () => void;
     const { api } = fakeApi(jobs, [], { summary, gate: new Promise<void>((resolve) => { release = resolve; }) });
     const view = mount(api);
     expect(view.get('[data-stat="running"]').text()).toContain("…");
-    expect(document.activeElement).toBe(view.get("[data-job-summary]").element);
+    expect(document.activeElement).toBe(document.body);
     release();
     await flushPromises();
 
