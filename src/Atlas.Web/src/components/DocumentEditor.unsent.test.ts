@@ -10,7 +10,7 @@ import { forgetUnsentText, setUnsentAccount, unsentTextLeft, unsentTexts } from 
 const doc = (...texts: string[]) => ({ type: 'doc', content: texts.map(text => ({ type: 'paragraph', content: [{ type: 'text', text }] })) });
 type Doc = ReturnType<typeof doc>;
 // Each shared session: the document its editor starts from, its editor (setContent recorded) and a way to publish its state.
-const sessions = vi.hoisted(() => ({
+const sessions = vi.hoisted(() => ({ unreadable: false,
   starts: [] as Doc[],
   live: [] as { editor: { state: { doc: { toJSON(): Doc }; selection: unknown }; isDestroyed: boolean; isEditable: boolean; view: { hasFocus(): boolean };
     commands: { setContent: ReturnType<typeof vi.fn> }; selected: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
@@ -32,7 +32,7 @@ vi.mock('@atlas/markdown/vue', () => ({
       const shared = !!props.collaboration;
       let current = shared ? sessions.starts.shift()! : undefined;
       // A ProseMirror document is immutable: typing makes a new one.
-      const node = (value?: Doc) => ({ toJSON: () => value! });
+      const node = (value?: Doc) => ({ toJSON: () => value!, content: { size: 0 }, textBetween: (_from: number, _to: number, separator: string) => value!.content.map(block => block.content[0]!.text).join(separator) });
       const editor = { state: { doc: node(current), selection: { anchor: 2, head: 2 } }, isDestroyed: false, isEditable: true,
         view: { hasFocus: () => true }, commands: { setContent: vi.fn() }, selected: vi.fn(), focus: vi.fn(),
         chain() {
@@ -43,7 +43,7 @@ vi.mock('@atlas/markdown/vue', () => ({
       let state = { lifecycle: 'ready', binding: shared ? 'collaborative' : 'local', connection: shared ? 'online' : 'local', error: null,
         editable: shared, pendingChanges: 0 } as unknown as MarkdownEditorState;
       const listeners = new Set<(state: MarkdownEditorState) => void>();
-      const controller = { get state() { return state; }, query: () => ({ enabled: false }), getValue: () => (shared ? { ...emptyDocument(), document: current } : props.modelValue),
+      const controller = { get state() { return state; }, query: () => ({ enabled: false }), getValue: () => { if (!shared) return props.modelValue; if (sessions.unreadable) throw new Error('unreadable'); return { ...emptyDocument(), document: current, plugins: [{ id: 'atlas-requirements', version: 4 }] }; },
         subscribe: (listener: (state: MarkdownEditorState) => void) => { listeners.add(listener); return () => listeners.delete(listener); } };
       expose({ controller });
       if (shared) sessions.live.push({ editor,
@@ -162,6 +162,23 @@ it('holds the unsent text of a replaced page only until it is back in the new se
     expect(sessions.live[1]!.editor.commands.setContent).toHaveBeenCalledOnce();
     expect(copies()).toEqual([]);
   } finally { wrapper.unmount(); }
+});
+
+// A live editor's blocks carry the attributes of its plugins (the paragraph's `dependencies`), which only the editor's own value declares.
+it.each([[false, 'A typed\n\nB'], [true, 'A typed\n\nB']])('writes the held text of a document with plugin attributes (unreadable: %s)', async (unreadable, expected) => {
+  const typed = doc('A typed', 'B');
+  for (const block of typed.content) Object.assign(block, { attrs: { dependencies: null } });
+  sessions.starts.push(doc('A', 'B'));
+  const wrapper = mountWriter();
+  try {
+    await flushPromises();
+    sessions.live[0]!.type(typed);
+    sessions.live[0]!.publish({ pendingChanges: 1 });
+    sessions.unreadable = unreadable;
+    sessions.live[0]!.publish({ lifecycle: 'failed', connection: 'failed', editable: false, error: { kind: 'collaboration', message: '[READ_ONLY] Stránku už nesmíte upravovat.', recoverable: false } });
+    await flushPromises();
+    expect(copies()).toEqual([expected]);
+  } finally { wrapper.unmount(); sessions.unreadable = false; }
 });
 
 /** What the page's session hands over when its editor goes with unacknowledged typing (createSignalRMarkdownAdapter `onUnsent`). */

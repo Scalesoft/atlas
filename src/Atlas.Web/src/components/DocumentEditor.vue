@@ -727,13 +727,18 @@ function detach() {
 /**
  * Typing the server has not acknowledged when its session loses the editor (COLL-1 to 5). Left with the connection alive it goes on in
  * the background (`deliverUnsent`); with the connection down the reader is asked first (`resolveUnsent`); refused by the server it is
- * held to copy. The document is kept by reference and written as Markdown only when somebody copies it.
+ * held to copy. The value is taken while the session still answers and written as Markdown only when somebody copies it; a value that
+ * cannot be read or written is copied as plain text, never lost.
  */
 function typedText(): UnsentText | undefined {
-  const typed = liveEditor()?.state.doc, base = value.value;
+  const typed = liveEditor()?.state.doc;
   if (!typed || !props.pageId || !props.identity) return undefined;
-  return { account: props.identity.id, pageId: props.pageId, title: props.documentTitle ?? "",
-    markdown: () => markdownProjection({ ...base, document: typed.toJSON() } as MarkdownRichValue, contentPlugins()) };
+  let current: MarkdownRichValue | undefined;
+  try { current = controller!.getValue(); } catch { /* plain text below */ }
+  return { account: props.identity.id, pageId: props.pageId, title: props.documentTitle ?? "", markdown() {
+    try { return markdownProjection(current!, contentPlugins()); }
+    catch { return typed.textBetween(0, typed.content.size, "\n\n", "\n"); }
+  } };
 }
 /** The text of a session that is about to lose its editor: read while the editor still stands. */
 let leaving: UnsentText | undefined;
