@@ -200,7 +200,7 @@ describe("Sdílení", () => {
   it("revokes one link after a confirmation and keeps the rest", async () => {
     fakeApi(sharingApi({ enabled: true, links: [link("a"), link("b", { status: "expired" })] }));
     const view = await page(SpaceSharingPage, { spaceId: "provoz" }, "#/spaces/provoz/settings/sharing");
-    expect(view.get('[data-share-link="a"]').text()).toContain("Odkaz a · revize 3 · vytvořil(a) Jana");
+    expect(view.get('[data-share-link="a"]').text()).toContain("Odkaz a · verze 3 · vytvořil(a) Jana");
     expect(view.find('[data-share-link="b"] [data-revoke-link]').exists()).toBe(false);
     await view.get('[data-share-link="a"] [data-revoke-link]').trigger("click");
     expect(document.body.textContent).toContain("přestane platit hned");
