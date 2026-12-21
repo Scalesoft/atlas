@@ -39,6 +39,26 @@ const merged = (data: ObjectData, fields: Record<string, unknown>): ObjectData =
   return next;
 };
 
+/** One list changed in two places since `base`: what each side added, removed or reordered (an edited row is one removed and one added). */
+function mergeList(base: readonly string[], mine: readonly string[], current: readonly string[]): string[] {
+  const shared = (list: readonly string[]) => list.filter(value => base.includes(value) && mine.includes(value) && current.includes(value)).join("\n");
+  // The order is of the side that changed it, else mine.
+  const [lead, other] = shared(mine) === shared(base) && shared(current) !== shared(base) ? [current, mine] : [mine, current];
+  const list = lead.filter(value => other.includes(value) || !base.includes(value));
+  other.forEach((value, at) => { if (!base.includes(value) && !list.some(kept => kept.toLowerCase() === value.toLowerCase())) list.splice(at, 0, value); });
+  return list;
+}
+/** The fields as written over `current` when they were edited from `base`: a list keeps what a colleague changed in it meanwhile
+ * (BOARD-8); any other field is the later writer's. Pure. */
+export function editOnto(fields: Record<string, unknown>, base: ObjectData, current: ObjectData): Record<string, unknown> {
+  const list = (value: unknown) => (Array.isArray(value) ? value as string[] : []);
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => {
+    if (!Array.isArray(value) && !Array.isArray(base[key])) return [key, value];
+    const merged = mergeList(list(base[key]), list(value), list(current[key]));
+    return [key, merged.length ? merged : null];
+  }));
+}
+
 /** The object after a change its viewers heard: `stale` when it has it already (its own edit's echo), `refresh` when the change
  * cannot be merged here (a version skipped, a change that is no field change). Pure. */
 export function applyObjectChange(object: LiveObject, message: ObjectChangedMessage): LiveObject | "stale" | "refresh" {
@@ -83,16 +103,35 @@ export function createLiveObjects(source: Pick<ObjectApi, "get" | "change">) {
     revoke(id: string) { objects.set(id, locked(id, objects.get(id)?.typeId ?? "")); },
     /** Sets fields of a Fields object (`{ fields }`, null clears one), shown at once. The answered version is this edit's when it
      * follows what is here (a colleague's change heard meanwhile stays, this edit is the later one); otherwise, and after a refusal,
-     * the object is read again (unreadable, offline: what was here before comes back). A refusal is thrown on. */
-    async edit(id: string, fields: Record<string, unknown>) {
-      const before = objects.get(id);
+     * the object is read again (unreadable, offline: what was here before comes back). A refusal is thrown on.
+     * `base`: the data the edit was made from; its lists are then written over the current ones (`editOnto`), on the version they
+     * were merged with, and merged anew when the server has a newer one. */
+    async edit(id: string, fields: Record<string, unknown>, base?: ObjectData) {
+      let before = objects.get(id);
       if (!before?.data) return;
-      const shown = { ...before, data: merged(before.data, fields) };
-      objects.set(id, shown);
+      const lists = base && Object.keys(fields).some(key => Array.isArray(fields[key]) || Array.isArray(base[key]));
+      const show = (object: LiveObject) => {
+        const written = lists ? editOnto(fields, base, object.data!) : fields;
+        const next = { ...object, data: merged(object.data!, written) };
+        objects.set(id, next);
+        return [written, next] as const;
+      };
+      let [written, shown] = show(before);
       try {
-        const ack = await source.change(id, { fields });
+        let ack;
+        for (let attempt = 1; !ack; attempt++) {
+          try { ack = await (lists ? source.change(id, { fields: written }, before.version) : source.change(id, { fields: written })); }
+          catch (failure) {
+            if (!(failure instanceof ApiError && failure.code === "version_conflict") || attempt === 5) throw failure;
+            await refresh(id);
+            const fresh = objects.get(id);
+            if (!fresh?.data) throw failure;
+            before = fresh;
+            [written, shown] = show(fresh);
+          }
+        }
         const now = objects.get(id);
-        if (now?.data && ack.version === now.version + 1) objects.set(id, { ...now, version: ack.version, data: merged(now.data, fields) });
+        if (now?.data && ack.version === now.version + 1) objects.set(id, { ...now, version: ack.version, data: merged(now.data, written) });
         else if (!now || ack.version > now.version) await refresh(id);
       } catch (failure) {
         await refresh(id);

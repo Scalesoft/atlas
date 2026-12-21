@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { inertBlockHost } from "../../../boards/editorBlocks";
 import { contactCardShare } from "../../../boards/contactCardShare";
-import type { LiveObject } from "../../../objects/liveObjects";
+import { liveObjects, type LiveObject } from "../../../objects/liveObjects";
 import ContactObjectCard from "./ContactObjectCard.vue";
 
 let wrapper: VueWrapper | undefined;
@@ -64,5 +64,19 @@ describe("ContactObjectCard", () => {
     expect(contactCardShare.isOpen("item")).toBe(false);
     expect(wrapper.get(".contact-card").classes()).toContain("is-editable");
     expect(wrapper.get(".bcard-contact").classes()).toContain("nodrag");
+  });
+
+  it("edits a list over what a colleague added meanwhile, and the board's undo holds it as written (BOARD-8)", async () => {
+    const edit = vi.spyOn(liveObjects, "edit").mockResolvedValue(undefined);
+    wrapper = mountCard({ object: object(true), editing: true });
+    await wrapper.get('[data-contact-field="emails"] .contact-edit-link').trigger("click");
+    const theirs = object(true);
+    await wrapper.setProps({ object: { ...theirs, version: 2, data: { ...theirs.data, emails: ["jana@example.test", "kolega@example.test"] } } });
+    await wrapper.get("[data-contact-input]").setValue("jana@example.test\nmoje@example.test");
+    await wrapper.get("[data-contact-input]").trigger("keydown", { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledWith("c1", { emails: ["jana@example.test", "moje@example.test"] }, object().data));
+    expect(wrapper.emitted("edited")).toEqual([[{ objectId: "c1", before: { emails: ["jana@example.test", "kolega@example.test"] },
+      after: { emails: ["jana@example.test", "kolega@example.test", "moje@example.test"] } }]]);
+    edit.mockRestore();
   });
 });

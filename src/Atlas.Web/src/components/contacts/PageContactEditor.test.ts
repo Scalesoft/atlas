@@ -1,19 +1,20 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { LiveObject } from "../../objects/liveObjects";
+import { drafts } from "../../lib/unsavedWork";
 import { toast } from "vue-sonner";
 import PageContactEditor from "./PageContactEditor.vue";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() } }));
 
 let wrapper: VueWrapper | undefined;
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; });
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; document.body.innerHTML = ""; drafts.clear(); });
 const id = "0b5f3c1e-2d4a-4e8b-9f7a-1c2d3e4f5a6b";
 const snapshot = { name: "Denis", emails: ["denis@example.cz"], objectId: id, role: "Správce" };
 
 function editor(canEdit = true, total = 3) {
   const object: LiveObject = { id, typeId: "atlas.contact", version: 1, title: "Denis", data: { name: "Denis", emails: ["denis@example.cz"] }, canEdit, available: true };
-  const store = { get: vi.fn(() => object), load: vi.fn(async () => {}), edit: vi.fn(async (_id: string, fields: Record<string, unknown>) => { object.data = { ...object.data, ...fields }; }) };
+  const store = { get: vi.fn(() => object), load: vi.fn(async () => {}), edit: vi.fn(async (_id: string, fields: Record<string, unknown>, _base?: Record<string, unknown>) => { object.data = { ...object.data, ...fields }; }) };
   const save = vi.fn(), forget = vi.fn();
   wrapper = mount(PageContactEditor, { attachTo: document.body, props: { snapshot, save, store, forget, usage: { count: async () => ({ objectId: id, total, hidden: false }) } } });
   return { store, save, forget };
@@ -26,7 +27,7 @@ it("saves a directory field to the contact at once and stores the page's snapsho
   await wrapper!.get('[data-contact-field="emails"] .contact-edit-link').trigger("click");
   await wrapper!.get("[data-contact-input]").setValue("denis@example.cz\nd@firma.example.test");
   await wrapper!.get("[data-contact-input]").trigger("keydown", { key: "Enter", ctrlKey: true });
-  await vi.waitFor(() => expect(store.edit).toHaveBeenCalledWith(id, { emails: ["denis@example.cz", "d@firma.example.test"] }));
+  await vi.waitFor(() => expect(store.edit).toHaveBeenCalledWith(id, { emails: ["denis@example.cz", "d@firma.example.test"] }, { name: "Denis", emails: ["denis@example.cz"] }));
   expect(forget).toHaveBeenCalledWith(id);
   await wrapper!.get("[data-page-contact-role]").setValue("");
   const inputs = wrapper!.findAll("input");
@@ -133,6 +134,7 @@ it("2B: says „Kontakt upraven“ with „Zpět“, which writes the fields as 
   forget.mockClear();
   undo.onClick();
   await flushPromises();
-  expect(store.edit).toHaveBeenLastCalledWith(id, { emails: ["denis@example.cz"] });
+  // Of the list only this edit's part goes back: what a colleague added meanwhile stays (liveObjects `editOnto`).
+  expect(store.edit).toHaveBeenLastCalledWith(id, { emails: ["denis@example.cz"] }, { emails: ["d@firma.example.test"] });
   expect(forget).toHaveBeenCalledWith(id);
 });

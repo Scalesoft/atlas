@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { errorMessage } from "../../api";
 import { contactTypeId, type ContactData, type ContactPatch } from "../../contacts/contactData";
 import { uploadContactPhoto } from "../../contacts/contactPhoto";
 import { liveObjects, type LiveObjects } from "../../objects/liveObjects";
@@ -71,11 +70,8 @@ const contact = computed(() => {
 const person = computed(() => (contact.value?.status === "ready" ? contact.value.data.directoryId : undefined));
 /** „Vše →“ of a block: its section of the person page; none on that page itself. */
 const more = (section: string) => (props.page ? undefined : personHref(props.row.id, section));
-const editError = ref("");
-async function change(patch: ContactPatch) {
-  editError.value = "";
-  try { await props.store.edit(props.row.id, patch); } catch (failure) { editError.value = errorMessage(failure); }
-}
+// Of this contact: a field left open when the panel moves on to another one still saves to its own.
+const save = computed(() => { const id = props.row.id; return (patch: ContactPatch, base: ContactData) => props.store.edit(id, patch, { ...base }); });
 </script>
 
 <template>
@@ -89,8 +85,7 @@ async function change(patch: ContactPatch) {
       <EmptyState v-else-if="contact?.status === 'missing'" compact icon="lock" :title="t.detail.missingTitle" :text="t.detail.missingText" />
       <EmptyState v-else-if="contact?.status === 'failed'" compact icon="alert" :title="t.detail.failedTitle" />
       <template v-else-if="contact?.status === 'ready'">
-        <ContactCard :contact="contact.data" :editable="contact.canEdit" :upload="contact.canEdit ? file => uploadContactPhoto(row.id, file) : undefined" @change="change" />
-        <p v-if="editError" class="content-detail-error" role="alert">{{ editError }}</p>
+        <ContactCard :contact="contact.data" :editable="contact.canEdit" :upload="contact.canEdit ? file => uploadContactPhoto(row.id, file) : undefined" :id="row.id" :key="row.id" :save="save" />
         <PersonKnowledge :key="`${row.id}:knowledge`" :contact-id="row.id" :contact="contact.data" :match="match?.contactId === row.id ? match : null" :edit="editSkills"
           :more="more('knowledge')" :api="sources.skills" />
       </template>
@@ -148,5 +143,4 @@ async function change(patch: ContactPatch) {
 .content-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .content-detail-part { display: grid; gap: 8px; min-width: 0; }
 .content-detail-part h4 { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
-.content-detail-error { margin: 0; color: var(--error); font-size: 12.5px; }
 </style>

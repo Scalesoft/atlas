@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import t from "../../i18n/contacts-ui";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from "vue";
 import { aliasesEdit, contactFieldEdit, maxContactAddress, maxContactLine, type ContactData, type ContactPatch } from "../../contacts/contactData";
 import type { ContactFormValues } from "../../contacts/contactForm";
 import { inertBlockHost, type BoardBlockHost } from "../../boards/editorBlocks";
@@ -16,6 +16,8 @@ import { themedUserColor } from "../../live/collaboratorColors";
 import { locale } from "../../i18n";
 import { downloadCard } from "../../contacts/contactShare";
 import { useContactQr } from "../../contacts/useContactQr";
+import { useToast } from "../../composables/useToast";
+import { draftKeeper, drafts } from "../../lib/unsavedWork";
 import ContactQr from "./ContactQr.vue";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -26,8 +28,9 @@ import { Textarea } from "../ui/textarea";
  * the e-mails, phones and website as links, the address as Markdown. `editable` makes each field editable in place: the Markdown
  * fields with the page editor (its inline variant for one line, BoardTextEditor), the identifiers in a plain field; Enter or a
  * click outside saves it, Esc leaves it unchanged; a field being edited is marked `data-md-own-escape`, so the editor's panel holding the card (PageContactEditor)
- * leaves that Esc to the field and closes on the next one. An edit is validated by the editor's rules (contactFieldEdit) and emitted as the change of that one field;
- * what is wrong is said under the card and nothing is sent. `compact` shows the name and the line under it only.
+ * leaves that Esc to the field and closes on the next one. An edit is validated by the editor's rules (contactFieldEdit) and handed to the holder (`save`) as the change
+ * of that one field with the contact it was made from, so a list keeps what a colleague did to it meanwhile (liveObjects `editOnto`). What is wrong, refused or could not be
+ * sent is said under the card and the field opens again with the typed text; it waits with the unsaved work of the tab when the card went meanwhile. `compact` shows the name and the line under it only.
  * The empty fields wait until the card is being edited (progressive disclosure, UX1-5): they appear while the keyboard is inside the
  * card (Tab onto the name, then on into them) or after „Doplnit“, one small button instead of six placeholders on every row.
  * „Zkratky a přezdívky“ (aliases, one per line) are how people search for the person („MMu“, „Mára“); a pick in a people picker
@@ -37,13 +40,17 @@ import { Textarea } from "../ui/textarea";
  * editor's card and chip draw it.
  */
 const props = withDefaults(defineProps<{ contact: ContactData; editable?: boolean; compact?: boolean; host?: BoardBlockHost;
+  /** The contact in the directory: text that could not be stored waits under it for the next card that edits the contact. */
+  id?: string;
+  /** Stores a change of an editable card; `base` is the contact the change was made from. Rejects when it was not stored. */
+  save?: (patch: ContactPatch, base: ContactData) => Promise<unknown>;
   /** Uploads a chosen logo or photo (contactPhoto.ts) and answers the photo field; without it the card offers no upload. */
   upload?: (file: File) => Promise<string>;
   /** A card of a board, whose box the person sizes (ContactObjectCard): what it shows follows its room (small: the name and what the person does; medium: and the first e-mail and phone;
    *  large: everything), and the vCard and QR code are no icons on it but the board toolbar's (contactCardShare.ts), the code drawn in the card's place while `qr` is on. At rest only:
    *  an edited card shows every field and scrolls. */
-  fit?: boolean; qr?: boolean }>(), { editable: false, compact: false, host: () => inertBlockHost, upload: undefined, fit: false, qr: false });
-const emit = defineEmits<{ change: [patch: ContactPatch]; closeQr: [] }>();
+  fit?: boolean; qr?: boolean }>(), { editable: false, compact: false, host: () => inertBlockHost, id: undefined, save: undefined, upload: undefined, fit: false, qr: false });
+const emit = defineEmits<{ closeQr: [] }>();
 
 // The aliases („Zkratky a přezdívky“, one per line) are the directory's own: no field of the editor's contact form.
 type Field = keyof ContactFormValues | "aliases";
@@ -77,22 +84,54 @@ function escapeCapture(event: KeyboardEvent) {
   setTimeout(() => { escaping = false; });
 }
 function binding(field: Field): TextBinding {
-  return { read: () => text(field), commit: markdown => { if (escaping && editing.value === field) stop(); else void save(field, markdown); } };
+  return { read: () => text(field), commit: markdown => { if (escaping && editing.value === field) stop(); else void store(field, markdown); } };
 }
-function start(field: Field) {
-  if (!props.editable || editing.value) return;
+// Typed text that could not be stored (BOARD-9), kept with the tab's unsaved work: a Markdown field's as BoardTextEditor keeps its drafts,
+// a plain one's with the contact it was typed over.
+const plainFields: readonly Field[] = ["emails", "phones", "website", "aliases"];
+const keep = draftKeeper();
+const toaster = useToast();
+const draftKey = (field: Field) => `contact:${props.id}:${field}`;
+/** Why each of them is not stored. */
+const unsaved = reactive(new Map<Field, string>());
+/** The contact as it was when the open field was opened: what this edit changes. */
+let base = props.contact;
+function start(field: Field, focus = true) {
+  if (!props.editable || editing.value === field) return;
+  // Straight from another open field: that one is saved as leaving it saves it.
+  if (editing.value) { if (!plainFields.includes(editing.value)) return; void store(editing.value, draft.value); }
   void loadRules();
   error.value = "";
-  draft.value = text(field);
+  const kept = plainFields.includes(field) ? drafts.get(draftKey(field)) as { text: string; base: ContactData } | undefined : undefined;
+  base = kept?.base ?? props.contact;
+  draft.value = kept?.text ?? text(field);
   editing.value = field;
-  if (field === "emails" || field === "phones" || field === "website" || field === "aliases") void nextTick(() => root.value?.querySelector<HTMLElement>("[data-contact-input]")?.focus());
+  if (focus && plainFields.includes(field)) void nextTick(() => root.value?.querySelector<HTMLElement>("[data-contact-input]")?.focus());
 }
+let gone = false;
+onBeforeUnmount(() => { gone = true; });
+function notStored(field: Field, typed: string, from: ContactData, why: string) {
+  keep(draftKey(field), plainFields.includes(field) ? { text: typed, base: from } : typed);
+  unsaved.set(field, why);
+  if (gone) { toaster.error(t.card.unsavedLater(plainTitle(props.contact.name), labels[field], why)); return; }
+  // Never takes the focus from where the person went meanwhile; the Markdown editor would, so that field waits for its click.
+  const active = document.activeElement, here = !active || active === document.body || !!root.value?.contains(active);
+  if (!editing.value && (here || plainFields.includes(field))) start(field, here);
+}
+// A card that starts editing a contact whose text still waits opens that field.
+watch(() => props.editable, editable => {
+  if (!editable || !props.id) return;
+  const waiting = (Object.keys(labels) as Field[]).filter(field => drafts.has(draftKey(field)));
+  waiting.forEach(field => { if (!unsaved.has(field)) unsaved.set(field, ""); });
+  if (waiting[0]) start(waiting[0], false);
+}, { immediate: true });
 function stop(blur?: FocusEvent) {
   // Leaving a field with the keyboard (Esc, Enter) keeps the keyboard on that field, not on the page (keyboard pass); the focus
   // going to another control (the panel's role) stays there.
   const element = editing.value ? root.value?.querySelector<HTMLElement>(`[data-contact-field="${editing.value}"]`) : null;
   const active = document.activeElement;
   const returning = !!element && !blur?.relatedTarget && (element.contains(active) || !active || active === document.body);
+  if (editing.value && !drafts.has(draftKey(editing.value))) unsaved.delete(editing.value);
   editing.value = null;
   if (returning) void nextTick(() => (element!.tabIndex === 0 ? element! : element!.querySelector<HTMLElement>(".contact-edit-link"))?.focus());
 }
@@ -102,22 +141,33 @@ function clicked(field: Field, event: MouseEvent) {
   start(field);
 }
 /** Once per editing: Enter and the blur of the field it then removes both end it. */
-async function save(field: Field, value: string, blur?: FocusEvent) {
+async function store(field: Field, value: string, blur?: FocusEvent) {
   if (editing.value !== field) return;
+  const from = base;
   stop(blur);
   // Loaded by start(): the change is emitted at once, also by the blur of a card being unmounted (a closing panel).
   const normalizeContact = rules ?? await loadRules();
-  const result = field === "aliases" ? aliasesEdit(props.contact, value) : contactFieldEdit(props.contact, field, value, normalizeContact);
-  if (result.patch === undefined) { error.value = result.error; return; }
-  if (Object.keys(result.patch).length) emit("change", result.patch);
+  const result = field === "aliases" ? aliasesEdit(from, value) : contactFieldEdit(from, field, value, normalizeContact);
+  if (result.patch === undefined) { notStored(field, value, from, result.error); return; }
+  // A list keeps the colleague's changes and a Markdown field is merged by its editor; the website is replaced, so what went is said.
+  const theirs = field === "website" && result.patch.website !== undefined && props.contact.website !== from.website ? props.contact.website : undefined;
+  if (theirs && theirs !== result.patch.website) error.value = t.card.replaced(labels.website, theirs);
+  if (Object.keys(result.patch).length) {
+    try { await props.save?.(result.patch, from); }
+    catch (failure) { notStored(field, value, from, errorMessage(failure)); return; }
+  }
+  keep(draftKey(field), undefined);
+  unsaved.delete(field);
 }
 function key(field: Field, event: KeyboardEvent) {
-  if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stop(); return; }
-  if (event.key === "Enter" && (field === "website" || event.ctrlKey || event.metaKey)) { event.preventDefault(); void save(field, draft.value); }
+  if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); keep(draftKey(field), undefined); stop(); return; }
+  if (event.key === "Enter" && (field === "website" || event.ctrlKey || event.metaKey)) { event.preventDefault(); void store(field, draft.value); }
 }
-/** Focus coming into the card opens it; „Doplnit“ opens it itself, so its own focus does not remove it under the click. */
+/** The keyboard coming into the card opens it. A press of the pointer does not (BOARD-13: the pencil moved away from under it), nor
+ * „Doplnit“, which opens it itself. */
 function entered(event: FocusEvent) {
-  if (props.editable && !(event.target as HTMLElement).closest("[data-contact-reveal]")) open.value = true;
+  const target = event.target as HTMLElement;
+  if (props.editable && target.matches(":focus-visible") && !target.closest("[data-contact-reveal]")) open.value = true;
 }
 function left() {
   // After the focus has settled: a field swapping its editor for its value returns the focus inside (stop).
@@ -152,10 +202,15 @@ async function photoPicked(file: File | undefined) {
   if (!file || !props.upload) return;
   error.value = "";
   uploading.value = true;
-  // The field the upload set is emitted too, so the card's holder shows it at once as after any edit.
-  try { emit("change", { photo: await props.upload(file) }); }
+  // The field the upload set goes to the holder too, so it shows at once as after any edit.
+  try { await props.save?.({ photo: await props.upload(file) }, props.contact); }
   catch (failure) { error.value = errorMessage(failure); }
   finally { uploading.value = false; }
+}
+async function removePhoto() {
+  error.value = "";
+  try { await props.save?.({ photo: null }, props.contact); }
+  catch (failure) { error.value = errorMessage(failure); }
 }
 </script>
 
@@ -168,7 +223,7 @@ async function photoPicked(file: File | undefined) {
       <div class="contact-field contact-name" :class="{ 'is-editing': editing === 'name' }" :tabindex="editable && editing !== 'name' ? 0 : undefined"
         :role="editable && editing !== 'name' ? 'button' : undefined" :aria-label="editable && editing !== 'name' ? t.card.edit(labels.name) : undefined"
         data-contact-field="name" :data-md-own-escape="editing === 'name' || undefined" @click="clicked('name', $event)" @keydown.enter.self="start('name')" @keydown.space.self.prevent="start('name')">
-        <BoardTextEditor v-if="editing === 'name'" :binding="binding('name')" :host="host" :entities="false" inline :max="maxContactLine" :aria-label="labels.name" :placeholder="t.card.name" @cancel="stop" />
+        <BoardTextEditor v-if="editing === 'name'" :binding="binding('name')" :draft-key="draftKey('name')" :host="host" :entities="false" inline :max="maxContactLine" :aria-label="labels.name" :placeholder="t.card.name" @cancel="stop" />
         <BoardMarkdown v-else :key="contact.name" class="contact-value" :text="contact.name" inline :aria-label="labels.name" />
       </div>
       <button v-if="editable && !compact && !showEmpty && hasEmpty" type="button" class="contact-edit-link contact-reveal" :title="t.card.fill" data-contact-reveal
@@ -183,7 +238,7 @@ async function photoPicked(file: File | undefined) {
         <div v-for="field in lines" :key="field" class="contact-field" :class="{ 'is-editing': editing === field, 'is-empty': !contact[field] }"
           :tabindex="editable && editing !== field ? 0 : undefined" :role="editable && editing !== field ? 'button' : undefined"
           :aria-label="editable && editing !== field ? t.card.edit(labels[field]) : undefined" :data-contact-field="field" :data-md-own-escape="editing === field || undefined" @click="clicked(field, $event)" @keydown.enter.self="start(field)" @keydown.space.self.prevent="start(field)">
-          <BoardTextEditor v-if="editing === field" :binding="binding(field)" :host="host" :entities="false" inline :max="maxContactLine" :aria-label="labels[field]" :placeholder="labels[field]" @cancel="stop" />
+          <BoardTextEditor v-if="editing === field" :binding="binding(field)" :draft-key="draftKey(field)" :host="host" :entities="false" inline :max="maxContactLine" :aria-label="labels[field]" :placeholder="labels[field]" @cancel="stop" />
           <BoardMarkdown v-else-if="contact[field]" :key="contact[field]" class="contact-value" :text="contact[field]!" inline :aria-label="labels[field]" />
           <span v-else class="contact-placeholder"><AtlasIcon name="plus" :size="13" />{{ labels[field] }}</span>
         </div>
@@ -198,15 +253,15 @@ async function photoPicked(file: File | undefined) {
             <AtlasIcon :name="field === 'emails' ? 'mail' : field === 'phones' ? 'phone' : field === 'aliases' ? 'hash' : 'globe'" :size="14" class="contact-link-icon" />
             <template v-if="editing === field">
               <Input v-if="field === 'website'" v-model="draft" class="contact-input" inputmode="url" :aria-label="labels[field]" data-contact-input
-                @keydown="key(field, $event)" @blur="save(field, draft, $event)" />
+                @keydown="key(field, $event)" @blur="store(field, draft, $event)" />
               <Textarea v-else v-model="draft" class="contact-input" rows="2" :aria-label="t.card.listHint(labels[field])" data-contact-input
-                @keydown="key(field, $event)" @blur="save(field, draft, $event)" />
+                @keydown="key(field, $event)" @blur="store(field, draft, $event)" />
             </template>
             <span v-else :key="text(field)" class="contact-link-values">
               <template v-if="field === 'website' && contact.website"><a :href="contact.website" target="_blank" rel="noopener noreferrer">{{ contact.website.replace(/^https?:\/\//, "") }}</a></template>
               <template v-else-if="field === 'aliases'"><span v-for="alias in contact.aliases ?? []" :key="alias" class="contact-alias" :title="labels.aliases">{{ alias }}</span></template>
               <template v-else-if="field !== 'website'"><a v-for="value in contact[field] ?? []" :key="value" :href="href(field === 'emails' ? 'mailto' : 'tel', value)">{{ value }}</a></template>
-              <button v-if="editable" type="button" class="contact-edit-link" :aria-label="t.card.edit(labels[field])" @click.stop="start(field)">
+              <button v-if="editable" type="button" class="contact-edit-link" :aria-label="t.card.edit(labels[field])" @mousedown.prevent @click.stop="start(field)">
                 <AtlasIcon :name="text(field) ? 'pencil' : 'plus'" :size="13" /><span v-if="!text(field)">{{ labels[field] }}</span>
               </button>
             </span>
@@ -217,7 +272,7 @@ async function photoPicked(file: File | undefined) {
               <button type="button" class="contact-edit-link" :disabled="uploading" data-contact-photo-upload @click.stop="choosePhoto">
                 <AtlasIcon :name="contact.photo ? 'pencil' : 'plus'" :size="13" /><span>{{ uploading ? t.card.uploading : contact.photo ? t.card.replacePhoto : t.card.addPhoto }}</span>
               </button>
-              <button v-if="contact.photo" type="button" class="contact-edit-link" data-contact-photo-remove @click.stop="emit('change', { photo: null })">
+              <button v-if="contact.photo" type="button" class="contact-edit-link" data-contact-photo-remove @click.stop="removePhoto">
                 <AtlasIcon name="close" :size="13" /><span>{{ t.card.remove }}</span>
               </button>            </span>
           </li>
@@ -226,12 +281,13 @@ async function photoPicked(file: File | undefined) {
           :tabindex="editable && editing !== 'address' ? 0 : undefined" :role="editable && editing !== 'address' ? 'button' : undefined"
           :aria-label="editable && editing !== 'address' ? t.card.edit(labels.address) : undefined" data-contact-field="address" :data-md-own-escape="editing === 'address' || undefined" @click="clicked('address', $event)" @keydown.enter.self="start('address')" @keydown.space.self.prevent="start('address')">
           <AtlasIcon name="map-pin" :size="14" class="contact-link-icon" />
-          <BoardTextEditor v-if="editing === 'address'" :binding="binding('address')" :host="host" :entities="false" :max="maxContactAddress" :aria-label="labels.address" :placeholder="t.card.address" @cancel="stop" />
+          <BoardTextEditor v-if="editing === 'address'" :binding="binding('address')" :draft-key="draftKey('address')" :host="host" :entities="false" :max="maxContactAddress" :aria-label="labels.address" :placeholder="t.card.address" @cancel="stop" />
           <BoardMarkdown v-else-if="contact.address" :key="contact.address" class="contact-value" :text="contact.address" :aria-label="labels.address" />
           <span v-else class="contact-placeholder"><AtlasIcon name="plus" :size="13" />{{ labels.address }}</span>
         </div>
       </template>
       <p v-if="error" class="contact-error" role="alert" data-contact-error>{{ error }}</p>
+      <p v-for="[field, why] in unsaved" :key="field" class="contact-error" role="alert" data-contact-error data-contact-unsaved>{{ t.card.unsaved(labels[field], why) }}</p>
       <InlineReveal v-if="!compact && !fit" :id="qrId" v-model:open="qrOpen">
         <ContactQr class="contact-qr-inline" :contact="contact" :active="qrOpen" />
       </InlineReveal>
@@ -310,6 +366,9 @@ async function photoPicked(file: File | undefined) {
 .is-fit:not(.is-editable) :is(.contact-lines, .contact-links, .contact-address) { animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
 .is-fit:not(.is-editable) .contact-lines { overflow: hidden; max-height: 1.45em; }
 .is-fit .contact-name { overflow-wrap: anywhere; }
+/* Always in sight: an edited card scrolls what its room does not hold, a card at rest clips it. */
+.is-fit.is-editable .contact-error { position: sticky; bottom: 0; margin-inline: -4px; padding: 3px 4px; border-radius: 6px; background: var(--surface); }
+.is-fit:not(.is-editable) .contact-error { position: absolute; right: 14px; bottom: 6px; left: 14px; }
 .is-fit:not(.is-editable) :is(.contact-links, .contact-address) { display: none; }
 @container contact (max-height: 79px) { .is-fit:not(.is-editable) .contact-lines { display: none; } }
 @container contact (min-height: 110px) and ((max-height: 199px) or (max-width: 339px)) {

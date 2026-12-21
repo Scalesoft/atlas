@@ -10,7 +10,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shall
 import { errorMessage } from "../../api";
 import { contactApi, linkedSnapshot } from "../../contacts/contactApi";
 import type { ContactData, ContactPatch } from "../../contacts/contactData";
-import { liveObjects, type LiveObjects } from "../../objects/liveObjects";
+import { editOnto, liveObjects, type LiveObjects } from "../../objects/liveObjects";
 import { usageApi, type UsageApi, type UsageCount } from "../../objects/relationsApi";
 import FormField from "../FormField.vue";
 import { Input } from "../ui/input";
@@ -42,7 +42,6 @@ const object = computed(() => props.store.get(id));
 const role = ref(props.snapshot.role ?? "");
 const username = ref(props.snapshot.username ?? "");
 const kind = ref<string>(props.snapshot.kind ?? "auto");
-const failure = ref("");
 const used = shallowRef<UsageCount | null>(null);
 const root = ref<HTMLElement>();
 let changed = false;
@@ -59,19 +58,20 @@ onMounted(async () => {
 });
 
 const toaster = useToast();
-async function change(patch: ContactPatch) {
-  failure.value = "";
+/** Throws on what the directory refused: the card says it and keeps the typed text. */
+async function saveField(patch: ContactPatch, base: ContactData) {
   // Shown at once (liveObjects): a panel closing meanwhile stores it too.
   changed = true;
   const data = (object.value?.data ?? {}) as Record<string, unknown>;
   const before = Object.fromEntries(Object.keys(patch).map(key => [key, data[key] ?? null])) as ContactPatch;
-  const edit = props.store.edit(id, patch);
+  const written = editOnto(patch, { ...base }, data);
+  const edit = props.store.edit(id, patch, { ...base });
   edits.push(edit.catch(() => {}));
   try { await edit; props.forget(id); }
-  catch (error) { refused = true; failure.value = errorMessage(error); return; }
-  // One toast per contact: a run of edits is one, its „Zpět“ returns the last one.
+  catch (error) { refused = true; throw error; }
+  // One toast per contact: a run of edits is one, its „Zpět“ returns the last one; of a list only this edit's part.
   toaster.success(t.pageEditor.edited, { id: `contact-edit:${id}`, undo: () => {
-    void props.store.edit(id, before).then(() => props.forget(id), error => toaster.error(errorMessage(error)));
+    void props.store.edit(id, before, written).then(() => props.forget(id), error => toaster.error(errorMessage(error)));
   } });
 }
 
@@ -109,10 +109,9 @@ const elsewhere = computed(() => (used.value && used.value.total > 1 ? used.valu
   <div ref="root" class="page-contact-editor" data-page-contact-editor>
     <p v-if="object && !object.available" class="page-contact-note">{{ t.pageEditor.gone }}</p>
     <template v-else-if="object?.data">
-      <ContactCard :contact="object.data as unknown as ContactData" :editable="object.canEdit" :upload="file => uploadContactPhoto(id, file)" @change="change">
+      <ContactCard :contact="object.data as unknown as ContactData" :editable="object.canEdit" :upload="file => uploadContactPhoto(id, file)" :id="id" :save="saveField">
         <template #summary><ContactSkillLine :contact-id="id" /></template>
       </ContactCard>
-      <p v-if="failure" class="page-contact-error" role="alert">{{ failure }}</p>
       <p class="page-contact-note">
         <template v-if="!object.canEdit">{{ t.pageEditor.readOnly }}</template>
         <template v-else-if="elsewhere">{{ t.pageEditor.everywhere(elsewhere) }}</template>
@@ -137,7 +136,6 @@ const elsewhere = computed(() => (used.value && used.value.total > 1 ? used.valu
 /* The panel (the editor's popover) sets the width; a width of its own overran the panel's padding and cut the fields. */
 .page-contact-editor { display: grid; gap: 10px; min-width: 0; }
 .page-contact-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.page-contact-error { margin: 0; color: var(--error); font-size: 12.5px; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
 /* The card's place while the contact loads, so nothing jumps. */
 .page-contact-loading { height: 64px; border-radius: var(--atlas-radius-sm); background: var(--hover); }
 .page-contact-own { display: grid; gap: 0; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
