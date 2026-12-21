@@ -5009,7 +5009,7 @@ onUnmounted(() => {
                   ><span class="breadcrumb-title" aria-current="page">{{ t.common.library }}</span>
                 </li>
                 <template v-else>
-                  <li v-if="currentSpace">
+                  <li v-if="currentSpace" class="breadcrumb-space-crumb">
                     <span class="breadcrumb-separator" aria-hidden="true">/</span
                     ><Tooltip><TooltipTrigger as-child><a
                       class="breadcrumb-space"
@@ -5078,8 +5078,8 @@ onUnmounted(() => {
                 <ActionDisclosure :label="t.nav.pageActions" :disabled="pending">
                 <ActionDisclosureItem class="mobile-page-action" :disabled="favoritePending || !personalState" @click="toggleFavorite"><AtlasIcon name="star" />{{ personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite }}</ActionDisclosureItem>
                 <ActionDisclosureItem v-if="pageDockTabs" class="mobile-page-action" data-page-discussion-menu @click="toggleDiscussion"><AtlasIcon name="quote" />{{ t.common.discussion }}<span v-if="discussionButton?.badge" class="discussion-count" :data-fresh="discussionButton.unread > 0 || undefined">{{ discussionButton.badge }}</span></ActionDisclosureItem>
-                <ActionDisclosureItem class="mobile-page-action" @click="openPageAccess(page.id)"><AtlasIcon name="users" />{{ t.common.whoHasAccess }}</ActionDisclosureItem>
-                <ActionDisclosureItem class="mobile-page-action" @click="copyPageLink?.copy()"><AtlasIcon name="link" />{{ t.common.copyLink }}</ActionDisclosureItem>
+                <ActionDisclosureItem class="mobile-page-action" :class="{ 'draft-page-action': unpublishedChanges && !publishedView }" @click="openPageAccess(page.id)"><AtlasIcon name="users" />{{ t.common.whoHasAccess }}</ActionDisclosureItem>
+                <ActionDisclosureItem class="mobile-page-action" :class="{ 'draft-page-action': unpublishedChanges && !publishedView }" @click="copyPageLink?.copy()"><AtlasIcon name="link" />{{ t.common.copyLink }}</ActionDisclosureItem>
                 <ActionDisclosureItem v-if="currentSpace && canWrite" class="mobile-page-action" @click="showCreatePage"><AtlasIcon name="plus" />{{ t.common.newPage }}</ActionDisclosureItem>
                 <ActionDisclosureItem v-if="currentSpace && canWrite && boardsEnabled" class="mobile-page-action" @click="showCreateBoard"><AtlasIcon name="layout-dashboard" />{{ t.common.newBoard }}</ActionDisclosureItem>
                 <ActionDisclosureItem class="mobile-page-action" @click="openSearch"><AtlasIcon name="search" />{{ t.common.searchWiki }}</ActionDisclosureItem>
@@ -5244,6 +5244,8 @@ onUnmounted(() => {
         <template v-else-if="page && documentValue"
           ><PageUndoWedge v-if="pageCanWrite" :editable="editable" :can-undo="pageCanUndo" @undo="editor?.undo()" /><div class="document-header" :data-header-image="pageHeader ? '' : undefined">
             <PageHeaderCover :key="page.id" :space="currentSpace ?? { id: page.spaceId, icon: '', color: '' }" :image="pageHeader" />
+            <!-- Drawn on a phone only (shell.css): its bar has no path. -->
+            <a v-if="currentSpace" class="page-up" :href="ancestors.length ? pageLink(ancestors.at(-1)!.id) : spaceLink(currentSpace.id)" @click="navigateLink($event, () => ancestors.length ? openPage(ancestors.at(-1)!.id) : selectSpace(currentSpace!))"><AtlasIcon name="back" :size="14" /><InlineMarkdown :text="ancestors.at(-1)?.title ?? currentSpace.name" /></a>
             <DocumentTitle
               ref="documentTitle"
               v-model="titleDraft"

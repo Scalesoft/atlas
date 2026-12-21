@@ -65,8 +65,8 @@ const thumb = useSegmentedThumb(track, '[aria-pressed="true"]', viewingPublished
 @container workspace (max-width: 1280px) {
   .page-publication-state:has(.page-publication-switch) .page-publication-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* A phone's bar: the switch names the state itself, its icon gives the room to Publikovat. */
-@container workspace (max-width: 480px) {
+/* A narrow bar (phone, tablet): the switch names the state itself, its icon gives the room to the path and Publikovat. */
+@container workspace (max-width: 900px) {
   .page-publication-state:has(.page-publication-switch) > svg { display: none; }
 }
 @media (max-width: 680px) {

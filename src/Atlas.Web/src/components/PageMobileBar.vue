@@ -11,7 +11,7 @@ import { useToastLift } from "./ui/sonner/toastLift";
  * the page's comments as the top bar's discussion button does (hidden on a phone): the unread ones, accented, while a colleague's are new; it
  * leads to the section under the content. It only
  * gathers actions that also exist elsewhere (the top bar on wider screens, the ⋯ menu, the AI entries), so hiding it
- * never removes one. Shown below 681 px. The lock is the page's (3.6-F): a touch screen opens pages locked, so scrolling
+ * never removes one. Shown up to 760 px. The lock is the page's (3.6-F): a touch screen opens pages locked, so scrolling
  * never opens the keyboard; unlocking attaches the editor.
  */
 const props = withDefaults(defineProps<{

@@ -67,6 +67,74 @@ test('home is capped by the page frame and centred on a wide monitor', async ({ 
   }
 });
 
+// A writer on a page two levels deep, answered from here: what the shell tests below share.
+async function writerPage(page: import('@playwright/test').Page) {
+  const contentJson = JSON.stringify({ format: 'atlas-rich', version: 1, document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text stránky.' }] }] } });
+  const parent = { id: 'parent', spaceId: 'space', parentId: null, title: 'Nadřazená stránka', version: 1, isPublished: true, publishedVersion: 1, canEdit: true, contentJson, activeFrom: '2026-10-09T10:00:00Z' };
+  const child = { ...parent, id: 'page', parentId: 'parent', title: 'Stránka s dlouhým názvem pro úzký horní pruh' };
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const value = path === '/api/setup/status' ? { version: '2.6.0-dev+ui-fixture', databaseReady: true, requiresSetup: false }
+      : path === '/api/auth/me' ? { id: 'writer', username: 'writer', displayName: 'Ukázkový účet', isWikiAdmin: false, appearance: { layout: 'connected', accent: 'blue', mode: 'light' } }
+      : path === '/api/spaces' ? [{ id: 'space', name: 'Vývoj', icon: 'book', color: 'blue', role: 'Writer', pinned: true }]
+      : path === '/api/spaces/space/tree' ? { spaceId: 'space', version: 1, items: [{ ...parent, sortOrder: 1024, canEdit: true }, { ...child, sortOrder: 1024, canEdit: true }] }
+      : path === '/api/pages/page' ? child
+      : /\/personal-state$|\/visit$/.test(path) ? { isFavorite: false }
+      : path.endsWith('/tags') ? { pageId: 'page', tags: [] }
+      : path.startsWith('/api/me/library/') ? { items: [], hasMore: false, nextOffset: null }
+      : undefined;
+    await route.fulfill(value === undefined ? { status: 404, json: {} } : { json: value });
+  });
+}
+
+// SHELL-1: in a low window (200 % zoom, a phone on its side) the rail as a whole scrolls, down to the account row.
+for (const [width, height] of [[720, 450], [844, 390]] as const) {
+  test(`a low window ${width}x${height} still reaches the spaces and the account row in the rail`, async ({ page }) => {
+    await writerPage(page);
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/pages/page');
+    await page.getByRole('button', { name: 'Zobrazit boční navigaci', exact: true }).click();
+    const rail = page.locator('#wiki-navigation');
+    for (const part of [rail.locator('.sidebar-space-row').first(), rail.locator('.profile-launch')]) {
+      await part.scrollIntoViewIfNeeded();
+      await expect(part).toBeInViewport({ ratio: 1 });
+    }
+    expect((await rail.locator('.spaces-scroll').boundingBox())!.height).toBeGreaterThanOrEqual(160);
+  });
+}
+
+// SHELL-7: the phone's bar ends at 760 px; above it the bar keeps the path, the title, search and „Nový“.
+for (const width of [761, 820, 899]) {
+  test(`the page bar at ${width} px keeps path, title, favourite, search and new`, async ({ page }) => {
+    await writerPage(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/#/pages/page');
+    const bar = page.locator('.workspace-bar');
+    for (const part of ['.breadcrumb-title', '.breadcrumb-trail .breadcrumb-space', '.favorite-button', '.bar-actions [aria-label="Hledat"]', '.new-page-button'])
+      await expect(bar.locator(part).filter({ visible: true }).first(), part).toBeInViewport({ ratio: 1 });
+    expect((await bar.boundingBox())!.height).toBeLessThan(70);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test('a phone has a way up to the parent page', async ({ page }) => {
+  await writerPage(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/pages/page');
+  const up = page.locator('.document-header').getByRole('link', { name: 'Nadřazená stránka' });
+  await expect(up).toBeInViewport({ ratio: 1 });
+  expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await up.click();
+  await expect(page).toHaveURL(/#\/pages\/parent/);
+});
+
+// SHELL-21: a writer's title is an editable field; the page still has its h1.
+test('a writer page has one h1 named by its title', async ({ page }) => {
+  await writerPage(page);
+  await page.goto('/#/pages/page');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stránka s dlouhým názvem pro úzký horní pruh');
+});
+
 test.describe('gallery', () => {
   // main.ts mounts the gallery only under import.meta.env.DEV: a published build ignores ?gallery=1 and shows the wiki.
   // /@vite/client is a script only on the Vite dev server; a published server answers it with its HTML fallback.
