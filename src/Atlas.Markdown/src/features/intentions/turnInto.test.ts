@@ -24,7 +24,7 @@ describe('Změnit na…', () => {
     const editor = mount('Text')
     editor.commands.setTextSelection(2)
     const ids = rows(editor).map(item => item.id.split('.').pop())
-    expect(ids).toEqual(['paragraph', 'h1', 'h2', 'h3', 'h4', 'bullet', 'ordered', 'task', 'timed', 'quote', 'callout', 'code'])
+    expect(ids).toEqual(['paragraph', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'bullet', 'ordered', 'task', 'timed', 'quote', 'callout', 'code'])
     expect(rows(editor).filter(item => item.checked).map(item => item.id)).toEqual(['core.turn-into.paragraph'])
     expect(new Set(rows(editor).map(item => item.icon)).size).toBe(ids.length)
     expect(row(editor, 'task').label).toBe('Změnit na: Úkoly')
@@ -93,7 +93,7 @@ const sources: Record<string, JSONContent> = {
 }
 const kinds: Record<string, string> = { paragraph: 'paragraph', bulletList: 'bullet', orderedList: 'ordered', taskList: 'task', timedList: 'timed', blockquote: 'quote', callout: 'callout', codeBlock: 'code' }
 const kindOf = (node: JSONContent) => node.type === 'heading' ? `h${node.attrs!.level}` : kinds[node.type!]
-const targetIds = ['paragraph', 'h1', 'h2', 'h3', 'h4', 'bullet', 'ordered', 'task', 'timed', 'quote', 'callout', 'code']
+const targetIds = ['paragraph', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'bullet', 'ordered', 'task', 'timed', 'quote', 'callout', 'code']
 const matrix = Object.keys(sources).flatMap(source => targetIds.filter(target => target !== source).map(target => [source, target] as const))
 
 describe('Změnit na… for every source and target', () => {

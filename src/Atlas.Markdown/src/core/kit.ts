@@ -23,6 +23,8 @@ import { CellTextAlign } from '../extensions/CellTextAlign'
 import { ImageUpload } from '../extensions/ImageUpload'
 import { RowHeight } from '../extensions/RowHeight'
 import { Typography } from '../extensions/Typography'
+import { BlockTurns } from '../extensions/BlockTurns'
+import { PlainTextCopy } from '../extensions/PlainTextCopy'
 import { LinkToolbar } from '../extensions/LinkToolbar'
 import { cellAlignment, isRemoteChange, MarkdownTable, tableRepairRequest } from './tableMarkdown'
 import type { ImageUploadService } from '../features/images/uploadService'
@@ -511,6 +513,8 @@ export function createMarkdownContentKit(options: MarkdownContentKitOptions = {}
     CellTextAlign.configure({ columnScope: !rich }),
     ...(rich ? [CellBackground, RowHeight] : []),
     Typography,
+    BlockTurns,
+    PlainTextCopy,
     LinkToolbar,
     DomCaretFirst,
     TypedTextInput,

@@ -27,6 +27,7 @@ export const markdownKeyboardShortcuts: readonly MarkdownShortcut[] = Object.fre
   shortcut('Text', 'Mod Shift S', 'Přeškrtnuté'),
   shortcut('Text', 'Mod E', 'Inline kód'),
   shortcut('Text', 'Mod Shift H', 'Zvýraznit'),
+  shortcut('Text', 'Mod Shift K', 'Odkaz'),
   // No Ctrl+K (Atlas's search), Ctrl+S (save the draft), Ctrl+J (assistant) or Ctrl+Shift+P (commands): the host's everywhere.
   shortcut('Text', 'Mod Z', 'Zpět'),
   shortcut('Text', 'Mod Shift Z', 'Znovu (také Ctrl Y)'),
@@ -87,6 +88,7 @@ export const markdownTypingShortcuts: readonly { readonly typed: string; readonl
   { typed: '>', label: 'Citace' },
   { typed: '> [!note], [!tip], [!warning], [!important], [!caution]', label: 'Informační box' },
   { typed: '```ts', label: 'Blok kódu s jazykem' },
+  { typed: '[text](adresa)', label: 'Odkaz' },
   { typed: '---', label: 'Vodorovná čára' },
   { typed: '|Jméno|Telefon| a Enter', label: 'Tabulka' },
 ])

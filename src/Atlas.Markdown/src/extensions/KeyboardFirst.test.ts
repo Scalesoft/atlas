@@ -4,6 +4,7 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { createMarkdownEditorController, type MarkdownEditorController } from '../core'
 import { editorForController, registerCollaborationAdapter } from '../core/internal'
+import { MARKDOWN_OPEN_LINK_EVENT } from '../core/keyboardShortcuts'
 import { configureMarkdownEditorView } from '../vue/controllerView'
 import { createContactsPlugin } from '../plugins/contacts'
 import { markdownKeyboardShortcuts, MARKDOWN_LEAVE_START_EVENT, MARKDOWN_SHORTCUT_HELP_EVENT } from './KeyboardFirst'
@@ -422,6 +423,33 @@ describe('Markdown typed as Markdown', () => {
     const plain = mount(); type(plain, '[!warning] Pozor')
     expect(plain.getJSON().content?.[0]).toMatchObject({ type: 'callout', attrs: { variant: 'warning' } })
     expect(plain.state.doc.textContent).toBe('Pozor')
+  })
+})
+
+describe('Ctrl+A and the link key', () => {
+  it('selects the cell or the code first and the page on the second press', () => {
+    const cell = (text: string) => ({ type: 'tableCell', content: [paragraph(text), paragraph(`${text}2`)] })
+    const editor = mount([paragraph('Před'), { type: 'table', content: [{ type: 'tableRow', content: [cell('A'), cell('B')] }] }, { type: 'codeBlock', content: [{ type: 'text', text: 'x = 1' }] }])
+    const selected = () => editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '|')
+    for (const [start, expected] of [['B2', 'B|B2'], ['x = 1', 'x = 1']] as const) {
+      caretIn(editor, start, 1)
+      press(editor, 'a', { ctrlKey: true })
+      expect(selected()).toBe(expected)
+      press(editor, 'a', { ctrlKey: true })
+      expect(selected()).toContain('Před')
+    }
+    caretIn(editor, 'Před')
+    press(editor, 'a', { ctrlKey: true })
+    expect(selected()).toContain('x = 1')
+  })
+
+  it('asks for the link field on Ctrl+Shift+K, Ctrl+K stays the host\'s', () => {
+    const editor = mount([paragraph('Text')]), open = vi.fn((event: Event) => event.preventDefault())
+    editor.view.dom.addEventListener(MARKDOWN_OPEN_LINK_EVENT, open)
+    expect(press(editor, 'k', { ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(open).not.toHaveBeenCalled()
+    expect(press(editor, 'K', { keyCode: 75, ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true)
+    expect(open).toHaveBeenCalledTimes(1)
   })
 })
 
