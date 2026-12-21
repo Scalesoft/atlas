@@ -461,6 +461,8 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
   padding: 12px var(--atlas-page-gutter, 24px) 16px; }
 /* The title is a heading when it cannot be written (a reader, the lock) and a field otherwise: the row keeps one height for both. */
 .board-view-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; min-height: 38px; }
+/* Only the canvas gives way: a header or a note of several rows on a phone keeps its height (it ran under the canvas). */
+.board-view > * { flex: none; }
 .board-view-owner { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
 .board-view-owner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 @media (hover: hover) and (pointer: fine) { .board-view-owner:hover { text-decoration: underline; } }
