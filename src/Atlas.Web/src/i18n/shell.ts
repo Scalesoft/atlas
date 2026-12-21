@@ -216,6 +216,8 @@ const cs = {
     structureChanged: "Struktura prostoru se mezitím změnila. Seznam je obnovený; přesun zopakujte.",
     moveUndone: "Přesun je vrácen.",
     boardMoved: "Tabule byla přesunuta.",
+    boardRenamed: "Tabule byla přejmenována.",
+    boardTitleBack: "Původní název tabule je zpět.",
     pageMoved: "Stránka byla přesunuta.",
     sortedAlpha: "Stránky se řadí abecedně.",
     sortAlphaOff: "Abecední řazení vypnuto.",

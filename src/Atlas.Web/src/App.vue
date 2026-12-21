@@ -2166,23 +2166,29 @@ async function treeAction(spaceId: string, action: TreeAction, node: TreePage) {
 const renaming = new Map<string, Promise<void>>();
 function renameTreePage(spaceId: string, node: TreePage, title: string, undoing = false) {
   // The row shows the new title at once (P17); the server's answer replaces it, a refusal puts the old one back and says so in a toast.
+  const board = isBoardNode(node);
   const show = (value: string) => { pagesBySpace.value[spaceId] = (pagesBySpace.value[spaceId] ?? []).map(item => item.id === node.id ? { ...item, title: value } : item); };
   show(title);
   const save = async () => {
     // The version the earlier save left, not the one this rename started from.
     const version = pagesBySpace.value[spaceId]?.find(item => item.id === node.id)?.version ?? node.version;
-    let renamed: Page;
-    try { renamed = await organizationApi.rename(node.id, title, version); }
+    let renamed: Page | undefined;
+    try {
+      // A board has no draft: its title is a change of the board, which its open view hears live.
+      if (board) await (await import("./boards/boardApi")).boardApi.submit(node.id, crypto.randomUUID(), [{ type: "rename", title }]);
+      else renamed = await organizationApi.rename(node.id, title, version);
+    }
     catch (failure) { show(node.title); toaster.error(errorMessage(failure)); return; }
     try {
-      if (page.value?.id === renamed.id) await pageRenamed(renamed);
+      if (renamed && page.value?.id === renamed.id) await pageRenamed(renamed);
       else await loadTree(spaceId);
     } catch (failure) { toaster.error(errorMessage(failure)); }
     // The server writes the name back as one more working revision, so a published page stays among those with unpublished changes.
-    if (undoing) { toaster.success(t.toast.titleBackInDraft); return; }
-    toaster.success(t.toast.titleChangedInDraft, { undo: () => {
+    if (undoing) { toaster.success(board ? t.toast.boardTitleBack : t.toast.titleBackInDraft); return; }
+    toaster.success(board ? t.toast.boardRenamed : t.toast.titleChangedInDraft, { undo: () => {
       const current = pagesBySpace.value[spaceId]?.find(item => item.id === node.id);
-      if (current) void renameTreePage(spaceId, current, node.title, true);
+      // A page's version refuses a title someone changed since; a board has none to compare.
+      if (current && (!board || current.title === title)) void renameTreePage(spaceId, current, node.title, true);
     } });
   };
   const queued: Promise<void> = (renaming.get(node.id) ?? Promise.resolve()).then(save).finally(() => { if (renaming.get(node.id) === queued) renaming.delete(node.id); });

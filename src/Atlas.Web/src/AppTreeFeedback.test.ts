@@ -20,7 +20,8 @@ vi.mock("./components/DocumentEditor.vue", () => ({ __esModule: true, default: d
 }) }));
 const page = (id: string, title: string) => ({ id, spaceId: "space-1", parentId: null, title, version: 1, isPublished: true, publishedVersion: 1,
   contentJson: JSON.stringify(emptyDocument()), activeFrom: "2026-01-01T08:00:00Z", canEdit: true });
-const tree = [page("page-1", "První článek"), page("page-2", "Druhý článek")];
+const board = { ...page("board-1", "Plán"), type: "board", version: 0 };
+const tree = [board, page("page-1", "První článek"), page("page-2", "Druhý článek")];
 const requests: { method: string; path: string; body?: Record<string, unknown> }[] = [];
 let wikiAdmin = false, refuseRename = false, refuseMove = false, holdFirstRename: Promise<void> | undefined, holdMove: Promise<void> | undefined;
 let treeAnswer: (() => Promise<Response>) | undefined;
@@ -45,6 +46,7 @@ const site: Route = (path, init) => {
     holdFirstRename = undefined;
     return held ? held.then(() => answer) : answer;
   }
+  if (path === "/api/boards/board-1/operations") return response({ sequence: 2, duplicate: false });
   if (move && refuseMove) return response({ detail: "Přesun selhal." }, 500);
   if (move && init?.method === "POST") {
     const answer = response({ version: 2, affectedIds: [move[1]] }), held = holdMove;
@@ -116,6 +118,30 @@ describe("the tree says what it did, with Zpět", () => {
     await settle();
     expect(requests.filter(request => request.path.endsWith("/title")).map(request => request.body?.title)).toEqual(["Nový název", "Druhý článek"]);
     expect(success).toHaveBeenLastCalledWith("Původní název je zpět v rozpracované verzi.", expect.anything());
+  });
+
+  it("renames a board in place as a change of the board, and Zpět names the old title back (CONCEPT-7)", async () => {
+    const success = vi.spyOn(toast, "success");
+    await start();
+    row("board-1").focus();
+    key(row("board-1"), { key: "F2" });
+    await settle();
+    const field = document.querySelector<HTMLInputElement>(".tree-rename")!;
+    field.value = "Plán vydání";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    // The tree is read again after the rename.
+    board.title = "Plán vydání";
+    key(field, { key: "Enter" });
+    await settle();
+    const renames = () => requests.filter(request => request.path.endsWith("/operations")).map(request => request.body);
+    expect(renames()).toEqual([{ operationId: expect.any(String), changes: [{ type: "rename", title: "Plán vydání" }] }]);
+    expect(success).toHaveBeenCalledWith("Tabule byla přejmenována.", expect.anything());
+    undo(success);
+    board.title = "Plán";
+    await settle();
+    expect(renames().at(-1)).toMatchObject({ changes: [{ type: "rename", title: "Plán" }] });
+    expect(success).toHaveBeenLastCalledWith("Původní název tabule je zpět.", expect.anything());
+    expect(requests.some(request => request.path.endsWith("/title"))).toBe(false);
   });
 
   it("moves a page under its neighbour with Alt+→ and Zpět puts it back where it stood", async () => {

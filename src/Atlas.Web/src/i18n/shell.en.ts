@@ -212,6 +212,8 @@ const en: ShellMessages = {
     structureChanged: "The space structure changed in the meantime. The list is refreshed; repeat the move.",
     moveUndone: "The move was undone.",
     boardMoved: "The board was moved.",
+    boardRenamed: "The board was renamed.",
+    boardTitleBack: "The board has its old name back.",
     pageMoved: "The page was moved.",
     sortedAlpha: "Pages are sorted alphabetically.",
     sortAlphaOff: "Alphabetical sorting turned off.",
