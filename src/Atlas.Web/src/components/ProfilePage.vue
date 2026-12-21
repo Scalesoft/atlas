@@ -486,31 +486,37 @@ function waitAppearanceSaved(): Promise<void> {
     );
   });
 }
-async function saveAndLeave() {
+/** Saves what the open section holds; false when something was refused and stays unsaved. */
+async function saveSection() {
   dialogSaving.value = true;
   try {
     await guard.save();
-    if (guard.dirty.value) return;
+    if (guard.dirty.value) return false;
     if (accountPage.value) {
       // Both halves save as their own bars do: the account first, then the appearance; a refusal stays here.
       if (changed.value) {
         await saveAccount();
-        if (conflict.value || saveError.value) return;
+        if (conflict.value || saveError.value) return false;
       }
       if (props.appearanceDirty) {
         emit("saveAppearance");
         await waitAppearanceSaved();
-        if (props.appearanceError) return;
+        if (props.appearanceError) return false;
       }
     } else if (props.tab === "ai") {
-      if (!(await aiSection.value?.save())) return;
+      if (!(await aiSection.value?.save())) return false;
     }
     // Security drafts live inside their own forms; leaving discards them like "Zahodit".
+    return true;
   } finally {
     dialogSaving.value = false;
   }
-  proceedPending();
 }
+async function saveAndLeave() {
+  if (await saveSection()) proceedPending();
+}
+/** For the shell's question on the way out of the profile: the same answers as between its sections. */
+defineExpose({ canSave: canSaveSection, message: guard.message, save: saveSection });
 </script>
 
 <template>

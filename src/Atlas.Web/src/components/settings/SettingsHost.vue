@@ -138,6 +138,8 @@ function discardAndLeave() {
   guard.discard();
   leave();
 }
+/** For the shell's question on the way out of this surface: the same answers as between its sections. `save` is false when something stays unsaved. */
+defineExpose({ canSave: guard.canSave, message: guard.message, save: async () => { await guard.save(); return !guard.dirty.value; } });
 async function saveAndLeave() {
   saving.value = true;
   let failed: { error: unknown } | undefined;
