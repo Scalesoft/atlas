@@ -298,6 +298,30 @@ describe("BoardCanvas: moving", () => {
     expect(changes()).toEqual([[{ type: "move", itemId: "a", x: 3, y: 10, width: 200, height: 200 }]]);
   });
 
+  // BOARD-10: the series waits 600 ms for its next press; what ends the board before that must not take the shown position with it.
+  it("sends a series of nudges at once when the board closes, the tab is hidden, or it is undone", async () => {
+    vi.useFakeTimers();
+    const moved = (x: number) => [{ type: "move", itemId: "a", x, y: 0, width: 200, height: 200 }];
+    const sent = vi.fn();
+    const board = canvas({ onChange: sent }), surface = board.get("[data-board-surface]").element;
+    await select("a");
+    key(surface, { key: "ArrowRight" });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(changes()).toEqual([moved(1)]);
+    key(surface, { key: "ArrowRight" });
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    expect(changes()).toHaveLength(2);
+    key(surface, { key: "ArrowRight" });
+    key(surface, { key: "z", ctrlKey: true });
+    expect(changes()).toHaveLength(3);
+    expect(board.emitted("undo")).toHaveLength(1);
+    key(surface, { key: "ArrowRight" });
+    board.unmount();
+    expect(sent).toHaveBeenCalledTimes(4);
+  });
+
   // Keyboard-first (round 1 review): no mouse needed to size an item; a component that flows takes the width only.
   it("resizes the selected item with Alt and the arrows, a component that flows by its width alone, as one batch", async () => {
     vi.useFakeTimers();

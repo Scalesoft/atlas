@@ -505,7 +505,8 @@ let ownChange = false;
 /** Counts my gestures, undos and redos: a toast's „Zpět“ acts only while its gesture is still the last thing in my history. */
 let gestures = 0;
 // An undone item may be the one with the focus: the keys stay with the board (P7), not on the page body.
-function undo() { gestures++; emit("undo"); void nextTick(keepKeys); }
+// A series of nudges still open is the last step: it is what goes back.
+function undo() { commitNudge(); gestures++; emit("undo"); void nextTick(keepKeys); }
 function redo() { gestures++; emit("redo"); void nextTick(keepKeys); }
 /** What my last gesture moved: its batch comes back as items after the local geometry is gone, and must not glide back. */
 let settled: ReadonlySet<string> = new Set();
@@ -833,6 +834,15 @@ function commitNudge() {
   finishLocal();
   return sent;
 }
+// The board closed, the tab hidden, closed or reloaded within the series: it goes out as it is shown.
+const nudgeHidden = () => { if (document.visibilityState === "hidden") commitNudge(); };
+window.addEventListener("pagehide", commitNudge);
+document.addEventListener("visibilitychange", nudgeHidden);
+onBeforeUnmount(() => {
+  window.removeEventListener("pagehide", commitNudge);
+  document.removeEventListener("visibilitychange", nudgeHidden);
+  commitNudge();
+});
 
 // Creating.
 const textKinds = new Set(["note", "text", "shape", "frame", "group"]);
@@ -2083,7 +2093,6 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onWindowKey, true);
   window.removeEventListener("keyup", onWindowKey, true);
   window.removeEventListener("blur", onWindowBlur);
-  clearTimeout(nudge?.timer);
   clearTimeout(motionTimer);
   clearTimeout(leaveTimer);
   clearTimeout(hoverTimer);
