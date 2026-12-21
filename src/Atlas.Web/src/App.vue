@@ -1547,6 +1547,7 @@ function openSettings(hash: string, fromHistory = false, remember = !fromHistory
     }
     return false;
   }
+  // Inside the open surface its own router decides (unsaved changes): the shell keeps the section it took (settingsMoved).
   const same = administrationOpen.value && sameSettingsSurface(settingsLocation.value, target);
   if (!same) {
     if (!guardNavigation(fromHistory, () => openSettings(hash, false, remember))) return false;
@@ -1567,8 +1568,8 @@ function openSettings(hash: string, fromHistory = false, remember = !fromHistory
     sidebarOpen.value = false;
     settingsDirty.value = false;
     administrationOpen.value = true;
+    settingsLocation.value = target;
   }
-  settingsLocation.value = target;
   if (target.redirect) {
     history.replaceState(null, "", target.hash);
     // The mounted surface follows the address through hashchange; a replaced entry does not fire it.
@@ -1579,6 +1580,10 @@ function openSettings(hash: string, fromHistory = false, remember = !fromHistory
     else history.pushState(null, "", target.hash);
   }
   return true;
+}
+function settingsMoved(hash: string) {
+  const target = resolveSettingsHash(hash);
+  if (target && sameSettingsSurface(settingsLocation.value, target)) settingsLocation.value = target;
 }
 async function refreshAccess() {
   const owner = user.value;
@@ -5182,6 +5187,7 @@ onUnmounted(() => {
           :version="status?.version"
           :mcp-enabled="user.features?.mcp === true"
           @dirty="settingsDirty = $event"
+          @moved="settingsMoved"
           @imported="refreshImportedSpaces"
           @warning="backupWarningReported($event)"
           @open-page="openPageFromSettings"

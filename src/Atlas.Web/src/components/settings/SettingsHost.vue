@@ -45,6 +45,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   dirty: [value: boolean];
+  /** The address the surface moved to, once the leave question let it. */
+  moved: [hash: string];
   imported: [spaceId: string];
   warning: [value: string | null];
   openPage: [pageId: string, pdfExport?: boolean];
@@ -119,6 +121,8 @@ const context: SettingsContext = {
 provideSettingsContext(context);
 
 watch(guard.dirty, (value) => emit("dirty", value), { immediate: true });
+// Before anything else answers the same history step: the shell compares with it.
+watch(router.route, () => emit("moved", location.hash), { flush: "sync" });
 // A page that is left takes its draft with it.
 watch(
   () => router.route.value.path,

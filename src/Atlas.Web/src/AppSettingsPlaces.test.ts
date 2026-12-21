@@ -204,6 +204,23 @@ describe("the rail of three places", () => {
     expect(app.get("textarea").isVisible()).toBe(true);
   });
 
+  // ADMIN-3: the shell remembered the refused section, so the next question stood over a second one and Zahodit went to that section.
+  it("keeps the section the draft is in after Zůstat: the next way out asks once and leads where it says", async () => {
+    const app = await start("#/spaces/space-1/settings/general");
+    const name = app.findAll<HTMLInputElement>("[data-settings-host] input").find(input => input.element.value === "Tým")!;
+    await name.setValue("Tým podpory"); await settle();
+    await visit("#/spaces/space-1/settings/templates");
+    await answer(app, "Zůstat"); await settle();
+    expect(location.hash).toBe("#/spaces/space-1/settings/general");
+    await visit("#/whats-new");
+    expect(app.findAll("dialog[open]")).toHaveLength(1);
+    expect(location.hash).toBe("#/spaces/space-1/settings/general");
+    expect(name.element.value).toBe("Tým podpory");
+    await answer(app, "Zahodit"); await settle();
+    expect(location.hash).toBe("#/whats-new");
+    expect(app.findComponent({ name: "SettingsHost" }).exists()).toBe(false);
+  });
+
   it("asks about a settings draft before the profile takes the rail, and unmounts the settings once it does", async () => {
     const app = await start("#/settings/security/overview");
     const host = () => app.findComponent({ name: "SettingsHost" });
