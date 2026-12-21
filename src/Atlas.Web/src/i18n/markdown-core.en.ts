@@ -489,7 +489,7 @@ const core: Core = {
     connectionRefused: "The connection to the document was refused.",
     remoteRemoval: (name) => `${name ?? "Someone"} removed a block you were writing in.`,
     contentRefused:
-      "The server rejected the latest changes and the document stopped saving. Unsaved changes remain in this window and in local recovery, if the app offers it; copy them before you close it.",
+      "The server rejected the latest changes and the document stopped saving. Unsaved changes are only in this window; copy them before you close it.",
     recoveryPanelAriaLabel: "Local document recovery",
     recoveryIntro: "Local branches also contain changes not yet confirmed. Restoring checks your access and the document version on the server.",
     loadBranches: "Load local branches",
