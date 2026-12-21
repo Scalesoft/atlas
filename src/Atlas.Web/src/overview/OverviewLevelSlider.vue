@@ -49,12 +49,12 @@ function shortcut(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.overview-level { display: inline-flex; align-items: center; gap: .625rem; color: var(--muted, var(--text-dim)); font-size: .8125rem; }
+.overview-level { display: inline-flex; align-items: center; max-width: 100%; gap: .625rem; color: var(--muted, var(--text-dim)); font-size: .8125rem; }
 .overview-level-label { font-weight: 600; }
 /* Room on both sides for the end names, which reach past the track; under the track room for the thumb (16 px over a 6 px track) and its
    4 px focus ring, so the thumb never covers a name (RC 3.5.1: NONE and XL were hidden under it). */
-/* 9.5rem for three letters, more track for each step beyond; steps named by a word (the requirements' Bez · Nadpisy · Celé · Kanban) are wider. */
-.overview-level-scale { --step: 2.25rem; display: grid; gap: .625rem; width: calc((var(--steps, 3) + 1) * (var(--step) + .125rem)); padding: .25rem calc(var(--step) / 2 - 8px) 0; }
+/* 9.5rem for three letters (less in a card without the room, a phone), more track for each step beyond; steps named by a word (the requirements' Bez · Nadpisy · Celé · Kanban) are wider. */
+.overview-level-scale { --step: 2.25rem; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .625rem; width: calc((var(--steps, 3) + 1) * (var(--step) + .125rem)); padding: .25rem calc(var(--step) / 2 - 8px) 0; }
 /* The step names under the track, each centred under its stop: the thumb's middle runs from 8 px to the track's width less 8 px. */
 .overview-level-steps { display: flex; justify-content: space-between; margin: 0 calc(8px - var(--step) / 2); font-size: .6875rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Every name has the same width (V13), NONE included. */
