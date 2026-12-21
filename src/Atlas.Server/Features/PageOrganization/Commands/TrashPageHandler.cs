@@ -14,15 +14,13 @@ public sealed class TrashPageHandler
     private readonly OrganizationLocks m_locks;
     private readonly IAtlasLocks m_atlasLocks;
     private readonly CollaborationCheckpoints m_checkpoints;
-    private readonly IRequestChannel m_channel;
     private readonly ContentParticipants m_participants;
     private readonly Outbox m_outbox;
 
-    public TrashPageHandler(ISession session, IContentAccess access, OrganizationLocks locks, IAtlasLocks atlasLocks, CollaborationCheckpoints checkpoints, IRequestChannel channel,
+    public TrashPageHandler(ISession session, IContentAccess access, OrganizationLocks locks, IAtlasLocks atlasLocks, CollaborationCheckpoints checkpoints,
         ContentParticipants participants, Outbox outbox)
     {
         m_outbox = outbox;
-        m_channel = channel;
         m_participants = participants;
         m_session = session;
         m_access = access;
@@ -46,8 +44,8 @@ public sealed class TrashPageHandler
         var where = pages.Count <= 1 ? "Na stránce" : "Na stránce nebo některé z jejích podstránek";
         var batch = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        // The actor's own unsaved edits are refused too over mcp and assistant (D3, S5); the Page locks exclude every append writer.
-        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now, where, m_channel.Current.RefusesOwnUnsaved, ct);
+        // The Page locks exclude every append writer.
+        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now, where, ct);
         // The other content types' leaves under these pages join the batch, so restoring it brings them back (interaction spec 6).
         foreach (var participant in m_participants.Tree)
         {

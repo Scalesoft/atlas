@@ -1,4 +1,6 @@
 using Atlas.Server.Features.ApiActivity;
+using Atlas.Server.Features.Collaboration;
+using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.PageOrganization.Commands;
 using Atlas.Server.Features.PageOrganization.Contracts;
 using Atlas.Server.Features.PageOrganization.Queries;
@@ -34,7 +36,7 @@ public static class PageOrganizationEndpoints
         moveSpace.Produces<CrossSpaceChange>().ProducesProblem(409)
             .WithSummary("Move a page/subtree between spaces. Requires Writer in both, both tree versions, page version and explicit access-change acknowledgement. Save live edits first.");
         var trash = group.MapPost("/pages/{id:guid}/trash", async (Guid id, TrashPageRequest request, IMessageBus bus, CancellationToken ct) =>
-            Results.Ok(await bus.InvokeAsync<OrganizationChange>(new TrashPage(id, request), ct)));
+            Results.Ok(await bus.InvokeAsync<OrganizationChange>(new TrashPage(id, request), ct))).SavingOwnEdits(LiveReach.Subtree);
         var untrash = group.MapPost("/pages/{id:guid}/untrash", async (Guid id, UntrashPageRequest request, IMessageBus bus, CancellationToken ct) =>
             Results.Ok(await bus.InvokeAsync<OrganizationChange>(new UntrashPage(id, request), ct)));
         var rename = group.MapPut("/pages/{id:guid}/title", async (Guid id, RenamePageRequest request, IMessageBus bus, CancellationToken ct) =>
@@ -46,7 +48,7 @@ public static class PageOrganizationEndpoints
         tree.Produces<PageTreeDto>().ProducesProblem(404).WithSummary("Get the ordered accessible page tree and its concurrency version.");
         trashList.Produces<PageTrashDto>().ProducesProblem(404).WithSummary("List recoverable pages. Requires Admin role in the space; offset/limit pagination.");
         move.Produces<OrganizationChange>().ProducesProblem(409).WithSummary("Move a page within its space using expectedTreeVersion. Cycles and hidden parents are rejected.");
-        trash.Produces<OrganizationChange>().ProducesProblem(409).WithSummary("Move a page to trash. Descendants require explicit includeSubtree; expectedVersion and expectedTreeVersion protect edits. Unsaved live edits by other users in the selection return 409 collaboration_unsaved.");
+        trash.Produces<OrganizationChange>().ProducesProblem(409).WithSummary("Move a page to trash. Descendants require explicit includeSubtree; expectedVersion and expectedTreeVersion protect edits. Your own unsaved live edits are saved as a revision first; those of other users in the selection return 409 collaboration_unsaved.");
         untrash.Produces<OrganizationChange>().ProducesProblem(409).WithSummary("Restore a trashed page or its deletion batch. Requires space Admin; content and publication are preserved.");
         rename.Produces<PageDto>().ProducesProblem(409).WithSummary("Create a title-only working revision using expectedVersion. Publish separately to update the public title.");
         if (personalApi)

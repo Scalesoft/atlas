@@ -102,7 +102,7 @@ public sealed class PageHistoryTests
     }
 
     [PostgreSqlFact]
-    public async Task Restore_refuses_over_unsaved_live_edits_of_others_and_supersedes_the_restorers_own()
+    public async Task Restore_refuses_over_unsaved_live_edits_of_anyone()
     {
         await using var f = await Fixture.CreateAsync();
         var a = await f.Create("Original");
@@ -118,7 +118,11 @@ public sealed class PageHistoryTests
         Assert.Equal(2, (await f.Pages.GetAsync(a.Id, f.Writer, default)).Version);
         Assert.False(await f.Collaboration.HasExternalChangeAsync(opened.DocumentId));
 
-        // The other editor's restore discards only their own unsaved edits (the web confirmed that before restoring).
+        // The restorer's own unsaved edits are no different: the route stores them first (AcknowledgedEditsTests), the restore never deletes them.
+        var own = await Assert.ThrowsAsync<ApiException>(() => f.History.RestoreAsync(a.Id, new(original.Id, 2), f.OtherWriter));
+        Assert.Equal((409, "collaboration_unsaved"), (own.Status, own.Code));
+        Assert.DoesNotContain("jiných", own.Message);
+        await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=@id", a.Id);
         Assert.Equal(3, (await f.History.RestoreAsync(a.Id, new(original.Id, 2), f.OtherWriter)).Version);
         Assert.True(await f.Collaboration.HasExternalChangeAsync(opened.DocumentId));
     }

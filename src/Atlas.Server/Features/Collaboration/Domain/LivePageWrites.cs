@@ -137,6 +137,44 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
         return true;
     }
 
+    /// <summary>
+    /// 5.5 (SYNC-1): a person's write that replaces the live document (trash, restore of a version, source replace, a save without a
+    /// generation) first stores what the actor typed and nothing saved yet as their revision (<see cref="CheckpointAsync"/>), then runs, at
+    /// the version its client read before that. No gate is held over the write (its generation change waits for the gate itself), so the
+    /// actor's typing between the two makes the write's guard refuse and both are repeated; a colleague's stays its refusal.
+    /// </summary>
+    public async Task<T> SavingOwnAsync<T>(Guid id, LiveReach reach, Func<Task<T>> write, CancellationToken ct)
+    {
+        var unsaved = await bus.InvokeAsync<OwnUnsavedPages>(new GetOwnUnsavedPages(id, reach), ct);
+        (int Read, int Current)? moved = null;
+        for (var attempt = 1; ; attempt++)
+        {
+            foreach (var page in unsaved.Pages)
+            {
+                await CheckpointAsync(page.PageId, page.Generation, ct);
+                if (page.PageId == id && unsaved.Version is { } version)
+                {
+                    moved = (moved is { } before && before.Current == version ? before.Read : version, version + 1);
+                }
+            }
+            try
+            {
+                using (moved is { } accepted ? LiveWriteBase.Use(accepted.Read, accepted.Current) : null)
+                {
+                    return await write();
+                }
+            }
+            catch (ApiException error) when (error.Code == "collaboration_unsaved" && attempt < 3)
+            {
+                unsaved = await bus.InvokeAsync<OwnUnsavedPages>(new GetOwnUnsavedPages(id, reach), ct);
+                if (unsaved.Pages.Count == 0)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
     private async Task<T> HeldAsync<T>(Guid pageId, string documentId, int? readVersion, bool wholeDocument, bool mcp, Func<Task<T>> write,
         ILiveWriteAuthority authority, CollabUser author, UpdateOrigin origin, StrongBox<(ulong Client, uint Clock)?> caret, uint? writerClient, CancellationToken ct)
     {

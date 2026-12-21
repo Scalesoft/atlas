@@ -26,7 +26,7 @@ public sealed class PreviewMcpPublishHandler(ISession session, PageReader reader
         {
             throw new ApiException(409, $"Verze {read.Version} stránky už je publikovaná; není co publikovat.", "already_published");
         }
-        await checkpoints.RequireNoForeignUnsavedAsync(page.Id, actor.Id, ct, includeOwn: true);
+        await checkpoints.RequireSavedAsync(page.Id, actor.Id, ct);
         return await summaries.BuildAsync(actor, page, ct);
     }
 

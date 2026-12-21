@@ -39,7 +39,7 @@ public sealed class ServerCheckpointTests
             FROM "PageRevision" r WHERE r."PageId"=@page AND r."ActiveTo" IS NULL
             """, ("page", Guid.Parse(page.Id))));
         Assert.Equal(generation, await f.Site.ScalarAsync("SELECT \"Generation\" FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", Guid.Parse(page.Id))));
-        // A save without the live session (another person, so RequireNoForeignUnsaved decides) is no longer refused collaboration_unsaved.
+        // A save without the live session (another person, so RequireSaved decides) is no longer refused collaboration_unsaved.
         var saved = await AtlasHttpSite.SendAsync(f.Admin, HttpMethod.Put, $"/api/pages/{page.Id}", new
         {
             title = "Živá", contentJson = Rich("Po odchodu."), markdown = "Po odchodu.", expectedVersion = 2

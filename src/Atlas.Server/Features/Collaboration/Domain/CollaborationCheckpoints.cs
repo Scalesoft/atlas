@@ -85,14 +85,13 @@ public sealed class CollaborationCheckpoints
 
     /// <summary>
     /// Guards a write that resets the generation without carrying one (personal API save, history restore, source replace, trash):
-    /// the reset deletes the log, so it must never discard what other users typed. The caller holds the page row lock, which
-    /// excludes every append and checkpoint writer. Unsaved updates of the current generation that all come from the actor
-    /// are superseded by the write; any other author, or a tail that was already pruned and cannot be attributed, refuses.
+    /// the reset deletes the log, so nothing acknowledged may still wait in it. The caller holds the page row lock, which
+    /// excludes every append and checkpoint writer. The routes of people store the actor's own unsaved updates as a revision first
+    /// (<see cref="LivePageWrites.SavingOwnAsync"/>), so only what could not be stored, a colleague's or an agent's write refuses here.
     /// The message never names who is editing; a caller over several pages may say so in its own words. Snapshot bodies are never loaded.
-    /// With <paramref name="includeOwn"/> (the mcp channel, D3) any unsaved update refuses, the actor's own included: an agent acting
-    /// for the token owner must never silently discard what the owner is typing in a browser.
     /// </summary>
-    public async Task RequireNoForeignUnsavedAsync(Guid pageId, Guid actorId, CancellationToken ct, string? message = null, bool includeOwn = false)
+    /// <param name="where">Where the refused edits are, as the start of the message: „Na stránce“, „Na některé stránce prostoru“.</param>
+    public async Task RequireSavedAsync(Guid pageId, Guid actorId, CancellationToken ct, string? message = null, string where = "Na stránce")
     {
         var live = await m_session.QueryOver<PageCollaboration>()
             .Where(x => x.PageId == pageId)
@@ -109,33 +108,46 @@ public sealed class CollaborationCheckpoints
         {
             return;
         }
-        if (includeOwn)
-        {
-            throw new ApiException(409, message ?? UnsavedMessage, "collaboration_unsaved");
-        }
-        var own = await m_session.QueryOver<CollaborationUpdate>()
-            .Where(x => x.PageId == pageId && x.Generation == generation && x.Sequence > saved && x.UserId == actorId)
-            .RowCountInt64Async(ct);
-        if (own != sequence - saved)
-        {
-            throw new ApiException(409, message ?? "Na stránce jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu.", "collaboration_unsaved");
-        }
+        throw new ApiException(409, message ?? (await AllOfAsync(pageId, generation, saved, sequence, actorId, ct)
+            ? $"{where} jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu."
+            : $"{where} jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu."), "collaboration_unsaved");
     }
 
-    /// <summary><see cref="RequireNoForeignUnsavedAsync(Guid, Guid, CancellationToken, string?, bool)"/> over many pages in one statement,
-    /// with one more only for a page that holds unsaved edits at all.</summary>
-    public async Task RequireNoForeignUnsavedAsync(IReadOnlyCollection<Guid> pageIds, Guid actorId, string? message, bool includeOwn, CancellationToken ct)
+    /// <summary>The pages among <paramref name="pageIds"/> whose unsaved updates are all the actor's own, to store before a write that resets
+    /// them; none when any page also holds someone else's (or a tail already pruned, which nobody can attribute): that write is refused.</summary>
+    public async Task<IReadOnlyList<UnsavedPage>> OwnUnsavedAsync(IReadOnlyCollection<Guid> pageIds, Guid actorId, CancellationToken ct)
+    {
+        var ids = pageIds.ToArray();
+        var unsaved = await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids) && x.Sequence > (x.LastSavedSequence ?? 0))
+            .Select(x => new { x.PageId, x.Generation, x.Sequence, Saved = x.LastSavedSequence ?? 0 }).ToListAsync(ct);
+        foreach (var page in unsaved)
+        {
+            if (!await AllOfAsync(page.PageId, page.Generation, page.Saved, page.Sequence, actorId, ct))
+            {
+                return [];
+            }
+        }
+        return unsaved.OrderBy(page => page.PageId).Select(page => new UnsavedPage(page.PageId, page.Generation)).ToArray();
+    }
+
+    private async Task<bool> AllOfAsync(Guid pageId, Guid generation, long saved, long sequence, Guid actorId, CancellationToken ct)
+        => sequence - saved == await m_session.QueryOver<CollaborationUpdate>()
+            .Where(x => x.PageId == pageId && x.Generation == generation && x.Sequence > saved && x.Sequence <= sequence && x.UserId == actorId)
+            .RowCountInt64Async(ct);
+
+    /// <summary><see cref="RequireSavedAsync(Guid, Guid, CancellationToken, string?, string)"/> over many pages in one statement.</summary>
+    public async Task RequireSavedAsync(IReadOnlyCollection<Guid> pageIds, Guid actorId, string where, CancellationToken ct)
     {
         var ids = pageIds.ToArray();
         var unsaved = await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids) && x.Sequence > (x.LastSavedSequence ?? 0))
             .Select(x => x.PageId).ToListAsync(ct);
         foreach (var pageId in unsaved.Order())
         {
-            await RequireNoForeignUnsavedAsync(pageId, actorId, ct, message, includeOwn);
+            await RequireSavedAsync(pageId, actorId, ct, where: where);
         }
     }
 
-    /// <summary>The refusal over any unsaved live edits (includeOwn), which does not say whose they are.</summary>
+    /// <summary>The refusal over any unsaved live edits, which does not say whose they are.</summary>
     public const string UnsavedMessage = "Na stránce jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.";
 
     public async Task ResetAsync(Page page, PageRevision revision, CancellationToken ct)
@@ -235,6 +247,9 @@ public sealed class CollaborationCheckpoints
             recorded.Path is null ? null : new Dictionary<string, object?> { ["path"] = recorded.Path });
     }
 }
+
+/// <summary>A live page with unsaved updates.</summary>
+public sealed record UnsavedPage(Guid PageId, Guid Generation);
 
 /// <summary>What <c>PageCollaboration.Refusal</c> holds: the validation error of a refused snapshot, never its content.</summary>
 public sealed record FlushRefusal(int Status, string? Code, string Message, string? Path)

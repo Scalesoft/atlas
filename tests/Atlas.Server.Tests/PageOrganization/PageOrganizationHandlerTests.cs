@@ -226,7 +226,7 @@ public sealed class PageOrganizationHandlerTests
     }
 
     [PostgreSqlFact]
-    public async Task Trash_refuses_over_unsaved_live_edits_of_others_anywhere_in_the_subtree_and_discards_only_the_actors_own()
+    public async Task Trash_refuses_over_unsaved_live_edits_of_others_anywhere_in_the_subtree_and_never_discards_the_actors_own()
     {
         await using var f = await PageOrganizationFixture.CreateAsync();
         var a = await f.Pages.CreateAsync(new CreatePageRequest(f.SpaceId, null, "A", PageOrganizationFixture.Rich("A"), "A"), f.Writer, default);
@@ -248,8 +248,11 @@ public sealed class PageOrganizationHandlerTests
         Assert.False(await store.HasExternalChangeAsync(own.DocumentId));
         Assert.Single((await store.LoadAsync(foreign.DocumentId))!.Updates);
 
-        // Once the other editor saved, the actor's own unsaved edits go to the trash with the page.
+        // Once the other editor saved, the actor's own unsaved edits still refuse: the route stores them first (AcknowledgedEditsTests).
         await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", b.Id);
+        Assert.Equal("collaboration_unsaved", (await Assert.ThrowsAsync<ApiException>(() =>
+            f.As<OrganizationChange>(f.Writer, new TrashPage(a.Id, new TrashPageRequest(true, tree.Version, 1))))).Code);
+        await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", a.Id);
         var trashed = await f.As<OrganizationChange>(f.Writer, new TrashPage(a.Id, new TrashPageRequest(true, tree.Version, 1)));
         Assert.Equal(2, trashed.AffectedIds.Count);
         Assert.True(await store.HasExternalChangeAsync(own.DocumentId));

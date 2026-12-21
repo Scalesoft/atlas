@@ -53,6 +53,16 @@ public static class LiveWriteEndpoints
                     }
                 }, context.HttpContext.RequestAborted);
         });
+
+    /// <summary>A person's route that replaces the live document of its <c>id</c> (a space's of its <c>spaceId</c>): the actor's own unsaved
+    /// edits become their revision first (<see cref="LivePageWrites.SavingOwnAsync"/>). A save that carries its generation has none to lose.</summary>
+    public static RouteHandlerBuilder SavingOwnEdits(this RouteHandlerBuilder route, LiveReach reach)
+        => route.AddEndpointFilter(async (context, next) =>
+            context.Arguments.OfType<SavePageRequest>().Any(request => request.CollaborationGeneration is not null)
+                ? await next(context)
+                : await context.HttpContext.RequestServices.GetRequiredService<LivePageWrites>().SavingOwnAsync(
+                    Guid.Parse(context.HttpContext.Request.RouteValues[reach == LiveReach.Space ? "spaceId" : "id"]!.ToString()!), reach,
+                    async () => await next(context), context.HttpContext.RequestAborted));
 }
 
 /// <summary>A request body that names the page version it was read at: <see cref="LiveWriteEndpoints.LiveWrite"/> takes it as the live write's read version.</summary>

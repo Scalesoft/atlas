@@ -6,20 +6,17 @@ namespace Atlas.Server.Features.PageOrganization.Domain;
 
 /// <summary>Moves locked pages to the trash as one batch and back, for the page trash (a page with its subtree) and the space trash
 /// (every live page of the space): the one place that writes the trash columns of a page. The reset deletes each page's live log,
-/// so no page may hold unsaved edits of others; the actor's own are discarded with the page, like a restore, unless
-/// <paramref name="includeOwn"/> (mcp and assistant, D3, S5). Statements stay constant in the number of pages but for the row
+/// so no page may hold unsaved edits (<see cref="CollaborationCheckpoints.RequireSavedAsync(IReadOnlyCollection{Guid}, Guid, string, CancellationToken)"/>).
+/// Statements stay constant in the number of pages but for the row
 /// updates themselves. A page whose trash state changes announces ContentRevised <c>published</c> (<see cref="ContentRevisions"/>).</summary>
 public static class PageTrash
 {
     /// <param name="where">Where the refused edits are, as the start of the message: „Na stránce“, „Na některé stránce prostoru“.</param>
     public static async Task MoveAsync(ISession session, CollaborationCheckpoints checkpoints, Outbox outbox, IReadOnlyList<Page> pages, Guid actorId,
-        Guid batch, DateTime now, string where, bool includeOwn, CancellationToken ct)
+        Guid batch, DateTime now, string where, CancellationToken ct)
     {
-        var message = includeOwn
-            ? $"{where} jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu."
-            : $"{where} jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu.";
         var ids = pages.Select(page => page.Id).ToArray();
-        await checkpoints.RequireNoForeignUnsavedAsync(ids, actorId, message, includeOwn, ct);
+        await checkpoints.RequireSavedAsync(ids, actorId, where, ct);
         var trashed = pages.Where(page => !page.IsTrashed).Select(page => page.Id).ToArray();
         foreach (var item in pages)
         {

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using Atlas.Server.Features.Ai.Capabilities;
 using Atlas.Server.Features.Collaboration;
+using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.PageLinks.Queries;
 using Atlas.Server.Features.Pages.Commands;
 using Atlas.Server.Features.Pages.Contracts;
@@ -84,6 +85,7 @@ public static class PagesEndpoints
             .ProducesProblem(400);
         pages.MapPut("/{id:guid}", async (Guid id, SavePageRequest request, IMessageBus bus, CancellationToken ct)
                 => Results.Ok(PageView.From(await bus.InvokeAsync<PageDto>(new SavePage(id, request), ct))))
+            .SavingOwnEdits(LiveReach.Page)
             .Produces<PageView>()
             .ProducesProblem(409);
         pages.MapPost("/{id:guid}/publish", async (Guid id, PublishPageRequest request, IMessageBus bus, CancellationToken ct)

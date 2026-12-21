@@ -295,7 +295,7 @@ public sealed class PageHandlerTests
     }
 
     [PostgreSqlFact]
-    public async Task Save_without_a_generation_supersedes_only_the_actors_own_unsaved_live_edits()
+    public async Task Save_without_a_generation_refuses_over_the_actors_own_unsaved_live_edits()
     {
         await using var f = await Fixture.CreateAsync();
         var page = await f.Create("Mine");
@@ -303,6 +303,11 @@ public sealed class PageHandlerTests
         await f.Collaboration.AppendUpdateAsync(opened.DocumentId, Guid.NewGuid(), f.Writer.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 1 });
         await f.Collaboration.AppendUpdateAsync(opened.DocumentId, Guid.NewGuid(), f.Writer.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 2 });
 
+        // The web's route stores them as a revision first (AcknowledgedEditsTests); the save itself never deletes them.
+        var refused = await Assert.ThrowsAsync<ApiException>(() => f.As<PageDto>(f.Writer, new SavePage(page.Id, new("Api", Fixture.Rich("Api"), "api", 1))));
+        Assert.Equal((409, "collaboration_unsaved"), (refused.Status, refused.Code));
+        Assert.Equal(2L, await f.Scalar("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=:id", page.Id));
+        await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", page.Id);
         Assert.Equal(2, (await f.As<PageDto>(f.Writer, new SavePage(page.Id, new("Api", Fixture.Rich("Api"), "api", 1)))).Version);
         Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=:id", page.Id));
         Assert.Equal(1L, await f.Scalar($"SELECT count(*) FROM \"PageCollaboration\" WHERE \"PageId\"=:id AND \"Generation\"<>'{opened.Generation}' AND \"Sequence\"=0", page.Id));
