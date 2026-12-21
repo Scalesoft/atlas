@@ -31,12 +31,14 @@ const locations = computed<VaultWizardLocation[]>(() =>
   registry.locations.value.map((location) => ({ id: location.id, name: location.name, kind: location.kind, root: location.root, vaultCount: location.vaultCount })),
 );
 
+/** The new location of this wizard once the server has it: a retry after a refused vault goes on with it. */
+let savedLocationId: string | null = null;
 async function submit(draft: VaultWizardDraft): Promise<VaultWizardResult> {
   let locationId = draft.vault.locationId;
   if (draft.newLocation) {
-    const location = await vaultApi.saveLocation(null, draft.newLocation);
+    const location = await vaultApi.saveLocation(savedLocationId, draft.newLocation);
     registry.saveLocation(location);
-    locationId = location.id;
+    locationId = savedLocationId = location.id;
   }
   const vault = { ...draft.vault, locationId };
   if (draft.mode === "attach") {
