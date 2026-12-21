@@ -299,10 +299,10 @@ for (const combo of combos) {
       await expect(page.locator('[data-soon]')).toHaveCount(0);
       await shot('01-global-overview');
       for (const [hash, name, heading] of [
-        ['#/settings/security/vaults', '02-all-vaults', 'Trezory napříč prostory'],
+        ['#/settings/security/vaults', '02-all-vaults', 'Trezory'],
         ['#/settings/general/files', '03-locations', 'Umístění souborů'],
         ['#/settings/general/files/new', '04-location-wizard', 'Umístění souborů'],
-        ['#/spaces/provoz/settings/vaults', '10-space-vaults', 'Trezory a hesla'],
+        ['#/spaces/provoz/settings/vaults', '10-space-vaults', 'Trezory'],
         ['#/spaces/provoz/settings/vaults/v-servers/status', '11-vault-status', 'Servery a síť'],
         ['#/spaces/provoz/settings/vaults/v-legacy/status', '12-vault-needs-password', 'Staré přístupy'],
         ['#/spaces/provoz/settings/vaults/v-servers/access', '13-vault-access', 'Servery a síť'],

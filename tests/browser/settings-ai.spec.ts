@@ -26,7 +26,7 @@ const modules = [
   { id: 'oidc', title: 'Firemní přihlášení', description: 'Připojte JetBrains Hub nebo jiného poskytovatele OpenID Connect.', settingsUi: 'oidc', order: 10, showInSetup: true },
   { id: 'youtrack', title: 'YouTrack', description: 'Odkazy na úkoly a jejich stav přímo ve stránkách.', settingsUi: 'youtrack', order: 20, showInSetup: true },
   { id: 'ai', title: 'AI', description: 'Významové hledání, související stránky a návrhy nad obsahem wiki. Volitelné; bez nastavení se wiki chová jako dosud.', settingsUi: 'ai', order: 21, showInSetup: false },
-  { id: 'wiki-js-import', title: 'Import Wiki.js', description: 'Přeneste stránky a přílohy z exportu Wiki.js.', settingsUi: 'wiki-js-import', order: 30, showInSetup: true },
+  { id: 'wiki-js-import', title: 'Import z Wiki.js', description: 'Přeneste stránky a přílohy z exportu Wiki.js.', settingsUi: 'wiki-js-import', order: 30, showInSetup: true },
 ];
 
 async function open(page: Page, combo: Combo, hash: string, options: AiAdminMockOptions): Promise<AiAdminMock> {

@@ -372,7 +372,7 @@ const cs = {
       review: { label: "Náhled", title: (name: string) => `Náhled pro ${name}`, hint: "Zkontrolujte, co import vytvoří. Stránky vzniknou jako koncepty v neveřejném prostoru.", next: "Potvrdit import konceptů" },
       done: { label: "Hotovo", title: "Import byl dokončen" },
     },
-    title: "Import Wiki.js",
+    title: "Import z Wiki.js",
     sourceKey: {
       label: "Identifikátor zdroje",
       help: "Při opakovaném importu použijte stejný identifikátor. Díky němu nevzniknou duplicitní stránky.",

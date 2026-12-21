@@ -203,7 +203,7 @@ const en: SettingsSpaceMessages = {
     confirmText: (items, days, objects) => `${items} older than ${days} days will be deleted permanently and ${objects} will be moved to the trash. Deleted items cannot be restored; an audit record remains.`,
   },
   sharing: {
-    title: "Sharing",
+    title: "Link sharing",
     description: "Anonymous links to fixed published versions of pages in this space. Whoever has the link opens the page without signing in until the link's validity ends.",
     enabled: "Anonymous links are enabled in the space.",
     disabled: "Anonymous links are off and active links were revoked.",
@@ -245,7 +245,7 @@ const en: SettingsSpaceMessages = {
     revokeTail: "stops working immediately. It cannot be restored; create a new one if needed.",
   },
   vaults: {
-    title: "Vaults and secrets",
+    title: "Vaults",
     description: "The KeePass vaults of this space. Space admins manage them automatically; secret values are never shown here and every issue is audited.",
     add: "Add vault",
     loadFailed: "Vaults could not be loaded",

@@ -155,7 +155,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/admin\/modules\/?$/, () => ({ items: [
     { id: 'oidc', title: 'Firemní přihlášení', description: 'Připojte JetBrains Hub nebo jiného poskytovatele OpenID Connect.', settingsUi: 'oidc', order: 10, showInSetup: true },
     { id: 'youtrack', title: 'YouTrack', description: 'Odkazy na úkoly a jejich stav přímo ve stránkách.', settingsUi: 'youtrack', order: 20, showInSetup: true },
-    { id: 'wiki-js-import', title: 'Import Wiki.js', description: 'Přeneste stránky a přílohy z exportu Wiki.js.', settingsUi: 'wiki-js-import', order: 30, showInSetup: true },
+    { id: 'wiki-js-import', title: 'Import z Wiki.js', description: 'Přeneste stránky a přílohy z exportu Wiki.js.', settingsUi: 'wiki-js-import', order: 30, showInSetup: true },
   ] })],
   ['GET', /^\/api\/admin\/modules\/oidc$/, ({ model }) => model.oidc],
   ['PUT', /^\/api\/admin\/modules\/oidc$/, ({ model, body }) => {
@@ -478,7 +478,7 @@ for (const combo of combos) {
       await expect(heading(page, 'YouTrack')).toBeVisible();
       await shot('34-youtrack');
       await go(page, '#/settings/general/modules/wiki-js-import');
-      await expect(heading(page, 'Import Wiki.js')).toBeVisible();
+      await expect(heading(page, 'Import z Wiki.js')).toBeVisible();
       await shot('35-wiki-import');
 
       await go(page, '#/settings/general/backups');

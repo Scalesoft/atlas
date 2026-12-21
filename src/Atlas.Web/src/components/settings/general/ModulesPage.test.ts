@@ -8,7 +8,7 @@ import { providerSlug } from "./oidc";
 import { fakeApi, mountPage, problem, type FakeCall, type FakeHandler } from "./testing";
 
 const modules = [
-  { id: "wiki-js-import", title: "Import Wiki.js", description: "Přeneste obsah ze ZIP exportu.", settingsUi: "wiki-js-import", order: 30, showInSetup: true },
+  { id: "wiki-js-import", title: "Import z Wiki.js", description: "Přeneste obsah ze ZIP exportu.", settingsUi: "wiki-js-import", order: 30, showInSetup: true },
   { id: "oidc", title: "Firemní přihlášení", description: "Připojte poskytovatele OpenID Connect.", settingsUi: "oidc", order: 10, showInSetup: true },
   { id: "youtrack", title: "YouTrack", description: "Propojte články s úkoly.", settingsUi: "youtrack", order: 20, showInSetup: true },
   { id: "editor-assist", title: "Návrhy při psaní", description: "Pravidlové nápovědy v editoru.", settingsUi: "editor-assist", order: 25, showInSetup: false },

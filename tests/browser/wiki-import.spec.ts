@@ -38,7 +38,7 @@ async function openImport(page: Page) {
   await page.getByRole("button", { name: /^Správa wiki/ }).click();
   // Import z Wiki.js has its own item in the settings rail (group Provoz) since 2.5.
   await page.getByRole("navigation", { name: "Správa wiki", exact: true }).getByRole("link", { name: "Import z Wiki.js", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Import Wiki.js", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import z Wiki.js", exact: true })).toBeVisible();
   return page.locator(".content-import");
 }
 async function download(page: Page, link: Locator) {

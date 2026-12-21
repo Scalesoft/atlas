@@ -245,7 +245,7 @@ const en: SettingsGlobalMessages = {
   },
 
   spacesAccess: {
-    title: "Spaces",
+    title: "Spaces and access",
     adminOnlyTitle: "Wiki admins only",
     adminOnlyText: "Only a wiki admin can see the access to all spaces. You can find the access to your own space in its settings.",
     description: "Click a space to see who has access to it, its exceptions, links and activity.",
@@ -261,7 +261,7 @@ const en: SettingsGlobalMessages = {
   },
 
   vaults: {
-    title: "Vaults across spaces",
+    title: "Vaults",
     description: "Vaults from all spaces. You can edit the status and access in the vault detail; secret values are not shown here.",
     add: "Add vault",
     loadFailed: "Couldn't load vaults",

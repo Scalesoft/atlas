@@ -72,7 +72,7 @@ test('first install → editor/search/theme → account activation → group Rea
   await page.getByRole('button', { name: 'Další možnost', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'YouTrack', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Další možnost', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Import Wiki.js', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Import z Wiki.js', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Další možnost', exact: true }).click()
   await expect(page.getByText(/^Krok 4 z 4/)).toBeVisible()
   // The last step's footer button; the wizard header offers Otevřít wiki at any step too.

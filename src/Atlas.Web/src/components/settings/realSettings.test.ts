@@ -12,6 +12,10 @@ import { settingsIssues } from "./global/issues";
 import type { ResourceAccess, ResourceAccessView } from "./access/accessModel";
 import { automaticRows, directSource, groupSource, resourceRows, sourcesSummary } from "./access/accessView";
 import VaultWizard from "./vaults/VaultWizard.vue";
+import globalTexts from "../../i18n/settings-global";
+import globalEnglish from "../../i18n/settings-global.en";
+import spaceTexts from "../../i18n/settings-space";
+import spaceEnglish from "../../i18n/settings-space.en";
 
 // The heavy older panels are not under test here.
 // A test can give the stub an unsaved draft with a save of its own through `accountsPage.install`.
@@ -266,6 +270,10 @@ describe("global settings", () => {
     people = [person("u-admin"), person("u-jana")];
     await navigate("#/settings/people/groups");
     expect(count()).toContain("2");
+  });
+  it("calls a section by the same name in the list of sections and in its heading", () => {
+    for (const texts of [globalTexts, globalEnglish]) expect([texts.spacesAccess.title, texts.vaults.title]).toEqual([texts.shell.nav.spacesAccess, texts.shell.nav.vaults]);
+    for (const texts of [spaceTexts, spaceEnglish]) expect([texts.sharing.title, texts.vaults.title]).toEqual([texts.nav.sharing, texts.nav.vaults]);
   });
   it("shows the overview with K řešení from the vault states and the real protection and network tiles", async () => {
     fakeApi(baseApi());

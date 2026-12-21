@@ -203,7 +203,7 @@ const cs = {
     confirmText: (items: string, days: number, objects: string) => `Trvale se smaže ${items} starší než ${days} dní a ${objects} se přesune do koše. Smazané položky nejdou vrátit; zůstane záznam v auditu.`,
   },
   sharing: {
-    title: "Sdílení",
+    title: "Sdílení odkazem",
     description: "Anonymní odkazy na pevné publikované verze stránek tohoto prostoru. Kdo má odkaz, otevře stránku bez přihlášení do konce jeho platnosti.",
     enabled: "Anonymní odkazy jsou v prostoru povolené.",
     disabled: "Anonymní odkazy jsou vypnuté a aktivní odkazy zrušené.",
@@ -245,7 +245,7 @@ const cs = {
     revokeTail: "přestane platit hned. Nelze ho obnovit; případně vytvořte nový.",
   },
   vaults: {
-    title: "Trezory a hesla",
+    title: "Trezory",
     description: "Trezory KeePass tohoto prostoru. Správci prostoru je spravují automaticky; hodnoty hesel se tu nikdy nezobrazují a každé vydání se audituje.",
     add: "Přidat trezor",
     loadFailed: "Trezory se nepodařilo načíst",

@@ -13,7 +13,7 @@
   "Propojte články s úkoly a povolte projekty pro jednotlivé prostory.": "Link articles to issues and allow projects for individual spaces.",
   "Návrhy při psaní": "Writing suggestions",
   "Pravidlové nápovědy v editoru, například podobné stránky a kontrola odkazů. Nevolají žádný model.": "Rule-based hints in the editor, for example similar pages and link checks. They call no model.",
-  "Import Wiki.js": "Wiki.js import",
+  "Import z Wiki.js": "Import from Wiki.js",
   "Zkontrolujte a bezpečně přeneste existující obsah ze ZIP exportu.": "Check and safely transfer existing content from a ZIP export.",
   "AI": "AI",
   "Významové hledání, související stránky a návrhy nad obsahem wiki. Volitelné; bez nastavení se wiki chová jako dosud.": "Semantic search, related pages and suggestions over the wiki content. Optional; without setup the wiki behaves as before.",

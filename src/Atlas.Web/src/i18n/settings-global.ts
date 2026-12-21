@@ -245,7 +245,7 @@ const cs = {
   },
 
   spacesAccess: {
-    title: "Prostory",
+    title: "Prostory a přístupy",
     adminOnlyTitle: "Jen pro správce wiki",
     adminOnlyText: "Přístupy ke všem prostorům vidí pouze správce wiki. Přístupy svého prostoru najdete v jeho nastavení.",
     description: "Klikněte na prostor a uvidíte, kdo k němu má přístup, jeho výjimky, odkazy a činnost.",
@@ -261,7 +261,7 @@ const cs = {
   },
 
   vaults: {
-    title: "Trezory napříč prostory",
+    title: "Trezory",
     description: "Trezory ze všech prostorů. Stav a přístupy upravíte v detailu trezoru; hodnoty hesel se zde nezobrazují.",
     add: "Přidat trezor",
     loadFailed: "Trezory se nepodařilo načíst",

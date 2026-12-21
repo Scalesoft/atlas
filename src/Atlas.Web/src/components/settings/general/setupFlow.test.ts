@@ -9,7 +9,7 @@ import { fakeApi, problem, type FakeCall } from "./testing";
 const modules = [
   { id: "oidc", title: "Firemní přihlášení", description: "OIDC", settingsUi: "oidc", order: 10, showInSetup: true },
   { id: "youtrack", title: "YouTrack", description: "Úkoly", settingsUi: "youtrack", order: 20, showInSetup: true },
-  { id: "wiki-js-import", title: "Import Wiki.js", description: "ZIP", settingsUi: "wiki-js-import", order: 30, showInSetup: true },
+  { id: "wiki-js-import", title: "Import z Wiki.js", description: "ZIP", settingsUi: "wiki-js-import", order: 30, showInSetup: true },
 ];
 let wrapper: VueWrapper | undefined;
 let calls: FakeCall[] = [];
@@ -57,7 +57,7 @@ it("runs the setup steps on the real module forms and keeps a draft from being s
   expect(wrapper.text()).toContain("Modul vypnutý");
   await next().trigger("click");
   await settle();
-  expect(wrapper.get(".module-step-heading h2").text()).toBe("Import Wiki.js");
+  expect(wrapper.get(".module-step-heading h2").text()).toBe("Import z Wiki.js");
   expect(wrapper.find("[data-import-source]").exists()).toBe(true);
   await wrapper.get("[data-import-source]").setValue("wiki");
   expect(next().attributes("disabled")).toBeDefined();

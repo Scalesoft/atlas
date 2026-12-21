@@ -109,9 +109,8 @@ onMounted(load);
     <ErrorState v-if="loadError" :title="t.features.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !view" :label="t.features.loading" />
     <template v-else-if="view">
-      <p class="ai-features-intro">{{ t.features.intro }}</p>
+      <div class="ai-features-intro"><p>{{ t.features.intro }}</p><StatusBadge tone="neutral" icon="list-checks" :label="t.features.enabledCount(enabledCount, items.length)" size="sm" /></div>
       <SettingsSection v-for="group in groups" :key="group.id" :title="group.label" :description="groupDescriptions()[group.id]" :icon="group.icon" :data-ai-group="group.id">
-        <template v-if="group === groups[0]" #actions><StatusBadge tone="neutral" icon="list-checks" :label="t.features.enabledCount(enabledCount, items.length)" size="sm" /></template>
         <SettingsList :label="t.features.listLabel(group.label)" :class="{ 'reveal-lead': !companyTextNote(group.items) }">
           <SettingsListRow v-for="item in group.items" :key="item.task" :title="textOf(item.task).title" :description="textOf(item.task).description" :icon="textOf(item.task).icon" :data-ai-feature="item.task">
             <template #actions><Switch v-if="drafts[item.task]" v-model="drafts[item.task]!.enabled" :aria-label="t.features.turnOn(textOf(item.task).title)" :disabled="saving" data-ai-feature-switch /></template>
@@ -143,7 +142,8 @@ onMounted(load);
 
 <style scoped>
 .ai-features { display: grid; gap: 16px; min-width: 0; }
-.ai-features-intro { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ai-features-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ai-features-intro > p { margin: 0; }
 .ai-limit-input { max-width: 140px; }
 .ai-company-note { margin: 0; color: var(--muted); font-size: 12.5px; }
 .ai-cloud-permissions { display: grid; gap: 8px; padding: 12px 0 2px; border-top: 1px solid var(--line); }

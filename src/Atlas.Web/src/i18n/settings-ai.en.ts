@@ -138,7 +138,7 @@ const en: AiMessages = {
     reload: "Reload",
     loadFailed: "Couldn't load AI features",
     loading: "Loading features…",
-    intro: "Here you choose which AI features are available. Who can use them is set in the Access section.",
+    intro: "Here you choose which AI features are available. Who can use them is set under Access and limits.",
     enabledCount: (enabled: number, total: number) => `${enabled} of ${total} on`,
     listLabel: (group: string) => `Features: ${group}`,
     turnOn: (title: string) => `Turn on: ${title}`,

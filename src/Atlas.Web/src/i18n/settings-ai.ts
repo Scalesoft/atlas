@@ -139,7 +139,7 @@ const cs = {
     reload: "Načíst znovu",
     loadFailed: "Funkce AI se nepodařilo načíst",
     loading: "Načítání funkcí…",
-    intro: "Tady vyberete dostupné funkce AI. Kdo je může používat, nastavíte v části Přístup.",
+    intro: "Tady vyberete dostupné funkce AI. Kdo je může používat, nastavíte v části Přístup a limity.",
     enabledCount: (enabled: number, total: number) => `Zapnuto ${enabled} z ${total}`,
     listLabel: (group: string) => `Funkce: ${group}`,
     turnOn: (title: string) => `Zapnout: ${title}`,
