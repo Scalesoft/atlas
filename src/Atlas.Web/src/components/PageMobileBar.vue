@@ -43,7 +43,7 @@ onBeforeUnmount(() => room?.removeAttribute("data-page-mobile-bar"));
     <button v-if="discussion !== null" type="button" class="page-mobile-action" :aria-label="shell.common.discussionCount(discussion, unread)" data-page-mobile-discussion @click="emit('discussion')">
       <span class="page-mobile-icon"><AtlasIcon name="quote" :size="20" /><Transition name="page-mobile-count" mode="out-in"><span v-if="badge()" :key="badge()" class="page-mobile-count discussion-count" :data-fresh="unread > 0 || undefined" aria-hidden="true">{{ badge() }}</span></Transition></span><span>{{ t.mobile.discussion }}</span></button>
     <button v-if="canAsk" type="button" class="page-mobile-action" @click="emit('ask')"><CommandIcon name="ai" :size="20" /><span>{{ t.mobile.assistant }}</span></button>
-    <button type="button" class="page-mobile-action" :aria-pressed="favorite" :disabled="favoriteBusy" @click="emit('favorite')"><AtlasIcon name="star" :size="20" /><span>{{ t.mobile.favorites }}</span></button>
+    <button type="button" class="page-mobile-action" :aria-pressed="favorite" :aria-disabled="favoriteBusy || undefined" @click="!favoriteBusy && emit('favorite')"><AtlasIcon name="star" :size="20" /><span>{{ t.mobile.favorites }}</span></button>
     <button v-if="lockable" type="button" class="page-mobile-action" :aria-pressed="locked" :aria-label="locked ? t.mobile.unlockEditing : t.mobile.lockEditing" data-page-mobile-lock @click="emit('lock')"><AtlasIcon :name="locked ? 'lock' : 'lock-open'" :size="20" /><span>{{ locked ? t.mobile.unlock : t.mobile.lock }}</span></button>
   </nav>
 </template>

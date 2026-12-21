@@ -255,6 +255,8 @@ const en: ShellMessages = {
     pageOpenFailed: (reason: string) => `The page could not be opened: ${reason}`,
     pageMoveRefused: (title) => `You cannot move the page “${title}”: you do not have permission to edit it.`,
     newSpaceAdminOnly: "Only a wiki admin can create a new space.",
+    creationRefused: "You cannot create this in this space.",
+    addressUnknown: "The wiki has no such address, so Home was opened.",
     revokedTextCopied: "Your text is copied.",
     revokedTextCopyFailed: "The text could not be copied. Select it on the page and copy it by hand.",
   },

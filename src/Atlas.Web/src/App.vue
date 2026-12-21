@@ -308,6 +308,7 @@ import { articleArrives } from "./editor/articleMotion";
 import { useStageHeight } from "./components/library/stageHeight";
 import { useTabIndicator } from "./components/library/tabIndicator";
 import { revealInRow, vScrollEdges } from "./lib/scrollEdges";
+import { revealSettled } from "./revealSettled";
 import { installCoveringStep } from "./lib/coveringStep";
 import { installScrollMemory } from "./lib/scrollMemory";
 import { truncatedTitle } from "./lib/truncatedTitle";
@@ -2668,6 +2669,8 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
         pageAccessTab.value = undefined;
         libraryTab.value = undefined;
         administrationOpen.value = false;
+        // Whose page it is, is not known: the space of the page before says nothing about it.
+        selectedSpace.value = undefined;
         const gone = failure instanceof ApiError && (failure.status === 404 || failure.status === 403);
         unavailablePage.value = gone ? id : undefined;
         const failed = gone ? undefined : { route, text: errorMessage(failure), retry: () => {
@@ -2985,7 +2988,12 @@ function showCreateBoard() {
 async function openTemplateWorkspace(space: Space, view: PageCreationKind, fromHistory = false, parentId = "", title = "") {
   const allowed = (view !== "new-board" || boardsEnabled.value) && (view !== "new-deployment" || projectorEnabled.value)
     && (user.value?.isWikiAdmin || (view === "new-template" ? space.role === "Admin" : space.role !== "Reader"));
-  if (!allowed) { if (fromHistory) await selectSpace(space, true); return; }
+  if (!allowed) {
+    if (!fromHistory) return;
+    history.replaceState(null, "", buildShellHash({ view: "space", spaceId: space.id }));
+    if (await selectSpace(space, true)) toaster.error(t.toast.creationRefused);
+    return;
+  }
   if (!guardNavigation(fromHistory, () => void openTemplateWorkspace(space, view, false, parentId, title))) return;
   navigationVersion++;
   openingPage.value = false;
@@ -3097,15 +3105,6 @@ async function organizationChanged(change: OrganizationChanged) {
       if (item) page.value = { ...page.value, parentId: item.parentId };
     }
   }
-}
-/** „Uložit“ of the page menu's name field: the same toast with Zpět as a rename in the tree (P6). */
-async function organizationRenamed(result: Page) {
-  const node = pagesBySpace.value[result.spaceId]?.find(item => item.id === result.id), before = node?.title;
-  await pageRenamed(result);
-  toaster.success(t.toast.titleChangedInDraft, { undo: before === undefined ? undefined : () => {
-    const current = pagesBySpace.value[result.spaceId]?.find(item => item.id === result.id);
-    if (current) void renameTreePage(result.spaceId, current, before, true);
-  } });
 }
 async function pageRenamed(result: Page) {
   if (page.value?.id !== result.id) return;
@@ -3225,12 +3224,16 @@ async function openDiscussion() {
   if (!picked) { await nextTick(); const side = document.querySelector("[data-page-side=comments]"); if (side) void focusWhenPresent(side, '.comment-composer [contenteditable="true"]', 90); }
   return true;
 }
+let stopRevealingComments: () => void = () => {};
 /** Diskuse on a phone (Alt C, the bottom bar, the ⋯ menu): the section under the content, the keyboard on its field or „Napsat komentář“. */
 function revealPageComments() {
   const section = workspace.value?.querySelector<HTMLElement>(".page-comments");
   if (!section) return;
-  section.scrollIntoView({ block: "start" });
-  void focusWhenPresent(section, '[data-comment-start], .comment-composer [contenteditable="true"]', 90);
+  // Its heading, not the whole section: a long thread is taller than the screen. The blocks above it get their real height only on the way.
+  stopRevealingComments();
+  stopRevealingComments = revealSettled(() => section.querySelector<HTMLElement>(".comment-thread-head") ?? section, () => {
+    void focusWhenPresent(section, '[data-comment-start], .comment-composer [contenteditable="true"]', 90);
+  });
 }
 function toggleDiscussion() {
   // A board's Diskuse the same way (its button in the top bar, Alt C, the ⋯ menu): BoardView's dock; the view is there only while a board is open.
@@ -3262,8 +3265,11 @@ function readFromTop() {
 // The dock opens by itself only on a wide screen, so it also steps aside when the window narrows below it: there it
 // squeezes the article, and below 760 px (no dock toggle) it would cover the whole page including the top bar. The
 // reader's remembered choice stays as it was, and widening the window brings the dock back.
+// One the reader is writing in stays, floating over the article: the text and the keyboard would go with it.
+const writingInDock = () => (pageDockTab.value === "comments" && hasUnsavedWork())
+  || !!document.activeElement?.matches('.workspace-panel :is(input, textarea, select, [contenteditable="true"])');
 watch(pageDockHasRoom, hasRoom => {
-  if (!hasRoom) { if (pageDockShown.value) workspacePanel.hide(); }
+  if (!hasRoom) { if (pageDockShown.value && !writingInDock()) workspacePanel.hide(); }
   else if (!workspacePanel.open.value && pageDockTabs.value && pageDockRemembered()) showPageDock(pageDockTab.value, false);
 });
 watch(() => (documentOpen.value ? page.value?.id : undefined), (id) => {
@@ -4422,6 +4428,13 @@ function searchDialogKeys(event: KeyboardEvent) {
 // One listener for every application shortcut (keyboard/shortcuts.ts): the registry says which key is which, this says what
 // each does here and when it does not apply (then the key keeps its usual meaning).
 const matchShortcut = createShortcutMatcher(appShortcuts);
+/** The address is the view's (`#/…`), so the skip link moves the focus itself: followed, `#main` would be an unknown view and open Domů. */
+function skipToContent() {
+  const main = document.getElementById("main");
+  if (!main) return;
+  if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+  main.focus();
+}
 /** What covers the whole view, the one on top first: the history dialog, a phone's drawer or dock. Back closes it and stays (coveringStep.ts). */
 function closeCovering() {
   if (historyOpen.value) historyOpen.value = false;
@@ -4592,7 +4605,7 @@ async function historyNavigation() {
   const route = parseShellHash(location.hash);
   if (route.view === "pageCreation" || route.view === "pageTemplates") {
     const space = spaces.value.find(item => item.id === route.spaceId);
-    if (!space) home(true);
+    if (!space) { home(true); unavailableSpace.value = route.spaceId; }
     // The former template list address now leads to its section in Nastavení prostoru.
     else if (route.view === "pageTemplates") { history.replaceState(null, "", spaceSettingsHash(space.id, "templates")); openSettings(location.hash, true); }
     else await openTemplateWorkspace(space, route.kind, true);
@@ -4618,7 +4631,12 @@ async function historyNavigation() {
   else if (route.view === "space") {
     const space = spaces.value.find(item => item.id === route.spaceId);
     if (space) await selectSpace(space, true, route.tab ?? "pages"); else { home(true); unavailableSpace.value = route.spaceId; }
-  } else home(true);
+  } else {
+    const unknown = !["", "#", "#/"].includes(location.hash) ? location.hash : undefined;
+    home(true);
+    // Still there: no leave question has put another address back.
+    if (unknown && location.hash === unknown) { history.replaceState(null, "", buildShellHash({ view: "home" })); toaster.error(t.toast.addressUnknown); }
+  }
   if (version === historyVersion && target === location.href && linkedSearch) {
     await nextTick(); await openSearch(true);
   } else if (version === historyVersion) landAfterNavigation();
@@ -4693,7 +4711,7 @@ onUnmounted(() => {
   window.removeEventListener("offline", wentOffline);
   window.removeEventListener("online", wentOnline);
   window.removeEventListener("popstate", historyNavigation);
-  removeScrollMemory?.(); removeCoveringStep?.();
+  removeScrollMemory?.(); removeCoveringStep?.(); stopRevealingComments();
   colorQuery.removeEventListener("change", colorChanged);
   desktopQuery.removeEventListener('change', sidebarViewportChanged);
   window.removeEventListener('resize', viewportResized);
@@ -4718,7 +4736,7 @@ onUnmounted(() => {
     :data-editor-active="editorActive"
     :data-reading-space="readingSpaceWidth < 1184 ? 'compact' : 'spacious'"
   >
-    <a class="skip-link" href="#main">{{ t.nav.skipLink }}</a>
+    <a class="skip-link" href="#main" @click.prevent="skipToContent">{{ t.nav.skipLink }}</a>
     <PublicSharedPage v-if="publicToken" :token="publicToken" :state="publicShare" @retry="loadPublicShare" />
     <main v-else-if="!user" id="main" class="entry-shell" :data-connecting="connecting || undefined">
       <SetupWizard
@@ -4790,7 +4808,7 @@ onUnmounted(() => {
           <div class="settings-sidebar-scope">
             <span class="settings-sidebar-title" :title="settingsPlace === 'person' ? personHeading : undefined">{{ settingsPlace === 'person' && personHeading ? personHeading : settingsPlaceHeading[settingsPlace] }}</span>
           </div>
-          <div v-if="settingsSpace" class="settings-switcher-slot"><SpaceSwitcher :current="settingsSpace" :spaces="switcherSpaces" @switch="switchSettingsSpace" /></div>
+          <div v-if="settingsSpace && settingsPlace === 'space'" class="settings-switcher-slot"><SpaceSwitcher :current="settingsSpace" :spaces="switcherSpaces" @switch="switchSettingsSpace" /></div>
           <div id="atlas-settings-rail" v-scroll-edges class="settings-sidebar-rail"></div>
         </template>
         <KeepAlive><SidebarWikiNavigation v-if="!settingsMode">
@@ -5046,7 +5064,7 @@ onUnmounted(() => {
                 <CopyPageLink ref="copyPageLink" :page-id="page.id" />
                 <!-- Icon-only like „Kopírovat odkaz“ beside them, so they say what they do the same way when pointed at or focused. -->
                 <Tooltip><TooltipTrigger as-child><Button variant="ghost" size="icon-sm" class="page-access-button text-muted-foreground" :aria-label="t.common.whoHasAccess" @click="openPageAccess(page.id)"><AtlasIcon name="users" /></Button></TooltipTrigger><TooltipContent>{{ t.common.whoHasAccess }}</TooltipContent></Tooltip>
-                <Tooltip><TooltipTrigger as-child><Button variant="ghost" size="icon-sm" class="favorite-button text-muted-foreground" :aria-label="personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite" :aria-pressed="personalState?.isFavorite ?? false" :aria-busy="favoritePending" :disabled="!personalState || favoritePending" @click="toggleFavorite"><AtlasIcon name="star" /></Button></TooltipTrigger><TooltipContent>{{ personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite }}</TooltipContent></Tooltip>
+                <Tooltip><TooltipTrigger as-child><Button variant="ghost" size="icon-sm" class="favorite-button text-muted-foreground" :aria-label="personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite" :aria-pressed="personalState?.isFavorite ?? false" :aria-busy="favoritePending" :disabled="!personalState" :aria-disabled="favoritePending || undefined" @click="toggleFavorite"><AtlasIcon name="star" /></Button></TooltipTrigger><TooltipContent>{{ personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite }}</TooltipContent></Tooltip>
                 <ActionDisclosure :label="t.nav.pageActions" :disabled="pending">
                 <ActionDisclosureItem class="mobile-page-action" :disabled="favoritePending || !personalState" @click="toggleFavorite"><AtlasIcon name="star" />{{ personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite }}</ActionDisclosureItem>
                 <ActionDisclosureItem v-if="pageDockTabs" class="mobile-page-action" data-page-discussion-menu @click="toggleDiscussion"><AtlasIcon name="quote" />{{ t.common.discussion }}<span v-if="discussionButton?.badge" class="discussion-count" :data-fresh="discussionButton.unread > 0 || undefined">{{ discussionButton.badge }}</span></ActionDisclosureItem>
@@ -5104,7 +5122,7 @@ onUnmounted(() => {
                 <span class="page-discussion-anchor"><PageDiscussionButton v-if="boardView" ref="discussionButton" :page-id="boardId!" board :self-id="user?.id" :open="boardView.discussionOpen" :docked="workspacePanel.open.value" :host="boardView.host" @toggle="toggleDiscussion" @open="toggleDiscussion" /></span>
                 <div class="document-secondary-actions">
                 <CopyPageLink ref="copyBoardLink" :href="boardLink(boardId!)" :label="t.cmd.copyBoardLink" />
-                <Tooltip><TooltipTrigger as-child><Button variant="ghost" size="icon-sm" class="favorite-button text-muted-foreground" :aria-label="personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite" :aria-pressed="personalState?.isFavorite ?? false" :aria-busy="favoritePending" :disabled="!personalState || favoritePending" @click="toggleFavorite"><AtlasIcon name="star" /></Button></TooltipTrigger><TooltipContent>{{ personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite }}</TooltipContent></Tooltip>
+                <Tooltip><TooltipTrigger as-child><Button variant="ghost" size="icon-sm" class="favorite-button text-muted-foreground" :aria-label="personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite" :aria-pressed="personalState?.isFavorite ?? false" :aria-busy="favoritePending" :disabled="!personalState" :aria-disabled="favoritePending || undefined" @click="toggleFavorite"><AtlasIcon name="star" /></Button></TooltipTrigger><TooltipContent>{{ personalState?.isFavorite ? t.cmd.removeFavorite : t.cmd.addFavorite }}</TooltipContent></Tooltip>
                 <!-- A reader's board menu holds only the phone's quick actions: on a wider screen it would open empty, so it is not there. -->
                 <ActionDisclosure :label="t.nav.boardActions" :disabled="pending" :trigger-class="boardFrame?.canEdit ? undefined : 'board-menu-phone-only'">
                 <ActionDisclosureItem class="mobile-page-action" @click="openSearch"><AtlasIcon name="search" />{{ t.common.searchWiki }}</ActionDisclosureItem>
@@ -5411,7 +5429,6 @@ onUnmounted(() => {
       :spaces="spacesPinnedFirst"
       @close="organizationOpen = undefined"
       @changed="organizationChanged"
-      @renamed="organizationRenamed"
     />
     <ConfirmDialog v-if="lazyDialogs.version" :open="saveVersionOpen" :title="t.common.saveVersion" :confirm-label="t.common.saveVersion" confirm-icon="check" :destructive="false"
       :busy="saveVersionBusy" :error="saveVersionError || undefined" @confirm="saveVersion" @cancel="saveVersionOpen = false">

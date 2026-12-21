@@ -82,6 +82,18 @@ describe("page dock", () => {
     for (let i = 0; i < 3; i++) await flushPromises();
     expect(dock()).not.toBeNull();
   });
+  // SHELL-8: 125 % zoom is a narrower window too; the comment being written went away with the dock and the keyboard fell to <body>.
+  it("stays while the reader writes in it when the window narrows", async () => {
+    const resize = async (width: number) => { Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width }); window.dispatchEvent(new Event("resize")); for (let i = 0; i < 3; i++) await flushPromises(); };
+    await start();
+    tab("Hledat")!.click();
+    await vi.waitFor(() => expect(dock()!.querySelector("input")).not.toBeNull());
+    const field = dock()!.querySelector("input")!;
+    field.focus();
+    await resize(1200);
+    expect(dock()).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
   it("remembers that the reader closed it and stays closed on the next visit", async () => {
     const app = await start();
     await app.get(".page-dock-toggle").trigger("click"); await flushPromises();

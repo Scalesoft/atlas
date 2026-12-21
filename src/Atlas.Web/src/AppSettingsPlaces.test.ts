@@ -204,6 +204,15 @@ describe("the rail of three places", () => {
     expect(app.get("textarea").isVisible()).toBe(true);
   });
 
+  it("does not carry the space switcher into the profile (SHELL-16)", async () => {
+    const app = await start("#/spaces/space-1/settings/general");
+    expect(app.findComponent({ name: "SpaceSwitcher" }).exists()).toBe(true);
+    await visit("#/pages/page-1");
+    await visit("#/profile/account");
+    expect(app.get(".settings-sidebar-title").text()).toBe("Profil");
+    expect(app.findComponent({ name: "SpaceSwitcher" }).exists()).toBe(false);
+  });
+
   // ADMIN-3: the shell remembered the refused section, so the next question stood over a second one and Zahodit went to that section.
   it("keeps the section the draft is in after Zůstat: the next way out asks once and leads where it says", async () => {
     const app = await start("#/spaces/space-1/settings/general");

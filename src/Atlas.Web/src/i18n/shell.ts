@@ -259,6 +259,8 @@ const cs = {
     pageOpenFailed: (reason: string) => `Stránku se nepodařilo otevřít: ${reason}`,
     pageMoveRefused: (title: string) => `Stránku „${title}“ přesunout nemůžete: nemáte právo ji upravovat.`,
     newSpaceAdminOnly: "Nový prostor může založit jen správce wiki.",
+    creationRefused: "Tohle v tomto prostoru založit nemůžete.",
+    addressUnknown: "Tahle adresa ve wiki není, otevřeli jsme Domů.",
     revokedTextCopied: "Váš text je zkopírovaný.",
     revokedTextCopyFailed: "Text se nepodařilo zkopírovat. Označte ho na stránce a zkopírujte ručně.",
   },

@@ -33,7 +33,7 @@ const site: Route = (path, init) => {
 };
 let wrapper: VueWrapper | undefined;
 const settle = async () => { await flushPromises(); await vi.dynamicImportSettled(); await flushPromises(); };
-beforeAll(async () => { await Promise.all([import("./App.vue"), loadPageChrome()]); }, 60_000);
+beforeAll(async () => { await Promise.all([import("./App.vue"), loadPageChrome(), import("./components/PageHistoryPanel.vue")]); }, 60_000);
 beforeEach(() => { pages = [page("page-1", "První článek"), page("page-2", "Druhý článek")]; role = "Writer"; vi.stubGlobal("localStorage", memoryStorage().storage); });
 afterEach(async () => { await vi.dynamicImportSettled(); wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 async function start(url = "/#/pages/page-1", own?: Route) {
@@ -164,4 +164,63 @@ describe("the browser tab names the view (SHELL-3)", () => {
     await go("#/");
     expect(document.title).toBe("Atlas");
   });
+});
+
+describe("an address the shell does not open", () => {
+  it("clears the space of the page before when the next one is unavailable, so Nový is not offered there (SHELL-17)", async () => {
+    const app = await start("/#/pages/page-1");
+    expect(app.find(".sidebar-new-page").exists()).toBe(true);
+    await go("#/pages/gone");
+    expect(app.get("[data-page-unavailable]").text()).toContain("Stránka není dostupná");
+    expect(app.find(".sidebar-new-page").exists()).toBe(false);
+    expect(app.find(".breadcrumb-label").exists()).toBe(false);
+  });
+
+  it("puts a reader who may not create at the space's own address and says why (SHELL-18)", async () => {
+    role = "Reader";
+    const error = vi.spyOn(toast, "error");
+    await start("/#/spaces/space-1/new-page");
+    expect(location.hash).toBe("#/spaces/space-1");
+    expect(error).toHaveBeenCalledWith("Tohle v tomto prostoru založit nemůžete.", expect.anything());
+  });
+
+  it("puts an unknown address at Domů and says so; the empty one says nothing (SHELL-18)", async () => {
+    const error = vi.spyOn(toast, "error");
+    const app = await start("/#/nonsense");
+    expect(location.hash).toBe("#/");
+    expect(app.find("[data-home-dashboard]").exists()).toBe(true);
+    expect(error).toHaveBeenCalledWith("Tahle adresa ve wiki není, otevřeli jsme Domů.", expect.anything());
+    error.mockClear();
+    await go("#/library/recent"); await go("#/");
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page when the reader skips to the content", async () => {
+    const app = await start("/#/pages/page-1");
+    (app.get(".skip-link").element as HTMLElement).click(); await settle();
+    expect(location.hash).toBe("#/pages/page-1");
+    expect(document.activeElement?.id).toBe("main");
+  });
+});
+
+it("keeps the keyboard on the star while the favourite is being saved, and takes one press at a time (SHELL-15)", async () => {
+  let save!: () => void, saves = 0;
+  const state = (isFavorite: boolean) => response({ pageId: "page-1", isFavorite, isRead: true });
+  const app = await start("/#/pages/page-1", (path, init) => {
+    if (!path.includes("favorite") && !path.includes("personal")) return undefined;
+    if (!init?.method || init.method === "GET") return state(false);
+    saves++;
+    return new Promise(resolve => { save = () => resolve(state(true)); });
+  });
+  const star = app.get<HTMLButtonElement>(".favorite-button").element;
+  star.focus();
+  star.click(); await settle();
+  expect(saves).toBe(1);
+  expect(star.disabled).toBe(false);
+  expect(star.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(star);
+  star.click(); await settle();
+  expect(saves).toBe(1);
+  save(); await settle();
+  expect(star.hasAttribute("aria-disabled")).toBe(false);
 });
