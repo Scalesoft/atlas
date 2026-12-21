@@ -135,9 +135,10 @@ public sealed class TrashCleanupHttpTests
         Assert.Equal(1L, await site.ScalarAsync("""SELECT count(*) FROM "ContentResource" WHERE "Id" = @id AND "TrashedAt" IS NULL""", ("id", Guid.Parse(late))));
     }
 
-    /// <summary>An active account keeps its contact (people model §5.1): nobody using it is no reason to clean it up, in the preview nor in the run.</summary>
+    /// <summary>An active account keeps its contact (people model §5.1): nobody using it is no reason to clean it up, in the preview nor in the run. Nor is
+    /// a contact somebody rated: its purge deletes the ratings.</summary>
     [PostgreSqlFact]
-    public async Task A_cleanup_leaves_the_contacts_of_active_accounts_and_takes_a_former_colleagues_and_an_external_one()
+    public async Task A_cleanup_leaves_active_accounts_and_rated_contacts_and_takes_a_former_colleagues_and_an_external_one()
     {
         await using var site = await AtlasHttpSite.CreateAsync("atlas_trash_cleanup_people_");
         using var admin = site.Client();
@@ -146,6 +147,8 @@ public sealed class TrashCleanupHttpTests
         var colleague = Guid.Parse(await ContactAsync(admin, spaceId, "Kolegyně"));
         var former = Guid.Parse(await ContactAsync(admin, spaceId, "Bývalý kolega"));
         var external = Guid.Parse(await ContactAsync(admin, spaceId, "Dodavatel"));
+        var rated = Guid.Parse(await ContactAsync(admin, spaceId, "Znalec"));
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Put, $"/api/contacts/{rated}/skills", new { topic = TestLogin.For("Keramika"), level = 3 }), HttpStatusCode.OK);
         foreach (var (contact, active) in new[] { (colleague, true), (former, false) })
         {
             // The link's letter case does not matter, as for AccountContacts.OwnContact.
@@ -155,13 +158,13 @@ public sealed class TrashCleanupHttpTests
                 UPDATE "ContentResource" r SET "Data" = jsonb_set(r."Data", '{directoryId}', to_jsonb(upper(CAST(a."Id" AS text)))) FROM a WHERE r."Id" = @contact
                 """, ("name", TestLogin.For("osoba")), ("active", active), ("contact", contact));
         }
-        await site.ExecuteAsync("""UPDATE "ContentResource" SET "UpdatedAt" = now() - interval '90 days' WHERE "Id" = ANY(@ids)""", ("ids", new[] { colleague, former, external }));
+        await site.ExecuteAsync("""UPDATE "ContentResource" SET "UpdatedAt" = now() - interval '90 days' WHERE "Id" = ANY(@ids)""", ("ids", new[] { colleague, former, external, rated }));
 
         var path = $"/api/spaces/{spaceId}/trash-cleanup";
         Assert.Equal(2, (await AtlasHttpSite.Json(await admin.GetAsync(path), HttpStatusCode.OK))["counts"]!["unusedDue"]!.GetValue<int>());
         var result = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"{path}/run", null), HttpStatusCode.OK);
         Assert.Equal((2, 0), (result["trashed"]!.GetValue<int>(), result["skipped"]!.GetValue<int>()));
-        Assert.Equal(colleague, await site.ScalarAsync("""SELECT "Id" FROM "ContentResource" WHERE "Id" = ANY(@ids) AND "TrashedAt" IS NULL""", ("ids", new[] { colleague, former, external })));
+        Assert.Equal(2L, await site.ScalarAsync("""SELECT count(*) FROM "ContentResource" WHERE "Id" = ANY(@ids) AND "TrashedAt" IS NULL""", ("ids", new[] { colleague, rated })));
     }
 
     private static Task<string> SpaceAsync(HttpClient admin, string name) => AtlasHttpSite.OwnSpaceAsync(admin, name);

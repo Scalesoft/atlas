@@ -1,9 +1,11 @@
 using Atlas.Server.Features.Contacts;
+using Atlas.Server.Features.Skills.Domain;
 using Atlas.Server.Features.TrashCleanup.Contracts;
 using Atlas.Server.Features.TrashCleanup.Domain;
 using Atlas.Server.Platform.Objects;
 using Atlas.Server.Platform.Resources;
 using NHibernate;
+using NHibernate.Criterion;
 using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.TrashCleanup.Queries;
@@ -91,7 +93,8 @@ public static class TrashCleanupCandidates
 
     /// <summary>Its live stored objects unchanged since <paramref name="before"/> that nothing uses: no edge of a relation source and no
     /// stored content names them (<see cref="MentionedAsync"/>). Fails closed: a use no module reads still keeps an object. The contact of
-    /// an active account is in use by the account (AccountContacts.OwnContact), named or not.</summary>
+    /// an active account is in use by the account (AccountContacts.OwnContact), named or not; a rated contact by its
+    /// ratings, which its purge would delete.</summary>
     public static async Task<IReadOnlyList<Guid>> UnusedAsync(ISession session, ContentParticipants participants, Guid? spaceId,
         IReadOnlyCollection<string> storedTypes, DateTime before, CancellationToken ct, IReadOnlyCollection<Guid>? only = null)
     {
@@ -119,6 +122,8 @@ public static class TrashCleanupCandidates
         {
             used.Add(RelationKinds.UsedEnd(edge));
         }
+        used.UnionWith(await session.QueryOver<SkillRating>().Where(GrantQueryLimits.InChunks(Projections.Property<SkillRating>(x => x.ContactId), stale))
+            .Select(Projections.Distinct(Projections.Property<SkillRating>(x => x.ContactId))).ListAsync<Guid>(ct));
         return stale.Where(id => !used.Contains(id)).ToArray();
     }
 
