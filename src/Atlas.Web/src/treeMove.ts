@@ -65,7 +65,7 @@ export function resolveTreeInsert(pages: TreePage[], drop: TreeDrop): TreeMove |
 }
 
 /** Where a node stands among its siblings (the next one is the one it goes before): what a move or a removal names to be put back. */
-export function treePlaceOf(pages: readonly TreePage[], id: string): TreeMove {
+export function treePlaceOf(pages: readonly Pick<TreePage, "id" | "parentId">[], id: string): TreeMove {
   const at = pages.findIndex(item => item.id === id), node = pages[at];
   return { parentId: node?.parentId ?? null, beforePageId: node ? pages.slice(at + 1).find(item => item.parentId === node.parentId)?.id ?? null : null };
 }
