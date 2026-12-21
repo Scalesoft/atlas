@@ -41,6 +41,24 @@ async function type(app: VueWrapper, text: string) {
 }
 
 describe("Obsah list", () => {
+  // SHELL-20: Back brought the scroll of the filtered list back, but not its filter, so it stood at another place.
+  it("comes back to its history entry as the reader left it, and starts anew at another entry", async () => {
+    history.replaceState(null, "", "#/spaces/s");
+    let app = await show();
+    await app.get('[data-content-tile="type:atlas.page"]').trigger("click");
+    await type(app, "vydání");
+    expect(titles(app)).toEqual(["Postup vydání"]);
+    app.unmount();
+    app = await show();
+    expect(app.get<HTMLInputElement>("[data-content-search]").element.value).toBe("vydání");
+    expect(titles(app)).toEqual(["Postup vydání"]);
+    app.unmount();
+    history.pushState(null, "", "#/spaces/s");
+    app = await show();
+    expect(titles(app)).toHaveLength(4);
+    history.replaceState(null, "", "/");
+  });
+
   it("lists every object of the space with its type, the plain words of its title, where it lives and a mark for the wiki's contacts", async () => {
     const app = await show();
     expect(titles(app)).toEqual(["Jana Nováková", "Plán vydání", "Postup vydání", "Provozní příručka"]);
