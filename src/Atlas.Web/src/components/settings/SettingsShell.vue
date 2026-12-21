@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import t from "../../i18n/settings-shell";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import AtlasIcon from "../AtlasIcon.vue";
 import { foldText } from "../../lib/foldText";
 import { useSearchKeys } from "../../lib/searchKeys";
@@ -9,7 +9,8 @@ import { motionMs } from "../../motion/aiMotion";
 import { disclosureHooks } from "./disclosure";
 import SettingsNav from "./SettingsNav.vue";
 import { useOptionalSettingsRoute } from "./useSettingsRoute";
-import type { SettingsNavGroup, SettingsNavItem } from "./types";
+import { settingsSectionHeading } from "../../settingsPlaces";
+import { isCurrentSection, type SettingsNavGroup, type SettingsNavItem } from "./types";
 import "./settings.css";
 import "./settings-tailwind.css";
 
@@ -74,6 +75,12 @@ onMounted(() => {
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "data-accent"] });
 });
 onBeforeUnmount(() => { themeObserver?.disconnect(); clearTimeout(themeTimer); });
+// The application shell names the browser tab by it.
+watchEffect(() => {
+  const path = props.currentPath ?? router?.route.value.path ?? "";
+  settingsSectionHeading.value = props.groups.flatMap((group) => group.items).find((item) => isCurrentSection(item, path))?.label ?? "";
+});
+onBeforeUnmount(() => { settingsSectionHeading.value = ""; });
 /** „Hledat sekci“ narrows the sections by their names and group names, without diacritics. */
 const query = ref("");
 const visibleGroups = computed(() => {

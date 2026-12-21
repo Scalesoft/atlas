@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import CommandIcon from "../CommandIcon.vue";
 import { useOptionalSettingsRoute } from "./useSettingsRoute";
-import type { SettingsNavGroup, SettingsNavItem } from "./types";
+import { isCurrentSection, type SettingsNavGroup, type SettingsNavItem } from "./types";
 
 // Real navigation: links with aria-current, grouped under headings, one Tab stop per link.
 // The shell may intercept a click (unsaved changes) through `navigate`.
@@ -18,8 +18,7 @@ function href(item: SettingsNavItem) {
   return router ? router.href(item.path) : `#${item.path}`;
 }
 function active(item: SettingsNavItem) {
-  const current = props.currentPath ?? router?.route.value.path ?? "";
-  return item.exact ? current === item.path : current === item.path || current.startsWith(`${item.path}/`);
+  return isCurrentSection(item, props.currentPath ?? router?.route.value.path ?? "");
 }
 function countText(item: SettingsNavItem) {
   return item.countLabel ? `${item.count}, ${item.countLabel}` : String(item.count);

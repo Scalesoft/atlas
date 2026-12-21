@@ -204,6 +204,7 @@ const SpaceAbout = lazyComponent(() => import("./components/library/SpaceAbout.v
 import { useSpaceTemplates } from "./components/library/spaceTemplates";
 // Knihovna's page: title, Nový prostor and the tabs of its parts (refresh 2.5); the parts below load lazily.
 import LibraryPage from "./components/library/LibraryPage.vue";
+import componentsLibraryHome from "./i18n/components-library-home";
 import LibraryContent from "./components/library/LibraryContent.vue";
 import SpaceHeader from "./components/library/SpaceHeader.vue";
 const ModuleSettingsHost = lazyComponent(() => import("./components/admin/ModuleSettingsHost.vue"), { loading: LoadingSkeleton });
@@ -352,7 +353,7 @@ import { MarkdownIcon, type MarkdownIconName } from "@atlas/markdown/icons";
 import t from "./i18n/shell";
 import { formatNumber, rememberLanguage } from "./i18n";
 import { globalSettingsBase, globalSettingsHome, personBase, resolveSettingsHash, sameSectionInSpace, sameSettingsSurface, spaceSettingsHash, type SettingsLocation } from "./settingsRoutes";
-import { personHeading, settingsPlaceHeading, settingsReturnLabel, type SettingsPlace } from "./settingsPlaces";
+import { personHeading, settingsPlaceHeading, settingsReturnLabel, settingsSectionHeading, type SettingsPlace } from "./settingsPlaces";
 import { managedSpaces } from "./components/settings/context";
 import { disclosureHooks } from "./components/settings/disclosure";
 import { crossFade } from "./motion/crossFade";
@@ -440,7 +441,6 @@ async function loadPublicShare() {
 // One name for the whole wiki: the sidebar brand, the tab title and the breadcrumb
 // root all read this, falling back only when the workspace has none configured.
 const wikiName = computed(() => status.value?.workspaceName?.trim() || "Atlas");
-watch(wikiName, (name) => { document.title = name; }, { immediate: true });
 const user = ref<User>();
 // The account's own live channel is the session's, set at sign-in and cleared at sign-out (accountChannel.ts).
 watch(() => user.value?.id, id => { liveAccount.value = id; setLexiconAccount(id ?? null); if (id) void loadPreferredColors(); }, { immediate: true });
@@ -1465,6 +1465,28 @@ const settingsSpace = computed(() => {
   const location = settingsLocation.value;
   return location?.scope === "space" ? spaces.value.find(item => item.id === location.spaceId) : undefined;
 });
+const settingsCrumb = computed(() => settingsPlace.value === "person" ? personHeading.value || t.place.person
+  : settingsSpaceName.value ? t.nav.spaceSettingsOf(settingsSpaceName.value) : t.common.wikiAdmin);
+const creationTitle = computed(() => templateView.value === "new-page" ? t.common.newPage : templateView.value === "new-board" ? t.common.newBoard
+  : templateView.value === "new-deployment" ? t.nav.newDeployment : t.nav.newTemplate);
+/** What the breadcrumb ends with, as plain text: it names the browser tab, the history entry and the bookmark. Domů is the wiki itself. */
+const viewTitle = computed(() => {
+  if (publicShare.value.kind === "ready") return plainTitle(publicShare.value.value.title);
+  if (!user.value) return "";
+  if (profileOpen.value) return [settingsSectionHeading.value, t.common.profile].filter(Boolean).join(" – ");
+  if (administrationOpen.value) return [settingsSectionHeading.value, settingsCrumb.value].filter(Boolean).join(" – ");
+  if (whatsNewOpen.value) return t.cmd.whatsNew;
+  if (showSpaceForm.value) return t.common.newSpace;
+  if (templateView.value) return creationTitle.value;
+  if (libraryView.value) return componentsLibraryHome.page.parts[libraryView.value].title;
+  if (page.value) return plainTitle(page.value.title);
+  if (boardId.value) return plainTitle(boardTitle.value);
+  if (failedPage.value) return t.nav.pageFailedTitle;
+  if (unavailablePage.value) return t.nav.pageUnavailableTitle;
+  if (unavailableSpace.value) return t.nav.spaceUnavailableTitle;
+  return currentSpace.value?.name ?? "";
+});
+watchEffect(() => { document.title = [viewTitle.value, wikiName.value].filter(Boolean).join(" – "); });
 const settingsBackLabel = computed(() => settingsReturnLabel(settingsPlace.value, settingsPlace.value === "wiki" ? wikiReturnRoute.value : settingsPlace.value === "person" ? personReturnRoute.value : profileReturnRoute.value));
 /** The spaces the switcher of space settings moves between: those the account manages. */
 const switcherSpaces = computed(() => managedSpaces({ spaces: spaces.value, isWikiAdmin: !!user.value?.isWikiAdmin }));
@@ -4932,8 +4954,8 @@ onUnmounted(() => {
                 <li v-else-if="administrationOpen">
                   <!-- A space's name can be longer than the bar: like every other crumb that ellipsises, it shows its full text. -->
                   <span class="breadcrumb-separator" aria-hidden="true">/</span
-                  ><Tooltip v-if="settingsSpaceName"><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page">{{ t.nav.spaceSettingsOf(settingsSpaceName) }}</span></TooltipTrigger><TooltipContent>{{ t.nav.spaceSettingsOf(settingsSpaceName) }}</TooltipContent></Tooltip
-                  ><span v-else class="breadcrumb-title" aria-current="page">{{ settingsPlace === 'person' ? personHeading || t.place.person : t.common.wikiAdmin }}</span>
+                  ><Tooltip v-if="settingsSpaceName"><TooltipTrigger as-child><span class="breadcrumb-title" aria-current="page">{{ settingsCrumb }}</span></TooltipTrigger><TooltipContent>{{ settingsCrumb }}</TooltipContent></Tooltip
+                  ><span v-else class="breadcrumb-title" aria-current="page">{{ settingsCrumb }}</span>
                 </li>
                 <li v-else-if="showSpaceForm">
                   <span class="breadcrumb-separator" aria-hidden="true">/</span
@@ -4966,7 +4988,7 @@ onUnmounted(() => {
                         @templates="spaceMenu(currentSpace, 'templates')" @access="spaceMenu(currentSpace, 'access')" @trash="spaceMenu(currentSpace, 'trash')" @export-space="spaceMenu(currentSpace, 'export')" @content-health="spaceMenu(currentSpace, 'content-health')" />
                     </ActionDisclosure>
                   </li>
-                  <li v-if="templateView"><span class="breadcrumb-separator" aria-hidden="true">/</span><span class="breadcrumb-title" aria-current="page">{{ templateView === 'new-page' ? t.common.newPage : templateView === 'new-board' ? t.common.newBoard : templateView === 'new-deployment' ? t.nav.newDeployment : t.nav.newTemplate }}</span></li>
+                  <li v-if="templateView"><span class="breadcrumb-separator" aria-hidden="true">/</span><span class="breadcrumb-title" aria-current="page">{{ creationTitle }}</span></li>
                   <!-- A deep page folds the middle levels into „…“ (refresh 2.5), and a bar without room for the path folds
                        every parent into it (refresh-theme.css §3): the menu lists all of them, so each stays reachable. -->
                   <li v-if="ancestors.length" class="breadcrumb-folded" :data-folded="ancestors.length > 2 || undefined">

@@ -3,7 +3,7 @@ import { defineComponent, h, onMounted } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
 import { emptyDocument } from "./document";
-import { titleText } from "./testing/documentTitle";
+import { leaveTitle, titleText, typeTitle } from "./testing/documentTitle";
 import { jsonResponse as response, loadPageChrome, memoryStorage, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
 
 /*
@@ -110,5 +110,23 @@ describe("a failure is said where it belongs", () => {
     expect(location.hash).toBe("#/pages/page-1");
     expect(error).toHaveBeenCalledWith("Stránku se nepodařilo otevřít: Server neodpověděl.", expect.anything());
     expect(app.get(".document-status-text").text()).not.toContain("Server neodpověděl.");
+  });
+});
+
+describe("the browser tab names the view (SHELL-3)", () => {
+  it("names the page in plain text, its rename, the space, a part of Knihovna and the profile's section; Domů is the wiki", async () => {
+    pages[0]!.title = "Plán **vydání**";
+    const app = await start("/#/pages/page-1", (path, init) => path.startsWith("/api/pages/page-1") && init?.method === "PUT" ? response({ ...pages[0], title: JSON.parse(String(init.body)).title, version: 2 }) : undefined);
+    expect(document.title).toBe("Plán vydání – Atlas");
+    await typeTitle("Plán oprav", app.element); leaveTitle(app.element); await settle();
+    expect(document.title).toBe("Plán oprav – Atlas");
+    await go("#/spaces/space-1");
+    expect(document.title).toBe("Engineering – Atlas");
+    await go("#/library/drafts");
+    expect(document.title).toBe("Moje koncepty – Atlas");
+    await go("#/profile/security");
+    await vi.waitFor(() => expect(document.title).toBe("Zabezpečení – Profil – Atlas"));
+    await go("#/");
+    expect(document.title).toBe("Atlas");
   });
 });
