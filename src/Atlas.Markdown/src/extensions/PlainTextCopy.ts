@@ -1,5 +1,5 @@
 import { Extension, getTextBetween, getTextSerializersFromSchema } from '@tiptap/core'
-import type { Fragment, Node, Schema } from '@tiptap/pm/model'
+import type { Fragment, Node, ResolvedPos, Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 
 const isList = (node: Node) => node.type.isInGroup('list')
@@ -26,6 +26,14 @@ export function blocksText(schema: Schema, blocks: Fragment | readonly Node[], s
   return join('forEach' in blocks && !Array.isArray(blocks) ? children(blocks as Fragment) : blocks as readonly Node[], separator)
 }
 
+/** The lists a slice opens in, numbered from their first copied item: a slice keeps the start of the whole list. */
+function numbered(content: Fragment, $from: ResolvedPos, openStart: number, depth = 1): Fragment {
+  const node = content.firstChild
+  if (!node || depth > openStart) return content
+  const attrs = node.type.name === 'orderedList' ? { ...node.attrs, start: (Number(node.attrs.start) || 1) + $from.index(depth) } : node.attrs
+  return content.replaceChild(0, node.type.create(attrs, numbered(node.content, $from, openStart, depth + 1), node.marks))
+}
+
 export const PlainTextCopy = Extension.create({
   name: 'plainTextCopy',
   priority: 200, // before the core clipboard text serializer
@@ -33,8 +41,9 @@ export const PlainTextCopy = Extension.create({
     const { schema } = this.editor
     return [new Plugin({
       key: new PluginKey('plainTextCopy'),
-      props: { clipboardTextSerializer: slice => {
+      props: { clipboardTextSerializer: (slice, view) => {
         let { content, openStart, openEnd } = slice
+        content = numbered(content, view.state.selection.$from, openStart)
         // Part of one line carries every parent of it: only the line itself was selected.
         while (openStart > 0 && openEnd > 0 && content.childCount === 1 && (content.firstChild!.isTextblock || content.firstChild!.childCount === 1)) {
           if (content.firstChild!.isTextblock) return blocksText(schema, content)

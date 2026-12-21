@@ -24,14 +24,12 @@ const styleOf = (element: Element) => element.getAttribute('style') ?? ''
 
 const wordListLevel = (element: Element) => Number(/mso-list:[^;"']*\blevel(\d)/i.exec(styleOf(element))?.[1] ?? 0)
 
-/** The number a Word marker („3.“, „1.2.“, „b)“) stands for; undefined for a bullet. */
-function markerNumber(marker: string): number | undefined {
+/** The number of a Word marker („3.“, „1.2.“); null for a letter or a roman numeral („i)“ is either), undefined for a bullet. */
+function markerNumber(marker: string): number | null | undefined {
   const match = /^\(?(?:\d+\.)*(\d+|[a-z]|[ivxlcdm]+)[.)]?$/i.exec(marker)
   // Word's hollow bullet is the letter „o“ alone.
   if (!match || (!/\d/.test(marker) && !/[.)]$/.test(marker))) return undefined
-  if (/^\d/.test(match[1]!)) return Number(match[1])
-  const letter = match[1]!.toLowerCase()
-  return letter.length === 1 && letter !== 'i' ? letter.charCodeAt(0) - 96 : 1
+  return /^\d/.test(match[1]!) ? Number(match[1]) : null
 }
 
 function wordLists(root: DocumentFragment): void {
@@ -45,11 +43,13 @@ function wordLists(root: DocumentFragment): void {
     // A numbered heading stays a heading, its number text before it.
     if (block.tagName.startsWith('H')) { marker?.replaceWith(`${text} `); continue }
     marker?.remove()
-    const number = markerNumber(text)
     if (block.previousElementSibling !== open[0]?.list) open = []
     while (open.length && open.at(-1)!.level > level) open.pop()
+    // A letter continues the open numbered list of its level.
+    const marked = markerNumber(text), same = open.at(-1)?.level === level ? open.at(-1) : undefined
+    const number = marked === null ? same?.next ?? 1 : marked
     // Another kind of list, or a number that does not follow, is a list of its own.
-    if (open.at(-1)?.level === level && open.at(-1)!.next !== number) open.pop()
+    if (same && same.next !== number) open.pop()
     if (open.at(-1)?.level !== level) {
       const list = doc.createElement(number === undefined ? 'ul' : 'ol')
       list.dataset.tight = 'true'
@@ -127,7 +127,11 @@ const PLAIN = '0123456789+-=()', RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼�
 function characters(root: DocumentFragment): void {
   for (const element of root.querySelectorAll('sub, sup')) {
     const text = element.textContent!.trim(), to = element.tagName === 'SUB' ? LOWERED : RAISED
-    if (text && [...text].every(char => PLAIN.includes(char))) element.replaceWith([...text].map(char => to[PLAIN.indexOf(char)]).join(''))
+    if (!text || ![...text].every(char => PLAIN.includes(char))) continue
+    const moved = [...text].map(char => to[PLAIN.indexOf(char)]).join(''), link = element.querySelector('a')
+    if (!link) element.replaceWith(moved)
+    // A footnote's link stays around its number; several links stay as they are.
+    else if (link.textContent!.trim() === text) { link.textContent = moved; element.replaceWith(link) }
   }
   for (const element of root.querySelectorAll('span[style*="mso-highlight"]')) {
     const mark = root.ownerDocument.createElement('mark')

@@ -154,6 +154,8 @@ function serializeCodeBlock(state: MarkdownCodeBlockState, node: ProseMirrorNode
   state.write(ticks)
   state.closeBlock(node)
 }
+const isLinkTarget = (href: unknown) => typeof href === 'string' && (isExplicitAddress(href) || href.startsWith('#/'))
+
 /**
  * Inline code combines with the other marks (rich revision 4), so a mark's paste rules (`**x**`, `==x==`, a bare URL) must skip
  * code text themselves: Tiptap's paste rules skip code only through mark exclusion. Typing is safe: input rules skip code marks.
@@ -451,6 +453,13 @@ export function createMarkdownContentKit(options: MarkdownContentKitOptions = {}
           },
           mixable: true,
         } } }
+      },
+      // `[text](url)` links an address or a place in the app; `arr[0](x)` is code.
+      addInputRules() {
+        return (this.parent?.() ?? []).map(rule => new InputRule({ ...rule, handler: props => isLinkTarget(props.match.data?.href) ? rule.handler(props) : null }))
+      },
+      addPasteRules() {
+        return (this.parent?.() ?? []).map(rule => new PasteRule({ find: rule.find, handler: props => isLinkTarget(props.match.data?.href) ? rule.handler(props) : null }))
       },
       // Autolink reads the transaction that fills the editor from the shared document (y-sync) like typing, and linked a bare URL
       // of the first text block on open: the page counted as changed. Only what is typed or pasted is linked. A transaction appended

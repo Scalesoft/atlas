@@ -41,7 +41,7 @@ const typed = (text: string, value?: MarkdownRichValue) => {
 describe('typographic replacement', () => {
   it.each([
     'git commit --amend ', '`git commit -- a', 'https://example.test/b--c ', 'npm run test -- --watch ', 'dotnet run --project src -- help ',
-    'x^2 a^3 (c) (r) (tm) ', '1/2 1/4 2x2 0x10 ', 'a != b += c << d >> e +/- 1 ', 'main...feature ../.. a ...rest ', 'x->y a<-b ', 'Řekl "ahoj" a \'nic\' ',
+    'x^2 a^3 (c) (r) (tm) ', '1/2 1/4 2x2 0x10 ', 'a != b += c << d >> e +/- 1 ', 'main...feature ../.. a ...rest ', 'x->y a<-b ', 'x <- 5 ', 'Řekl "ahoj" a \'nic\' ',
   ])('leaves %j as typed', text => {
     // An address is linked; its characters stay.
     const editor = mount()
@@ -51,6 +51,14 @@ describe('typographic replacement', () => {
 
   it('writes a dash, an arrow and an ellipsis typed between words', () => {
     expect(typed('ano -- ne -> dál... konec')).toEqual(['[ano — ne → dál… konec]'])
+  })
+
+  it('takes the dash of a command written as prose back on Backspace', () => {
+    const editor = mount()
+    type(editor, 'git checkout -- f')
+    expect(editor.getText()).toBe('git checkout — f')
+    editor.view.someProp('handleKeyDown', handle => handle(editor.view, new KeyboardEvent('keydown', { key: 'Backspace' })))
+    expect(editor.getText()).toBe('git checkout -- f')
   })
 
   it('starts a new paragraph on Enter after a fraction', () => {
@@ -70,6 +78,8 @@ describe('typed Markdown', () => {
     ['a * b * c ', ['[a * b * c ]']],
     ['a *b* c', ['[a |italic:b| c]']],
     ['viz [web](https://example.test/a) dál', ['[viz |link:web| dál]']],
+    ['viz [stránka](#/pages/1) dál', ['[viz |link:stránka| dál]']],
+    ['see arr[0](x) y', ['[see arr[0](x) y]']],
     ['README.md setup.py asp.net ', ['[README.md setup.py asp.net ]']],
     ['www.example.com a@example.com ', ['[link:www.example.com| |link:a@example.com| ]']],
   ])('%j', (text, expected) => {

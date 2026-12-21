@@ -41,4 +41,16 @@ describe('the plain text of a copy', () => {
     select('první', 'druhý')
     expect(copied(editor)).toBe('- vní\n- druh')
   })
+
+  it.each([
+    [1, 'cc', 'dd', '3. cc\n   1. xx\n   2. yy\n4. dd'], [5, 'cc', 'dd', '7. cc\n   1. xx\n   2. yy\n8. dd'], [1, 'yy', 'dd', '3. 2. yy\n4. dd'], [1, 'xx', 'yy', '1. xx\n2. yy'],
+  ])(
+    'keeps the numbers of the copied items (from %i, %s to %s)', (start, from, to, text) => {
+      const ol = (attrs: JSONContent['attrs'], ...content: JSONContent[]) => ({ type: 'orderedList', attrs, content })
+      const editor = mount(ol({ start }, li(p('aa')), li(p('bb')), li(p('cc'), ol({}, li(p('xx')), li(p('yy')))), li(p('dd'))))
+      const at: Record<string, number> = {}
+      editor.state.doc.descendants((node, pos) => { if (node.isText) at[node.text!] = pos })
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at[from]!, at[to]! + 2)))
+      expect(copied(editor)).toBe(text)
+    })
 })

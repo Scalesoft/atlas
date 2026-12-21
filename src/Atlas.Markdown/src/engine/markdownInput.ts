@@ -411,18 +411,37 @@ function notifyDegraded(editor: Editor, detail: Parameters<typeof dispatchMarkdo
 
 // „30. 10. 2026 — text“, „3. 5. porada“ or „30. listopadu“: CommonMark reads "30." and "10." as ordered lists. MarkdownToRich.LeadingDate is the same.
 const LEADING_DATE = /^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+(?:(?:0?[1-9]|1[0-2])\.(?=[ \t]|\d{4}|$)|(?:ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince)(?!\p{L})))/iu
+// A line's indent, its bullet or heading marker, and the number of an ordered item (a date with its year is none). MarkdownToRich.ListLine is the same.
+const LIST_LINE = /^([ \t]*)((?:[-*+]|#{1,6})[ \t]+)?(?:([0-9]{1,9})\.(?=[ \t]|$)(?![ \t]+[0-9]{1,2}\.[ \t]*[0-9]{4}))?/
+// A number an item's text starts with („2. 3. patro“): no list right inside the item. MarkdownToRich.ItemTextNumber is the same.
+const ITEM_TEXT_NUMBER = /^([ \t]*[0-9]{1,9}\.[ \t]+[0-9]{1,2})\./
 const FENCE = /^[ \t]*(`{3,}|~{3,})/
 
-/** A Czech date starting a line or a list item outside fenced code with its day escaped, as the writer stores it (MarkdownToRich.EscapeLeadingDates). */
+/**
+ * A Czech date starting a line or a list item outside fenced code with its day escaped, as the writer stores it. A number that continues
+ * an ordered list („1. přízemí“, „2. 3. patro“) is its item with the text „3. patro“, not a date (MarkdownToRich.EscapeLeadingDates).
+ */
 function escapeLeadingDates(markdown: string): string {
-  let fence: string | undefined
+  let fence: string | undefined, blank = false
+  // The last item of each open ordered list.
+  let items: { indent: number; number: number }[] = []
   return markdown.split('\n').map(line => {
     const open = FENCE.exec(line)?.[1]
     if (open && (!fence || open.startsWith(fence))) {
       fence = fence ? undefined : open
       return line
     }
-    return fence ? line : line.replace(LEADING_DATE, '$1$2\\.$3')
+    if (fence) return line
+    if (!line.trim()) { blank = true; return line }
+    const [, lead = '', marker = '', digits] = LIST_LINE.exec(line)!
+    const indent = lead.length + marker.length, number = digits ? Number(digits) : undefined
+    const continues = !marker && items.some(item => item.indent === indent && item.number + 1 === number)
+    const date = LEADING_DATE.test(line), item = number !== undefined && (continues || !date)
+    // A line right below an item continues its text; a bullet, a heading, another item and text after a blank line end the lists at their indent.
+    if (marker || item || blank) items = items.filter(open => open.indent < lead.length)
+    if (item) items.push({ indent, number })
+    blank = false
+    return !date ? line : continues ? line.replace(ITEM_TEXT_NUMBER, '$1\\.') : line.replace(LEADING_DATE, '$1$2\\.$3')
   }).join('\n')
 }
 
