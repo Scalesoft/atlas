@@ -58,6 +58,7 @@ const status = (app: VueWrapper, patch: Partial<Record<keyof typeof synced, unkn
   app.getComponent(DocumentEditor).vm.$emit("collaborationStatus", { ...synced, ...patch }); return flushPromises();
 };
 const leave = async (app: VueWrapper) => { await app.get(".sidebar-space-link").trigger("click"); await flushPromises(); await flushPromises(); };
+const saveState = (app: VueWrapper) => app.get("[data-page-save-state]");
 const typed = (markdown = "Typed text") => ({ account: "ann", pageId: "page-1", title: "Original", markdown: () => markdown });
 const notice = (app: VueWrapper) => app.find("[data-unsent-text]");
 const dialogButton = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find(button => button.textContent?.trim() === name);
@@ -176,6 +177,41 @@ it("saves the title of a page left while its last keystrokes are on their way, o
   await vi.advanceTimersByTimeAsync(20_000); await flushPromises();
   expect(stored).toMatchObject({ title: "Typed title", version: 4 });
   expect(failed).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a lost request", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["a server error", () => response({ detail: "Neočekávaná chyba serveru." }, 500)],
+])("tries a checkpoint again by itself after %s (COLL-9)", async (_, fail) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const app = await start();
+  answerPut = fail;
+  app.getComponent(DocumentEditor).vm.$emit("change"); await flushPromises();
+  await vi.advanceTimersByTimeAsync(1600); await flushPromises();
+  expect(puts).toHaveLength(1);
+  expect(saveState(app).attributes("data-save-state")).toBe("error");
+  answerPut = undefined;
+  await vi.advanceTimersByTimeAsync(1100); await flushPromises();
+  expect(puts).toHaveLength(2);
+  expect(saveState(app).attributes("data-save-state")).toBe("saved");
+});
+
+it("says why saving fails on a press of the state, and tries again from there (COLL-10, COLL-11)", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const app = await start();
+  answerPut = () => response({ detail: "Stránka je příliš velká." }, 400);
+  app.getComponent(DocumentEditor).vm.$emit("change"); await flushPromises();
+  await vi.advanceTimersByTimeAsync(1600); await flushPromises();
+  await saveState(app).get("button").trigger("click"); await flushPromises();
+  expect(document.querySelector("[data-save-state-detail]")!.textContent).toContain("Stránka je příliš velká.");
+  answerPut = undefined;
+  document.querySelector<HTMLButtonElement>("[data-save-state-retry]")!.click(); await flushPromises();
+  expect(puts).toHaveLength(2);
+  expect(saveState(app).attributes("data-save-state")).toBe("saved");
+  // The session failed: nothing more is saved, whatever the last checkpoint said.
+  app.getComponent(DocumentEditor).vm.$emit("change");
+  await status(app, { canSave: false, connection: "failed", error: { message: "[DOCUMENT_FULL] full" } });
+  expect(saveState(app).attributes("data-save-state")).toBe("error");
 });
 
 it("gives editing back once the right to write returned and the tab is looked at (COLL-12)", async () => {

@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import StatusBadge from "./settings/StatusBadge.vue";
+import { Button } from "./ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import type { StatusTone } from "./settings/types";
 import t from "../i18n/components-c";
 
 /**
  * The one state of saving a page or a board that saves by itself (Atlas 3.6-B): Ukládám… / Uloženo / Offline, uloží se po připojení
- * / Offline: psaní je pozastavené / Chyba. A component never says „uloženo“ on its own (3.6-0, rule 8); a failure says what went wrong
- * in `error`. Choose it where work saves in the background; a form saved by its own button keeps SaveBar.
+ * / Offline: psaní je pozastavené / Chyba. A component never says „uloženo“ on its own (3.6-0, rule 8); a failure with a reason (`error`)
+ * is a button that shows it, with „Zkusit znovu“ when the host can (`retry`). Choose it where work saves in the background; a form saved by its own button keeps SaveBar.
  * Uloženo goes quiet by itself (a CSS animation, --atlas-motion-quiet-after): the chip fades to its icon and the word stays for
  * readers of the screen and as the title; the other states are what the reader needs to see and stay in full. A new state mounts a
  * new badge, so the next change brings the full chip back at once.
  */
 export type SaveStateKind = "saving" | "saved" | "offline" | "paused" | "error";
-const props = defineProps<{ state: SaveStateKind; error?: string }>();
+const props = defineProps<{ state: SaveStateKind; error?: string; retry?: () => void }>();
 const shown = (): Record<SaveStateKind, { tone: StatusTone; label: string; icon?: string }> => ({
   saving: { tone: "neutral", label: t.saveState.saving, icon: "loader-circle" },
   saved: { tone: "success", label: t.saveState.saved },
@@ -30,7 +32,16 @@ function fadeIn(el: Element, done: () => void) { el.classList.add("save-state-in
 
 <template>
   <span class="save-state" role="status" aria-live="polite" aria-atomic="true" :data-save-state="state" :title="state === 'error' ? error : state === 'saved' ? badge.label : undefined">
-    <Transition :css="false" @enter="fadeIn">
+    <Popover v-if="state === 'error' && error">
+      <PopoverTrigger as-child>
+        <button type="button" class="save-state-button save-state-in"><StatusBadge size="sm" :tone="badge.tone" :label="badge.label" :icon="badge.icon" /></button>
+      </PopoverTrigger>
+      <PopoverContent class="grid justify-items-start gap-3 text-sm" align="end" data-save-state-detail>
+        <p>{{ error }}</p>
+        <Button v-if="retry" variant="outline" size="sm" type="button" data-save-state-retry @click="retry()">{{ t.suggestions.retry }}</Button>
+      </PopoverContent>
+    </Popover>
+    <Transition v-else :css="false" @enter="fadeIn">
       <StatusBadge :key="state" size="sm" :tone="badge.tone" :label="badge.label" :icon="badge.icon" />
     </Transition>
     <span v-if="state === 'error' && error" class="sr-only">{{ error }}</span>
@@ -39,6 +50,9 @@ function fadeIn(el: Element, done: () => void) { el.classList.add("save-state-in
 
 <style scoped>
 .save-state { display: inline-flex; align-items: center; min-height: 22px; }
+.save-state-button { display: inline-flex; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.save-state-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.save-state-button:active { scale: var(--atlas-press); }
 .save-state :deep([data-tone="neutral"] svg) { animation: atlas-spin var(--atlas-motion-spin) linear infinite; }
 /* Uloženo: full for --atlas-motion-quiet-after, then the fill and the word fade out and the icon stays, muted. The word keeps its room (nothing moves)
    and stays in the page for screen readers; opacity never hides it from them. */

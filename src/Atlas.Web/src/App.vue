@@ -92,7 +92,7 @@ import { animateAtlas, forceReducedMotion, literalMs, motionMs, PROTOTYPE_MS } f
 import SemanticBadge from "./components/search/SemanticBadge.vue";
 import ResultPassage from "./components/search/ResultPassage.vue";
 import { isCollaborationPending, isCollaborationSuperseded, putWithCollaborationRetry, untilProjected } from "./savePage";
-import { documentNotice } from "./documentPresentation";
+import { collaborationErrorText, documentNotice } from "./documentPresentation";
 import type { CollaborationStatus } from "./collaboration";
 import type { CollaborationPeer } from "./collaborationPresence";
 import StatusBadge from "./components/settings/StatusBadge.vue";
@@ -3547,7 +3547,7 @@ const autosave = createCheckpointScheduler(async timed => {
     if (failure instanceof ApiError && failure.status === 403 && page.value) void followPage(page.value.id, true);
     throw failure;
   }
-}, { retry: checkpointWaits });
+}, { retry: failure => checkpointWaits(failure) || isTransientFailure(failure) });
 function checkpointWaits(failure: unknown) { return isCollaborationPending(failure) || isCollaborationSuperseded(failure); }
 watch(canSaveEditor, ready => { if (ready && dirty.value) autosave.changed(); });
 // Back online: what the outage said („Bez připojení…“) is over; the next checkpoint says how saving stands.
@@ -3763,9 +3763,13 @@ const saveState = computed<SaveStateKind | null>(() => {
   if (pageCanWrite.value && (!browserOnline.value || connection === "offline")) return "paused";
   if (savedOnPage.value !== page.value.id && !dirty.value && !checkpointError.value) return null;
   if ((dirty.value || checkpointError.value) && connection === "reconnecting") return "offline";
-  if (checkpointError.value) return "error";
+  // A session that ended for good saves nothing more, whatever the last checkpoint said.
+  if (checkpointError.value || (pageCanWrite.value && connection === "failed")) return "error";
   return dirty.value ? "saving" : "saved";
 });
+const saveError = computed(() => checkpointError.value || collaborationErrorText(collaborationStatus.value?.error?.message ?? ""));
+/** „Zkusit znovu“ of the save state; a session that ended is joined again in the page's own notice. */
+const retrySave = computed(() => collaborationStatus.value?.connection === "failed" ? undefined : () => { void autosave.flush().catch(() => {}); });
 /** The last keystrokes on their way to the shared session (at most 5 s); a checkpoint still not ready then says why. */
 function untilSaveReady(timeoutMs = 5000): Promise<void> {
   if (canSaveEditor.value) return Promise.resolve();
@@ -5351,7 +5355,7 @@ onUnmounted(() => {
               <PageIconPicker :key="`icon:${user.id}:${page.id}`" :page-id="page.id" :user-id="user.id" :can-edit="editable && browserOnline" :decoration="page.decoration" :title="title" :space="currentSpace" @saved="pageDecorationSaved" @preview="decorationPreview = $event" />
               <PageTags :key="`${user.id}:${page.id}`" :page-id="page.id" :user-id="user.id" :page-version="page.version" :initial="page.bundle?.tags?.tags" :can-edit="editable && browserOnline" :can-write="pageCanWrite" @select-tag="openTagSearch" />
               <!-- A writer's row keeps the save state's slot from the first frame: „Ukládám…“ arriving never wraps the row (F1, CLS). -->
-              <span v-if="pageCanWrite || saveState" class="document-save-state"><SaveState v-if="saveState" :state="saveState" :error="checkpointError" data-page-save-state /></span>
+              <span v-if="pageCanWrite || saveState" class="document-save-state"><SaveState v-if="saveState" :state="saveState" :error="saveError" :retry="retrySave" data-page-save-state /></span>
             </div>
             <!-- Without the dock (closed, narrow, phone) the page outline is one quiet row above the text (board 13). It steps
                  aside while the dock is open, whatever its tab, so switching tabs never moves the article. -->
