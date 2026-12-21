@@ -5,6 +5,7 @@ using Atlas.Server.Features.Boards.Contracts;
 using Atlas.Server.Features.Boards.Domain;
 using Atlas.Server.Features.Boards.LiveBlocks;
 using Atlas.Server.Features.Boards.Queries;
+using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Jobs;
 using Atlas.Server.Platform.Linking;
 using Atlas.Server.Platform.Live;
@@ -66,11 +67,13 @@ public sealed class BoardBatchWriter
     private readonly BoardBroadcasts m_broadcasts;
     private readonly IJobRequests m_jobs;
     private readonly DocumentAccessCoordinator m_documents;
+    private readonly Outbox m_outbox;
     private readonly long m_kept;
 
     public BoardBatchWriter(ISession session, AccessChanges changes, LiveRelay relay, ViewSessions views, BoardBroadcasts broadcasts, RetentionOptions retention,
-        IJobRequests jobs, DocumentAccessCoordinator documents)
+        IJobRequests jobs, DocumentAccessCoordinator documents, Outbox outbox)
     {
+        m_outbox = outbox;
         m_session = session;
         m_documents = documents;
         m_jobs = jobs;
@@ -137,7 +140,7 @@ public sealed class BoardBatchWriter
         }
         board.Title = result.Title;
         board.SettingsJson = result.Settings;
-        await BoardItemDocuments.SettleAsync(m_session, m_changes, m_documents, changes, ct);
+        await BoardItemDocuments.SettleAsync(m_session, m_changes, m_documents, m_outbox, changes, ct);
         await RecordAsync(board, authorId, operationId, changes, json, sequence, indexed, ct);
         return new BoardBatchResult(sequence, false);
     }

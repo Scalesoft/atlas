@@ -68,7 +68,8 @@ public sealed class BoardItemLiveWritesHandler(ISession session, ICurrentActor a
 /// <item>Only a batch the actor may make on the board, for the board's own blocks; anything else goes to its own refusal untouched.</item>
 /// <item>The document gate first, then the people's unsaved typing propagated as theirs; typing that cannot be saved refuses the write
 /// (409 <c>collaboration_unsaved</c>), never discarded. Typing of a text the board could never store (longer than the item takes) does
-/// not refuse a write of that text: the written text replaces it (<see cref="UnstorableAsync"/>), else the note stayed shut to every write.</item>
+/// not refuse a write of that text: the written text replaces it (<see cref="UnstorableAsync"/>), else the note stayed shut to every write.
+/// A delete is a write too, so undoing it gives back what was typed; one is never refused over typing that cannot be saved.</item>
 /// <item>The batch's block is taken as a change against the block the board held before the typing was saved (<see cref="BoardProps.MergeBlock"/>):
 /// a whole block from a view that lags the typing changes only what its author changed.</item>
 /// <item>In the batch's own transaction, the block (a text's Markdown read as the editor's, <see cref="BoardItemTextDocument"/>) as one
@@ -84,12 +85,9 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
     public async Task<T> RunAsync<T>(Guid boardId, Guid? operationId, IReadOnlyList<BoardChange>? changes, Func<IReadOnlyList<BoardChange>?, Task<T>> write,
         CancellationToken ct)
     {
-        // A block the batch also deletes is not held: its document ends with it, its editors told after the commit.
         var texts = (changes ?? []).Where(change => change is { Type: "set", ItemId: not null, Text: not null }).Select(change => change.ItemId!.Value).ToHashSet();
-        var blocks = (changes ?? []).Where(BoardItemDocuments.Writes)
-            .Select(change => change.ItemId!.Value)
-            .Except((changes ?? []).Where(change => change is { Type: "delete", ItemId: not null }).Select(change => change.ItemId!.Value))
-            .Distinct().ToArray();
+        var deleted = (changes ?? []).Where(change => change is { Type: "delete", ItemId: not null }).Select(change => change.ItemId!.Value).ToHashSet();
+        var blocks = (changes ?? []).Where(BoardItemDocuments.Writes).Select(change => change.ItemId!.Value).Union(deleted).ToArray();
         if (blocks.Length == 0 || BoardItemLiveWriteScope.Current is not null || services.GetService<ILiveWriteAuthority>() is not { } authority)
         {
             return await write(changes);
@@ -121,8 +119,10 @@ public sealed class BoardItemLiveWrites(LiveDocumentWriter writer, IMessageBus b
             }
             foreach (var (id, hold) in holds)
             {
+                // A delete keeps what cannot be saved in the document's row (BoardItemDocuments.SettleAsync).
                 // Typing over the limit gives way to a written text only with nobody in the document: an editor may be shortening it right now.
                 if (!await propagation.PropagateHeldAsync(hold, id, authority, ct)
+                    && !deleted.Contains(id.ItemId)
                     && !(texts.Contains(id.ItemId) && !writer.HasPeers(id.ToString()) && await UnstorableAsync(id, hold, authority, ct)))
                 {
                     throw new ApiException(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
