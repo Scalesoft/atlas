@@ -2501,6 +2501,9 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
   const route = buildShellHash(access ? { view: "pageAccess", pageId: id, tab: access } : { view: "page", pageId: id, heading, block });
   if (id === page.value?.id) {
     if (!(await leaveProfile(fromHistory))) return;
+    // The reader came back to the open page: another one still on its way must not replace it.
+    navigationVersion++;
+    openingPage.value = false; arriving.value = undefined;
     // Leaving the editor for the access view asks about unsaved changes, like leaving the page.
     if (access && !pageAccessTab.value) {
       if (!guardNavigation(fromHistory, () => void openPage(id, false, false, undefined, access))) return;

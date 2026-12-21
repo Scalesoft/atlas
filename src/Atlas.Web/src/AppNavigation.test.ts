@@ -1,0 +1,62 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, onMounted } from "vue";
+import { flushPromises, type VueWrapper } from "@vue/test-utils";
+import { toast } from "vue-sonner";
+import { emptyDocument } from "./document";
+import { titleText } from "./testing/documentTitle";
+import { jsonResponse as response, loadPageChrome, memoryStorage, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
+
+/*
+ * Going from one view to another: the reader's last step wins, a failure is said where it belongs (the view that did not load, a toast for
+ * an operation, the page's header only for its own saving), and an address the shell refuses is replaced and explained.
+ */
+vi.mock("./components/DocumentEditor.vue", () => ({ __esModule: true, default: defineComponent({
+  props: ["value", "readonly"], emits: ["ready", "change", "collaborationStatus"],
+  setup(_props, { emit, expose }) {
+    expose({ focus: () => true, capture: () => ({ contentJson: "{}", markdown: "", collaborationGeneration: "generation-1" }), navigateToHeading: vi.fn(), selectionActions: () => [] });
+    onMounted(() => { emit("ready"); emit("collaborationStatus", { enabled: true, canSave: true }); });
+    return () => h("div", { class: "edit-content" });
+  },
+}) }));
+const page = (id: string, title: string) => ({ id, spaceId: "space-1", parentId: null, title, version: 1, isPublished: true, publishedVersion: 1,
+  contentJson: JSON.stringify(emptyDocument()), activeFrom: "2026-01-01T08:00:00Z", canEdit: true });
+let pages = [page("page-1", "První článek"), page("page-2", "Druhý článek")];
+let role = "Writer";
+const site: Route = (path, init) => {
+  if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: false, appearance: { layout: "connected", accent: "blue", mode: "system" } });
+  if (path === "/api/spaces") return response([{ id: "space-1", name: "Engineering", role, icon: "book", color: "blue", pinned: true }]);
+  if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: pages });
+  if (path.startsWith("/api/spaces/space-1/contents")) return response({ items: [], summary: { types: {}, relations: {} }, nextCursor: null });
+  const one = path.match(/^\/api\/pages\/([\w-]+)$/);
+  const found = pages.find(item => item.id === one?.[1]);
+  if (one && !init?.method) return found ? response(found) : response({ title: "Nenalezeno" }, 404);
+};
+let wrapper: VueWrapper | undefined;
+const settle = async () => { await flushPromises(); await vi.dynamicImportSettled(); await flushPromises(); };
+beforeAll(async () => { await Promise.all([import("./App.vue"), loadPageChrome()]); }, 60_000);
+beforeEach(() => { pages = [page("page-1", "První článek"), page("page-2", "Druhý článek")]; role = "Writer"; vi.stubGlobal("localStorage", memoryStorage().storage); });
+afterEach(async () => { await vi.dynamicImportSettled(); wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
+async function start(url = "/#/pages/page-1", own?: Route) {
+  wrapper = mountApp({ url, fetch: routedFetch(own, site, sessionRoutes, quietRoutes) });
+  await settle();
+  return wrapper;
+}
+const row = (id: string) => document.querySelector<HTMLElement>(`.tree-page[data-tree-item="${id}"]`)!;
+const go = async (hash: string) => { history.pushState(null, "", hash); window.dispatchEvent(new PopStateEvent("popstate")); await settle(); };
+
+describe("the reader's last step wins", () => {
+  it("stays on the open page when its row is clicked again while another page still loads (FE-3)", async () => {
+    let arrive!: (answer: Response) => void;
+    const app = await start("/#/pages/page-1", path => path === "/api/pages/page-2" ? new Promise(resolve => { arrive = resolve; }) : undefined);
+    row("page-2").click();
+    await settle();
+    expect(app.get(".workspace-bar").attributes("aria-busy")).toBe("true");
+    row("page-1").click();
+    await settle();
+    expect(app.get(".workspace-bar").attributes("aria-busy")).toBe("false");
+    arrive(response(pages[1]));
+    await settle();
+    expect(titleText(app.element)).toBe("První článek");
+    expect(location.hash).toBe("#/pages/page-1");
+  });
+});
