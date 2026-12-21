@@ -173,6 +173,47 @@ describe("BoardTextEditor in its live document", () => {
     expect(JSON.stringify(editor().props("modelValue"))).toContain("Ahoj světe");
   });
 
+  // BOARD-2, BOARD-18: the board says what the shared document says of the typing.
+  it("says while its typing is on the way, waits offline, or cannot go on, and rests a moment after it arrived", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    vi.useFakeTimers();
+    try {
+      const { controller, move } = sharedEditor("Ahoj světe");
+      sharedEditorOf().vm.$emit("created", controller);
+      const said = async (state: Record<string, unknown>) => { move(state); await vi.advanceTimersByTimeAsync(0); return wrapper!.emitted("unsaved")?.at(-1)?.[0]; };
+      expect(await said({ pendingChanges: 1 })).toBe("saving");
+      expect(await said({ pendingChanges: 0 })).toBe("saving");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(wrapper!.emitted("unsaved")!.at(-1)).toEqual([false]);
+      expect(await said({ pendingChanges: 1, connection: "reconnecting", editable: false })).toBe("offline");
+      expect(await said({ pendingChanges: 0, connection: "offline" })).toBe("paused");
+      expect(await said({ connection: "online", editable: true })).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  // The ten seconds a closed editing waits are for a slow server; without a connection its typing would be dropped by them.
+  it("keeps a closed editing's typing until the connection is back, however long that takes", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    const { controller, move } = sharedEditor("Ahoj světe");
+    sharedEditorOf().vm.$emit("created", controller);
+    sharedEditorOf().vm.$emit("change", paragraph("Ahoj světe"), { origin: "local" });
+    move({ pendingChanges: 1, connection: "offline", editable: false });
+    vi.useFakeTimers();
+    try {
+      await wrapper!.trigger("keydown", { key: "Escape" });
+      await wrapper!.setProps({ active: false });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sharedEditorOf()).toBeDefined();
+      expect(wrapper!.emitted("unsaved")!.at(-1)).toEqual(["offline"]);
+      move({ pendingChanges: 0, connection: "online" });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sharedEditorOf()).toBeUndefined();
+      expect(wrapper!.emitted("unsaved")!.at(-1)).toEqual([false]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("edits as before, never joining, when the binding offers no live document", async () => {
     const binding = edit(undefined);
     await flushPromises();

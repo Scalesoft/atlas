@@ -75,6 +75,7 @@ import BoardToolRail from "./canvas/BoardToolRail.vue";
 import BoardZoomControls from "./canvas/BoardZoomControls.vue";
 import { isBoardCard } from "../../boards/objectViews";
 import type { EditPoint } from "../../boards/boardCaret";
+import type { HeldText } from "../../editor/liveDocument";
 import type { EditorView } from "@tiptap/pm/view";
 import { useToast } from "../../composables/useToast";
 import t from "../../i18n/boards";
@@ -126,7 +127,7 @@ const props = withDefaults(defineProps<{
 }>(), { preselect: null, canEdit: false, remote: () => [], canUndo: false, canRedo: false, settings: () => defaultBoardSettings, pickPage: undefined, pickIssues: undefined, pickContacts: undefined, pasteContext: undefined, resolveIssue: undefined, blockHost: undefined, createPage: undefined });
 /** `openDetail`: the object detail of a page card or, at its Diskuse, of any item (its item id), or of the board itself (null). */
 /** `change`'s `coalesce`: the editing whose saves (each pause in typing) are one undo step. */
-const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: []; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: boolean]; selection: [ids: string[]] }>();
+const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: []; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: HeldText]; selection: [ids: string[]] }>();
 
 const flowId = `board-${useId()}`;
 const flow = useVueFlow(flowId);
@@ -1093,12 +1094,13 @@ function editedObject(id: string, edit: Pick<ObjectEdit, "objectId" | "before" |
   gestures++;
   emit("change", [{ type: "object", itemId: id, ...edit }], editingRun(id));
 }
-/** The items whose editor holds typed text not yet saved (U3-1): the board says „Neuloženo“ meanwhile. */
-const holding = new Set<string>();
-function unsaved(id: string, now: boolean) {
-  const before = holding.size > 0;
-  if (now) holding.add(id); else holding.delete(id);
-  if (before !== holding.size > 0) emit("unsaved", holding.size > 0);
+/** The items whose editor holds what is not saved yet (U3-1): the board says so, by the one that changed last. */
+const holding = new Map<string, HeldText>();
+function unsaved(id: string, now: HeldText) {
+  const last = () => [...holding.values()].at(-1) ?? false, before = last();
+  holding.delete(id);
+  if (now) holding.set(id, now);
+  if (before !== last()) emit("unsaved", last());
 }
 function endEdit(id: string) {
   if (editing.value !== id) return;
@@ -1516,6 +1518,12 @@ const onPaneReady = () => fitOpened(false);
 // A slider (an overview's level) keeps its arrows and letters.
 // A connector's segment handle and its label take only their arrows (BoardEdge): the board's other keys (undo, delete, Esc) go on working there.
 const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.("input, textarea, select, [role='slider']:not([data-board-edge-handle], [data-board-edge-label]), [contenteditable]:not([contenteditable='false'])");
+/**
+ * Inside the item whose text or component is being written: its keys and clipboard are its text's, also while its editor is read only
+ * under them (its live document lost the connection, or still loads). A contact's card and the links keep the board's keys: their fields
+ * are `typing`.
+ */
+const inWriting = (target: EventTarget | null) => !!editing.value && (editsText() || byId.value.get(editing.value)?.kind === "block") && !!itemElement(editing.value)?.contains(target as Node | null);
 const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** The controls of a component at rest (a link, a disclosure, a reveal, a download): Tab reaches them from their item. */
 // Not a live requirement: its check, chip and pencil keep their own way through Tab (BoardBlock `live`).
@@ -1604,6 +1612,12 @@ function onKeydown(event: KeyboardEvent) {
   // A page's preview being entered (its editor loads): the keys until the editor has them are not the board's (the letters wait for it in
   // holdKeys); Esc gives it up.
   if (editing.value && byId.value.get(editing.value)?.kind === "page") { event.preventDefault(); if (event.key === "Escape") endEdit(editing.value); return; }
+  if (inWriting(event.target)) {
+    if (event.key === "Escape") { event.preventDefault(); endEdit(editing.value!); }
+    // A letter is no shortcut of the view either (E, its lock); Space may press a control of the component.
+    else if (typedKey(event) && event.key !== " ") event.preventDefault();
+    return;
+  }
   const target = event.target as HTMLElement | null;
   // Linking (L) owns the keys until it ends: no control inside a component takes them meanwhile.
   // A selected connector's handles are its controls as a component's are a node's: Tab reaches the current one (BoardEdge, roving).
@@ -2093,7 +2107,7 @@ function markdownOf(item: BoardViewItem): string | undefined {
   try { return node && blockText?.(node); } catch { return undefined; }
 }
 function onCopy(event: ClipboardEvent, cut = false) {
-  if (typing(event.target) || !event.clipboardData) return;
+  if (typing(event.target) || inWriting(event.target) || !event.clipboardData) return;
   const payload = copyPayload(items.value, withMembers(selectedIds(), items.value), markdownOf);
   if (!payload) return;
   event.preventDefault();
@@ -2102,7 +2116,7 @@ function onCopy(event: ClipboardEvent, cut = false) {
   if (cut) removeSelection(true);
 }
 function onPaste(event: ClipboardEvent) {
-  if (typing(event.target) || !event.clipboardData || !props.canEdit) return;
+  if (typing(event.target) || inWriting(event.target) || !event.clipboardData || !props.canEdit) return;
   event.preventDefault();
   const at = cursor ?? centre();
   const copied = readPayload(event.clipboardData.getData(boardClipboardType));

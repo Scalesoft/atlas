@@ -715,6 +715,32 @@ describe("BoardCanvas: editing", () => {
     expect(changes().at(-1)).toEqual([{ type: "set", itemId: created.id, text: "R4" }]);
   });
 
+  // BOARD-2: offline the shared editor turns read only under the caret, so its root is no writable field: its keys stay the text's.
+  it.each([["a note", "a"], ["a component", "code"]])("runs no shortcut of the board from inside %s being edited whose editor turned read only", async (_kind, id) => {
+    const code: BoardViewItem = { id: "code", kind: "block", x: 400, y: 0, width: 300, height: 200, z: 2, props: { block: { type: "codeBlock", content: [{ type: "text", text: "a" }] } } };
+    const board = canvas({ items: [note("a"), code] });
+    flow().vm.$emit("nodeDoubleClick", { node: { id } });
+    await nextTick();
+    const text = node(id).element.appendChild(document.createElement("div"));
+    text.setAttribute("contenteditable", "true");
+    text.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve)); // the editor has taken the keys
+    text.setAttribute("contenteditable", "false");
+    const host = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    board.element.addEventListener("keydown", host as unknown as EventListener);
+    for (const pressed of ["Backspace", "Delete", "n", "ArrowRight"]) key(text, { key: pressed });
+    // „E“ would lock the board (BoardView reads it after the canvas).
+    key(text, { key: "e" });
+    expect(host).toHaveLastReturnedWith(true);
+    key(text, { key: "z", ctrlKey: true });
+    text.dispatchEvent(clipboardEvent("cut", {}));
+    await nextTick();
+    expect(wrapper!.emitted("change")).toBeUndefined();
+    expect(wrapper!.emitted("undo")).toBeUndefined();
+    expect(board.get('[data-board-tool="select"]').attributes("aria-pressed")).toBe("true");
+    expect(node(id).get(".board-node").classes()).toContain("is-editing");
+  });
+
   // U3-1: the text being edited reaches the board while the editing goes on, and the board knows while it holds unsaved text.
   it("saves a text while it is edited, keeps the editing, and says while an editor holds unsaved text", async () => {
     canvas();

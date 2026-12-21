@@ -32,6 +32,8 @@
 .board-text.is-inline .dh-wrap { display: none !important; }
 /* The page's footer (keyboard hint, fullscreen) belongs to a page, not to an item on a board. */
 .board-text.board-text.md-editor .paper-footer { display: none; }
+/* The connection is the board's to say (BoardView `badge`): the editor's own card is larger than a note and cut at its edge. */
+.board-text.board-text.md-editor .md-editor-connection-anchor { display: none; }
 /* The renderer's own rule for its text, for the plain paragraph that skips the renderer (BoardMarkdown). */
 .board-text.is-plain .ProseMirror { cursor: default; }
 /* A reader's selected text at rest: its words are selected and copied as on a page (contract J2.5), as in its editor. */

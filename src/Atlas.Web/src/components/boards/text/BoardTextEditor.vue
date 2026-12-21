@@ -21,7 +21,7 @@ import { boardTextInput, flattenInlineMarkdown, keepBoardLinks, restingSpellchec
 import type { TextBinding } from "./textBinding";
 import { createSavePause } from "../savePause";
 import { placeCaret, type EditPoint } from "../../../boards/boardCaret";
-import { useLiveDocument } from "../../../editor/liveDocument";
+import { useLiveDocument, type HeldText } from "../../../editor/liveDocument";
 import "./boardTextSurface.css";
 
 /**
@@ -79,8 +79,8 @@ const props = withDefaults(defineProps<{
   /** Where the editing was aimed (that word, that place); the end of the text without it. */
   at?: EditPoint;
 }>(), { inline: false, ariaLabel: t.textEditor.label, host: () => inertBlockHost, entities: true, active: true });
-/** `unsaved`: whether the editor holds typed text its binding's `save` has not yet received (the board says „Neuloženo“). */
-const emit = defineEmits<{ commit: [markdown: string]; cancel: []; unsaved: [holding: boolean] }>();
+/** `unsaved`: what the editor holds that is not saved yet (`HeldText`); true: typed text its binding's `save` has not yet received (the board says „Neuloženo“). */
+const emit = defineEmits<{ commit: [markdown: string]; cancel: []; unsaved: [holding: HeldText] }>();
 
 const theme = useEditorTheme();
 // A board text as the editor shows it: read as a page reads Markdown, without the links a board text may not keep.
@@ -183,6 +183,7 @@ let holding = false;
 function hold(now: boolean) {
   if (holding !== now) emit("unsaved", holding = now);
 }
+watch(() => shared?.held.value, held => { if (held !== undefined) emit("unsaved", held || holding); });
 function changed(_value: MarkdownRichValue, { origin }: { origin: "local" | "remote" }) {
   if (origin !== "local" || done) return;
   edited = true;
@@ -430,6 +431,7 @@ onBeforeUnmount(() => {
   // Taken away mid-edit (the item went, the board closed): what was typed still reaches the binding, cut to the limit if it must be.
   finish(true);
   shared?.close();
+  if (shared?.held.value) emit("unsaved", false);
 });
 defineExpose({ finish: () => finish() });
 </script>

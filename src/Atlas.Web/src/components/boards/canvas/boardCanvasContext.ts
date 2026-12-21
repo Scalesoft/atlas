@@ -5,6 +5,7 @@ import type { BoardViewItem } from "../../../boards/boardSession";
 import type { BoardBlockHost } from "../../../boards/editorBlocks";
 import type { Highlight, LinkMark, NodeMark } from "../../../boards/boardNeighbours";
 import type { EditPoint } from "../../../boards/boardCaret";
+import type { HeldText } from "../../../editor/liveDocument";
 import type { Point } from "../../../boards/boardRoute";
 import type { RoutedConnector } from "../../../boards/boardRouting";
 
@@ -52,7 +53,7 @@ export interface BoardCanvasContext {
   /** Ends the edit of `id` without a change. */
   endEdit(id: string): void;
   /** Whether the editor of `id` holds typed text not yet saved. */
-  unsaved(id: string, holding: boolean): void;
+  unsaved(id: string, holding: HeldText): void;
   resizing(id: string, geometry: Geometry): void;
   resized(id: string): void;
   open(item: BoardViewItem): void;

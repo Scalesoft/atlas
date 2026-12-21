@@ -24,7 +24,7 @@ import { kindOfNode } from "../../../overview/overviewKinds";
 import OverviewReadCard from "../../../overview/OverviewReadCard.vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 import { createSavePause } from "../savePause";
-import { useLiveDocument } from "../../../editor/liveDocument";
+import { useLiveDocument, type HeldText } from "../../../editor/liveDocument";
 import { createCollaborationPresence } from "../../../collaborationPresence";
 import { clearEditorUndo, setEditorUndo } from "../../../boards/editorUndo";
 import { sameJson } from "../../../boards/boardModel";
@@ -86,7 +86,7 @@ const props = withDefaults(defineProps<{
   itemId?: string;
 }>(), { editing: false, host: () => inertBlockHost, ariaLabel: t.block.label, readonly: false, fit: false });
 /** `save`: the block so far while it is edited (the editing goes on); `unsaved`: whether the editor holds a change not yet saved. */
-const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: boolean];
+const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: HeldText];
   /** The editing in the live document as one history step: the block as it was opened, and as it was closed. */
   record: [before: BoardBlockNode, after: BoardBlockNode] }>();
 
@@ -288,6 +288,7 @@ let holding = false;
 function hold(now: boolean) {
   if (holding !== now) emit("unsaved", holding = now);
 }
+watch(shared.held, held => emit("unsaved", held || holding));
 // An edited item keeps only its first block: the root's `data-md-single-block` has a plugin add to that block, not after it.
 /** The edited block as the board would store it, when it differs from what the board holds; none for a deleted block. */
 function changedNode() {
@@ -534,6 +535,7 @@ onBeforeUnmount(() => {
   clearEditorUndo(undoToken);
   // Taken away mid-edit (the canvas stopped drawing the node, the board closed): the change still reaches the canvas.
   finish();
+  if (shared.held.value) emit("unsaved", false);
 });
 
 /** A press on a control or link inside the rendered block belongs to it, not to the canvas (no drag, no selection change). */

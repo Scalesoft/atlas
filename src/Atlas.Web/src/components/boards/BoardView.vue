@@ -18,6 +18,7 @@ import { boardBatchStore } from "../../boards/boardBatchStore";
 import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { editorUndo } from "../../boards/editorUndo";
+import type { HeldText } from "../../editor/liveDocument";
 import { lazyComponent } from "../../lazyComponent";
 import { holdUnsavedWork } from "../../lib/unsavedWork";
 import type { CollaborationPeer } from "../../collaborationPresence";
@@ -93,7 +94,7 @@ const leaving = () => { if (document.visibilityState === "hidden") session.flush
 window.addEventListener("pagehide", session.flushOnHide);
 document.addEventListener("visibilitychange", leaving);
 onUnmounted(() => { window.removeEventListener("pagehide", session.flushOnHide); document.removeEventListener("visibilitychange", leaving); });
-onUnmounted(holdUnsavedWork(() => !!session.state.pending || holdingText.value));
+onUnmounted(holdUnsavedWork(() => !!session.state.pending || (!!holdingText.value && holdingText.value !== "paused")));
 // The shell routes by the address (App.vue goBack / home do the same for an unavailable page).
 const goHome = () => { location.hash = "#/library/spaces"; };
 const goBack = () => { if (history.length > 1) history.back(); else goHome(); };
@@ -117,20 +118,23 @@ const badge = computed<{ save: SaveStateKind } | { tone: StatusTone; label: stri
   if (current.signedOut) return { tone: "danger", label: t.view.signedOut, icon: "lock" };
   if (current.blocked) return { save: "error" };
   if (!current.canEdit) return { tone: "neutral", label: t.view.readOnly, icon: "eye" };
+  // The text being written is read only until its connection is back; its own channel may know before the board's.
+  if (holdingText.value === "paused") return { save: "paused" };
   if (current.offline || current.connection === "offline" || current.connection === "reconnecting")
-    return current.pending ? { save: "offline" } : { tone: "warning", label: t.view.offline, icon: "triangle-alert" };
+    return current.pending || holdingText.value ? { save: "offline" } : { tone: "warning", label: t.view.offline, icon: "triangle-alert" };
   if (current.pending) return { save: "saving" };
+  if (typeof holdingText.value === "string") return { save: holdingText.value };
   if (holdingText.value) return { tone: "warning", label: t.view.unsaved, icon: "pencil" };
   if (current.liveRefused) return { tone: "warning", label: t.view.noLive, icon: "triangle-alert" };
   // „Uloženo“ once something was saved in this view, as a page says it: opening a board sends only its visit.
   return savedHere.value ? { save: "saved" } : null;
 });
 
-/** An editor on the board holds typed text it has not yet saved (it saves after a pause and when the page is hidden). */
-const holdingText = ref(false);
+/** What an editor on the board holds that is not saved yet (it saves after a pause and when the page is hidden, or in its live document). */
+const holdingText = ref<HeldText>(false);
 /** A change of this view went to the server (a batch, or typed text in a live document). */
 const savedHere = ref(false);
-watch(() => !!state.value?.pending || holdingText.value, saving => { if (saving) savedHere.value = true; });
+watch(() => !!state.value?.pending || (!!holdingText.value && holdingText.value !== "paused"), saving => { if (saving) savedHere.value = true; });
 
 const picking = shallowRef<((page: { id: string; title: string } | null) => void) | null>(null);
 function pickPage() {

@@ -113,6 +113,24 @@ it("says „Neuloženo“ while an editor on the board holds typed text not yet 
   expect(wrapper.get("[data-board-status]").text()).toBe("Uloženo");
 });
 
+// BOARD-2, BOARD-18: what an item's live document says of the typing is the badge's too, also before the board's own channel notices.
+it("says that writing is paused, waits or goes out while a text is edited in its live document", async () => {
+  const { views, opener } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(async () => { throw new Error("not sent in this test"); }), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } });
+  await flushPromises();
+  opener.status!("online");
+  const says = async (held: unknown) => { wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("unsaved", held); await nextTick(); return wrapper!.get("[data-board-status]").text(); };
+  expect(await says("saving")).toBe("Ukládám…");
+  expect(await says("offline")).toBe("Offline, uloží se po připojení");
+  expect(hasUnsavedWork()).toBe(true);
+  expect(await says("paused")).toBe("Offline: psaní je pozastavené");
+  expect(hasUnsavedWork()).toBe(false);
+  opener.status!("offline");
+  await nextTick();
+  expect(wrapper.get("[data-board-status]").text()).toBe("Offline: psaní je pozastavené");
+});
+
 it("zooms the board, not the browser page, with Ctrl and the wheel anywhere while the board is open", async () => {
   const { views } = fakeViews();
   const api = { get: vi.fn(async () => board), submit: vi.fn(), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
