@@ -2885,9 +2885,9 @@ function boardMeta(meta: { spaceId: string; title: string; canEdit: boolean }) {
   const node = pagesBySpace.value[meta.spaceId]?.find(item => item.id === id);
   if (node && node.title !== meta.title) node.title = meta.title;
 }
-/** „Zpět“ of a page or board just moved to the trash, only for who may restore it (space Admin, wiki admin); the others are told an admin can. Back at its old place. */
+/** „Zpět“ of a page or board just moved to the trash, only for who may restore it (space Admin, wiki admin); the others are told who can. Back at its old place. */
 function trashUndo(space: Space, id: string, type: "page" | "board", subtree = false) {
-  if (!user.value?.isWikiAdmin && space.role !== "Admin") return {};
+  if (!user.value?.isWikiAdmin && space.role !== "Admin") return { undo: undefined };
   return { undo: () => void run(async () => {
     const trash = await organizationApi.trashList(space.id), item = trash.items.find(candidate => candidate.id === id);
     if (!item) throw new Error(t.toast.trashedGone);
@@ -2909,7 +2909,8 @@ async function trashBoard() {
     libraryRefresh.value++;
     await selectSpace(space);
     try { await loadTree(space.id); } catch { /* The space overview reports a tree it cannot load. */ }
-    toaster.success(t.toast.boardInTrash, trashUndo(space, id, "board"));
+    const back = trashUndo(space, id, "board");
+    toaster.success(back.undo ? t.toast.boardInTrash : t.toast.boardInTrashOfAdmin, back);
   } catch (failure) {
     boardTrashError.value = errorMessage(failure);
   } finally { boardTrashBusy.value = false; }
@@ -3094,10 +3095,12 @@ async function organizationChanged(change: OrganizationChanged) {
   if (change.kind === "move") announceMove(space.id, moved, change.titleOrderCancelled);
   if (page.value && change.affectedIds.includes(page.value.id)) {
     if (change.kind === "trash") {
-      const trashed = page.value.id;
+      const { id: trashed, isPublished } = page.value;
       dirty.value = false;
       await selectSpace(space);
-      toaster.success(t.toast.pageInTrash, trashUndo(space, trashed, "page", change.affectedIds.length > 1));
+      const back = trashUndo(space, trashed, "page", change.affectedIds.length > 1);
+      // A page never published is in the trash of its owner and of a wiki admin only (ListPageTrashHandler).
+      toaster.success(back.undo ? t.toast.pageInTrash : isPublished ? t.toast.pageInTrashOfAdmin : t.toast.draftInTrash, back);
     } else if (change.kind === "untrash" && pageGone.value === page.value.id) {
       await reopenPage(page.value.id);
     } else {
@@ -3781,7 +3784,14 @@ const publicationContextKeyOf = () => publicationContextKey.value;
 // The same for the publish button: the shared session's sync flips canSaveEditor twice a keystroke.
 const publishDisabledOf = () => pending.value || !canPublishSoon.value;
 const publishAssistant=usePublishAssistant({page,checkAllowed:computed(()=>editable.value && aiCapabilities.value.publishCheck),summaryAllowed:computed(()=>editable.value && aiCapabilities.value.changeSummary),prepare:preparePublication,snapshot:()=>editor.value?.capture().contentJson ?? "",contextKey:publicationContextKey});
-const ordinaryPublicationChecks=createPublicationChecks({page:()=>page.value,save:preparePublication});
+/** The page's parent while readers do not see it: their tree then has the page in the root. Said once, before the first publication. */
+function unpublishedParent() {
+  const child = page.value;
+  if (!child?.parentId || child.publishedVersion !== null) return undefined;
+  const parent = pagesBySpace.value[child.spaceId]?.find(node => node.id === child.parentId);
+  return parent && !parent.isPublished ? { id: parent.id, title: parent.title } : undefined;
+}
+const ordinaryPublicationChecks=createPublicationChecks({page:()=>page.value,save:preparePublication,unpublishedParent});
 const publicationChecks=()=>{publishAssistant.startSpelling();return ordinaryPublicationChecks();};
 /** Resolves `true` once published and `false` when nothing was; rejects with the failure for the publish panel. */
 async function publish(changeSummary: string | null = null) {

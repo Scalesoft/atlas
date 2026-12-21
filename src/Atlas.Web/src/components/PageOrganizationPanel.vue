@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
   <ConfirmDialog v-if="page && (startWithTrash || confirmTrash)" :open="dialogOpen && confirmTrash" :title="t.org.trashPageTitle" :confirm-label="t.org.moveToTrash" confirm-icon="trash"
     :busy="busy" :error="error || (!allowed ? t.org.orgAvailable : undefined)"
     :confirm-disabled="!allowed || loading || conflict || !tree || (hasChildren && !includeSubtree)" @confirm="trash" @cancel="close" @closed="startWithTrash && emit('close')">
-    <p><strong><InlineMarkdown :text="page.title" /></strong> {{ t.org.trashNoteTitled }}<template v-if="boardsBelow">{{ " " + t.org.trashBoards(boardsBelow) }}</template></p>
+    <p><strong><InlineMarkdown :text="page.title" /></strong> {{ page.isPublished ? t.org.trashNoteTitled : t.org.trashNoteDraft }}<template v-if="boardsBelow">{{ " " + t.org.trashBoards(boardsBelow) }}</template></p>
     <template v-if="hasChildren">
       <Label class="organization-check"><input v-model="includeSubtree" type="checkbox" />{{ t.org.includeSubtree(excluded.size - 1, excluded.size) }}</Label>
       <p class="help">{{ t.org.hasSubpages }}</p>

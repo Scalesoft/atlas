@@ -249,6 +249,7 @@ const ownAccess = computed(() => {
             <dt>{{ t.side.lastPublished }}</dt><dd data-publication-last>{{ publicationLast }}</dd>
           </dl>
           <OptionPills v-if="publication.canChange" :model-value="publication.mode ?? 'inherit'" :label="t.side.publicationOfPage" :options="publicationChoices" :disabled="publicationSaving || publicationOf !== pageId" data-publication-choice @update:model-value="setPublication" />
+          <p v-if="publication.effective !== 'Manual' && publication.publishedVersion === null" class="page-side-note" data-publication-waits>{{ t.side.publicationWaits }}</p>
         </template>
       </section>
       <!-- Ověřování under Publikace, the same pills: the page's own interval, by the space, or never. Editors only; the others read the facts above. -->

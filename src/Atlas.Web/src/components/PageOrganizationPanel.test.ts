@@ -119,6 +119,12 @@ describe("page organization", () => {
     expect(organizationApi.trash).toHaveBeenCalledWith('page', true, 7, 3);
     expect(wrapper!.emitted('changed')).toEqual([[{ kind: 'trash', affectedIds: ['page', 'child'] }]]);
   });
+  it("does not promise the space's administrator for a page that was never published (CONCEPT-1)", async () => {
+    await open({ startWithTrash: true });
+    expect(document.querySelector("dialog")!.textContent).toContain("Správce ji může obnovit");
+    wrapper!.unmount(); await open({ startWithTrash: true, page: { ...page, isPublished: false } });
+    expect(document.querySelector("dialog")!.textContent).toContain("Správce wiki ji může obnovit");
+  });
   // The move to another space is a collapsed option: open it, then pick the space from the searchable list.
   async function pickTargetSpace(onlyOptions = false) {
     await wrapper!.get("[aria-controls=organization-transfer-reveal]").trigger("click"); await flushPromises();

@@ -91,6 +91,18 @@ describe("PageSidePanel", () => {
     expect(reader.find("[data-publication-changes]").exists()).toBe(false);
   });
 
+  it("says that Živě and Automaticky start with the first publication, until the page has one (CONCEPT-5)", async () => {
+    const note = async (extra: object) => {
+      const wrapper = mount(PageSidePanel, { props: { ...base, tab: "outline", connections, publicationApi: publicationApi(publication(extra)) } });
+      await flushPromises();
+      return wrapper.find("[data-publication-waits]");
+    };
+    expect((await note({ mode: "Live", effective: "Live", publishedVersion: null, publishedAt: null })).text()).toBe("Začne platit první publikací. Do té doby čtenáři stránku neuvidí.");
+    expect((await note({ mode: "Automatic", effective: "Automatic", publishedVersion: null, publishedAt: null })).exists()).toBe(true);
+    expect((await note({ mode: "Live", effective: "Live" })).exists()).toBe(false);
+    expect((await note({ publishedVersion: null, publishedAt: null })).exists()).toBe(false);
+  });
+
   it("keeps the last publication on screen across a page switch until the new one arrives, unchangeable meanwhile (dock CLS)", async () => {
     let answer!: (value: never) => void;
     const api = publicationApi();

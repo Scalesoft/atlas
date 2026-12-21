@@ -26,6 +26,7 @@ const rich = (...content: unknown[]) => JSON.stringify({ format: "atlas-rich", v
 const text = (value: string) => ({ type: "text", text: value });
 const withPassword = rich({ type: "heading", attrs: { level: 2 }, content: [text("Přístup")] }, { type: "paragraph", content: [text(`Účet admin, heslo ${PASSWORD}`)] });
 const plain = rich({ type: "paragraph", content: [text("Postup bez nálezů.")] });
+let parent: Page | undefined;
 const page: Page = { id: "page-1", spaceId: "space-1", parentId: null, title: "VPN z mobilu", version: 2,
   isPublished: false, publishedVersion: null, contentJson: plain, activeFrom: "2026-10-04T08:00:00Z", canEdit: true };
 
@@ -53,14 +54,14 @@ async function start(content: string, check: Route, me: Record<string, unknown> 
     if (path.startsWith("/api/pages/page-1/publication-check")) { const answer = check(path, init); if (answer) return answer; }
     if (path === "/api/pages/page-1" && init?.method === "PUT") {
       const body = JSON.parse(init.body as string);
-      return response({ ...page, title: body.title, contentJson: body.contentJson, version: 3 });
+      return response({ ...page, parentId: parent?.id ?? null, title: body.title, contentJson: body.contentJson, version: 3 });
     }
     if (path === "/api/pages/page-1/publish") return response({ ...page, version: 3, isPublished: true, publishedVersion: 3 });
     if (path === "/api/spaces/space-1/tree/sort") return new Promise<Response>(resolve => { sorted = () => resolve(response({ version: 1, affectedIds: [] })); });
     if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: false, appearance: { layout: "connected", accent: "blue", mode: "system" }, ...me });
     if (path === "/api/spaces") return response([{ id: "space-1", name: "Team", role: "Writer", icon: "book", color: "blue" }]);
-    if (path === "/api/pages/page-1") return response(page);
-    if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: [{ ...page, sortOrder: 1024, canEdit: true }] });
+    if (path === "/api/pages/page-1") return response({ ...page, parentId: parent?.id ?? null });
+    if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: [...(parent ? [{ ...parent, sortOrder: 1024, canEdit: true }] : []), { ...page, parentId: parent?.id ?? null, sortOrder: 2048, canEdit: true }] });
     if (path === "/api/spaces/space-1/pages") return response([page]);
     if (path.startsWith("/api/pages/page-1/connections")) return response({ linksHere: { items: [], total: 0 } });
   };
@@ -81,9 +82,17 @@ const writes = () => requests.filter(request => (request.method !== "GET" && !re
 const published = () => requests.filter(request => request.path === "/api/pages/page-1/publish");
 const linkCheck = (links: unknown[]): Route => () => Promise.resolve(response({ version: 3, links }));
 
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
+afterEach(() => { parent = undefined; wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 
 describe("publication check in the shell", () => {
+  it.each([[false, ["Nadřazená stránka „Provoz“ není publikovaná. Čtenáři uvidí tuto stránku v kořeni prostoru."]], [true, undefined]])("warns before the first publication under a parent readers do not see (parent published: %s)", async (isPublished, expected) => {
+    parent = { ...page, id: "parent", title: "Provoz", isPublished };
+    const app = await start(plain, linkCheck([]));
+    await publishClick(app);
+    if (expected) await vi.waitFor(() => expect(panel()).not.toBeNull());
+    expect(panel() ? findings() : undefined).toEqual(expected);
+    expect(published()).toHaveLength(expected ? 0 : 1);
+  });
   it.each([{ links: [] }, { links: [{ targetPageId: "missing", state: "unavailable", title: null }] }])("discards a publication check after navigating to another page (%j)", async ({ links }) => {
     let complete!: (response: Response) => void;
     const app = await start(plain, () => new Promise<Response>(resolve => { complete = resolve; }));

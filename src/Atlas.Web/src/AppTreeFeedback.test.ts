@@ -52,6 +52,8 @@ const site: Route = (path, init) => {
     return held ? held.then(() => answer) : answer;
   }
   if (one && !init?.method) return response(tree.find(item => item.id === one[1]));
+  if (path === "/api/pages/page-1/trash") return response({ version: 2, affectedIds: ["page-1"] });
+  if (path.startsWith("/api/spaces/space-1/trash?")) return response({ spaceId: "space-1", version: 1, items: [], hasMore: false });
   if (path.startsWith("/api/search?")) return response({ items: [], spaces: [], hasMore: false });
 };
 
@@ -243,6 +245,23 @@ describe("the tree says what it did, with Zpět", () => {
     expect(row("page-2").textContent).toContain("Nový název");
   });
 
+  // CONCEPT-1: a writer cannot restore it, and for a page never published neither can a space Admin who does not own it.
+  it.each([
+    [true, "Stránka byla přesunuta do koše. Obnovit ji může správce prostoru."],
+    [false, "Koncept byl přesunut do koše. Obnovit ho může správce wiki."],
+  ])("tells a writer truly who can restore the page just trashed (published: %s)", async (published, text) => {
+    tree[0]!.isPublished = published;
+    try {
+      const success = vi.spyOn(toast, "success");
+      await start();
+      key(row("page-1"), { key: "Delete" });
+      await settle();
+      await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("[data-confirm-action]")?.disabled).toBe(false));
+      document.querySelector<HTMLButtonElement>("[data-confirm-action]")!.click();
+      await settle();
+      expect(success).toHaveBeenCalledWith(text, expect.not.objectContaining({ action: expect.anything() }));
+    } finally { tree[0]!.isPublished = true; }
+  });
   it("moves a space to the trash and Zpět restores it: the wiki admin who trashed it may always take it back", async () => {
     const success = vi.spyOn(toast, "success");
     wikiAdmin = true;

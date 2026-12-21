@@ -85,6 +85,13 @@ describe("server publication check", () => {
 describe("publication check run", () => {
   const page = { id: "page-1", version: 4, contentJson: rich(heading(2, "Přístup"), paragraph(text(`heslo ${PASSWORD}`))) };
 
+  it("tells the author that readers find the page in the root while its parent is unpublished (CONCEPT-6)", () => {
+    const page = { id: "page-1", version: 3, contentJson: rich(paragraph(text("Obsah."))) };
+    const local = (parent?: { id: string; title: string }) => createPublicationChecks({ page: () => page, save: async () => true, fetchCheck: async () => [], unpublishedParent: () => parent })()!.local;
+    expect(local({ id: "parent", title: "**Provoz**" })).toEqual([{ id: "parent:parent", severity: "info",
+      text: "Nadřazená stránka „Provoz“ není publikovaná. Čtenáři uvidí tuto stránku v kořeni prostoru.", openHref: "#/pages/parent" }]);
+    expect(local()).toEqual([]);
+  });
   it("continues with local findings when the server check times out or fails", async () => {
     vi.useFakeTimers();
     const hanging = vi.fn((_id: string, _version: number, signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))));
