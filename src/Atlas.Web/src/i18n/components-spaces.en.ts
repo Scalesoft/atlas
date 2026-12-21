@@ -117,6 +117,7 @@ const en: SpacesMessages = {
     viewList: "List",
     viewGraph: "Links",
     publishing: (completed, total) => `Publishing ${completed} of ${total}…`,
+    selectDrafts: "Select drafts",
     publishSelected: (count) => `Publish selected (${count})`,
     publishNote: "Readers see published pages according to the space's access. Changing the filter clears the selection.",
     publishProgress: (busy, completed, total) => `${busy ? "Publishing" : "Published"}: ${completed} of ${total} pages.`,

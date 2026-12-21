@@ -83,6 +83,7 @@ const cs = {
     favoriteBoard: "Oblíbená tabule",
     lastOpened: "Naposledy otevřeno",
     lastPublished: "Naposledy publikováno",
+    lastChanged: "Poslední změna",
     loaded: (count: number) => `Načtené stránky: ${count}.`,
     loadMore: "Načíst další stránky",
   },

@@ -82,6 +82,7 @@ const en: PersonalMessages = {
     favoriteBoard: "Favorite board",
     lastOpened: "Last opened",
     lastPublished: "Last published",
+    lastChanged: "Last change",
     loaded: (count: number) => `Loaded pages: ${count}.`,
     loadMore: "Load more pages",
   },

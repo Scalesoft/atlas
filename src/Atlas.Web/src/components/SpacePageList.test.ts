@@ -63,6 +63,8 @@ it('allows a subset selection and offers no publishing controls to readers', asy
   await show();
   // Nothing ticked yet: no bar, only „Vybrat zobrazené“ above the table.
   expect(wrapper.find('[data-bulk-bar]').exists()).toBe(false);
+  // Only drafts can be ticked here, so the box says so (SHELL-22).
+  expect(wrapper.get('.bulk-select-all').text()).toMatch(/^Vybrat koncepty \(\d+\)$/);
   await wrapper.get('[role=checkbox][aria-label="Vybrat: Druhý koncept"]').trigger('click');
   await wrapper.get('button[data-publish]').trigger('click'); await flushPromises();
   expect(post).toHaveBeenCalledExactlyOnceWith('/pages/second/publish', { expectedVersion: 7, refuseUnsavedLiveEdits: true });

@@ -14,6 +14,11 @@ const list = (ids: string[], nextOffset: number | null = null): LibraryList => (
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.resetAllMocks(); });
 
 describe("personal library", () => {
+  it("dates a draft by the change its list is sorted by, published before or not (SHELL-22)", async () => {
+    vi.mocked(personalLibraryApi.list).mockResolvedValue({ items: [{ ...item("a"), publishedAt: null, changedAt: "2026-09-07T10:00:00Z" }, { ...item("b"), changedAt: "2026-09-08T10:00:00Z" }], hasMore: false, nextOffset: null });
+    wrapper = mount(PersonalLibraryPanel, { props: { tab: "drafts" } }); await flushPromises();
+    expect(wrapper.findAll("time").map(time => time.attributes("datetime"))).toEqual(["2026-09-07T10:00:00Z", "2026-09-08T10:00:00Z"]);
+  });
   it("shows the publication channel on the updates tab only", async () => {
     const channelItem = { ...item("a"), publicationChannel: "mcp", publicationApiToken: { id: "t", name: "Claude Code – notebook", revoked: false } };
     vi.mocked(personalLibraryApi.list).mockResolvedValue({ items: [channelItem, { ...item("b"), publicationChannel: "web" }], hasMore: false, nextOffset: null });

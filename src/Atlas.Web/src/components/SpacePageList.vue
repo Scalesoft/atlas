@@ -345,7 +345,7 @@ async function publish() {
         <FilterMenu v-model="relation" :options="relationOptions()" :label="t.content.relation" icon="network" data-content-relation />
         <OptionPills v-model="view" segmented class="content-view-switch" :options="viewOptions()" :label="t.content.viewLabel" hide-label />
       </div>
-      <BulkSelectBar v-if="view === 'list'" class="content-bulk" :selection="selection" :disabled="busy">
+      <BulkSelectBar v-if="view === 'list'" class="content-bulk" :selection="selection" :all-label="t.content.selectDrafts" :disabled="busy">
         <Button data-publish variant="default" size="sm" :disabled="busy || !chosen.length" @click="publish"><AtlasIcon name="published" :size="15" />{{ busy ? t.content.publishing(completed, total) : t.content.publishSelected(chosen.length) }}</Button>
         <p class="content-bulk-note">{{ t.content.publishNote }}</p>
       </BulkSelectBar>

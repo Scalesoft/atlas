@@ -120,6 +120,7 @@ const cs = {
     viewList: "Seznam",
     viewGraph: "Vazby",
     publishing: (completed: number, total: number) => `Publikování ${completed} z ${total}…`,
+    selectDrafts: "Vybrat koncepty",
     publishSelected: (count: number) => `Publikovat vybrané (${count})`,
     publishNote: "Publikované stránky uvidí čtenáři podle přístupů prostoru. Změna filtru zruší výběr.",
     publishProgress: (busy: boolean, completed: number, total: number) => `${busy ? "Publikování" : "Publikováno"}: ${completed} z ${total} stránek.`,
