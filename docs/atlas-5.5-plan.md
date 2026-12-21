@@ -1,7 +1,7 @@
 # Atlas 5.5 — roadmapa (rozpracováno)
 
 Stav: **otevřeno 2026-12-08**, 2026-12-21 rozšířeno o výsledek celkového auditu (§ 9–14). Drobné a střední nálezy auditu
-se opravují hned; sem patří jen velké věci. Rozsah auditních témat je **návrh**, potvrdí ho vlastník (§ 14). Rozsah mobilní
+vyjdou jako oprava **5.4.2**; sem patří jen velké věci. Rozsah auditních témat je **návrh**, potvrdí ho vlastník (§ 14). Rozsah mobilní
 linie se potvrdí po bráně spiku editoru (§ 1.3), asi dva týdny po začátku.
 
 Kódové jméno: **(bude vybráno)**, návrh **Xenial Ximenia** („pohostinný“ sedí k verzi o spolupráci;
@@ -580,7 +580,7 @@ sloučení dvojích pravidel CSS mezi `shell.css` a `refresh.css`.
 ## 13. Pořadí linie A
 
 ```
-vlna 0  opravy z auditu (mimo tuto roadmapu) ─► A13 slovník
+vlna 0  opravy z auditu vyjdou jako 5.4.2 (mimo tuto roadmapu) ─► A13 slovník
 vlna 1  N1 ─► N2 ─► N3 ─► N5?      W1 ─► W2 ─► W3        A3 koš
 vlna 2  N4 ─► A2 historie          W4 ─► W5              A5 oznámení ─► A4 sdílený koncept
 vlna 3  A8 akce   A7 navigace   A6 diskuse   A9 psaní   A10 nastavení
