@@ -44,7 +44,8 @@ public sealed class TrashSpaceHandler
         var pages = await PageSubtree.LockSelectionAsync(m_session, m_access, m_locks, ids.ToList(), AccessOperation.EditContent, ct);
         var batch = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now, "Na některé stránce prostoru", ct);
+        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now,
+            "Na některé stránce prostoru jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.", ct);
         // Boards and other nodes of the tree go along, those at the space root too (unified trash spec rule 4).
         foreach (var participant in m_participants.Tree)
         {

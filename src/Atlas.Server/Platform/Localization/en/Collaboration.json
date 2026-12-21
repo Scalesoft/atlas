@@ -9,6 +9,9 @@
   "Stránku teď nikdo neupravuje.": "Nobody is editing the page right now.",
   "Na stránce jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu.": "The page has unsaved live edits by other users. Wait until they save them and try again.",
   "Na stránce jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.": "The page has unsaved live edits. Wait until they are saved and try again.",
+  "Na stránce nebo některé z jejích podstránek jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.": "The page or one of its subpages has unsaved live edits. Wait until they are saved and try again.",
+  "Na některé stránce prostoru jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.": "A page of the space has unsaved live edits. Wait until they are saved and try again.",
+  "Na některé obnovované stránce jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.": "A page being restored has unsaved live edits. Wait until they are saved and try again.",
   "Stránku mezitím upravil někdo jiný. Načtěte ji znovu a změnu zopakujte nad aktuálním obsahem.": "Someone else has edited the page in the meantime. Load it again and repeat the change over the current content.",
   "Místo, které měníte, mezitím upravil někdo jiný. Načtěte stránku znovu a změnu zopakujte.": "Someone else has edited the place you are changing in the meantime. Load the page again and repeat the change."
 }

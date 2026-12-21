@@ -90,8 +90,7 @@ public sealed class CollaborationCheckpoints
     /// (<see cref="LivePageWrites.SavingOwnAsync"/>), so only what could not be stored, a colleague's or an agent's write refuses here.
     /// The message never names who is editing; a caller over several pages may say so in its own words. Snapshot bodies are never loaded.
     /// </summary>
-    /// <param name="where">Where the refused edits are, as the start of the message: „Na stránce“, „Na některé stránce prostoru“.</param>
-    public async Task RequireSavedAsync(Guid pageId, Guid actorId, CancellationToken ct, string? message = null, string where = "Na stránce")
+    public async Task RequireSavedAsync(Guid pageId, Guid actorId, CancellationToken ct, string? message = null)
     {
         var live = await m_session.QueryOver<PageCollaboration>()
             .Where(x => x.PageId == pageId)
@@ -109,8 +108,8 @@ public sealed class CollaborationCheckpoints
             return;
         }
         throw new ApiException(409, message ?? (await AllOfAsync(pageId, generation, saved, sequence, actorId, ct)
-            ? $"{where} jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu."
-            : $"{where} jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu."), "collaboration_unsaved");
+            ? UnsavedMessage
+            : "Na stránce jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu."), "collaboration_unsaved");
     }
 
     /// <summary>The pages among <paramref name="pageIds"/> whose unsaved updates are all the actor's own, to store before a write that resets
@@ -135,15 +134,15 @@ public sealed class CollaborationCheckpoints
             .Where(x => x.PageId == pageId && x.Generation == generation && x.Sequence > saved && x.Sequence <= sequence && x.UserId == actorId)
             .RowCountInt64Async(ct);
 
-    /// <summary><see cref="RequireSavedAsync(Guid, Guid, CancellationToken, string?, string)"/> over many pages in one statement.</summary>
-    public async Task RequireSavedAsync(IReadOnlyCollection<Guid> pageIds, Guid actorId, string where, CancellationToken ct)
+    /// <summary><see cref="RequireSavedAsync(Guid, Guid, CancellationToken, string?)"/> over many pages in one statement.</summary>
+    public async Task RequireSavedAsync(IReadOnlyCollection<Guid> pageIds, Guid actorId, string message, CancellationToken ct)
     {
         var ids = pageIds.ToArray();
         var unsaved = await m_session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, ids) && x.Sequence > (x.LastSavedSequence ?? 0))
             .Select(x => x.PageId).ToListAsync(ct);
         foreach (var pageId in unsaved.Order())
         {
-            await RequireSavedAsync(pageId, actorId, ct, where: where);
+            await RequireSavedAsync(pageId, actorId, ct, message);
         }
     }
 

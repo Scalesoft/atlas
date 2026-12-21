@@ -189,7 +189,7 @@ public sealed class WikiBackupImport(AtlasDatabase database, AttachmentFiles att
         await ImportCoversAsync(session, archive, ids, actorId, createdFiles, releasedFiles, ct);
         await ImportPageAnchorsAsync(session, archive, ids, pages, actorId, ct);
         await new CollaborationCheckpoints(session).RequireSavedAsync(pages.Values.Where(x => x.Existing).Select(x => x.Page.Id).ToArray(), actorId,
-            "Na některé obnovované stránce", ct);
+            "Na některé obnovované stránce jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.", ct);
         var spacesBefore = pages.Values.Where(x => x.Existing).ToDictionary(x => x.Page.Id, x => x.Page.SpaceId);
         var trashedBefore = pages.Values.Where(x => x.Existing && x.Page.IsTrashed).Select(x => x.Page.Id).ToHashSet();
         RestorePlacement(archive, pages, ids, trashBatches, actorId);

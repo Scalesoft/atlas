@@ -41,11 +41,12 @@ public sealed class TrashPageHandler
             throw new ApiException(409, "Stránka obsahuje podstránky. Potvrďte přesun celého podstromu do koše.", "subtree_confirmation_required");
         }
         var pages = await PageSubtree.LockSelectionAsync(m_session, m_access, m_atlasLocks, ids, AccessOperation.EditContent, ct);
-        var where = pages.Count <= 1 ? "Na stránce" : "Na stránce nebo některé z jejích podstránek";
+        var unsaved = pages.Count <= 1 ? CollaborationCheckpoints.UnsavedMessage
+            : "Na stránce nebo některé z jejích podstránek jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.";
         var batch = Guid.NewGuid();
         var now = DateTime.UtcNow;
         // The Page locks exclude every append writer.
-        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now, where, ct);
+        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now, unsaved, ct);
         // The other content types' leaves under these pages join the batch, so restoring it brings them back (interaction spec 6).
         foreach (var participant in m_participants.Tree)
         {
