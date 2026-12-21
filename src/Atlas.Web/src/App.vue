@@ -3052,9 +3052,10 @@ async function organizationChanged(change: OrganizationChanged) {
     return;
   }
   if (!currentSpace.value) return;
-  const space = currentSpace.value;
+  // The dialog closes meanwhile, so what it moved is taken now.
+  const space = currentSpace.value, moved = organizationOpen.value === "board" ? boardId.value : page.value?.id;
   await loadTree(space.id);
-  if (change.kind === "move") announceMove(space.id, organizationOpen.value === "board" ? boardId.value : page.value?.id, change.titleOrderCancelled);
+  if (change.kind === "move") announceMove(space.id, moved, change.titleOrderCancelled);
   if (page.value && change.affectedIds.includes(page.value.id)) {
     if (change.kind === "trash") {
       const trashed = page.value.id;

@@ -22,7 +22,6 @@ const en: ComponentsBMessages = {
     hasSubpages: "This page has subpages. To move the whole subtree, confirm including them.",
     loading: "Loading…",
     reloadList: "Load the current list",
-    organizePage: "Organize page",
     moveBoard: "Move board",
     pageTrash: "Page trash",
     close: "Close",

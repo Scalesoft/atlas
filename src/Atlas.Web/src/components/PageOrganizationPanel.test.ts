@@ -29,8 +29,8 @@ function trashList(): TrashList {
     { id: "trashed", parentId: "missing", title: "Smazaná", version: 2, trashedAt: "2026-09-06T12:00:00Z", trashedById: "admin", trashedByName: "Správce", trashBatchId: "batch" },
   ] };
 }
-async function open(overrides: Record<string, unknown> = {}) {
-  vi.mocked(organizationApi.tree).mockResolvedValue(tree());
+async function open(overrides: Record<string, unknown> = {}, ownTree = false) {
+  if (!ownTree) vi.mocked(organizationApi.tree).mockResolvedValue(tree());
   vi.mocked(organizationApi.trashList).mockResolvedValue(trashList());
   wrapper = mount(PageOrganizationPanel, {
     props: { spaceId: "space", spaceRole: "Writer", isWikiAdmin: false, page, ...overrides }, attachTo: document.body,
@@ -44,14 +44,35 @@ afterEach(() => {
 
 describe("page organization", () => {
   it('finds a sibling position without a flat select and sends the chosen before-page ID', async () => {
-    await open();
+    vi.mocked(organizationApi.tree).mockResolvedValue({ ...tree(), items: [...tree().items, { id: 'last', parentId: null, title: 'Poslední', version: 1, sortOrder: 3072, isPublished: true, canEdit: true }] });
+    await open({}, true);
     expect(wrapper!.find('select#organization-before').exists()).toBe(false);
     await wrapper!.get('[aria-controls=organization-position-reveal]').trigger('click'); await flushPromises();
-    await wrapper!.get('#organization-before input').setValue('Cil');
-    await wrapper!.get('#organization-before [data-page-id="target"]').trigger('click');
+    await wrapper!.get('#organization-before input').setValue('Posledni');
+    await wrapper!.get('#organization-before [data-page-id="last"]').trigger('click');
     vi.mocked(organizationApi.move).mockResolvedValue({ version: 8, affectedIds: ['page'], hasSiblingTitleCollision: false });
     await wrapper!.get('form[aria-label="Přesunout stránku"]').trigger('submit'); await flushPromises();
-    expect(organizationApi.move).toHaveBeenCalledWith('page', null, 'target', 7);
+    expect(organizationApi.move).toHaveBeenCalledWith('page', null, 'last', 7);
+  });
+  // SHELL-12: opened and confirmed, the page jumped to the end of its level and „Stránka byla přesunuta“ said so.
+  it("opens at the page's own place, moves nothing until another one is chosen, and closes once it moved", async () => {
+    await open();
+    expect(wrapper!.get(".app-dialog-header h2").text()).toBe("Přesunout stránku");
+    const form = wrapper!.get('form[aria-label="Přesunout stránku"]'), submit = () => form.get<HTMLButtonElement>("button[type=submit]").element;
+    expect(wrapper!.get("[aria-controls=organization-position-reveal]").text()).toContain("Cíl");
+    expect(submit().disabled).toBe(true);
+    await form.trigger("submit"); await flushPromises();
+    expect(organizationApi.move).not.toHaveBeenCalled();
+    // Under another page and back again: its own place, not the end of the level.
+    await wrapper!.get('#organization-parent [data-page-id="target"]').trigger("click");
+    expect(submit().disabled).toBe(false);
+    await wrapper!.get('#organization-parent [data-page-id=""]').trigger("click");
+    expect(submit().disabled).toBe(true);
+    await wrapper!.get('#organization-parent [data-page-id="target"]').trigger("click");
+    vi.mocked(organizationApi.move).mockResolvedValue({ version: 8, affectedIds: ["page"], hasSiblingTitleCollision: false });
+    await form.trigger("submit"); await flushPromises();
+    expect(organizationApi.move).toHaveBeenCalledWith("page", "target", null, 7);
+    expect(wrapper!.emitted("close")).toHaveLength(1);
   });
   it("U14: places a board: only its location (no rename, trash or move to another space), sent to the board's own move", async () => {
     vi.mocked(organizationApi.tree).mockResolvedValue({ ...tree(), items: [...tree().items, { id: "board-1", parentId: "page", title: "Plán", version: 1, sortOrder: 4096, isPublished: true, canEdit: true, type: "board" }] });
@@ -238,11 +259,12 @@ describe("page organization", () => {
   it("drops a late mutation response after permission is lost and Escape restores opener focus", async () => {
     const opener = document.createElement("button"); document.body.append(opener); opener.focus();
     await open();
-    expect(wrapper!.get(".app-dialog-header h2").text()).toBe("Uspořádat stránku");
+    expect(wrapper!.get(".app-dialog-header h2").text()).toBe("Přesunout stránku");
     // Focus starts on the panel's first control, not on the close button before it (keyboard pass).
     expect(wrapper!.get('dialog').element.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).not.toBe(wrapper!.get('.app-dialog-header [aria-label="Zavřít"]').element);
     let resolve!: (value: unknown) => void;
+    await wrapper!.get('#organization-parent [data-page-id="target"]').trigger("click");
     vi.mocked(organizationApi.move).mockReturnValue(new Promise(done => { resolve = done as never; }));
     await wrapper!.findAll("form")[0]!.trigger("submit"); await flushPromises();
     await wrapper!.setProps({ spaceRole: "Reader", page: { ...page, canEdit: false } });

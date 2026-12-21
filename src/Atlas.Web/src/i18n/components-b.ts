@@ -22,7 +22,6 @@ const cs = {
     hasSubpages: "Tato stránka má podstránky. Pro přesun celého podstromu potvrďte jejich zahrnutí.",
     loading: "Načítání…",
     reloadList: "Načíst aktuální seznam",
-    organizePage: "Uspořádat stránku",
     moveBoard: "Přesunout tabuli",
     pageTrash: "Koš stránek",
     close: "Zavřít",

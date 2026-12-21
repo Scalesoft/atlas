@@ -74,7 +74,7 @@ test('an ordinary writer moves a saved page and continues editing with a new gen
     await writer.getByRole('button', { name: 'Další akce stránky', exact: true }).click();
     await writer.getByRole('menuitem', { name: 'Přesunout…', exact: true }).click();
     // The organization dialog is the location only (no rename, no tabs); the cross-space move is a disclosure in it.
-    const organization = writer.getByRole('dialog', { name: 'Uspořádat stránku', exact: true });
+    const organization = writer.getByRole('dialog', { name: 'Přesunout stránku', exact: true });
     await expect(organization).toContainText(initial.title);
     await organization.getByText('Přesun do jiného prostoru', { exact: true }).click();
     await organization.locator(`#organization-target-space [data-value="${target.id}"]`).click();

@@ -76,7 +76,7 @@ const cs = {
     edit: "Upravit",
     versionsRestore: "Verze a obnovení",
     organize: "Přesunout…",
-    organizeDetail: "Přesun, název a umístění",
+    organizeDetail: "Místo ve stromu nebo jiný prostor",
     pageToTrash: "Přesunout stránku do koše",
     publishChanges: "Publikovat změny",
     discardChanges: "Zahodit změny…",

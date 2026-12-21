@@ -72,7 +72,7 @@ const en: ShellMessages = {
     edit: "Edit",
     versionsRestore: "Versions and restore",
     organize: "Move…",
-    organizeDetail: "Move, title and location",
+    organizeDetail: "Place in the tree or another space",
     pageToTrash: "Move page to trash",
     publishChanges: "Publish changes",
     discardChanges: "Discard changes…",

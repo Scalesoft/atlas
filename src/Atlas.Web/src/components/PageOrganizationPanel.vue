@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { Button } from "./ui/button";
 import { ApiError, errorMessage, type Page, type Space } from "../api";
 import { organizationApi, type OrganizationChanged, type OrganizationTree, type TrashItem } from "../organization";
-import { isPageNode } from "../treeMove";
+import { isPageNode, treePlaceOf } from "../treeMove";
 import AppDialog from "./AppDialog.vue";
 import ConfirmDialog from "./settings/ConfirmDialog.vue";
 import AtlasIcon from './AtlasIcon.vue';
@@ -102,10 +102,15 @@ const excluded = computed(() => {
   return ids;
 });
 const hasChildren = computed(() => excluded.value.size > 1);
-const destinations = computed(() => pageItems.value.filter(item => !excluded.value.has(item.id) && item.canEdit));
-const siblings = computed(() => destinations.value.filter(item => item.parentId === (parentId.value || null)));
+/** The page's (board's) own place in the tree: the form starts there, and confirming it again would move nothing. */
+const place = computed(() => treePlaceOf(tree.value?.items ?? [], props.page?.id ?? props.board?.id ?? ""));
+const unmoved = computed(() => place.value.parentId === (parentId.value || null) && place.value.beforePageId === (beforeId.value || null));
+// The one it stands before is named whatever it is (a board, a link, a page it may not change); the others are pages to place it before.
+const siblings = computed(() => (tree.value?.items ?? []).filter(item => item.parentId === (parentId.value || null)
+  && (item.id === place.value.beforePageId || isPageNode(item) && !excluded.value.has(item.id) && item.canEdit)));
 const positionOptions = computed(() => siblings.value.map(item => ({ ...item, parentId: null })));
-watch(parentId, () => { beforeId.value = ""; });
+// Another parent: at its end. Back under its own: where it stands.
+watch(parentId, value => { beforeId.value = value === (place.value.parentId ?? "") ? place.value.beforePageId ?? "" : ""; });
 watch(() => props.page?.version, value => { if (value) headVersion.value = Math.max(headVersion.value, value); });
 
 async function load(append = false) {
@@ -127,12 +132,13 @@ async function load(append = false) {
         props.page || props.board ? Promise.resolve(null) : organizationApi.trashList(props.spaceId, 0, controller.signal),
       ]);
       if (disposed || generation !== current) return;
+      const opened = !tree.value;
       tree.value = currentTree;
+      // Read again (after a conflict), the place chosen meanwhile stays.
+      if (opened) { parentId.value = place.value.parentId ?? ""; beforeId.value = place.value.beforePageId ?? ""; }
+      else if (!siblings.value.some(item => item.id === beforeId.value)) beforeId.value = "";
       const currentPage = currentTree.items.find(item => item.id === props.page?.id);
       if (currentPage) headVersion.value = currentPage.version;
-      // A board's place comes with the tree (the board's own view does not carry it).
-      const currentBoard = props.board && !parentId.value && currentTree.items.find(item => item.id === props.board!.id);
-      if (currentBoard) parentId.value = currentBoard.parentId ?? "";
       if (trash) {
         trashItems.value = trash.items; trashVersion.value = trash.version; hasMore.value = trash.hasMore;
         if (selectedTrash.value && !trash.items.some(item => item.id === selectedTrash.value!.id)) selectedTrash.value = undefined;
@@ -164,14 +170,14 @@ async function mutate(action: (isCurrent: () => boolean) => Promise<void>) {
 }
 async function move() {
   const id = props.page?.id ?? props.board?.id;
-  if (!id) return;
+  if (!id || unmoved.value) return;
   await mutate(async isCurrent => {
     const where = [id, parentId.value || null, beforeId.value || null, tree.value!.version] as const;
     const result = await (props.board ? organizationApi.move(...where, "board") : organizationApi.move(...where));
     if (!isCurrent()) return;
     emit("changed", { kind: "move", affectedIds: result.affectedIds, titleOrderCancelled: result.titleOrderCancelled });
+    dialogOpen.value = false;
   });
-  if (!error.value && !disposed) await load();
 }
 async function moveSpace() {
   const page = props.page;
@@ -276,7 +282,7 @@ onBeforeUnmount(() => {
   <AppDialog
     v-if="!(startWithTrash && page)"
     class="organization-dialog"
-    :title="page ? t.org.organizePage : board ? t.org.moveBoard : t.org.pageTrash"
+    :title="page ? t.org.movePage : board ? t.org.moveBoard : t.org.pageTrash"
     :close-label="page || board ? t.org.close : t.org.closeTrash"
     :open="dialogOpen"
     @close="close" @closed="emit('close')"
@@ -305,7 +311,7 @@ onBeforeUnmount(() => {
               </InlineReveal>
             </div>
             <p class="help">{{ board ? t.org.boardMoveHelp : t.org.pageMoveHelp }}</p>
-            <Button variant="default" type="submit">{{ board ? t.org.moveBoard : t.org.movePage }}</Button>
+            <Button variant="default" type="submit" :disabled="unmoved">{{ board ? t.org.moveBoard : t.org.movePage }}</Button>
           </form>
           <div v-if="page && writableSpaces.length" class="organization-transfer">
           <button type="button" class="organization-disclosure" aria-controls="organization-transfer-reveal" :aria-expanded="transferOpen" @click="transferOpen = !transferOpen">{{ t.org.transferTitle }}</button>
