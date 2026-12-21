@@ -37,7 +37,7 @@ public static class ImportPlanner
             var action = map is null ? "create" : checkpoint?.SourceSha256 == fingerprint ? "skip"
                 : options.UpdateExisting && page is { IsTrashed: false, PublishedRevisionId: null } && page.Version == imported?.Version ? "update" : "conflict";
             var liveState = page is null ? null : await session.GetAsync<PageCollaboration>(page.Id, ct);
-            if (action == "update" && liveState is { Sequence: > 0 })
+            if (action == "update" && liveState is not null && liveState.Sequence > (liveState.LastSavedSequence ?? 0))
             {
                 action = "conflict";
             }
