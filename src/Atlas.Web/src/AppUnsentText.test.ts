@@ -179,6 +179,56 @@ it("saves the title of a page left while its last keystrokes are on their way, o
   expect(failed).not.toHaveBeenCalled();
 });
 
+it("goes home after the editor went with text it reported unsent: nobody is left to ask about it", async () => {
+  const app = await start();
+  const gone = app.getComponent(DocumentEditor);
+  await leave(app);
+  expect(app.findComponent(DocumentEditor).exists()).toBe(false);
+  // Its session's last word comes after it: the leave question used to ask it for ever, and the tab froze.
+  gone.vm.$emit("collaborationStatus", { ...synced, unsent: true }); await flushPromises();
+  (app.vm as unknown as { $: { setupState: { home(): void } } }).$.setupState.home(); await flushPromises();
+  expect(location.hash).toBe("#/");
+});
+
+it("does not put the title of a left page over a newer one given meanwhile, also when the page is open again", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const app = await start();
+  await typeTitle("Typed title", app.element);
+  answerPut = body => body.title === "Typed title" && stored.version === 2 ? response({ detail: "Neočekávaná chyba serveru." }, 500)
+    : body.expectedVersion !== stored.version ? response({ code: "version_conflict", detail: "Stránku mezitím změnil jiný uživatel." }, 409) : undefined;
+  await leave(app);
+  expect(puts).toHaveLength(1);
+  stored = { ...stored, title: "Newer title", version: 3 };
+  location.hash = "#/pages/page-1"; window.dispatchEvent(new HashChangeEvent("hashchange")); window.dispatchEvent(new PopStateEvent("popstate"));
+  await flushPromises(); await vi.advanceTimersByTimeAsync(500); await flushPromises();
+  expect(app.findComponent(DocumentEditor).exists()).toBe(true);
+  await vi.advanceTimersByTimeAsync(3000); await flushPromises();
+  expect(puts.length).toBeGreaterThan(1);
+  expect(stored.title).toBe("Newer title");
+  expect(unsentTexts.value.map(text => text.markdown())).toEqual(["Typed title"]);
+});
+
+it("asks before signing out while the title of a page left before still waits for the server", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const app = await start();
+  await typeTitle("Typed title", app.element);
+  answerPut = () => response({ detail: "Neočekávaná chyba serveru." }, 500);
+  await leave(app);
+  void (app.vm as unknown as { $: { setupState: { logout(): Promise<void> } } }).$.setupState.logout(); await flushPromises();
+  await vi.advanceTimersByTimeAsync(5000); await flushPromises();
+  expect(vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/auth/logout")).toHaveLength(0);
+  expect(dialogButton("Zůstat")).toBeDefined();
+});
+
+it("runs operations that waited one after another", async () => {
+  const app = await start();
+  const { run } = (app.vm as unknown as { $: { setupState: { run(action: () => Promise<void>): Promise<boolean> } } }).$.setupState;
+  let running = 0, most = 0;
+  const all = [1, 2, 3].map(() => run(async () => { most = Math.max(most, ++running); await flushPromises(); running--; }));
+  expect(await Promise.all(all)).toEqual([true, true, true]);
+  expect(most).toBe(1);
+});
+
 it.each([
   ["a lost request", () => Promise.reject(new TypeError("Failed to fetch"))],
   ["a server error", () => response({ detail: "Neočekávaná chyba serveru." }, 500)],

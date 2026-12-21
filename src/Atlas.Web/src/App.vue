@@ -1310,8 +1310,9 @@ async function operationsDone() {
  * Its failure is a toast: only a view's own load and the open page's saving are said in place (runInPlace). True once it succeeded.
  */
 async function run(action: () => Promise<void>, failed: (message: string) => void = toaster.error): Promise<boolean> {
-  if (pending.value) {
-    const session = sessionGeneration;
+  const session = sessionGeneration;
+  // Asked again after each wait: of two that waited, the first already runs.
+  while (pending.value) {
     await operationsDone();
     if (session !== sessionGeneration) return false;
   }
@@ -1643,8 +1644,8 @@ function completeSetup() {
     toaster.success(t.toast.wikiReady);
   });
 }
-/** A component's own unconfirmed input on the page (an OpenAPI YAML draft, the page source draft, typing behind a lost connection): the component asks about it. */
-const documentDraft = () => detailDirty.value || sourceDirty.value || !!collaborationStatus.value?.unsent;
+/** A component's own unconfirmed input on the page (an OpenAPI YAML draft, the page source draft, typing behind a lost connection): the component asks about it. An editor that is gone cannot ask: its last state must not hold the reader. */
+const documentDraft = () => !!editor.value && (detailDirty.value || sourceDirty.value || !!collaborationStatus.value?.unsent);
 /** Something is still being saved or set up: the reader stays until it is done. */
 const leaveBlocked = () => moduleSetup.value || profilePending.value || profileBusy.value || templateBusy.value || pdfExportBusy.value;
 const unsaved = () => settingsDirty.value || pdfExportDirty.value || profileDirty.value || appearanceDirty.value || templateDirty.value;
@@ -1760,16 +1761,17 @@ async function logout() {
 /** Resolves once the server has everything typed here (the open page, pages left before it); false when it has not after `timeoutMs`. */
 async function untilTypingSaved(timeoutMs: number) {
   const pending = () => (collaborationStatus.value?.pendingChanges ?? 0) > 0;
-  let timer: ReturnType<typeof setTimeout> | undefined, stop = () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined, stop = () => {}, delivered = false;
   await Promise.race([
     (async () => {
       if (pending()) await new Promise<void>(resolve => { stop = watch(pending, waiting => { if (!waiting) resolve(); }); });
       await Promise.all([leavingSaves, untilDelivered(timeoutMs)]);
+      delivered = true;
     })(),
     new Promise(resolve => { timer = setTimeout(resolve, timeoutMs); }),
   ]);
   clearTimeout(timer); stop();
-  return !pending() && !unsentTextLeft();
+  return delivered && !pending() && !unsentTextLeft();
 }
 async function signOut() {
   await post("/auth/logout");
@@ -3470,7 +3472,8 @@ function documentChanged() {
   autosave.changed();
 }
 /** What a checkpoint sends, taken at once: leaving captures it before the editor goes. */
-interface Checkpoint { account: string; pageId: string; version: number; title: string; storedTitle: string; edits: number; snapshot: ReturnType<NonNullable<typeof editor.value>["capture"]>; aiEpoch: number; aiAssisted: boolean }
+interface Checkpoint { account: string; pageId: string; version: number; title: string; storedTitle: string; edits: number; snapshot: ReturnType<NonNullable<typeof editor.value>["capture"]>; aiEpoch: number; aiAssisted: boolean;
+  /** Of a page that was left: it goes on the version it was taken at, also when the page is open again with a newer one. */ left?: true }
 function captureCheckpoint(): Checkpoint | undefined {
   if (!user.value || !page.value || !editor.value) return undefined;
   return { account: user.value.id, pageId: page.value.id, version: page.value.version, title: title.value, storedTitle: page.value.title, edits: documentEditEpoch.value,
@@ -3481,8 +3484,9 @@ async function sendCheckpoint(checkpoint: Checkpoint, timed = false, rebased = f
   const { pageId, snapshot } = checkpoint;
   // The page may be gone from the screen (leaving): the version an earlier checkpoint of it left is the one to build on.
   const known = savedSnapshot?.pageId === pageId ? savedSnapshot.version : 0;
-  const expectedVersion = page.value?.id === pageId ? page.value.version : Math.max(checkpoint.version, known);
-  const renamed = page.value?.id === pageId && page.value.title !== checkpoint.title;
+  const shown = !checkpoint.left && page.value?.id === pageId;
+  const expectedVersion = checkpoint.left ? checkpoint.version : shown ? page.value!.version : Math.max(checkpoint.version, known);
+  const renamed = shown && page.value!.title !== checkpoint.title;
   let updated: Page;
   try {
     updated = await putWithCollaborationRetry<Page>(`/pages/${pageId}`, {
@@ -3492,6 +3496,11 @@ async function sendCheckpoint(checkpoint: Checkpoint, timed = false, rebased = f
     // it goes once more on the stored version (rebasedCheckpoint).
     if (rebased || !snapshot.collaborationGeneration || !(failure instanceof ApiError && failure.code === "version_conflict")) throw failure;
     return sendCheckpoint(await rebasedCheckpoint(checkpoint), timed, true);
+  }
+  if (checkpoint.left && page.value?.id === pageId) {
+    // Open again: what is typed there now stays, only the stored title and version are followed.
+    void followPage(pageId, true);
+    return;
   }
   savedSnapshot = { pageId, version: updated.version, title: checkpoint.title, contentJson: snapshot.contentJson, generation: snapshot.collaborationGeneration };
   if (renamed || page.value?.id !== pageId) void loadTree(updated.spaceId).catch(() => {});
@@ -3512,9 +3521,9 @@ async function sendCheckpoint(checkpoint: Checkpoint, timed = false, rebased = f
 async function rebasedCheckpoint(checkpoint: Checkpoint): Promise<Checkpoint> {
   const fresh = await api<Page>(`/pages/${encodeURIComponent(checkpoint.pageId)}`);
   const current = page.value;
-  if (current?.id !== checkpoint.pageId) {
-    // The page was left: a title typed there goes unless somebody else renamed the page meanwhile.
-    const won = checkpoint.title !== checkpoint.storedTitle && fresh.title !== checkpoint.storedTitle;
+  if (checkpoint.left || current?.id !== checkpoint.pageId) {
+    // The page was left: a title typed there goes unless the page was renamed meanwhile.
+    const won = checkpoint.title !== checkpoint.storedTitle && fresh.title !== checkpoint.storedTitle && fresh.title !== checkpoint.title;
     if (won) holdTitle(checkpoint);
     return { ...checkpoint, version: fresh.version, title: won || checkpoint.title === checkpoint.storedTitle ? fresh.title : checkpoint.title };
   }
@@ -3606,7 +3615,11 @@ function leaveCheckpoint() {
   if (!checkpoint || (!ready && !checkpoint.snapshot.collaborationGeneration)) return;
   autosave.cancel();
   dirty.value = false;
-  const sent = autosave.flush().catch(() => {}).then(() => sendLeaving(ready ? checkpoint : { ...checkpoint, edits: -1 })).catch(failure => {
+  const sent = autosave.flush().catch(() => {}).then(() => {
+    // The save that was on its way may have moved the version on.
+    const version = savedSnapshot?.pageId === checkpoint.pageId ? Math.max(checkpoint.version, savedSnapshot.version) : checkpoint.version;
+    return sendLeaving({ ...checkpoint, version, left: true, edits: ready ? checkpoint.edits : -1 });
+  }).catch(failure => {
     holdTitle(checkpoint);
     toaster.error(t.toast.checkpointFailed(plainTitle(checkpoint.title), errorMessage(failure)));
   });
