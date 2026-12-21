@@ -41,6 +41,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("page creation flow", () => {
+  // SHELL-14: the only required field comes first (a phone shows it on arrival); the starting content follows the place.
+  it("asks for the name first, then the place, then the content, in one step", async () => {
+    const wrapper = await flow();
+    const order = wrapper.findAll('input[name="page-title"], [data-location-value], [data-value="blank"]').map(part => part.attributes("name") ?? part.attributes("data-value") ?? "place");
+    expect(order).toEqual(["page-title", "place", "blank"]);
+    expect(wrapper.findAll("[data-step]")).toHaveLength(1);
+    wrapper.unmount();
+  });
   // U2-4: with module Projector a deployment page from the catalog is one of the starting contents.
   it("offers a deployment from the catalog only with module Projector", async () => {
     const plain = await flow();

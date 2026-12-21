@@ -56,7 +56,6 @@ const cs = {
     boardHint: "Tabule je volná plocha pro poznámky, odkazy na stránky a jejich souvislosti. Ve stromu stojí mezi stránkami.",
     createBoard: "Vytvořit tabuli",
     content: "Obsah",
-    contentTitle: "Vyberte výchozí obsah",
     contentHint: "Obsah se zkopíruje do nové stránky. Šablona se později může změnit bez vlivu na stránku.",
     name: "Název",
     nameTemplate: "Pojmenujte šablonu",

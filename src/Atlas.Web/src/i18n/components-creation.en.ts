@@ -56,7 +56,6 @@ const en: ComponentsCreationMessages = {
     boardHint: "A board is a free canvas for notes, links to pages and how they relate. In the tree it sits among the pages.",
     createBoard: "Create board",
     content: "Content",
-    contentTitle: "Choose the starting content",
     contentHint: "The content is copied into the new page. Changing the template later does not affect the page.",
     name: "Name",
     nameTemplate: "Name the template",
