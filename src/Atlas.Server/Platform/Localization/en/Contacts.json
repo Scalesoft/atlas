@@ -15,6 +15,7 @@
   "Návrh propojení nebyl nalezen.": "Link suggestion not found.",
   "Tato osoba už v adresáři je (stejný e-mail nebo účet).": "This person is already in the directory (same email or account).",
   "Kontakt nejde obnovit: jeho e-mail nebo účet už má jiný kontakt v adresáři (třeba ten, do kterého byl sloučen). Odeberte je nejdřív z toho kontaktu.": "The contact cannot be restored: its email or account already belongs to another contact in the directory (perhaps the one it was merged into). Remove them from that contact first.",
+  "Kontakt člověka s aktivním účtem v Atlasu přesune do koše jen správce wiki. Údaje kontaktu upravit můžete.": "Only a wiki admin can move the contact of a person with an active Atlas account to the trash. You can edit the contact's details.",
   "Změna kontaktu nenastavuje žádné pole.": "The contact change sets no field.",
   "Neznámé pole kontaktu.": "Unknown contact field.",
   "Jméno kontaktu je povinné.": "The contact name is required.",

@@ -326,6 +326,25 @@ public sealed class AccountContactTests
         Assert.Equal([Guid.Parse(PetrContact)], (await host.InvokeAsync<AccountContactSuggestionList>(new ListAccountContactSuggestions())).Items.Select(x => x.Contact.ContactId));
     }
 
+    /// <summary>The contact of an active account is who the person is (people model §5.1): trashed, the sweep would make an empty one in its
+    /// place and this one could not come back. Only a wiki admin trashes it; a contact without an active account goes as any other.</summary>
+    [PostgreSqlFact]
+    public async Task The_contact_of_an_active_account_is_trashed_only_by_a_wiki_admin()
+    {
+        await using var f = await RelationsFixture.CreateAsync();
+        var colleague = (await f.As<AccountPerson>(f.Writer, new EnsureAccountContact(f.Reader.Id))).ContactId;
+        await BoardsFixture.Refused(403, () => f.As(f.Writer, new TrashObject(colleague)), "account_contact");
+        var own = (await f.As<AccountPerson>(f.Writer, new EnsureAccountContact(f.Writer.Id))).ContactId;
+        await BoardsFixture.Refused(403, () => f.As(f.Writer, new TrashObject(own)), "account_contact");
+        var former = (await f.As<AccountPerson>(f.Writer, new EnsureAccountContact(await AccountAsync(f, "Bývalý Kolega", null, active: false)))).ContactId;
+        await f.As(f.Writer, new TrashObject(former));
+        await f.As(f.Admin, new TrashObject(colleague));
+        // Merged into another contact, one's own card hands the account over: nobody is left without a contact.
+        var target = await f.ContactAsync(f.Writer, ObjectScopes.Wiki, "Pisatel sám");
+        await f.As<MergedContacts>(f.Writer, new MergeContacts(own, target));
+        Assert.Equal(f.Writer.Id.ToString(), await DirectoryIdAsync(f, target));
+    }
+
     [PostgreSqlFact]
     public async Task The_person_of_an_account_is_made_on_demand_and_its_name_and_address_are_the_contacts_both_ways()
     {

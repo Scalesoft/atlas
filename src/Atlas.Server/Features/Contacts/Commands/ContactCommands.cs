@@ -189,7 +189,7 @@ public sealed class MergeContactsHandler(ISession session, IContentAccess access
         }
         // What people know of the source is known of the target (skills spec §2.2).
         await Skills.SkillStore.MoveContactAsync(session, source.Id, target.Id, ct);
-        await trash.Handle(new TrashObject(source.Id), ct);
+        await trash.TrashAsync(source.Id, true, ct);
         var data = JsonNode.Parse(source.Data!)!.AsObject();
         data[ContactDirectory.MergedInto] = target.Id.ToString();
         source.Data = data.ToJsonString();

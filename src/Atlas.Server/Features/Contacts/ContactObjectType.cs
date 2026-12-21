@@ -63,6 +63,13 @@ public sealed class ContactObjectType : IObjectType, IObjectChangeHandler, IWiki
     public static bool IsOwn(string? data, Guid accountId)
         => data is not null && string.Equals(JsonNode.Parse(data)!["directoryId"]?.GetValue<string>(), accountId.ToString(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The contact is an active account's person (AccountContacts.OwnContact). In the trash it would leave the account without one: the
+    /// sweep makes an empty contact in its place, the knowledge and mentions stay with this one and its restore is refused (the account has
+    /// another). So only a wiki admin trashes it (TrashObjectHandler).</summary>
+    public async Task<bool> IsActivePersonAsync(ContentResource contact, CancellationToken ct)
+        => contact is { Scope: not ObjectScopes.Private, Data: { } data } && Guid.TryParse(JsonNode.Parse(data)!["directoryId"]?.GetValue<string>(), out var accountId)
+            && await m_session.GetAsync<UserAccount>(accountId, ct) is { IsActive: true };
+
     public Task<bool> MayWriteWikiAsync(ObjectActor actor, CancellationToken ct) => m_scopes.IsWikiAdminOrSpaceWriterAsync(actor, ct);
 
     public async Task<ObjectProjection?> ProjectAsync(Guid objectId, CancellationToken ct)
