@@ -68,22 +68,31 @@ test('home is capped by the page frame and centred on a wide monitor', async ({ 
 });
 
 // A writer on a page two levels deep, answered from here: what the shell tests below share.
-async function writerPage(page: import('@playwright/test').Page) {
+async function writerPage(page: import('@playwright/test').Page, canEdit = true) {
   const contentJson = JSON.stringify({ format: 'atlas-rich', version: 1, document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text stránky.' }] }] } });
-  const parent = { id: 'parent', spaceId: 'space', parentId: null, title: 'Nadřazená stránka', version: 1, isPublished: true, publishedVersion: 1, canEdit: true, contentJson, activeFrom: '2026-10-09T10:00:00Z' };
+  const parent = { id: 'parent', spaceId: 'space', parentId: null, title: 'Nadřazená stránka', version: 1, isPublished: true, publishedVersion: 1, canEdit, contentJson, activeFrom: '2026-10-09T10:00:00Z' };
   const child = { ...parent, id: 'page', parentId: 'parent', title: 'Stránka s dlouhým názvem pro úzký horní pruh' };
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const value = path === '/api/setup/status' ? { version: '2.6.0-dev+ui-fixture', databaseReady: true, requiresSetup: false }
       : path === '/api/auth/me' ? { id: 'writer', username: 'writer', displayName: 'Ukázkový účet', isWikiAdmin: false, appearance: { layout: 'connected', accent: 'blue', mode: 'light' } }
-      : path === '/api/spaces' ? [{ id: 'space', name: 'Vývoj', icon: 'book', color: 'blue', role: 'Writer', pinned: true }]
-      : path === '/api/spaces/space/tree' ? { spaceId: 'space', version: 1, items: [{ ...parent, sortOrder: 1024, canEdit: true }, { ...child, sortOrder: 1024, canEdit: true }] }
+      : path === '/api/spaces' ? [{ id: 'space', name: 'Vývoj', icon: 'book', color: 'blue', role: canEdit ? 'Writer' : 'Reader', pinned: true }]
+      : path === '/api/spaces/space/tree' ? { spaceId: 'space', version: 1, items: [{ ...parent, sortOrder: 1024 }, { ...child, sortOrder: 1024 }] }
       : path === '/api/pages/page' ? child
       : /\/personal-state$|\/visit$/.test(path) ? { isFavorite: false }
       : path.endsWith('/tags') ? { pageId: 'page', tags: [] }
       : path.startsWith('/api/me/library/') ? { items: [], hasMore: false, nextOffset: null }
       : undefined;
     await route.fulfill(value === undefined ? { status: 404, json: {} } : { json: value });
+  });
+}
+
+// CONCEPT-16: a reader only ever opens published pages, so no badge says so.
+for (const canEdit of [true, false]) {
+  test(`${canEdit ? 'a writer' : 'a reader'} ${canEdit ? 'sees' : 'sees no'} „Publikováno“ under the title`, async ({ page }) => {
+    await writerPage(page, canEdit);
+    await page.goto('/#/pages/page');
+    await expect(page.locator('.document-status')).toHaveText(canEdit ? 'Publikováno' : '');
   });
 }
 

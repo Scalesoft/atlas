@@ -5265,8 +5265,8 @@ onUnmounted(() => {
               <StatusBadge v-if="catalogPage" tone="info" icon="book-open" size="sm" :label="t.nav.catalogBadge" data-page-catalog />
               <PageVerification v-if="verificationShown(verification)" ref="verificationChip" :key="page.id" v-model:open="verificationOpen" :page-id="page.id" :verification="verification" :can-edit="pageCanWrite" :online="browserOnline" :is-published="page.isPublished" @change="value => { verification = value; }" @open-history="openPageHistory" />
               <Button v-if="page.isTemplate && canManageTemplates" variant="ghost" size="sm" @click="openSpaceTemplates(currentSpace!.id)">{{ t.nav.templateManage }}</Button>
-              <div class="document-status" :data-tone="documentStatusTone" :data-state="documentStatusState" role="status" aria-live="polite" aria-atomic="true">
-                <span :key="documentStatusText" class="document-status-text">{{ documentStatusText }}</span>
+              <div class="document-status" :data-tone="documentStatusTone" :data-state="pageCanWrite ? documentStatusState : undefined" role="status" aria-live="polite" aria-atomic="true">
+                <span :key="documentStatusText" class="document-status-text">{{ !pageCanWrite && documentStatusState === 'published' ? '' : documentStatusText }}</span>
                 <Button variant="outline" v-if="error && dirty" @click="downloadDraft">{{ t.nav.downloadUnsaved }}</Button>
               </div>
               <PagePdfExportStatus v-if="pageCanWrite && afterContent" :key="`pdf:${user.id}:${page.id}`" :page-id="page.id" :version="page.version" :dirty="dirty" :settings-open="pdfExportOpen" @download="pdfDownloadOpen = true" />
