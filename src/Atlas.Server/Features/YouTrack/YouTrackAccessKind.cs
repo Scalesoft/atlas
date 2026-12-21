@@ -60,7 +60,7 @@ public sealed class YouTrackAccessKind : IAccessKind
                 : new AccessEntrySource(AccessSources.Derived, AccessSources.SpaceRoleLabel, AccessLevels.Read);
             return new AccessEntry(Kind.Id, space.Id.ToString(), string.Join(", ", p.Value), null, space.Id, space.Name, AccessLevels.Read, [source],
                 AccessNotes.Count(p.Value.Length, "projekt", "projekty", "projektů"));
-        }).OrderBy(e => e.SpaceName, StringComparer.CurrentCulture).ToArray();
+        }).OrderBy(e => e.SpaceName, CzechOrder.Titles).ToArray();
     }
 
     public Task<ResourceAccess?> ForResourceAsync(Guid resourceId, AccessView view, string? query, CancellationToken ct) => Task.FromResult<ResourceAccess?>(null);

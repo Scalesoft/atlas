@@ -96,6 +96,6 @@ public sealed class RevokeAllAccessHandler
             .Where(GrantQueryLimits.InChunks(Projections.Property<Space>(s => s.Id), blocked))
             .Select(s => s.Name).ListAsync<string>(ct);
         throw new ApiException(409,
-            $"Prostor musí mít alespoň jedno explicitní přiřazení správce. Nejdřív přidejte jiného správce: {string.Join(", ", names.Order(StringComparer.CurrentCulture))}.");
+            $"Prostor musí mít alespoň jedno explicitní přiřazení správce. Nejdřív přidejte jiného správce: {string.Join(", ", names.Order(CzechOrder.Titles))}.");
     }
 }

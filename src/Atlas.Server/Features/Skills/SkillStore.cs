@@ -221,9 +221,9 @@ public sealed class SkillStore(ISession session)
         {
             return null;
         }
-        TopicRef[] Of(string kind) => rows.Where(x => x.Kind == kind).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).Select(x => new TopicRef(x.Id, x.Name, x.People)).ToArray();
+        TopicRef[] Of(string kind) => rows.Where(x => x.Kind == kind).OrderBy(x => x.Name, CzechOrder.Titles).Select(x => new TopicRef(x.Id, x.Name, x.People)).ToArray();
         var category = rows.FirstOrDefault(x => x.Kind is "category" or "inherited");
-        return new TopicView(topic.Id, topic.Name, rows.Where(x => x.Kind == "alias").Select(x => x.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToArray(),
+        return new TopicView(topic.Id, topic.Name, rows.Where(x => x.Kind == "alias").Select(x => x.Name).Order(CzechOrder.Titles).ToArray(),
             Of("parent"), Of("child"), Of("related"), category.Kind is null ? null : category.Id, category.Kind == "inherited");
     }
 

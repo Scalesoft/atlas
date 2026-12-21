@@ -78,8 +78,8 @@ public sealed class SecretAccessKind : IAccessKind, IAccessGrantWriter
                 : wikiAdmin ? account.IsActive ? AccessLevels.Manage : null
                 : grants.Snapshot!.AuthorizeSecret(vault, secret, VaultAccessLevel.Discover, now).Level.Name();
             return new AccessEntry(Kind.Id, secret.Id.ToString(), secret.Title, vault.Name, space.Id, space.Name, level, ordered);
-        }).OrderBy(e => e.SpaceName, StringComparer.CurrentCulture).ThenBy(e => e.ParentTitle, StringComparer.CurrentCulture)
-            .ThenBy(e => e.Title, StringComparer.CurrentCulture).ToArray();
+        }).OrderBy(e => e.SpaceName, CzechOrder.Titles).ThenBy(e => e.ParentTitle, CzechOrder.Titles)
+            .ThenBy(e => e.Title, CzechOrder.Titles).ToArray();
     }
 
     public async Task<ResourceAccess?> ForResourceAsync(Guid resourceId, AccessView view, string? query, CancellationToken ct)

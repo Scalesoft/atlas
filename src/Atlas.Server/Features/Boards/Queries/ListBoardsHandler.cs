@@ -28,7 +28,6 @@ public sealed class ListBoardsHandler
         var boards = await m_session.QueryOver<Board>()
             .Where(x => x.SpaceId == query.SpaceId && !x.IsTrashed && x.Purpose == null)
             .And(Expression.Sql(BoardContent.UnderReadablePage("{alias}", "?"), actor.Id, NHibernateUtil.Guid))
-            .OrderBy(x => x.Title).Asc.ThenBy(x => x.Id).Asc
             .ListAsync(ct);
         if (boards.Count == 0)
         {
@@ -44,6 +43,6 @@ public sealed class ListBoardsHandler
                 .GroupBy(i => i.BoardId).Select(group => new { Board = group.Key, Count = group.Count() })
                 .ToListAsync(ct))
             .ToDictionary(row => row.Board, row => row.Count);
-        return new BoardList(boards.Select(board => new BoardSummaryDto(board.Id, board.Title, board.UpdatedAt, counts.GetValueOrDefault(board.Id))).ToArray());
+        return new BoardList(boards.OrderBy(board => board.Title, CzechOrder.Titles).ThenBy(board => board.Id).Select(board => new BoardSummaryDto(board.Id, board.Title, board.UpdatedAt, counts.GetValueOrDefault(board.Id))).ToArray());
     }
 }

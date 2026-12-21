@@ -103,7 +103,7 @@ public sealed class VaultAccessKind : IAccessKind, IAccessGrantWriter
             var count = counts.GetValueOrDefault(vault.Id);
             return new AccessEntry(Kind.Id, vault.Id.ToString(), vault.Name, null, space.Id, space.Name, level, ordered,
                 AccessNotes.Count(count, "heslo", "hesla", "hesel"));
-        }).OfType<AccessEntry>().OrderBy(e => e.SpaceName, StringComparer.CurrentCulture).ThenBy(e => e.Title, StringComparer.CurrentCulture).ToArray();
+        }).OfType<AccessEntry>().OrderBy(e => e.SpaceName, CzechOrder.Titles).ThenBy(e => e.Title, CzechOrder.Titles).ToArray();
     }
 
     public async Task<ResourceAccess?> ForResourceAsync(Guid resourceId, AccessView view, string? query, CancellationToken ct)
@@ -117,7 +117,7 @@ public sealed class VaultAccessKind : IAccessKind, IAccessGrantWriter
         var actor = await m_content.LockActorAsync(null, ct);
         var (_, vaults) = await VaultAccessEntries.ManagedVaultsAsync(m_session, m_snapshots, actor, ct);
         var found = vaults.Where(v => term.Length == 0 || v.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
-            .OrderBy(v => v.Name, StringComparer.CurrentCulture).Take(AccessQuery.Limit).ToArray();
+            .OrderBy(v => v.Name, CzechOrder.Titles).Take(AccessQuery.Limit).ToArray();
         var spaces = await VaultAccessEntries.SpacesAsync(m_session, found, ct);
         return found.Where(v => spaces.ContainsKey(v.SpaceId))
             .Select(v => new AccessResource(Kind.Id, v.Id.ToString(), v.Name, null, v.SpaceId, spaces[v.SpaceId].Name)).ToArray();

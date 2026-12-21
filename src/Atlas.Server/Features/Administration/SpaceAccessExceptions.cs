@@ -32,7 +32,7 @@ internal static class SpaceAccessExceptions
         var items = pages.Values.Where(page => AccessPageTitles.Visible(page, viewer, wikiAdmin)).Select(page => new AccessExceptionItem("page", page.Id,
                 AccessPageTitles.Title(page), AccessPageTitles.ParentTitle(page, parents, viewer, wikiAdmin), ownAccess.Contains(page.Id) ? "own" : "grants",
                 pageGrants.GetValueOrDefault(page.Id)))
-            .OrderBy(item => item.Title, StringComparer.CurrentCulture).ToList();
+            .OrderBy(item => item.Title, CzechOrder.Titles).ToList();
 
         if (!viewer.IsWikiAdmin && await new SpaceRoles(session).EffectiveAsync(viewer, spaceId, ct) != SpaceRole.Admin)
         {

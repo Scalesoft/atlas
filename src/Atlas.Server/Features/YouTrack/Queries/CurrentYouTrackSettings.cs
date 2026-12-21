@@ -21,12 +21,12 @@ internal static class CurrentYouTrackSettings
         var hasToken = row is null ? !string.IsNullOrWhiteSpace(source.Token) : row.ProtectedToken.Length > 0;
         var enabled = row?.Enabled ?? YouTrackClient.IsConfigured(source);
         var mapping = row is null ? source.SpaceProjects : JsonSerializer.Deserialize<Dictionary<Guid, string[]>>(row.SpaceProjectsJson)!;
-        var spaces = await LiveSpace.Query(session).OrderBy(x => x.Name).Asc.ListAsync(ct);
+        var spaces = await LiveSpace.Query(session).ListAsync(ct);
         var status = !source.Enabled || !enabled ? "disabled"
             : hasToken && YouTrackClient.IsValidBaseUrl(baseUrl) ? "configured" : "not-configured";
         return new YouTrackSettingsDto(source.Enabled, enabled, baseUrl, hasToken,
             row is null ? null : AdministrationVersion.Format(row.ActiveFrom),
-            spaces.Select(x => new YouTrackSpace(x.Id, x.Name)).ToArray(),
+            spaces.OrderBy(x => x.Name, CzechOrder.Titles).Select(x => new YouTrackSpace(x.Id, x.Name)).ToArray(),
             mapping.Select(x => new YouTrackSpaceProjects(x.Key, x.Value)).ToArray(), status);
     }
 }

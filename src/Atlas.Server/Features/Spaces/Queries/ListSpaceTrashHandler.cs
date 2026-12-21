@@ -52,13 +52,12 @@ public sealed class ListSpaceTrashHandler
         var vaults = m_session.QueryOver(() => vault)
             .JoinEntityAlias(() => vaultSpace, () => vaultSpace.Id == vault.SpaceId, JoinType.InnerJoin)
             .Where(() => vaultSpace.TrashedAt != null && vaultSpace.PurgedAt == null && vault.ArchivedAt == null)
-            .OrderBy(Projections.SqlFunction("lower", NHibernateUtil.String, Projections.Property(() => vault.Name))).Asc.ThenBy(() => vault.Id).Asc
             .Select(Projections.Property(() => vault.SpaceId), Projections.Property(() => vault.Name))
             .Future<object[]>();
         var counts = (await pages.GetEnumerableAsync(ct)).ToDictionary(x => (Guid)x[0], x => (int)x[1]);
         var names = (await vaults.GetEnumerableAsync(ct)).ToLookup(x => (Guid)x[0], x => (string)x[1]);
         return (await spaces.GetEnumerableAsync(ct)).Select(x => new TrashedSpaceItem((Guid)x[0], (string)x[1], (string)x[2], (string)x[3],
             DateTime.SpecifyKind((DateTime)x[4], DateTimeKind.Utc), (Guid)x[5], (string)x[6], counts.GetValueOrDefault((Guid)x[0]),
-            [.. names[(Guid)x[0]]])).ToArray();
+            [.. names[(Guid)x[0]].Order(CzechOrder.Titles)])).ToArray();
     }
 }

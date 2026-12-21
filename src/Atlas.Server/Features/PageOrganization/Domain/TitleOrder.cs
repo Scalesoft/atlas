@@ -1,4 +1,3 @@
-using System.Globalization;
 using Atlas.Server.Features.Contacts.Domain;
 using Atlas.Server.Features.PageOrganization.Contracts;
 using Atlas.Server.Platform.Resources;
@@ -10,16 +9,14 @@ namespace Atlas.Server.Features.PageOrganization.Domain;
 /// „Řadit abecedně“: one level of the tree (a page's direct children, or the space root) pinned to its titles. The choice is stored
 /// (<see cref="Page.SortChildrenByTitle"/>, <see cref="SpaceOrganization.SortRootByTitle"/>) and the tree read orders a pinned level
 /// (<see cref="Arrange"/>), so the web, REST and MCP see one order, and a node created, renamed, restored or moved into the level needs
-/// nothing: its title places it. Titles compare as plain text in Czech (ch after h, diacritics, numbers by value), ignoring case, in
+/// nothing: its title places it. Titles compare as plain text by <see cref="CzechOrder"/>, in
 /// .NET: never by database collation (the database sorts by code point). A hand move within a pinned level ends the pin
 /// (<see cref="HandMoveAsync"/>); a move into it from elsewhere keeps it.
 /// </summary>
 public static class TitleOrder
 {
-    private static readonly StringComparer Titles = StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
-
     /// <summary>A node without a title (a reference the reader may not read) goes last.</summary>
-    private static readonly Comparer<string?> Keys = Comparer<string?>.Create((a, b) => a is null ? b is null ? 0 : 1 : b is null ? -1 : Titles.Compare(a, b));
+    private static readonly Comparer<string?> Keys = Comparer<string?>.Create((a, b) => a is null ? b is null ? 0 : 1 : b is null ? -1 : CzechOrder.Titles.Compare(a, b));
 
     /// <summary><paramref name="level"/> (in sibling order) by title; equal titles keep their sibling order.</summary>
     public static IEnumerable<T> ByTitle<T>(IEnumerable<T> level, Func<T, string?> title)

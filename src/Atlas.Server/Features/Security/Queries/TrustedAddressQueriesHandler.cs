@@ -95,7 +95,7 @@ public sealed class TrustedAddressQueriesHandler
 
     private static TrustedAddressView[] Views(NetworkConfiguration configuration, string purpose)
     {
-        var rules = configuration.Rules.Where(r => r.Purpose == purpose).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var rules = configuration.Rules.Where(r => r.Purpose == purpose).OrderBy(r => r.Name, CzechOrder.Titles).ToArray();
         return rules.Select(rule => new TrustedAddressView(rule.Id, rule.Name, rule.Kind, rule.Range.Text, rule.IsActive,
                 TrustedAddressRules.Warnings(purpose, new AddressRangeParse(rule.Range, false, null), rules.Where(o => o.Id != rule.Id && o.IsActive))))
             .ToArray();

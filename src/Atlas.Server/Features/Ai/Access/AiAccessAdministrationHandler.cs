@@ -21,10 +21,11 @@ public sealed class AiAccessAdministrationHandler(ISession session, Administrati
         var rows = await session.CreateSQLQuery("""
             SELECT p."GroupId",g."Name",p."SearchAnswerDailyLimit",p."ChatAnswerDailyLimit",p."PageSummaryDailyLimit",p."AgentDailyLimit",p."ToolsEnabled"
             FROM "GroupAiPolicy" p JOIN "UserGroup" g ON g."Id"=p."GroupId"
-            WHERE p."ActiveTo" IS NULL AND p."Enabled" ORDER BY g."Name",g."Id"
+            WHERE p."ActiveTo" IS NULL AND p."Enabled"
             """).ListAsync<object[]>(ct);
         var setting = await CurrentAiSettings.LoadSwitchAsync(session, ct);
-        return new(rows.Select(x => new AiGroupGrantView((Guid)x[0], (string)x[1], (int?)x[2], (int?)x[3], (int?)x[4], (int?)x[5], (bool)x[6])).ToArray(),
+        return new(rows.Select(x => new AiGroupGrantView((Guid)x[0], (string)x[1], (int?)x[2], (int?)x[3], (int?)x[4], (int?)x[5], (bool)x[6]))
+                .OrderBy(x => x.GroupName, CzechOrder.Titles).ThenBy(x => x.GroupId).ToArray(),
             setting is null ? null : AdministrationVersion.Format(setting.ActiveFrom));
     }
 

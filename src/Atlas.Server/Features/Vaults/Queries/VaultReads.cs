@@ -75,8 +75,8 @@ public static class VaultReads
             .Select(secret => (Secret: secret, Decision: grants.AuthorizeSecret(vault, secret, VaultAccessLevel.Discover, now)))
             .Where(item => item.Secret.RemovedAt is null ? item.Decision.Allowed : managesVault)
             .OrderBy(item => item.Secret.RemovedAt is not null)
-            .ThenBy(item => item.Secret.GroupPath, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(item => item.Secret.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.Secret.GroupPath, CzechOrder.Titles)
+            .ThenBy(item => item.Secret.Title, CzechOrder.Titles)
             .Select(item => SecretView(item.Secret, item.Decision.Level))
             .ToList();
     }
@@ -116,8 +116,8 @@ public static class VaultReads
                 locations.GetValueOrDefault(v.LocationId, ""), v.FileName, Status(v), v.LastFailure, v.LastRefreshAt,
                 Hex(v.LastSnapshotSha256), counts.GetValueOrDefault(v.Id), v.CreatedAt,
                 access.AuthorizeVault(v, VaultAccessLevel.Discover, now).Level.Name()))
-            .OrderBy(v => v.SpaceName, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(v => v.SpaceName, CzechOrder.Titles)
+            .ThenBy(v => v.Name, CzechOrder.Titles)
             .ToList();
     }
 }

@@ -46,8 +46,9 @@ public sealed class GetSpaceDraftsHandler
         var authorRows = await rows.Clone()
             .Select(Projections.Distinct(Projections.ProjectionList()
                 .Add(Projections.Property(() => author.Id)).Add(Projections.Property(() => author.DisplayName))))
-            .OrderBy(() => author.DisplayName).Asc.ThenBy(() => author.Id).Asc.ListAsync<object[]>(ct);
-        var authors = authorRows.Select(row => new SpaceDraftAuthor((Guid)row[0], (string)row[1])).ToArray();
+            .ListAsync<object[]>(ct);
+        var authors = authorRows.Select(row => new SpaceDraftAuthor((Guid)row[0], (string)row[1]))
+            .OrderBy(x => x.Name, CzechOrder.Titles).ThenBy(x => x.Id).ToArray();
         if (!string.IsNullOrWhiteSpace(query.Query))
         {
             rows = rows.And(Restrictions.InsensitiveLike(Projections.Property(() => current.Title), query.Query.Trim(), MatchMode.Anywhere));

@@ -32,7 +32,7 @@ public sealed class ListVaultLocationsHandler
                 .ListAsync<object[]>(ct))
             .ToDictionary(row => (Guid)row[0], row => Convert.ToInt32(row[1], System.Globalization.CultureInfo.InvariantCulture));
         return locations
-            .OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(l => l.Name, CzechOrder.Titles)
             .Select(l => actor.IsWikiAdmin
                 ? new VaultLocationView(l.Id, l.Name, l.Kind, m_folders.Root(l), l.Username, l.Domain, l.ProtectedPassword is not null, counts.GetValueOrDefault(l.Id))
                 : new VaultLocationView(l.Id, l.Name, l.Kind, null, null, null, false, counts.GetValueOrDefault(l.Id)))

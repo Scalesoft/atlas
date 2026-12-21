@@ -92,7 +92,7 @@ public sealed class PageVerificationQueryHandler(ISession session, PageGate gate
             "readers" => shown.OrderByDescending(row => row.Read.Readers).ThenByDescending(row => row.Read.Views),
             "published" => shown.OrderByDescending(row => row.Read.LastPublishedAt),
             _ => throw new ApiException(400, "Neznámé řazení stavu obsahu.")
-        }).ThenBy(row => row.Read.Title, StringComparer.Ordinal).ThenBy(row => row.Read.PageId).ToList();
+        }).ThenBy(row => row.Read.Title, CzechOrder.Titles).ThenBy(row => row.Read.PageId).ToList();
         var page = ordered.Skip(offset).Take(query.Limit).ToList();
         var byId = reads.ToDictionary(read => read.PageId);
         return new ContentHealthList(space.VerificationIntervalMonths is not null, summary, page.Select(row => new ContentHealthItem(row.Read.PageId, row.Read.Title,
