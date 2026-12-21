@@ -121,6 +121,15 @@ const goHome = () => { location.hash = "#/library/spaces"; };
 const goBack = () => { if (history.length > 1) history.back(); else goHome(); };
 // The cards' page previews follow their pages through the board's view session instead of a channel each.
 provide(hostViewKey, () => session.view);
+// The server ended the board's channel with the trash, so its return is never pushed here: as an open page does (App.vue pageGone), the
+// board is read again whenever the tab is looked at.
+watch(() => state.value?.status === "revoked", (gone, _before, onCleanup) => {
+  if (!gone) return;
+  const again = () => { if (document.visibilityState !== "hidden") session.retry(); };
+  window.addEventListener("focus", again);
+  document.addEventListener("visibilitychange", again);
+  onCleanup(() => { window.removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); });
+});
 watch(() => state.value?.signedOut, signedOut => { if (signedOut) emit("sessionExpired"); });
 // The editor reads and writes `a-` components (a contact in a note's text) only once its dialect, loaded on demand, has arrived;
 // the board waits for it as a page's editor does (DocumentEditor). Opened straight after a reload, it failed (BD-8).
@@ -133,7 +142,7 @@ void loadMarkdownDialect()
  * What the header says about the board: read-only, offline, saving, saved. A state is always an icon and a word. Saving itself is the
  * page's shared SaveState (Atlas 3.6-B); the board's own states (access, sign-in, typed text, live changes) stay a badge.
  */
-const badge = computed<{ save: SaveStateKind } | { tone: StatusTone; label: string; icon?: string } | null>(() => {
+const badge = computed<{ save: SaveStateKind; error?: string } | { tone: StatusTone; label: string; icon?: string } | null>(() => {
   const current = state.value!;
   if (current.status === "revoked") return { tone: "danger", label: t.view.revoked, icon: "lock" };
   if (current.signedOut) return { tone: "danger", label: t.view.signedOut, icon: "lock" };
@@ -142,14 +151,16 @@ const badge = computed<{ save: SaveStateKind } | { tone: StatusTone; label: stri
   if (holdingText.value === "over") return { tone: "danger", label: t.view.tooLong, icon: "triangle-alert" };
   // The text being written is read only until its connection is back; its own channel may know before the board's.
   if (holdingText.value === "paused") return { save: "paused" };
+  if (current.failing && current.connection === "online") return { save: "error", error: t.view.serverFails };
   if (current.offline || current.connection === "offline" || current.connection === "reconnecting")
     return current.pending || holdingText.value ? { save: "offline" } : { tone: "warning", label: t.view.offline, icon: "triangle-alert" };
   if (current.pending) return { save: "saving" };
   if (typeof holdingText.value === "string") return { save: holdingText.value };
   if (holdingText.value) return { tone: "warning", label: t.view.unsaved, icon: "pencil" };
   if (current.liveRefused) return { tone: "warning", label: t.view.noLive, icon: "triangle-alert" };
-  // „Uloženo“ once something was saved in this view, as a page says it: opening a board sends only its visit.
-  return savedHere.value ? { save: "saved" } : null;
+  // „Uloženo“ once something was saved in this view, as a page says it: opening a board sends only its visit. Never beside a note that
+  // something of it was not saved.
+  return savedHere.value && !current.rejected && !lostTexts.value.length ? { save: "saved" } : null;
 });
 
 /** What an editor on the board holds that is not saved yet (it saves after a pause and when the page is hidden, or in its live document). */
@@ -402,7 +413,7 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
       <header class="board-view-header">
         <DocumentTitle v-model="titleDraft" class="board-view-title" :label="t.view.titleLabel" :landing="false" :readonly="!writable || state!.status !== 'ready'" maxlength="200" data-board-title
           @focus="titleFocused = true" @blur="commitTitle" @keydown="titleKeys" />
-        <template v-if="badge"><SaveState v-if="'save' in badge" :state="badge.save" data-board-status /><StatusBadge v-else :tone="badge.tone" :label="badge.label" :icon="badge.icon" data-board-status /></template>
+        <template v-if="badge"><SaveState v-if="'save' in badge" :state="badge.save" :error="badge.error" data-board-status /><StatusBadge v-else :tone="badge.tone" :label="badge.label" :icon="badge.icon" data-board-status /></template>
         <!-- A page's own board (the deployment board) says whose it is and leads back; its cards follow the page. -->
         <a v-if="state!.ownerPageId" class="board-view-owner" :href="pageLink(state!.ownerPageId)" data-board-owner-page @click="openOwnerPage">
           <AtlasIcon name="file-text" :size="15" />{{ t.view.deploymentPage }}</a>

@@ -415,6 +415,23 @@ describe("board session", () => {
     expect(session.state.settings).toEqual({ background: "lines", snapToGrid: false, gridSize: 24 });
   });
 
+  it("keeps a change of a board that went to the trash, and sends it once the board can be read again (BOARD-17)", async () => {
+    vi.useFakeTimers();
+    const gone = new ApiError(404, "Tabule nebyla nalezena.");
+    const { session, api } = harness();
+    await settle();
+    api.submit.mockRejectedValueOnce(gone);
+    api.get.mockRejectedValueOnce(gone);
+    session.apply([move("a", 10)]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.submit).toHaveBeenCalledTimes(1);
+    expect(session.state).toMatchObject({ status: "revoked", pending: 1, rejected: "", offline: false });
+    session.retry();
+    await settle();
+    expect(session.state).toMatchObject({ status: "ready", canEdit: true, pending: 0 });
+    expect(session.state.items[0]).toMatchObject({ x: 10 });
+  });
+
   it("turns read-only when access is revoked and the board can no longer be read, keeping the unsaved changes visible", async () => {
     vi.useFakeTimers();
     const { session, api, views, view, board } = harness({ submit: mock(async () => { throw new TypeError("Failed to fetch"); }) });

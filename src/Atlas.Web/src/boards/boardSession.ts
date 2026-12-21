@@ -58,6 +58,8 @@ export interface BoardSessionState {
   saving: boolean;
   /** The last send did not reach the server; it is retried. */
   offline: boolean;
+  /** The server answered that send, with a failure of its own. */
+  failing: boolean;
   /** Why the last batch was refused (the board has been reloaded), or an undo's or redo's contact edit (the contact was read again). */
   rejected: string;
   /** The server keeps answering one batch with a failure: how many local batches (it and those behind it) wait for the user's choice, 0 when none. */
@@ -150,7 +152,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   let model: BoardModel | undefined;
   let status: BoardSessionState["status"] = "loading";
   let error = "", rejected = "", spaceId = "", ownerPageId = "";
-  let canEdit = false, offline = false, disposed = false, signedOut = false, blocked = false, outdated = false;
+  let canEdit = false, offline = false, failing = false, disposed = false, signedOut = false, blocked = false, outdated = false;
   /** The schemas the kept batches were written with (another release's, perhaps): sent as theirs, never as this tab's. */
   const keptSchemas = new Map<string, MarkdownDocumentSchema | undefined>();
   const schemaOf = (operationId: string, changes: readonly BoardChange[]) =>
@@ -455,8 +457,10 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         failures = 0;
         const reason = `${(failure.code && rejections[failure.code]) || errorMessage(failure)} ${t.session.reloaded}`;
         const refits = failure.code === "item_deleted" || failure.code === "item_missing";
+        // The board itself is gone (the trash, a lost right): read again, it says so, and the batch waits in case it comes back.
+        const gone = !refits && !disposed && (failure.status === 404 || failure.status === 403);
         // A left board reads nothing more: the batch stays kept (boardBatchStore), and the next visit fits it to the board.
-        const fitted = refits && (disposed ? "failed" : await refit(batch.operationId, reason));
+        const fitted = refits ? (disposed ? "failed" : await refit(batch.operationId, reason)) : gone && !await load() && "failed";
         if (fitted === "failed") {
           inFlight = undefined;
           if (disposed) { settled(); return; }
@@ -470,7 +474,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
           model.reject(batch.operationId);
           outdated ||= failure.code === "schema_mismatch";
           rejected = reason;
-          if (!disposed && !refits) void load();
+          if (!disposed && !refits && !gone) void load();
         }
       } else {
         // A left board does not retry a batch that did not get through: it stays kept (boardBatchStore) and the next visit sends it.
@@ -481,6 +485,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         else {
           // Not reached, 408, 429 or a server failure: the same operation id again later; the server answers a repeat as a duplicate.
           offline = true;
+          failing = failure instanceof ApiError;
           clearTimeout(retry);
           retry = setTimeout(() => void flush(), wait(failure, attempt++));
         }
@@ -591,7 +596,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   return {
     get state(): BoardSessionState {
       return {
-        status, error, spaceId, ownerPageId, canEdit, offline, rejected, connection, liveRefused, signedOut, stale: outdated,
+        status, error, spaceId, ownerPageId, canEdit, offline, failing: offline && failing, rejected, connection, liveRefused, signedOut, stale: outdated,
         blocked: blocked ? unsent().length : 0,
         title: model?.title ?? "",
         settings: model?.settings ?? defaultBoardSettings,
@@ -648,7 +653,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     },
     /** After a 401 the shell could not settle: loads the board again, which also sends what waits. */
     resume() { signedOut = false; emit(); void load(); },
-    /** Loads the board again (after a failed first load). */
+    /** Loads the board again (after a failed first load, or one that was gone). */
     retry() { void load(); },
     /** The board is left: what waits goes now as on a hidden page (UX-B-2); the queue still sends it all in its order after the batch in
      * flight, so a batch that reached the server too early (and was refused) goes again in its turn. */

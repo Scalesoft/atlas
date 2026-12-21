@@ -96,7 +96,25 @@ it("says whether changes are saved, waiting offline or refused, next to the boar
   expect(wrapper.get("[data-conflict-note]").text()).toContain("prvek mezitím někdo smazal");
   expect(api.get).toHaveBeenCalledTimes(3);
   expect(wrapper.find('[data-board-item="a"]').exists()).toBe(true);
+  // Never „Uloženo“ beside the note that it was not (BOARD-18).
+  expect(wrapper.find("[data-board-status]").exists()).toBe(false);
+  await wrapper.get("[data-conflict-note] button").trigger("click");
   expect(badge()).toBe("Uloženo");
+});
+
+// BOARD-18: a server that answers with an error is no lost connection.
+it("says that saving fails, not „Offline“, while the server answers a change with an error", async () => {
+  const { views, opener } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(async (): Promise<never> => { throw new ApiError(500, "Chyba serveru"); }), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } });
+  await flushPromises();
+  opener.status!("online");
+  wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "reorder", itemId: "a", z: 9 }]);
+  await flushPromises();
+  expect(wrapper.get("[data-board-status]").attributes()).toMatchObject({ "data-save-state": "error", title: "Server změnu zatím nepřijal, zkouší se to znovu." });
+  opener.status!("offline");
+  await nextTick();
+  expect(wrapper.get("[data-board-status]").attributes("data-save-state")).toBe("offline");
 });
 
 // U3-1: a text being typed on the board said „Uloženo“ although a reload would lose it.
@@ -385,9 +403,16 @@ it("says access is gone only when the board cannot be read any more, and how man
   api.get.mockRejectedValueOnce(new ApiError(404, "Nenalezeno"));
   objects.get("b1")!.revoked!();
   await letTimePass(0);
-  expect(wrapper!.get("[data-board-status]").text()).toBe("Přístup odebrán");
+  expect(wrapper!.get("[data-board-status]").text()).toBe("Nedostupná");
+  // 404 does not tell the trash from a lost right, so neither does the note (BOARD-17).
+  expect(wrapper!.get("[data-conflict-note]").text()).toContain("přesunul do koše, nebo k ní už nemáte přístup");
   expect(wrapper!.get("[data-conflict-note]").text()).toContain("Čekající změny: 1");
   expect(wrapper!.find('[data-board-tool="note"]').exists()).toBe(false);
+  // Its channel ended, so nobody says it is back: looked at again, the tab reads it and goes on.
+  window.dispatchEvent(new Event("focus"));
+  await letTimePass(0);
+  expect(wrapper!.find("[data-conflict-note]").exists()).toBe(false);
+  expect(wrapper!.find('[data-board-tool="note"]').exists()).toBe(true);
 });
 
 it("shows on a page card who edits its page elsewhere, with the server's colour and through which view", async () => {
