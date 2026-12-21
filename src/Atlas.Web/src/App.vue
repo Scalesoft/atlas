@@ -308,6 +308,7 @@ import { articleArrives } from "./editor/articleMotion";
 import { useStageHeight } from "./components/library/stageHeight";
 import { useTabIndicator } from "./components/library/tabIndicator";
 import { revealInRow, vScrollEdges } from "./lib/scrollEdges";
+import { installCoveringStep } from "./lib/coveringStep";
 import { installScrollMemory } from "./lib/scrollMemory";
 import { truncatedTitle } from "./lib/truncatedTitle";
 import { clearOnEscape } from "./lib/searchKeys";
@@ -4416,6 +4417,14 @@ function searchDialogKeys(event: KeyboardEvent) {
 // One listener for every application shortcut (keyboard/shortcuts.ts): the registry says which key is which, this says what
 // each does here and when it does not apply (then the key keeps its usual meaning).
 const matchShortcut = createShortcutMatcher(appShortcuts);
+/** What covers the whole view, the one on top first: the history dialog, a phone's drawer or dock. Back closes it and stays (coveringStep.ts). */
+function closeCovering() {
+  if (historyOpen.value) historyOpen.value = false;
+  else if (sidebarOpen.value && !desktopLayout.value) sidebarOpen.value = false;
+  else if (workspacePanel.open.value && phoneLayout.value) workspacePanel.hide();
+  else return false;
+  return true;
+}
 /** After a shortcut changed the view: the logical place in it, once it has rendered (keyboard pass). */
 function landAfterNavigation() {
   // Once the view has rendered, and when a view renders its heading only after loading, as soon as it does: the view is watched, no
@@ -4623,7 +4632,7 @@ watch(pageCanWrite, (allowed) => {
   void endEditing();
   if (dirty.value) error.value = t.toast.permissionChanged;
 });
-let removeScrollMemory: (() => void) | undefined;
+let removeScrollMemory: (() => void) | undefined, removeCoveringStep: (() => void) | undefined;
 onMounted(() => {
   void initialize();
   window.addEventListener("keydown", globalKeys, true);
@@ -4639,6 +4648,7 @@ onMounted(() => {
   window.addEventListener("online", wentOnline);
   window.addEventListener("popstate", historyNavigation);
   removeScrollMemory = installScrollMemory();
+  removeCoveringStep = installCoveringStep(closeCovering);
   colorQuery.addEventListener("change", colorChanged);
   desktopQuery.addEventListener('change', sidebarViewportChanged);
   window.addEventListener('resize', viewportResized);
@@ -4678,7 +4688,7 @@ onUnmounted(() => {
   window.removeEventListener("offline", wentOffline);
   window.removeEventListener("online", wentOnline);
   window.removeEventListener("popstate", historyNavigation);
-  removeScrollMemory?.();
+  removeScrollMemory?.(); removeCoveringStep?.();
   colorQuery.removeEventListener("change", colorChanged);
   desktopQuery.removeEventListener('change', sidebarViewportChanged);
   window.removeEventListener('resize', viewportResized);

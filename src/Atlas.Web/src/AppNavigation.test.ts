@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { defineComponent, h, onMounted } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
@@ -110,6 +110,41 @@ describe("a failure is said where it belongs", () => {
     expect(location.hash).toBe("#/pages/page-1");
     expect(error).toHaveBeenCalledWith("Stránku se nepodařilo otevřít: Server neodpověděl.", expect.anything());
     expect(app.get(".document-status-text").text()).not.toContain("Server neodpověděl.");
+  });
+});
+
+describe("Back with something over the whole view (SHELL-2)", () => {
+  /** jsdom has no Navigation API: the entry the browser would be at, told before each step of the history. */
+  function trackHistory(at: number) {
+    const navigation = Object.assign(new EventTarget(), { currentEntry: { index: at, url: location.href } }), go = history.go.bind(history);
+    let taken: number | undefined;
+    vi.stubGlobal("navigation", navigation);
+    vi.spyOn(history, "go").mockImplementation(steps => { navigation.currentEntry.url = location.href; taken = steps; go(steps); });
+    // Before the shell mounts, so its listener hears of the entry first, as in a browser.
+    const told = () => {
+      if (taken === undefined) return;
+      const from = navigation.currentEntry;
+      navigation.currentEntry = { index: from.index + taken, url: location.href };
+      taken = undefined;
+      navigation.dispatchEvent(Object.assign(new Event("currententrychange"), { from, navigationType: "traverse" }));
+    };
+    window.addEventListener("popstate", told, true);
+    onTestFinished(() => window.removeEventListener("popstate", told, true));
+  }
+  const back = async () => { history.go(-1); await new Promise(resolve => setTimeout(resolve, 60)); await settle(); };
+
+  it("closes the history dialog first and stays on the page; the next Back leaves it", async () => {
+    trackHistory(1);
+    const app = await start("/#/pages/page-1", path => path.startsWith("/api/pages/page-2/history") ? response({ items: [], currentVersion: 1, nextCursor: null }) : undefined);
+    row("page-2").click(); await settle();
+    await app.get(".history-entry").trigger("click"); await settle();
+    expect(document.querySelector("dialog[open]")).not.toBeNull();
+    await back();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(location.hash).toBe("#/pages/page-2");
+    expect(titleText(app.element)).toBe("Druhý článek");
+    await back();
+    expect(titleText(app.element)).toBe("První článek");
   });
 });
 
