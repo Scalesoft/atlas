@@ -119,58 +119,75 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
     /// </summary>
     /// <returns>False when the actor may not edit the page (nothing was done): the caller asks the next person of the tail.</returns>
     public async Task<bool> CheckpointAsync(Guid pageId, Guid generation, CancellationToken ct)
+        => (await StoreAsync(pageId, generation, false, ct)) switch
+        {
+            { Unstorable: true } => throw Unsaved(),
+            var stored => stored.MayEdit
+        };
+
+    /// <summary>What a checkpoint of the actor did: <paramref name="Over"/> is the version it was stored over (null: nothing was stored),
+    /// <paramref name="Unstorable"/> says that waiting changes nothing, the content itself is refused.</summary>
+    private readonly record struct Stored(bool MayEdit, int? Over = null, bool Unstorable = false);
+
+    private async Task<Stored> StoreAsync(Guid pageId, Guid generation, bool ownOnly, CancellationToken ct)
     {
         if (services.GetService<ILiveWriteAuthority>() is not { } authority)
         {
-            return true;
+            return new Stored(true);
         }
         if ((await bus.InvokeAsync<LiveWritePageResult>(new GetLiveWritePage(pageId), ct)).Page is null)
         {
-            return false;
+            return new Stored(false);
         }
         await using var hold = await writer.HoldAsync(new WikiDocumentId(pageId, generation).ToString(), ct);
         var page = hold is null ? null : (await bus.InvokeAsync<LiveWritePageResult>(new GetLiveWritePage(pageId), ct)).Page;
-        if (hold is null || page is null || page.Generation != generation || page.Sequence != hold.Sequence || page.LastSavedSequence >= page.Sequence)
+        if (hold is null || page is null || page.Generation != generation || page.Sequence != hold.Sequence || page.LastSavedSequence >= page.Sequence
+            // Read again under the gate, which holds back every append: a colleague may have typed since the caller looked.
+            || ownOnly && (await bus.InvokeAsync<OwnUnsavedPages>(new GetOwnUnsavedPages(pageId, LiveReach.Page), ct)).Pages.Count == 0)
         {
-            return true;
+            return new Stored(true);
         }
-        await CheckpointPeopleAsync(hold, hold.Schema ?? HostSchema, pageId, page, authority, ct, actor.Claimed().Id);
-        return true;
+        return await CheckpointPeopleAsync(hold, hold.Schema ?? HostSchema, pageId, page, authority, ct, actor.Claimed().Id)
+            ? new Stored(true, page.Version) : new Stored(true, Unstorable: true);
     }
 
     /// <summary>
     /// 5.5 (SYNC-1): a person's write that replaces the live document (trash, restore of a version, source replace, a save without a
-    /// generation) first stores what the actor typed and nothing saved yet as their revision (<see cref="CheckpointAsync"/>), then runs, at
-    /// the version its client read before that. No gate is held over the write (its generation change waits for the gate itself), so the
-    /// actor's typing between the two makes the write's guard refuse and both are repeated; a colleague's stays its refusal.
+    /// generation) is refused while something typed there is not saved. When all of it is the actor's own, it becomes their revision
+    /// (<see cref="CheckpointAsync"/>) and the write runs again, at the version its client read before that; a colleague's stays its refusal.
+    /// The write goes first, so one refused for another reason (a stale version, a subtree to confirm) changes nothing. No gate is held over
+    /// it (its generation change waits for the gate itself), so typing between the two refuses it once more. What cannot be stored at all
+    /// (over the limit) would refuse it for ever: the write then replaces it, as its author asked.
     /// </summary>
     public async Task<T> SavingOwnAsync<T>(Guid id, LiveReach reach, Func<Task<T>> write, CancellationToken ct)
     {
-        var unsaved = await bus.InvokeAsync<OwnUnsavedPages>(new GetOwnUnsavedPages(id, reach), ct);
         (int Read, int Current)? moved = null;
+        var unstorable = false;
         for (var attempt = 1; ; attempt++)
         {
-            foreach (var page in unsaved.Pages)
-            {
-                await CheckpointAsync(page.PageId, page.Generation, ct);
-                if (page.PageId == id && unsaved.Version is { } version)
-                {
-                    moved = (moved is { } before && before.Current == version ? before.Read : version, version + 1);
-                }
-            }
             try
             {
                 using (moved is { } accepted ? LiveWriteBase.Use(accepted.Read, accepted.Current) : null)
+                using (unstorable ? OwnEditsSuperseded.Use() : null)
                 {
                     return await write();
                 }
             }
-            catch (ApiException error) when (error.Code == "collaboration_unsaved" && attempt < 3)
+            catch (ApiException error) when (error.Code == "collaboration_unsaved" && attempt <= 3)
             {
-                unsaved = await bus.InvokeAsync<OwnUnsavedPages>(new GetOwnUnsavedPages(id, reach), ct);
-                if (unsaved.Pages.Count == 0)
+                var pages = (await bus.InvokeAsync<OwnUnsavedPages>(new GetOwnUnsavedPages(id, reach), ct)).Pages;
+                if (pages.Count == 0)
                 {
                     throw;
+                }
+                foreach (var page in pages)
+                {
+                    var stored = await StoreAsync(page.PageId, page.Generation, true, ct);
+                    unstorable |= stored.Unstorable;
+                    if (page.PageId == id && stored.Over is { } version)
+                    {
+                        moved = (moved is { } before && before.Current == version ? before.Read : version, version + 1);
+                    }
                 }
             }
         }
@@ -266,7 +283,10 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
         var schema = hold.Schema ?? HostSchema;
         if (page.LastSavedSequence < page.Sequence)
         {
-            await CheckpointPeopleAsync(hold, schema, pageId, page, authority, ct);
+            if (!await CheckpointPeopleAsync(hold, schema, pageId, page, authority, ct))
+            {
+                throw Unsaved();
+            }
             page = (await bus.InvokeAsync<LiveWritePageResult>(new GetLiveWritePage(pageId, mcp), ct)).Page!;
         }
         // A version above the current one is no read of this page: the writer refuses it as a conflict.
@@ -300,7 +320,8 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
 
     /// <summary>The people's unsaved edits as their revision, as their browser's autosave would store it: the snapshot of the head, then
     /// the page's checkpoint save as the author of the newest unsaved update on the channel web, in a flow of its own (no request).</summary>
-    private async Task CheckpointPeopleAsync(LiveDocumentHold hold, MarkdownDocumentSchema schema, Guid pageId, LiveWritePage page,
+    /// <returns>False when the content itself is refused (unreadable, invalid, over the limit): it stays in the log.</returns>
+    private async Task<bool> CheckpointPeopleAsync(LiveDocumentHold hold, MarkdownDocumentSchema schema, Guid pageId, LiveWritePage page,
         ILiveWriteAuthority authority, CancellationToken ct, Guid? author = null)
     {
         // Before the snapshot is adopted: adopting it drops the updates it covers.
@@ -314,7 +335,7 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
         {
             // People's edits that cannot be read as a document stay as they are: the agent's write waits for their save.
             log.LogWarning(error, "The server could not checkpoint the unsaved live edits of page {PageId} before a live write", pageId);
-            throw new ApiException(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
+            return error.Message.Contains("[AUTHORITY_TIMEOUT]", StringComparison.Ordinal) ? throw Unsaved() : false;
         }
         await hold.AdoptAsync(snapshot, ct);
         var stamp = (await bus.InvokeAsync<LiveWriteAgent>(new GetLiveWriteAgent(person, null), ct)).SecurityStamp;
@@ -333,13 +354,16 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
         try
         {
             await saved;
+            return true;
         }
         catch (ApiException error)
         {
             log.LogInformation("The server checkpoint before a live write of page {PageId} was refused ({Code})", pageId, error.Code);
-            throw new ApiException(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
+            return error.Status is 400 or 413 or 422 ? false : throw Unsaved();
         }
     }
+
+    private static ApiException Unsaved() => new(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
 
     /// <summary>After the writer's commit: the revision as one update of the live document, or today's reset when that cannot be done.</summary>
     private async Task AppendAsync(LiveDocumentHold hold, MarkdownDocumentSchema schema, LivePageWriteScope scope, ILiveWriteAuthority authority,

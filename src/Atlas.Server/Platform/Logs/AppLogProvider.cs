@@ -150,7 +150,7 @@ public sealed class AppLogProvider(AppLogQueue queue, AppLogOptions options, IHt
         {
             return exception is AntiforgeryValidationException
                 || state is IReadOnlyList<KeyValuePair<string, object?>> { Count: > 0 } values && values[^1].Value is "Invocation of {Message} failed!"
-                    && (exception is ApiException || context is not null && RequestErrorHandling.IsCallerGone(context, exception));
+                    && (exception is ApiException { Status: < 500 } || context is not null && RequestErrorHandling.IsCallerGone(context, exception));
         }
     }
 }

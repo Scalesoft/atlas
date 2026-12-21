@@ -297,9 +297,11 @@ public sealed class AppLogTests(ITestOutputHelper output)
         closed.Cancel();
         Invocation(new OperationCanceledException("the caller is gone"));
         Invocation(new InvalidOperationException("a failure"));
+        Invocation(new ApiException(404, "an answer"));
+        Invocation(new ApiException(503, "the search is down"));
         logger.LogError(new ApiException(404, "a queued message has no caller to answer"), "Failed to process message {Name}#{envelope} from {ReplyUri}", "a", "b", "c");
         logger.LogWarning(new ApiException(409, "logged on purpose"), "An item was skipped");
-        Assert.Equal(["a timeout of our own, the caller is still there", "a failure", "a queued message has no caller to answer", "logged on purpose"],
+        Assert.Equal(["a timeout of our own, the caller is still there", "a failure", "the search is down", "a queued message has no caller to answer", "logged on purpose"],
             Read(queue).Select(entry => entry.Exception!.Message));
     }
 

@@ -107,7 +107,12 @@ public sealed class CollaborationCheckpoints
         {
             return;
         }
-        throw new ApiException(409, message ?? (await AllOfAsync(pageId, generation, saved, sequence, actorId, ct)
+        var own = await AllOfAsync(pageId, generation, saved, sequence, actorId, ct);
+        if (own && OwnEditsSuperseded.Current)
+        {
+            return;
+        }
+        throw new ApiException(409, message ?? (own
             ? UnsavedMessage
             : "Na stránce jsou neuložené živé úpravy jiných uživatelů. Počkejte, až je uloží, a zkuste to znovu."), "collaboration_unsaved");
     }

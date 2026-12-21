@@ -64,7 +64,7 @@ public sealed class WikiBackupImport(AtlasDatabase database, AttachmentFiles att
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<WikiBackupImport>>();
         if (mode == "restore")
         {
-            await StoreLiveEditsAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), archive.Pages.Select(x => x.Page.Id).ToArray(), ct);
+            await StoreLiveEditsAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), archive.Pages.Select(x => x.Page.Id).ToArray(), actorId, ct);
         }
         using var session = database.OpenSession();
         using var transaction = session.BeginTransaction();
@@ -105,17 +105,34 @@ public sealed class WikiBackupImport(AtlasDatabase database, AttachmentFiles att
     }
 
     /// <summary>What people typed in the restored pages and nothing saved yet becomes their revision (<see cref="CheckpointLivePage"/>), which
-    /// the restore keeps in the history; one that cannot be stored refuses the restore before anything is written.</summary>
-    private async Task StoreLiveEditsAsync(IMessageBus bus, Guid[] pageIds, CancellationToken ct)
+    /// the restore keeps in the history; ones that cannot be stored refuse the restore, by name, before anything is written.</summary>
+    private async Task StoreLiveEditsAsync(IMessageBus bus, Guid[] pageIds, Guid actorId, CancellationToken ct)
     {
-        IList<PageCollaboration> live;
-        using (var session = database.OpenSession())
+        foreach (var page in await UnsavedAsync())
         {
-            live = await session.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, pageIds) && x.Sequence > (x.LastSavedSequence ?? 0)).ToListAsync(ct);
+            try
+            {
+                await bus.InvokeAsync(new CheckpointLivePage(page.PageId, page.Generation) { OrElse = actorId }, ct);
+            }
+            catch (ApiException error) when (error.Code == "collaboration_unsaved")
+            {
+                // Named below, with every other one.
+            }
         }
-        foreach (var page in live)
+        var left = (await UnsavedAsync()).Select(x => x.PageId).ToArray();
+        if (left.Length == 0)
         {
-            await bus.InvokeAsync(new CheckpointLivePage(page.PageId, page.Generation), ct);
+            return;
+        }
+        using var session = database.OpenSession();
+        var titles = await session.Query<PageRevision>().Where(x => Uuids.In(x.PageId, left) && x.ActiveTo == null).OrderBy(x => x.Title).Select(x => x.Title).ToListAsync(ct);
+        throw new ApiException(409, "Na obnovovaných stránkách jsou živé úpravy, které nejde uložit ({pages}). Otevřete je, zkraťte nebo opravte jejich obsah a zkuste to znovu.",
+            "collaboration_unsaved", args: new Dictionary<string, object?> { ["pages"] = string.Join(", ", titles.Take(5)) + (titles.Count > 5 ? ", …" : "") });
+
+        async Task<IList<PageCollaboration>> UnsavedAsync()
+        {
+            using var read = database.OpenSession();
+            return await read.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, pageIds) && x.Sequence > (x.LastSavedSequence ?? 0)).ToListAsync(ct);
         }
     }
 

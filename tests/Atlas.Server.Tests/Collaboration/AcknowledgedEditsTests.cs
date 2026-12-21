@@ -1,9 +1,11 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Backups.Archive;
 using Atlas.Server.Features.Collaboration;
 using Atlas.Server.Features.Collaboration.Domain;
+using Atlas.Server.Tests.ApiActivity;
 using Atlas.Server.Tests.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -76,7 +78,7 @@ public sealed class AcknowledgedEditsTests
 
     /// <summary>The version read before the checkpoint is accepted only when nothing but the checkpoint moved the page since.</summary>
     [PostgreSqlFact]
-    public async Task A_stale_version_stays_a_conflict_and_the_typed_text_is_saved_all_the_same()
+    public async Task A_stale_version_stays_a_conflict_and_the_typed_text_waits_in_the_log()
     {
         await using var f = await Fixture.CreateAsync();
         var page = await f.PageAsync("Stránka");
@@ -88,7 +90,91 @@ public sealed class AcknowledgedEditsTests
             new { contentJson = Fixture.Rich("Nahrazeno."), expectedVersion = 1 }), HttpStatusCode.Conflict);
 
         Assert.Equal("version_conflict", refused["code"]!.GetValue<string>());
-        Assert.Equal("Napsáno.", await f.TextAsync(page));
+        Assert.Equal(1L, await f.UnsavedAsync(page));
+    }
+
+    /// <summary>A write refused before it reaches the live document changes nothing, so the confirmed one goes at the same version.</summary>
+    [PostgreSqlFact]
+    public async Task Trash_that_asks_about_subpages_leaves_the_version_its_confirmation_names()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var root = await f.PageAsync("Kořen");
+        await f.PageAsync("Dítě", root);
+        await f.TypeAsync(root, "Napsáno.");
+        var tree = await f.TreeVersionAsync();
+        Task<HttpResponseMessage> TrashAsync(bool includeSubtree)
+            => f.SendAsync(HttpMethod.Post, $"/api/pages/{root}/trash", new { includeSubtree, expectedTreeVersion = tree, expectedVersion = 1 });
+
+        var asked = await AtlasHttpSite.Json(await TrashAsync(false), HttpStatusCode.Conflict);
+
+        Assert.Equal("subtree_confirmation_required", asked["code"]!.GetValue<string>());
+        await AtlasHttpSite.Json(await TrashAsync(true), HttpStatusCode.OK);
+        Assert.Equal("Napsáno.", await f.TextAsync(root));
+    }
+
+    /// <summary>What nobody can store (here unreadable; as well a text over the limit) must not refuse its own author for ever: the write
+    /// replaces it, as they asked. A colleague's still refuses.</summary>
+    [PostgreSqlTheory]
+    [InlineData("trash", true)]
+    [InlineData("restore", true)]
+    [InlineData("trash", false)]
+    public async Task Own_edits_that_cannot_be_stored_do_not_block_the_write_for_ever(string write, bool own)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var page = await f.PageAsync("Stránka");
+        var first = (Guid)(await f.Site.ScalarAsync("SELECT \"Id\" FROM \"PageRevision\" WHERE \"PageId\"=@page", ("page", page)))!;
+        var author = own ? f.UserId : await f.ColleagueAsync(page);
+        await f.TypeAsync(page, "Napsáno.", author);
+        // The guard lets nothing unreadable in; the log is damaged behind it.
+        await f.Site.ScalarAsync("UPDATE \"CollaborationUpdate\" SET \"Payload\"=decode('01','hex') WHERE \"PageId\"=@page", ("page", page));
+
+        var response = write == "trash"
+            ? await f.SendAsync(HttpMethod.Post, $"/api/pages/{page}/trash", new { includeSubtree = false, expectedTreeVersion = await f.TreeVersionAsync(), expectedVersion = 1 })
+            : await f.SendAsync(HttpMethod.Post, $"/api/pages/{page}/restore", new { revisionId = first, expectedVersion = 1 });
+
+        Assert.Equal(own ? HttpStatusCode.OK : HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    /// <summary>One request is one entry of the audit, however many times the write ran; a refused one is there too.</summary>
+    [PostgreSqlFact]
+    public async Task The_api_audits_a_write_over_the_actors_own_typing_once()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var page = await f.PageAsync("Stránka");
+        var refused = await f.PageAsync("Kolegova");
+        await f.TypeAsync(page, "Napsáno.");
+        await f.TypeAsync(refused, "Napsal kolega.", await f.ColleagueAsync(refused));
+        using var api = await f.ApiAsync();
+
+        foreach (var (id, expected) in new[] { (page, HttpStatusCode.OK), (refused, HttpStatusCode.Conflict) })
+        {
+            var response = await api.PostAsJsonAsync($"/api/v1/pages/{id}/trash",
+                new { includeSubtree = false, expectedTreeVersion = await f.TreeVersionAsync(), expectedVersion = 1 });
+            Assert.Equal(expected, response.StatusCode);
+        }
+
+        Assert.Equal("page.trash:ok,page.trash:collaboration_unsaved", await f.Site.ScalarAsync("""
+            SELECT string_agg("Operation" || ':' || "Outcome", ',' ORDER BY "Id") FROM "ApiActivity" WHERE "ActorId"=@actor
+            """, ("actor", f.UserId)));
+    }
+
+    /// <summary>The last to type was deactivated: nobody of the page's authors stores their text any more, so the restoring administrator does.</summary>
+    [PostgreSqlFact]
+    public async Task A_restore_of_an_archive_stores_what_a_deactivated_person_typed()
+    {
+        await using var f = await Fixture.CreateAsync("acknowledged-restore");
+        var page = await f.PageAsync("Stránka");
+        var import = f.Site.Services.GetRequiredService<WikiBackupImport>();
+        using var archive = await f.Site.Services.GetRequiredService<WikiBackupArchive>().CreateAsync("full", default);
+        var gone = await f.ColleagueAsync(page);
+        await f.TypeAsync(page, "Napsáno.", gone);
+        await f.Site.ScalarAsync("UPDATE \"UserAccount\" SET \"IsActive\"=false WHERE \"Id\"=@user", ("user", gone));
+
+        await using var zip = File.OpenRead(archive.Path);
+        await import.ImportAsync(zip, "restore", f.UserId, default);
+
+        Assert.Equal("Text.", await f.TextAsync(page));
+        Assert.Equal(1L, await f.Site.ScalarAsync("SELECT count(*) FROM \"PageRevision\" WHERE \"PageId\"=@page AND \"Version\"=2 AND \"Markdown\" LIKE 'Napsáno.%'", ("page", page)));
     }
 
     /// <summary>SYNC-2: the restore of an archive over existing pages stores what anyone typed in them first, as every other write.</summary>
@@ -148,8 +234,27 @@ public sealed class AcknowledgedEditsTests
         public async Task<string> TextAsync(Guid page)
             => ((string)(await Site.ScalarAsync("SELECT \"Markdown\" FROM \"PageRevision\" WHERE \"PageId\"=@page AND \"ActiveTo\" IS NULL", ("page", page)))!).Trim();
 
-        /// <summary>The actor's typing as the relay acknowledges it: the page's one paragraph becomes <paramref name="text"/> in the live log.</summary>
-        public async Task TypeAsync(Guid page, string text)
+        /// <summary>A colleague who writes in the space and in <paramref name="page"/>, published so that they see it.</summary>
+        public async Task<Guid> ColleagueAsync(Guid page)
+        {
+            await AtlasHttpSite.Json(await SendAsync(HttpMethod.Post, $"/api/pages/{page}/publish", new { expectedVersion = 1 }), HttpStatusCode.OK);
+            var (id, web) = await ApiActivityTests.InviteAsync(Site, m_client, "colleague");
+            web.Dispose();
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/spaces/{SpaceId}/access",
+                new { userId = id, role = "Writer", expectedVersion = (string?)null })).StatusCode);
+            return Guid.Parse(id);
+        }
+
+        /// <summary>A client of the actor's personal API token.</summary>
+        public async Task<HttpClient> ApiAsync()
+            => (await ApiActivityTests.IssueTokenAsync(Site, m_client, UserId.ToString(), "write", ["read", "write"])).Client;
+
+        /// <summary>How many acknowledged updates no revision holds.</summary>
+        public async Task<long> UnsavedAsync(Guid page)
+            => (long)(await Site.ScalarAsync("SELECT \"Sequence\" - coalesce(\"LastSavedSequence\", 0) FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", page)))!;
+
+        /// <summary>Typing as the relay acknowledges it, the actor's unless <paramref name="author"/>: the page's one paragraph becomes <paramref name="text"/> in the live log.</summary>
+        public async Task TypeAsync(Guid page, string text, Guid? author = null)
         {
             Assert.True(await Site.Services.GetRequiredService<LiveSeeds>().EnsureAsync(page, default));
             var generation = (Guid)(await Site.ScalarAsync("SELECT \"Generation\" FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", page)))!;
@@ -160,7 +265,7 @@ public sealed class AcknowledgedEditsTests
             Assert.NotEqual(before, text);
             var update = await Site.Services.GetRequiredService<ILiveWriteAuthority>().WriteAsync(HostSchema, hold.Snapshot, hold.Updates,
                 target.RootElement.GetProperty("document"), hold.Sequence + 1, default);
-            await hold.AppendAsync(new CollabUser(UserId.ToString(), "Autor"), update, null!, default);
+            await hold.AppendAsync(new CollabUser((author ?? UserId).ToString(), "Autor"), update, null!, default);
         }
 
         public static string Rich(string text)

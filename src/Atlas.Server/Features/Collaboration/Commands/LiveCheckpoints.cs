@@ -11,7 +11,11 @@ namespace Atlas.Server.Features.Collaboration.Commands;
 /// (AppendUpdateHandler), so what was typed reaches the revision, search and history without a browser's autosave, a frozen snapshotter
 /// tab included. Messages of the outbox, keyed by the page: one at a time per page, retried when a checkpoint fails.
 /// </summary>
-public sealed record CheckpointLivePage(Guid PageId, Guid Generation) : IOutboxMessage;
+public sealed record CheckpointLivePage(Guid PageId, Guid Generation) : IOutboxMessage
+{
+    /// <summary>Who stores it when no author can any more: the administrator who restores an archive over the page.</summary>
+    public Guid? OrElse { get; init; }
+}
 
 /// <summary>The last peer left the live document <paramref name="Generation"/> of the page (PostgresCollaborationStore.LastPeerLeftAsync).</summary>
 public sealed record RequestLiveCheckpoint(Guid PageId, Guid Generation);
@@ -33,7 +37,8 @@ public sealed class LiveCheckpointsHandler(ISession session, Outbox outbox, ISer
     /// ends quietly: the tail stays durable in the log and the next editor's save stores it.</summary>
     public async Task Handle(CheckpointLivePage command, CancellationToken ct)
     {
-        foreach (var author in await UnsavedAuthorsAsync(command.PageId, command.Generation, ct))
+        var authors = await UnsavedAuthorsAsync(command.PageId, command.Generation, ct);
+        foreach (var author in authors.Count > 0 && command.OrElse is { } other ? authors.Append(other) : authors)
         {
             if (await session.GetAsync<UserAccount>(author, ct) is not { IsActive: true } account)
             {

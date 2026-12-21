@@ -36,7 +36,7 @@ public static class PageOrganizationEndpoints
         moveSpace.Produces<CrossSpaceChange>().ProducesProblem(409)
             .WithSummary("Move a page/subtree between spaces. Requires Writer in both, both tree versions, page version and explicit access-change acknowledgement. Save live edits first.");
         var trash = group.MapPost("/pages/{id:guid}/trash", async (Guid id, TrashPageRequest request, IMessageBus bus, CancellationToken ct) =>
-            Results.Ok(await bus.InvokeAsync<OrganizationChange>(new TrashPage(id, request), ct))).SavingOwnEdits(LiveReach.Subtree);
+            Results.Ok(await bus.InvokeAsync<OrganizationChange>(new TrashPage(id, request), ct)));
         var untrash = group.MapPost("/pages/{id:guid}/untrash", async (Guid id, UntrashPageRequest request, IMessageBus bus, CancellationToken ct) =>
             Results.Ok(await bus.InvokeAsync<OrganizationChange>(new UntrashPage(id, request), ct)));
         var rename = group.MapPut("/pages/{id:guid}/title", async (Guid id, RenamePageRequest request, IMessageBus bus, CancellationToken ct) =>
@@ -67,5 +67,7 @@ public static class PageOrganizationEndpoints
             untrash.RequireAuthorization(PersonalApiEndpoints.WritePolicy).AuditApiWrite(ApiOperations.PageUntrash);
             rename.RequireAuthorization(PersonalApiEndpoints.WritePolicy).AuditApiWrite(ApiOperations.PageRename);
         }
+        // Inside the audit: one request is one entry, however many times the write runs.
+        trash.SavingOwnEdits(LiveReach.Subtree);
     }
 }

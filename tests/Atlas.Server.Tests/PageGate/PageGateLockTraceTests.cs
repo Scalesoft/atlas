@@ -427,7 +427,7 @@ public sealed class PageGateLockTraceTests
         // Publish locks the page and refreshes it (read Page); a version that is already published is only read back.
         Expect("PublishPage of the published version", await f.RecordAsync<PageDto>(f.Writer, new PublishPage(page.Id, new PublishPageRequest(1))),
             editLadder + "\nread Page" + readBack, 15);
-        // A draft approval is refused to anyone but a wiki administrator before the page row is locked.
+        // A draft approval is refused to anyone but a wiki administrator after the page's own answer: a page they may not see stays 404.
         var draft = await f.As<PageDto>(f.Writer, new CreatePage(new CreatePageRequest(f.SpaceId, null, "Reviewed", PageGateFixture.Rich("Reviewed"), "Reviewed")));
         var review = new PublishPage(draft.Id, new PublishPageRequest(1), new SpaceDraftReview(f.SpaceId, await f.RevisionAsync(draft.Id, 1)));
         Expect("PublishPage with a review, refused to a writer", await RefusedAsync<PageDto>(f, f.Writer, review, 403), """
@@ -436,7 +436,9 @@ public sealed class PageGateLockTraceTests
             Space FOR SHARE
             UserAccount FOR SHARE
             set actor
-            """, 6);
+            Page FOR UPDATE
+            read Page
+            """, 11);
         Expect("PublishPage with a review", await f.RecordAsync<PageDto>(admin, review), editLadder + "\nread Page\nupdate Page" + readBack, 20);
 
         Expect("RestorePage of the current revision", await f.RecordAsync<PageDto>(f.Writer, new RestorePage(page.Id, new RestorePageRequest(await f.RevisionAsync(page.Id, 1), 1))),
