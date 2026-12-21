@@ -12,6 +12,7 @@ import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
 import InlineReveal from "../InlineReveal.vue";
 import LoadingNote from "../LoadingNote.vue";
+import SearchableTags from "../SearchableTags.vue";
 import SaveBar from "../SaveBar.vue";
 import SettingsList from "../SettingsList.vue";
 import SettingsListRow from "../SettingsListRow.vue";
@@ -19,6 +20,8 @@ import SettingsRow from "../SettingsRow.vue";
 import SettingsSection from "../SettingsSection.vue";
 import StatusBadge from "../StatusBadge.vue";
 import FlowProgress from "../FlowProgress.vue";
+import type { ChoiceOption } from "../types";
+import { locale } from "../../../i18n";
 import { youTrackState, type YouTrackSettings } from "./moduleState";
 import { useDraftGuard } from "../dirtyGuard";
 import { useSettingsDocument } from "../useSettingsDocument";
@@ -42,7 +45,9 @@ const enabled = ref(false);
 const baseUrl = ref("");
 const token = ref("");
 const clearToken = ref(false);
-const projects = ref<Record<string, string>>({});
+const projects = ref<Record<string, string[]>>({});
+/** What a test of this visit listed: it knows the names besides the stored short names. */
+const listed = ref<ConnectionTest["projects"]>([]);
 const testing = ref(false);
 const testError = ref("");
 const connection = ref<ConnectionTest>();
@@ -59,7 +64,7 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
         token: token.value || undefined,
         clearToken: clearToken.value,
         expectedVersion: current.version,
-        spaceProjects: current.spaces.map((space) => ({ spaceId: space.id, projectIds: [...new Set((projects.value[space.id] ?? "").split(/[\s,;]+/).filter(Boolean))] })),
+        spaceProjects: current.spaces.map((space) => ({ spaceId: space.id, projectIds: projects.value[space.id] ?? [] })),
       };
       return await put<YouTrackSettings>(endpoint, body);
     } finally {
@@ -73,12 +78,18 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
     clearToken.value = false;
     projects.value = Object.fromEntries(current.spaces.map((space) => [space.id, storedProjects(space.id)]));
   },
-  dirty: (current) => enabled.value !== current.enabled || baseUrl.value !== current.baseUrl || token.value.length > 0 || clearToken.value || current.spaces.some((space) => (projects.value[space.id] ?? "") !== storedProjects(space.id)),
+  dirty: (current) => enabled.value !== current.enabled || baseUrl.value !== current.baseUrl || token.value.length > 0 || clearToken.value || current.spaces.some((space) => idsText(projects.value[space.id]) !== idsText(storedProjects(space.id))),
   draft: { enabled, baseUrl, clearToken, projects },
   label: ([field, space]): string => (space ? state.value?.spaces.find((item) => item.id === space)?.name ?? space
     : field === "enabled" ? t.youTrack.useConnection : field === "baseUrl" ? t.youTrack.url.label : t.youTrack.token.label),
 });
-const storedProjects = (spaceId: string): string => state.value?.spaceProjects.find((item) => item.spaceId === spaceId)?.projectIds.join(", ") ?? "";
+const storedProjects = (spaceId: string): string[] => state.value?.spaceProjects.find((item) => item.spaceId === spaceId)?.projectIds ?? [];
+const idsText = (ids: string[] = []) => [...ids].sort().join();
+const projectOptions = computed<ChoiceOption[]>(() => {
+  const options = new Map(Object.entries(state.value?.projectKeys ?? {}).map(([value, label]): [string, ChoiceOption] => [value, { value, label }]));
+  for (const { id, name, shortName } of listed.value) options.set(id, { value: id, label: shortName, description: name, badge: name });
+  return [...options.values()].sort((a, b) => a.label.localeCompare(b.label, locale));
+});
 const status = computed(() => (state.value ? youTrackState(state.value) : undefined));
 // Refresh 2.5 module template (board 10): the switch sits in the page header, the saved state as a strip of steps.
 const header = useModuleHeader();
@@ -115,7 +126,9 @@ async function testConnection() {
   connection.value = undefined;
   try {
     const result = await post<ConnectionTest>(`${endpoint}/test`);
-    if (!isDisposed()) connection.value = result;
+    if (isDisposed()) return;
+    connection.value = result;
+    listed.value = result.projects;
   } catch (failure) {
     if (!isDisposed()) testError.value = errorMessage(failure);
   } finally {
@@ -193,9 +206,12 @@ onBeforeUnmount(() => (token.value = ""));
       </SettingsSection>
 
       <SettingsSection id="youtrack-projects" :title="t.youTrack.projects.title" icon="book-open" :description="t.youTrack.projects.description">
-        <SettingsRow v-for="space in state.spaces" :key="space.id" v-slot="{ id }" :label="space.name">
-          <input :id="id" v-model="projects[space.id]" class="st-input st-mono" :aria-label="t.youTrack.projects.allowed(space.name)" :placeholder="t.youTrack.projects.placeholder" maxlength="10100" autocomplete="off" spellcheck="false" :disabled="saving" :data-youtrack-space="space.id" />
+        <SettingsRow v-for="space in state.spaces" :key="space.id" :label="space.name" :label-for="false">
+          <fieldset class="youtrack-projects" :disabled="saving" :data-youtrack-space="space.id">
+            <SearchableTags v-model="projects[space.id]" compact :options="projectOptions" :label="t.youTrack.projects.allowed(space.name)" :placeholder="t.youTrack.projects.placeholder" :empty-text="projectOptions.length ? undefined : t.youTrack.projects.notListed" />
+          </fieldset>
         </SettingsRow>
+        <p v-if="state.spaces.length && !projectOptions.length" class="st-note" data-youtrack-not-listed><AtlasIcon name="info" :size="15" />{{ t.youTrack.projects.notListed }}</p>
         <p v-if="!state.spaces.length" class="st-note"><AtlasIcon name="info" :size="15" />{{ t.youTrack.projects.noSpaces }}</p>
         <p class="st-note"><AtlasIcon name="users" :size="15" />{{ t.youTrack.projects.snapshot }}</p>
       </SettingsSection>
@@ -208,6 +224,7 @@ onBeforeUnmount(() => (token.value = ""));
 
 <style scoped>
 .youtrack-module { display: grid; gap: 18px; min-width: 0; }
+.youtrack-projects { min-width: 0; margin: 0; padding: 0; border: 0; }
 .youtrack-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .youtrack-error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--error); font-size: 12.5px; font-weight: 550; }
 /* The footer band is a column: the note and the button on one line, then the outcome of the test under them. */

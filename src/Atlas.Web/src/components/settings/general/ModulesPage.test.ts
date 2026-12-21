@@ -28,6 +28,7 @@ const youtrack = () => ({
   version: "observed",
   spaces: [{ id: "space", name: "Engineering" }],
   spaceProjects: [{ spaceId: "space", projectIds: ["0-7"] }],
+  projectKeys: { "0-7": "ATLAS", "0-12": "HR" } as Record<string, string>,
   status: "configured",
 });
 
@@ -263,13 +264,37 @@ describe("Firemní přihlášení", () => {
 });
 
 describe("YouTrack", () => {
+  const chosen = (view: VueWrapper) => view.findAll('[data-youtrack-space="space"] [data-tag]').map((tag) => tag.text());
+  const choose = async (view: VueWrapper, text: string) => {
+    const field = view.get('[data-youtrack-space="space"] input');
+    await field.trigger("focusin");
+    await field.setValue(text);
+    await field.trigger("keydown", { key: "Enter" });
+  };
+
+  it("chooses a space's projects by their names among those the connection listed, an unknown one stays by its ID", async () => {
+    api((method, path) => (path === "/admin/integrations/youtrack" && method === "GET" ? { ...youtrack(), spaceProjects: [{ spaceId: "space", projectIds: ["0-7", "0-99"] }] }
+      : path === "/admin/integrations/youtrack/test" ? { ok: true, checkedAt: "2026-10-01T10:00:00Z", message: "Spojení funguje.", projects: [{ id: "0-20", name: "Provoz a servery", shortName: "OPS" }] } : undefined));
+    const { wrapper: view, guard } = await open("youtrack");
+    expect(chosen(view)).toEqual(["ATLAS", "0-99"]);
+    expect(guard.dirty.value).toBe(false);
+    // A test lists the projects that are there now, with the names to search by.
+    await view.get("[data-youtrack-test]").trigger("click");
+    await flushPromises();
+    await choose(view, "servery");
+    expect(chosen(view)).toEqual(["ATLAS", "0-99", "OPS"]);
+    expect(guard.dirty.value).toBe(true);
+    await view.get('[data-tag="0-20"]').trigger("click");
+    expect(guard.dirty.value).toBe(false);
+  });
+
   it("saves the connection and projects with the CAS version, then clears the token", async () => {
     api((method, path, body) => (path === "/admin/integrations/youtrack" && method === "PUT" ? { ...youtrack(), baseUrl: (body as { baseUrl: string }).baseUrl, version: "next" } : undefined));
     const { wrapper: view, guard } = await open("youtrack");
     expect(view.get('[data-module-header-state="youtrack"]').text()).toBe("Nakonfigurováno");
     await view.get("[data-youtrack-url]").setValue("https://new.example");
     await view.get("[data-youtrack-token]").setValue("fixture-only");
-    await view.get('[data-youtrack-space="space"]').setValue("0-7, 0-12 0-7");
+    await choose(view, "HR");
     expect(guard.dirty.value).toBe(true);
     expect(view.get("[data-youtrack-test]").attributes("disabled")).toBeDefined();
     await view.get("[data-save-bar-save]").trigger("click");
@@ -335,10 +360,11 @@ describe("YouTrack", () => {
     api();
     const { wrapper: view } = await open("youtrack");
     await view.get("[data-youtrack-token]").setValue("fixture-only");
-    await view.get('[data-youtrack-space="space"]').setValue("0-99");
+    await choose(view, "HR");
+    expect(chosen(view)).toEqual(["ATLAS", "HR"]);
     await view.get("[data-save-bar-cancel]").trigger("click");
     expect((view.get("[data-youtrack-token]").element as HTMLInputElement).value).toBe("");
-    expect((view.get('[data-youtrack-space="space"]').element as HTMLInputElement).value).toBe("0-7");
+    expect(chosen(view)).toEqual(["ATLAS"]);
     expect(calls.some((call) => call.method === "PUT")).toBe(false);
   });
 });

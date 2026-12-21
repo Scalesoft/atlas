@@ -456,9 +456,10 @@ const en: SettingsModulesMessages = {
     noProjects: "The service account sees no project. Check its permissions in YouTrack.",
     projects: {
       title: "Spaces and projects",
-      description: "An empty list means no access. Enter the stable project IDs (e.g. 0-7) separated by commas; the connection test shows the first 100 projects of the service account.",
+      description: "A space without a project has no access to issues. You choose from the projects the last connection test showed.",
       allowed: (space) => `Allowed projects · ${space}`,
-      placeholder: "No access · e.g. 0-7, 0-12",
+      placeholder: "No access · search for a project",
+      notListed: "Projects are offered after a connection test: save the address and token, then test the connection.",
       noSpaces: "Create a space first. Then you pick its projects here.",
       snapshot: "The inserted issue name and state are a snapshot shared with readers of the page according to wiki permissions. Changing permissions in YouTrack doesn't remove an already published snapshot.",
     },

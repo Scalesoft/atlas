@@ -461,9 +461,10 @@ const cs = {
     noProjects: "Servisní účet nevidí žádný projekt. Zkontrolujte jeho oprávnění v YouTracku.",
     projects: {
       title: "Prostory a projekty",
-      description: "Prázdný seznam znamená bez přístupu. Zadejte stabilní ID projektů (např. 0-7) oddělená čárkou; test spojení ukáže prvních 100 projektů servisního účtu.",
+      description: "Prostor bez projektu nemá k úkolům přístup. Vybírá se z projektů, které ukázal poslední test spojení.",
       allowed: (space: string) => `Povolené projekty · ${space}`,
-      placeholder: "Bez přístupu · např. 0-7, 0-12",
+      placeholder: "Bez přístupu · hledejte projekt",
+      notListed: "Projekty se nabídnou po testu spojení: uložte adresu a token a spojení otestujte.",
       noSpaces: "Nejprve vytvořte prostor. Potom zde vyberete jeho projekty.",
       snapshot: "Vložený název a stav úkolu jsou snímek sdílený se čtenáři stránky podle práv wiki. Změna práv v YouTracku již publikovaný snímek neodstraní.",
     },
