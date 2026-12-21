@@ -156,14 +156,16 @@ function applyTemplate() {
   appliedTemplate.value = found.templateId;
   selected.value = found.templateId;
 }
+/** What the page starts with is here: create() waits for it, so its button does too. */
+const contentReady = computed(() => validSelection.value && !previewLoading.value && !previewError.value && draftReady.value);
 const deploymentStep = computed<FlowStep>(() => ({ id: "details", label: t.flow.deploymentLabel, title: t.flow.deploymentTitle,
   hint: t.flow.deploymentHint,
-  icon: "list-checks", manual: true, nextLabel: t.flow.createDeployment, ready: !!title.value.trim() && !submitting.value && draftReady.value }));
+  icon: "list-checks", manual: true, nextLabel: t.flow.createDeployment, ready: !!title.value.trim() && !submitting.value && contentReady.value }));
 const steps = computed<FlowStep[]>(() => props.asBoard ? [
   { id: "details", label: t.flow.nameAndPlace, title: t.flow.boardTitle, hint: t.flow.boardHint, icon: "layout-dashboard", manual: true, nextLabel: t.flow.createBoard, ready: !!title.value.trim() && !submitting.value },
 ] : [
   isDeployment.value ? deploymentStep.value
-    : { id: "details", label: props.asTemplate ? t.flow.name : t.flow.nameAndPlace, title: props.asTemplate ? t.flow.nameTemplate : t.flow.namePage, hint: props.asTemplate ? t.flow.hintTemplate : t.flow.hintPage, icon: "page", manual: true, nextLabel: props.asTemplate ? t.flow.createTemplate : t.flow.createPage, ready: !!title.value.trim() && !submitting.value },
+    : { id: "details", label: props.asTemplate ? t.flow.name : t.flow.nameAndPlace, title: props.asTemplate ? t.flow.nameTemplate : t.flow.namePage, hint: props.asTemplate ? t.flow.hintTemplate : t.flow.hintPage, icon: "page", manual: true, nextLabel: props.asTemplate ? t.flow.createTemplate : t.flow.createPage, ready: !!title.value.trim() && !submitting.value && contentReady.value },
 ]);
 
 async function loadTemplates() {
@@ -263,7 +265,7 @@ function escape(event: KeyboardEvent) {
 }
 async function create() {
   if (props.asBoard) return createBoard();
-  if (submitting.value || !title.value.trim() || !validSelection.value || previewLoading.value || previewError.value || !draftReady.value) return;
+  if (submitting.value || !title.value.trim() || !contentReady.value) return;
   submitting.value = true;
   const request = generation;
   const activeSpaceId = props.space.id;

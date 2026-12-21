@@ -214,6 +214,19 @@ describe("page creation flow", () => {
       expect(post).toHaveBeenCalledWith("/pages", expect.objectContaining({ spaceId: "space-1", title: "Team contacts", isTemplate: true, markdown: "built in" }));
     } finally { wrapper.unmount(); }
   });
+  it("does not offer to create the page while its template loads or after it failed", async () => {
+    let refuse!: (failure: Error) => void;
+    vi.mocked(api).mockImplementation(() => new Promise((_, reject) => { refuse = reject; }) as never);
+    const wrapper = await flow(false, "New release");
+    const submit = () => wrapper.get("[data-flow-next]").attributes("aria-disabled");
+    expect(submit()).toBeUndefined();
+    await wrapper.get('[data-value="template-1"]').trigger("click");
+    expect(submit()).toBe("true");
+    refuse(new Error("Server neodpovídá."));
+    await flushPromises();
+    expect(submit()).toBe("true");
+    wrapper.unmount();
+  });
   it("keeps a retained page location out of a template creation request", async () => {
     const wrapper = await flow();
     try {
