@@ -102,3 +102,14 @@ it("shows a person's Aktivita in full and their Výskyty as Použito na and Vazb
   expect(api.relations.mock.calls[0]![0]).toBe(id);
   expect(wrapper.findAll(".content-detail-part h4").map(heading => heading.text())).toEqual(["Použito na", "Vazby"]);
 });
+
+it("keeps loading the contact the reader switched to when the one before answers first", async () => {
+  const other = "99999999-9999-4999-8999-999999999999", answers = new Map<string, (value: ObjectDto) => void>();
+  const store = createLiveObjects({ get: objectId => new Promise<ObjectDto>(resolve => answers.set(objectId, resolve)), change: vi.fn() });
+  const app = await show(contactRow("Eva"), store);
+  await app.setProps({ row: { ...contactRow("Ota"), id: other } });
+  answers.get(id)!({ id, typeId: "atlas.contact", title: "Eva", version: 1, data: { name: "Eva" }, canEdit: false } as unknown as ObjectDto);
+  await flushPromises();
+  expect(app.findComponent({ name: "LoadingSkeleton" }).exists()).toBe(true);
+  expect(app.findComponent({ name: "EmptyState" }).exists()).toBe(false);
+});

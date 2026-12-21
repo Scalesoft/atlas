@@ -54,8 +54,10 @@ const openable = computed(() => props.row.typeId === "atlas.page" || props.row.t
 const loading = ref(false);
 watch(() => [props.row.id, props.row.typeId], async () => {
   if (props.row.typeId !== contactTypeId) return;
+  const id = props.row.id;
   loading.value = true;
-  try { await props.store.load(props.row.id); } finally { loading.value = false; }
+  // An earlier contact's answer says nothing about the one on screen.
+  try { await props.store.load(id); } finally { if (props.row.id === id) loading.value = false; }
 }, { immediate: true });
 // The directory's live object: what the profile shows and edits is what every card of the contact shows.
 const contact = computed(() => {
