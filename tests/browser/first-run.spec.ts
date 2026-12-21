@@ -318,7 +318,7 @@ test('first install → editor/search/theme → account activation → group Rea
   await expect(page.locator(PAGE_TEXT)).toContainText('skutečný obsah editoru')
   await expect(page.locator(PAGE_TEXT)).toHaveAttribute('contenteditable', 'false')
   await expect(page.locator('[data-edit-lock]')).toHaveCount(0)
-  for (const name of ['Publikovat', 'Zveřejnit změny', 'Nová stránka', 'Přístupy']) {
+  for (const name of ['Publikovat', 'Publikovat změny', 'Nová stránka', 'Přístupy']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   }
   const deniedAdministration = await page.request.get('/api/admin/users')

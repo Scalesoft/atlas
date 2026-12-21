@@ -29,7 +29,7 @@ const en: HomeMessages = {
     aiMarkTitle: "A change with AI; the author stays the person AI acted for.",
   },
   recent: {
-    title: "Recently visited",
+    title: "Recent",
     emptyTitle: "You have not opened anything yet",
     emptyHint: "Pages you open will be here to come back to.",
     openPage: (title: string) => `Open ${title}`,

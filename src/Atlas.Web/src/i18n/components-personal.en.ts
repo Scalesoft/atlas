@@ -66,8 +66,8 @@ const en: PersonalMessages = {
   },
   panel: {
     tabs: {
-      recent: { title: "Recently opened", description: "Go back to the pages you opened last.", emptyTitle: "You have not opened any page yet", emptyHint: "Pick one in a space on the left or use search." },
-      favorites: { title: "Favorites", description: "Your most used pages in one place.", emptyTitle: "You have no favorite pages yet", emptyHint: "Open an article and mark it with a star." },
+      recent: { title: "Recent", description: "Go back to the pages you opened last.", emptyTitle: "You have not opened any page yet", emptyHint: "Pick one in a space on the left or use search." },
+      favorites: { title: "Favorites", description: "Your most used pages in one place.", emptyTitle: "You have no favorite pages yet", emptyHint: "Open a page and mark it with a star." },
       drafts: { title: "My drafts", description: "Your new pages and unfinished changes you worked on.", emptyTitle: "You have no unfinished drafts available", emptyHint: "" },
       updates: { title: "Latest publications", description: "The newest published changes from the spaces available to you.", emptyTitle: "There are no published pages available yet", emptyHint: "" },
     },

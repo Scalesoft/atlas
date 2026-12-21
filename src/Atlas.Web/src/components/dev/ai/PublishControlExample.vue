@@ -45,27 +45,27 @@ const tooLong = ref("Velmi dlouhý popis. ".repeat(30));
     </SettingsSection>
     <SettingsSection
       title="Koncept v horní liště (PagePublicationState)"
-      description="Kdo smí stránku upravovat, píše rovnou do ní a stránka se ukládá sama (SaveState). Čtenáři, hledání i asistent vidí jen publikovanou verzi, a horní lišta to pisateli říká: koncept lištu jemně tónuje do barvy zvýraznění (data-publication=&quot;draft&quot;, refresh-theme.css) a štítek uvádí, kterou verzi čtenáři vidí; tlačítko „Zveřejnit změny“ jednou větou v nápovědě řekne, co udělá. Stav u názvu stránky koncept neopakuje. Přepínač „Koncept | Publikovaná“ ukáže publikovanou verzi jen pro čtení (Historie, HistoryRevisionPreview), lišta pak tónování ztratí a „Zpět ke konceptu“ nebo Escape vrátí koncept; živý editor mezitím běží skrytý. Klidná lišta bez tlačítka znamená, že čtenáři vidí totéž; Živě znamená, že vidí změny hned. Čtenář lištu se stavem nevidí. PageStatusBadge zůstává pro seznamy stránek. Na telefonu (do 680 px) zůstane jen „Koncept“, celá věta je v nápovědě a pro čtečku."
+      description="Kdo smí stránku upravovat, píše rovnou do ní a stránka se ukládá sama (SaveState). Čtenáři, hledání i asistent vidí jen publikovanou verzi, a horní lišta to pisateli říká: koncept lištu jemně tónuje do barvy zvýraznění (data-publication=&quot;draft&quot;, refresh-theme.css) a štítek uvádí, kterou verzi čtenáři vidí; tlačítko „Publikovat změny“ jednou větou v nápovědě řekne, co udělá. Stav u názvu stránky koncept neopakuje. Přepínač „Koncept | Publikovaná“ ukáže publikovanou verzi jen pro čtení (Historie, HistoryRevisionPreview), lišta pak tónování ztratí a „Zpět ke konceptu“ nebo Escape vrátí koncept; živý editor mezitím běží skrytý. Klidná lišta bez tlačítka znamená, že čtenáři vidí totéž; Živě znamená, že vidí změny hned. Čtenář lištu se stavem nevidí. PageStatusBadge zůstává pro seznamy stránek. Na telefonu (do 680 px) zůstane jen „Koncept“, celá věta je v nápovědě a pro čtečku."
     >
       <div class="publish-example-bars">
         <div><small>Publikováno</small><div class="publication-bar publish-example-bar" data-publication="published"><EditLockToggle :locked="false" shortcut="E" /></div></div>
         <div><small>Koncept (Ručně) · zkuste přepnout na Publikovaná</small><div class="publication-bar publish-example-bar" :data-publication="viewingPublished ? 'published' : 'draft'">
           <PagePublicationState v-model:viewing-published="viewingPublished" state="draft" published :published-at="publishedAt" can-view-published /><EditLockToggle :locked="false" shortcut="E" />
-          <PublishControl v-if="!viewingPublished" label="Zveřejnit změny" :description="draftWording(true, publishedAt).publishHint" :publish="publish" />
+          <PublishControl v-if="!viewingPublished" label="Publikovat změny" :description="draftWording(true, publishedAt).publishHint" :publish="publish" />
         </div></div>
         <div><small>Koncept (Automaticky)</small><div class="publication-bar publish-example-bar" data-publication="draft">
           <PagePublicationState state="draft" published :published-at="publishedAt" automatic /><EditLockToggle :locked="false" shortcut="E" />
-          <PublishControl label="Zveřejnit změny" :description="draftWording(true, publishedAt).publishHint" :publish="publish" />
+          <PublishControl label="Publikovat změny" :description="draftWording(true, publishedAt).publishHint" :publish="publish" />
         </div></div>
         <div><small>Koncept, zatím nepublikováno</small><div class="publication-bar publish-example-bar" data-publication="draft">
           <PagePublicationState state="draft" :published="false" /><EditLockToggle :locked="false" shortcut="E" />
-          <PublishControl label="Zveřejnit změny" :description="draftWording(false).publishHint" :publish="publish" />
+          <PublishControl label="Publikovat změny" :description="draftWording(false).publishHint" :publish="publish" />
         </div></div>
         <div><small>Živě</small><div class="publication-bar publish-example-bar" data-publication="live"><PagePublicationState state="live" published /><EditLockToggle :locked="false" shortcut="E" /></div></div>
         <div><small>Zamčená stránka (Jen pro čtení + Upravit)</small><div class="publication-bar publish-example-bar" data-publication="published" data-example-locked><EditLockToggle :locked="true" shortcut="E" /></div></div>
-        <div><small>Zamčený koncept: Upravit je jediné primární tlačítko, Zveřejnit změny je tiché</small><div class="publication-bar publish-example-bar" data-publication="draft" data-example-locked-draft>
+        <div><small>Zamčený koncept: Upravit je jediné primární tlačítko, Publikovat změny je tiché</small><div class="publication-bar publish-example-bar" data-publication="draft" data-example-locked-draft>
           <PagePublicationState state="draft" published :published-at="publishedAt" can-view-published /><EditLockToggle :locked="true" shortcut="E" />
-          <PublishControl label="Zveřejnit změny" quiet :description="draftWording(true, publishedAt).publishHint" :publish="publish" />
+          <PublishControl label="Publikovat změny" quiet :description="draftWording(true, publishedAt).publishHint" :publish="publish" />
         </div></div>
         <div><small>Publikovaná verze (Zpět ke konceptu)</small><div class="publication-bar publish-example-bar" data-publication="published" data-example-published-view>
           <PagePublicationState :viewing-published="true" state="draft" published :published-at="publishedAt" can-view-published /><EditLockToggle :locked="false" shortcut="E" />

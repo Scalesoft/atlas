@@ -56,7 +56,7 @@ const en: ShellMessages = {
     profile: "Profile",
     retry: "Retry",
     document: "Document",
-    sidePanel: "Page side panel",
+    sidePanel: "Side panel",
   },
   cmd: {
     contentHealth: "Content health",
@@ -85,7 +85,7 @@ const en: ShellMessages = {
     boardToTrash: "Move board to trash",
     librarySpacesDetail: "Spaces you can access",
     favoritePages: "Favorite pages",
-    recentPages: "Recently visited pages",
+    recentPages: "Recent pages",
     contacts: "Contacts",
     people: "People",
     showSidebar: "Show side navigation",

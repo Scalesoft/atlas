@@ -78,7 +78,7 @@ const sideTab = computed<PageSideTab>(() => (tab.value === "assistant" ? "outlin
         </div>
         <PageOutline :root="article" variant="disclosure" />
       </article>
-      <WorkspaceSidePanel v-model:open="open" label="Boční panel stránky" :tabs="tabs" :active-tab="tab" :min-width="392" :default-width="392" @update:active-tab="tab = $event as PageSideTab">
+      <WorkspaceSidePanel v-model:open="open" label="Boční panel" :tabs="tabs" :active-tab="tab" :min-width="392" :default-width="392" @update:active-tab="tab = $event as PageSideTab">
         <p v-if="tab === 'assistant'" class="dock-note">Sem patří obsah asistenta (AssistantPanel); jeho hlavička se zobrazí pod záložkami.</p>
         <PageSidePanel v-else :tab="sideTab" page-id="demo" space-id="s" page-title="Frontend development" :document-root="article" :version="4" :is-published="true" :published-version="3"
           :updated-at="at(0)" :history="history" :sharing="sharing" :connections="connections" :usage="usage" :publication-api="publicationApi" @open-place="picked = 'Otevře se místo, kde je stránka použitá.'" @open-history="revision => picked = revision ? `Otevře se Historie stránky přímo na verzi ${revision.version}.` : 'Otevře se Historie stránky (obnovení, porovnání, PDF verze).'" @open-access="picked = 'Otevře se Přístup ke stránce (#/pages/<id>/access).'" />

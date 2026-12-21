@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 //
 //   1. „Na této stránce“ — the page outline (src/Atlas.Web/src/components/PageOutline.vue, refresh 2.5). It replaced
 //      the editor's floating outline rail: without the page dock it is one quiet row above the article that unfolds in
-//      place (variant „disclosure“), and the page dock („Boční panel stránky“, tab Obsah) lists it beside the article
+//      place (variant „disclosure“), and the page dock („Boční panel“, tab Obsah) lists it beside the article
 //      (variant „list“), where the active heading follows the reading position.
 //
 //   2. „Prostor pro obsah“ — how much of the viewport actually carries article text, written as relative invariants
@@ -60,8 +60,8 @@ interface Geometry {
 }
 
 const outlineRow = (page: Page) => page.locator('.document-header').getByRole('navigation', { name: 'Na této stránce', exact: true });
-const dock = (page: Page) => page.getByRole('complementary', { name: 'Boční panel stránky', exact: true });
-const dockToggle = (page: Page) => page.getByRole('button', { name: 'Boční panel stránky', exact: true });
+const dock = (page: Page) => page.getByRole('complementary', { name: 'Boční panel', exact: true });
+const dockToggle = (page: Page) => page.getByRole('button', { name: 'Boční panel', exact: true });
 const dockOutline = (page: Page) => dock(page).getByRole('navigation', { name: 'Na této stránce', exact: true });
 
 /**

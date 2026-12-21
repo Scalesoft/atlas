@@ -189,7 +189,7 @@ const cs = {
   models: {
     uses: {
       chat: "Asistent a odpověď z wiki",
-      quick: "Návrhy v editoru, štítky, popis změny",
+      quick: "Návrhy v editoru, tagy, popis změny",
       embeddings: "Významové hledání, související stránky",
       rerank: "Přeřazení podkladů odpovědí (volitelné)",
     },
@@ -322,7 +322,7 @@ const cs = {
     waiting: "čeká",
     modelUses: {
       chat: "Asistent, odpověď z wiki",
-      quick: "Návrhy v editoru, štítky, popis změny",
+      quick: "Návrhy v editoru, tagy, popis změny",
       embeddings: "Významové hledání, související stránky",
       rerank: "Přeřazení podkladů odpovědí (volitelné)",
     },
@@ -351,7 +351,7 @@ const cs = {
   profile: {
     descriptions: {
       embeddings: "Model pro hledání podle významu (embeddingy) pomáhá najít vhodné podklady, i když otázka používá jiná slova. Běžné hledání podle slov ho nepotřebuje.",
-      quick: "Model pro návrhy v editoru, kontrolu před publikací, popis změny a návrhy štítků. Jednotlivé úlohy zapnete na kartě Funkce.",
+      quick: "Model pro návrhy v editoru, kontrolu před publikací, popis změny a návrhy tagů. Jednotlivé úlohy zapnete na kartě Funkce.",
       rerank: "Přeřazení podkladů odpovědí z wiki podle relevance (cross-encoder, např. bge-reranker-v2-m3). Volitelné: bez něj zůstává dnešní výběr podkladů.",
       chat: "Odpověď z wiki a Asistent. Stav firemní nebo cloudový uvidí uživatel u každé odpovědi.",
     },
@@ -610,8 +610,8 @@ const cs = {
     allIndexed: "Všechny stránky jsou v indexu",
     missing: (pages: string) => `Chybí ${pages}`,
     freshness: "Aktuálnost",
-    stale: (pages: string) => `${pages} má starší revizi`,
-    revisionsMatch: "Revize odpovídají publikovaným stránkám",
+    stale: (pages: string) => `${pages} má starší verzi`,
+    revisionsMatch: "Verze odpovídají publikovaným stránkám",
     vectorSize: "Rozměr vektorů",
     vectorsOk: "1 024, vektory jsou v pořádku",
     vectorsBad: "Rozměr nebo hodnoty nesedí",

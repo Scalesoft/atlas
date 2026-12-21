@@ -212,7 +212,7 @@ const cs = {
       description: "Kam Atlas zapisuje commity. Test ověří čtení i zápis, ale v repozitáři nic nezmění.",
       test: "Otestovat přístup",
       enabled: "Průběžně zálohovat do Gitu",
-      enabledHelp: "Po uložení hned začne první synchronizace a přehraje celou historii revizí.",
+      enabledHelp: "Po uložení hned začne první synchronizace a přehraje celou historii verzí.",
       url: "Adresa repozitáře",
       urlHelp: "Ve tvaru ssh://git@server:port/cesta.git nebo git@server:cesta.git. Nejlépe nový, prázdný repozitář.",
       branch: "Větev",

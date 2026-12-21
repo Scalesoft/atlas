@@ -256,7 +256,7 @@ const cs = {
     linkTopic: "Téma",
     removeLink: (topic: string) => `Odebrat vazbu na ${topic}`,
     pagesTitle: "Stránky k tématu",
-    noPages: "Žádná stránka s tímto štítkem.",
+    noPages: "Žádná stránka s tímto tagem.",
     graphScope: "Mapa znalostí",
     searchPlaceholder: "Kdo umí… (nebo jméno, firma, e-mail)",
     graphTitle: "Graf kdo–co",
@@ -309,7 +309,7 @@ const cs = {
     partOf: (parent: string) => `součást ${parent}`,
     similar: "Možná totéž:",
     merge: "Sloučit",
-    mergeConfirm: (from: string, into: string) => `Sloučit „${from}“ do „${into}“? Starý název zůstane jako jiný zápis a štítky stránek se přesunou.`,
+    mergeConfirm: (from: string, into: string) => `Sloučit „${from}“ do „${into}“? Starý název zůstane jako jiný zápis a tagy stránek se přesunou.`,
     merged: (into: string) => `Sloučeno do „${into}“.`,
     /** `atLeast`: the anonymous ratings count by band (skills spec §2.3), so the count is a lower bound. */
     confirmedShort: (count: number, atLeast = false) => atLeast

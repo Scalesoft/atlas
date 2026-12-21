@@ -307,7 +307,7 @@ test('article and dock share available width with a widened rail in both themes'
       }
       if (width === 1100) {
         const textWidth = body!.width;
-        await page.getByRole('button', { name: 'Boční panel stránky', exact: true }).click();
+        await page.getByRole('button', { name: 'Boční panel', exact: true }).click();
         await expect(dock).toHaveAttribute('data-mode', 'overlay');
         await expect.poll(() => dock.evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length)).toBe(0);
         const box = (await dock.boundingBox())!, bar = (await page.locator('.workspace-bar').boundingBox())!;

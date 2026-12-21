@@ -48,14 +48,14 @@ test.beforeEach(async ({ context, page }) => {
 });
 
 const article = (page: Page) => page.getByRole('document', { name: 'Obsah stránky', exact: true }).locator('.ProseMirror');
-const dock = (page: Page) => page.getByRole('complementary', { name: 'Boční panel stránky', exact: true });
+const dock = (page: Page) => page.getByRole('complementary', { name: 'Boční panel', exact: true });
 
 /**
  * A wide enough workspace brings the page dock back by itself; elsewhere its top-bar toggle opens it. That return can
  * land between reading the toggle and clicking it, which would close the dock again, so the check repeats until it holds.
  */
 async function openDock(page: Page) {
-  const toggle = page.getByRole('button', { name: 'Boční panel stránky', exact: true });
+  const toggle = page.getByRole('button', { name: 'Boční panel', exact: true });
   await expect(async () => {
     if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 });
@@ -237,7 +237,7 @@ test('Knihovna lists all spaces first, then the recently opened pages, and refre
   expect(response.ok()).toBe(true);
   const data = await response.json();
   expect(data.items.length).toBeGreaterThan(0);
-  const recent = page.getByRole('list', { name: 'Nedávno otevřené', exact: true });
+  const recent = page.getByRole('list', { name: 'Nedávné', exact: true });
   await expect(recent.getByRole('link')).toHaveCount(data.items.length);
   await expect(recent.getByRole('link').first()).toContainText(data.items[0].title);
   await expect(recent.locator('time').first()).toHaveAttribute('datetime', data.items[0].visitedAt);
@@ -251,13 +251,13 @@ test('Knihovna lists all spaces first, then the recently opened pages, and refre
 test('Knihovna fits mobile and a desktop with expanded navigation', async ({ page }) => {
   await page.getByRole('button', { name: 'Knihovna', exact: true }).click();
   await page.getByRole('navigation', { name: 'Části knihovny', exact: true }).getByRole('link', { name: 'Nedávné', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Nedávno otevřené', exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Nedávné', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByRole('separator', { name: 'Šířka boční navigace', exact: true }).press('End');
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const list = await page.getByRole('list', { name: 'Nedávno otevřené', exact: true }).boundingBox();
+    const list = await page.getByRole('list', { name: 'Nedávné', exact: true }).boundingBox();
     expect(list!.x).toBeGreaterThanOrEqual(0);
     expect(list!.x + list!.width).toBeLessThanOrEqual(width);
   }
@@ -458,7 +458,7 @@ test.describe('proposed reading improvements @proposal', () => {
     await page.setViewportSize({ width: 1440, height: 960 });
     await openDock(page);
     const docked = await geometry(page);
-    await page.getByRole('button', { name: 'Boční panel stránky', exact: true }).click();
+    await page.getByRole('button', { name: 'Boční panel', exact: true }).click();
     await expect(dock(page)).toBeHidden();
     const floating = await geometry(page);
     await info.attach('docking-budget.json', {

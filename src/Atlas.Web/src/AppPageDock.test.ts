@@ -50,7 +50,7 @@ async function start(role = "Writer", width = 1440, url = "/#/pages/page-1") {
   for (let i = 0; i < 5; i++) await flushPromises();
   return wrapper;
 }
-const dock = () => document.querySelector<HTMLElement>('[role="complementary"][aria-label="Boční panel stránky"]');
+const dock = () => document.querySelector<HTMLElement>('[role="complementary"][aria-label="Boční panel"]');
 const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")].find((button) => button.textContent?.trim() === name);
 beforeEach(() => { memory.clear(); assistantCapable = false; pageExtra = {}; comments = []; vi.stubGlobal("localStorage", storage); });
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; useWorkspacePanel().reset(); useAiCapabilities().stop(); useAssistant().reset(); resetBrowser(); Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 }); });

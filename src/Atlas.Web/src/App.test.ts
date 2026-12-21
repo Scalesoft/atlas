@@ -1676,7 +1676,7 @@ describe("publish while editing", () => {
     } else {
       expect(toasted).not.toHaveBeenCalled();
       expect(app.get('.publish-button').attributes('aria-busy')).toBe('false');
-      expect(app.get('.publish-button').text()).toBe('Zveřejnit změny');
+      expect(app.get('.publish-button').text()).toBe('Publikovat změny');
       expect(app.get('.document-status').attributes('data-tone')).toBe('error');
     }
   });

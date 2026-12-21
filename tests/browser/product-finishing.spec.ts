@@ -78,7 +78,7 @@ test('space identity, article navigation, API reference and access history work 
   await expect(editor.locator('pre [class^="hljs-"]').first()).toBeVisible();
   await editor.evaluate(element => { (element as HTMLElement & { retained?: boolean }).retained = true; });
   // The outline is the Obsah tab of the page dock, which a wide screen opens by itself (2.5, board 03).
-  const toc = page.getByRole('complementary', { name: 'Boční panel stránky', exact: true }).getByRole('navigation', { name: 'Na této stránce', exact: true });
+  const toc = page.getByRole('complementary', { name: 'Boční panel', exact: true }).getByRole('navigation', { name: 'Na této stránce', exact: true });
   await expect(toc).toContainText('Přehled řešení');
   await page.screenshot({ path: '../../artifacts/atlas-finishing-desktop-contents.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 360, height: 900 });

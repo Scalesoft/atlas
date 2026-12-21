@@ -9,12 +9,12 @@ it("shows the publish control states and the validation of the change summary wi
   wrapper = mount(PublishControlExample, { attachTo: document.body });
   await flushPromises();
   expect(wrapper.findAll('button[aria-label="Publikovat s popisem změny…"]')).toHaveLength(9);
-  // The page saves itself: the bars show the draft (koncept) with what readers see, the lock of the edits and Zveřejnit změny (no Hotovo step any more).
+  // The page saves itself: the bars show the draft (koncept) with what readers see, the lock of the edits and Publikovat změny (no Hotovo step any more).
   expect(wrapper.findAll('[data-publication="draft"]')).toHaveLength(4);
   expect(wrapper.text()).toContain("Koncept – čtenáři vidí verzi z");
   expect(wrapper.text()).toContain("Koncept – zatím nepublikováno, čtenáři ji nevidí");
   expect(wrapper.find('[data-publication-state="live"]').text()).toBe("Živě");
-  expect(wrapper.findAll(".publish-main").map(button => button.text())).toContain("Zveřejnit změny");
+  expect(wrapper.findAll(".publish-main").map(button => button.text())).toContain("Publikovat změny");
   expect(wrapper.find("[data-edit-lock]").exists()).toBe(true);
   expect(wrapper.findAll(".publish-main").map(button => button.text())).not.toContain("Hotovo");
   expect(wrapper.text()).toContain("Popis změny smí mít jeden řádek a nejvýše 500 znaků.");

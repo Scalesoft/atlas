@@ -67,8 +67,8 @@ const cs = {
   },
   panel: {
     tabs: {
-      recent: { title: "Nedávno otevřené", description: "Vraťte se k posledním stránkám, které jste otevřeli.", emptyTitle: "Zatím jste neotevřeli žádnou stránku", emptyHint: "Vyberte ji vlevo v prostoru nebo použijte hledání." },
-      favorites: { title: "Oblíbené", description: "Vaše často používané stránky na jednom místě.", emptyTitle: "Zatím nemáte žádné oblíbené stránky", emptyHint: "Otevřete článek a označte ho hvězdičkou." },
+      recent: { title: "Nedávné", description: "Vraťte se k posledním stránkám, které jste otevřeli.", emptyTitle: "Zatím jste neotevřeli žádnou stránku", emptyHint: "Vyberte ji vlevo v prostoru nebo použijte hledání." },
+      favorites: { title: "Oblíbené", description: "Vaše často používané stránky na jednom místě.", emptyTitle: "Zatím nemáte žádné oblíbené stránky", emptyHint: "Otevřete stránku a označte ji hvězdičkou." },
       drafts: { title: "Moje koncepty", description: "Vaše nové stránky a rozpracované změny, na kterých jste pracovali.", emptyTitle: "Nemáte žádné dostupné rozpracované koncepty", emptyHint: "" },
       updates: { title: "Poslední publikace", description: "Nejnovější publikované změny z vašich dostupných prostorů.", emptyTitle: "Zatím tu nejsou žádné dostupné publikované stránky", emptyHint: "" },
     },

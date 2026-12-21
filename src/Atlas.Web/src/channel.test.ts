@@ -99,7 +99,7 @@ describe("audit texts of the API and MCP track", () => {
   });
   it("reads an assistant write as its user, without a token", () => {
     const item = auditActivity(event({ action: "assistant.write", apiChannel: "assistant", apiOperation: "atlas_set_tags", apiOutcome: "ok", pageId: "p1", pageTitle: "Příručka" }));
-    expect([item.action, item.target, item.via, item.href]).toEqual(["změnil(a) štítky stránky", "Příručka", "přes asistenta", "#/pages/p1"]);
+    expect([item.action, item.target, item.via, item.href]).toEqual(["změnil(a) tagy stránky", "Příručka", "přes asistenta", "#/pages/p1"]);
     expect([item.outcome, item.badge]).toEqual(["changed", undefined]);
     expect(item.details).toContainEqual({ label: "Kanál", value: "asistent" });
     expect(item.details?.some((detail) => detail.label === "Token")).toBe(false);

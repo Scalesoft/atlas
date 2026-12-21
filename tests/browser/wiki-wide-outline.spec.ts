@@ -54,8 +54,8 @@ async function settle(page: Page) {
 }
 
 const article = (page: Page) => page.getByRole('document', { name: 'Obsah stránky', exact: true }).locator('.ProseMirror');
-const dock = (page: Page) => page.getByRole('complementary', { name: 'Boční panel stránky', exact: true });
-const dockToggle = (page: Page) => page.getByRole('button', { name: 'Boční panel stránky', exact: true });
+const dock = (page: Page) => page.getByRole('complementary', { name: 'Boční panel', exact: true });
+const dockToggle = (page: Page) => page.getByRole('button', { name: 'Boční panel', exact: true });
 
 async function geometry(page: Page) {
   await settle(page);

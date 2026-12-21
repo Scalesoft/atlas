@@ -352,7 +352,7 @@ const en: SettingsModulesMessages = {
     actions: { create: "Create", update: "New version", skip: "Unchanged", conflict: "Conflict", copy: "Attachment", preserve: "In the ZIP only" },
     impacts: { degraded: "Modified", unresolved: "Unmatched link", lost: "In the ZIP only" },
     show: { all: "All items", findings: "Only with modified parts" },
-    counts: { create: "New articles", update: "New versions", skip: "Unchanged", assets: "Attachments", conflict: "Conflicts", unsupported: "In the ZIP only" },
+    counts: { create: "New pages", update: "New versions", skip: "Unchanged", assets: "Attachments", conflict: "Conflicts", unsupported: "In the ZIP only" },
     findingsSummary: (n) =>
       plural(n, {
         one: "# page has parts that were not transferred unchanged. Each is listed on its page with the number of occurrences and the first line in the source.",
@@ -365,19 +365,19 @@ const en: SettingsModulesMessages = {
         hint: "A ZIP from the Git or file storage of Wiki.js. You review a preview first; pages are created only after you confirm.",
         next: "Prepare preview",
       },
-      review: { label: "Preview", title: (name) => `Preview for ${name}`, hint: "Review what the import will create. Articles are created as drafts in a non-public space.", next: "Confirm import of drafts" },
+      review: { label: "Preview", title: (name) => `Preview for ${name}`, hint: "Review what the import will create. Pages are created as drafts in a non-public space.", next: "Confirm import of drafts" },
       done: { label: "Done", title: "The import is complete" },
     },
     title: "Import from Wiki.js",
     sourceKey: {
       label: "Source identifier",
-      help: "Use the same identifier for a repeated import. It prevents duplicate articles.",
+      help: "Use the same identifier for a repeated import. It prevents duplicate pages.",
       placeholder: "company-wiki",
     },
     spaceName: "Name of the import space",
     zip: {
       label: "Source ZIP",
-      help: "At most 64 MiB of ZIP, 256 MiB of unpacked data, 16 MiB of Markdown and 500 articles including organizational folders. The export may not contain all the content of your wiki.",
+      help: "At most 64 MiB of ZIP, 256 MiB of unpacked data, 16 MiB of Markdown and 500 pages including organizational folders. The export may not contain all the content of your wiki.",
       drop: "Drop the ZIP here or choose a file",
     },
     advanced: {
@@ -394,7 +394,7 @@ const en: SettingsModulesMessages = {
       baseHelp: "Helps convert absolute internal links. For Wiki.js include the language too, e.g. …/en. The server downloads nothing from this address.",
       basePlaceholder: "https://wiki.company.example.test/en",
       updateLabel: "Update previously imported drafts that have not been edited",
-      updateHelp: "User edits and shared changes in progress cause a conflict. Published articles are never overwritten automatically.",
+      updateHelp: "User edits and shared changes in progress cause a conflict. Published pages are never overwritten automatically.",
     },
     preparing: "Preparing the preview…",
     countsLabel: "What the import will create",
@@ -419,7 +419,7 @@ const en: SettingsModulesMessages = {
     ackQuarantine: "I agree to the import into a non-public space without automatic publishing and without taking over permissions.",
     importing: "Importing…",
     done: (space) =>
-      `The import is complete. The articles are drafts in the space ${space}. In the space overview choose “Select drafts” and then “Publish selected”. Before publishing, review the content and set the access.`,
+      `The import is complete. The pages are drafts in the space ${space}. In the space overview choose “Select drafts” and then “Publish selected”. Before publishing, review the content and set the access.`,
     createdLabel: "What the import created",
     openDrafts: "Go to the drafts in the space",
     another: "Prepare another import",

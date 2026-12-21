@@ -97,14 +97,14 @@ describe("personal library", () => {
     wrapper = mount(PersonalLibraryPanel, { props: { tab: "favorites", tabbed: true } }); await flushPromises();
     // The same empty state as Prostory and a space without pages: a tile, a headline without a full stop, the hint beneath.
     expect(wrapper.get(".st-empty strong").text()).toBe("Zatím nemáte žádné oblíbené stránky");
-    expect(wrapper.get(".st-empty p").text()).toBe("Otevřete článek a označte ho hvězdičkou.");
+    expect(wrapper.get(".st-empty p").text()).toBe("Otevřete stránku a označte ji hvězdičkou.");
     await wrapper.setProps({ tab: "drafts" }); await flushPromises();
     expect(wrapper.get(".st-empty strong").text()).toBe("Nemáte žádné dostupné rozpracované koncepty");
     expect(wrapper.find(".st-empty p").exists()).toBe(false);
 
     wrapper.unmount();
     wrapper = mount(PersonalLibraryPanel, { props: { tab: "favorites", embedded: true }, slots: { empty: `<template #empty="{ text }"><i class="slot-text">{{ text }}</i></template>` } }); await flushPromises();
-    expect(wrapper.get(".slot-text").text()).toBe("Zatím nemáte žádné oblíbené stránky. Otevřete článek a označte ho hvězdičkou.");
+    expect(wrapper.get(".slot-text").text()).toBe("Zatím nemáte žádné oblíbené stránky. Otevřete stránku a označte ji hvězdičkou.");
     expect(wrapper.find(".st-empty").exists()).toBe(false);
   });
 
