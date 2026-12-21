@@ -112,12 +112,12 @@ describe("Obecné", () => {
     expect(puts()[1]!.body).toMatchObject({ verificationIntervalMonths: 0 });
   });
 
-  it("keeps the draft on a conflict until the user chooses Načíst znovu", async () => {
+  it("keeps what the person changed on a conflict, takes the rest of the other version and lets them throw theirs away", async () => {
     let current = settings;
     fakeApi((method, url) => {
       if (url.pathname !== "/api/spaces/provoz/settings") return undefined;
       if (method === "PUT") {
-        current = { ...settings, name: "Provoz a sítě", version: "v2" };
+        current = { ...settings, name: "Provoz a sítě", description: "Servery a sítě", version: "v2" };
         return conflict();
       }
       return current;
@@ -127,7 +127,8 @@ describe("Obecné", () => {
     await view.get("[data-space-save] [data-save-bar-save]").trigger("click");
     await flushPromises();
     const note = view.get("[data-space-conflict]");
-    expect(note.text()).toContain("upravil někdo jiný");
+    expect(note.text()).toContain("Změnili jste oba: Název");
+    expect((view.get("[data-space-description]").element as HTMLInputElement).value).toBe("Servery a sítě");
     // Never silently replaced: the draft stays dirty and guarded, and there is no forced save.
     expect((view.get("[data-space-name]").element as HTMLInputElement).value).toBe("Moje úprava");
     expect(guard.dirty.value).toBe(true);
@@ -138,6 +139,21 @@ describe("Obecné", () => {
     expect(guard.dirty.value).toBe(false);
     expect(view.find("[data-space-conflict]").exists()).toBe(false);
     expect(context.spaceChanged).not.toHaveBeenCalled();
+  });
+
+  it("holds the fields while it saves and keeps what was typed when the save is refused", async () => {
+    let answer = (_: Response) => {};
+    fakeApi((method, url) => (url.pathname !== "/api/spaces/provoz/settings" ? undefined : method === "PUT" ? new Promise<Response>((resolve) => (answer = resolve)) : settings));
+    const view = await page(SpaceGeneralPage, { spaceId: "provoz" }, "#/spaces/provoz/settings/general");
+    await view.get("[data-space-description]").setValue("Dlouhý popis");
+    await view.get("[data-space-save] [data-save-bar-save]").trigger("click");
+    await flushPromises();
+    for (const field of ["[data-space-comments]", "[data-space-publication] [role=radio]", "[data-space-pin-policy] [role=radio]"]) expect(view.get(field).attributes("disabled")).toBeDefined();
+    answer(new Response(JSON.stringify({ detail: "Nemáte oprávnění." }), { status: 403, headers: { "Content-Type": "application/json" } }));
+    await flushPromises();
+    expect((view.get("[data-space-description]").element as HTMLTextAreaElement).value).toBe("Dlouhý popis");
+    expect(view.get(".save-bar").text()).toContain("Nemáte oprávnění.");
+    expect(guard.dirty.value).toBe(true);
   });
 
   it("refuses an empty name next to the field and discards through the guard", async () => {

@@ -24,6 +24,7 @@ describe("SpaceAiPage", () => {
   it("previews the impact before excluding the space and handles a version conflict", async () => {
     const api = open({ save: vi.fn(async () => { throw new ApiError(409, "Conflict"); }) });
     await flushPromises();
+    api.load.mockResolvedValue({ included: true, version: "v3" });
     expect(toggle().attributes("aria-checked")).toBe("true");
     expect(view().find("[data-space-ai-impact]").exists()).toBe(false);
     await toggle().trigger("click");
@@ -37,26 +38,19 @@ describe("SpaceAiPage", () => {
     await view().get("[data-save-bar-save]").trigger("click");
     await flushPromises();
     expect(api.save).toHaveBeenCalledWith("provoz", false, "v1");
-    // The draft stays; Načíst znovu replaces it with the current state.
-    expect(view().find("[data-space-ai-conflict]").exists()).toBe(true);
+    // Nobody changed the switch itself: the draft and the server's reason stay, and the next save goes over the current version.
     expect(toggle().attributes("aria-checked")).toBe("false");
-    // The note speaks alone: the save bar has no text about the conflict ("Conflict" would be the server's message).
-    expect(view().get(".save-bar").text()).not.toContain("Conflict");
-    // A second save hides the note for as long as it runs.
-    let fail = () => {};
-    api.save.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new ApiError(409, "Conflict")); }));
+    expect(view().get(".save-bar").text()).toContain("Conflict");
     await view().get("[data-save-bar-save]").trigger("click");
     await flushPromises();
-    expect(view().find("[data-space-ai-conflict]").exists()).toBe(false);
-    expect(view().get(".save-bar").text()).not.toContain("Conflict");
-    fail();
+    expect(api.save).toHaveBeenLastCalledWith("provoz", false, "v3");
+    // Someone else excluded the space meanwhile: that is what was wanted, so nothing is left to save.
+    api.load.mockResolvedValueOnce({ included: false, version: "v4" });
+    await view().get("[data-save-bar-save]").trigger("click");
     await flushPromises();
-    expect(view().find("[data-space-ai-conflict]").exists()).toBe(true);
-    api.load.mockResolvedValueOnce({ included: true, version: "v3" });
-    await view().get("[data-space-ai-conflict] button").trigger("click");
-    await flushPromises();
-    expect(toggle().attributes("aria-checked")).toBe("true");
+    expect(toggle().attributes("aria-checked")).toBe("false");
     expect(view().find("[data-space-ai-conflict]").exists()).toBe(false);
+    expect(mounted!.guard.dirty.value).toBe(false);
   });
 
   it("talks only about what is on: MCP without AI, and both", async () => {

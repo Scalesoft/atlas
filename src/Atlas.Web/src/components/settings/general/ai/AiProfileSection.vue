@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from "vue";
 import AtlasIcon from "../../../AtlasIcon.vue";
 import { Button } from "../../../ui/button";
 import { ApiError, api, errorMessage, post, put } from "../../../../api";
@@ -20,6 +20,7 @@ import AiProfileFields from "./AiProfileFields.vue";
 import AiSavedProfiles from "./AiSavedProfiles.vue";
 import { formatNumber } from "../../../../i18n";
 import t from "../../../../i18n/settings-ai";
+import shell from "../../../../i18n/settings-shell";
 import {
   draftDirty, draftFromView, draftToRequest, errorCodeText, isMissingEndpoint, kindIcons, kindLabels, validateDraft,
   type AiProfileView, type AiTestResult, type ProfileDraft, type ProfileKind,
@@ -39,6 +40,19 @@ const endpoint = computed(() => `/admin/ai/profiles/${props.kind}`);
 const draft = reactive<ProfileDraft>(draftFromView(blank()));
 /** Rychlé úlohy: Nenastaveno, an own provider, or the Chat profile. Embeddingy and Chat always edit their own. */
 const mode = ref<"none" | "custom" | "chat">("custom");
+// A provider, its address and its model belong together: halves of two people would make a connection neither of them meant.
+const { providerId, baseUrl, model, modelVersion, ...ownFields } = toRefs(draft);
+const connection = computed<ProfileDraft["providerId" | "baseUrl" | "model" | "modelVersion"][]>({
+  get: () => [providerId.value, baseUrl.value, model.value, modelVersion.value],
+  set: ([provider, url, name, version]) => { providerId.value = provider as ProfileDraft["providerId"]; baseUrl.value = url!; model.value = name!; modelVersion.value = version!; },
+});
+const fieldLabel = (field: string) => ({
+  mode: t.profile.sourceLabel,
+  enabled: props.kind === "embeddings" ? t.fields.useEmbeddings : props.kind === "rerank" ? t.fields.useRerank : props.kind === "chat" ? t.fields.useChat : t.fields.useQuick,
+  apiKey: t.fields.apiKey, clearApiKey: t.fields.apiKey, queryPrefix: t.fields.queryPrefix, documentPrefix: t.fields.documentPrefix,
+  timeoutSeconds: t.fields.timeout, maxConcurrency: t.fields.concurrency, requestDimensions: t.fields.sendDimensions, reasoningEffort: t.fields.thinkingLevel,
+  temperature: t.fields.temperature, nativeJsonSchema: t.fields.nativeSchema, inputPrice: t.fields.inputPrice, outputPrice: t.fields.outputPrice,
+} as Record<string, string>)[field] ?? t.summary.provider;
 const needsGeneration = ref(false);
 const showErrors = ref(false);
 const testing = ref(false);
@@ -49,7 +63,7 @@ const resultBadge = ref<HTMLElement>();
 const savedProfiles = ref<InstanceType<typeof AiSavedProfiles>>();
 const profileFields = ref<InstanceType<typeof AiProfileFields>>();
 const libraryBusy = computed(() => !!savedProfiles.value?.editing || !!savedProfiles.value?.busy);
-const { saved: view, loading, loadError, saving, saveError, conflict, dirty, load, save: saveDocument, reset, reloadAfterConflict, isDisposed } = useSettingsDocument<AiProfileView>({
+const { saved: view, loading, loadError, saving, saveError, conflict, dirty, load, save: saveDocument, reset, discardAfterConflict, isDisposed } = useSettingsDocument<AiProfileView>({
   load: () => api<AiProfileView>(endpoint.value),
   save: async (current) => {
     needsGeneration.value = false;
@@ -86,7 +100,8 @@ const { saved: view, loading, loadError, saving, saveError, conflict, dirty, loa
     testResult.value = undefined;
     emit("saved");
   },
-  clearConflictOnSave: true,
+  draft: { ...ownFields, mode, connection },
+  label: ([field]) => fieldLabel(field!),
 });
 
 function blank(): AiProfileView {
@@ -160,7 +175,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="ai-profile" role="region" :aria-label="t.profile.region(kindLabels[kind])" :data-ai-profile="kind">
-    <ConflictNote v-if="conflict" :text="t.profile.conflict" :reload-label="t.features.reload" :busy="loading || saving" data-ai-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-ai-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.profile.loadFailed(kindLabels[kind])" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !view" :label="t.profile.loading" />
     <template v-else-if="view">

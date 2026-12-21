@@ -8,6 +8,7 @@ import { markdownInitials } from "@atlas/markdown/core/userColor";
 import { themedUserColor } from "../live/collaboratorColors";
 import t from "../i18n/profile";
 import pt from "../i18n/people";
+import shell from "../i18n/settings-shell";
 import { liveObjects } from "../objects/liveObjects";
 import { hideObjectDetail, openDetailId } from "../objects/objectDetail";
 import { contactTypeId, type ContactData } from "../contacts/contactData";
@@ -35,6 +36,7 @@ import { Input } from "./ui/input";
 import ChoiceCards from "./settings/ChoiceCards.vue";
 import ConfirmDialog from "./settings/ConfirmDialog.vue";
 import ConflictNote from "./settings/ConflictNote.vue";
+import { conflictText, mergeDraft } from "./settings/useSettingsDocument";
 import EmptyState from "./settings/EmptyState.vue";
 import ErrorState from "./settings/ErrorState.vue";
 import LoadingNote from "./settings/LoadingNote.vue";
@@ -236,8 +238,21 @@ async function saveAccount() {
     emit("accountSaved", result.displayName);
   } catch (failure) {
     if (current.signal.aborted) return;
-    if (failure instanceof ApiError && failure.status === 409) conflict.value = ct.profilePage.conflict;
-    else saveError.value = errorMessage(failure);
+    const before = account.value;
+    const stored = failure instanceof ApiError && failure.status === 409 ? await api<ProfileAccount>("/profile/account", { signal: current.signal }).catch(() => undefined) : undefined;
+    if (current.signal.aborted) return;
+    if (!stored || stored.version === before.version) { saveError.value = errorMessage(failure); return; }
+    // Saved elsewhere meanwhile: the current account comes in and what was typed stays on top of it.
+    const fields = (value: ProfileAccount) => ({ displayName: value.displayName, email: value.email ?? "" });
+    const both: string[] = [];
+    const merged = mergeDraft(fields(before), { displayName: name.value, email: email.value }, fields(stored), ([field]) => both.push(field === "email" ? ct.profilePage.contactEmail : ct.profilePage.displayName)) as ReturnType<typeof fields>;
+    account.value = stored;
+    name.value = merged.displayName;
+    email.value = merged.email;
+    if (changed.value) {
+      conflict.value = conflictText(both);
+      saveError.value = shell.conflict.notSaved;
+    }
   } finally {
     if (!current.signal.aborted) pending.value = false;
   }
@@ -247,6 +262,7 @@ function cancelAccount() {
   name.value = account.value.displayName;
   email.value = account.value.email ?? "";
   saveError.value = "";
+  conflict.value = "";
 }
 // Reloading over a draft asks first (ConfirmDialog), never window.confirm.
 const confirmReload = ref(false);
@@ -545,7 +561,7 @@ async function saveAndLeave() {
           <div class="profile-block" data-profile-section="account">
             <LoadingNote v-if="loading && !account" :label="ct.profilePage.loadingAccount" />
             <ErrorState v-if="error" :title="ct.profilePage.accountFailed" :text="error" :busy="loading" @retry="reloadAccount" />
-            <ConflictNote v-if="conflict" :text="conflict" :reload-label="ct.profilePage.reloadLabel" :busy="loading || pending" data-account-conflict @reload="reloadAccount" @dismiss="conflict = ''" />
+            <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || pending" data-account-conflict @reload="cancelAccount" @dismiss="conflict = ''" />
             <SettingsSection v-if="account" :title="ct.profilePage.navAccount">
               <SettingsRow v-slot="{ id, describedBy }" icon="account" :label="ct.profilePage.displayName" :help="account.canEditDisplayName ? ct.profilePage.nameHelpEditable : ct.profilePage.nameHelpManaged">
                 <Input :id="id" v-model="name" autocomplete="name" required maxlength="200" :readonly="!account.canEditDisplayName" :aria-describedby="describedBy" :disabled="pending || loading" data-profile-name />

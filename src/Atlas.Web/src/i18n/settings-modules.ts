@@ -8,7 +8,6 @@ import { plural, translate } from ".";
 const cs = {
   common: {
     conflictChanges: "Nastavení mezitím změnil jiný správce. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální stav.",
-    conflictChange: "Nastavení mezitím změnil jiný správce. Vaše změna zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
     reload: "Načíst znovu",
     on: "Zapnuto",
     off: "Vypnuto",

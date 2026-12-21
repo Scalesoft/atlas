@@ -51,12 +51,13 @@ describe("Server MCP", () => {
     expect(view.get("[data-mcp-impact]").text()).toContain("přestanou fungovat");
   });
 
-  it("keeps the draft and shows the conflict note on 409", async () => {
+  it("keeps the draft and says why when a save is refused with 409", async () => {
     const view = await open({ enabled: false, version: "v1" }, () => problem(409, "Nastavení bylo mezitím změněno."));
     await view.get("[data-mcp-enabled]").trigger("click");
     await saveButton(view).trigger("click");
     await flushPromises();
-    expect(view.find("[data-module-conflict]").exists()).toBe(true);
+    expect(view.get(".save-bar").text()).toContain("Nastavení bylo mezitím změněno.");
+    expect(view.get("[data-mcp-enabled]").attributes("aria-checked")).toBe("true");
     expect(view.find("[data-mcp-url]").exists()).toBe(false);
   });
 });

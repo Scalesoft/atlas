@@ -195,7 +195,7 @@ onBeforeUnmount(() => { disposed = true; draft.value.token = ""; });
             <input :id="id" v-model="draft.token" type="password" class="st-input" autocomplete="new-password" maxlength="8192" :placeholder="state.hasToken ? t.hub.connection.tokenStored : t.hub.connection.tokenPlaceholder" :aria-describedby="describedBy" :disabled="busy || anyBindingDirty" data-hub-token />
           </SettingsRow>
           <SettingsRow :label="t.hub.connection.mode" :label-for="false">
-            <OptionPills v-model="draft.mode" :label="t.hub.connection.modeLabel" hide-label :options="modeOptions" data-hub-mode />
+            <OptionPills v-model="draft.mode" :label="t.hub.connection.modeLabel" hide-label :options="modeOptions" :disabled="busy" data-hub-mode />
             <p class="st-note">{{ t.hub.connection.modeNote[draft.mode] }}</p>
           </SettingsRow>
           <Button variant="outline" type="button" :disabled="busy || !draft.baseUrl || anyBindingDirty" data-hub-test @click="test">{{ t.hub.connection.test }}</Button>

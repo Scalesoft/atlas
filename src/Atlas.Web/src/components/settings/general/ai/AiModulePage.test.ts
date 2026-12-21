@@ -28,9 +28,12 @@ afterEach(() => {
 describe("Administrace → AI", () => {
   it("edits only selected AI groups and saves all limits in one CAS request, retaining a conflicting draft", async () => {
     const selected = { groupId: "g-ops", groupName: "Provoz", searchAnswerDailyLimit: null, chatAnswerDailyLimit: null, pageSummaryDailyLimit: null, agentDailyLimit: null, toolsEnabled: true };
+    let theirs = false;
     const { calls } = useAiMock({}, (method, path) => {
       if (path === "/admin/groups") return [{ id: "g-ops", name: "Provoz" }, { id: "g-dev", name: "Vývoj" }];
-      if (path === "/admin/ai/access") return method === "GET" ? { groups: [selected], version: "a1" } : problem(409, "Konflikt");
+      if (path !== "/admin/ai/access") return undefined;
+      if (method !== "GET") { theirs = true; return problem(409, "Konflikt"); }
+      return theirs ? { groups: [{ ...selected, toolsEnabled: false }], version: "a2" } : { groups: [selected], version: "a1" };
     });
     const { wrapper: view, guard } = await open("access");
     expect(view.findAll("[data-ai-access-group]")).toHaveLength(1);
@@ -60,6 +63,8 @@ describe("Administrace → AI", () => {
       { groupId: "g-dev", searchAnswerDailyLimit: null, chatAnswerDailyLimit: 0, pageSummaryDailyLimit: null, agentDailyLimit: null, toolsEnabled: false },
     ] });
     expect(view.find("[data-ai-access-conflict]").exists()).toBe(true);
+    // The other administrator changed another group: taken over, the added one stays.
+    expect(view.get('[data-ai-access-group="g-ops"]').text()).toContain("Bez nástrojů");
     expect(row.get('[data-quota="chatAnswerDailyLimit"] [data-value="unlimited"]').attributes("data-state")).toBe("checked");
     expect(guard.dirty.value).toBe(true);
   });

@@ -19,6 +19,7 @@ import InlineReveal from "../InlineReveal.vue";
 import ReauthDialog from "../ReauthDialog.vue";
 import StatusBadge from "../StatusBadge.vue";
 import t from "../../../i18n/settings-modules";
+import shell from "../../../i18n/settings-shell";
 import CopyField from "./CopyField.vue";
 import OidcProviderWizard from "./OidcProviderWizard.vue";
 import { callbackUrl, maxOidcProviders, oidcSaveBody, providerDraft, type OidcProviderDraft, type OidcSettings, type OidcTestResult } from "./oidc";
@@ -39,6 +40,11 @@ const endpoint = "/admin/modules/oidc";
 const origin = ref("");
 const editOrigin = ref(false);
 const providers = ref<OidcProviderDraft[]>([]);
+/** By the stored id (a new one by its order), so that two administrators may change different providers. */
+const providersByKey = computed<Record<string, OidcProviderDraft>>({
+  get: () => Object.fromEntries(providers.value.map((provider, index) => [provider.savedId ?? `+${index}`, provider])),
+  set: (value) => { providers.value = Object.values(value); },
+});
 const baseline = ref("");
 const originError = ref("");
 const notice = ref("");
@@ -52,7 +58,7 @@ const confirming = ref(false), attempt = ref(0);
 let proof: string | null = null, refused = false;
 
 const snapshot = computed(() => JSON.stringify({ origin: origin.value, providers: providers.value }));
-const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, isDisposed } = useSettingsDocument<OidcSettings>({
+const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict, isDisposed } = useSettingsDocument<OidcSettings>({
   load: () => api<OidcSettings>(endpoint),
   save: async (current) => {
     try {
@@ -85,15 +91,16 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
   onSaved: () => {
     notice.value = t.oidc.saved;
   },
+  draft: { origin, providers: providersByKey },
+  label: ([, id]) => (id ? providers.value.find((provider) => provider.savedId === id)?.displayName ?? id : t.oidc.originLabel),
 });
 function discard() {
   editing.value = null;
   reset();
 }
-function reloadAfterConflict() {
-  conflict.value = false;
-  discard();
-  void load();
+function discardChanges() {
+  editing.value = null;
+  discardAfterConflict();
 }
 
 // While the wizard is open it holds its own draft: that one is not part of the configuration yet, so leaving can only discard it.
@@ -181,7 +188,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="oidc-module" :aria-label="t.oidc.regionLabel" role="region">
-    <ConflictNote v-if="conflict" :text="t.common.conflictChanges" :reload-label="t.common.reload" :busy="loading || saving" data-module-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-module-conflict @reload="discardChanges" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.oidc.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !state" :label="t.oidc.loading" />
     <template v-else-if="state">
@@ -266,7 +273,7 @@ onBeforeUnmount(() => {
           </div>
           <InlineReveal :open="editOrigin" class="reveal-tail">
             <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.oidc.originLabel" :help="t.oidc.originHelp" :error="originError" stacked>
-              <input :id="id" v-model="origin" class="st-input" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" :placeholder="shownOrigin" :aria-describedby="describedBy" :aria-invalid="invalid" data-oidc-origin />
+              <input :id="id" v-model="origin" class="st-input" :disabled="saving" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" :placeholder="shownOrigin" :aria-describedby="describedBy" :aria-invalid="invalid" data-oidc-origin />
             </SettingsRow>
           </InlineReveal>
         </SettingsSection>

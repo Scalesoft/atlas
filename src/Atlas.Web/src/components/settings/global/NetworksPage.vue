@@ -225,8 +225,9 @@ async function saveNetwork(draft: NetworkRuleDraft, proof: string | null) {
     router.visit(router.href("security/networks"));
   } catch (failure) {
     if (isConflict(failure)) {
-      conflict.value = conflictMessage();
-      router.visit(router.href("security/networks"));
+      // The filled wizard stays; the next save goes over the current list.
+      await load();
+      actionError.value = conflictMessage();
     } else actionError.value = securityErrorText(failure);
   } finally {
     busy.value = false;

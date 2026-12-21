@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { Switch } from "../../ui/switch";
 import { api, put } from "../../../api";
 import t from "../../../i18n/settings-modules";
+import shell from "../../../i18n/settings-shell";
 import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
 import LoadingNote from "../LoadingNote.vue";
@@ -23,11 +24,13 @@ import ModuleContributions from "./ModuleContributions.vue";
  */
 const endpoint = "/admin/modules/editor-assist";
 const enabled = ref(true);
-const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, reloadAfterConflict } = useSettingsDocument<EditorAssistSettings>({
+const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict } = useSettingsDocument<EditorAssistSettings>({
   load: () => api<EditorAssistSettings>(endpoint),
   save: (current) => put<EditorAssistSettings>(endpoint, { enabled: enabled.value, expectedVersion: current.version }),
   fill: (current) => { enabled.value = current.enabled; },
   dirty: (current) => enabled.value !== current.enabled,
+  draft: { enabled },
+  label: () => t.editorAssist.enableLabel,
 });
 
 const status = computed(() => (state.value ? editorAssistState(state.value) : undefined));
@@ -41,7 +44,7 @@ onMounted(load);
 
 <template>
   <div class="editor-assist-module" role="region" :aria-label="t.editorAssist.regionLabel">
-    <ConflictNote v-if="conflict" :text="t.common.conflictChange" :reload-label="t.common.reload" :busy="loading || saving" data-module-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-module-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.editorAssist.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !state" :label="t.editorAssist.loading" />
     <template v-else-if="state">

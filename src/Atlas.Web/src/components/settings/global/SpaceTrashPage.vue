@@ -17,6 +17,7 @@ import { Button } from "../../ui/button";
 import SettingsPage from "../SettingsPage.vue";
 import TrashList from "../TrashList.vue";
 import t from "../../../i18n/settings-global";
+import shell from "../../../i18n/settings-shell";
 import { useSettingsContext } from "../context";
 import { useTrashLoad } from "../useTrashLoad";
 
@@ -53,8 +54,8 @@ const rule = useSettingsDocument<WikiTrashCleanup>({
   dirty: (next) => scope.value !== next.scope || (scope.value === "wiki" && (mode.value !== (next.automatic ? "auto" : "manual") || Number(days.value) !== next.days)),
   beforeSave: () => (scope.value === "wiki" && mode.value === "auto" ? daysProblem(Number(days.value)) : undefined),
   onSaved: () => flash.notify(t.trash.savedFlash, { icon: "trash" }),
-  clearConflictOnSave: true,
-  quietConflict: true,
+  draft: { scope, mode, days },
+  label: ([field]) => (field === "days" ? t.trash.days : field === "mode" ? t.trash.cleanup : t.trash.whoDecides),
 });
 const dayProblem = computed(() => (rule.dirty.value && scope.value === "wiki" && mode.value === "auto" ? daysProblem(Number(days.value)) : undefined));
 const scopes = [{ value: "space", label: t.trash.scopeSpace, icon: "book-open" }, { value: "wiki", label: t.trash.scopeWiki, icon: "globe" }];
@@ -68,7 +69,7 @@ void rule.load();
 <template>
   <SettingsPage :title="t.trash.title" icon="trash" :description="t.trash.description">
     <SettingsSection :title="t.trash.cleanupTitle" icon="trash">
-      <ConflictNote v-if="rule.conflict.value" :text="t.trash.conflict" :reload-label="t.trash.reload" :busy="rule.loading.value || rule.saving.value" data-trash-cleanup-conflict @reload="rule.reloadAfterConflict" @dismiss="rule.conflict.value = false" />
+      <ConflictNote v-if="rule.conflict.value" :text="rule.conflict.value" :reload-label="shell.conflict.discard" :busy="rule.loading.value || rule.saving.value" data-trash-cleanup-conflict @reload="rule.discardAfterConflict" @dismiss="rule.conflict.value = ''" />
       <p v-if="rule.loadError.value" class="notice error" role="alert">{{ rule.loadError.value }} <Button variant="link" size="sm" type="button" @click="rule.load">{{ t.trash.retry }}</Button></p>
       <template v-else-if="rule.saved.value">
         <SettingsRow :label="t.trash.whoDecides" :label-for="false" :help="t.trash.whoDecidesHelp">

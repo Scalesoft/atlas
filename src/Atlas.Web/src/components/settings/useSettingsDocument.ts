@@ -1,10 +1,13 @@
 import { computed, onBeforeUnmount, ref, shallowRef, type ComputedRef, type Ref } from "vue";
 import { ApiError, errorMessage } from "../../api";
+import t from "../../i18n/settings-shell";
 
 /**
  * The lifecycle of a settings page that edits one versioned document: load it, keep a draft next to
- * it, save the draft with the version that was loaded, say so on a conflict (HTTP 409) instead of
- * overwriting, and drop whatever is still in flight when the page goes away.
+ * it, save the draft with the version that was loaded, and drop whatever is still in flight when the
+ * page goes away. When someone else saved meanwhile (HTTP 409), nothing is overwritten and nothing typed
+ * is lost: the current version is loaded, only the fields the person changed keep their value, and the
+ * page says which of them the other person changed too; saving again is the person's choice.
  *
  * The page keeps its draft fields, its template and its registration with the dirty guard
  * (`useDraftGuard(dirty, { save, discard: reset })`). It also decides when to load, usually
@@ -38,21 +41,10 @@ export interface SettingsDocumentOptions<T> {
    * rejects `save()`. It is skipped when the page is gone.
    */
   onSaved?: (saved: T) => void;
-  /**
-   * Close the conflict note as soon as the next save starts. Without it the note stays while that save
-   * runs; the save then replaces it with its own outcome (a conflict again, or none).
-   * Reproduces an existing difference between the pages that use this composable (four close it, four
-   * keep it), kept so that the extraction preserves behaviour; a candidate for removal once the owner
-   * decides which one is wanted.
-   */
-  clearConflictOnSave?: boolean;
-  /**
-   * On a conflict the ConflictNote speaks alone; the SaveBar shows no error text for it.
-   * Reproduces an existing difference between the pages that use this composable (two of the eight are
-   * quiet, the others show the message), kept so that the extraction preserves behaviour; a candidate
-   * for removal once the owner decides which one is wanted.
-   */
-  quietConflict?: boolean;
+  /** The draft's fields as plain values: what survives a conflict. A list is held by key, so that two people may change different items of it. */
+  draft: Record<string, Ref<unknown>>;
+  /** The visible name of the field at `path` (a key of `draft` first), for the note about what both changed. */
+  label: (path: string[]) => string;
 }
 
 export interface SettingsDocument<T> {
@@ -64,24 +56,49 @@ export interface SettingsDocument<T> {
   loadFailure: Ref<unknown>;
   saving: Ref<boolean>;
   saveError: Ref<string>;
-  /** A save was answered with 409. The draft stays; `reloadAfterConflict` is the way out. */
-  conflict: Ref<boolean>;
+  /** Someone else saved meanwhile (409): what happened to the draft, for ConflictNote. */
+  conflict: Ref<string>;
   dirty: ComputedRef<boolean>;
   /** A failed request ends up in `loadError`, not in a rejection. */
   load(): Promise<void>;
   /**
-   * A failed request ends up in `saveError` and `conflict`, not in a rejection. An exception thrown by
+   * A failed request ends up in `saveError` (a conflict in `conflict` as well), not in a rejection. An exception thrown by
    * `fill` or `onSaved` after the answer is stored does reject it: the document is stored, no save
    * error is shown, and the SaveBar simply follows the draft as it then is.
    */
   save(): Promise<void>;
   /** Puts the stored document back into the draft and clears the save error. */
   reset(): void;
-  /** Closes the conflict note and loads again, which replaces the draft. */
-  reloadAfterConflict(): void;
+  /** Closes the conflict note and shows the current version without the person's changes. */
+  discardAfterConflict(): void;
   /** For a request of the page's own that must not touch its state after the page is gone. */
   isDisposed(): boolean;
 }
+
+type Plain = Record<string, unknown>;
+const isPlain = (value: unknown): value is Plain => typeof value === "object" && value !== null && !Array.isArray(value);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * `mine` and `theirs` both started from `base`: what only one of them changed is taken from that one. What both
+ * changed differently stays as `mine` and is reported to `both`. `undefined` is an item that is not there.
+ */
+export function mergeDraft(base: unknown, mine: unknown, theirs: unknown, both: (path: string[]) => void, path: string[] = []): unknown {
+  if (same(mine, base)) return theirs;
+  if (same(theirs, base) || same(mine, theirs)) return mine;
+  if (isPlain(base) && isPlain(mine) && isPlain(theirs)) {
+    const merged: Plain = {};
+    for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+      const value = mergeDraft(base[key], mine[key], theirs[key], both, [...path, key]);
+      if (value !== undefined) merged[key] = value;
+    }
+    return merged;
+  }
+  both(path);
+  return mine;
+}
+/** What ConflictNote says after a merge; `both` are the names of the fields both people changed. */
+export const conflictText = (both: string[]) => (both.length ? t.conflict.both([...new Set(both)].join(", ")) : t.conflict.merged);
 
 export function useSettingsDocument<T>(options: SettingsDocumentOptions<T>): SettingsDocument<T> {
   const saved = ref<T>() as Ref<T | undefined>;
@@ -90,7 +107,7 @@ export function useSettingsDocument<T>(options: SettingsDocumentOptions<T>): Set
   const loadFailure = shallowRef<unknown>();
   const saving = ref(false);
   const saveError = ref("");
-  const conflict = ref(false);
+  const conflict = ref("");
   const dirty = computed(() => !!saved.value && options.dirty(saved.value));
   let disposed = false;
   /** Counts loads; a load that is no longer the latest, or whose page is gone, has nothing to say. */
@@ -137,15 +154,13 @@ export function useSettingsDocument<T>(options: SettingsDocumentOptions<T>): Set
     }
     saving.value = true;
     saveError.value = "";
-    if (options.clearConflictOnSave) conflict.value = false;
+    conflict.value = "";
     let stored: T;
     try {
       stored = await options.save(current);
     } catch (failure) {
-      if (!disposed) {
-        conflict.value = failure instanceof ApiError && failure.status === 409;
-        saveError.value = conflict.value && options.quietConflict ? "" : errorMessage(failure);
-      }
+      const merged = failure instanceof ApiError && failure.status === 409 && (await mergeCurrent(current));
+      if (!disposed && !merged) saveError.value = errorMessage(failure);
       return;
     } finally {
       saving.value = false;
@@ -155,9 +170,35 @@ export function useSettingsDocument<T>(options: SettingsDocumentOptions<T>): Set
     adopt(stored);
     options.onSaved?.(stored);
   }
-  function reloadAfterConflict() {
-    conflict.value = false;
-    void load();
+  const readDraft = () => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(options.draft).map(([key, field]) => [key, field.value])))) as Plain;
+  /** Puts the person's changes on top of the version stored meanwhile. False when nobody changed the same document (another reason of 409) or the current one cannot be read. */
+  async function mergeCurrent(before: T) {
+    let current: T;
+    try {
+      current = await options.load(new AbortController().signal);
+    } catch {
+      return false;
+    }
+    if (disposed || saved.value !== before) return false;
+    const mine = readDraft();
+    options.fill(before);
+    const base = readDraft();
+    adopt(current);
+    const theirs = readDraft();
+    const both: string[] = [];
+    const merged = mergeDraft(base, mine, theirs, (path) => both.push(options.label(path))) as Plain;
+    for (const [key, field] of Object.entries(options.draft)) field.value = merged[key];
+    if (same(theirs, base)) return false;
+    if (dirty.value) {
+      conflict.value = conflictText(both);
+      // The SaveBar is in view even where the note at the top of a long page is not.
+      saveError.value = t.conflict.notSaved;
+    }
+    return true;
+  }
+  function discardAfterConflict() {
+    conflict.value = "";
+    reset();
   }
 
   onBeforeUnmount(() => {
@@ -165,5 +206,5 @@ export function useSettingsDocument<T>(options: SettingsDocumentOptions<T>): Set
     attempt++;
     request?.abort();
   });
-  return { saved, loading, loadError, loadFailure, saving, saveError, conflict, dirty, load, save, reset, reloadAfterConflict, isDisposed: () => disposed };
+  return { saved, loading, loadError, loadFailure, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict, isDisposed: () => disposed };
 }

@@ -7,6 +7,7 @@ import { Checkbox } from "../../ui/checkbox";
 import { Switch } from "../../ui/switch";
 import { api, errorMessage, post, put } from "../../../api";
 import t from "../../../i18n/settings-modules";
+import shell from "../../../i18n/settings-shell";
 import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
 import InlineReveal from "../InlineReveal.vue";
@@ -46,7 +47,7 @@ const testing = ref(false);
 const testError = ref("");
 const connection = ref<ConnectionTest>();
 
-const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, reloadAfterConflict, isDisposed } = useSettingsDocument<YouTrackSettings>({
+const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict, isDisposed } = useSettingsDocument<YouTrackSettings>({
   load: () => api<YouTrackSettings>(endpoint),
   save: async (current) => {
     // Credentials stay only in the request and the field; never in storage, URLs or messages.
@@ -73,6 +74,9 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
     projects.value = Object.fromEntries(current.spaces.map((space) => [space.id, storedProjects(space.id)]));
   },
   dirty: (current) => enabled.value !== current.enabled || baseUrl.value !== current.baseUrl || token.value.length > 0 || clearToken.value || current.spaces.some((space) => (projects.value[space.id] ?? "") !== storedProjects(space.id)),
+  draft: { enabled, baseUrl, clearToken, projects },
+  label: ([field, space]): string => (space ? state.value?.spaces.find((item) => item.id === space)?.name ?? space
+    : field === "enabled" ? t.youTrack.useConnection : field === "baseUrl" ? t.youTrack.url.label : t.youTrack.token.label),
 });
 const storedProjects = (spaceId: string): string => state.value?.spaceProjects.find((item) => item.spaceId === spaceId)?.projectIds.join(", ") ?? "";
 const status = computed(() => (state.value ? youTrackState(state.value) : undefined));
@@ -130,7 +134,7 @@ onBeforeUnmount(() => (token.value = ""));
 
 <template>
   <div class="youtrack-module" role="region" :aria-label="t.youTrack.regionLabel">
-    <ConflictNote v-if="conflict" :text="t.common.conflictChanges" :reload-label="t.common.reload" :busy="loading || saving" data-module-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-module-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.youTrack.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !state" :label="t.youTrack.loading" />
     <template v-else-if="state">

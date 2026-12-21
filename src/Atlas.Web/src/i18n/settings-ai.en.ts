@@ -4,7 +4,6 @@ import type { AiMessages } from "./settings-ai";
 const en: AiMessages = {
   access: {
     invalidQuotas: "Custom limits must be whole numbers from 1 to 10,000.",
-    conflict: "Another admin changed access in the meantime. Your changes are still unsaved; reloading discards them.",
     loadFailed: "Couldn't load AI access",
     loading: "Loading AI access…",
     sectionTitle: "Groups with AI access",
@@ -136,7 +135,6 @@ const en: AiMessages = {
     fixHighlighted: "Fix the highlighted fields.",
     noLimit: "no limit",
     region: "AI features",
-    conflict: "Another admin changed the features in the meantime. Your changes are still unsaved; Reload discards them and shows the current state.",
     reload: "Reload",
     loadFailed: "Couldn't load AI features",
     loading: "Loading features…",
@@ -361,7 +359,6 @@ const en: AiMessages = {
     sourceChatHint: "Quick tasks use the model and key from the Chat tab. For suggestions in the editor and when publishing.",
     sourceLabel: "Model source",
     region: (kind: string) => `Settings: ${kind}`,
-    conflict: "Another admin changed the settings in the meantime. Your changes are still unsaved; Reload discards them and shows the current state.",
     loadFailed: (kind: string) => `${kind}: couldn't load the settings`,
     loading: "Loading the settings…",
     quickChatBefore: "Saving turns Quick tasks on and they use the Chat profile. You set it on the ",

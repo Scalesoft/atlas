@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import t from "../../../i18n/settings-space";
+import shell from "../../../i18n/settings-shell";
 import { flashRow } from "../../../motion/aiMotion";
 import { ApiError } from "../../../api";
 import { spaceAiApi, type SpaceAiApi, type SpaceAiSettings } from "../../../aiPreferences";
@@ -29,14 +30,14 @@ const props = withDefaults(defineProps<{ spaceId: string; api?: SpaceAiApi; ai?:
 
 const included = ref(true);
 const row = ref<HTMLElement>();
-const { saved, loading, loadError, loadFailure, saving, saveError, conflict, dirty, load, save: saveDocument, reset: resetDocument, reloadAfterConflict } = useSettingsDocument<SpaceAiSettings>({
+const { saved, loading, loadError, loadFailure, saving, saveError, conflict, dirty, load, save: saveDocument, reset: resetDocument, discardAfterConflict } = useSettingsDocument<SpaceAiSettings>({
   load: (signal) => props.api.load(props.spaceId, signal),
   save: (current) => props.api.save(props.spaceId, included.value, current.version),
   fill: (next) => { included.value = next.included; },
   dirty: (next) => included.value !== next.included,
   onSaved: () => { void nextTick(() => { if (row.value) flashRow(row.value); }); },
-  clearConflictOnSave: true,
-  quietConflict: true,
+  draft: { included },
+  label: () => t.ai.include(target.value),
 });
 // A 403 or 404 means that the section does not exist, so the page says that instead of the load error.
 const unavailable = computed(() => loadFailure.value instanceof ApiError && [403, 404].includes(loadFailure.value.status));
@@ -70,7 +71,7 @@ void load();
   <EmptyState v-if="unavailable" icon="compass" :title="t.missing.title" :text="t.missing.text" />
   <SettingsPage v-else :title="t.ai.title" icon="ai" :description="t.ai.description(ai && mcp ? 'both' : mcp ? 'mcp' : 'ai')">
     <div class="space-ai" role="region" :aria-label="t.ai.region">
-      <ConflictNote v-if="conflict" :text="t.ai.conflict" :reload-label="t.ai.reload" :busy="loading || saving" data-space-ai-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+      <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-space-ai-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
       <ErrorState v-if="loadError && !saved" :title="t.ai.loadFailed" :text="loadError" :busy="loading" @retry="load" />
       <LoadingSkeleton v-else-if="loading && !saved" :label="t.ai.loading" />
       <template v-else-if="saved">

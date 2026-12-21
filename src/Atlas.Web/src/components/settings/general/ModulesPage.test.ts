@@ -172,8 +172,13 @@ describe("Firemní přihlášení", () => {
     expect(view.text()).toContain("Přihlášení ho použije po restartu serveru.");
   });
 
-  it("keeps a conflicted draft, clears the submitted secret and says why the save failed", async () => {
-    api((method, path) => (path === "/admin/modules/oidc" && method === "PUT" ? problem(409, "Nastavení změnil jiný správce.") : undefined));
+  it("keeps a conflicted draft over the settings another administrator saved, and clears the submitted secret", async () => {
+    let theirs = false;
+    api((method, path) => {
+      if (path !== "/admin/modules/oidc") return undefined;
+      if (method === "PUT") { theirs = true; return problem(409, "Nastavení změnil jiný správce."); }
+      return theirs ? { ...oidc(), version: "theirs", publicOrigin: "https://their-wiki.example", providers: [{ ...oidc().providers[0]!, displayName: "Jejich Hub" }] } : undefined;
+    });
     const { wrapper: view, guard } = await open("oidc");
     await view.get("[data-oidc-origin]").setValue("https://new-wiki.example");
     await view.get("[data-edit-provider]").trigger("click");
@@ -184,17 +189,20 @@ describe("Firemní přihlášení", () => {
     await flushPromises();
     await reauthenticate();
     expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ publicOrigin: "https://new-wiki.example", providers: [{ id: "hub", clientSecret: "typed-secret" }] });
-    expect(view.get(".save-bar").text()).toContain("jiný správce");
+    // Both changed the address, only the other administrator the provider's name.
+    expect(view.get("[data-module-conflict]").text()).toContain("Veřejná HTTPS adresa wiki");
+    expect(view.get("[data-module-conflict]").text()).not.toContain("Jejich Hub");
+    expect(view.text()).toContain("Jejich Hub");
     expect((view.get("[data-oidc-origin]").element as HTMLInputElement).value).toBe("https://new-wiki.example");
     expect(guard.dirty.value).toBe(true);
     expect(view.find("[data-module-conflict] [data-conflict-overwrite]").exists()).toBe(false);
     // The secret went out with the failed request and is not kept for a retry.
     await view.get("[data-edit-provider]").trigger("click");
     expect((view.get("[data-provider-secret]").element as HTMLInputElement).value).toBe("");
-    // Načíst znovu is the explicit way out: the draft goes, the stored settings come back.
+    // The explicit way out: the draft goes, the settings of the other administrator stay.
     await view.get("[data-module-conflict] [data-conflict-reload]").trigger("click");
     await flushPromises();
-    expect((view.get("[data-oidc-origin]").element as HTMLInputElement).value).not.toBe("https://new-wiki.example");
+    expect((view.get("[data-oidc-origin]").element as HTMLInputElement).value).toBe("https://their-wiki.example");
     expect(guard.dirty.value).toBe(false);
     expect(view.find("[data-module-conflict]").exists()).toBe(false);
   });
@@ -278,8 +286,13 @@ describe("YouTrack", () => {
     expect(guard.dirty.value).toBe(false);
   });
 
-  it("answers a conflict with the note and the message, keeps the address, drops the typed token and keeps the note up while the next save runs", async () => {
-    api((method, path) => (path === "/admin/integrations/youtrack" && method === "PUT" ? problem(409, "Nastavení změnil jiný správce.") : undefined));
+  it("answers a conflict with the note, keeps the address, drops the typed token and saves over the version of the other administrator", async () => {
+    let theirs = false;
+    api((method, path) => {
+      if (path !== "/admin/integrations/youtrack") return undefined;
+      if (method === "PUT") { theirs = true; return problem(409, "Nastavení změnil jiný správce."); }
+      return theirs ? { ...youtrack(), version: "theirs", spaceProjects: [{ spaceId: "space", projectIds: ["0-99"] }] } : undefined;
+    });
     // The second save is held back so that the note can be looked at while its request is pending.
     const answer = fetch;
     let hold = false;
@@ -295,7 +308,6 @@ describe("YouTrack", () => {
     await flushPromises();
     expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ token: "fixture-only", expectedVersion: "observed" });
     expect(view.find("[data-module-conflict]").exists()).toBe(true);
-    expect(view.get(".save-bar").text()).toContain("jiný správce");
     expect((view.get("[data-youtrack-url]").element as HTMLInputElement).value).toBe("https://new.example");
     expect((view.get("[data-youtrack-token]").element as HTMLInputElement).value).toBe("");
 
@@ -303,11 +315,10 @@ describe("YouTrack", () => {
     await view.get("[data-save-bar-save]").trigger("click");
     await flushPromises();
     expect(view.get("[data-save-bar-save]").attributes("disabled")).toBeDefined();
-    expect(view.find("[data-module-conflict]").exists()).toBe(true);
+    expect(view.find("[data-module-conflict]").exists()).toBe(false);
     release();
     await flushPromises();
-    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2);
-    expect(view.find("[data-module-conflict]").exists()).toBe(true);
+    expect(calls.filter((call) => call.method === "PUT")[1]!.body).toMatchObject({ expectedVersion: "theirs", baseUrl: "https://new.example", spaceProjects: [{ spaceId: "space", projectIds: ["0-99"] }] });
   });
 
   it("tests only the stored connection and reports an upstream failure beside the button", async () => {
@@ -348,16 +359,15 @@ describe("Návrhy při psaní", () => {
     expect(guard.dirty.value).toBe(false);
   });
 
-  it("keeps the draft on a conflict until the stored state is reloaded", async () => {
+  it("keeps the draft and says why when a save is refused with 409", async () => {
     api((method, path) => (path === "/admin/modules/editor-assist" && method === "PUT" ? problem(409, "Údaj se mezitím změnil.") : undefined));
     const { wrapper: view, guard } = await open("editor-assist");
     await view.get("[data-editor-assist-enabled]").trigger("click");
     await view.get("[data-save-bar-save]").trigger("click");
     await flushPromises();
-    expect(view.find("[data-module-conflict]").exists()).toBe(true);
+    expect(view.get(".save-bar").text()).toContain("Údaj se mezitím změnil.");
     expect(guard.dirty.value).toBe(true);
-    await view.get("[data-module-conflict] [data-conflict-reload]").trigger("click");
-    await flushPromises();
+    await view.get("[data-save-bar-cancel]").trigger("click");
     expect(guard.dirty.value).toBe(false);
     expect(view.get("[data-editor-assist-enabled]").attributes("aria-checked")).toBe("true");
   });

@@ -16,6 +16,7 @@ import { useDraftGuard } from "../../dirtyGuard";
 import { useSettingsDocument } from "../../useSettingsDocument";
 import SettingsRow from "../../SettingsRow.vue";
 import t from "../../../../i18n/settings-ai";
+import shell from "../../../../i18n/settings-shell";
 import { featureGroups, featureTexts, parseDailyLimit, type AiFeaturesView, type AiProfileView, type AiFeatureItem, type ProfileKind } from "./aiAdmin";
 
 /**
@@ -35,7 +36,7 @@ interface Loaded {
 const shownLimitErrors = ref(false);
 const limitsOpen = ref(false);
 const root = ref<HTMLElement>();
-const { saved: loaded, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, reloadAfterConflict } = useSettingsDocument<Loaded>({
+const { saved: loaded, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict } = useSettingsDocument<Loaded>({
   load: async () => {
     const kinds: ProfileKind[] = ["embeddings", "quick", "chat", "rerank"];
     const [features, read] = await Promise.all([api<AiFeaturesView>(endpoint), Promise.all(kinds.map(kind => api<AiProfileView>(`/admin/ai/profiles/${kind}`).catch(() => undefined)))]);
@@ -66,7 +67,8 @@ const { saved: loaded, loading, loadError, saving, saveError, conflict, dirty, l
     void focusFirstLimitError();
     return t.features.fixHighlighted;
   },
-  clearConflictOnSave: true,
+  draft: { drafts },
+  label: ([, task]) => (task ? textOf(task).title : t.features.region),
 });
 
 const view = computed(() => loaded.value?.features);
@@ -103,7 +105,7 @@ onMounted(load);
 
 <template>
   <div ref="root" class="ai-features" role="region" :aria-label="t.features.region" data-ai-features>
-    <ConflictNote v-if="conflict" :text="t.features.conflict" :reload-label="t.features.reload" :busy="loading || saving" data-ai-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-ai-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.features.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !view" :label="t.features.loading" />
     <template v-else-if="view">

@@ -9,8 +9,8 @@ import { Button } from "../ui/button";
  *
  * - an immediate action (a grant, a toggle) has no draft, so the page has already reloaded the
  *   current state and only says so;
- * - a draft page (SaveBar) keeps the user's draft and offers `reloadLabel` ("Načíst znovu"), which
- *   discards the draft and shows the current state.
+ * - a draft page (SaveBar) keeps the user's changes on top of the current state (useSettingsDocument) and
+ *   offers `reloadLabel` („Zahodit moje změny“), which leaves only the current state.
  *
  * Use ErrorState for a failure that needs a retry, ResultBanner for a success.
  */
@@ -54,6 +54,10 @@ const emit = defineEmits<{ dismiss: []; reload: [] }>();
 .conflict-note-close { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .conflict-note-close:hover { color: var(--text); background: var(--hover); }
+}
+@container workspace-content (max-width: 560px) {
+  .conflict-note { flex-wrap: wrap; }
+  .conflict-note > .conflict-note-actions { order: 1; flex-basis: 100%; margin: 0 0 0 23px; }
 }
 .conflict-note-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; --focus-offset: 1px; }
 </style>

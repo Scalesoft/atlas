@@ -37,7 +37,7 @@ export function fakeApi(handler: FakeRequestHandler) {
       const path = url.pathname.replace(/^\/api/, "");
       if (path === "/auth/csrf") return Response.json({ token: "csrf" });
       calls.push({ method, path, body });
-      const result = handler(method, path, body, { url, headers: new Headers(init?.headers) });
+      const result = await handler(method, path, body, { url, headers: new Headers(init?.headers) });
       if (result instanceof Response) return result;
       if (result === undefined) return new Response(null, { status: 204 });
       return Response.json(structuredClone(result));

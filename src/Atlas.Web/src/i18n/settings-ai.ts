@@ -4,7 +4,6 @@ import { formatNumber, translate } from ".";
 const cs = {
   access: {
     invalidQuotas: "Vlastní limity musí být celá čísla od 1 do 10 000.",
-    conflict: "Přístup mezitím změnil jiný správce. Vaše změny zůstaly neuložené; načtení je zahodí.",
     loadFailed: "Přístup k AI se nepodařilo načíst",
     loading: "Načítání přístupu k AI…",
     sectionTitle: "Skupiny s přístupem k AI",
@@ -137,7 +136,6 @@ const cs = {
     fixHighlighted: "Opravte zvýrazněná pole.",
     noLimit: "bez limitu",
     region: "Funkce AI",
-    conflict: "Funkce mezitím změnil jiný správce. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální stav.",
     reload: "Načíst znovu",
     loadFailed: "Funkce AI se nepodařilo načíst",
     loading: "Načítání funkcí…",
@@ -362,7 +360,6 @@ const cs = {
     sourceChatHint: "Rychlé úlohy použijí model a klíč z karty Chat. Pro návrhy v editoru a při publikaci.",
     sourceLabel: "Zdroj modelu",
     region: (kind: string) => `Nastavení: ${kind}`,
-    conflict: "Nastavení mezitím změnil jiný správce. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální stav.",
     loadFailed: (kind: string) => `${kind}: nastavení se nepodařilo načíst`,
     loading: "Načítání nastavení…",
     quickChatBefore: "Uložením se Rychlé úlohy zapnou a použijí profil Chat. Nastavíte ho na ",

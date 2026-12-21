@@ -19,6 +19,7 @@ import StatTile from "../StatTile.vue";
 import { useDraftGuard } from "../dirtyGuard";
 import { useSettingsFlash } from "../flash";
 import t from "../../../i18n/settings-space";
+import shell from "../../../i18n/settings-shell";
 import { useSettingsDocument } from "../useSettingsDocument";
 
 /**
@@ -32,15 +33,15 @@ const context = useSettingsContext();
 
 const mode = ref("manual");
 const days = ref("60");
-const { saved, loading, loadError, loadFailure, saving, saveError, conflict, dirty, load, save: saveDocument, reset: resetDocument, reloadAfterConflict } = useSettingsDocument<SpaceTrashCleanup>({
+const { saved, loading, loadError, loadFailure, saving, saveError, conflict, dirty, load, save: saveDocument, reset: resetDocument, discardAfterConflict } = useSettingsDocument<SpaceTrashCleanup>({
   load: (signal) => props.api.load(props.spaceId, signal),
   save: (current) => props.api.save(props.spaceId, { automatic: mode.value === "auto", days: Number(days.value) }, current.version),
   fill: (next) => { mode.value = next.automatic ? "auto" : "manual"; days.value = String(next.days); },
   dirty: (next) => mode.value !== (next.automatic ? "auto" : "manual") || Number(days.value) !== next.days,
   beforeSave: () => (mode.value === "auto" ? daysProblem(Number(days.value)) : undefined),
   onSaved: () => flash.notify(t.trash.saved, { icon: "trash" }),
-  clearConflictOnSave: true,
-  quietConflict: true,
+  draft: { mode, days },
+  label: ([field]) => (field === "days" ? t.trash.deleteAfter : t.trash.cleanup),
 });
 // A 403 or 404 means that the section does not exist, so the page says that instead of the load error.
 const unavailable = computed(() => loadFailure.value instanceof ApiError && [403, 404].includes(loadFailure.value.status));
@@ -93,7 +94,7 @@ void load();
   <EmptyState v-if="unavailable" icon="compass" :title="t.missing.title" :text="t.missing.text" />
   <SettingsPage v-else :title="t.trash.title" icon="trash" :description="t.trash.description">
     <div class="space-trash-cleanup" role="region" :aria-label="t.trash.region">
-      <ConflictNote v-if="conflict" :text="t.trash.conflict" :reload-label="t.trash.reload" :busy="loading || saving" data-trash-cleanup-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+      <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-trash-cleanup-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
       <ErrorState v-if="loadError && !saved" :title="t.trash.loadFailed" :text="loadError" :busy="loading" @retry="load" />
       <LoadingNote v-else-if="loading && !saved" :label="t.trash.loading" />
       <template v-else-if="saved">

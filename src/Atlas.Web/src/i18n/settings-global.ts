@@ -431,8 +431,6 @@ const cs = {
     modeManual: "Ručně",
     modeAuto: "Automaticky",
     savedFlash: "Pravidlo čištění je uložené.",
-    conflict: "Pravidlo mezitím změnil jiný správce. Vaše změna zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
-    reload: "Načíst znovu",
     retry: "Zkusit znovu",
     whoDecides: "Kdo rozhoduje",
     whoDecidesHelp: "Osiřelé jsou prvky v koši prostoru a objekty, které nikdo nepoužívá. Čistí se podle dnů bez změny.",

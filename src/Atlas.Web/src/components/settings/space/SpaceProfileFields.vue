@@ -86,7 +86,7 @@ defineExpose({ focusName: () => fieldElement(nameInput.value)?.focus() });
 
   <SettingsSection :label="t.profile.pin">
     <SettingsRow :label="t.profile.pin" :help="t.profile.pinHelp" :label-for="false">
-      <OptionPills ref="pinPills" v-model="pinChoice" class="space-pin-policy" :options="pinPolicyOptions" :label="t.profile.pinLabel" hide-label data-space-pin-policy />
+      <OptionPills ref="pinPills" v-model="pinChoice" class="space-pin-policy" :options="pinPolicyOptions" :label="t.profile.pinLabel" hide-label :disabled="disabled" data-space-pin-policy />
     </SettingsRow>
   </SettingsSection>
 </template>

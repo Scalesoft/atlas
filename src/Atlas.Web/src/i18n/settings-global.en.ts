@@ -431,8 +431,6 @@ const en: SettingsGlobalMessages = {
     modeManual: "Manual",
     modeAuto: "Automatic",
     savedFlash: "The cleanup rule was saved.",
-    conflict: "Another admin changed the rule in the meantime. Your change stayed unsaved; Reload discards it and shows the current state.",
-    reload: "Reload",
     retry: "Retry",
     whoDecides: "Who decides",
     whoDecidesHelp: "Orphaned items are items in a space trash and objects that nobody uses. They are cleaned up by days without a change.",

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { locale } from "../../../i18n";
 import t from "../../../i18n/settings-people";
+import shell from "../../../i18n/settings-shell";
 import AtlasIcon from "../../AtlasIcon.vue";
 import { Button } from "../../ui/button";
 import { Switch } from "../../ui/switch";
@@ -26,9 +27,10 @@ import SettingsSection from "../SettingsSection.vue";
 import StatusBadge from "../StatusBadge.vue";
 import { useDraftGuard } from "../dirtyGuard";
 import { useSettingsFlash } from "../flash";
+import { conflictText, mergeDraft } from "../useSettingsDocument";
 import AiQuotaStatus from "../../ai/AiQuotaStatus.vue";
 import AiQuotaFields from "../general/ai/AiQuotaFields.vue";
-import { emptyQuotas, quotaSummary, validQuotas } from "../general/ai/aiAccess";
+import { emptyQuotas, quotaFields, quotaSummary, validQuotas } from "../general/ai/aiAccess";
 import AccountStatusBadge from "./AccountStatusBadge.vue";
 import { accountSourceLabels, codeValidity } from "./accountStatus";
 import "./people.css";
@@ -37,7 +39,7 @@ const aiModeOptions = (inheritLabel: string) => [{ value: "inherit", label: inhe
 
 /**
  * The Účet tab of a person's card in Nastavení wiki → Lidé: display name, active and wiki administrator with the CAS
- * version (a conflict keeps the draft and offers Načíst znovu), the separate personal API token permission and a password
+ * version (a conflict loads the current account and keeps the person's changes on top of it), the separate personal API token permission and a password
  * reset with a new one-time code. Both drafts (account and API permission) share one SaveBar and the leave guard. Turning
  * Správce wiki on or off is a security change: it is confirmed with a fresh sign-in (ReauthDialog) and carries the proof.
  * The groups and the latest changes are tabs of their own on the card.
@@ -53,12 +55,13 @@ const source = computed(() => accountSourceLabels[props.account.source]);
 const adminFrom = computed(() => (props.adminGroups?.length ? props.adminGroups.map((group) => group.name) : undefined));
 
 // Account draft. A reload after our own reset keeps what is being edited; any other new state resets it.
+const accountDraft = ({ displayName, isActive, isWikiAdmin }: DirectoryUser) => ({ displayName, isActive, isWikiAdmin });
 const draft = ref({ displayName: "", isActive: true, isWikiAdmin: false });
 let keepDraft = false;
 watch(
   () => props.account,
   (account) => {
-    if (!keepDraft) draft.value = { displayName: account.displayName, isActive: account.isActive, isWikiAdmin: account.isWikiAdmin };
+    if (!keepDraft) draft.value = accountDraft(account);
     keepDraft = false;
   },
   { immediate: true },
@@ -114,7 +117,6 @@ const dirty = computed(() => accountDirty.value || apiDirty.value || aiDirty.val
 const saving = ref(false);
 const saveError = ref("");
 const conflict = ref("");
-const reloadingConflict = ref(false);
 const confirmRevoke = ref(false);
 /** The wiki administrator role changes: the save waits for a fresh sign-in (owner decision 3a). */
 const confirmAdmin = ref(false);
@@ -181,36 +183,46 @@ async function save(confirmed = false, proof?: string | null) {
       return;
     }
     confirmAdmin.value = false;
-    if (failure instanceof ApiError && failure.status === 409) {
-      // The draft stays (never replaced silently); Načíst znovu discards it. The API cannot force a save.
-      conflict.value = step === "account"
-        ? t.accountDetail.conflictAccount
-        : step === "ai" ? t.accountDetail.conflictAi
-        : t.accountDetail.conflictApi;
-      saveError.value = t.accountDetail.notSaved;
-    } else saveError.value = errorMessage(failure);
+    const merged = failure instanceof ApiError && failure.status === 409 && (await mergeCurrent(step).catch(() => false));
+    if (!merged) saveError.value = errorMessage(failure);
   } finally {
     saving.value = false;
   }
 }
-/** The explicit way out of a conflict: the drafts go, the current account and API permission come. */
-async function reloadAfterConflict() {
-  reloadingConflict.value = true;
-  try {
-    // The new account resets the draft (watch above); loadApi resets the API draft.
-    await Promise.all([props.reload(), loadApi(), loadAi()]);
-    if (disposed) return;
-    saveError.value = "";
-    conflict.value = "";
-  } finally {
-    reloadingConflict.value = false;
+/** Someone else saved meanwhile: loads what they stored and puts the person's changes on top. False when nobody did (another reason of the 409). */
+async function mergeCurrent(step: "account" | "api" | "ai") {
+  const both: string[] = [];
+  const merge = <T,>(base: T, mine: T, theirs: T, label: (field: string) => string) => mergeDraft(base, mine, theirs, ([field]) => both.push(label(field ?? ""))) as T;
+  if (step === "account") {
+    const before = props.account, mine = draft.value;
+    const current = (await adminApi.users({ id: before.id }))[0];
+    if (disposed || !current || current.version === before.version) return false;
+    emit("saved", current);
+    await nextTick();
+    draft.value = merge(accountDraft(before), mine, accountDraft(current), (field) => (field === "displayName" ? t.accountDetail.displayName : field === "isActive" ? t.accountDetail.active : t.common.wikiAdmin));
+  } else if (step === "api") {
+    const before = apiState.value!, current = await adminApi.apiAccess(props.account.id);
+    if (disposed || current.version === before.version) return false;
+    apiState.value = current;
+    apiDraft.value = merge(levelOf(before), apiDraft.value, levelOf(current), () => t.accountDetail.apiTitle);
+  } else {
+    const before = aiState.value!, current = await adminApi.aiPolicy(props.account.id);
+    if (disposed || current.version === before.version) return false;
+    aiState.value = current;
+    aiDraft.value = merge(policyDraft(before), aiDraft.value, policyDraft(current), (field) => (field === "enabled" ? t.accountDetail.aiAccess : field === "toolsEnabled" ? t.accountDetail.aiTools : quotaFields.find(({ key }) => key === field)!.label));
   }
+  if (dirty.value) {
+    conflict.value = conflictText(both);
+    saveError.value = shell.conflict.notSaved;
+  }
+  return true;
 }
 function discard() {
-  draft.value = { displayName: props.account.displayName, isActive: props.account.isActive, isWikiAdmin: props.account.isWikiAdmin };
+  draft.value = accountDraft(props.account);
   if (apiState.value) apiDraft.value = levelOf(apiState.value);
   if (aiState.value) aiDraft.value = policyDraft(aiState.value);
   saveError.value = "";
+  conflict.value = "";
 }
 useDraftGuard(dirty, { save: () => save(), discard });
 
@@ -266,7 +278,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="account-detail" :aria-busy="saving || undefined">
-    <ConflictNote v-if="conflict" :text="conflict" :reload-label="t.common.reload" :busy="reloadingConflict || saving" data-account-conflict @reload="reloadAfterConflict" @dismiss="conflict = ''" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="saving" data-account-conflict @reload="discard" @dismiss="conflict = ''" />
 
     <SettingsSection :title="t.card.tabAccount" icon="account" :description="t.accountDetail.description">
       <SettingsRow :label="t.accountDetail.username" :label-for="false">
