@@ -342,6 +342,34 @@ export function createBoardModel(snapshot: BoardSnapshot, options: { newId?: () 
       for (const stack of [undoStack, redoStack]) for (let index = stack.length - 1; index >= 0; index--) if (stack[index]!.operationId === operationId) stack.splice(index, 1);
       changed();
     },
+    /**
+     * The server refused the batch for an item deleted meanwhile, and the board was read again (`reset`): what no longer fits leaves it,
+     * the rest waits in its place under a new operation id (the server remembers what an id carried), its undo step with it. The changes
+     * left out (none when all of it fits, so the refusal has another reason and the batch stays as it is) and whether any is left. Each
+     * refit leaves out at least one change, so refusing and refitting ends.
+     */
+    refit(operationId: string): { dropped: BoardChange[]; kept: boolean } {
+      const index = pending.findIndex(batch => batch.operationId === operationId);
+      if (index < 0) return { dropped: [], kept: false };
+      const scratch = copyState(confirmed), dropped: BoardChange[] = [];
+      for (const batch of pending.slice(0, index)) for (const change of batch.changes) applyChange(scratch, change);
+      const kept = pending[index]!.changes.filter(change => {
+        // Deleted before this snapshot, it is not in it, and yet the server restores it.
+        if (change.type === "restore" && !scratch.items.has(change.itemId)) scratch.items.set(change.itemId, { id: change.itemId, kind: "note", x: 0, y: 0, width: 0, height: 0, z: 0 });
+        const ends = change.type === "create" && change.item.kind === "connector" ? [change.item.from, change.item.to]
+          : change.type === "set" ? [change.from, change.to].filter(end => end !== undefined)
+          : change.type === "parent" && change.parentId ? [change.parentId] : [];
+        const fits = ends.every(end => alive(scratch, end)) && applyChange(scratch, change);
+        if (!fits) dropped.push(change);
+        return fits;
+      });
+      if (!dropped.length) return { dropped, kept: true };
+      const next = newId();
+      pending = pending.flatMap(batch => (batch.operationId !== operationId ? [batch] : kept.length ? [{ operationId: next, changes: kept }] : []));
+      for (const entry of [...undoStack, ...redoStack]) if (entry.operationId === operationId) entry.operationId = next;
+      changed();
+      return { dropped, kept: kept.length > 0 };
+    },
     receive(batch: BoardBatch): ReceiveResult {
       if (batch.sequence <= sequence) return "stale";
       if (batch.sequence > sequence + 1) return "gap";
