@@ -155,7 +155,9 @@ export function createViewSessions(
       subscribed(state) {
         view.joined = true;
         view.sent = undefined;
+        const back = !!view.refused;
         view.refused = undefined;
+        if (back) view.listeners.forEach(listener => listener.status?.(live.status));
         for (const member of membersOf(state?.members)) reconcile(idOf(member)!, member.version);
         sendViewport(view);
         view.waiting.forEach((payload, objectId) => sendPresence(objectId, payload));
@@ -181,7 +183,8 @@ export function createViewSessions(
       view.listeners.add(opener);
       // Every opener hears the state now, also of a connection already online, which reports no change of it (UX3-1).
       opener.status!(live.status);
-      if (view.refused) opener.refused!(view.refused);
+      // Asked again: whoever opens it now may have read it again (a board back from the trash).
+      if (view.refused) { opener.refused!(view.refused); view.subscription.join(); }
       const mine = new Set<{ objectId: string; watcher: Watcher }>();
       let closed = false;
       const unwatch = (entry: { objectId: string; watcher: Watcher }) => {
