@@ -55,14 +55,18 @@ public static class LiveWriteEndpoints
         });
 
     /// <summary>A person's route that replaces the live document of its <c>id</c> (a space's of its <c>spaceId</c>): the actor's own unsaved
-    /// edits become their revision first (<see cref="LivePageWrites.SavingOwnAsync"/>). A save that carries its generation has none to lose.</summary>
+    /// edits become their revision first (<see cref="LivePageWrites.SavingOwnAsync"/>). A save that carries its generation has none to lose:
+    /// one without content is the live document as the server projects it (<see cref="LivePageWrites.SavingLiveAsync"/>).</summary>
     public static RouteHandlerBuilder SavingOwnEdits(this RouteHandlerBuilder route, LiveReach reach)
         => route.AddEndpointFilter(async (context, next) =>
-            context.Arguments.OfType<SavePageRequest>().Any(request => request.CollaborationGeneration is not null)
-                ? await next(context)
-                : await context.HttpContext.RequestServices.GetRequiredService<LivePageWrites>().SavingOwnAsync(
-                    Guid.Parse(context.HttpContext.Request.RouteValues[reach == LiveReach.Space ? "spaceId" : "id"]!.ToString()!), reach,
-                    async () => await next(context), context.HttpContext.RequestAborted));
+        {
+            var writes = context.HttpContext.RequestServices.GetRequiredService<LivePageWrites>();
+            var id = Guid.Parse(context.HttpContext.Request.RouteValues[reach == LiveReach.Space ? "spaceId" : "id"]!.ToString()!);
+            var ct = context.HttpContext.RequestAborted;
+            return context.Arguments.OfType<SavePageRequest>().FirstOrDefault() is { CollaborationGeneration: { } generation } request
+                ? string.IsNullOrEmpty(request.ContentJson) ? await writes.SavingLiveAsync(id, generation, async () => await next(context), ct) : await next(context)
+                : await writes.SavingOwnAsync(id, reach, async () => await next(context), ct);
+        });
 }
 
 /// <summary>A request body that names the page version it was read at: <see cref="LiveWriteEndpoints.LiveWrite"/> takes it as the live write's read version.</summary>

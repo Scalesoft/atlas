@@ -4,6 +4,7 @@ using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.Pages.Commands;
 using Atlas.Server.Features.Pages.Contracts;
+using Microsoft.Extensions.Caching.Memory;
 using Wolverine;
 
 namespace Atlas.Server.Features.Collaboration.Domain;
@@ -173,6 +174,81 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
                 }
             }
         }
+    }
+
+    /// <summary>Longer than the web's pause between the attempts of a save somebody waits for (80 ms, savePage.ts), shorter than the first
+    /// backoff of its timed autosave (1 s, pageAutosave.ts).</summary>
+    private static readonly TimeSpan AskedAgain = TimeSpan.FromMilliseconds(900);
+    /// <summary>A page is projected for such saves at most this often; the web waits longer (37 attempts).</summary>
+    private static readonly TimeSpan ProjectedAgain = TimeSpan.FromSeconds(2);
+    /// <summary>After a projection that failed (up to 10 s under the gate), as often as the server's own checkpoint.</summary>
+    private static readonly TimeSpan FailedAgain = TimeSpan.FromSeconds(30);
+    /// <summary>Who asked for a save the live document was not ready for (page and account), and the pages projected (page) lately.</summary>
+    private static readonly MemoryCache Waiting = new(new MemoryCacheOptions());
+
+    /// <summary>
+    /// COLL-6: the web's save of a live page as the server projects it (<paramref name="save"/>, a <c>SavePageRequest</c> without content).
+    /// While a colleague types, no browser's snapshot reaches the head and the save would answer collaboration_pending for as long as they
+    /// do. Under the document gate the server then stores the head's snapshot itself, as <see cref="CheckpointAsync"/>, and the save runs
+    /// on it with every check of its own. Only for a save somebody waits for (publishing, naming a version): one the same account
+    /// repeats at once; a timed autosave asks once and backs off, and the server's checkpoint stores the page for it.
+    /// </summary>
+    public async Task<T> SavingLiveAsync<T>(Guid pageId, Guid generation, Func<Task<T>> save, CancellationToken ct)
+    {
+        ApiException pending;
+        try
+        {
+            return await save();
+        }
+        // The save checked the right to edit and the generation before it found the head without a snapshot.
+        catch (ApiException error) when (error.Code == "collaboration_pending")
+        {
+            pending = error;
+        }
+        var asked = (pageId, actor.Claimed().Id);
+        var repeated = Waiting.TryGetValue(asked, out _);
+        Waiting.Set(asked, true, AskedAgain);
+        if (!repeated || Waiting.TryGetValue(pageId, out _) || services.GetService<ILiveWriteAuthority>() is not { } authority)
+        {
+            throw pending;
+        }
+        Waiting.Set(pageId, true, FailedAgain);
+        await using var hold = await HoldStoredAsync(pageId, generation, authority, ct);
+        return hold is null ? throw pending : await save();
+    }
+
+    /// <summary>The live document held with its head stored as its snapshot; null when it was replaced meanwhile or that cannot be done.</summary>
+    private async Task<LiveDocumentHold?> HoldStoredAsync(Guid pageId, Guid generation, ILiveWriteAuthority authority, CancellationToken ct)
+    {
+        LiveDocumentHold? hold = null;
+        try
+        {
+            hold = await writer.HoldAsync(new WikiDocumentId(pageId, generation).ToString(), ct);
+            var page = hold is null ? null : (await bus.InvokeAsync<LiveWritePageResult>(new GetLiveWritePage(pageId), ct)).Page;
+            var current = hold is not null && page?.Generation == generation && page.Sequence == hold.Sequence;
+            if (current)
+            {
+                await hold!.AdoptAsync(await authority.CheckpointAsync(hold.Schema ?? HostSchema, hold.Snapshot, hold.Updates, hold.Sequence, ct), CancellationToken.None);
+            }
+            Waiting.Set(pageId, true, ProjectedAgain);
+            if (current)
+            {
+                return hold;
+            }
+        }
+        catch (Exception error)
+        {
+            if (hold is not null) await hold.DisposeAsync();
+            if (ct.IsCancellationRequested)
+            {
+                Waiting.Set(pageId, true, ProjectedAgain);
+                throw;
+            }
+            log.LogWarning(error, "The server could not store the live document of page {PageId} for a save that waits for it", pageId);
+            return null;
+        }
+        if (hold is not null) await hold.DisposeAsync();
+        return null;
     }
 
     private async Task<T> HeldAsync<T>(Guid pageId, string documentId, int? readVersion, bool wholeDocument, bool mcp, Func<Task<T>> write,
