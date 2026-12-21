@@ -3,6 +3,7 @@
  * No editor code: a shell may import it without loading the editor. Keep in step with extensions/KeyboardFirst.ts and the
  * tiptap defaults it lists.
  */
+import { markdownStrings } from '../ui/strings'
 export interface MarkdownShortcut {
   /** Key names joined by „+“ in the overview; `Mod` is Ctrl (⌘ on Apple devices). Letters upper case. */
   readonly keys: readonly string[]
@@ -104,9 +105,10 @@ export const MARKDOWN_BLOCK_REMOVAL_META = 'markdownBlockRemoval'
 
 
 const appleNames: Readonly<Record<string, string>> = { Mod: '⌘', Alt: '⌥', Shift: '⇧', Ctrl: '⌃' }
-const names: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Backspace: 'Backspace', Space: 'Mezerník' }
+const names: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Backspace: 'Backspace' }
 /** The keys as the platform writes them: „Ctrl+Alt+1“, on Apple devices „⌘⌥1“. */
 export function formatMarkdownShortcut(keys: readonly string[], apple = /Mac|iPhone|iPad|iPod/u.test(globalThis.navigator?.userAgent ?? '')): string {
-  const parts = keys.map(key => (apple ? appleNames[key] : undefined) ?? names[key] ?? (key === 'Mod' ? 'Ctrl' : key))
+  const space = markdownStrings.locale.startsWith('cs') ? 'Mezerník' : 'Space'
+  const parts = keys.map(key => (apple ? appleNames[key] : undefined) ?? names[key] ?? (key === 'Space' ? space : key === 'Mod' ? 'Ctrl' : key))
   return apple ? parts.join('') : parts.join('+')
 }

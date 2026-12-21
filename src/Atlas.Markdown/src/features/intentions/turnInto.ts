@@ -21,7 +21,7 @@ type Target = { id: string; label: string; icon: string; keywords: string[]; nod
 const heading = (level: 1 | 2 | 3 | 4, label: string): Target => ({ id: `h${level}`, label, icon: `heading-${level}`, keywords: ['nadpis', `h${level}`, 'heading'], node: 'heading', attrs: { level } })
 // The icons are the slash menu's for the same kinds (SlashCommands.ts).
 const targets = (): Target[] => [
-  { id: 'paragraph', label: 'Odstavec', icon: 'pilcrow', keywords: ['odstavec', 'text', 'paragraph'], node: 'paragraph' },
+  { id: 'paragraph', label: intentionsStrings.paragraph, icon: 'pilcrow', keywords: ['odstavec', 'text', 'paragraph'], node: 'paragraph' },
   heading(1, slashStrings.heading1Title), heading(2, slashStrings.heading2Title), heading(3, slashStrings.heading3Title), heading(4, slashStrings.heading4Title),
   { id: 'bullet', label: slashStrings.bulletListTitle, icon: 'list', keywords: ['odrazky', 'seznam', 'bullet'], node: 'bulletList', item: 'listItem' },
   { id: 'ordered', label: slashStrings.orderedListTitle, icon: 'list-ordered', keywords: ['cisla', 'ciselny', 'seznam', 'ordered'], node: 'orderedList', item: 'listItem' },

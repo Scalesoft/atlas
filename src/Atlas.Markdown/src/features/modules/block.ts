@@ -437,7 +437,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           }
           toolbar.addSeparator()
           deleteSeparator = toolbar.element.lastElementChild as HTMLElement
-          const remove = toolbar.addButton({ label: modulesStrings.removeBlockLabel(options.label), icon: 'trash', onClick() {
+          toolbar.addButton({ label: modulesStrings.removeBlockLabel(options.label), icon: 'trash', onClick() {
             const position = context.getPos?.()
             if (position === undefined || !context.editor?.isEditable) return
             const current = context.editor.state.doc.nodeAt(position)
@@ -446,7 +446,6 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
               context.editor.view.focus()
             }
           } })
-          remove.classList.add('bb-danger')
         }
         if (toolbar) {
           const owned = toolbar

@@ -7,6 +7,7 @@ import { tocRuntime } from '../plugins/toc/runtime'
 import CollaborationNotice from './CollaborationNotice.vue'
 import { markdownStrings, registerMarkdownStrings, setMarkdownStrings } from './strings'
 import { tableStrings } from './strings/table'
+import { formatMarkdownShortcut } from '../core/keyboardShortcuts'
 
 const original = { cancel: markdownStrings.cancel, collaboration: { ...markdownStrings.collaboration }, slash: { ...markdownStrings.slash }, table: { ...tableStrings }, toc: { ...markdownStrings.toc } }
 const apps: App[] = []
@@ -69,3 +70,11 @@ it('reads module-level lists at use time, so an override after import still appl
   setMarkdownStrings({ slash: { heading1Title: 'Heading 1' } })
   expect(heading.title).toBe('Heading 1')
 })
+
+it('names the keys in the language of the words', () => {
+  const locale = markdownStrings.locale
+  expect(formatMarkdownShortcut(['Mod', 'Space'], false)).toBe('Ctrl+Mezerník')
+  setMarkdownStrings({ locale: 'en' })
+  try { expect(formatMarkdownShortcut(['Mod', 'Space'], false)).toBe('Ctrl+Space') } finally { setMarkdownStrings({ locale }) }
+})
+

@@ -435,6 +435,7 @@ const plugins: Plugins = {
     codeLanguageBash: "Shell",
     codeContext: "Code",
     codeLanguage: "Code language",
+    removeCode: "Delete code block",
     copyCode: "Copy code",
     copyUnavailable: "Copying is not available in this environment",
     copySuccess: "Code copied",

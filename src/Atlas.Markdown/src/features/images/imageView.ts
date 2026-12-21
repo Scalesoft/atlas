@@ -24,6 +24,10 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
   const crop = doc.createElement('span'); crop.className = 'md-image-crop'; crop.append(img); viewport.append(crop)
   const caption = doc.createElement('figcaption')
   const status = doc.createElement('span'); status.className = 'md-image-status'; status.setAttribute('role', 'status')
+  // Stands in the picture's own box (not the browser's broken icon) while its source cannot load: the words that stand for it.
+  const missing = doc.createElement('span'); missing.className = 'md-image-missing'; missing.hidden = true
+  const missingText = doc.createElement('span'); missing.append(markdownContextIcon(doc, 'image'), missingText); viewport.append(missing)
+  let broken = false
   const abort = new AbortController()
   let closePanel: (() => void) | undefined
   let closeZoom: (() => void) | undefined
@@ -168,25 +172,30 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
     if (abort.signal.aborted || !img.naturalWidth || !img.naturalHeight) return
     try { checkPixelBudget(img.naturalWidth, img.naturalHeight, resourcePolicyFor(editor).maxImagePixels) }
     catch (error) { rejectedSrc = img.getAttribute('src') ?? undefined; img.removeAttribute('src'); status.textContent = (error as Error).message; return }
-    loadedSrc = img.getAttribute('src') ?? undefined; render()
+    broken = false; loadedSrc = img.getAttribute('src') ?? undefined; render()
     if (persistDimensionsForSrc === node.attrs.src) { persistDimensionsForSrc = undefined; if (editor.isEditable) update({ presentation: presentation() }, false) }
   }
+  img.onerror = () => { if (!abort.signal.aborted && img.getAttribute('src')) { broken = true; render() } }
   function render() {
     if (abort.signal.aborted) return
     let source = ''
     try { source = imageSource(node.attrs.src, resourcePolicyFor(editor)) }
     catch (error) { status.textContent = (error as Error).message }
     if (source === rejectedSrc) source = ''
-    if (img.getAttribute('src') !== source) { loadedSrc = undefined; if (source) img.setAttribute('src', source); else img.removeAttribute('src') }
+    if (img.getAttribute('src') !== source) { loadedSrc = undefined; broken = false; if (source) img.setAttribute('src', source); else img.removeAttribute('src') }
     const current = draft ?? presentation()
     const p = cropping ? { ...current, cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } : current
     img.alt = node.attrs.alt ?? ''; img.style.cssText = imageStyle(p)
+    // An attachment's address ends with no name of its own, so without a description it says only that the picture is missing.
+    const name = String(node.attrs.src ?? '').split(/[?#]/)[0]!.split('/').pop() ?? ''
+    missing.hidden = !broken; missingText.textContent = img.alt || (/\.[a-z0-9]{2,5}$/i.test(name) ? name : imagesStrings.imageUnavailable)
+    img.style.visibility = broken ? 'hidden' : ''; dom.classList.toggle('md-image-broken', broken)
     viewport.style.cssText = imageViewportStyle(p); viewport.style.overflow = 'visible'; crop.style.cssText = imageCropStyle(p)
     caption.textContent = p.caption; caption.hidden = !p.caption
     dom.classList.toggle('md-image-readonly', !editor.isEditable)
     dom.dataset.cropMode = String(cropping)
     cropButton?.setAttribute('aria-pressed', String(cropping))
-    handles.forEach(handle => { handle.hidden = !editor.isEditable || cropping; handle.setAttribute('aria-valuetext', formatMarkdownPercent(Math.round(p.width))) })
+    handles.forEach(handle => { handle.hidden = !editor.isEditable || cropping || broken; handle.setAttribute('aria-valuetext', formatMarkdownPercent(Math.round(p.width))) })
     cropMask.hidden = !cropping
     const insets = imageCropInsets(current)
     Object.assign(cropSelection.style, { left: `${insets.left}%`, top: `${insets.top}%`, right: `${insets.right}%`, bottom: `${insets.bottom}%` })
@@ -225,17 +234,17 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
     toolbar.addButton({ label: imagesStrings.moreOptionsLabel, icon: 'more', onClick: anchor => {
       closePanel?.()
       closePanel = openMarkdownContextPopover({ editor, anchor, title: imagesStrings.moreOptionsTitle, variant: 'menu', signal: abort.signal, className: 'md-image-panel md-image-more', render(container, close) {
-        const action = (label: string, icon: string, run: () => void, danger = false) => { const button = doc.createElement('button'); button.type = 'button'; button.setAttribute('role', 'menuitem'); button.className = `md-image-menu-action${danger ? ' danger' : ''}`; button.append(markdownContextIcon(doc, icon), label); button.onclick = () => { close(); run() }; container.append(button) }
+        const action = (label: string, icon: string, run: () => void) => { const button = doc.createElement('button'); button.type = 'button'; button.setAttribute('role', 'menuitem'); button.className = 'md-image-menu-action'; button.append(markdownContextIcon(doc, icon), label); button.onclick = () => { close(); run() }; container.append(button) }
         const separator = () => { const rule = doc.createElement('div'); rule.className = 'md-image-menu-separator'; rule.setAttribute('role', 'separator'); container.append(rule) }
         action(imagePanelTitles.replace, 'replace', () => openPanel('replace', anchor))
         action(imagesStrings.downloadEditedLabel, 'download', download)
         separator()
         action(imagesStrings.resetAppearanceLabel, 'reset', () => { const p = presentation(); update({ presentation: { ...defaultImagePresentation, caption: p.caption, naturalWidth: p.naturalWidth, naturalHeight: p.naturalHeight } }) })
-        separator()
-        action(imagesStrings.removeImageLabel, 'trash', () => { const pos = getPos(); if (pos !== undefined && editor.isEditable && !editor.isDestroyed) dispatchMarkdownHistoryOperation(editor, editor.state.tr.delete(pos, pos + node.nodeSize)) }, true)
         return () => { closePanel = undefined }
       } })
     } })
+    toolbar.addSeparator()
+    toolbar.addButton({ label: imagesStrings.removeImageLabel, icon: 'trash', onClick: () => { const pos = getPos(); if (pos !== undefined && editor.isEditable && !editor.isDestroyed) dispatchMarkdownHistoryOperation(editor, editor.state.tr.delete(pos, pos + node.nodeSize)) } })
     toolbar.refresh()
   })
   render()
@@ -246,7 +255,7 @@ export function createImageView({ node: initial, editor, getPos, view }: NodeVie
       if (!node.eq(next)) { stopDrag?.(); exportRequest?.abort(); exportRequest = undefined; status.textContent = ''; closeZoom?.(); if (!keepingPanel) closePanel?.() }
       node = next; render(); return true
     },
-    destroy() { abort.abort(); stopEditable(); exportRequest?.abort(); stopDrag?.(); closePanel?.(); closeZoom?.(); toolbar?.destroy(); img.onload = null },
+    destroy() { abort.abort(); stopEditable(); exportRequest?.abort(); stopDrag?.(); closePanel?.(); closeZoom?.(); toolbar?.destroy(); img.onload = null; img.onerror = null },
   }
 }
 export async function exportImage(editor: Editor, src: string, p: ImagePresentation, signal: AbortSignal) {

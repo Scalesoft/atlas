@@ -16,6 +16,13 @@ function setup() {
 }
 
 describe('component contextual controls', () => {
+  it('draws every delete the same way: neutral at rest, red on hover and focus', () => {
+    const { toolbar } = setup()
+    const remove = toolbar.addButton({ label: 'Smazat', icon: 'trash', onClick: () => undefined })
+    const other = toolbar.addButton({ label: 'Jiné', icon: 'edit', onClick: () => undefined })
+    expect(remove.classList.contains('bb-danger-hover')).toBe(true)
+    expect(other.classList.contains('bb-danger-hover')).toBe(false)
+  })
   it('reads the editor theme only when the toolbar shows, never while it is created hidden (perf review 2026-11-03)', () => {
     const host = document.createElement('div'); document.body.append(host)
     const editor = new Editor({ element: host, extensions: [StarterKit], content: '<hr><p>Text</p>' }); editors.push(editor)

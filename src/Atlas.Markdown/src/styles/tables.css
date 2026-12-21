@@ -454,8 +454,6 @@ body.tt-row-resizing {
 .md-editor .bubble-menu.table-menu .bb-danger { color: var(--chip-red-fg, #a62d38); }
 .md-editor .bubble-menu.table-menu .bb-danger:focus-visible { background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 12%, transparent); }
 @media (hover: hover) and (pointer: fine) { .md-editor .bubble-menu.table-menu .bb-danger:hover { background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 12%, transparent); } }
-.md-editor .bubble-menu .bb-danger-hover:focus-visible { color: var(--chip-red-fg, #a62d38); background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 10%, transparent); }
-@media (hover: hover) and (pointer: fine) { .md-editor .bubble-menu .bb-danger-hover:hover { color: var(--chip-red-fg, #a62d38); background: var(--accent-soft, #e3f4f7); background: color-mix(in oklab, var(--red, #b83e46) 10%, transparent); } }
 .md-editor .bubble-menu.table-menu {
   width: max-content;
   box-sizing: border-box;

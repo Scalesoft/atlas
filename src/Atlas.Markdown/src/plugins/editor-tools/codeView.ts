@@ -1,6 +1,6 @@
 import type { NodeViewRenderer } from '@tiptap/core'
 import type { ViewMutationRecord } from '@tiptap/pm/view'
-import { createIconElement, createMarkdownContextToolbar, writeMarkdownClipboard, openMarkdownContextPopover, markdownOverlaysFor, observeMarkdownProximity, type MarkdownContextToolbar } from '../../core'
+import { createIconElement, createMarkdownContextToolbar, dispatchMarkdownHistoryOperation, writeMarkdownClipboard, openMarkdownContextPopover, markdownOverlaysFor, observeMarkdownProximity, type MarkdownContextToolbar } from '../../core'
 import { codeHighlighted, requestCodeHighlighting } from './codeHighlighting'
 import { editorToolsStrings } from './runtimeStrings'
 import { markdownCodeLanguages, setCodeBlockLanguage } from './code'
@@ -73,6 +73,11 @@ export const codeBlockNodeView: NodeViewRenderer = ({ editor, view, node: initia
           container.append(button)
         }
       } })
+    } })
+    toolbar.addSeparator()
+    toolbar.addButton({ label: editorToolsStrings.removeCode, icon: 'trash', onClick() {
+      const position = getPos()
+      if (position !== undefined && editor.isEditable) dispatchMarkdownHistoryOperation(editor, editor.state.tr.delete(position, position + node.nodeSize))
     } })
   }))
   copyButton.setAttribute('aria-label', editorToolsStrings.copyCode); copyButton.title = editorToolsStrings.copyCode

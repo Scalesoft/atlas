@@ -256,6 +256,7 @@ export function createMarkdownContextToolbar(options: { editor: Editor; anchor: 
       const button = doc.createElement('button'); button.type = 'button'; button.className = 'bb'
       button.title = buttonOptions.label; button.setAttribute('aria-label', buttonOptions.label); button.disabled = buttonOptions.disabled ?? false
       if (buttonOptions.icon) button.append(markdownContextIcon(doc, buttonOptions.icon))
+      if (buttonOptions.icon && legacyIconName(buttonOptions.icon) === 'trash-2') button.classList.add('bb-danger-hover')
       if (buttonOptions.text) { const label = doc.createElement('span'); label.textContent = buttonOptions.text; button.append(label) }
       if (!buttonOptions.icon && !buttonOptions.text) button.textContent = buttonOptions.label
       button.addEventListener('click', () => {

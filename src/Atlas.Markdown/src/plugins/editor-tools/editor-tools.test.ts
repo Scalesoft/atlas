@@ -286,6 +286,7 @@ describe('optional upstream editor tools', () => {
     expect(toolbar.hidden).toBe(true)
     editor.commands.setTextSelection(10)
     await vi.waitFor(() => expect(toolbar.hidden).toBe(false))
+    expect(toolbar.querySelector('[aria-label="Smazat blok kódu"]')).not.toBeNull()
     toolbar.querySelector<HTMLButtonElement>('[aria-label="Jazyk kódu"]')!.click()
     const menu = document.querySelector<HTMLElement>('[role=menu][aria-label="Jazyk kódu"]')!
     expect(menu).not.toBeNull()

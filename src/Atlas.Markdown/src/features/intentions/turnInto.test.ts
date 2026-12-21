@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor, type JSONContent } from '@tiptap/core'
 import { createMarkdownKit } from '../../createMarkdownKit'
+import { setMarkdownStrings } from '../../ui/strings'
+import { intentionsStrings } from '../../ui/strings/intentions'
 import { blockActions, turnInto } from './turnInto'
 import { openMarkdownBlockMenu, openMarkdownIntentions, type MarkdownIntention } from './intentions'
 
@@ -30,6 +32,15 @@ describe('Změnit na…', () => {
     row(editor, 'paragraph').run()
     expect(editor.getJSON()).toEqual(before)
     expect(editor.can().undo()).toBe(false)
+  })
+  it('words the paragraph kind as the host’s language does', () => {
+    const paragraph = intentionsStrings.paragraph
+    setMarkdownStrings({ intentions: { paragraph: 'Paragraph' } })
+    try {
+      const editor = mount('Text')
+      editor.commands.setTextSelection(2)
+      expect(row(editor, 'paragraph').label).toContain('Paragraph')
+    } finally { setMarkdownStrings({ intentions: { paragraph } }) }
   })
   it('turns a paragraph into a heading, a callout and back in one undo step each', () => {
     const editor = mount('Text')
