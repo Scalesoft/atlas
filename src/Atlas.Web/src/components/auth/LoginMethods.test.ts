@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import LoginMethods from "./LoginMethods.vue";
 import { api, post } from "../../api";
+import { forgetUnsentText, holdUnsentText, setUnsentAccount } from "../../editor/unsentText";
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   api: vi.fn(),
@@ -64,6 +65,26 @@ describe("where the keyboard starts", () => {
     wrapper = mount(LoginMethods, { attachTo: document.body });
     await flushPromises();
     expect(document.activeElement?.textContent).toContain("Pokračovat přes Firemní Hub");
+  });
+});
+describe("a provider's sign-in while unsent text waits in this window", () => {
+  afterEach(() => { forgetUnsentText(); setUnsentAccount(undefined); vi.unstubAllGlobals(); });
+  it("runs in a popup, so the window keeps the text, and signs in with what the popup left", async () => {
+    setUnsentAccount("ann");
+    holdUnsentText({ account: "ann", pageId: "page-1", title: "Page", markdown: () => "Typed" });
+    setUnsentAccount(undefined);
+    const user = { id: "ann", username: "ann" };
+    vi.mocked(api).mockImplementation(async path => path === "/auth/me" ? user
+      : { builtinEnabled: false, providers: [{ id: "hub", displayName: "Firemní Hub", loginUrl: "/api/auth/oidc/hub/login" }] });
+    const popup = { closed: false, location: { href: "" }, close: vi.fn() };
+    vi.stubGlobal("open", vi.fn(() => popup));
+    wrapper = mount(LoginMethods);
+    await flushPromises();
+    await wrapper.get(".login-provider").trigger("click");
+    expect(popup.location.href).toBe("/api/auth/oidc/hub/login?returnUrl=%2F%3FatlasReauth%3D1");
+    expect(wrapper.emitted("signedIn")).toBeUndefined();
+    popup.closed = true;
+    await vi.waitFor(() => expect(wrapper!.emitted("signedIn")).toEqual([[user]]));
   });
 });
 describe("developer sign-in", () => {

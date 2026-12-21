@@ -9,6 +9,8 @@ import {
 import { lazyComponent } from "../../lazyComponent";
 const AdminRecovery = lazyComponent(() => import("./AdminRecovery.vue"));
 import { api, clearCsrf, errorMessage, post, type User } from "../../api";
+import { unsentTextLeft } from "../../editor/unsentText";
+import { openReauthPopup, reauthReturnUrl, waitForReauthPopup } from "../../reauthPopup";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import FormField from "../FormField.vue";
@@ -169,7 +171,7 @@ function recovered(user: User) {
   recovering.value = false;
   emit("signedIn", user);
 }
-function externalLogin(loginUrl: string) {
+async function externalLogin(loginUrl: string) {
   if (busy.value) return;
   const url = new URL(loginUrl, location.origin);
   if (
@@ -179,8 +181,24 @@ function externalLogin(loginUrl: string) {
     error.value = t.badProviderUrl;
     return;
   }
-  url.searchParams.set("returnUrl", location.pathname + location.hash);
   busy.value = true;
+  // Leaving for the provider would drop the text only this window holds: the sign-in runs beside it (a blocked popup leaves, and the
+  // browser asks about it).
+  const popup = unsentTextLeft() ? openReauthPopup() : null;
+  if (popup) {
+    url.searchParams.set("returnUrl", reauthReturnUrl);
+    popup.location.href = url.pathname + url.search;
+    error.value = "";
+    await waitForReauthPopup(popup, Date.now() + 300_000);
+    try {
+      const user = await api<User>("/auth/me");
+      clearCsrf();
+      if (!disposed) emit("signedIn", user);
+    } catch { error.value = t.externalFailed; }
+    finally { busy.value = false; }
+    return;
+  }
+  url.searchParams.set("returnUrl", location.pathname + location.hash);
   location.assign(url.pathname + url.search);
 }
 onMounted(async () => {
