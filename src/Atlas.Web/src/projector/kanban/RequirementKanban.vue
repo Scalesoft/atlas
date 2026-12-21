@@ -123,12 +123,11 @@ const cardOf = (id?: string) => cards().find(element => element.dataset.kbKey ==
 const focusCard = (id?: string) => cardOf(id)?.querySelector<HTMLElement>("[data-kb-title]")?.focus();
 
 const toaster = useToast();
+const columnOf = (item: PageRequirement) => { const where = columns.value.find(each => each.id === placed(item)); return where ? columnLabel(where) : label(item.attrs.state); };
 /** Where a card is now, in words: the live region of the wide board, the toast of one column. */
 function whereIs(id: string) {
   const item = props.items.find(each => each.id === id);
-  if (!item) return "";
-  const where = columns.value.find(each => each.id === placed(item));
-  return tk.where(requirementName(item), where ? columnLabel(where) : label(item.attrs.state));
+  return item ? tk.where(requirementName(item), columnOf(item)) : "";
 }
 const said = ref("");
 const announce = (id: string) => void nextTick(() => { said.value = whereIs(id); });
@@ -137,6 +136,7 @@ const announce = (id: string) => void nextTick(() => { said.value = whereIs(id);
 
 interface Before { readonly state: RequirementState; readonly word: string; readonly party: string; readonly contactId: string }
 const beforeOf = (item: PageRequirement): Before => ({ state: item.attrs.state, word: item.attrs.stateLabel, party: item.attrs.party, contactId: item.attrs.partyContactId });
+const stands = (id: string) => { const item = props.items.find(each => each.id === id); return JSON.stringify(item && beforeOf(item)); };
 /** One card back to how it was before its move; someone else's change meanwhile, of it or of another, is not touched otherwise. */
 function restore(id: string, before: Before) {
   const item = props.items.find(each => each.id === id);
@@ -160,7 +160,13 @@ function move(item: PageRequirement, target: KanbanColumn, via: "drag" | "menu" 
   if (party) host.setParty(item.id, target.state, party.name, party.contactId); else host.setState(item.id, target.state, target.word);
   if (asks) { pending.value = { id: item.id, state: target.state, before, column: shown }; ask(item.id); return; }
   announce(item.id);
-  if (via === "drag" || narrow.value) void nextTick(() => toaster.success(whereIs(item.id), { id: "kb-move", undo: () => restore(item.id, before) }));
+  if (via === "drag" || narrow.value) void nextTick(() => { const after = stands(item.id); toaster.success(whereIs(item.id), { id: "kb-move", undo: () => undo(item.id, before, after) }); });
+}
+/** „Zpět“ of a move: only while the card is still as the move left it, never over someone else's newer change. */
+function undo(id: string, before: Before, after: string) {
+  if (stands(id) === after) { restore(id, before); return; }
+  const item = props.items.find(each => each.id === id);
+  toaster.warning(item ? tk.changedMeanwhile(requirementName(item), columnOf(item)) : tk.gone);
 }
 /** Esc at the question (its panel closed unanswered): the card goes back, and so does the column shown. */
 function cancel(id: string) {
@@ -278,10 +284,10 @@ function startAdd(lane: string, target: string) {
 }
 function add(lane: KanbanLane, target: KanbanColumn) {
   const last = props.items.filter(item => lane.items.includes(item)).at(-1);
-  if (!title.value.trim() || !last) { adding.value = ""; return; }
+  if (!title.value.trim()) { adding.value = ""; return; }
   // Into „Čeká na vstup“ too without a question (owner's decision 6); grouped by party, the lane's party.
-  host?.add(last.id, title.value, target.state, view.value.group === "party" ? lane.label : undefined);
-  title.value = "";
+  // Refused (offline): the title stays for the next Enter.
+  if (last && host?.add(last.id, title.value, target.state, view.value.group === "party" ? lane.label : undefined)) title.value = "";
 }
 
 // ——— A card opens its requirement: one who may change the page gets that piece of the page itself (5.3: the section as at M, the page
@@ -516,12 +522,14 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
               @dragstart="dragStart(item, lane.key, $event)" @dragend="dragEnd" />
             <Transition name="kb-fade"><p v-if="dragging && dragging.lane === lane.key && !inColumn(lane.items, col).length" class="kb-drop-hint">{{ tk.dropHere }}</p></Transition>
             <!-- Not into Blokováno (it asks why), a word's column or Hotovo (the state menu dates what is done). -->
-            <template v-if="editable && col.state !== 'blocked' && col.state !== 'done' && !col.word">
+            <template v-if="col.state !== 'blocked' && col.state !== 'done' && !col.word">
               <form v-if="adding === cellId(lane.key, col.id)" class="kb-add-form" @submit.prevent="add(lane, col)">
                 <input v-model="title" class="md-input" data-kb-add-input :aria-label="tk.addLabel(columnLabel(col))" :placeholder="tk.addPlaceholder"
                   maxlength="200" @keydown.esc.prevent.stop="adding = ''" @blur="!title.trim() && (adding = '')" />
+                <!-- The page stopped taking writes (offline) with a title typed: the field waits with it. -->
+                <p v-if="!editable" class="kb-add-paused" role="status">{{ tk.addPaused }}</p>
               </form>
-              <button v-else type="button" class="kb-add" data-kb-add @click="startAdd(lane.key, col.id)"><AtlasIcon name="plus" :size="14" />{{ tk.add }}</button>
+              <button v-else-if="editable" type="button" class="kb-add" data-kb-add @click="startAdd(lane.key, col.id)"><AtlasIcon name="plus" :size="14" />{{ tk.add }}</button>
             </template>
           </div>
         </div>
@@ -615,6 +623,7 @@ onBeforeUnmount(() => { run++; layer.value?.replaceChildren(); observer?.disconn
 .kb-add-form { animation: atlas-reveal var(--atlas-motion-fast) var(--atlas-ease-out); }
 .kb-add-form .md-input { box-sizing: border-box; width: 100%; min-height: 34px; padding: 0 10px; font: inherit; font-size: 13.5px; border: 1px solid var(--input-line, var(--line));
   border-radius: 8px; background: var(--surface, var(--bg)); color: var(--text); }
+.kb-add-paused { margin: 4px 0 0; color: var(--text-dim, var(--muted)); font-size: 12.5px; animation: st-fade-in var(--atlas-motion-base) var(--atlas-ease-out); }
 .kb-add-form .md-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kb-fold { display: grid; padding-top: 10px; border-top: 1px solid var(--line); }
 .kb-fold[data-over] { background: color-mix(in srgb, var(--text) 4%, transparent); }
