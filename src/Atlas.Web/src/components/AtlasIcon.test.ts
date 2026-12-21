@@ -98,3 +98,10 @@ describe("AtlasIcon", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 });
+
+// SHELL-22: notifications are a bell; the megaphone means publishing and reporting only.
+it("draws notifications as a bell, not as the megaphone of publishing", async () => {
+  const drawing = async (name: string) => (await mountIcon({ name })).html();
+  expect(await drawing("notifications")).toBe(await drawing("bell"));
+  expect(await drawing("notifications")).not.toBe(await drawing("published"));
+});
