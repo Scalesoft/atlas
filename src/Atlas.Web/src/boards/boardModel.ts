@@ -259,9 +259,13 @@ export function createBoardModel(snapshot: BoardSnapshot, options: { newId?: () 
     }
     return changes;
   }
-  function travel(source: Entry[], target: Entry[], from: "before" | "after", to: "before" | "after"): UndoStep | null {
+  /** `named`: the one step applied under that `coalesce`, wherever it is in the history; the name works once. */
+  function travel(source: Entry[], target: Entry[], from: "before" | "after", to: "before" | "after", named?: string): UndoStep | null {
     while (source.length) {
-      const entry = source.pop()!;
+      const index = named ? source.findIndex(step => step.coalesce === named) : source.length - 1;
+      if (index < 0) return null;
+      const entry = source.splice(index, 1)[0]!;
+      if (named) delete entry.coalesce;
       const changes = revert(entry, from, to);
       // Nothing of the gesture is still as it left it (someone else deleted or changed it): skip to the one before.
       if (!changes.length) continue;
@@ -394,7 +398,7 @@ export function createBoardModel(snapshot: BoardSnapshot, options: { newId?: () 
       for (const { operationId, changes } of batches) if (!pending.some(batch => batch.operationId === operationId)) pending.push({ operationId, changes });
       changed();
     },
-    undo: () => travel(undoStack, redoStack, "after", "before"),
+    undo: (named?: string) => travel(undoStack, redoStack, "after", "before", named),
     redo: () => travel(redoStack, undoStack, "before", "after"),
   };
 }

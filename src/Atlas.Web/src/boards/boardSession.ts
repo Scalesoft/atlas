@@ -579,9 +579,11 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   const editable = () => !!model && canEdit && status === "ready";
   /** An undo or redo: its board changes go as a batch, its object edits through the object path. A refusal reads the object again
    * (liveObjects) and is said as a refused batch is, in the words the card says it with; the board's undo has moved on. */
-  function travel(step: (() => UndoStep | null) | undefined) {
-    const done = editable() ? step?.() : null;
-    if (!done) return;
+  function travel(step: () => UndoStep | null | undefined, waiting: boolean | undefined) {
+    if (!editable() || !waiting) return;
+    const done = step();
+    // Someone else changed all that was left to take back: said, and the buttons learn that nothing is left.
+    if (!done) { rejected = t.session.stepGone; emit(); return; }
     for (const edit of done.changes) if (isObjectEdit(edit)) objects.edit(edit.objectId, edit.after).catch(failure => { rejected = errorMessage(failure); emit(); });
     emit();
     if (done.changes.some(edit => !isObjectEdit(edit))) void flush();
@@ -615,8 +617,9 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
       if (document.visibilityState === "hidden") flushOnHide(); else void flush();
     },
     flushOnHide,
-    undo() { travel(model?.undo); },
-    redo() { travel(model?.redo); },
+    /** `named`: the gesture applied under that `coalesce`, also one under later gestures (a toast's „Zpět“). */
+    undo(named?: string) { travel(() => model?.undo(named), model?.canUndo); },
+    redo() { travel(() => model?.redo(), model?.canRedo); },
     presence(payload: PresencePayload) { if (editable()) view?.presence(boardId, compact(payload)); },
     /** The objects of the cards on screen (BoardCanvas), which get their changes and presence in detail. */
     viewport(objectIds: readonly string[]) { view?.viewport(objectIds); },

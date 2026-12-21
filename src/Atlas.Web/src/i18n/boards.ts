@@ -101,6 +101,7 @@ const cs = {
     colleague: "Kolega",
     reloaded: "Tabule je načtená znovu.",
     refitted: "Prvek, kterého se část vaší změny týkala, mezitím někdo smazal. Zbytek změny zůstal.",
+    stepGone: "Tento krok mezitím změnil někdo jiný, zůstává tak, jak je teď.",
     keptDropped: "Některé neuložené změny z minulé návštěvy tabule už nešlo bezpečně uložit (tabule se mezitím změnila nebo je otevřená v novější verzi Atlasu); tabule je načtená bez nich.",
   },
   timeline: {

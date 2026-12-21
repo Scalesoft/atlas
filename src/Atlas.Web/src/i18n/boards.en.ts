@@ -101,6 +101,7 @@ const en: BoardsMessages = {
     colleague: "Colleague",
     reloaded: "The board was reloaded.",
     refitted: "Someone deleted an item that part of your change was about. The rest of the change stays.",
+    stepGone: "Someone else has changed this step in the meantime, so it stays as it is now.",
     keptDropped: "Some unsaved changes from your last visit to the board could no longer be saved safely (the board changed in the meantime or is open in a newer version of Atlas); the board is loaded without them.",
   },
   timeline: {

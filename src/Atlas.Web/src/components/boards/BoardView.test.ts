@@ -264,6 +264,15 @@ it("renames like every rename: Enter saves and gives the keys to the board, a to
   wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("undo");
   await flushPromises();
   expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán" }]);
+  // A gesture after the rename: its „Zpět“ still takes back the rename, not the gesture (BOARD-12).
+  field.focus();
+  await typeTitle("Třetí", wrapper.element);
+  enter(field);
+  const backThird = (vi.mocked(toast.success).mock.calls.at(-1)![1]!.action as { onClick: (event: MouseEvent) => void }).onClick;
+  wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "reorder", itemId: "a", z: 9 }]);
+  backThird(new MouseEvent("click"));
+  await flushPromises();
+  expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán" }]);
   // Esc throws the draft away (a single-line field, P3) and also leaves the keys on the board.
   field.focus();
   await typeTitle("Jiný", wrapper.element);
@@ -271,7 +280,7 @@ it("renames like every rename: Enter saves and gives the keys to the board, a to
   await flushPromises();
   expect(titleText(wrapper.element)).toBe("Plán");
   expect(document.activeElement).toBe(wrapper.get("[data-board-surface]").element);
-  expect(api.submit).toHaveBeenCalledTimes(4);
+  expect(api.submit).toHaveBeenCalledTimes(7);
 });
 
 it("saves the title on Enter also while the canvas takes no focus (hidden behind a deployment board's list in Chrome)", async () => {

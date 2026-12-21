@@ -347,10 +347,10 @@ function commitTitle() {
   titleFocused.value = false;
   if (!next || next === saved || !state.value?.canEdit) { titleDraft.value = saved; return; }
   titleDraft.value = next;
-  apply([{ type: "rename", title: next }]);
-  const renamed = steps;
-  // „Zpět“ is the board's undo of the rename (Ctrl+Y brings it back), while it is my last step and nobody renamed the board since.
-  toaster.success(t.view.renamed, { undo: () => { if (steps === renamed && state.value?.title === next) undo(); } });
+  const name = crypto.randomUUID();
+  apply([{ type: "rename", title: next }], name);
+  // „Zpět“ is the board's undo of the rename (Ctrl+Y brings it back), while nobody renamed the board since.
+  toaster.success(t.view.renamed, { undo: () => { if (state.value?.title === next) undo(name); } });
 }
 function titleKeys(event: KeyboardEvent) {
   if (event.isComposing) return;
@@ -363,16 +363,13 @@ function titleKeys(event: KeyboardEvent) {
   if (document.activeElement !== title) return;
   title.blur();
 }
-// My moves through the board's history (gestures, undos, redos): the rename's „Zpět“ acts only while the rename is the last of them.
-let steps = 0;
 function apply(changes: readonly BoardEdit[], coalesce?: string) {
-  steps++;
   session.apply(changes, coalesce);
   // A text that was too long is stored after all.
   for (const { change, over } of lostTexts.value) if (over && changes.some(edit => (edit.type === "recorded" || edit.type === "set") && edit.itemId === change.itemId)) dropLost(change.itemId);
 }
-function undo() { steps++; session.undo(); }
-function redo() { steps++; session.redo(); }
+function undo(named?: string) { session.undo(named); }
+function redo() { session.redo(); }
 /** On a board Ctrl/⌘ + wheel (a pinch too) zooms the board wherever the pointer is (its title row, the app around it, a menu or
  * dialog over it, the placeholder while it loads), never the browser page. The canvas handles its own room first. */
 function onWheel(event: WheelEvent) {

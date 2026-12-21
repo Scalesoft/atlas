@@ -126,7 +126,7 @@ const props = withDefaults(defineProps<{
 }>(), { preselect: null, canEdit: false, remote: () => [], canUndo: false, canRedo: false, settings: () => defaultBoardSettings, pickPage: undefined, pickIssues: undefined, pickContacts: undefined, pasteContext: undefined, resolveIssue: undefined, blockHost: undefined, createPage: undefined });
 /** `openDetail`: the object detail of a page card or, at its Diskuse, of any item (its item id), or of the board itself (null). */
 /** `change`'s `coalesce`: the editing whose saves (each pause in typing) are one undo step. */
-const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: []; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: HeldText]; selection: [ids: string[]]; lost: [change: LostText, over?: boolean] }>();
+const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: [named?: string]; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: HeldText]; selection: [ids: string[]]; lost: [change: LostText, over?: boolean] }>();
 
 const flowId = `board-${useId()}`;
 const flow = useVueFlow(flowId);
@@ -501,11 +501,12 @@ function visibleArea(): Geometry {
 
 // Emitting. A gesture of more than the server's 200 changes goes as several batches (and as several undo steps).
 let ownChange = false;
-/** Counts my gestures, undos and redos: a toast's „Zpět“ acts only while its gesture is still the last thing in my history. */
+/** Counts my gestures, undos and redos (`fresh`). */
 let gestures = 0;
 // An undone item may be the one with the focus: the keys stay with the board (P7), not on the page body.
 // A series of nudges still open is the last step: it is what goes back.
-function undo() { commitNudge(); gestures++; emit("undo"); void nextTick(keepKeys); }
+/** `named`: the gesture sent under that name (a toast's „Zpět“), whatever came after it. */
+function undo(named?: string) { commitNudge(); gestures++; emit("undo", named); void nextTick(keepKeys); }
 function redo() { gestures++; emit("redo"); void nextTick(keepKeys); }
 /** What my last gesture moved: its batch comes back as items after the local geometry is gone, and must not glide back. */
 let settled: ReadonlySet<string> = new Set();
@@ -704,11 +705,20 @@ function onEdgesChange(changes: EdgeChange[]) {
   if (next) selected.value = next;
 }
 
+/** What my gesture began with, and the item then on the board: what I did not change ends as a colleague changed it meanwhile. */
+const begun = new Map<string, { mine: Geometry; stored: Geometry }>();
+function begin(id: string, mine?: Geometry) {
+  const item = byId.value.get(id);
+  if (!item) return undefined;
+  const stored = geometryOf(item);
+  begun.set(id, { mine: mine ?? stored, stored });
+  return mine ?? stored;
+}
 function onDragStart({ nodes: dragged }: { nodes: GraphNode[] }) {
   if (!props.canEdit || !dragged.length) return;
   commitNudge();
   const ids = withMembers(dragged.map(node => node.id), items.value);
-  const origin = new Map(ids.flatMap(id => { const item = byId.value.get(id); return item ? [[id, geometryOf(item)] as const] : []; }));
+  const origin = new Map(ids.flatMap(id => { const g = begin(id); return g ? [[id, g] as const] : []; }));
   // Neighbours to align with: what is in view and does not move along.
   const view = visibleArea();
   const others = cards.value.filter(item => !origin.has(item.id) && item.x < view.x + view.width && item.x + item.width > view.x && item.y < view.y + view.height && item.y + item.height > view.y).map(geometryOf);
@@ -761,19 +771,24 @@ function onDragStop() {
 function finishLocal() {
   // Against what the board stores: a component that flows takes its height along as its content lays out now (a width changed by
   // Alt with the arrows or a handle reflowed it after the series began), read from its node, else as last measured.
-  const placed = new Map([...local.value].map(([id, g]) => {
-    const item = byId.value.get(id), height = item && blockLayoutOf(item) === "flow" ? shownHeight(id) || measured.value.get(id) : undefined;
+  const placed = new Map([...local.value].map(([id, mine]) => {
+    const item = byId.value.get(id), from = begun.get(id), now = item && geometryOf(item);
+    const kept = (key: keyof Geometry) => (now && from && mine[key] === from.mine[key] && now[key] !== from.stored[key] ? now[key] : mine[key]);
+    const g = { x: kept("x"), y: kept("y"), width: kept("width"), height: kept("height") };
+    const height = item && blockLayoutOf(item) === "flow" ? shownHeight(id) || measured.value.get(id) : undefined;
     return [id, height ? { ...g, height } : g] as const;
   }));
   const changes = moveChanges(props.items, placed);
   settled = new Set(local.value.keys());
   send(changes, [...local.value.keys()]);
   local.value = new Map();
+  begun.clear();
   presence();
 }
 
 // Resize from a node.
 function resizing(id: string, g: Geometry) {
+  if (!dragActive.value) begin(id);
   const grid = keys.value.alt ? undefined : gridSnap();
   const snapped = grid ? snapResize(g, grid.step) : g;
   // A component that flows is as tall as its content, never a grid step.
@@ -792,7 +807,7 @@ function nudgeBy(dx: number, dy: number) {
   nudge ??= { kind: "move", ids: withMembers(chosen, items.value), timer: undefined as never };
   clearTimeout(nudge.timer);
   local.value = new Map(nudge.ids.flatMap(id => {
-    const g = local.value.get(id) ?? sent?.get(id) ?? (byId.value.get(id) && geometryOf(byId.value.get(id)!));
+    const g = local.value.get(id) ?? begin(id, sent?.get(id));
     return g ? [[id, { ...g, x: g.x + dx, y: g.y + dy }] as const] : [];
   }));
   showDropTarget(dropTargets(items.value, local.value));
@@ -812,7 +827,7 @@ function resizeBy(dw: number, dh: number) {
   const sent = nudge && (nudge.kind !== "resize" || nudge.ids[0] !== item.id) ? commitNudge() : undefined;
   nudge ??= { kind: "resize", ids: [item.id], timer: undefined as never };
   clearTimeout(nudge.timer);
-  const g = local.value.get(item.id) ?? sent?.get(item.id) ?? geometryOf(item);
+  const g = local.value.get(item.id) ?? begin(item.id, sent?.get(item.id))!;
   const min = minSizeOf(item);
   const next = fitGeometry({ ...g, width: Math.max(min.width, g.width + dw), height: flowing ? g.height : Math.max(min.height, g.height + dh) });
   local.value = new Map([[item.id, next]]);
@@ -1361,11 +1376,12 @@ function removeSelection(cut = false) {
   const removed = selectedIds();
   const cards = onlyCards(selectedItems.value);
   const trashed = cut !== true ? contactsLeft(removed) : Promise.resolve<string[]>([]);
-  send(deleteChanges(removed));
-  const deletion = gestures;
-  // „Zpět“ undoes the deletion only while nothing of mine came after it (undo would take that instead).
+  const deletion = newId();
+  send(deleteChanges(removed), [], deletion);
+  const step = gestures;
+  // „Zpět“ takes back this deletion, not what came after it; nothing once it is all back.
   toaster.success(cards ? t.canvas.removed(count) : t.canvas.deleted(count),
-    { undo: () => { if (gestures === deletion) { undo(); void trashed.then(ids => contactsRestored(ids)); } } });
+    { undo: () => { if (gestures === step || removed.some(id => !byId.value.has(id))) { undo(deletion); void trashed.then(ids => contactsRestored(ids)); } } });
   select([]);
   focusSurface();
 }
@@ -1400,11 +1416,11 @@ async function convertToPage(id: string) {
   if (!page) return;
   const changes = noteToPageChanges(items.value, id, page.id, newId);
   const card = changes.find(change => change.type === "create");
-  send(changes);
+  const conversion = newId();
+  send(changes, [], conversion);
   // A conversion says so with „Zpět“ (P6): the note comes back in the card's place. The page stays in its space (trashing it needs
   // the tree's versions, which the board does not hold), and the toast says so.
-  const conversion = gestures;
-  toaster.success(t.canvas.converted, { undo: () => { if (gestures === conversion) undo(); } });
+  toaster.success(t.canvas.converted, { undo: () => { if (!byId.value.has(id)) undo(conversion); } });
   if (card?.type === "create") select([card.item.id]);
 }
 const reorder = (where: "front" | "back") => send(reorderChanges(items.value, selectedIds(), where));

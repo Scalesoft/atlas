@@ -182,6 +182,23 @@ describe("board session", () => {
     expect(session.state.rejected).toBe("Kontakt už nesmíte měnit.");
   });
 
+  it("says that a step is no longer there to undo, and tells the view that none is left (BOARD-12)", async () => {
+    vi.useFakeTimers();
+    const { session, hear, changed } = harness();
+    await settle();
+    session.undo();
+    expect(session.state.rejected).toBe("");
+    session.apply([move("a", 40)]);
+    await settle();
+    hear({ sequence: 12, operationId: "x", changes: [move("a", 90)] });
+    await settle();
+    changed.mockClear();
+    session.undo();
+    expect(changed).toHaveBeenCalled();
+    expect(session.state).toMatchObject({ canUndo: false, rejected: "Tento krok mezitím změnil někdo jiný, zůstává tak, jak je teď." });
+    expect(session.state.items[0]).toMatchObject({ x: 90 });
+  });
+
   it("sends what waits behind a batch in flight as one batch when the page is hidden, without waiting for the answer (W4-3)", async () => {
     vi.useFakeTimers();
     const { session, api } = harness({ submit: mock(() => new Promise(() => {})) });

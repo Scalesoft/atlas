@@ -423,6 +423,34 @@ describe("BoardCanvas: moving", () => {
 });
 
 // Owner, 4.0: an existing deployment board is put into the architecture picture on command (BoardBlockHost.layout, Projector's).
+describe("BoardCanvas: a colleague's change during my gesture (BOARD-11)", () => {
+  it("moves only where, or resizes only what I dragged: the rest stays as the colleague made it meanwhile", async () => {
+    const board = canvas({ items: [note("a"), note("b", { x: 600 })] });
+    const { width, height } = note("a");
+    await drag("a", ["a"], { x: 60, y: 120 });
+    await board.setProps({ items: [note("a", { width: 420, height: 300 }), note("b", { x: 600 })] });
+    await stop();
+    expect(changes().at(-1)).toEqual([expect.objectContaining({ type: "move", itemId: "a", width: 420, height: 300 })]);
+    expect(changes().at(-1)![0]).not.toMatchObject({ x: 0 });
+
+    const resizer = wrapper!.findAllComponents({ name: "BoardNode" }).find(entry => entry.props("id") === "b")!;
+    await select("b");
+    resizer.findComponent({ name: "NodeResizer" }).vm.$emit("resize", { params: { x: 600, y: 0, width: width + 80, height } });
+    await board.setProps({ items: [note("a"), note("b", { x: 640, y: 40 })] });
+    resizer.findComponent({ name: "NodeResizer" }).vm.$emit("resizeEnd", {});
+    await nextTick();
+    expect(changes().at(-1)).toEqual([expect.objectContaining({ type: "move", itemId: "b", x: 640, y: 40, height })]);
+    expect((changes().at(-1)![0] as { width: number }).width).toBeGreaterThan(width);
+
+    // The arrows: a series started before the colleague's resize.
+    await select("a");
+    key(node("a").element, { key: "ArrowRight" });
+    await board.setProps({ items: [note("a", { width: 420, height: 300 }), note("b", { x: 640, y: 40 })] });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(changes().at(-1)![0]).toEqual({ type: "move", itemId: "a", x: 1, y: 0, width: 420, height: 300 });
+  });
+});
+
 describe("BoardCanvas: arranging", () => {
   it("offers the host's layout where the selection holds cards it lays out and sends its changes as one batch, one step to undo", async () => {
     const moves: BoardChange[] = [{ type: "move", itemId: "a", x: 500, y: 40, width: 200, height: 200 }, { type: "move", itemId: "b", x: 900, y: 40, width: 200, height: 200 }];
@@ -1608,6 +1636,25 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     await select("p");
     key(node("p").element, { key: "Delete" });
     expect(toast.success).toHaveBeenLastCalledWith("Odebráno z tabule", expect.anything());
+  });
+
+  // BOARD-12: another gesture after the deletion made „Zpět“ of its toast do nothing, silently.
+  it("takes back the deletion its toast names although other gestures came after it", async () => {
+    const board = canvas({ items: [note("a"), note("b", { x: 400 })] });
+    await select("a");
+    key(node("a").element, { key: "Delete" });
+    const name = board.emitted("change")!.at(-1)![1];
+    const back = (vi.mocked(toast.success).mock.calls.at(-1)![1]!.action as { onClick: () => void }).onClick;
+    await board.setProps({ items: [note("b", { x: 400 })] });
+    await drag("b", ["b"], { x: 500, y: 0 });
+    await stop();
+    back();
+    expect(name).toEqual(expect.any(String));
+    expect(board.emitted("undo")).toEqual([[name]]);
+    // Nothing of it is missing any more: no second effect.
+    await board.setProps({ items: [note("a"), note("b", { x: 500 })] });
+    back();
+    expect(board.emitted("undo")).toHaveLength(1);
   });
 
   it("puts one handle of a selected connector in the Tab order, and Page Down and Page Up move among its handles", async () => {
