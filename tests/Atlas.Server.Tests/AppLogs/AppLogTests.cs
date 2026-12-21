@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Atlas.Server.Features.AppLogs;
 using Atlas.Server.Features.Backups.Installation;
 using Atlas.Server.Platform.Jobs;
@@ -252,12 +253,64 @@ public sealed class AppLogTests(ITestOutputHelper output)
             factory.CreateLogger("Atlas.Other").LogWarning("Inside, another logger");
         }
         logger.LogInformation("After");
+        Assert.Equal(new long?[] { null, 42, null }, Read(queue).Select(entry => entry.JobRunId));
+    }
+
+    /// <summary>What a request is answered with is no failure of the server: a refusal of a message outside Commands and Queries (whose
+    /// category is not silenced) and an antiforgery cookie of an older key ring, replaced by a new one, leave no Error, though the bus and
+    /// antiforgery log one.</summary>
+    [PostgreSqlFact]
+    public async Task A_refused_request_is_no_error_of_the_server()
+    {
+        var options = new AppLogOptions();
+        var queue = new AppLogQueue(options);
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_app_log_refusals_", configureServices: services =>
+            services.AddSingleton<ILoggerProvider>(provider => new AppLogProvider(queue, options, provider.GetRequiredService<IHttpContextAccessor>())));
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/pages/{Guid.NewGuid()}/decoration")).StatusCode);
+        using var stale = new HttpRequestMessage(HttpMethod.Get, "/api/auth/csrf");
+        stale.Headers.Add("Cookie", "ScaleAtlas.Csrf=CfDJ8-of-another-key-ring");
+        using var anonymous = site.Client();
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.SendAsync(stale)).StatusCode);
+
+        // The console still gets both lines: the framework logged them, only the stored log leaves them out.
+        Assert.Contains(site.Logs.Entries, entry => entry.Level == LogLevel.Error && entry.Category.EndsWith(".GetPageDecoration", StringComparison.Ordinal));
+        Assert.Contains(site.Logs.Entries, entry => entry.Level == LogLevel.Error && entry.Category.Contains("Antiforgery", StringComparison.Ordinal));
+        Assert.DoesNotContain(Read(queue), entry => entry.Level >= LogLevel.Error);
+    }
+
+    [Fact]
+    public void A_cancelled_request_is_left_out_and_every_failure_stays()
+    {
+        var options = new AppLogOptions();
+        var queue = new AppLogQueue(options);
+        using var closed = new CancellationTokenSource();
+        var context = new DefaultHttpContext { RequestAborted = closed.Token };
+        using var provider = new AppLogProvider(queue, options, new HttpContextAccessor { HttpContext = context });
+        var logger = provider.CreateLogger("Atlas.Server.Features.PagePdfExports.GetPagePdfExport");
+        // The bus's line of a message a person invoked; a message a queue delivers has the other one.
+        void Invocation(Exception error) => logger.LogError(error, "Invocation of {Message} failed!", "GetPagePdfExport");
+
+        Invocation(new OperationCanceledException("a timeout of our own, the caller is still there"));
+        closed.Cancel();
+        Invocation(new OperationCanceledException("the caller is gone"));
+        Invocation(new InvalidOperationException("a failure"));
+        logger.LogError(new ApiException(404, "a queued message has no caller to answer"), "Failed to process message {Name}#{envelope} from {ReplyUri}", "a", "b", "c");
+        logger.LogWarning(new ApiException(409, "logged on purpose"), "An item was skipped");
+        Assert.Equal(["a timeout of our own, the caller is still there", "a failure", "a queued message has no caller to answer", "logged on purpose"],
+            Read(queue).Select(entry => entry.Exception!.Message));
+    }
+
+    private static List<AppLogEntry> Read(AppLogQueue queue)
+    {
         var entries = new List<AppLogEntry>();
         while (queue.Reader.TryRead(out var entry))
         {
             entries.Add(entry);
         }
-        Assert.Equal(new long?[] { null, 42, null }, entries.Select(entry => entry.JobRunId));
+        return entries;
     }
 
     /// <summary>The runner runs every attempt in the run's scope: the lines of the job and of the services it calls are the run's, and the

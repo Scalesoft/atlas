@@ -57,7 +57,8 @@ Celý server je v tomto tvaru; vzor je `Features/SpaceSettings` a `Platform/`.
   `MapAtlasEndpoints` (routy). `Program.cs` obsahuje jen větev `--database-script`, builder, tato tři volání a `Run`.
   Feature registruje své služby v `<Feature>Module.cs` a routy v `<Feature>Endpoints.cs`.
 - Očekávaná `ApiException` není chyba serveru: Wolverine loguje selhání zprávy jako `Error` pod kategorií typu zprávy,
-  a `AtlasMessageLogging` tyto kategorie tiší. Neočekávané selhání loguje `RequestErrorHandling` s `TraceId`.
+  a `AtlasMessageLogging` tyto kategorie u zpráv v `…Commands` a `…Queries` tiší. Do Systémového logu (`AppLogProvider`) se odmítnutí,
+  požadavek zrušený volajícím ani nečitelný antiforgery token nezapisují u žádné zprávy; selhání zprávy z fronty vždy ano. Neočekávané selhání loguje `RequestErrorHandling` s `TraceId`.
   Handler si vlastní diagnostiku loguje přes `ILogger<XxxHandler>`, kterou filtr nezasahuje.
 - Aktéra pro autorizaci se čte pod zámkem: `LockActorAsync` zapíše očekávaný `SecurityStamp` do lokální proměnné
   **před** `RefreshAsync`, protože identity map může vrátit tutéž instanci, kterou drží volající. Kdo si účet

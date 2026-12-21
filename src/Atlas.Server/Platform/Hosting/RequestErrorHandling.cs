@@ -23,9 +23,8 @@ public static class RequestErrorHandling
         {
             await next();
         }
-        catch (Exception e) when (context.RequestAborted.IsCancellationRequested && (e is OperationCanceledException or IOException))
+        catch (Exception e) when (IsCallerGone(context, e))
         {
-            // A browser cancelling omnisearch or a download is not a server failure.
             if (!context.Response.HasStarted)
             {
                 context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
@@ -92,6 +91,10 @@ public static class RequestErrorHandling
                     extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier }));
         }
     }
+
+    /// <summary>A browser cancelling omnisearch or a download is not a server failure.</summary>
+    internal static bool IsCallerGone(HttpContext context, Exception e)
+        => context.RequestAborted.IsCancellationRequested && e is OperationCanceledException or IOException;
 
     private static string Translate(HttpContext context, string czech) => ErrorTexts.Translate(RequestLanguage.Of(context), czech);
 
