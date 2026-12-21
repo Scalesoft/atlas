@@ -31,6 +31,19 @@ async function open(override: Record<string, unknown> = {}, fullVersion = true) 
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.resetAllMocks(); document.body.innerHTML = ""; });
 
 describe("page history", () => {
+  it("shows three changed headings and keeps the rest behind one control", async () => {
+    const sections = Array.from({ length: 18 }, (_, i) => `Kapitola ${i + 1}`);
+    vi.mocked(historyApi.list).mockResolvedValue({ ...history(), items: [{ ...summary(3), changes: changes({ sections }) }, summary(2)] });
+    vi.mocked(historyApi.revision).mockImplementation(async (_, id) => revision(Number(id.split("-")[1])));
+    wrapper = mount(PageHistoryPanel, { props: props(), attachTo: document.body }); await flushPromises();
+    expect(wrapper.findAll(".history-section-chip")).toHaveLength(3);
+    const more = wrapper.get("[data-more-sections]");
+    expect(more.text()).toBe("+15");
+    expect(more.attributes("aria-expanded")).toBe("false");
+    await more.trigger("click");
+    expect(wrapper.findAll(".history-section-chip")).toHaveLength(18);
+    expect(wrapper.get("[data-more-sections]").attributes("aria-expanded")).toBe("true");
+  });
   it("opens the version selected in the article dock instead of the latest revision", async () => {
     const view = await open({ initialRevision: summary(2) }, false);
     expect(view.get('[data-revision="revision-2"]').attributes("aria-current")).toBe("true");

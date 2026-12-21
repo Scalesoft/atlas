@@ -88,6 +88,8 @@ const cs = {
     componentChanges: "Změny v komponentách",
     changedSections: "Změněné sekce",
     showSection: (section: string) => `Zobrazit změny v sekci ${section}`,
+    moreSections: (count: number) => `Další změněné sekce: ${count}`,
+    fewerSections: "Méně",
     pdfBusy: "Příprava PDF…",
     pdf: "Stáhnout PDF verze",
     viewLabel: "Zobrazení historické verze",

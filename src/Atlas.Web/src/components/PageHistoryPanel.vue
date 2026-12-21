@@ -57,6 +57,9 @@ const previous = shallowRef<PageRevision | null>(null);
 const previewDiff = shallowRef<HistoryTextDiff>();
 const mode = ref<"changes" | "version">("changes");
 const restoreOpen = ref(false);
+// A version that touched many headings shows the first few: the chips must not push the version away.
+const SECTIONS_SHOWN = 3;
+const allSections = ref(false);
 const author = ref("");
 const onlyDeletions = ref(false);
 const kind = ref<HistoryFilter>("all");
@@ -158,7 +161,7 @@ function moveVersion(event: KeyboardEvent) {
 
 async function selectRevision(item: PageRevisionSummary, predecessorId: string | null = versionPredecessor(item), step = false) {
   if (!allowed.value || busy.value) return;
-  selectedId.value = item.id; selectedStep.value = step; selectedItem.value = item; selectedPredecessor = predecessorId; exportError.value = "";
+  selectedId.value = item.id; selectedStep.value = step; selectedItem.value = item; selectedPredecessor = predecessorId; exportError.value = ""; allSections.value = false;
   // The shown version stays in place, dimmed, until the next one arrives.
   restoreOpen.value = false;
   previewError.value = "";
@@ -374,7 +377,7 @@ onBeforeUnmount(() => {
         <div v-if="preview" class="history-preview-heading" :data-refreshing="previewLoading || undefined">
           <div class="history-preview-identity"><h3><InlineMarkdown :text="preview.title" /></h3><p><PersonLink :account-id="selectedItem?.authorId" @open="close()">{{ preview.authorName }}</PersonLink> · <time :datetime="preview.activeFrom">{{ localDate(preview.activeFrom) }}</time> · v{{ preview.version }}</p><p v-if="selectedItem?.label" class="history-preview-label" data-preview-label>{{ selectedItem.label }}</p><p v-if="selectedItem?.isAi" class="history-preview-channel history-preview-ai" data-preview-ai><strong>AI</strong> {{ t.panel.aiChange(preview.authorName) }}</p><p v-if="channelText(preview.channel, null, true)" class="history-preview-channel" data-preview-channel>{{ t.panel.change }} <ChannelBadge :channel="preview.channel" :token="preview.apiToken" detailed /></p><p v-if="channelText(preview.publicationChannel, null, true)" class="history-preview-channel" data-preview-publication-channel>{{ t.panel.publication }} <ChannelBadge :channel="preview.publicationChannel" :token="preview.publicationApiToken" detailed /></p><p v-if="preview.changeSummary" class="history-preview-summary">{{ preview.changeSummary }}</p>
             <ul v-if="selectedLines.length" class="history-preview-changes" :aria-label="t.panel.componentChanges"><li v-for="line in selectedLines" :key="line">{{ line }}</li></ul>
-            <div v-if="selectedChanges?.sections.length" class="history-sections" role="group" :aria-label="t.panel.changedSections"><button v-for="section in selectedChanges.sections" :key="section" class="history-section-chip" :title="t.panel.showSection(section)" @click="showSection(section)">{{ section }}</button></div></div>
+            <div v-if="selectedChanges?.sections.length" class="history-sections" role="group" :aria-label="t.panel.changedSections"><button v-for="section in allSections ? selectedChanges.sections : selectedChanges.sections.slice(0, SECTIONS_SHOWN)" :key="section" class="history-section-chip" :title="t.panel.showSection(section)" @click="showSection(section)">{{ section }}</button><Button v-if="selectedChanges.sections.length > SECTIONS_SHOWN" variant="ghost" size="sm" type="button" data-more-sections :aria-expanded="allSections" :aria-label="allSections ? t.panel.fewerSections : t.panel.moreSections(selectedChanges.sections.length - SECTIONS_SHOWN)" @click="allSections = !allSections">{{ allSections ? t.panel.fewerSections : `+${selectedChanges.sections.length - SECTIONS_SHOWN}` }}</Button></div></div>
           <Button variant="outline" size="sm" :disabled="previewLoading || busy || exporting" :aria-busy="exporting" data-history-pdf @click="exportPdf"><AtlasIcon name="download" :size="14" />{{ exporting ? t.panel.pdfBusy : t.panel.pdf }}</Button>
           <OptionPills segmented :model-value="mode" :options="modeOptions()" :label="t.panel.viewLabel" hide-label @update:model-value="mode = $event as 'changes' | 'version'" />
         </div>
@@ -430,6 +433,7 @@ onBeforeUnmount(() => {
 .history-preview-changes { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--text); }
 .history-sections { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .history-section-chip { max-width: 100%; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--sidebar); color: var(--text); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out), border-color var(--atlas-motion-fast) var(--atlas-ease-out); }
+.history-sections > [data-more-sections] { height: auto; min-height: 0; padding: 2px 8px; font-size: 11px; }
 .history-section-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) { .history-section-chip:hover { background: var(--hover); border-color: var(--accent); } }
 /* A change with AI is drawn in its own colour: every addition of the diff (text and rendered) takes the AI ink. */

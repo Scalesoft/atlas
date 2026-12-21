@@ -88,6 +88,8 @@ const en: ComponentsHistoryMessages = {
     componentChanges: "Changes in components",
     changedSections: "Changed sections",
     showSection: (section) => `Show changes in section ${section}`,
+    moreSections: (count) => `More changed sections: ${count}`,
+    fewerSections: "Fewer",
     pdfBusy: "Preparing PDF…",
     pdf: "Download PDF of this version",
     viewLabel: "View of the historical version",
