@@ -27,6 +27,8 @@ const text = (value: string) => ({ type: "text", text: value });
 const withPassword = rich({ type: "heading", attrs: { level: 2 }, content: [text("Přístup")] }, { type: "paragraph", content: [text(`Účet admin, heslo ${PASSWORD}`)] });
 const plain = rich({ type: "paragraph", content: [text("Postup bez nálezů.")] });
 let parent: Page | undefined;
+/** How the open page is stored, where the test needs it published. */
+let stored: Partial<Page> = {};
 const page: Page = { id: "page-1", spaceId: "space-1", parentId: null, title: "VPN z mobilu", version: 2,
   isPublished: false, publishedVersion: null, contentJson: plain, activeFrom: "2026-10-04T08:00:00Z", canEdit: true };
 
@@ -42,7 +44,7 @@ const record: Route = (path, init) => {
   requests.push({ method: init?.method ?? "GET", path, body: typeof init?.body === "string" ? init.body : "" });
   return undefined;
 };
-async function start(content: string, check: Route, me: Record<string, unknown> = {}, saving?: () => void) {
+async function start(content: string, check: Route, me: Record<string, unknown> = {}, saving?: () => Response | void) {
   requests = [];
   editorState.content = content;
   editorState.reveal = vi.fn((_target: unknown) => true);
@@ -54,14 +56,15 @@ async function start(content: string, check: Route, me: Record<string, unknown> 
     if (path.startsWith("/api/pages/page-1/publication-check")) { const answer = check(path, init); if (answer) return answer; }
     if (path === "/api/pages/page-1" && init?.method === "PUT") {
       const body = JSON.parse(init.body as string);
-      saving?.();
+      const refused = saving?.();
+      if (refused) return refused;
       return response({ ...page, parentId: parent?.id ?? null, title: body.title, contentJson: body.contentJson, version: 3 });
     }
     if (path === "/api/pages/page-1/publish") return response({ ...page, version: 3, isPublished: true, publishedVersion: 3 });
     if (path === "/api/spaces/space-1/tree/sort") return new Promise<Response>(resolve => { sorted = () => resolve(response({ version: 1, affectedIds: [] })); });
     if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: false, appearance: { layout: "connected", accent: "blue", mode: "system" }, ...me });
     if (path === "/api/spaces") return response([{ id: "space-1", name: "Team", role: "Writer", icon: "book", color: "blue" }]);
-    if (path === "/api/pages/page-1") return response({ ...page, parentId: parent?.id ?? null });
+    if (path === "/api/pages/page-1") return response({ ...page, ...stored, parentId: parent?.id ?? null });
     if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: [...(parent ? [{ ...parent, sortOrder: 1024, canEdit: true }] : []), { ...page, parentId: parent?.id ?? null, sortOrder: 2048, canEdit: true }] });
     if (path === "/api/spaces/space-1/pages") return response([page]);
     if (path.startsWith("/api/pages/page-1/connections")) return response({ linksHere: { items: [], total: 0 } });
@@ -83,7 +86,7 @@ const writes = () => requests.filter(request => (request.method !== "GET" && !re
 const published = () => requests.filter(request => request.path === "/api/pages/page-1/publish");
 const linkCheck = (links: unknown[]): Route => () => Promise.resolve(response({ version: 3, links }));
 
-afterEach(() => { parent = undefined; wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
+afterEach(() => { parent = undefined; stored = {}; wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 
 describe("publication check in the shell", () => {
   it.each([[false, ["Nadřazená stránka „Provoz“ není publikovaná. Čtenáři uvidí tuto stránku v kořeni prostoru."]], [true, undefined]])("warns before the first publication under a parent readers do not see (parent published: %s)", async (isPublished, expected) => {
@@ -135,6 +138,15 @@ describe("publication check in the shell", () => {
     await publishClick(app);
     expect(published()).toHaveLength(times);
     if (times) expect(toasted).toHaveBeenCalledWith("Uložená verze byla publikována. Novější úpravy se uloží jako nepublikované změny.", expect.anything());
+  });
+
+  // A published page a colleague types on: every save of this tab waits, and the changes could not be published until they stopped.
+  it("offers Publikovat once the save of a published page waits for a colleague's typing", async () => {
+    stored = { isPublished: true, publishedVersion: 2 };
+    const app = await start(plain, linkCheck([]), {}, () => response({ title: "Čeká se", code: "collaboration_pending" }, 409));
+    expect(app.find(".document-actions .publish-main").exists()).toBe(false);
+    app.getComponent(DocumentEditor).vm.$emit("change");
+    await vi.waitFor(() => expect(app.find(".document-actions .publish-main").exists()).toBe(true), { timeout: 4000 });
   });
 
   // FE-5: the save was dropped while another operation ran, and the check went on with the revision from before it.

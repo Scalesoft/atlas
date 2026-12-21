@@ -3525,8 +3525,9 @@ async function checkpointDocument(source = false, timed = false) {
   // The server saves what its shared log holds. A change made during the waits below that the session has not acknowledged by the
   // capture is not saved by it (an unsent edit put back after a replace was then shown as „Uloženo“ and lost): it waits for the next.
   const acknowledged = documentEditEpoch.value;
-  // The server takes the checkpoint once its projection of the shared log is current (U4-11): waited for, not refused and polled.
-  await untilProjected(() => collaborationStatus.value);
+  // The server takes the checkpoint once its projection of the shared log is current (U4-11): waited for, not refused and polled. While a
+  // colleague types on it never is, and the server projects it itself for a save somebody waits for (COLL-6), so that one waits only shortly.
+  await untilProjected(() => collaborationStatus.value, timed ? undefined : 500);
   // The wait above can end in the middle of a drag that began after the scheduler looked: the capture serialises the whole page.
   if (timed) await untilQuiet();
   if (page.value?.id !== pageId) return;
@@ -3534,15 +3535,18 @@ async function checkpointDocument(source = false, timed = false) {
   if (checkpoint) await sendCheckpoint(ready() ? checkpoint : { ...checkpoint, edits: acknowledged }, timed);
 }
 const checkpointError = ref("");
+/** The last save waited for the server's projection: while a colleague types on, the server alone stores the page and this tab does not learn its version. */
+const checkpointWaiting = ref(false);
 /** The page whose checkpoint went in this view: from then on the save state stays shown (Uloženo). */
 const savedOnPage = ref<string>();
 const autosave = createCheckpointScheduler(async timed => {
-  try { await checkpointDocument(false, timed); checkpointError.value = ""; }
+  try { await checkpointDocument(false, timed); checkpointError.value = ""; checkpointWaiting.value = false; }
   // The server still projecting the shared log is waiting, not a failure: the scheduler tries again with a backoff and „Ukládám…“
   // stays meanwhile (the server stores the page itself within MarkdownSyncOptions.ServerCheckpointInterval, 30 s, too).
   // A checkpoint of a generation the page left waits the same way, while the editor joins the new one.
   catch (failure) {
-    if (!checkpointWaits(failure)) checkpointError.value = errorMessage(failure);
+    checkpointWaiting.value = checkpointWaits(failure);
+    if (!checkpointWaiting.value) checkpointError.value = errorMessage(failure);
     // Refused: the right to write went (or the page did); the page is read again and says so.
     if (failure instanceof ApiError && failure.status === 403 && page.value) void followPage(page.value.id, true);
     throw failure;
@@ -3558,7 +3562,7 @@ watch(() => browserOnline.value && collaborationStatus.value?.connection !== "of
 watch(() => collaborationStatus.value?.projectionSave, projection => {
   if (projection === "current" && dirty.value && autosave.retries > 0 && !autosave.busy) autosave.soon();
 });
-watch(() => page.value?.id, () => { autosave.cancel(); checkpointError.value = ""; });
+watch(() => page.value?.id, () => { autosave.cancel(); checkpointError.value = ""; checkpointWaiting.value = false; });
 /** The open page is taken from its writer (the session or the right to write ended): what its title field holds goes with it. */
 function holdOpenTitle() {
   if (user.value && page.value && editable.value) holdTitle({ account: user.value.id, pageId: page.value.id, title: titleDraft.value.trim(), storedTitle: page.value.title });
@@ -3801,8 +3805,8 @@ async function preparePublication() {
   await untilSaveReady(10_000);
   return runInPlace(flushCheckpoint);
 }
-/** Saved changes readers do not see yet: the draft (koncept) in the top bar and Zveřejnit změny beside it. */
-const unpublishedChanges = computed(() => !!page.value && page.value.version !== page.value.publishedVersion
+/** Changes readers do not see yet: the draft (koncept) in the top bar and Zveřejnit změny beside it, also while their save waits for a colleague's typing. */
+const unpublishedChanges = computed(() => !!page.value && (page.value.version !== page.value.publishedVersion || checkpointWaiting.value)
   && !(nothingToPublish.value && page.value.publishedVersion !== null));
 /** What the writer's top bar says (owner 2026-11-07, variant A): a draft tints it, a live page says Živě; a reader's says nothing. */
 const barPublication = computed(() => !pageCanWrite.value || !page.value ? undefined
