@@ -554,5 +554,7 @@ describe("the words", () => {
     expect(humanize("pagesDone")).toBe("Hotové stránky");
     expect(humanize("someCount")).toBe("Some count");
     expect(summaryText(run(1, "a", "succeeded", { summary: { linked: 120, purgedGenerations: 2, ignored: { nested: 1 } } }))).toBe("propojeno 120, smazané generace 2");
+    // Where a run stands (its checkpoint) is not a number for a person, and every key a job reports has words.
+    expect(summaryText(run(1, "a", "succeeded", { summary: { afterPageId: "00000000-0000-0000-0000-000000000000", topics: 3, neighbours: 12, deferred: 1 } }))).toBe("témata 3, sousední témata 12, odloženo 1");
   });
 });

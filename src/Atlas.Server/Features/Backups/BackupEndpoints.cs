@@ -234,7 +234,14 @@ public static class BackupEndpoints
 
     /// <summary>A warning in the request's language. What git, ssh or the system said inside it stays as it was said.</summary>
     private static string? Shown(string? text, HttpContext http)
-        => text is null ? null : ErrorTexts.TranslateFilled(RequestLanguage.Of(http), text, GitBackupService.FailedWarning, GitBackupService.BranchReady);
+    {
+        const string failed = "Záloha do Gitu selhala: ";
+        return text is null ? null
+            : text.StartsWith(failed, StringComparison.Ordinal) ? ErrorTexts.Translate(RequestLanguage.Of(http), failed) + Shown(text[failed.Length..], http)
+            : ErrorTexts.TranslateFilled(RequestLanguage.Of(http), text, "Repozitář není prázdný a nemá větev {branch} se zálohou Atlasu. Použijte prázdný repozitář.",
+                "Větev {branch} ve vzdáleném repozitáři obsahuje cizí změny, které nejdou automaticky sloučit.",
+                "Přístup ověřen: čtení i zápis. Větev {branch} už existuje; synchronizace pokračuje jen v záloze této wiki.");
+    }
 
     private static void MapGitBackup(RouteGroupBuilder git)
     {

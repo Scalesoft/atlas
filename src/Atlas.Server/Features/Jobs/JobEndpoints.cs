@@ -33,8 +33,8 @@ public static class JobEndpoints
                 => Results.Ok(JobTexts.Translate(await bus.InvokeAsync<JobRunList>(new ListJobRuns(jobId, page ?? 1), ct), Language(http))))
             .Produces<JobRunList>().ProducesProblem(403).ProducesProblem(404)
             .WithSummary("The history of a job: its runs, newest first, 20 per page.");
-        var run = group.MapGet("/jobs/{jobId}/runs/{runId:long}", async (string jobId, long runId, IMessageBus bus, CancellationToken ct)
-                => Results.Ok(await bus.InvokeAsync<JobRunDetail>(new GetJobRun(jobId, runId), ct)))
+        var run = group.MapGet("/jobs/{jobId}/runs/{runId:long}", async (HttpContext http, string jobId, long runId, IMessageBus bus, CancellationToken ct)
+                => Results.Ok(JobTexts.Translate(await bus.InvokeAsync<JobRunDetail>(new GetJobRun(jobId, runId), ct), Language(http))))
             .Produces<JobRunDetail>().ProducesProblem(403).ProducesProblem(404)
             .WithSummary("One run with its summary, error and log (up to 500 entries).");
         var runNow = group.MapPost("/jobs/{jobId}/runs", async (string jobId, IMessageBus bus, CancellationToken ct)

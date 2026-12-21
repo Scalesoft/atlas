@@ -36,19 +36,20 @@ public sealed class ErrorTextsTests
     }
 
     [Theory]
-    [InlineData("en", "Záloha do Gitu selhala: Repozitář obsahuje jiný obsah než zálohu této wiki. Použijte prázdný repozitář.",
-        "The Git backup failed: The repository contains something other than a backup of this wiki. Use an empty repository.")]
-    [InlineData("en", "Záloha do Gitu selhala: fatal: (x) {y}", "The Git backup failed: fatal: (x) {y}")]
+    [InlineData("en", "Správce prostoru Stránky (x) {y}", "Admin of the space Stránky (x) {y}")]
+    [InlineData("en", "Správce wiki", "Wiki admin")]
     [InlineData("en", "Něco jiného", "Něco jiného")]
-    [InlineData("cs", "Záloha do Gitu selhala: fatal", "Záloha do Gitu selhala: fatal")]
-    public void A_text_filled_before_it_is_shown_is_translated_by_its_template_and_so_is_a_value_that_is_a_text(string language, string filled, string shown)
-        => Assert.Equal(shown, ErrorTexts.TranslateFilled(language, filled, "Záloha do Gitu selhala: {error}"));
+    [InlineData("cs", "Správce prostoru Stránky", "Správce prostoru Stránky")]
+    public void A_text_filled_before_it_is_shown_is_translated_by_its_template_and_its_value_stays(string language, string filled, string shown)
+        => Assert.Equal(shown, ErrorTexts.TranslateFilled(language, filled, "Správce prostoru {space}"));
 
     [Fact]
     public void Every_English_text_translates_a_Czech_text_the_server_still_has()
     {
         var root = Path.Combine(RepositoryRoot(), "src", "Atlas.Server");
         var source = string.Concat(Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            // The reason a migration requests a job with.
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "Persistence", "Migrations"), "*.sql"))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
             .Select(File.ReadAllText));
         // A key as a C# literal escapes a backslash and a quote.
@@ -73,6 +74,6 @@ public sealed class ErrorTextsTests
         return JsonDocument.Parse(((MemoryStream)context.Response.Body).ToArray()).RootElement;
     }
 
-    private static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
+    internal static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
         => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path))))!;
 }

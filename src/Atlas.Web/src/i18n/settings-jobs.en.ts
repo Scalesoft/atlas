@@ -27,6 +27,8 @@ const en: SettingsJobsMessages = {
     canceledTurns: "Canceled replies", purgedConversations: "Deleted conversations", sources: "Processed sources", pages: "Pages", pagesDone: "Pages done",
     revisions: "Edited versions", linked: "Linked", created: "New contacts", unclear: "Unclear", restricted: "Restricted", accounts: "Accounts", announced: "Announced sources",
     identities: "Verified identities", tokens: "Tokens", done: "Cleaned-up items",
+    topics: "Topics", neighbours: "Neighbouring topics", current: "Up to date", items: "Board blocks", deferred: "Deferred", refused: "Refused", failed: "Failed", filled: "Filled in", healed: "Repaired",
+    requirements: "Requirements", cases: "Cases", losses: "Losses", gains: "Gains", sent: "Handed over", dropped: "Dropped", batch: "Last batch",
   },
   yes: "yes",
   no: "no",

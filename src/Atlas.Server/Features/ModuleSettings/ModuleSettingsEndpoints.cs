@@ -1,6 +1,7 @@
 using Atlas.Server.Features.ModuleSettings.Commands;
 using Atlas.Server.Features.ModuleSettings.Contracts;
 using Atlas.Server.Features.ModuleSettings.Queries;
+using Atlas.Server.Platform.Localization;
 using Wolverine;
 
 namespace Atlas.Server.Features.ModuleSettings;
@@ -10,8 +11,15 @@ public static class ModuleSettingsEndpoints
     public static void MapModuleSettings(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin/modules").RequireAuthorization();
-        group.MapGet("", async (IMessageBus bus, CancellationToken ct)
-            => Results.Ok(new { items = await bus.InvokeAsync<IReadOnlyList<ModuleSettingsDescriptor>>(new ListModules(), ct) }));
+        group.MapGet("", async (HttpContext http, IMessageBus bus, CancellationToken ct) =>
+        {
+            var language = RequestLanguage.Of(http);
+            var modules = await bus.InvokeAsync<IReadOnlyList<ModuleSettingsDescriptor>>(new ListModules(), ct);
+            return Results.Ok(new { items = modules.Select(module => module with
+            {
+                Title = ErrorTexts.Translate(language, module.Title), Description = ErrorTexts.Translate(language, module.Description)
+            }) });
+        });
         group.MapGet("/editor-assist", async (IMessageBus bus, CancellationToken ct)
             => Results.Ok(await bus.InvokeAsync<EditorAssistSettingsView>(new GetEditorAssistSettings(), ct)));
         group.MapPut("/editor-assist", async (SaveEditorAssistRequest request, IMessageBus bus, CancellationToken ct)

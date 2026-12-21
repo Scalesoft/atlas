@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Atlas.Server.Features.Backups.Installation;
 using Atlas.Server.Platform.Jobs;
-using Atlas.Server.Platform.Localization;
 using Microsoft.AspNetCore.DataProtection;
 using NHibernate;
 
@@ -72,15 +71,12 @@ public sealed partial class GitBackupService
     }
 
     /// <summary>The warning for the administration badge, or null when the git backup is off or healthy.</summary>
-    internal const string FailedWarning = "Záloha do Gitu selhala: {error}";
-    internal const string BranchReady = "Přístup ověřen: čtení i zápis. Větev {branch} už existuje; synchronizace pokračuje jen v záloze této wiki.";
-
     public async Task<string?> WarningAsync(CancellationToken ct) => Warning(await LoadAsync(ct));
 
     private static string? Warning(GitBackupSettings settings)
         => !settings.Enabled ? null
             : settings.PublicKey is null || settings.RemoteUrl.Length == 0 ? "Záloha do Gitu je zapnutá, ale nemá nastavený repozitář nebo klíč."
-            : settings.LastError is { } error ? ErrorTexts.Format(FailedWarning, new Dictionary<string, object?> { ["error"] = error })
+            : settings.LastError is { } error ? "Záloha do Gitu selhala: " + error
             : null;
 
     /// <summary>The 400 of a request, before its destination is authorized (AuthorizeBackupDestination); the URL as it is stored.</summary>
@@ -185,7 +181,7 @@ public sealed partial class GitBackupService
             await SaveKnownHostsAsync(ssh, ct);
             return heads.Count == 0
                 ? "Přístup ověřen: čtení i zápis. Repozitář je prázdný, první synchronizace do něj zapíše celou historii."
-                : ErrorTexts.Format(BranchReady, new Dictionary<string, object?> { ["branch"] = branch });
+                : $"Přístup ověřen: čtení i zápis. Větev {branch} už existuje; synchronizace pokračuje jen v záloze této wiki.";
         }
         catch (GitException ex)
         {

@@ -63,8 +63,8 @@ export const humanize = (key: string) => t.summaryLabels[key] ?? key.replace(cam
 
 const scalar = (value: unknown): value is string | number | boolean => ["string", "number", "boolean"].includes(typeof value);
 const shown = (value: string | number | boolean) => (typeof value === "number" ? formatNumber(value) : typeof value === "boolean" ? (value ? t.yes : t.no) : value);
-/** The numbers a run reported, as tiles. */
-export const summaryEntries = (run: JobRun) => Object.entries(run.summary ?? {}).filter((entry): entry is [string, string | number | boolean] => scalar(entry[1]))
+/** The numbers a run reported, as tiles; where it stands (`afterPageId`, its checkpoint) is not one. */
+export const summaryEntries = (run: JobRun) => Object.entries(run.summary ?? {}).filter((entry): entry is [string, string | number | boolean] => scalar(entry[1]) && !/^after[A-Z]/.test(entry[0]))
   .map(([key, value]) => ({ key, label: humanize(key), value: shown(value) }));
 /** The same in one sentence for a row of the history. */
 export const summaryText = (run: JobRun) => summaryEntries(run).map((entry) => `${entry.label.toLocaleLowerCase(locale)} ${entry.value}`).join(", ");

@@ -29,7 +29,8 @@ public static partial class ErrorTexts
         return args is null ? text : Format(text, isEnglish ? args.ToDictionary(x => x.Key, x => x.Value is string label && English.TryGetValue(label, out var translated) ? translated : x.Value) : args);
     }
 
-    /// <summary>A text its source already filled (a stored failure, a counted note): the template it was made from gives the values back.</summary>
+    /// <summary>A text its source already filled (a stored failure, a counted note): the template it was made from gives the values back,
+    /// and they stay as they are (a space may be called „Stránky“).</summary>
     public static string TranslateFilled(string language, string filled, params string[] templates)
     {
         if (language != RequestLanguage.English || English.ContainsKey(filled))
@@ -39,9 +40,9 @@ public static partial class ErrorTexts
         foreach (var template in templates)
         {
             var match = Filled.GetOrAdd(template, FilledPattern).Match(filled);
-            if (match.Success)
+            if (match.Success && English.TryGetValue(template, out var english))
             {
-                return Translate(language, template, match.Groups.Cast<Group>().Skip(1).ToDictionary(group => group.Name, object? (group) => group.Value));
+                return Format(english, match.Groups.Cast<Group>().Skip(1).ToDictionary(group => group.Name, object? (group) => group.Value));
             }
         }
         return filled;

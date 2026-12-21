@@ -27,6 +27,8 @@ const cs = {
     canceledTurns: "Zrušené odpovědi", purgedConversations: "Smazané konverzace", sources: "Zpracované zdroje", pages: "Stránky", pagesDone: "Hotové stránky",
     revisions: "Upravené verze", linked: "Propojeno", created: "Nové kontakty", unclear: "Nejasné", restricted: "Omezené", accounts: "Účty", announced: "Ohlášené zdroje",
     identities: "Ověřené identity", tokens: "Tokeny", done: "Vyčištěné položky",
+    topics: "Témata", neighbours: "Sousední témata", current: "Aktuální", items: "Bloky nástěnek", deferred: "Odloženo", refused: "Odmítnuto", failed: "Selhalo", filled: "Doplněno", healed: "Opraveno",
+    requirements: "Požadavky", cases: "Případy", losses: "Ztráty", gains: "Přírůstky", sent: "Předáno", dropped: "Zahozeno", batch: "Poslední dávka",
   } as Record<string, string>,
   yes: "ano",
   no: "ne",
