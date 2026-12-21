@@ -26,7 +26,8 @@ let load = 0;
 
 watch(() => props.open, async open => {
   if (!open) return;
-  failed.value = ""; loading.value = true;
+  // The space of the last opening goes first: chosen again it would be no change and its tree would never load.
+  failed.value = ""; loading.value = true; spaceId.value = "";
   try {
     spaces.value = (await api<Space[]>("/spaces")).filter(space => space.role !== "Reader");
     spaceId.value = spaces.value[0]?.id ?? "";
