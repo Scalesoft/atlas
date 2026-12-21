@@ -64,7 +64,16 @@ export function createCheckpointScheduler(save: (timed: boolean) => Promise<void
     if (!timed) explicit = true;
     if (running) { again = true; return running; }
     running = (async () => {
-      try { do { again = false; const wasExplicit = explicit; explicit = false; await save(!wasExplicit); } while (again); retries = 0; }
+      try {
+        do {
+          again = false;
+          const wasExplicit = explicit;
+          explicit = false;
+          // A flush asked for meanwhile gets a save of its own, not the refusal of the one that ran.
+          try { await save(!wasExplicit); } catch (error) { if (!explicit) throw error; }
+        } while (again);
+        retries = 0;
+      }
       catch (error) {
         if (retry(error)) {
           clearTimeout(idle); clearTimeout(max); idle = max = undefined;

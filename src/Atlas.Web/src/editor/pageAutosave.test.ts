@@ -121,6 +121,21 @@ describe("createCheckpointScheduler", () => {
     expect(save.mock.calls.at(-1)).toEqual([false]);
   });
 
+  // Publikovat pressed while a timed save was on its way got that save's „still being stored“ and never asked by itself.
+  it("answers a flush asked for during a timed save with its own save, also when the timed one is refused", async () => {
+    const pending = new Error("collaboration_pending");
+    let refuse!: () => void;
+    const save = vi.fn((timed: boolean) => timed ? new Promise<void>((_, reject) => { refuse = () => reject(pending); }) : Promise.resolve());
+    const scheduler = createCheckpointScheduler(save, { retry: error => error === pending });
+    scheduler.changed();
+    await vi.advanceTimersByTimeAsync(1500);
+    const flushed = scheduler.flush();
+    refuse();
+    await expect(flushed).resolves.toBeUndefined();
+    expect(save.mock.calls).toEqual([[true], [false]]);
+    expect(scheduler.retries).toBe(0);
+  });
+
   it("does not retry other failures, and cancel drops a waiting retry", async () => {
     const pending = new Error("pending");
     const save = vi.fn().mockRejectedValueOnce(new Error("conflict")).mockRejectedValue(pending);
