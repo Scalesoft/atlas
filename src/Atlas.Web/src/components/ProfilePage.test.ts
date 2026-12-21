@@ -315,6 +315,7 @@ describe('profile navigation state', () => {
     await wrapper.findAll('.identity-connections button').find(button => button.text() === 'Propojit')!.trigger('click');
     expect(last('dirty')).toBe(true);
     const saving = deferred<unknown>(); vi.mocked(post).mockReturnValueOnce(saving.promise);
+    await wrapper.get('form[aria-label="Potvrzení propojení identity"] input').setValue('current-password');
     await wrapper.get('form[aria-label="Potvrzení propojení identity"]').trigger('submit');
     expect(last('busy')).toBe(true);
     expect(wrapper.get(tab('account')).attributes('aria-disabled')).toBe('true');

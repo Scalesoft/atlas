@@ -74,6 +74,7 @@ function start(providerId: string) {
   selected.value = providerId;
   password.value = "";
   error.value = "";
+  errors.value = {};
   void focus(`[data-identity="${providerId}"] form :is(input, button[type="submit"])`);
 }
 function cancel() {
