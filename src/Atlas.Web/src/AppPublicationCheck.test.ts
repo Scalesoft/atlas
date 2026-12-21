@@ -42,7 +42,7 @@ const record: Route = (path, init) => {
   requests.push({ method: init?.method ?? "GET", path, body: typeof init?.body === "string" ? init.body : "" });
   return undefined;
 };
-async function start(content: string, check: Route, me: Record<string, unknown> = {}) {
+async function start(content: string, check: Route, me: Record<string, unknown> = {}, saving?: () => void) {
   requests = [];
   editorState.content = content;
   editorState.reveal = vi.fn((_target: unknown) => true);
@@ -54,6 +54,7 @@ async function start(content: string, check: Route, me: Record<string, unknown> 
     if (path.startsWith("/api/pages/page-1/publication-check")) { const answer = check(path, init); if (answer) return answer; }
     if (path === "/api/pages/page-1" && init?.method === "PUT") {
       const body = JSON.parse(init.body as string);
+      saving?.();
       return response({ ...page, parentId: parent?.id ?? null, title: body.title, contentJson: body.contentJson, version: 3 });
     }
     if (path === "/api/pages/page-1/publish") return response({ ...page, version: 3, isPublished: true, publishedVersion: 3 });
@@ -119,6 +120,21 @@ describe("publication check in the shell", () => {
     expect(JSON.parse(published()[0]!.body)).toEqual({ expectedVersion: 3 });
     expect(panel()).toBeNull();
     expect(toasted).toHaveBeenCalledWith("Stránka byla publikována.", expect.anything());
+  });
+
+  // COLL-6: a colleague types on during the save; the version saved for the click goes out, and the toast says the newer edits wait.
+  it.each([[true, 1], [false, 0]])("publishes the saved version while a colleague keeps typing (session ready: %s)", async (canSave, times) => {
+    const typing = { on: false };
+    const app = await start(plain, linkCheck([]), {}, () => {
+      if (!typing.on) return;
+      const editor = app.getComponent(DocumentEditor);
+      editor.vm.$emit("change");
+      if (!canSave) editor.vm.$emit("collaborationStatus", { enabled: true, canSave: false });
+    });
+    typing.on = true;
+    await publishClick(app);
+    expect(published()).toHaveLength(times);
+    if (times) expect(toasted).toHaveBeenCalledWith("Uložená verze byla publikována. Novější úpravy se uloží jako nepublikované změny.", expect.anything());
   });
 
   // FE-5: the save was dropped while another operation ran, and the check went on with the revision from before it.

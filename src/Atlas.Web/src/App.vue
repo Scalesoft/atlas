@@ -3814,7 +3814,8 @@ async function publish(changeSummary: string | null = null) {
       // what the last checkpoint sent. Without a live session the saved revision is what gets published.
       await flushCheckpoint();
       if (page.value?.id !== publishedPageId) return;
-      if (dirty.value) throw new Error(t.toast.moreChangesPublish);
+      // All there was at the click is saved. A live page somebody goes on typing in is published as saved, and the toast says so (COLL-6).
+      if (dirty.value && !(collaborationStatus.value?.enabled && canSaveEditor.value)) throw new Error(t.toast.moreChangesPublish);
       const published = await post<Page>(`/pages/${publishedPageId}/publish`, publishRequest(page.value.version, changeSummary, !collaborationStatus.value?.enabled));
       if (page.value?.id !== publishedPageId) return;
       page.value = published;
