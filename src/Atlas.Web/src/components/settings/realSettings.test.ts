@@ -155,6 +155,15 @@ describe("access rows of a vault", () => {
 });
 
 describe("audit and issues", () => {
+  // The server's text is the reader's language, so only its code can say that the two issues are one.
+  it.each([["run_failed", false], [null, true]] as const)("shows the backup warning beside the failed job only when it says something else (%s)", async (warningCode, shown) => {
+    const failed = { id: "backups.zip", title: "ZIP backup", description: "", module: "backups", schedule: "", retry: "", known: true, paused: false, nextDueAt: null, completedAt: null, recurring: true, lastRun: { id: 7, jobId: "backups.zip", trigger: "schedule", reason: null, state: "failed", attempt: 1, spaceId: null, queuedAt: "2026-09-27T08:00:00Z", startedAt: null, heartbeatAt: null, finishedAt: "2026-09-27T08:00:00Z", cancelRequested: false, summary: null } };
+    fakeApi(baseApi((_, url) => url.pathname === "/api/admin/jobs" ? { jobs: [failed], systemServices: [], summary: null } : url.pathname === "/api/admin/backups" ? { warning: "The last backup failed.", warningCode } : undefined));
+    const settings = await host("#/settings/security/overview", { backupWarning: "The last backup failed." });
+    expect(settings.find('[data-issue="job-backups.zip"]').exists()).toBe(true);
+    expect(settings.find('[data-issue="backups"]').exists()).toBe(shown);
+  });
+
   it("explains Hub authority revocation and identity transitions with stable external identifiers", () => {
     const event: AccessAuditEvent = { id: "hub-1", occurredAt: "2026-10-01T10:00:00Z", actorId: "admin", actorName: "Správce", action: "hub.binding.changed", userId: null, userName: null, groupId: "group", groupName: "Vývoj", spaceId: null, spaceName: null, role: null, isActive: null, isWikiAdmin: null, canIssueTokens: null,
       hubConnectionId: "connection", externalGroupId: "opaque/group", hubReason: "binding.updated", hubBindingEnabled: false, hubGrantsWikiAdmin: false };

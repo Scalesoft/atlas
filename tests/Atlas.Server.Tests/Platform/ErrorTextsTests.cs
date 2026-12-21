@@ -35,6 +35,15 @@ public sealed class ErrorTextsTests
         Assert.StartsWith("The field title of the request body", (await ProblemOf(czech, "en", null)).GetProperty("title").GetString());
     }
 
+    [Theory]
+    [InlineData("en", "Záloha do Gitu selhala: Repozitář obsahuje jiný obsah než zálohu této wiki. Použijte prázdný repozitář.",
+        "The Git backup failed: The repository contains something other than a backup of this wiki. Use an empty repository.")]
+    [InlineData("en", "Záloha do Gitu selhala: fatal: (x) {y}", "The Git backup failed: fatal: (x) {y}")]
+    [InlineData("en", "Něco jiného", "Něco jiného")]
+    [InlineData("cs", "Záloha do Gitu selhala: fatal", "Záloha do Gitu selhala: fatal")]
+    public void A_text_filled_before_it_is_shown_is_translated_by_its_template_and_so_is_a_value_that_is_a_text(string language, string filled, string shown)
+        => Assert.Equal(shown, ErrorTexts.TranslateFilled(language, filled, "Záloha do Gitu selhala: {error}"));
+
     [Fact]
     public void Every_English_text_translates_a_Czech_text_the_server_still_has()
     {

@@ -32,5 +32,17 @@
   "Zadejte platný název větve, například main.": "Enter a valid branch name, for example main.",
   "Repozitář není prázdný a nemá větev {branch} se zálohou Atlasu. Použijte prázdný repozitář.": "The repository is not empty and has no {branch} branch with an Atlas backup. Use an empty repository.",
   "Zadaný klíč nepatří k této záloze (záloha je šifrovaná klíčem {keyId}, zadaný klíč má {id}).": "The key you entered does not belong to this backup (the backup is encrypted with key {keyId}, the key you entered has {id}).",
-  "Přístup ověřen: vytvoření, zápis, čtení, přejmenování a smazání testovacího souboru proběhlo úspěšně.": "Access verified: creating, writing, reading, renaming and deleting a test file succeeded."
+  "Přístup ověřen: vytvoření, zápis, čtení, přejmenování a smazání testovacího souboru proběhlo úspěšně.": "Access verified: creating, writing, reading, renaming and deleting a test file succeeded.",
+  "Zálohování není nastavené.": "Backups are not set up.",
+  "Automatické zálohování je vypnuté.": "Automatic backups are turned off.",
+  "Poslední zálohování selhalo. Zkontrolujte historii běhů.": "The last backup failed. Check the run history.",
+  "Záloha je vytvořená, ale odstranění starších archivů selhalo.": "The backup was created, but removing older archives failed.",
+  "Zálohování běží neobvykle dlouho.": "The backup has been running unusually long.",
+  "Plánovaná kontrola zálohy neproběhla včas.": "The scheduled backup check did not run on time.",
+  "Záloha do Gitu je zapnutá, ale nemá nastavený repozitář nebo klíč.": "The Git backup is on, but it has no repository or key set up.",
+  "Záloha do Gitu selhala: {error}": "The Git backup failed: {error}",
+  "Přístup ověřen: čtení i zápis. Repozitář je prázdný, první synchronizace do něj zapíše celou historii.": "Access verified: reading and writing. The repository is empty; the first sync writes the whole history to it.",
+  "Přístup ověřen: čtení i zápis. Větev {branch} už existuje; synchronizace pokračuje jen v záloze této wiki.": "Access verified: reading and writing. The branch {branch} already exists; the sync continues only in a backup of this wiki.",
+  "Repozitář obsahuje jiný obsah než zálohu této wiki. Použijte prázdný repozitář.": "The repository contains something other than a backup of this wiki. Use an empty repository.",
+  "Soubor klíče nelze dešifrovat. Zkontrolujte klíče Data Protection nebo vygenerujte nový klíč.": "The key file cannot be decrypted. Check the Data Protection keys or generate a new key."
 }

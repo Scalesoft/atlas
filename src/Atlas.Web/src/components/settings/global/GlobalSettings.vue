@@ -48,6 +48,8 @@ import { pluginKinds, useAccessKinds } from "../access/accessKinds";
 import { createDirectorySummary, directorySummaryKey } from "../people/directorySummary";
 import { loadModules, moduleEntry, type ModuleDescriptor, type ModuleState } from "../general/moduleRegistry";
 import { usePageSwap } from "../pageSwap";
+import { archiveEndpoint, type BackupState } from "../general/backups";
+import { api } from "../../../api";
 import t from "../../../i18n/settings-global";
 import { locale } from "../../../i18n";
 
@@ -133,8 +135,16 @@ function moduleItem(item: ModuleDescriptor): SettingsNavItem {
   };
 }
 
-// A failed ZIP run is already the issue of its job below, with a retry in place: the backup warning that says the same would be a second one (only BackupPolicy's failed-run line; a failed archive cleanup stays).
-const backupWarning = computed(() => (jobs.failed.value.some((job) => job.id === "backups.zip") && context.backupWarning?.startsWith("Poslední zálohování selhalo") ? null : context.backupWarning));
+// A failed ZIP run is already the issue of its job below, with a retry in place: the backup warning that says the same would be a second one. The server tells which
+// one the warning is by its code; until it answers the failed run is assumed, and when it does not both stay.
+const zipFailed = computed(() => jobs.failed.value.some((job) => job.id === "backups.zip"));
+const warnsOfFailedRun = ref(true);
+watch(zipFailed, async (failed) => {
+  if (!failed) return;
+  try { warnsOfFailedRun.value = (await api<BackupState>(archiveEndpoint)).warningCode === "run_failed"; }
+  catch { warnsOfFailedRun.value = false; }
+});
+const backupWarning = computed(() => (zipFailed.value && warnsOfFailedRun.value ? null : context.backupWarning));
 const issues = computed(() => {
   const found = settingsIssues(registry.vaults.value, registry.locations.value, backupWarning.value, registry.loaded.value, {
     pendingRequests: requests?.count.value ?? 0,

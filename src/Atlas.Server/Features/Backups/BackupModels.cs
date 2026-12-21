@@ -48,8 +48,10 @@ public sealed record BackupSettingsView(bool Enabled, int IntervalMinutes, strin
     string Username, string Domain, int RetentionCount, bool HasPassword, Guid? StorageProfileId = null, string Folder = "");
 /// <param name="Runs">The newest 100 archives.</param>
 /// <param name="NewBackupKey">The backup key created by enabling the complete mode: present in that one response only.</param>
+/// <param name="WarningCode"><see cref="BackupPolicy.FailedRunCode"/> when the warning is the failed run, else null.</param>
 public sealed record BackupStatus(BackupSettingsView Settings, IReadOnlyList<BackupRun> Runs,
-    DateTime? NextRunAt, DateTime? LastSuccessAt, string? Warning, BackupRun? LastBackup, BackupKeyCreated? NewBackupKey = null);
+    DateTime? NextRunAt, DateTime? LastSuccessAt, string? Warning, BackupRun? LastBackup, BackupKeyCreated? NewBackupKey = null,
+    string? WarningCode = null);
 
 /// <summary>A job's run as its feature page shows it: the state, when (finished, else started, else queued) and its message (the
 /// last log line, which for a failure is its message, else the error's first line).</summary>

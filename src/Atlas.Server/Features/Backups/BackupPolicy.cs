@@ -4,6 +4,9 @@ namespace Atlas.Server.Features.Backups;
 
 public static class BackupPolicy
 {
+    /// <summary>The one warning a failed ZIP run also raises as the issue of its job; <see cref="BackupStatus.WarningCode"/> names it, so the web tells it apart in every language.</summary>
+    public const string FailedRun = "Poslední zálohování selhalo. Zkontrolujte historii běhů.";
+    public const string FailedRunCode = "run_failed";
     public const string NoChanges = "Od poslední úspěšné zálohy se obsah nezměnil. Poslední záloha zůstala zachována.";
 
     /// <param name="last">The ZIP job's last run.</param>
@@ -16,7 +19,7 @@ public static class BackupPolicy
         if (!settings.Enabled)
             return gitBackupEnabled ? null : "Automatické zálohování je vypnuté.";
         if (last?.State == JobStates.Failed)
-            return "Poslední zálohování selhalo. Zkontrolujte historii běhů.";
+            return FailedRun;
         if (last?.State == JobStates.Succeeded && last.Message?.Contains("Retence:", StringComparison.Ordinal) == true)
             return "Záloha je vytvořená, ale odstranění starších archivů selhalo.";
         if (last?.State == JobStates.Running)
