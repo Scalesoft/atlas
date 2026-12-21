@@ -463,6 +463,11 @@ public sealed class CollaborationStoreTests
             new("Pending", f.Page.ContentJson, "Snapshot", 2, opened.Generation), f.Writer, default));
         Assert.Equal("collaboration_pending", pending.Code);
         Assert.Equal(2, await f.RevisionCount());
+        // A write without the generation never deletes unsaved edits, the actor's own neither.
+        var unsaved = await Assert.ThrowsAsync<ApiException>(() => pages.SaveAsync(f.Page.Id,
+            new("External", f.Page.ContentJson, "External", 2), f.Writer, default));
+        Assert.Equal("collaboration_unsaved", unsaved.Code);
+        await SavedAsync();
         var external = await pages.SaveAsync(f.Page.Id,
             new("External", f.Page.ContentJson, "External", 2), f.Writer, default);
         Assert.Equal(3, external.Version);
@@ -474,10 +479,20 @@ public sealed class CollaborationStoreTests
         var afterRestore = await f.Store.OpenAsync(f.Page.Id, f.Writer);
         Assert.NotEqual(afterExternal.Generation, afterRestore.Generation);
         await f.Append(afterRestore.DocumentId, Guid.NewGuid(), [4]);
+        await SavedAsync();
         var same = (await history.ListAsync(f.Page.Id, f.Writer)).Items[0];
         Assert.Equal(4, (await history.RestoreAsync(f.Page.Id, new(same.Id, 4), f.Writer)).Version);
         Assert.NotEqual(afterRestore.Generation, (await f.Store.OpenAsync(f.Page.Id, f.Writer)).Generation);
         Assert.Equal(4, await f.RevisionCount());
+
+        async Task SavedAsync()
+        {
+            using var session = f.Database.OpenSession();
+            using var transaction = session.BeginTransaction();
+            var state = await session.GetAsync<PageCollaboration>(f.Page.Id);
+            state.LastSavedSequence = state.Sequence;
+            await transaction.CommitAsync();
+        }
     }
 
     [PostgreSqlFact]
