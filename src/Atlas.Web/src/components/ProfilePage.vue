@@ -106,10 +106,10 @@ const emit = defineEmits<{
 type SectionGroup = "person" | "access" | "account";
 const sectionGroups: { id: SectionGroup; label: string }[] = [{ id: "person", label: pt.groups.person }, { id: "access", label: ct.profilePage.navAccess }, { id: "account", label: ct.profilePage.navAccount }];
 const sections: { id: ProfileTab; label: string; icon: string; description: string; group?: SectionGroup }[] = [
-  { id: "overview", label: pt.sections.overview, icon: "layout-dashboard", group: "person", description: pt.descriptions.overview },
-  { id: "knowledge", label: pt.sections.knowledge, icon: "star", group: "person", description: pt.descriptions.knowledge },
+  { id: "overview", label: pt.sections.overview, icon: "layout-dashboard", group: "person", description: ct.profilePage.overviewDescription },
+  { id: "knowledge", label: pt.sections.knowledge, icon: "star", group: "person", description: ct.profilePage.knowledgeDescription },
   { id: "activity", label: ct.profilePage.activity, icon: "activity", group: "person", description: ct.profilePage.activityDescription },
-  { id: "mentions", label: pt.sections.mentions, icon: "link", group: "person", description: pt.descriptions.mentions },
+  { id: "mentions", label: pt.sections.mentions, icon: "link", group: "person", description: ct.profilePage.mentionsDescription },
   { id: "visits", label: ct.profilePage.visits, icon: "history", group: "person", description: ct.profilePage.visitsDescription },
   { id: "account", label: ct.profilePage.accountAndAppearance, icon: "account", group: "account", description: ct.profilePage.accountDescription },
   { id: "security", label: ct.profilePage.security, icon: "shield-check", group: "account", description: ct.profilePage.securityDescription },

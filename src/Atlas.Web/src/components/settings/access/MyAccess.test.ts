@@ -34,6 +34,8 @@ it("loads the caller's own access and shows it read-only, grouped by space, with
   expect(wrapper.get('[data-access-entry="page:p-plan"] a').attributes("href")).toBe("#/pages/p-plan");
   expect(wrapper.get('[data-access-entry="token:t-1"] a').attributes("href")).toBe("#/profile/api");
   expect(wrapper.get('[data-access-entry="vault:v-net"]').find("a").exists()).toBe(false);
+  // The reader is spoken to, not spoken of (the person page says „kam se člověk dostane“).
+  expect(wrapper.text()).toContain("kam se dostanete");
   // Nothing is changed from the profile, not even an own direct grant.
   expect(wrapper.find("[data-change-access]").exists()).toBe(false);
   expect(wrapper.find("[data-revoke-access]").exists()).toBe(false);
