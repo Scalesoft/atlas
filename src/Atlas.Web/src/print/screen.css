@@ -1,0 +1,19 @@
+/* The browser's own print of the application (Ctrl+P): the page's title and article only. Export to PDF has its own document
+   (PrintDocument.vue, print.css); the table rules below are its rules for the live editor. */
+@media print {
+  @page { margin: 15mm; }
+  /* Paper has its own width: no shell, dock, bars or editing controls, and nothing keeps the screen's height or scroll. */
+  :is(.sidebar, .workspace-bar, .workspace-panel, .page-mobile-bar, .source-bar, .page-undo, .skip-link, [data-sonner-toaster],
+    .md-context-toolbar, .md-context-popover, .md-block-selection-frame, .bubble-menu, .paper-footer, .tt-table-controls, .md-read-actions, .md-image-resize, .dh-wrap) { display: none !important; }
+  html, body, .atlas, .atlas .workspace, .atlas .workspace-body, .atlas .workspace-content { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+  .atlas .workspace-content::after { content: none !important; }
+  .atlas-document-editor :is(.tableWrapper, .md-table-scroll, .md-table-wrapper) { overflow: visible !important; max-height: none !important; padding: 0 !important; margin-inline: 0 !important; }
+  .atlas-document-editor.md-editor .editor-body .tableWrapper > table { width: 100% !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed !important; box-shadow: none; overflow: visible; }
+  .atlas-document-editor.md-editor .editor-body :is(td, th, col) { width: auto !important; min-width: 0 !important; overflow-wrap: anywhere; word-break: normal; }
+  .atlas-document-editor tr { break-inside: avoid; }
+  .atlas-document-editor :is(figure, pre) { break-inside: avoid; }
+  .atlas-document-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .atlas-document-editor :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+  /* Backgrounds are not printed: dark mode's light text would be white on white. */
+  [data-mode="dark"] :is(.document-header, .document-body), [data-mode="dark"] :is(.document-header, .document-body) * { color: #172a36 !important; background-color: transparent !important; }
+}

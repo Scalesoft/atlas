@@ -13,6 +13,7 @@ import "@atlas/markdown/styles/menu.css";
 import "./motion.css";
 import "./styles/ai.css";
 import "./styles/refresh.css";
+import "./print/screen.css";
 import "./styles/refresh-library.css";
 import "./styles/refresh-article.css";
 import "./styles/refresh-theme.css";
