@@ -344,7 +344,7 @@ ani sloupec nevznikají.
   (deaktivovat jeden), ne kontaktů. Zda Atlas má umět sloučit i dva účty, je otevřená otázka (§ 9).
 - Neaktivní účet si kontakt nechává (beze změny); externí kontakt bez účtu zůstává externím.
 - **Do koše** kontakt aktivního účtu přesune jen správce wiki (403 `account_contact`): úloha by místo něj založila prázdný a tento by
-  nešel obnovit. Externí kontakt a kontakt neaktivního účtu smaže jako dosud každý, kdo píše do wiki.
+  nešel obnovit. Úklid koše ho nebere, ani když ho nikdo neuvádí. Externí kontakt a kontakt neaktivního účtu smaže jako dosud každý, kdo píše do wiki.
 
 ### 5.2 Jméno a e-mail
 
