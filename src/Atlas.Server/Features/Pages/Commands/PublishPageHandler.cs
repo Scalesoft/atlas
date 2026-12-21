@@ -48,10 +48,6 @@ public sealed class PublishPageHandler
             throw new ApiException(404, "Stránka nebyla nalezena.");
         }
         var actor = await m_access.LockActorAsync(spaceId, ct);
-        if (command.Review is not null && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
-        {
-            throw new ApiException(403, "Koncepty může schvalovat pouze správce wiki.");
-        }
         var page = await m_session.GetAsync<Page>(command.Id, LockMode.Upgrade, ct) ?? throw new ApiException(404, "Stránka nebyla nalezena.");
         // An earlier MCP check may already have loaded this entity. Upgrading its lock does not refresh NHibernate's identity map.
         await m_session.RefreshAsync(page, ct);
@@ -66,6 +62,11 @@ public sealed class PublishPageHandler
             throw new ApiException(404, "Stránka nebyla nalezena.");
         }
         await m_access.RequirePageAsync(page, AccessOperation.EditContent, ct);
+        // After the page's own answer: 403 for a page the actor may not see would tell that it exists.
+        if (command.Review is not null && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
+        {
+            throw new ApiException(403, "Koncepty může schvalovat pouze správce wiki.");
+        }
         var current = await m_session.QueryOver<PageRevision>()
             .Where(x => x.PageId == command.Id && x.ActiveTo == null)
             .SingleOrDefaultAsync(ct);
