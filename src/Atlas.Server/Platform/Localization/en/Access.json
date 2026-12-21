@@ -42,5 +42,19 @@
   "Navíc přístupy a ochrana hesla": "Also access and protection of the secret",
   "Název, cesta a pole hesel, ne hodnoty": "Name, path and fields of the secrets, not the values",
   "Navíc přístupy, ochrana a audit": "Also access, protection and audit",
-  "Vidí úkoly projektu ve wiki": "Sees the project's issues in the wiki"
+  "Vidí úkoly projektu ve wiki": "Sees the project's issues in the wiki",
+  "Správci wiki": "Wiki admins",
+  "Správci prostoru": "Space admins",
+  "Spravují všechny stránky": "They manage all pages",
+  "Spravují všechny stránky prostoru": "They manage all pages of the space",
+  "Mají přístup ke všem prostorům": "They have access to every space",
+  "Spravují všechny trezory a hesla": "They manage all vaults and secrets",
+  "Spravují trezory a hesla prostoru": "They manage the vaults and secrets of the space",
+  "Vlastník": "Owner",
+  "Přímo přidělený přístup": "Directly granted access",
+  "Správce wiki": "Wiki admin",
+  "Z role v prostoru": "From a role in the space",
+  "Celá wiki": "Whole wiki",
+  "Čte": "Reads",
+  "Zapisuje": "Writes"
 }

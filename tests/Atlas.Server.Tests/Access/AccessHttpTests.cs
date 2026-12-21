@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json.Nodes;
 using Atlas.Server.Tests.Platform;
 using Xunit;
@@ -141,6 +141,22 @@ public sealed class AccessHttpTests
         Assert.Equal("write", Subject(pageEffective, janaId)!["level"]!.GetValue<string>());
         Assert.Equal("write", Subject(pageEffective, group)!["level"]!.GetValue<string>());
         Assert.Equal(2, Subject(pageEffective, petrId)!["sources"]!.AsArray().Count);
+
+        // CONCEPT-11: the server's own words follow the request's language; names of people, groups and spaces stay.
+        admin.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var english = await AtlasHttpSite.Json(await admin.GetAsync($"/api/access/resources/page/{shared}"), HttpStatusCode.OK);
+        Assert.Equal(("Wiki admins", "They manage all pages"), (english["automatic"]![0]!["label"]!.GetValue<string>(), english["automatic"]![0]!["detail"]!.GetValue<string>()));
+        Assert.Equal("Space admins", english["automatic"]![1]!["label"]!.GetValue<string>());
+        // Jana writes through her group's space role: the sentence is translated, the group's name in it is not.
+        Assert.Equal($"From a role in the space ({provoz})", Subject(english, janaId)!["sources"]![0]!["label"]!.GetValue<string>());
+        var labels = english["entries"]!.AsArray().SelectMany(e => e!["sources"]!.AsArray()).Select(s => s!["label"]!.GetValue<string>()).ToArray();
+        Assert.Contains("From a role in the space", labels);
+        Assert.Contains("Directly granted access", labels);
+        Assert.Equal("1 member", Subject(english, group)!["subject"]!["detail"]!.GetValue<string>());
+        var card = await AtlasHttpSite.Json(await admin.GetAsync("/api/access/me"), HttpStatusCode.OK);
+        Assert.Equal("Whole wiki", Entry(card, "wiki", "wiki")["title"]!.GetValue<string>());
+        Assert.Equal("Wiki admin", Entry(card, "wiki", "wiki")["sources"]![0]!["label"]!.GetValue<string>());
+        admin.DefaultRequestHeaders.AcceptLanguage.Clear();
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/access/resources/space/{space}?view=all")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/access/resources/token/{Guid.NewGuid()}")).StatusCode);
