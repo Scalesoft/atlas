@@ -4,6 +4,8 @@ import { defineComponent, h, onMounted, watch } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
 import type { Page } from "./api";
+import DocumentEditor from "./components/DocumentEditor.vue";
+import SidebarSpace from "./components/SidebarSpace.vue";
 import { jsonResponse as response, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
 
 // The check before publishing (package E, plan §9) in the shell: App saves, the check runs on the saved page, and
@@ -31,6 +33,8 @@ let wrapper: VueWrapper | undefined;
 // A publication is confirmed in a toast; the header keeps only the state chip (D4).
 let toasted = vi.spyOn(toast, "success");
 beforeEach(() => { toasted = vi.spyOn(toast, "success"); });
+/** Answers „Řadit abecedně“ of the tree, which is held until then. */
+let sorted: () => void;
 let requests: { method: string; path: string; body: string }[] = [];
 // Notes every request, before any route looks at it, and answers none.
 const record: Route = (path, init) => {
@@ -52,6 +56,7 @@ async function start(content: string, check: Route, me: Record<string, unknown> 
       return response({ ...page, title: body.title, contentJson: body.contentJson, version: 3 });
     }
     if (path === "/api/pages/page-1/publish") return response({ ...page, version: 3, isPublished: true, publishedVersion: 3 });
+    if (path === "/api/spaces/space-1/tree/sort") return new Promise<Response>(resolve => { sorted = () => resolve(response({ version: 1, affectedIds: [] })); });
     if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: false, appearance: { layout: "connected", accent: "blue", mode: "system" }, ...me });
     if (path === "/api/spaces") return response([{ id: "space-1", name: "Team", role: "Writer", icon: "book", color: "blue" }]);
     if (path === "/api/pages/page-1") return response(page);
@@ -105,6 +110,27 @@ describe("publication check in the shell", () => {
     expect(JSON.parse(published()[0]!.body)).toEqual({ expectedVersion: 3 });
     expect(panel()).toBeNull();
     expect(toasted).toHaveBeenCalledWith("Stránka byla publikována.", expect.anything());
+  });
+
+  // FE-5: the save was dropped while another operation ran, and the check went on with the revision from before it.
+  it("saves before it checks and publishes also when another operation is still under way", async () => {
+    const app = await start(plain, linkCheck([]));
+    const editor = app.getComponent(DocumentEditor);
+    editor.vm.$emit("collaborationStatus", { enabled: true, canSave: false });
+    await flushPromises();
+    await publishClick(app);
+    app.getComponent(SidebarSpace).vm.$emit("sortRoot", true);
+    await settle();
+    editor.vm.$emit("collaborationStatus", { enabled: true, canSave: true });
+    await settle();
+    expect(writes()).toEqual(["POST /api/spaces/space-1/tree/sort"]);
+    sorted();
+    await settle();
+    expect(writes().slice(1)).toEqual([
+      "PUT /api/pages/page-1",
+      "GET /api/pages/page-1/publication-check?expectedVersion=3",
+      "POST /api/pages/page-1/publish",
+    ]);
   });
 
   it("warns about a password with assist switched off, goes back to it and publishes anyway", async () => {

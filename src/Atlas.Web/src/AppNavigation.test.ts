@@ -60,3 +60,47 @@ describe("the reader's last step wins", () => {
     expect(location.hash).toBe("#/pages/page-1");
   });
 });
+
+describe("a failure is said where it belongs", () => {
+  const failed = () => response({ detail: "Server neodpověděl." }, 500);
+
+  it("clears a view's error once the reader goes on (SHELL-5)", async () => {
+    const app = await start("/?authError=external#/");
+    expect(app.get(".global-notice").text()).toContain("Externí přihlášení");
+    await app.get('[data-library-tab="recent"]').trigger("click"); await settle();
+    expect(app.find(".global-notice").exists()).toBe(false);
+  });
+
+  it("says in the space's place that its contents did not load, and loads them on retry (SHELL-6, FE-8)", async () => {
+    let trees = 0;
+    const app = await start("/#/spaces/space-1", path => path === "/api/spaces/space-1/tree" && ++trees < 3 ? failed() : undefined);
+    expect(app.get(".space-overview .error-state").text()).toContain("Obsah prostoru se nepodařilo načíst");
+    expect(app.find(".global-notice").exists()).toBe(false);
+    for (let retry = 0; retry < 3 && app.find(".space-overview .error-state").exists(); retry++) {
+      await app.get(".space-overview .error-state button").trigger("click"); await settle();
+    }
+    expect(app.find(".space-overview .error-state").exists()).toBe(false);
+    expect(row("page-1")).not.toBeNull();
+  });
+
+  it("opens a page that failed to load as an error with a retry at its own address (SHELL-6)", async () => {
+    let reads = 0;
+    const app = await start("/#/library/recent", path => path === "/api/pages/page-2" && ++reads === 1 ? failed() : undefined);
+    await go("#/pages/page-2");
+    expect(app.get("[data-page-failed]").text()).toContain("Server neodpověděl.");
+    expect(location.hash).toBe("#/pages/page-2");
+    await app.get("[data-page-failed] button").trigger("click"); await settle();
+    expect(titleText(app.element)).toBe("Druhý článek");
+    expect(location.hash).toBe("#/pages/page-2");
+  });
+
+  it("keeps the open page, whose text may not be saved yet, when another one fails to load, and says so in a toast", async () => {
+    const error = vi.spyOn(toast, "error");
+    const app = await start("/#/pages/page-1", path => path === "/api/pages/page-2" ? failed() : undefined);
+    row("page-2").click(); await settle();
+    expect(titleText(app.element)).toBe("První článek");
+    expect(location.hash).toBe("#/pages/page-1");
+    expect(error).toHaveBeenCalledWith("Stránku se nepodařilo otevřít: Server neodpověděl.", expect.anything());
+    expect(app.get(".document-status-text").text()).not.toContain("Server neodpověděl.");
+  });
+});

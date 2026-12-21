@@ -286,7 +286,7 @@ describe("personal navigation and exports", () => {
     finish(response({ ...page, version: 2 })); await settle();
     expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/export"))).toBe(false);
     expect(app.text()).toContain("Během ukládání přibyly další změny. Spusťte export znovu.");
-    expect(app.get(".document-status").text()).toContain("Během ukládání přibyly další změny");
-    expect(button(app, 'Stáhnout neuložené změny').exists()).toBe(true);
+    // A failed export is not the page's save error (FE-4).
+    expect(app.get(".document-status").text()).not.toContain("Během ukládání přibyly další změny");
   });
 });

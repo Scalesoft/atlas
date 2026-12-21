@@ -22,7 +22,7 @@ const page = (id: string, title: string) => ({ id, spaceId: "space-1", parentId:
   contentJson: JSON.stringify(emptyDocument()), activeFrom: "2026-01-01T08:00:00Z", canEdit: true });
 const tree = [page("page-1", "První článek"), page("page-2", "Druhý článek")];
 const requests: { method: string; path: string; body?: Record<string, unknown> }[] = [];
-let wikiAdmin = false, refuseRename = false, holdFirstRename: Promise<void> | undefined;
+let wikiAdmin = false, refuseRename = false, refuseMove = false, holdFirstRename: Promise<void> | undefined, holdMove: Promise<void> | undefined;
 const site: Route = (path, init) => {
   if (init?.method && init.method !== "GET") requests.push({ method: init.method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
   if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: wikiAdmin, appearance: { layout: "connected", accent: "blue", mode: "system" } });
@@ -43,7 +43,12 @@ const site: Route = (path, init) => {
     holdFirstRename = undefined;
     return held ? held.then(() => answer) : answer;
   }
-  if (move && init?.method === "POST") return response({ version: 2, affectedIds: [move[1]] });
+  if (move && refuseMove) return response({ detail: "Přesun selhal." }, 500);
+  if (move && init?.method === "POST") {
+    const answer = response({ version: 2, affectedIds: [move[1]] }), held = holdMove;
+    holdMove = undefined;
+    return held ? held.then(() => answer) : answer;
+  }
   if (one && !init?.method) return response(tree.find(item => item.id === one[1]));
   if (path.startsWith("/api/search?")) return response({ items: [], spaces: [], hasMore: false });
 };
@@ -51,7 +56,7 @@ const site: Route = (path, init) => {
 let wrapper: VueWrapper | undefined;
 const settle = async () => { await flushPromises(); await vi.dynamicImportSettled(); await flushPromises(); };
 beforeAll(async () => { await import("./App.vue"); });
-beforeEach(() => { requests.length = 0; wikiAdmin = false; refuseRename = false; holdFirstRename = undefined; vi.stubGlobal("localStorage", memoryStorage().storage); });
+beforeEach(() => { requests.length = 0; wikiAdmin = false; refuseRename = false; refuseMove = false; holdFirstRename = undefined; holdMove = undefined; vi.stubGlobal("localStorage", memoryStorage().storage); });
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 async function start() {
   wrapper = mountApp({ url: "/#/pages/page-1", fetch: routedFetch(site, sessionRoutes, quietRoutes) });
@@ -176,6 +181,41 @@ describe("the tree says what it did, with Zpět", () => {
     expect(error).toHaveBeenCalledWith("Název nelze změnit.", expect.anything());
     expect(row("page-2").textContent).toContain("Druhý článek");
     expect(document.querySelector(".document-status")?.textContent ?? "").not.toContain("Název nelze změnit.");
+  });
+
+  // FE-4: „the move failed“ in the header of the open page reads as „my text was not saved“.
+  it("says a failed move of another page in a toast, not as the open page's save error", async () => {
+    const error = vi.spyOn(toast, "error");
+    refuseMove = true;
+    await start();
+    row("page-2").focus();
+    key(row("page-2"), { key: "ArrowRight", altKey: true });
+    await settle();
+    expect(error).toHaveBeenCalledWith("Přesun selhal.", expect.anything());
+    expect(document.querySelector(".document-status-text")!.textContent).not.toContain("Přesun selhal.");
+  });
+
+  // FE-5: one operation runs at a time; the one asked for meanwhile waits, it is not dropped.
+  it("runs a Zpět pressed while another operation is still under way", async () => {
+    const success = vi.spyOn(toast, "success");
+    await start();
+    row("page-2").focus();
+    key(row("page-2"), { key: "ArrowRight", altKey: true });
+    await settle();
+    let release!: () => void;
+    holdMove = new Promise<void>(resolve => { release = resolve; });
+    row("page-2").focus();
+    key(row("page-2"), { key: "ArrowRight", altKey: true });
+    await settle();
+    const moves = () => requests.filter(request => request.path.endsWith("/move"));
+    expect(moves()).toHaveLength(2);
+    undo(success);
+    await settle();
+    expect(moves()).toHaveLength(2);
+    release();
+    await settle();
+    expect(moves()).toHaveLength(3);
+    expect(moves().at(-1)!.body).toEqual({ parentId: null, beforePageId: null, expectedTreeVersion: 1 });
   });
 
   it("moves a space to the trash and Zpět restores it: the wiki admin who trashed it may always take it back", async () => {

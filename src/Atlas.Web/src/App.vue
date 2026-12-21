@@ -795,7 +795,7 @@ function spaceTrashed(spaceId: string) {
   settingsDirty.value = false;
   openLibrary("spaces");
   // Moving a space to the trash and restoring it are both the wiki admin's, so whoever trashed it may take it back at once; the trash page is the later way.
-  toaster.success(t.toast.spaceInTrash, { undo: () => void runUndo(async () => {
+  toaster.success(t.toast.spaceInTrash, { undo: () => void run(async () => {
     await (await import("./spaceSettings")).spaceTrashApi.restore(spaceId);
     await refreshImportedSpaces();
     toaster.success(t.toast.spaceBack);
@@ -866,7 +866,7 @@ const startRoute = parseShellHash(location.hash);
 const startedElsewhere = !(startRoute.view === "home" || (startRoute.view === "library" && startRoute.tab === "spaces"));
 /** `#/`: no page, space, settings or other view is open: Domů, the home dashboard (4.0). */
 const homeOpen = computed(() => !(loading.value && startedElsewhere) && !page.value && !selectedSpace.value && !libraryTab.value && !administrationOpen.value
-  && !showSpaceForm.value && !templateView.value && !unavailablePage.value && !unavailableSpace.value && !whatsNewOpen.value && !boardId.value);
+  && !showSpaceForm.value && !templateView.value && !unavailablePage.value && !failedPage.value && !unavailableSpace.value && !whatsNewOpen.value && !boardId.value);
 const libraryView = computed<LibraryView | undefined>(() => libraryTab.value);
 /** Knihovna is current on every library list that has no sidebar entry of its own (Prostory, Poslední publikace). */
 const libraryHomeCurrent = computed(() => !!libraryView.value && !profileOpen.value && !sidebarLibraryTabs.some(tab => tab.id === libraryView.value));
@@ -1274,6 +1274,8 @@ const showSpaceForm = ref(false);
 // A page link the account cannot open (missing, in the trash or not shared with it) gets its own
 // clear state at its own address, instead of leaving the previous page on screen.
 const unavailablePage = ref<string>();
+/** The page that did not load (a server error, no connection): said in its place, at its address, with a retry. */
+const failedPage = shallowRef<{ route: string; text: string; retry: () => void }>();
 /** A space the address names but the reader cannot open (gone, in the trash or closed): said as for a page (UX SB4-7). */
 const unavailableSpace = ref<string>();
 let navigationVersion = 0;
@@ -1292,21 +1294,37 @@ function navigateLink(event: MouseEvent, navigate: () => unknown) {
   event.preventDefault();
   void navigate();
 }
-/** The Zpět of a toast: run(), but a refusal is said by a toast too (run() would show it as the open page's save error in its header). */
-function runUndo(action: () => Promise<void>) {
-  return run(async () => { try { await action(); } catch (failure) { toaster.error(errorMessage(failure)); } });
+/** Resolves once no operation runs; those waiting go on in the order they came. */
+async function operationsDone() {
+  while (pending.value) await new Promise<void>(resolve => {
+    const stop = watch(pending, busy => { if (!busy) { stop(); resolve(); } }, { flush: "sync" });
+  });
 }
-async function run(action: () => Promise<void>) {
-  if (pending.value) return;
+/**
+ * One operation at a time. One asked for while another runs (the Zpět of a toast, a second drop) waits for its turn, it is never dropped.
+ * Its failure is a toast: only a view's own load and the open page's saving are said in place (runInPlace). True once it succeeded.
+ */
+async function run(action: () => Promise<void>, failed: (message: string) => void = toaster.error): Promise<boolean> {
+  if (pending.value) {
+    const session = sessionGeneration;
+    await operationsDone();
+    if (session !== sessionGeneration) return false;
+  }
   pending.value = true;
-  error.value = "";
   try {
     await action();
+    return true;
   } catch (failure) {
-    error.value = errorMessage(failure);
+    failed(errorMessage(failure));
+    return false;
   } finally {
     pending.value = false;
   }
+}
+/** run() whose failure stays where the reader is: the setup form, the header of the page that was not saved or published. */
+function runInPlace(action: () => Promise<void>) {
+  error.value = "";
+  return run(action, message => { error.value = message; });
 }
 async function initialize() {
   loading.value = true;
@@ -1405,7 +1423,7 @@ async function refreshImportedSpaces() {
   try {
     const updated = await api<Space[]>("/spaces");
     if (user.value === owner) { spaces.value = updated; libraryRefresh.value++; }
-  } catch (failure) { if (user.value === owner) error.value = errorMessage(failure); }
+  } catch (failure) { if (user.value === owner) toaster.error(errorMessage(failure)); }
 }
 async function finishModuleSetup() {
   await refreshImportedSpaces(); moduleSetup.value = false;
@@ -1426,7 +1444,7 @@ async function refreshSession() {
         resetSessionState();
         error.value = t.toast.signedOut;
       });
-    } else error.value = errorMessage(failure);
+    } else toaster.error(errorMessage(failure));
   }
 }
 // Any request refused as signed out (the session expired or was ended elsewhere) checks the session the same way (UX SB4-8).
@@ -1556,7 +1574,7 @@ async function refreshAccess() {
     // What was read ahead under the old access is not trusted any more.
     pagePrefetches.clear(); forgetPageReferences(); forgetPageConnections(); contactApi.forget();
     if (selectedSpace.value && !updated.some(space => space.id === selectedSpace.value)) selectedSpace.value = undefined;
-    for (const id of expandedSidebarSpaceIds.value) loadSidebarTree(id);
+    for (const id of expandedSidebarSpaceIds.value) void loadSidebarTree(id);
     // Someone who just gave up administering the space leaves its settings.
     const open = settingsLocation.value;
     if (administrationOpen.value && open?.scope === "space" && !canOpenSettings(open)) {
@@ -1574,7 +1592,7 @@ async function refreshAccess() {
           t.toast.accessRemoved;
     }
   } catch (failure) {
-    if (user.value === owner) error.value = errorMessage(failure);
+    if (user.value === owner) toaster.error(errorMessage(failure));
   }
 }
 async function refreshProfileAccess() {
@@ -1582,7 +1600,7 @@ async function refreshProfileAccess() {
   await refreshAccess();
 }
 function completeSetup() {
-  return run(async () => {
+  return runInPlace(async () => {
     user.value = await post<User>("/setup/complete", setup);
     setup.password = "";
     setup.bootstrapToken = "";
@@ -1864,7 +1882,7 @@ function sidebarSpaceLeaves(el: Element, done: () => void) {
 }
 function loadSidebarTree(spaceId: string) {
   const owner = user.value;
-  ensureTree(spaceId).catch(() => {
+  return ensureTree(spaceId).catch(() => {
     if (user.value === owner) treeFailures.value = new Set(treeFailures.value).add(spaceId);
   });
 }
@@ -1879,13 +1897,13 @@ function retrySidebarTree(spaceId: string) {
   const next = new Set(treeFailures.value);
   next.delete(spaceId);
   treeFailures.value = next;
-  loadSidebarTree(spaceId);
+  return loadSidebarTree(spaceId);
 }
 // Only expanded spaces load their trees, each once: expanding again reuses it (navigation and changes revalidate).
 // Routed navigation loads its own space's tree; the other expanded ones wait until the start-up view is on screen.
 watch([expandedSidebarSpaceIds, loading], ([ids, starting]) => {
   if (starting) return;
-  for (const id of ids) if (!pagesBySpace.value[id] && !treeFailures.value.has(id)) loadSidebarTree(id);
+  for (const id of ids) if (!pagesBySpace.value[id] && !treeFailures.value.has(id)) void loadSidebarTree(id);
 });
 function setPagesCollapsed(spaceId: string, ids: readonly string[], collapse: boolean) {
   const next = new Set(collapsedPages.value);
@@ -2039,7 +2057,7 @@ function dropTreeRoot(spaceId: string, event: DragEvent) {
 async function insertTreeReference(spaceId: string, destination: TreeDrop, target: ReferenceDrop) {
   const space = spaces.value.find(item => item.id === spaceId);
   const place = resolveTreeInsert(pagesBySpace.value[spaceId] ?? [], destination);
-  if (!space || !spaceCanWrite(space) || !place || pending.value) return;
+  if (!space || !spaceCanWrite(space) || !place) return;
   // A page of this very tree, dragged by someone who may not move it, meant a move: say why rather than add a reference to it.
   const own = !target.anchor && target.typeId === "atlas.page" ? pagesBySpace.value[spaceId]?.find(item => item.id === target.targetId && isPageNode(item)) : undefined;
   if (own && !own.canEdit) { toaster.error(t.toast.pageMoveRefused(plainTitle(own.title))); return; }
@@ -2083,7 +2101,7 @@ async function treeAction(spaceId: string, action: TreeAction, node: TreePage) {
         await treeReferenceApi.remove(node.id);
         await loadTree(spaceId);
         // Zpět puts the same link back where it stood.
-        toaster.success(t.toast.linkRemovedFromTree, node.targetId ? { undo: () => void runUndo(async () => {
+        toaster.success(t.toast.linkRemovedFromTree, node.targetId ? { undo: () => void run(async () => {
           await treeReferenceApi.add(spaceId, { targetId: node.targetId!, anchor: node.anchor ?? null, parentId, beforeId: beforePageId });
           await loadTree(spaceId);
         }) } : undefined);
@@ -2152,15 +2170,18 @@ function dropTree(spaceId: string, destination: TreeDrop) {
   const source = treeDrag.value ?? (moved && treeVersions.value[spaceId] !== undefined ? { spaceId, id: moved.id, version: treeVersions.value[spaceId]!, type: moved.type } : undefined);
   const byKeyboard = !!destination.sourceId;
   endTreeDrag();
-  if (!source || source.spaceId !== spaceId || pending.value || moduleSetup.value) return;
+  if (!source || source.spaceId !== spaceId || moduleSetup.value) return;
   if (settingsDirty.value) { toaster.error(t.toast.saveBeforeMove); return; }
   const space = spaces.value.find(item => item.id === spaceId);
   if (!space || (!user.value?.isWikiAdmin && space.role === "Reader")) return;
-  const move = resolveTreeMove(pagesBySpace.value[spaceId] ?? [], source.id, destination);
-  if (!move) return;
-  const previous = treePlaceOf(pagesBySpace.value[spaceId] ?? [], source.id);
-  const back = () => void runUndo(() => commitTreeMove(spaceId, { ...source, version: treeVersions.value[spaceId] ?? source.version }, previous, false));
-  return run(() => commitTreeMove(spaceId, source, move, byKeyboard, back));
+  const waits = pending.value;
+  return run(async () => {
+    // After another operation the tree is another one: the place and the version are those of the tree as it stands now.
+    const pages = pagesBySpace.value[spaceId] ?? [], move = resolveTreeMove(pages, source.id, destination);
+    if (!move) return;
+    const current = () => ({ ...source, version: treeVersions.value[spaceId] ?? source.version }), previous = treePlaceOf(pages, source.id);
+    await commitTreeMove(spaceId, waits ? current() : source, move, byKeyboard, () => void run(() => commitTreeMove(spaceId, current(), previous, false)));
+  });
 }
 /** Moves a tree node (a drop, a key, or the Zpět of one) and says so; `undo` is what Zpět of the toast does, none for a move that is one. */
 async function commitTreeMove(spaceId: string, source: { id: string; version: number; type?: TreeNodeType }, move: { parentId: string | null; beforePageId: string | null }, byKeyboard: boolean, undo?: () => void) {
@@ -2200,7 +2221,7 @@ function sortTreeByTitle(spaceId: string, parentId: string | null, byTitle: bool
 }
 /** A hand move within a level sorted by title ended that: Zpět sorts it again, which puts the moved node back in its place too. */
 function announceTitleOrderCancelled(spaceId: string, parentId: string | null) {
-  toaster.success(t.toast.sortAlphaCanceled, { id: "tree-move", undo: () => void runUndo(async () => {
+  toaster.success(t.toast.sortAlphaCanceled, { id: "tree-move", undo: () => void run(async () => {
     await organizationApi.sortByTitle(spaceId, parentId, true);
     await loadTree(spaceId);
   }) });
@@ -2249,6 +2270,7 @@ function currentRoute() {
   if (templateView.value && selectedSpace.value) return buildShellHash({ view: "pageCreation", spaceId: selectedSpace.value, kind: templateView.value });
   if (showSpaceForm.value) return buildShellHash({ view: "spaceCreation" });
   if (unavailablePage.value) return buildShellHash({ view: "page", pageId: unavailablePage.value });
+  if (failedPage.value) return failedPage.value.route;
   if (unavailableSpace.value) return buildShellHash({ view: "space", spaceId: unavailableSpace.value });
   return buildShellHash(page.value
     ? pageAccessTab.value ? { view: "pageAccess", pageId: page.value.id, tab: pageAccessTab.value } : { view: "page", pageId: page.value.id, heading: requestedHeading.value, block: requestedBlock.value }
@@ -2286,6 +2308,8 @@ function goOn(next: { resume: () => void } | null) {
 }
 function guardNavigation(fromHistory: boolean, resume?: () => void) {
   if (!confirmLeave(fromHistory, resume)) return false;
+  // What the view left behind said about itself does not follow the reader.
+  error.value = "";
   resetProfile(); resetTemplateWorkspace(); whatsNewOpen.value = false; boardId.value = undefined;
   return true;
 }
@@ -2324,15 +2348,13 @@ async function selectSpace(space: Space, fromHistory = false, tab: SpaceDetailTa
   editorActive.value = false;
   expandSpace(space.id);
   sidebarOpen.value = false;
-  error.value = "";
   const address = buildShellHash({ view: "space", spaceId: space.id, tab: spaceAddressTab(tab) });
   if (!fromHistory && (searchIsOpen.value || location.hash !== address))
     history.pushState(null, "", address);
-  try {
-    await ensureTree(space.id);
-  } catch (failure) {
-    error.value = errorMessage(failure);
-  }
+  const version = navigationVersion;
+  await retrySidebarTree(space.id);
+  // The space has gone from the reader meanwhile (loadTree drops it): its place says so instead of Domů.
+  if (version === navigationVersion && !spaces.value.some(item => item.id === space.id)) unavailableSpace.value = space.id;
   return true;
 }
 /** Moves between the tabs of the open space. Its tree is already here: only the tab and, for O prostoru, the address change. */
@@ -2542,7 +2564,6 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
     searchOpening.value = true;
     searchError.value = "";
   }
-  error.value = "";
   try {
     const next = await fetchPage(id);
     const rich = readDocument(next.contentJson);
@@ -2557,6 +2578,7 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
     arrivalQuiet.value = calm;
     arrivalSkeletonShown.value = !!arriving.value && performance.now() - arrivingSince >= motionMs(document.documentElement, "--atlas-motion-defer");
     page.value = next;
+    failedPage.value = undefined;
     // The page is here: the arrival's placeholder goes in the same frame, not after the tree (`finally`), or it stands over the page for that wait.
     clearTimeout(arrivalTimer); arriving.value = undefined;
     // A page opened to write in (one just created) opens unlocked, whatever „Stránky otevírat“ says.
@@ -2584,7 +2606,7 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
     closeSearch();
     // The document is on screen; the tree only has to exist (a loaded one follows its space).
     if (pagesBySpace.value[next.spaceId]) revealPageInTree(next.id, next.spaceId);
-    else await ensureTree(next.spaceId);
+    else await loadSidebarTree(next.spaceId);
   } catch (failure) {
     const searchStillActive =
       fromSearch && searchIsOpen.value && searchVersion === searchSession;
@@ -2593,7 +2615,12 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
       (!fromSearch || searchStillActive || page.value?.id === id)
     ) {
       if (searchStillActive) searchError.value = errorMessage(failure);
-      else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 403)) {
+      else if (page.value && !(failure instanceof ApiError && (failure.status === 404 || failure.status === 403))) {
+        // The open page stays: its last changes may still wait for the connection that failed here.
+        toaster.error(t.toast.pageOpenFailed(errorMessage(failure)));
+        if (fromHistory) history.replaceState(null, "", currentRoute());
+      }
+      else {
         page.value = undefined;
         documentValue.value = undefined;
         editorActive.value = false;
@@ -2601,13 +2628,17 @@ async function openPage(id: string, startEditing = false, fromHistory = false, h
         pageAccessTab.value = undefined;
         libraryTab.value = undefined;
         administrationOpen.value = false;
-        unavailablePage.value = id;
+        const gone = failure instanceof ApiError && (failure.status === 404 || failure.status === 403);
+        unavailablePage.value = gone ? id : undefined;
+        const failed = gone ? undefined : { route, text: errorMessage(failure), retry: () => {
+          void openPage(id, startEditing, false, heading, access, block);
+          // It stays in its place until the answer: leaving it for a moment would show Domů.
+          failedPage.value = failed;
+        } };
+        failedPage.value = failed;
         closeSearch();
         if (!fromHistory && location.hash !== route) history.pushState(null, "", route);
-        return;
       }
-      else error.value = errorMessage(failure);
-      if (fromHistory) history.replaceState(null, "", currentRoute());
     }
   } finally {
     clearTimeout(arrivalTimer);
@@ -2698,24 +2729,24 @@ watch(() => personalTarget.value?.id, (id) => {
   }).catch(() => { /* A failed visit does not affect document access or the favorite state. */ });
 });
 async function exportContent(kind: "pages" | "spaces", format: "zip" | "pdf" = "zip") {
-  return run(async () => {
-    const id = kind === "pages" ? page.value?.id : currentSpace.value?.id;
-    if (!id) return;
-    const activePageId = page.value?.id;
-    // The export takes the saved revision: the last changes go as a checkpoint first.
-    if (dirty.value) {
-      await autosave.flush();
-      if (page.value?.id !== activePageId) throw new Error(t.toast.exportPageChanged);
-      if (dirty.value) throw new Error(t.toast.exportMoreChanges);
-    }
-    const name = (kind === "pages" ? plainTitle(page.value?.title) : currentSpace.value?.name) ?? "";
-    // The download starts when the server has rendered it; until then the click is answered by a toast (replaced by the success one).
-    const toastId = "content-export";
-    toaster.progress(format === "pdf" ? t.toast.pdfPreparing : t.toast.zipPreparing, toastId);
-    try { await downloadContentExport(kind, id, format, { name, coverDetails: format === "pdf" ? pdfCoverDetails.value : undefined }); }
-    catch (failure) { toaster.dismiss(toastId); throw failure; }
+  const id = kind === "pages" ? page.value?.id : currentSpace.value?.id;
+  if (!id) return;
+  const activePageId = page.value?.id;
+  const name = (kind === "pages" ? plainTitle(page.value?.title) : currentSpace.value?.name) ?? "";
+  // The export takes the saved revision: the last changes go as a checkpoint first.
+  if (dirty.value && !(await run(async () => {
+    await autosave.flush();
+    if (page.value?.id !== activePageId) throw new Error(t.toast.exportPageChanged);
+    if (dirty.value) throw new Error(t.toast.exportMoreChanges);
+  }))) return;
+  // The download starts when the server has rendered it; until then the click is answered by a toast (replaced by the success one).
+  // Nothing waits for it: a long PDF does not hold up the other operations.
+  const toastId = "content-export";
+  toaster.progress(format === "pdf" ? t.toast.pdfPreparing : t.toast.zipPreparing, toastId);
+  try {
+    await downloadContentExport(kind, id, format, { name, coverDetails: format === "pdf" ? pdfCoverDetails.value : undefined });
     toaster.success(format === "pdf" ? t.toast.pdfReady : t.toast.zipReady, { id: toastId });
-  });
+  } catch (failure) { toaster.dismiss(toastId); toaster.error(errorMessage(failure)); }
 }
 /** One answer for the space menu wherever it opens (SpaceMenuItems: the breadcrumb's and the sidebar's). The trash and the export are of the open space, so another one opens first. */
 async function spaceMenu(space: Space, action: "settings" | "templates" | "access" | "trash" | "export" | "content-health") {
@@ -2814,7 +2845,7 @@ function boardMeta(meta: { spaceId: string; title: string; canEdit: boolean }) {
 /** „Zpět“ of a page or board just moved to the trash, only for who may restore it (space Admin, wiki admin); the others are told an admin can. Back at its old place. */
 function trashUndo(space: Space, id: string, type: "page" | "board", subtree = false) {
   if (!user.value?.isWikiAdmin && space.role !== "Admin") return {};
-  return { undo: () => void runUndo(async () => {
+  return { undo: () => void run(async () => {
     const trash = await organizationApi.trashList(space.id), item = trash.items.find(candidate => candidate.id === id);
     if (!item) throw new Error(t.toast.trashedGone);
     const parentId = item.parentId && pagesBySpace.value[space.id]?.some(node => node.id === item.parentId) ? item.parentId : null;
@@ -2854,7 +2885,6 @@ function openSpaceCreation(fromHistory = false) {
   editorActive.value = false;
   selectedSpace.value = undefined;
   sidebarOpen.value = false;
-  error.value = "";
   showSpaceForm.value = true;
   const address = buildShellHash({ view: "spaceCreation" });
   if (!fromHistory && location.hash !== address) history.pushState(null, "", address);
@@ -2890,6 +2920,7 @@ function resetTemplateWorkspace() {
   templateView.value = undefined;
   showSpaceForm.value = false;
   unavailablePage.value = undefined;
+  failedPage.value = undefined;
   unavailableSpace.value = undefined;
   templateDirty.value = false;
   templateBusy.value = false;
@@ -2928,7 +2959,6 @@ async function openTemplateWorkspace(space: Space, view: PageCreationKind, fromH
   editorActive.value = false;
   selectedSpace.value = space.id;
   sidebarOpen.value = false;
-  error.value = "";
   initialPageParent.value = parentId;
   initialPageTitle.value = title;
   templateView.value = view;
@@ -2957,9 +2987,9 @@ function boardCreated(id: string) {
   openBoard(id, false, space?.id);
 }
 async function togglePageTemplate() {
-  if (!page.value || !currentSpace.value || !editor.value || !canManageTemplates.value || pending.value) return;
+  if (!page.value || !currentSpace.value || !editor.value || !canManageTemplates.value) return;
+  const sourceId = page.value.id;
   await run(async () => {
-    const sourceId = page.value!.id;
     if (dirty.value) await autosave.flush();
     if (page.value?.id !== sourceId || dirty.value) throw new Error(t.toast.moreChangesTryAgain);
     const updated = await put<Page>(`/pages/${sourceId}/template`, { isTemplate: !page.value.isTemplate });
@@ -2972,7 +3002,7 @@ async function togglePageTemplate() {
 /** The tree as it stood before the page menu's last change: what Zpět of a move puts back. */
 let treeBeforeOrganization: readonly TreePage[] | undefined;
 async function beforeOrganizationMutation() {
-  if (pending.value) return false;
+  await operationsDone();
   const pageChange = organizationOpen.value === "page" || organizationOpen.value === "pageTrash";
   if (pageChange && dirty.value) await autosave.flush();
   treeBeforeOrganization = currentSpace.value && pagesBySpace.value[currentSpace.value.id];
@@ -2985,7 +3015,7 @@ function announceMove(spaceId: string, id: string | undefined, titleOrderCancell
   if (titleOrderCancelled) { announceTitleOrderCancelled(spaceId, node.parentId); return; }
   const previous = treePlaceOf(before, node.id);
   toaster.success(node.type === "board" ? t.toast.boardMoved : t.toast.pageMoved, { id: "tree-move",
-    undo: () => void runUndo(() => commitTreeMove(spaceId, { id: node.id, version: treeVersions.value[spaceId] ?? node.version, type: node.type }, previous, false)) });
+    undo: () => void run(() => commitTreeMove(spaceId, { id: node.id, version: treeVersions.value[spaceId] ?? node.version, type: node.type }, previous, false)) });
 }
 async function organizationChanged(change: OrganizationChanged) {
   if (change.kind === "move-space" && change.sourceSpaceId && change.targetSpaceId) {
@@ -3006,7 +3036,7 @@ async function organizationChanged(change: OrganizationChanged) {
         await openPage(id, resumeEditing);
       }
       toaster.success(t.toast.pageMovedAccess);
-    } catch (failure) { if (user.value?.id === owner) error.value = errorMessage(failure); }
+    } catch (failure) { if (user.value?.id === owner) toaster.error(errorMessage(failure)); }
     return;
   }
   if (!currentSpace.value) return;
@@ -3056,15 +3086,16 @@ async function openChangeInHistory(change: RecentChange) {
     activeFrom: change.at, activeTo: null, isCurrent: false, isPublished: false, lastPublishedAt: null, channel: change.channel, apiToken: change.apiToken, isAi: change.isAi });
 }
 function openPageHistory(revision?: PageRevisionSummary | Event) {
-  if (!page.value || !pageCanWrite.value || pending.value) return;
+  if (!page.value || !pageCanWrite.value) return;
   // The history lists the last changes too: they go as a checkpoint now.
   if (dirty.value) void autosave.flush().catch(() => {});
   historyInitialRevision.value = revision && "version" in revision ? revision : undefined;
   historyOpen.value = true;
 }
 async function beforeHistoryRestore() {
+  await operationsDone();
   // Component input in progress asks through its component, as when leaving the page.
-  const allowed = !!page.value && pageCanWrite.value && !pending.value && (!documentDraft() || await resolveComponentDrafts());
+  const allowed = !!page.value && pageCanWrite.value && (!documentDraft() || await resolveComponentDrafts());
   if (!allowed) return false;
   // The restored revision replaces the document; a confirmed discard must not leave a "lost block" draft behind.
   if (detailDirty.value) editor.value?.discardDetailDraft();
@@ -3078,7 +3109,7 @@ async function beforeHistoryRestore() {
 /** Zpět of a restore: the version from before it (the restored version's predecessor, a version of its own) is restored in turn. */
 async function undoRestore(restored: Page) {
   if (page.value?.id !== restored.id || !await beforeHistoryRestore().catch(failure => { toaster.error(errorMessage(failure)); return false; })) return;
-  await runUndo(async () => {
+  await run(async () => {
     const history = await historyApi.list(restored.id, null, new AbortController().signal);
     const before = history.items.find(item => item.version === restored.version)?.previousRevisionId;
     if (!before) throw new Error(t.toast.versionBeforeRestoreMissing);
@@ -3228,7 +3259,7 @@ async function applyRestoredPage(restored: Page, undone = false, message = t.toa
     if (undone) toaster.success(t.toast.restoreUndone);
     else toaster.success(message, { undo: () => void undoRestore(restored) });
     await loadTree(restored.spaceId);
-  } catch (failure) { error.value = errorMessage(failure); }
+  } catch (failure) { toaster.error(errorMessage(failure)); }
 }
 watch(() => page.value?.id, () => { organizationOpen.value = undefined; historyOpen.value = false; discardOpen.value = false; pdfExportOpen.value = false; pdfDownloadOpen.value = false; readershipOpen.value = false; collaborationSaveReady.value = false; collaborationStatus.value = null; collaborators.value = []; });
 /**
@@ -3236,15 +3267,18 @@ watch(() => page.value?.id, () => { organizationOpen.value = undefined; historyO
  * checkpoint first; an open OpenAPI YAML draft asks about itself first (one detail at a time).
  */
 async function openPageSource() {
-  if (!canEditSource.value || pending.value || !page.value || !editor.value) return;
+  const pageId = page.value?.id;
+  await operationsDone();
+  if (!canEditSource.value || !page.value || page.value.id !== pageId || !editor.value) return;
   // The switch stands while the editor is not attached yet: Zdroj attaches it first.
   if (!editorActive.value) { beginEditing(); await nextTick(); }
   if (!editorActive.value || !editor.value) return;
   if (detailDirty.value && !(await editor.value.resolveDetailDraft())) return;
   if (dirty.value) {
-    const pageId = page.value.id;
-    await run(() => autosave.flush());
-    if (page.value?.id !== pageId || !editorActive.value || error.value || dirty.value) return;
+    if (!(await run(async () => {
+      await autosave.flush();
+      if (dirty.value) throw new Error(t.toast.moreChangesTryAgain);
+    })) || page.value?.id !== pageId || !editorActive.value) return;
   }
   if (!editor.value?.openSource()) toaster.error(t.toast.sourceCannotOpen);
 }
@@ -3638,8 +3672,7 @@ async function flushCheckpoint() {
 /** Publikovat may be pressed while the page still saves: it answers at once (pending state) and waits for the save itself. */
 async function preparePublication() {
   await untilSaveReady(10_000);
-  await run(flushCheckpoint);
-  return !error.value;
+  return runInPlace(flushCheckpoint);
 }
 /** Saved changes readers do not see yet: the draft (koncept) in the top bar and Zveřejnit změny beside it. */
 const unpublishedChanges = computed(() => !!page.value && page.value.version !== page.value.publishedVersion
@@ -3706,11 +3739,12 @@ const publicationChecks=()=>{publishAssistant.startSpelling();return ordinaryPub
 /** Resolves `true` once published and `false` when nothing was; rejects with the failure for the publish panel. */
 async function publish(changeSummary: string | null = null) {
   let done = false;
-  await run(async () => {
-    if (!page.value) return;
+  const publishedPageId = page.value?.id;
+  await runInPlace(async () => {
+    // Another operation may have run first and the reader may have left meanwhile: only the page the button belongs to is published.
+    if (!publishedPageId || page.value?.id !== publishedPageId) return;
     await untilSaveReady(10_000);
     if (!canSaveEditor.value) throw new Error(t.toast.waitForSync);
-    const publishedPageId = page.value.id;
     publishingPageId.value = publishedPageId;
     try {
       // The visible collaborative snapshot is checkpointed before choosing the immutable revision to publish, unless it is exactly
@@ -3830,7 +3864,7 @@ async function saveProfileLeaveGuard() {
 }
 // „Profil a vzhled“ (the account button, Ctrl K, the shortcut) opens what it names; Přehled, one's own person, is a section of it.
 async function openProfile(tab: ProfileTab = "account", fromHistory = false) {
-  if (moduleSetup.value || pending.value || profilePending.value || profileBusy.value) {
+  if (moduleSetup.value || profilePending.value || profileBusy.value) {
     if (fromHistory) history.pushState(null, "", currentRoute());
     return;
   }
@@ -5229,6 +5263,9 @@ onUnmounted(() => {
           <PageMobileBar v-if="editorReady" :can-ask="canAsk" :lockable="pageCanWrite" :locked="pageLocked" :favorite="personalState?.isFavorite ?? false" :favorite-busy="favoritePending || !personalState"
             :discussion="pageDockTabs ? discussionButton?.count ?? 0 : null" :unread="discussionButton?.unread ?? 0" @read="readFromTop" @ask="launchAssistant(true)" @favorite="toggleFavorite" @lock="toggleLock" @discussion="revealPageComments" />
         </template>
+        <section v-else-if="failedPage" class="overview page-unavailable" data-page-failed>
+          <ErrorState :title="t.nav.pageFailedTitle" :text="failedPage.text" :busy="openingPage" @retry="failedPage.retry" />
+        </section>
         <section v-else-if="unavailablePage || unavailableSpace" class="overview page-unavailable" data-page-unavailable>
           <EmptyState v-if="unavailableSpace" data-focus-landing icon="lock" :title="t.nav.spaceUnavailableTitle" :text="t.nav.spaceUnavailableText">
             <Button variant="outline" @click="goBack"><AtlasIcon name="back" />{{ t.common.back }}</Button>
@@ -5285,7 +5322,8 @@ onUnmounted(() => {
             </Button>
           </EmptyState>
           <!-- The tree is on its way: a list-sized placeholder instead of an empty block under the tabs. -->
-          <LoadingSkeleton v-else-if="!treeFailures.has(currentSpace.id)" class="space-contents-loading" :rows="5" row-height="52px" :label="t.nav.loadingContents" />
+          <ErrorState v-else-if="treeFailures.has(currentSpace.id)" :title="t.nav.contentsFailed" @retry="retrySidebarTree(currentSpace.id)" />
+          <LoadingSkeleton v-else class="space-contents-loading" :rows="5" row-height="52px" :label="t.nav.loadingContents" />
               </div>
             </Transition>
           </div>
