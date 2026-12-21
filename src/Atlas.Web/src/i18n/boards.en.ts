@@ -109,7 +109,7 @@ const en: BoardsMessages = {
     day: (day: number, month: number) => `${month}/${day}`,
   },
   detail: {
-    tabs: { overview: "Overview", description: "Description", relations: "Relations", usage: "Used in", comments: "Discussion", history: "History" },
+    tabs: { overview: "Overview", description: "Description", relations: "Relations", usage: "Used in", comments: "Discussion" },
   },
   links: {
     nameless: "Unnamed",
@@ -459,8 +459,6 @@ const en: BoardsMessages = {
     noUsageText: "A note or a shape is not an object of its own; the places where something is used are known for a page, a contact and a board.",
     noDiscussion: "No discussion here",
     noDiscussionText: "Comments belong to an object on the board.",
-    noHistory: "No object history yet",
-    noHistoryText: "The versions of the object and its changes will arrive with the object core.",
     connectors: (count: number) => `connectors ${count}`,
   },
   pickList: {

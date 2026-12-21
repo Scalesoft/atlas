@@ -129,8 +129,6 @@ const save = computed(() => { const id = props.row.id; return (patch: ContactPat
 
     <CommentThread v-else-if="tab === 'comments'" :key="row.id" :object-id="row.id" :view-key="`object:${row.id}`" :host="pageCommentHost(row.id, row.spaceId)" :lazy="false"
       @count="emit('comments', row.id, $event)" />
-
-    <EmptyState v-else-if="tab === 'history'" icon="history" :title="t.detail.historyTitle" :text="t.detail.historyText" />
   </div>
 </template>
 

@@ -109,7 +109,7 @@ const cs = {
     day: (day: number, month: number) => `${day}. ${month}.`,
   },
   detail: {
-    tabs: { overview: "Přehled", description: "Popis", relations: "Vazby", usage: "Použito na", comments: "Diskuse", history: "Historie" },
+    tabs: { overview: "Přehled", description: "Popis", relations: "Vazby", usage: "Použito na", comments: "Diskuse" },
   },
   links: {
     nameless: "Bez jména",
@@ -464,8 +464,6 @@ const cs = {
     noUsageText: "Poznámka ani tvar nejsou samostatné objekty; místa, kde je použito, má stránka, kontakt a tabule.",
     noDiscussion: "Diskuse tu není",
     noDiscussionText: "Komentáře patří k objektu na tabuli.",
-    noHistory: "Historie objektu zatím není",
-    noHistoryText: "Verze objektu a jeho změny přijdou s jádrem objektů.",
     connectors: (count: number) => `spojnice ${count}`,
   },
   pickList: {

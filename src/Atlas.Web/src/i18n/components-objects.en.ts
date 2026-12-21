@@ -48,8 +48,6 @@ const en: ObjectsMessages = {
     changed: "Changed",
     open: "Open",
     showInGraph: "Show in graph",
-    historyTitle: "No object history yet",
-    historyText: "Versions of the object and its changes will come with the object core.",
     usedOn: "Used on",
     relations: "Relations",
     openProfile: "Open profile",

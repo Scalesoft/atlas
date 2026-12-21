@@ -18,7 +18,7 @@ export function relationsOf(items: readonly BoardViewItem[], itemId: string): Bo
   });
 }
 
-/** The tabs of the detail in the dock (BoardObjectDetail); the shared ones in the page dock's order (… Historie, Diskuse). */
-export type BoardDetailTab = "overview" | "description" | "relations" | "usage" | "comments" | "history";
+/** The tabs of the detail in the dock (BoardObjectDetail); the shared ones in the page dock's order; no Historie until a board, a contact or a note has one. */
+export type BoardDetailTab = "overview" | "description" | "relations" | "usage" | "comments";
 const tab = (id: BoardDetailTab) => ({ id, get label() { return t.detail.tabs[id]; } });
-export const boardDetailTabs: { id: BoardDetailTab; label: string }[] = (["overview", "description", "relations", "usage", "history", "comments"] as const).map(tab);
+export const boardDetailTabs: { id: BoardDetailTab; label: string }[] = (["overview", "description", "relations", "usage", "comments"] as const).map(tab);
