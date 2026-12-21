@@ -21,11 +21,12 @@ public sealed class GetSpaceDraftsHandler
     public async Task<SpaceDraftList> Handle(GetSpaceDrafts query, CancellationToken ct)
     {
         var actor = await m_access.LockActorAsync(query.SpaceId, ct);
+        // First, so a space the account cannot see answers 404 as one that does not exist.
+        await m_access.RequireSpaceAsync(query.SpaceId, SpaceRole.Reader, ct);
         if (!await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
         {
             throw new ApiException(403, "Koncepty může schvalovat pouze správce wiki.");
         }
-        await m_access.RequireSpaceAsync(query.SpaceId, SpaceRole.Admin, ct);
         ValidateFilters(query);
 
         Page page = null!;

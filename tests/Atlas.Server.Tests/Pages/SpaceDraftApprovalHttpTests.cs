@@ -112,6 +112,8 @@ public sealed class SpaceDraftApprovalHttpTests
 
         var other = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, "/api/spaces", new { name = TestLogin.For("Other space") }), HttpStatusCode.OK);
         await Create(admin, other["id"]!.GetValue<string>(), "Elsewhere");
+        // A space the account cannot see answers as one that does not exist; 403 would tell that it exists.
+        Assert.Equal(HttpStatusCode.NotFound, (await writer.GetAsync($"/api/spaces/{other["id"]}/drafts")).StatusCode);
         var trash = await Create(admin, spaceId, "Removed draft");
         await site.ExecuteAsync("UPDATE \"Page\" SET \"IsTrashed\"=true,\"TrashedAt\"=now(),\"TrashedById\"=\"OwnerId\",\"TrashBatchId\"=gen_random_uuid() WHERE \"Id\"=@id", ("id", trash["id"]!.GetValue<Guid>()));
         var empty = await AtlasHttpSite.Json(await admin.GetAsync($"/api/spaces/{spaceId}/drafts"), HttpStatusCode.OK);
