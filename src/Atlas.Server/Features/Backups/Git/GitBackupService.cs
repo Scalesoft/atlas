@@ -289,7 +289,7 @@ public sealed partial class GitBackupService
             var key = await m_keys.CurrentAsync(session, ct);
             watermark = Watermark(counted, key);
             token = await m_export.ContentTokenAsync(session, key, ct);
-            since = await m_export.WriteAsync(session, new GitInstallationSink(tree), key, reconcile ? null : m_snapshotSince, ct);
+            (since, _) = await m_export.WriteAsync(session, new GitInstallationSink(tree), key, reconcile ? null : m_snapshotSince, ct);
             await tx.CommitAsync(ct);
         }
         await tree.CommitAsync("chore: snapshot installation", GitIdentity.Committer, m_clock.GetUtcNow().UtcDateTime, [], ct);

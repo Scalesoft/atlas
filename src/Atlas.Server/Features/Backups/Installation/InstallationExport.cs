@@ -36,9 +36,10 @@ public sealed class InstallationExport(BackupCatalog catalog)
 
     /// <summary>
     /// Exports within the caller's read-only repeatable-read transaction. <paramref name="changedSince"/> is what the previous export
-    /// returned: rows older than it are taken from the sink as they are. Returns the value for the next export.
+    /// returned: rows older than it are taken from the sink as they are. Returns the value for the next export and how many files the
+    /// disk lost (<see cref="BackupExport.MissingFiles"/>).
     /// </summary>
-    internal async Task<long> WriteAsync(ISession session, IBackupSink sink, BackupKey? key, long? changedSince, CancellationToken ct)
+    internal async Task<(long Since, int Missing)> WriteAsync(ISession session, IBackupSink sink, BackupKey? key, long? changedSince, CancellationToken ct)
     {
         await session.CreateSQLQuery("SET LOCAL TimeZone = 'UTC'").ExecuteUpdateAsync(ct);
         // Every transaction below the snapshot's xmin has finished: a row with an older xmin was in the previous export.
@@ -46,19 +47,21 @@ public sealed class InstallationExport(BackupCatalog catalog)
         var schema = await SchemaVersion.CurrentAsync(session, ct);
         // A row carries the 32-bit xid; after the counter wraps into a new epoch everything is compared once.
         var since = changedSince is { } previous && previous >> 32 == horizon >> 32 && sink.KeyId == key?.Id ? previous & 0xFFFFFFFF : (long?)null;
-        var files = await FilesAsync(session, sink, key, since, ct) ?? (await FilesAsync(session, sink, key, null, ct))!;
+        var (files, missing) = await FilesAsync(session, sink, key, since, ct) ?? (await FilesAsync(session, sink, key, null, ct))!.Value;
         var modules = new SortedDictionary<string, int>(catalog.Modules.ToDictionary(x => x.ModuleId, x => x.FormatVersion), StringComparer.Ordinal);
         await sink.CompleteAsync(new BackupManifest(BackupManifest.FormatName, BackupManifest.CurrentVersion, schema, key?.Id, modules, files), ct);
-        return horizon;
+        return (horizon, missing);
     }
 
     /// <summary>Null when the sink lacks a file the export reports unchanged: the caller exports everything instead.</summary>
-    private async Task<SortedDictionary<string, string>?> FilesAsync(ISession session, IBackupSink sink, BackupKey? key, long? since, CancellationToken ct)
+    private async Task<(SortedDictionary<string, string> Files, int Missing)?> FilesAsync(ISession session, IBackupSink sink, BackupKey? key, long? since, CancellationToken ct)
     {
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var missing = 0;
         foreach (var module in catalog.Modules)
         {
-            await foreach (var file in module.ExportAsync(session, new BackupExport(key, since), ct))
+            var export = new BackupExport(key, since);
+            await foreach (var file in module.ExportAsync(session, export, ct))
             {
                 if (file.Open is null)
                 {
@@ -72,8 +75,9 @@ public sealed class InstallationExport(BackupCatalog catalog)
                 await using var content = file.Open();
                 files[file.Path] = await sink.WriteAsync(file.Path, content, ct);
             }
+            missing += export.MissingFiles;
         }
-        return files;
+        return (files, missing);
     }
 
     /// <summary>

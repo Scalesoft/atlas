@@ -33,13 +33,14 @@ public sealed class InstallationArchive(AtlasDatabase database, InstallationExpo
             using var transaction = session.BeginTransaction(IsolationLevel.RepeatableRead);
             var key = await keys.CurrentAsync(session, ct);
             var token = await export.ContentTokenAsync(session, key, ct);
+            int missing;
             await using (var output = BackupFormat.CreatePrivateFile(path))
             using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true, Encoding.UTF8))
             {
-                await export.WriteAsync(session, new ZipSink(zip), key, null, ct);
+                (_, missing) = await export.WriteAsync(session, new ZipSink(zip), key, null, ct);
             }
             await transaction.CommitAsync(ct);
-            return new BackupArchiveFile(path, token);
+            return new BackupArchiveFile(path, token, missing);
         }
         catch
         {

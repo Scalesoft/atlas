@@ -13,10 +13,11 @@ using ISession = NHibernate.ISession;
 
 namespace Atlas.Server.Features.Backups.Archive;
 
-public sealed class BackupArchiveFile(string path, string contentToken) : IDisposable
+public sealed class BackupArchiveFile(string path, string contentToken, int missingFiles = 0) : IDisposable
 {
     public string Path { get; } = path;
     public string ContentToken { get; } = contentToken;
+    public int MissingFiles { get; } = missingFiles;
     public void Dispose() => File.Delete(Path);
 }
 
