@@ -689,6 +689,17 @@ public sealed class MarkdownDialectTests
             EditorMarkdownWriter.Write(Doc([.. parsed])));
     }
 
+    /// <summary>A date without a year or with the month in words starts a line of text, as the editor's paste reads it
+    /// (markdownInput.ts <c>LEADING_DATE</c>); a number no month follows still starts a list.</summary>
+    [Fact]
+    public void A_date_without_a_year_is_text_and_not_nested_ordered_lists()
+    {
+        var parsed = Parse("3. 5. porada\n\n30. listopadu uzávěrka\n\n- 7. 5. oslava\n\n1. 15. položka\n\n2. lednaček");
+
+        Assert.Equal(["paragraph", "paragraph", "bulletList", "orderedList"], parsed.Select(RichDocument.TypeOf));
+        Assert.StartsWith("3\\. 5. porada\n\n30\\. listopadu uzávěrka\n\n- 7\\. 5. oslava", EditorMarkdownWriter.Write(Doc([.. parsed])), StringComparison.Ordinal);
+    }
+
     /// <summary>A timed list (rich revision 5) is a bullet list whose first item starts with a stamp, a fresh one without text too; the
     /// Markdown is a bullet list's either way.</summary>
     [Fact]

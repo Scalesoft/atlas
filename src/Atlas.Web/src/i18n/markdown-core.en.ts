@@ -363,6 +363,8 @@ const core: Core = {
     calloutImportant: "Important",
     calloutCaution: "Caution",
     tablePasteRejected: "The content cannot be pasted: it exceeds the allowed table size or contains unsupported attributes.",
+    pastedImagesSkipped: (count: number) => count === 1 ? "The text was pasted without 1 image that cannot be read from the clipboard. Copy and paste it on its own."
+      : `The text was pasted without ${count} images that cannot be read from the clipboard. Copy and paste them on their own.`,
     concealedSettingsInvalid: "Only the settings {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null} may follow [!a-concealed].",
     dialectUnknownComponent: (name) => `Unknown component ${name}.`,
     dialectInvalidComponent: (name, reason) => `Invalid component ${name}: ${reason}`,

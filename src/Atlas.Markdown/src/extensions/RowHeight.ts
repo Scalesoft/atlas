@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core'
+import { isValidRowHeight } from '../core/documentConstraints'
 
 declare module '@tiptap/core' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -35,7 +36,8 @@ export const RowHeight = Extension.create({
               const inline = el.style?.height
               if (inline && inline.endsWith('px')) {
                 const n = parseInt(inline.slice(0, -2), 10)
-                return Number.isFinite(n) ? n : null
+                // Google Sheets' rows are 21 px, lower than a row here may be.
+                return isValidRowHeight(n) ? n : null
               }
               return null
             },

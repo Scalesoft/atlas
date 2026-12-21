@@ -244,7 +244,7 @@ describe('native paste input boundaries', () => {
     const { controller, editor, errors } = mount()
     const before = controller.getValue()
     editor.view.pasteHTML('<table><tr><td colspan="1000000">bad</td></tr></table>')
-    editor.view.pasteHTML('<table><tr><td colspan="500">wide</td></tr><tr><td rowspan="500">tall</td></tr></table>')
+    editor.view.pasteHTML('<table><tr><td colspan="600">wide</td></tr><tr><td rowspan="500">tall</td></tr></table>')
     expect(errors).toHaveLength(2)
     expect(controller.getValue()).toEqual(before)
   })

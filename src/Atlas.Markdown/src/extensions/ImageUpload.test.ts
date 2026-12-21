@@ -21,16 +21,16 @@ function createEditor(options: Partial<ImageUploadOptions>) {
   return editor
 }
 
-function paste(editor: Editor, html = false) {
+function paste(editor: Editor, html = false, slice = Slice.empty) {
   const event = new Event('paste', { cancelable: true }) as ClipboardEvent
   Object.defineProperty(event, 'clipboardData', {
     value: {
-      items: [{ kind: 'file', getAsFile: () => file }],
+      files: [file],
       types: html ? ['Files', 'text/html'] : ['Files'],
       getData: () => '',
     },
   })
-  const handled = !!editor.view.someProp('handlePaste', handler => handler(editor.view, event, Slice.empty))
+  const handled = !!editor.view.someProp('handlePaste', handler => handler(editor.view, event, slice))
   return { event, handled }
 }
 
@@ -55,14 +55,13 @@ describe('image upload input routes', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('preserves the existing URL upload route and lets HTML paste continue', async () => {
+  it('uploads a picture copied with its own HTML once, over the URL route, and leaves copied text to the HTML', async () => {
     const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: '/legacy.png' }) }))
     vi.stubGlobal('fetch', fetch)
     const editor = createEditor({ uploadUrl: '/legacy' })
-    const result = paste(editor, true)
-
-    expect(result.handled).toBe(false)
-    expect(result.event.defaultPrevented).toBe(false)
+    expect(paste(editor, true, new Slice(editor.state.doc.content, 1, 1))).toMatchObject({ handled: false, event: { defaultPrevented: false } })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(paste(editor, true)).toMatchObject({ handled: true, event: { defaultPrevented: true } })
     await vi.waitFor(() => expect(editor.getJSON().content?.[1].attrs?.src).toBe('/legacy.png'))
     expect(fetch).toHaveBeenCalledWith('/legacy', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })

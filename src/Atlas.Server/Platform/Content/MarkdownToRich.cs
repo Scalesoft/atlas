@@ -110,8 +110,10 @@ public static partial class MarkdownToRich
     [GeneratedRegex(@"^(?:atlas://pages/|/?#/pages/)(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})(?<heading>\?heading=[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$")]
     private static partial Regex PageLink();
 
-    // A history line „- 30. 10. 2026 — text“ (the MCP help's format): CommonMark reads "30." and "10." as two nested ordered lists.
-    [GeneratedRegex(@"^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+\d{1,2}\.[ \t]+\d{4})", RegexOptions.Multiline)]
+    // A history line „- 30. 10. 2026 — text“ (the MCP help's format), „3. 5. porada“ or „30. listopadu“: CommonMark reads "30." and "10."
+    // as ordered lists. The editor's LEADING_DATE (markdownInput.ts) is the same.
+    [GeneratedRegex(@"^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+(?:(?:0?[1-9]|1[0-2])\.(?=[ \t]|\d{4}|$)|(?:ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince)(?!\p{L})))",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingDate();
 
     [GeneratedRegex(@"^[ \t]*(`{3,}|~{3,})")]
@@ -199,7 +201,7 @@ public static partial class MarkdownToRich
         return conversion;
     }
 
-    /// <summary>A Czech date starting a line or a list item outside fenced code with its day escaped (<c>30\. 10. 2026</c>), as the
+    /// <summary>A Czech date (its year is optional) starting a line or a list item outside fenced code with its day escaped (<c>30\. 10. 2026</c>), as the
     /// editor's writer stores it, so the line stays text and not two nested ordered lists.</summary>
     private static string EscapeLeadingDates(string markdown)
     {
