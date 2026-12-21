@@ -13,7 +13,7 @@ export {
   type UseCollabOptions,
 } from '../collab/useCollab'
 export { CollaborationCarets, type CaretUser } from '../collab/carets'
-export { createSignalRMarkdownAdapter, type SignalRMarkdownAdapterOptions } from '../collab/createSignalRMarkdownAdapter'
+export { createSignalRMarkdownAdapter, type SignalRMarkdownAdapterOptions, type UnsentSession } from '../collab/createSignalRMarkdownAdapter'
 export { createMarkdownRecovery, type MarkdownRecovery, type MarkdownRecoveryOptions, type MarkdownRecoveryState } from '../collab/recovery/session'
 export { createIndexedDbRecoveryStore, type IndexedDbRecoveryStoreOptions } from '../collab/recovery/indexedDbRecoveryStore'
 export { RecoveryStoreError, type RecoveryStoreErrorCode, type RecoveryStore, type RecoveryScope, type RecoveryCheckpoint, type RecoverySummary, type RecoveryPendingUpdate } from '../collab/recovery/types'
