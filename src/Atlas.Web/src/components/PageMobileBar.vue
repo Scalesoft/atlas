@@ -39,7 +39,7 @@ onBeforeUnmount(() => room?.removeAttribute("data-page-mobile-bar"));
 
 <template>
   <nav ref="bar" class="page-mobile-bar" :aria-label="t.mobile.actions">
-    <button type="button" class="page-mobile-action" aria-current="page" @click="emit('read')"><AtlasIcon name="book" :size="20" /><span>{{ t.mobile.read }}</span></button>
+    <button type="button" class="page-mobile-action" :aria-current="locked || !lockable ? 'page' : undefined" @click="emit('read')"><AtlasIcon name="book" :size="20" /><span>{{ t.mobile.read }}</span></button>
     <button v-if="discussion !== null" type="button" class="page-mobile-action" :aria-label="shell.common.discussionCount(discussion, unread)" data-page-mobile-discussion @click="emit('discussion')">
       <span class="page-mobile-icon"><AtlasIcon name="quote" :size="20" /><Transition name="page-mobile-count" mode="out-in"><span v-if="badge()" :key="badge()" class="page-mobile-count discussion-count" :data-fresh="unread > 0 || undefined" aria-hidden="true">{{ badge() }}</span></Transition></span><span>{{ t.mobile.discussion }}</span></button>
     <button v-if="canAsk" type="button" class="page-mobile-action" @click="emit('ask')"><CommandIcon name="ai" :size="20" /><span>{{ t.mobile.assistant }}</span></button>
