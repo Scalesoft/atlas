@@ -58,6 +58,14 @@ public sealed class PageListing
         return any != Guid.Empty;
     }
 
+    /// <summary>Which of the pages the account lists, with its document role on each.</summary>
+    public async Task<IReadOnlyDictionary<Guid, int>> ListedAsync(UserAccount actor, IReadOnlyCollection<Guid> pageIds, CancellationToken ct)
+    {
+        return pageIds.Count == 0 ? new Dictionary<Guid, int>() : (await ListedPages(actor)
+            .And(GrantQueryLimits.InChunks(Projections.Property<PageAccessEntry>(x => x.PageId), pageIds.Distinct().ToArray()))
+            .ListAsync(ct)).ToDictionary(x => x.PageId, x => x.Role);
+    }
+
     /// <summary>Spaces in which the account has at least one listed page.</summary>
     public async Task<IList<Guid>> SpacesWithListedPagesAsync(UserAccount actor, CancellationToken ct)
     {

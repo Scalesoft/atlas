@@ -10,11 +10,13 @@ public sealed class GetAccessAuditHandler
     private const long CoverageVersion = 22;
     private readonly ISession m_session;
     private readonly IContentAccess m_access;
+    private readonly PageListing m_listing;
 
-    public GetAccessAuditHandler(ISession session, IContentAccess access)
+    public GetAccessAuditHandler(ISession session, IContentAccess access, PageListing listing)
     {
         m_session = session;
         m_access = access;
+        m_listing = listing;
     }
 
     public async Task<AccessAuditList> Handle(GetAccessAudit query, CancellationToken ct)
@@ -33,7 +35,8 @@ public sealed class GetAccessAuditHandler
             before = value;
         }
         var actor = await m_access.LockActorAsync(null, ct);
-        if (!query.Mine && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
+        var wikiAdmin = await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct);
+        if (!query.Mine && !wikiAdmin)
         {
             throw new ApiException(403, "Audit přístupů je dostupný pouze správci wiki.");
         }
@@ -65,6 +68,12 @@ public sealed class GetAccessAuditHandler
         // One row over the page size answers "has more" without a second count.
         var page = await rows.OrderBy(x => x.Id).Desc.Take(query.Limit + 1).ListAsync(ct);
         var items = page.Take(query.Limit).Select(x => x.ToDto()).ToArray();
+        if (!wikiAdmin)
+        {
+            // The title is today's, not the event's: a page the account no longer lists keeps its entry without it.
+            var listed = await m_listing.ListedAsync(actor, items.Select(x => x.PageId).OfType<Guid>().ToArray(), ct);
+            items = items.Select(x => x.PageId is { } id && !listed.ContainsKey(id) ? x with { PageTitle = null } : x).ToArray();
+        }
         // A schema without the journal row reports the same 0001-01-01 the raw scalar produced.
         var coverage = await m_session.GetAsync<AccessAuditCoverage>(CoverageVersion, ct);
         return new AccessAuditList(items, page.Count > query.Limit, page.Count > query.Limit ? items[^1].Id : null, coverage?.AppliedAt ?? default);
