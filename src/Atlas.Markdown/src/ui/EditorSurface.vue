@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch 
 import type { MarkdownOutlineMode, MarkdownOutlineOptions } from './outline'
 import type { MarkdownEditorController, MarkdownProfile } from '../core'
 import { handleMarkdownFileDrop, markdownFileDropErrorEvent, markdownFileDropStateEvent, markdownImportNoticeEvent, markdownInputErrorEvent, markdownRemoteRemovalEvent } from '../core'
+import { imageUploadErrorEvent } from '../features/images/uploadService'
 import type { MarkdownImportDegradedPart, MarkdownImportNoticeDetail, MarkdownRemoteRemovalDetail } from '../core'
 import { createMarkdownOverlayOwnerId } from '../core/overlay'
 import { editorForController } from '../core/internal'
@@ -139,11 +140,13 @@ function onDropState(event: Event) {
 watch(shell, (next, previous) => {
   previous?.removeEventListener(markdownFileDropErrorEvent, onDropError)
   previous?.removeEventListener(markdownInputErrorEvent, onInputError)
+  previous?.removeEventListener(imageUploadErrorEvent, onInputError)
   previous?.removeEventListener(markdownFileDropStateEvent, onDropState)
   previous?.removeEventListener(markdownImportNoticeEvent, onImportNotice)
   previous?.removeEventListener(markdownRemoteRemovalEvent, onRemoteRemoval)
   next?.addEventListener(markdownFileDropErrorEvent, onDropError)
   next?.addEventListener(markdownInputErrorEvent, onInputError)
+  next?.addEventListener(imageUploadErrorEvent, onInputError)
   next?.addEventListener(markdownFileDropStateEvent, onDropState)
   next?.addEventListener(markdownImportNoticeEvent, onImportNotice)
   next?.addEventListener(markdownRemoteRemovalEvent, onRemoteRemoval)
@@ -190,6 +193,7 @@ function onKeydown(event: KeyboardEvent) {
 onBeforeUnmount(() => {
   shell.value?.removeEventListener(markdownFileDropErrorEvent, onDropError)
   shell.value?.removeEventListener(markdownInputErrorEvent, onInputError)
+  shell.value?.removeEventListener(imageUploadErrorEvent, onInputError)
   shell.value?.removeEventListener(markdownFileDropStateEvent, onDropState)
   shell.value?.removeEventListener(markdownImportNoticeEvent, onImportNotice)
   shell.value?.removeEventListener(markdownRemoteRemovalEvent, onRemoteRemoval)
@@ -235,10 +239,13 @@ const teleportTarget = computed(() => shell.value?.ownerDocument.body)
             {{ state.error.kind === 'content' ? surfaceStrings.contentUnsafeError : surfaceStrings.projectionFailedError }}
             {{ state.error.message }}
           </p>
-          <p v-if="inputError" class="md-drop-error" role="alert">{{ inputError }}</p>
+          <p v-if="inputError" class="md-drop-error md-dismissible" role="alert">
+            <span>{{ inputError }}</span>
+            <button type="button" class="md-btn" :aria-label="markdownStrings.close" @click="inputError = ''"><CloseIcon /></button>
+          </p>
           <p v-if="dropPending" class="md-drop-status" role="status">{{ surfaceStrings.droppingFiles(dropPending) }}</p>
           <ImportNotice v-if="importNotice" :parts="importNotice" @dismiss="importNotice = null" />
-          <p v-if="removal" class="md-drop-status md-removal-notice" role="status" data-testid="markdown-remote-removal">
+          <p v-if="removal" class="md-drop-status md-dismissible md-removal-notice" role="status" data-testid="markdown-remote-removal">
             <span>{{ removal.message }}</span>
             <button type="button" class="md-btn" @click="restoreRemoved">{{ surfaceStrings.restoreRemovedBlock }}</button>
             <button type="button" class="md-btn" :aria-label="markdownStrings.close" @click="removal = null"><CloseIcon /></button>
@@ -325,8 +332,9 @@ const teleportTarget = computed(() => shell.value?.ownerDocument.body)
 }
 .md-drop-error { color: var(--danger, #b42318); font-size: 13px; }
 .md-drop-status { color: var(--text-dim, #64748b); font-size: 13px; }
-.md-removal-notice { display: flex; align-items: center; gap: 8px; color: var(--text, #1f2933); }
-.md-removal-notice > span { flex: 1; }
+.md-dismissible { display: flex; align-items: center; gap: 8px; }
+.md-dismissible > span { flex: 1; }
+.md-removal-notice { color: var(--text, #1f2933); }
 .md-editor-presence { display: flex; align-items: center; min-height: 22px; margin: 8px 16px 0; }
 .md-editor[data-variant="compact"] .editor-body {
   font-size: 14px;
