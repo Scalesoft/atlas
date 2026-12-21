@@ -36,10 +36,10 @@ defineExpose({ focusEnd: () => field.value?.focusEnd() });
 <template>
   <h1 v-if="readonly" class="document-title" v-bind="$attrs"><PageIcon :decoration="decoration" :size="26" /><InlineMarkdown :text="modelValue" /></h1>
   <!-- The field keeps the heading's geometry (3.6-A): the icon before the text and the same box, so locking or unlocking moves no text. -->
-  <!-- A writer's page has no h1 to land on after a navigation (keyboard/navigation.ts landFocus): the field itself is the place, the
+  <!-- The box is the page's level-1 heading for assistive technology. A navigation (keyboard/navigation.ts landFocus) lands on the field, the
        caret at its end, so typing goes on with the title and Enter into the text (F4: the box held focus and keys did nothing).
        A page with a title and text puts the caret into its text instead (App.vue openPage), so a slip never renames the page. -->
-  <div v-else class="document-title document-title-input" v-bind="rootAttrs"><PageIcon :decoration="decoration" :size="26" /><InlineMarkdown v-if="!ready" class="document-title-pending" :text="modelValue" /><InlineMarkdownField
+  <div v-else class="document-title document-title-input" role="heading" aria-level="1" v-bind="rootAttrs"><PageIcon :decoration="decoration" :size="26" /><InlineMarkdown v-if="!ready" class="document-title-pending" :text="modelValue" /><InlineMarkdownField
     ref="field"
     class="document-title-text"
     :class="{ 'is-pending': !ready }"

@@ -126,3 +126,10 @@ describe("document title", () => {
     expect(view.get("h1").classes()).toContain("custom");
   });
 });
+
+describe("document title heading", () => {
+  it("is a level-1 heading for assistive technology while a writer edits it", () => {
+    wrapper = mount(DocumentTitle, { props: { modelValue: "Dokumentace" }, attachTo: document.body });
+    expect(wrapper.get("[role=heading]").attributes("aria-level")).toBe("1");
+  });
+});
