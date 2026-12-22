@@ -85,6 +85,21 @@ it("asks through the editor before leaving a page whose typing waits behind a lo
   expect(app.findComponent(DocumentEditor).exists()).toBe(false);
 });
 
+it("asks before leaving while a component's table holds a value it could not write, and drops it only when told to", async () => {
+  const app = await start();
+  const cell = document.body.appendChild(document.createElement("div"));
+  try {
+    cell.dataset.mdDraft = "";
+    expect(closesQuietly()).toBe(false);
+    await leave(app);
+    dialogButton("Zůstat")!.click(); await flushPromises();
+    expect(app.findComponent(DocumentEditor).exists()).toBe(true);
+    await leave(app);
+    dialogButton("Zahodit")!.click(); await flushPromises(); await flushPromises();
+    expect(app.findComponent(DocumentEditor).exists()).toBe(false);
+  } finally { cell.remove(); }
+});
+
 it("offers held text wherever the reader is until it is copied, and the tab asks before closing meanwhile", async () => {
   const app = await start();
   await leave(app);

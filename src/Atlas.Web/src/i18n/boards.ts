@@ -185,6 +185,7 @@ const cs = {
     discard: (blocked: number) => `Načíst tabuli znovu a zahodit změny (${blocked})`,
   },
   block: {
+    valueLost: (texts: string) => `Nezapsaná hodnota: ${texts}`,
     label: "Komponenta na tabuli",
     readText: "Čtení textu tabule",
     view: "Blok tabule",

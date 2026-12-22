@@ -183,6 +183,7 @@ const en: BoardsMessages = {
     discard: (blocked: number) => `Reload the board and discard changes (${blocked})`,
   },
   block: {
+    valueLost: (texts: string) => `Value not saved: ${texts}`,
     label: "Component on the board",
     readText: "Reading the board text",
     view: "Board block",

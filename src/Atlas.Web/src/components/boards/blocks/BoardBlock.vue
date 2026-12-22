@@ -3,6 +3,7 @@ import t from "../../../i18n/boards";
 import { computed, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, ref, shallowRef, watch } from "vue";
 import { MarkdownEditor } from "@atlas/markdown/vue";
 import { markdownOverlaysFor, markdownStrings, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from "@atlas/markdown/core";
+import { toast } from "vue-sonner";
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import "@atlas/markdown/styles/base.css";
@@ -467,6 +468,9 @@ function finish(taken = false) {
   clearTimeout(opening);
   savePause.cancel();
   hold(false);
+  // A chart's value that could not be written goes with this editor; its table may be in the panel beside the item.
+  const lost = [...document.querySelectorAll("[data-md-draft]")].map(cell => cell.textContent).join(", ");
+  if (lost) toast.warning(t.block.valueLost(lost));
   // A session not holding the document yet (joining, its editor not ready): nothing could be typed, and the stand-in's value is old.
   // One that joins again held this person's writing before (its item deleted: the board hands it over).
   const sharing = !props.insert && !!props.itemId && !!props.host.liveBlock && !shared.failure.value;

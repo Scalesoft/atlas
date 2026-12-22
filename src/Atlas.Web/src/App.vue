@@ -1648,7 +1648,10 @@ function completeSetup() {
 const documentDraft = () => !!editor.value && (detailDirty.value || sourceDirty.value || !!collaborationStatus.value?.unsent);
 /** Something is still being saved or set up: the reader stays until it is done. */
 const leaveBlocked = () => moduleSetup.value || profilePending.value || profileBusy.value || templateBusy.value || pdfExportBusy.value;
-const unsaved = () => settingsDirty.value || pdfExportDirty.value || profileDirty.value || appearanceDirty.value || templateDirty.value;
+/** A value a component's table could not write (a chart's „12abc“) is held only by its cell (the editor's tableField.ts); once dropped it does not ask again on the way. */
+let cellDropped = false;
+const cellDraft = () => !cellDropped && !!document.querySelector("[data-md-draft]");
+const unsaved = () => cellDraft() || settingsDirty.value || pdfExportDirty.value || profileDirty.value || appearanceDirty.value || templateDirty.value;
 /**
  * Whether the reader may go on now. The page asks nothing (3.6-B, decision 7): its last changes go as a checkpoint on the way, and
  * the session goes on without its editor until the server has them (editor/unsentText); only a lost connection makes the editor ask. Only a component with an unconfirmed input asks, for itself; other unsaved work
@@ -1663,6 +1666,7 @@ function confirmLeave(fromHistory: boolean, resume?: () => void) {
   }
   if (documentDraft()) { askComponentDraft(fromHistory, resume); return false; }
   if (unsaved()) { askLeave(fromHistory, resume); return false; }
+  cellDropped = false;
   leaveCheckpoint();
   return true;
 }
@@ -2387,6 +2391,7 @@ async function saveAndLeave() {
 function discardAndLeave() {
   const next = leaveRequest.value;
   leaveRequest.value = null;
+  cellDropped = true;
   settingsDirty.value = false;
   templateDirty.value = false;
   if (pdfExportDirty.value) { pdfExportDirty.value = false; pdfExportOpen.value = false; }
@@ -4704,7 +4709,7 @@ function globalKeys(event: KeyboardEvent) {
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   // Live edits the server has not acknowledged yet (reconnecting, offline or refused) exist only in this tab.
-  if ((collaborationStatus.value?.pendingChanges ?? 0) > 0 || unsentTextLeft() || documentDraft() || hasUnsavedWork() || titleDirty() || settingsDirty.value || pdfExportDirty.value || pdfExportBusy.value || profileDirty.value || appearanceDirty.value || profilePending.value || profileBusy.value || templateDirty.value || templateBusy.value) {
+  if ((collaborationStatus.value?.pendingChanges ?? 0) > 0 || unsentTextLeft() || documentDraft() || cellDraft() || hasUnsavedWork() || titleDirty() || settingsDirty.value || pdfExportDirty.value || pdfExportBusy.value || profileDirty.value || appearanceDirty.value || profilePending.value || profileBusy.value || templateDirty.value || templateBusy.value) {
     event.preventDefault();
     event.returnValue = "";
   }

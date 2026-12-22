@@ -229,10 +229,12 @@ function fieldExtensions(options: MarkdownTableFieldOptions, component: { grid: 
             const caret = state.selection instanceof TextSelection ? state.selection.head : -1
             return DecorationSet.create(state.doc, cells(state.doc).flatMap(({ row, column, pos, cell }) => {
               const end = pos + cell.nodeSize
+              // A value held only here: the host asks before the person leaves it.
+              const draft = isDraft(cell) ? [Decoration.node(pos, end, { 'data-md-draft': '' })] : []
               const error = cell.attrs.written === null || caret > pos && caret < end ? null : cellError?.(row, column, cell.textContent)
-              if (!error) return []
+              if (!error) return draft
               // The message is drawn by the paragraph's own ::after: no element the caret or a click could end up in.
-              return [Decoration.node(pos, end, { 'aria-invalid': 'true' }), Decoration.node(pos + 1, end - 1, { 'data-error': error })]
+              return [...draft, Decoration.node(pos, end, { 'aria-invalid': 'true' }), Decoration.node(pos + 1, end - 1, { 'data-error': error })]
             }))
           },
           // Excel, Google Sheets, a page's table and a plain list all give their cells as tab-separated text; formatting has no place here.

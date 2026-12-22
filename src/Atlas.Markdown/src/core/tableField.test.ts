@@ -134,10 +134,12 @@ describe('table field', () => {
     const onInput = vi.fn(), { field, editor, caret } = mount({ cellError, onInput })
     const shown = () => [...field.element.querySelectorAll<HTMLElement>('td[aria-invalid=true] p')].map(item => item.dataset.error)
     caret(1, 1); editor.commands.insertContent('x'); expect(shown()).toEqual([])
+    // The host asks before leaving while a value is only here, also with the caret still in it.
+    expect([...field.element.querySelectorAll('[data-md-draft]')].map(cell => cell.textContent)).toEqual(['x10'])
     expect(onInput).not.toHaveBeenCalled(); expect(field.grid).toEqual(start); expect(field.drafts![1]).toEqual(['Leden', 'x10', '1'])
     caret(1, 0); expect(shown()).toEqual(['není číslo'])
     const { drafts } = field; field.drafts = null
-    expect(field.element.textContent).not.toContain('x10'); expect(field.drafts).toBeNull()
+    expect(field.element.textContent).not.toContain('x10'); expect(field.drafts).toBeNull(); expect(field.element.querySelector('[data-md-draft]')).toBeNull()
     field.drafts = drafts; expect(shown()).toEqual(['není číslo']); expect(field.grid).toEqual(start)
   })
   it('joins typing on in a word of one cell into one step, never typing elsewhere or another change', () => {
