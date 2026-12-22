@@ -56,7 +56,7 @@ const plugins: Plugins = {
     fromTableActionLabel: "Chart from table selection",
     fromTableActionDescription: "Select the header, labels and numeric values.",
     fromTableDefaultTitle: "Chart from table",
-    notANumber: (value) => `“${value}” is not a number. Use for example 1,234.50.`,
+    notANumber: (value) => `“${value}” is not a number. Use for example 1\u00a0234.50.`,
     numberTooLarge: "The number is too large.",
     gridNeedsHeaderAndRows: "The chart needs a header and 1–200 data rows.",
     gridNeedsLabelsAndSeries: "The chart needs labels and 1–20 data series.",
