@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Atlas.Server.Platform.Jobs;
 using System.Security.Claims;
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Antiforgery;
 
 namespace Atlas.Server.Platform.Logs;
 
@@ -77,7 +78,8 @@ public sealed class AppLogQueue(AppLogOptions options)
 /// <summary>
 /// Puts what ILogger writes into <see cref="AppLogQueue"/>: on the calling thread only the level check, the formatting, the request's
 /// trace id and account and the job run of the scope; redaction, exception text and the database are the writer's. The scopes are the
-/// factory's (ISupportExternalScope), so a run's scope reaches every logger the run uses.
+/// factory's (ISupportExternalScope), so a run's scope reaches every logger the run uses. A refused or cancelled request is left out
+/// (<see cref="AppLogger.IsAnswer"/>).
 /// </summary>
 [ProviderAlias("AppLog")]
 public sealed class AppLogProvider(AppLogQueue queue, AppLogOptions options, IHttpContextAccessor http) : ILoggerProvider, ISupportExternalScope
@@ -132,9 +134,23 @@ public sealed class AppLogProvider(AppLogQueue queue, AppLogOptions options, IHt
                 return;
             }
             var context = provider.Http.HttpContext;
+            if (exception is not null && IsAnswer(state, exception, context))
+            {
+                return;
+            }
             var user = Guid.TryParse(context?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;
             provider.Queue.Write(new AppLogEntry(DateTime.UtcNow, logLevel, category, eventId.Id == 0 ? null : eventId.Id, formatter(state, exception), exception,
                 Activity.Current?.TraceId.ToHexString() ?? context?.TraceIdentifier, user, provider.JobRunId()));
+        }
+
+        /// <summary>What the caller was answered, no failure of the server: a refusal (ApiException), a request its caller cancelled, a
+        /// token antiforgery cannot read. Wolverine logs every failed inline invocation as an Error with this one template
+        /// (Executor.InvokeAsync); its line of a message a queue delivered is another and stays, as nobody else reports that failure.</summary>
+        private static bool IsAnswer<TState>(TState state, Exception exception, HttpContext? context)
+        {
+            return exception is AntiforgeryValidationException
+                || state is IReadOnlyList<KeyValuePair<string, object?>> { Count: > 0 } values && values[^1].Value is "Invocation of {Message} failed!"
+                    && (exception is ApiException { Status: < 500 } || context is not null && RequestErrorHandling.IsCallerGone(context, exception));
         }
     }
 }

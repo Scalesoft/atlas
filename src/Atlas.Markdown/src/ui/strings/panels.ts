@@ -56,7 +56,7 @@ export const panelsStrings: PanelsStrings = registerMarkdownStrings('panels', {
   editorFailed: 'Editor zdroje se nepodařilo načíst. Text zůstává dostupný jen pro čtení.',
   readOnly: 'Zdroj stránky je jen pro čtení.',
   saving: 'Ukládá se zdroj stránky…',
-  loadFailed: 'Zdroj stránky se nepodařilo připravit. Zkontrolujte připojení a zkuste to znovu.',
+  loadFailed: 'Zdroj stránky se nepodařilo připravit. Zkuste to znovu; když to nepomůže, upravte stránku v editoru.',
   noticeSaved: 'Zdroj stránky byl uložen.',
   noticeUnchanged: 'Obsah stránky se nezměnil.',
   noticeInvalid: 'Zdroj obsahuje chyby. Opravte je a použijte změny znovu.',

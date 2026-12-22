@@ -180,6 +180,8 @@ export interface PublicationCheckSource {
   page: () => SavedPage | null | undefined;
   /** Saves the page again after the server answered 409 (the saved version moved on); `false` = not saved. */
   save: () => Promise<boolean>;
+  /** The page's parent when readers do not see it: they will find the page in the root of the space. */
+  unpublishedParent?: () => { id: string; title: string } | undefined;
   budgetMs?: number;
   examples?: SecretExamples;
   /** The server part; tests replace it. */
@@ -212,7 +214,9 @@ export function createPublicationChecks(source: PublicationCheckSource): () => P
   return () => {
     const page = source.page();
     if (!page) return null;
-    const local = localFindings(page.contentJson, { pageId: page.id, examples: source.examples });
+    const local = localFindings(page.contentJson, { pageId: page.id, examples: source.examples }), parent = source.unpublishedParent?.();
+    if (parent) local.push({ id: `parent:${parent.id}`, severity: "info", text: t.pub.parentUnpublished(plainTitle(parent.title)),
+      openHref: buildShellHashEncoded({ view: "page", pageId: parent.id }) });
     const deadline = Date.now() + budget;
     const server = (async (): Promise<readonly PublicationCheck[]> => {
       try {

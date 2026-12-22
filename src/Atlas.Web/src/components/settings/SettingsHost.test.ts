@@ -125,6 +125,11 @@ describe("SettingsHost", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(wrapper.get("[data-surface]").attributes("data-surface")).toBe("security/overview");
 
+    // The shell asks with the same answers and learns that something stayed unsaved.
+    const shell = wrapper.vm as unknown as { canSave: boolean; save: () => Promise<boolean> };
+    expect(shell.canSave).toBe(true);
+    expect(await shell.save()).toBe(false);
+
     finishes = true;
     await leave();
     expect(wrapper.get("[data-surface]").attributes("data-surface")).toBe("security/networks");

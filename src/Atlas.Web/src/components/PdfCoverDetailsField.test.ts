@@ -22,7 +22,7 @@ it("offers presets, keeps the details in the server's order and shows the cover 
   const state = field(["revision", "state", "revisionDate", "exportedAt", "pageId"]);
   expect(preset()).toBe("all");
   expect(paper()).toContain("Příručka Acme Care");
-  expect(paper()).toContain("Revize 12");
+  expect(paper()).toContain("Verze 12");
   expect(paper()).toContain("ID stránky");
   // The PDF carries no product branding, on the cover or in the page header.
   expect(paper()).not.toMatch(/ATLAS/);
@@ -38,6 +38,6 @@ it("offers presets, keeps the details in the server's order and shows the cover 
 
   await wrapper!.get("[data-pdf-cover-preset] [data-value=none]").trigger("click"); await nextTick();
   expect(state.value).toEqual([]);
-  expect(paper()).not.toContain("Revize 12");
+  expect(paper()).not.toContain("Verze 12");
   expect(paper()).toContain("Zdravotnictví · Dokumentace");
 });

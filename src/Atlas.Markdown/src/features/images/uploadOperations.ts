@@ -146,7 +146,8 @@ export function createImageUploadTargetsPlugin(editor: Editor): Plugin<Targets> 
                   removeTarget(id)
                   view.dom.dispatchEvent(new CustomEvent(imageUploadErrorEvent, {
                     bubbles: true,
-                    detail: { message: error instanceof RangeError ? error.message : imagesStrings.uploadFailed, error },
+                    // The host's own words („max 10 MB“); a TypeError is fetch's „Failed to fetch“.
+                    detail: { message: error instanceof Error && !(error instanceof TypeError) && error.message || imagesStrings.uploadFailed, error },
                   }))
                 }
                 return false

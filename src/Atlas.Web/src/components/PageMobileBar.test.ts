@@ -17,7 +17,10 @@ describe("PageMobileBar", () => {
     expect(writer.get("[data-page-mobile-lock]").attributes()).toMatchObject({ "aria-pressed": "true", "aria-label": "Odemknout úpravy" });
     for (const button of buttons) await button.trigger("click");
     expect(Object.keys(writer.emitted())).toEqual(expect.arrayContaining(["read", "ask", "favorite", "lock"]));
+    // „Číst“ is the current mode only while the page is read, not while it is edited (SHELL-19).
+    expect(writer.find("button[aria-current]").exists()).toBe(true);
     await writer.setProps({ locked: false });
+    expect(writer.find("button[aria-current]").exists()).toBe(false);
     expect(writer.get("[data-page-mobile-lock]").attributes("aria-label")).toBe("Zamknout úpravy");
   });
 

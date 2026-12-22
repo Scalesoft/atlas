@@ -92,7 +92,7 @@ describe("personal navigation and exports", () => {
     expect(app.get('.document-status').text()).toBe('');
     expect(app.get('.workspace-bar').attributes('data-publication')).toBe('draft');
     expect(app.get('[data-publication-state="draft"]').text()).toContain('Koncept – čtenáři vidí');
-    await button(app, 'Zveřejnit změny').trigger('click'); await settle();
+    await button(app, 'Publikovat změny').trigger('click'); await settle();
     const publish = fetchMock.mock.calls.find(([path]) => String(path).endsWith('/publish'))!;
     expect(JSON.parse(publish[1]!.body as string)).toMatchObject({ expectedVersion: 2 });
     expect(toasted).toHaveBeenCalledWith('Stránka byla publikována.', expect.anything());
@@ -106,7 +106,7 @@ describe("personal navigation and exports", () => {
       if (path === '/api/pages/page-1' && init?.method === 'PUT') return Promise.resolve(response({ ...page, version: 2 }));
       if (path === '/api/pages/page-2') return Promise.resolve(response({ ...page, id: 'page-2', title: 'Druhý článek', isPublished: false, publishedVersion: null }));
     });
-    await button(app, 'Zveřejnit změny').trigger('click'); await settle();
+    await button(app, 'Publikovat změny').trigger('click'); await settle();
     expect(toasted).toHaveBeenCalledWith('Stránka byla publikována.', expect.anything());
     const target = app.findAll('.tree-page').find(link => link.text().includes('Druhý článek'))!;
     await target.trigger('click'); await settle();
@@ -286,7 +286,7 @@ describe("personal navigation and exports", () => {
     finish(response({ ...page, version: 2 })); await settle();
     expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/export"))).toBe(false);
     expect(app.text()).toContain("Během ukládání přibyly další změny. Spusťte export znovu.");
-    expect(app.get(".document-status").text()).toContain("Během ukládání přibyly další změny");
-    expect(button(app, 'Stáhnout neuložené změny').exists()).toBe(true);
+    // A failed export is not the page's save error (FE-4).
+    expect(app.get(".document-status").text()).not.toContain("Během ukládání přibyly další změny");
   });
 });

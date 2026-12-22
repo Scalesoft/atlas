@@ -164,7 +164,7 @@ public sealed class UpdateRequirementHandler(RequirementPageWriter writer, Requi
     }
 
     /// <summary>The date a block marked done gets (spec §2.1), in the wiki's time zone.</summary>
-    internal static DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/Prague"));
+    internal static DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, AtlasTime.Zone));
 }
 
 /// <summary>The page is opened for editing first, so a page the actor may not edit answers the same wherever it is; then the catalog

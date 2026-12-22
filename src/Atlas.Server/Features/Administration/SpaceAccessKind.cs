@@ -69,7 +69,7 @@ public sealed class SpaceAccessKind : IAccessKind, IAccessGrantWriter
         // A person's level is the SpaceRoles decision every space check uses; an inactive account has none.
         var roles = account is null ? null : await m_roles.EffectiveAsync(account, ct);
         var inherited = await InheritingPagesAsync(spaces.Keys.ToArray(), ct);
-        return spaces.Values.OrderBy(s => s.Name, StringComparer.CurrentCulture).ThenBy(s => s.Id).Select(space =>
+        return spaces.Values.OrderBy(s => s.Name, CzechOrder.Titles).ThenBy(s => s.Id).Select(space =>
         {
             var sources = rows.Where(r => r.SpaceId == space.Id).Select(r => AccessSources.Grant(r.Id, r.GroupId,
                 r.GroupId is { } g ? groups.GetValueOrDefault(g) : null, AccessLevels.FromRole(r.Role)!, r.ActiveFrom, r.StartAt,
@@ -118,7 +118,7 @@ public sealed class SpaceAccessKind : IAccessKind, IAccessGrantWriter
             var count = counts.GetValueOrDefault(id);
             return new ResourceAccessEntry(new AccessSubject(AccessPrincipal.Group, id, groups.GetValueOrDefault(id) ?? "",
                 AccessNotes.Count(count, "člen", "členové", "členů"), count), AccessSources.Level(sources), sources);
-        }).OrderBy(e => e.Subject.Name, StringComparer.CurrentCulture).ToArray();
+        }).OrderBy(e => e.Subject.Name, CzechOrder.Titles).ToArray();
 
         // Direct: the people with a grant here. Effective: also every active member of a group with a grant here, as SpaceRoles resolves them.
         var directIds = directGrants.Select(g => g.Key).ToArray();
@@ -176,7 +176,7 @@ public sealed class SpaceAccessKind : IAccessKind, IAccessGrantWriter
             var ordered = AccessSources.Ordered(sources);
             return new ResourceAccessEntry(new AccessSubject(AccessPrincipal.User, id, (string)row[1], (string)row[2], null, isActive),
                 isActive ? AccessSources.Level(ordered) : null, ordered);
-        }).OrderByDescending(e => AccessLevels.Rank(e.Level)).ThenBy(e => e.Subject.Name, StringComparer.CurrentCulture).ThenBy(e => e.Subject.Id).ToArray();
+        }).OrderByDescending(e => AccessLevels.Rank(e.Level)).ThenBy(e => e.Subject.Name, CzechOrder.Titles).ThenBy(e => e.Subject.Id).ToArray();
         var entries = groupEntries.Concat(personEntries).ToArray();
         var automatic = new[] { await AutomaticAccessRows.WikiAdminsAsync(m_session, "Mají přístup ke všem prostorům", ct) };
         return new ResourceAccess(new AccessResource(Kind.Id, space.Id.ToString(), space.Name, null, space.Id, space.Name), true, automatic,

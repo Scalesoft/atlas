@@ -56,7 +56,7 @@ public sealed class PersonalItemAccessKind(ISession session, IContentAccess cont
             var sources = AccessSources.Ordered(rows.Where(row => row.ObjectId == item.Id).Select(row => Source(row, valid, groups, who.IsUser)));
             return new AccessEntry(Kind.Id, item.Id.ToString(), item.Title ?? "", PersonalItemTargets.Label(item.TypeId), null, null, AccessSources.Level(sources),
                 sources, owners.TryGetValue(item.OwnerId!.Value, out var owner) ? $"Sdílí {owner}" : null);
-        }).OrderBy(entry => entry.Title, StringComparer.CurrentCulture).ToArray();
+        }).OrderBy(entry => entry.Title, CzechOrder.Titles).ToArray();
     }
 
     public async Task<ResourceAccess?> ForResourceAsync(Guid resourceId, AccessView view, string? query, CancellationToken ct)
@@ -81,7 +81,7 @@ public sealed class PersonalItemAccessKind(ISession session, IContentAccess cont
             var count = members.GetValueOrDefault(row.GroupId!.Value);
             return new ResourceAccessEntry(new AccessSubject(AccessPrincipal.Group, row.GroupId.Value, groups.GetValueOrDefault(row.GroupId.Value, ""),
                 AccessNotes.Count(count, "člen", "členové", "členů"), count), AccessSources.Level(sources), sources);
-        }).OrderBy(entry => entry.Subject.Kind).ThenBy(entry => entry.Subject.Name, StringComparer.CurrentCulture).ToArray();
+        }).OrderBy(entry => entry.Subject.Kind).ThenBy(entry => entry.Subject.Name, CzechOrder.Titles).ToArray();
         return new ResourceAccess(new AccessResource(Kind.Id, item.Id.ToString(), item.Title ?? "", PersonalItemTargets.Label(item.TypeId)), true,
             [new AutomaticAccess("Vlastník", $"{actor.DisplayName}: jediný sdílí, mění přístupy a maže", AccessLevels.Manage, 1)], entries, false);
     }

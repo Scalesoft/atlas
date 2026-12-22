@@ -136,6 +136,38 @@ Každá menší nebo větší verze má nadpis s kódovým jménem (`## 3.5 · P
 - Diagram, do jehož zdroje se před 5.4 vložil zkopírovaný blok téhož diagramu uprostřed řádku („Diagram (Mermaid):“ přilepené k textu řádku), nabízel „Ponechat jen první“, které nechalo zdroj rozbitý. Oprava teď vrátí původní zdroj: vložená kopie zopakuje začátek zdroje a zbytek rozděleného řádku dvakrát, ponechá se jednou (i pro vložení na začátek řádku). Nová vložení čistí už 5.4.0.
 - Promo stránka (GitHub Pages) nahrává a nasazuje ve dvou jobech: v jednom `deploy-pages` vypsal artefakty běhu dřív, než se nahraný objevil (actions/deploy-pages#458), a stránka 5.4 se nenasadila.
 
+### 5.4.2 — 2026-12-22
+
+Opravy z auditu celé aplikace (data, spolupráce, UI). Bez migrace databáze. Velké změny z auditu jsou v plánu 5.5.
+
+#### Data a živá spolupráce
+- Zápis, který nahrazuje živý dokument (koš i s podstromem, obnova verze, nahrazení zdroje, uložení bez generace, obnova zálohy z archivu), nejdřív uloží nedoručené úpravy autora jako verzi a pak proběhne (`LivePageWrites`, zámek dokumentu před databází). Úpravy kolegy zápis dál odmítnou. Opakovaný import wiki aktualizuje stránku, jejíž úpravy jsou uložené.
+- Uložení, na které někdo čeká, projde i při souběžném psaní: server uloží živý dokument sám. Zveřejní se to, co se uložilo pro kliknutí.
+- Neodeslaný text přežije odchod ze stránky, odmítnutí, odebrané právo i konec relace: sezení dokumentu doručí zbytek po zavření editoru, jinak upozornění „Kopírovat můj text“ (`unsentText.ts`). Totéž název stránky. Stav uložení říká důvod chyby, má „Zkusit znovu“ a po chybě serveru nebo sítě ukládá sám.
+- Živé úpravy, které nejde uložit (stránka nad limitem 1 MB), už nekončí opakovanými chybami úlohy na pozadí a upozorněním správci. Zůstanou v živém záznamu a neblokují koš ani obnovu svému autorovi.
+- Úklid koše nechá kontakty aktivních účtů, kontakty s hodnocením znalostí a objekty s komentáři.
+
+#### Tabule
+- Text s editorem, který přešel bez spojení do čtení, si nechá klávesy a tabule řekne, že je psaní pozastavené. Text psaný do prvku, který kolega smazal, nebo příliš dlouhý text se vrátí autorovi. Dávka odmítnutá kvůli smazanému prvku pokračuje bez něj.
+- Puštění prvku zapisuje jen to, co se změnilo, „Zpět“ vrátí krok, u kterého stojí, nebo řekne proč ne. Posuny šipkami se odešlou při zavření i skrytí karty. Tabule obnovená z koše se znovu otevře živě.
+- Tabuli jde přejmenovat ve stromu (F2, nabídka řádku, dvojklik).
+
+#### Editor
+- Data grafu se upravují v tabulce stránky (`createMarkdownTableField`: stejné uzly, lišty, tažení, nabídky a styly) přímo v rozbalené části „Data grafu“. Nejsou už podruhé v panelu nad ní. Na tabuli, kde je prvek pevně velký a kreslí se v měřítku tabule, se tatáž tabulka otevře v panelu vedle grafu, na telefonu zdola. Platné změny se zapisují hned, neplatná buňka zůstane označená (odchod se na ni zeptá, tabule po konci úprav řekne, co se nezapsalo), kroky zpět jsou v historii stránky. Graf napojený na tabulku vede na svůj zdroj a dá se od něj odpojit.
+- Vložený text, seznamy, tabulky a soubory dorazí celé (Word, Outlook, Excel, Google Docs, GitHub). Psaní nemění data, volby příkazů a názvy souborů; čte `[text](adresa)`, `- [ ]` a `1)`. Příkazy bloků a Ctrl+A pracují s výběrem.
+- Pravé tlačítko nechá nabídku prohlížeče (pravopis, vložení), kde Atlas nemá co nabídnout. V buňce tabulky nabídne řádek a sloupec.
+- Na telefonu zůstane kurzor nad spodní lištou (`scroll-margin-bottom` editoru) a úchyt bloku se kreslí pod lištami stránky. Tlačítka OpenAPI jsou v tmavém režimu čitelná.
+- Tisk z prohlížeče obsahuje jen článek s celými tabulkami.
+
+#### Rozhraní, nastavení a přístup
+- Odchod s neuloženou změnou nabídne uložení v nastavení, profilu i průvodcích. Souběžná změna nesmaže, co člověk napsal, a pojmenuje pole změněná oběma. Token a klíč zůstanou v poli, dokud se neuloží.
+- Zpět zavře nejdřív dok, zásuvku nebo historii. Záložka prohlížeče a položka historie nesou název zobrazeného místa. Nová stránka se ptá na název, pak na místo a obsah. Nízké okno a telefon mají dostupné celé menu. Horní lišta stránky se vejde i na dotykový tablet: koncept je tam jedním slovem a zámek ikonou.
+- Požadavek: tlačítko pod nabídkou jmen („Čeká na vstup“) přijme klik, i když je nabídka otevřená. Dřív se zavřela už při stisku, tlačítko uskočilo a volba se neuložila (`PartyInput`).
+- Přihlášení, aktivace a heslo píší chybu u pole v jazyce wiki. Texty serveru ve správě odpovídají jazyku čtenáře. Stejné věci mají jedno pojmenování.
+- Přístup stránky, vlastní karta, audit a fronty konceptů neprozradí stránky a prostory, které účet nevidí. Cizí odpovídají 404 jako neexistující.
+- Aktivita počítá jednu změnu na verzi stejně jako profil a domovská stránka, čísla jsou proto nižší. Projekty YouTracku se vybírají podle názvu. Jména se všude řadí česky.
+- Rozpočet eager balíku 329,1 → 334,6 KiB: ochrana neodeslaného textu, návrat přihlášení a stav uložení musí být v prohlížeči i bez serveru.
+
 ## 5.3 · Vivid Vanilla
 
 *5.3.0 — 2026-12-01*

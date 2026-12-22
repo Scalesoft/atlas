@@ -113,6 +113,8 @@ export interface CollabHandle {
   attachEditor(editor: Editor): void
   /** Suspend projection rendering without disconnecting the shared document. */
   detachEditor(): void
+  /** V1 only: the person left for good while changes still wait for the server; the outbox goes on until `destroy`. */
+  leave?: () => void
   /** V2 only: await already captured local journal commits, independently of server ACKs. */
   flushLocal?: () => Promise<void>
   /** Tear down provider + doc. Call from the consumer's onBeforeUnmount. */
@@ -213,6 +215,7 @@ export function useCollab(opts: UseCollabOptions): CollabHandle {
     peers,
     attachEditor,
     detachEditor: () => provider?.detachEditor(),
+    ...(provider instanceof SignalRYjsProvider ? { leave: () => (provider as SignalRYjsProvider).leave() } : {}),
     ...(provider instanceof DurableSignalRYjsProvider ? { flushLocal: () => (provider as DurableSignalRYjsProvider).flushLocal() } : {}),
     destroy,
   }

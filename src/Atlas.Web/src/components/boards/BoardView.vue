@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import t from "../../i18n/boards";
+import shell from "../../i18n/shell";
 import shellMore from "../../i18n/shell-more";
 import { computed, markRaw, nextTick, onBeforeUnmount, onUnmounted, provide, reactive, ref, shallowRef, watch } from "vue";
 import type { BoardBlockNode, BoardEdit } from "../../boards/boardApi";
 import type { BoardItem } from "../../boards/boardModel";
 import { youtrackResolver, type PickedObject } from "../../boards/boardBlockNodes";
-import { boardBlockSchema, boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
+import { blockMarkdown, boardBlockSchema, boardContextBlockHost, boardTextDocument, contactsOnBoard, type BoardBlockHost } from "../../boards/editorBlocks";
 import { useModules } from "../../composables/useModules";
 import { kindOfNode, watchOverviewLevels, type OverviewBoardItem } from "../../overview/overviewKinds";
 import { useToast } from "../../composables/useToast";
@@ -15,11 +16,12 @@ import { useWorkspacePanel } from "../../composables/useWorkspacePanel";
 import type { YouTrackIssue } from "@atlas/markdown/plugins/youtrack";
 import { loadMarkdownDialect } from "@atlas/markdown/core";
 import { boardBatchStore } from "../../boards/boardBatchStore";
-import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem } from "../../boards/boardSession";
+import { createBoardSession, type BoardSessionDeps, type BoardSessionState, type BoardViewItem, type LostText } from "../../boards/boardSession";
 import { editedPage } from "../../boards/pageEditing";
 import { editorUndo } from "../../boards/editorUndo";
+import type { HeldText } from "../../editor/liveDocument";
 import { lazyComponent } from "../../lazyComponent";
-import { holdUnsavedWork } from "../../lib/unsavedWork";
+import { draftKeeper, drafts, holdUnsavedWork } from "../../lib/unsavedWork";
 import type { CollaborationPeer } from "../../collaborationPresence";
 import { keepPeers } from "../../composables/usePageViewPresence";
 import DocumentTitle from "../DocumentTitle.vue";
@@ -27,6 +29,7 @@ import ConflictNote from "../settings/ConflictNote.vue";
 import EmptyState from "../settings/EmptyState.vue";
 import ErrorState from "../settings/ErrorState.vue";
 import StatusBadge from "../settings/StatusBadge.vue";
+import { DisclosureGroup } from "../settings/disclosure";
 import SaveState, { type SaveStateKind } from "../SaveState.vue";
 import type { StatusTone } from "../settings/types";
 import { Button } from "../ui/button";
@@ -43,6 +46,7 @@ import { isCommentsChange } from "../../comments/commentThread";
 import AtlasIcon from "../AtlasIcon.vue";
 import { hostViewKey } from "./preview/hostView";
 import { isPlainNavigationClick, pageLink } from "../../pageLinks";
+import { maxBoardText } from "../../boards/boardText";
 import { flattenInlineMarkdown } from "./text/boardMarkdownText";
 import "../settings/settings.css";
 
@@ -65,8 +69,41 @@ interface BoardFrameMeta { spaceId: string; title: string; canEdit: boolean }
 const emit = defineEmits<{ meta: [meta: BoardFrameMeta]; peers: [peers: readonly CollaborationPeer[]]; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; sessionExpired: [] }>();
 
 const state = shallowRef<BoardSessionState>();
+/**
+ * What this person wrote and the board does not hold: into an item a colleague deleted meanwhile, or a text too long to be stored
+ * (`over`). It stays above the canvas until they restore, copy or close it, also over a visit of another page (`drafts`).
+ */
+const lostKey = `board-lost:${props.boardId}`;
+const lostTexts = ref((drafts.get(lostKey) as { change: LostText; over: boolean; copied: boolean; restoring?: boolean }[] | undefined) ?? []);
+drafts.delete(lostKey);
+const keepDraft = draftKeeper();
+function lose(change: LostText, over = false) { dropLost(change.itemId); lostTexts.value.push({ change, over, copied: false }); }
+function dropLost(itemId: string) { lostTexts.value = lostTexts.value.filter(entry => entry.change.itemId !== itemId); }
+/** Restored, a text stays until the server has it: a refused batch is dropped by the session, and the text would go with it. */
+function restoreLost(entry: (typeof lostTexts.value)[number]) {
+  // An older refusal is not this one's answer.
+  if (state.value?.rejected) session.dismissRejection();
+  const waiting = session.state.pending;
+  apply([{ type: "restore", itemId: entry.change.itemId }, entry.change]);
+  entry.restoring = session.state.pending > waiting;
+}
+watch(state, (now, before) => {
+  const restored = lostTexts.value.filter(entry => entry.restoring);
+  if (!restored.length || !now) return;
+  // Refused, or thrown away with the queue the server kept failing on; shortcut: a refusal of another change counts too, the text then only stays longer.
+  if (now.rejected || (before?.blocked && !now.pending)) for (const entry of restored) entry.restoring = false;
+  else if (!now.pending) for (const entry of restored) dropLost(entry.change.itemId);
+});
+/** How it begins, so several of them can be told apart. */
+function lostStart({ text }: LostText) { const line = flattenInlineMarkdown(text ?? "").trim(); return line && ` (${line.slice(0, 60)}${line.length > 60 ? "…" : ""})`; }
+async function copyLost(entry: (typeof lostTexts.value)[number]) {
+  const { text, props: written } = entry.change;
+  try { await navigator.clipboard.writeText(text ?? blockMarkdown(written!.block!)); entry.copied = true; toaster.success(shell.toast.revokedTextCopied); }
+  catch { toaster.error(shell.toast.revokedTextCopyFailed); }
+}
+onUnmounted(() => { const undecided = lostTexts.value.filter(entry => !entry.copied); if (undecided.length) keepDraft(lostKey, undecided.map(entry => ({ ...entry, restoring: false }))); });
 const session = createBoardSession(props.boardId, () => { state.value = session.state; },
-  { blockSchema: boardBlockSchema, ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
+  { blockSchema: boardBlockSchema, lost: texts => texts.forEach(change => lose(change)), ...props.deps, store: props.deps?.store ?? (props.accountId ? boardBatchStore(props.accountId, props.boardId) : undefined) });
 state.value = session.state;
 /** A tab whose editor the server outgrew loads the new one (its unconfirmed batches are kept, boardBatchStore). */
 function reloadPage() { window.location.reload(); }
@@ -93,12 +130,21 @@ const leaving = () => { if (document.visibilityState === "hidden") session.flush
 window.addEventListener("pagehide", session.flushOnHide);
 document.addEventListener("visibilitychange", leaving);
 onUnmounted(() => { window.removeEventListener("pagehide", session.flushOnHide); document.removeEventListener("visibilitychange", leaving); });
-onUnmounted(holdUnsavedWork(() => !!session.state.pending || holdingText.value));
+onUnmounted(holdUnsavedWork(() => !!session.state.pending || lostTexts.value.some(entry => !entry.copied) || (!!holdingText.value && holdingText.value !== "paused")));
 // The shell routes by the address (App.vue goBack / home do the same for an unavailable page).
 const goHome = () => { location.hash = "#/library/spaces"; };
 const goBack = () => { if (history.length > 1) history.back(); else goHome(); };
 // The cards' page previews follow their pages through the board's view session instead of a channel each.
 provide(hostViewKey, () => session.view);
+// The server ended the board's channel with the trash, so its return is never pushed here: as an open page does (App.vue pageGone), the
+// board is read again whenever the tab is looked at.
+watch(() => state.value?.status === "revoked", (gone, _before, onCleanup) => {
+  if (!gone) return;
+  const again = () => { if (document.visibilityState !== "hidden") session.retry(); };
+  window.addEventListener("focus", again);
+  document.addEventListener("visibilitychange", again);
+  onCleanup(() => { window.removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); });
+});
 watch(() => state.value?.signedOut, signedOut => { if (signedOut) emit("sessionExpired"); });
 // The editor reads and writes `a-` components (a contact in a note's text) only once its dialect, loaded on demand, has arrived;
 // the board waits for it as a page's editor does (DocumentEditor). Opened straight after a reload, it failed (BD-8).
@@ -111,26 +157,32 @@ void loadMarkdownDialect()
  * What the header says about the board: read-only, offline, saving, saved. A state is always an icon and a word. Saving itself is the
  * page's shared SaveState (Atlas 3.6-B); the board's own states (access, sign-in, typed text, live changes) stay a badge.
  */
-const badge = computed<{ save: SaveStateKind } | { tone: StatusTone; label: string; icon?: string } | null>(() => {
+const badge = computed<{ save: SaveStateKind; error?: string } | { tone: StatusTone; label: string; icon?: string } | null>(() => {
   const current = state.value!;
   if (current.status === "revoked") return { tone: "danger", label: t.view.revoked, icon: "lock" };
   if (current.signedOut) return { tone: "danger", label: t.view.signedOut, icon: "lock" };
   if (current.blocked) return { save: "error" };
   if (!current.canEdit) return { tone: "neutral", label: t.view.readOnly, icon: "eye" };
+  if (holdingText.value === "over") return { tone: "danger", label: t.view.tooLong, icon: "triangle-alert" };
+  // The text being written is read only until its connection is back; its own channel may know before the board's.
+  if (holdingText.value === "paused") return { save: "paused" };
+  if (current.failing && current.connection === "online") return { save: "error", error: t.view.serverFails };
   if (current.offline || current.connection === "offline" || current.connection === "reconnecting")
-    return current.pending ? { save: "offline" } : { tone: "warning", label: t.view.offline, icon: "triangle-alert" };
+    return current.pending || holdingText.value ? { save: "offline" } : { tone: "warning", label: t.view.offline, icon: "triangle-alert" };
   if (current.pending) return { save: "saving" };
+  if (typeof holdingText.value === "string") return { save: holdingText.value };
   if (holdingText.value) return { tone: "warning", label: t.view.unsaved, icon: "pencil" };
   if (current.liveRefused) return { tone: "warning", label: t.view.noLive, icon: "triangle-alert" };
-  // „Uloženo“ once something was saved in this view, as a page says it: opening a board sends only its visit.
-  return savedHere.value ? { save: "saved" } : null;
+  // „Uloženo“ once something was saved in this view, as a page says it: opening a board sends only its visit. Never beside a note that
+  // something of it was not saved.
+  return savedHere.value && !current.rejected && !lostTexts.value.length ? { save: "saved" } : null;
 });
 
-/** An editor on the board holds typed text it has not yet saved (it saves after a pause and when the page is hidden). */
-const holdingText = ref(false);
+/** What an editor on the board holds that is not saved yet (it saves after a pause and when the page is hidden, or in its live document). */
+const holdingText = ref<HeldText>(false);
 /** A change of this view went to the server (a batch, or typed text in a live document). */
 const savedHere = ref(false);
-watch(() => !!state.value?.pending || holdingText.value, saving => { if (saving) savedHere.value = true; });
+watch(() => !!state.value?.pending || (!!holdingText.value && holdingText.value !== "paused"), saving => { if (saving) savedHere.value = true; });
 
 const picking = shallowRef<((page: { id: string; title: string } | null) => void) | null>(null);
 function pickPage() {
@@ -321,10 +373,10 @@ function commitTitle() {
   titleFocused.value = false;
   if (!next || next === saved || !state.value?.canEdit) { titleDraft.value = saved; return; }
   titleDraft.value = next;
-  apply([{ type: "rename", title: next }]);
-  const renamed = steps;
-  // „Zpět“ is the board's undo of the rename (Ctrl+Y brings it back), while it is my last step and nobody renamed the board since.
-  toaster.success(t.view.renamed, { undo: () => { if (steps === renamed && state.value?.title === next) undo(); } });
+  const name = crypto.randomUUID();
+  apply([{ type: "rename", title: next }], name);
+  // „Zpět“ is the board's undo of the rename (Ctrl+Y brings it back), while nobody renamed the board since.
+  toaster.success(t.view.renamed, { undo: () => { if (state.value?.title === next) undo(name); } });
 }
 function titleKeys(event: KeyboardEvent) {
   if (event.isComposing) return;
@@ -337,11 +389,13 @@ function titleKeys(event: KeyboardEvent) {
   if (document.activeElement !== title) return;
   title.blur();
 }
-// My moves through the board's history (gestures, undos, redos): the rename's „Zpět“ acts only while the rename is the last of them.
-let steps = 0;
-function apply(changes: readonly BoardEdit[], coalesce?: string) { steps++; session.apply(changes, coalesce); }
-function undo() { steps++; session.undo(); }
-function redo() { steps++; session.redo(); }
+function apply(changes: readonly BoardEdit[], coalesce?: string) {
+  session.apply(changes, coalesce);
+  // A text that was too long is stored after all.
+  for (const { change, over } of lostTexts.value) if (over && changes.some(edit => (edit.type === "recorded" || edit.type === "set") && edit.itemId === change.itemId)) dropLost(change.itemId);
+}
+function undo(named?: string) { session.undo(named); }
+function redo() { session.redo(); }
 /** On a board Ctrl/⌘ + wheel (a pinch too) zooms the board wherever the pointer is (its title row, the app around it, a menu or
  * dialog over it, the placeholder while it loads), never the browser page. The canvas handles its own room first. */
 function onWheel(event: WheelEvent) {
@@ -374,13 +428,20 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
       <header class="board-view-header">
         <DocumentTitle v-model="titleDraft" class="board-view-title" :label="t.view.titleLabel" :landing="false" :readonly="!writable || state!.status !== 'ready'" maxlength="200" data-board-title
           @focus="titleFocused = true" @blur="commitTitle" @keydown="titleKeys" />
-        <template v-if="badge"><SaveState v-if="'save' in badge" :state="badge.save" data-board-status /><StatusBadge v-else :tone="badge.tone" :label="badge.label" :icon="badge.icon" data-board-status /></template>
+        <template v-if="badge"><SaveState v-if="'save' in badge" :state="badge.save" :error="badge.error" data-board-status /><StatusBadge v-else :tone="badge.tone" :label="badge.label" :icon="badge.icon" data-board-status /></template>
         <!-- A page's own board (the deployment board) says whose it is and leads back; its cards follow the page. -->
         <a v-if="state!.ownerPageId" class="board-view-owner" :href="pageLink(state!.ownerPageId)" data-board-owner-page @click="openOwnerPage">
           <AtlasIcon name="file-text" :size="15" />{{ t.view.deploymentPage }}</a>
         <BoardRemoved v-if="writable && state!.status === 'ready'" :board-id="boardId" @restore="apply([{ type: 'restore', itemId: $event }])" />
       </header>
       <ConflictNote v-if="state!.rejected" :text="state!.rejected" :reload-label="state!.stale ? shellMore.doc.refreshPage : undefined" @dismiss="session.dismissRejection()" @reload="reloadPage" />
+      <DisclosureGroup><div v-for="entry in lostTexts" :key="entry.change.itemId" class="board-view-blocked" data-board-lost>
+        <ConflictNote :text="(entry.over ? t.view.overText : t.view.lostText) + lostStart(entry.change)" @dismiss="dropLost(entry.change.itemId)" />
+        <div class="board-view-choices">
+          <Button v-if="!entry.over && writable && (entry.change.text?.length ?? 0) <= maxBoardText" size="sm" type="button" :disabled="entry.restoring" data-board-lost-restore @click="restoreLost(entry)"><AtlasIcon name="undo-2" :size="15" />{{ t.view.restoreWithText }}</Button>
+          <Button variant="outline" size="sm" type="button" data-board-lost-copy @click="copyLost(entry)"><AtlasIcon name="copy" :size="15" />{{ entry.copied ? shell.nav.copyAgain : shell.nav.copyMyText }}</Button>
+        </div>
+      </div></DisclosureGroup>
       <ConflictNote v-if="convertError" :text="convertError" @dismiss="convertError = ''" />
       <ConflictNote v-if="state!.status === 'revoked'" :dismissible="false"
         :text="t.view.revokedText(state!.pending)" />
@@ -397,7 +458,7 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
         :settings="state!.settings" :can-undo="state!.canUndo" :can-redo="state!.canRedo" :pick-page="pickPage" :pick-issues="pickIssues"
         :pick-contacts="pickContacts" :resolve-issue="resolveIssue" :block-host="blockHost" :create-page="writable ? createPage : undefined"
         @change="apply" @preview="session.presence($event)" @viewport="session.viewport($event)" @undo="undo" @redo="redo" @open-page="(pageId, heading, block) => emit('openPage', pageId, heading, block)"
-        @open-object="(id, typeId) => emit('openObject', id, typeId)" @open-detail="openDetail" @unsaved="holdingText = $event" @keydown="lockKey" />
+        @open-object="(id, typeId) => emit('openObject', id, typeId)" @open-detail="openDetail" @unsaved="holdingText = $event" @lost="lose" @keydown="lockKey" />
       <BoardPagePicker :open="!!picking" :anchor="canvas?.$el" :space-id="state!.spaceId" @pick="picked" @cancel="picked(null)" />
       <BoardIssuePicker :open="pickingBlocks?.kind === 'issue'" :anchor="canvas?.$el" :space-id="state!.spaceId" :fetch-issues="searchIssues" @pick="pickedBlocks" @cancel="pickedBlocks(null)" />
       <BoardContactPicker :open="!!pickingContacts" :anchor="canvas?.$el" @pick="pickedContacts" @cancel="pickedContacts(null)" />
@@ -415,6 +476,8 @@ onUnmounted(() => window.removeEventListener("wheel", onWheel));
   padding: 12px var(--atlas-page-gutter, 24px) 16px; }
 /* The title is a heading when it cannot be written (a reader, the lock) and a field otherwise: the row keeps one height for both. */
 .board-view-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; min-height: 38px; }
+/* Only the canvas gives way: a header or a note of several rows on a phone keeps its height (it ran under the canvas). */
+.board-view > * { flex: none; }
 .board-view-owner { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
 .board-view-owner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 @media (hover: hover) and (pointer: fine) { .board-view-owner:hover { text-decoration: underline; } }

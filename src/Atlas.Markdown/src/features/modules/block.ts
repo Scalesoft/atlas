@@ -210,7 +210,8 @@ export interface MarkdownBlockModuleOptions<T> {
   gridCellLength?: number
   /**
    * The data as Yjs may merge two valid edits of its attribute and of its grid's cells (`gridField`; the server's `<validator>:merged`):
-   * what `normalize` refuses for a cross-field rule only, shown as it is. A write still goes through `normalize`.
+   * what `normalize` refuses for a cross-field rule only, shown as it is. A write goes through `normalize`, but for a node that is such a
+   * merge: its other cells are still written, and the module adds nothing `normalize` refuses.
    */
   normalizeMerged?(value: unknown): T
 }
@@ -247,8 +248,8 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
   const read = (node: PMNode): unknown => field ? node.childCount ? { ...node.attrs.data, [field]: node.textContent } : { [field]: '', ...node.attrs.data }
     : grid ? { [grid]: [], ...node.attrs.data, ...node.childCount ? { [grid]: readModuleGrid(node) } : {} } : node.attrs.data
   /** Normalized data as the node stores it: the attribute without `field` (`grid`), and the text (the rows). */
-  const stored = (value: unknown): { data: unknown; text: string; rows: string[][] } => {
-    const data = normalize(value)
+  const stored = (value: unknown, now?: () => T): { data: unknown; text: string; rows: string[][] } => {
+    const data = now === undefined ? normalize(value) : writable(value, now)
     const own = field ?? grid
     if (!own) return { data, text: '', rows: [] }
     const { [own]: kept, ...rest } = data as Record<string, unknown>
@@ -267,6 +268,13 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
     }
   }
   const merged = (value: unknown): T => { const data = options.normalizeMerged!(value); assertJsonData(data); return structuredClone(data) }
+  /** `value` as it may be written over `now`, the node's data: what `now` breaks already as a merge does not keep the rest from being written. */
+  const writable = (value: unknown, now: () => T): T => {
+    try { return normalize(value) } catch (error) {
+      if (options.normalizeMerged) { try { normalize(now()) } catch { return merged(value) } }
+      throw error
+    }
+  }
   /** The node's rows are a grid it shows (valid, or a merge of valid edits): a write may change them. Refused rows are shown as none, and a
    * write of the data shown (a title, a type) must not replace the real rows with that. */
   const shownRows = (node: PMNode): boolean => {
@@ -347,13 +355,13 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
     const stubHeight = (): number => { try { return (heightKey ? drawnHeights.get(heightKey) : undefined) ?? options.stubHeight?.(context.data, context.document) ?? 0 } catch { return 0 } }
     if (!options.inline) { const height = stubHeight(); if (height > 0) contentHost.style.minHeight = `${height}px` }
     contentHost.append(fallback(modulesStrings.textPreview, false, true))
-    const update = context.update ? (data: T, options?: { history?: 'typing' }) => { if (!lifetime.signal.aborted) context.update!(normalize(data), options) } : undefined
+    const update = context.update ? (data: T, options?: { history?: 'typing' }) => { if (!lifetime.signal.aborted) context.update!(writable(data, () => context.data), options) } : undefined
     // Bound to the node view (context.signal), not to this mount or one of its render generations.
     const nodeContext = (): MarkdownModuleNodeContext<T> => {
       const { editor, rootContainer, signal } = context
       return {
         anchor: context.container, rootContainer, data: context.data, document, signal, editor, getPos: context.getPos,
-        update: context.update ? (data: T, options?: { history?: 'typing' }) => { if (!signal.aborted) context.update!(normalize(data), options) } : undefined,
+        update: context.update ? (data: T, options?: { history?: 'typing' }) => { if (!signal.aborted) context.update!(writable(data, () => context.data), options) } : undefined,
         closeHistory: context.closeHistory,
         onEditableChange(listener) {
           if (signal.aborted || !editor || !rootContainer) return () => {}
@@ -437,7 +445,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           }
           toolbar.addSeparator()
           deleteSeparator = toolbar.element.lastElementChild as HTMLElement
-          const remove = toolbar.addButton({ label: modulesStrings.removeBlockLabel(options.label), icon: 'trash', onClick() {
+          toolbar.addButton({ label: modulesStrings.removeBlockLabel(options.label), icon: 'trash', onClick() {
             const position = context.getPos?.()
             if (position === undefined || !context.editor?.isEditable) return
             const current = context.editor.state.doc.nodeAt(position)
@@ -446,7 +454,6 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
               context.editor.view.focus()
             }
           } })
-          remove.classList.add('bb-danger')
         }
         if (toolbar) {
           const owned = toolbar
@@ -667,7 +674,7 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
                 const current = editor.state.doc.nodeAt(position)
                 if (current?.type.name !== options.name) return
                 const typing = updateOptions?.history === 'typing'
-                const next = stored(data)
+                const next = stored(data, () => viewData(current))
                 // A node from before still in a live document keeps the field in its data, as before: only the server moves it into the
                 // text, once (two editors doing it at once would leave it twice, Yjs keeps both insertions).
                 const legacy = (!!field && !current.childCount && typeof current.attrs.data?.[field] === 'string')
@@ -712,9 +719,10 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           // The event's own origin, not its target: a field inside a block's shadow root (a diagram's rename) reaches here retargeted to its
           // host, and a key on a focused part of that shadow root (a diagram's node) would otherwise replace or delete the selected block.
           return { dom, stopEvent: event => {
-            if (event.type === 'contextmenu') return false
             const origin = (event.composedPath?.()[0] ?? event.target) as HTMLElement | null
-            return (origin !== event.target && /^(?:key|beforeinput|input|composition|cut|copy|paste|drag|drop)/.test(event.type)) || !!origin?.closest?.('button,input,textarea,select,a,details,.md-inline-field')
+            // A table field is an editor of its own: the page's menu is not about its cells.
+            if (event.type === 'contextmenu') return !!origin?.closest?.('.md-table-field')
+            return (origin !== event.target && /^(?:key|beforeinput|input|composition|cut|copy|paste|drag|drop)/.test(event.type)) || !!origin?.closest?.('button,input,textarea,select,a,details,.md-inline-field,.md-table-field')
           }, ignoreMutation: () => true,
             selectNode() { dom.classList.add('ProseMirror-selectednode'); mounted?.activate() },
             deselectNode() { dom.classList.remove('ProseMirror-selectednode') },

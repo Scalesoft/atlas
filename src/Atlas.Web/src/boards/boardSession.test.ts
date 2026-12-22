@@ -182,6 +182,23 @@ describe("board session", () => {
     expect(session.state.rejected).toBe("Kontakt už nesmíte měnit.");
   });
 
+  it("says that a step is no longer there to undo, and tells the view that none is left (BOARD-12)", async () => {
+    vi.useFakeTimers();
+    const { session, hear, changed } = harness();
+    await settle();
+    session.undo();
+    expect(session.state.rejected).toBe("");
+    session.apply([move("a", 40)]);
+    await settle();
+    hear({ sequence: 12, operationId: "x", changes: [move("a", 90)] });
+    await settle();
+    changed.mockClear();
+    session.undo();
+    expect(changed).toHaveBeenCalled();
+    expect(session.state).toMatchObject({ canUndo: false, rejected: "Tento krok mezitím změnil někdo jiný, zůstává tak, jak je teď." });
+    expect(session.state.items[0]).toMatchObject({ x: 90 });
+  });
+
   it("sends what waits behind a batch in flight as one batch when the page is hidden, without waiting for the answer (W4-3)", async () => {
     vi.useFakeTimers();
     const { session, api } = harness({ submit: mock(() => new Promise(() => {})) });
@@ -226,6 +243,72 @@ describe("board session", () => {
     expect(api.submit.mock.calls[2][1]).toBe(api.submit.mock.calls[1][1]);
     expect(api.submit.mock.calls[2][2]).toEqual([move("a", 20), move("a", 30)]);
     expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  // BOARD-1: a batch is all or nothing on the server; one item a colleague deleted must not take the rest of it.
+  it("sends what still fits of a batch refused for an item deleted meanwhile, under a new id, and hands over the text it cannot store", async () => {
+    vi.useFakeTimers();
+    const lost = vi.fn();
+    const frame = { ...note("f"), kind: "frame" as const };
+    const created = { id: "c", kind: "note" as const, x: 5, y: 5, width: 200, height: 120, z: 2, text: "Dlouhý text" };
+    const { session, api } = harness({ get: mock(async () => dto({ items: [note("a"), note("b"), frame] })) }, { lost });
+    await settle();
+    api.submit.mockRejectedValueOnce(new ApiError(409, "Conflict", "item_deleted"));
+    api.get.mockResolvedValueOnce(dto({ sequence: 12, items: [note("b")] }));
+    session.apply([move("a", 10), move("b", 20), { type: "set", itemId: "a", text: "Rozepsané" }, { type: "create", item: created }, { type: "parent", itemId: "c", parentId: "f" }]);
+    api.submit.mockResolvedValueOnce({ sequence: 13, duplicate: false });
+    await settle();
+    expect(api.submit).toHaveBeenCalledTimes(2);
+    expect(api.submit.mock.calls[1]![2]).toEqual([move("b", 20), { type: "create", item: created }]);
+    expect(api.submit.mock.calls[1]![1]).not.toBe(api.submit.mock.calls[0]![1]);
+    expect(session.state).toMatchObject({ pending: 0, rejected: "Prvek, kterého se část vaší změny týkala, mezitím někdo smazal. Zbytek změny zůstal." });
+    expect(session.state.items.map(item => [item.id, item.x, item.parent])).toEqual([["b", 20, undefined], ["c", 5, undefined]]);
+    expect(lost).toHaveBeenCalledExactlyOnceWith([{ type: "set", itemId: "a", text: "Rozepsané" }]);
+    // The undo step goes on under the new id: it takes back what was stored.
+    session.undo();
+    await settle();
+    expect(api.submit.mock.calls[2]![2]).toEqual([{ type: "delete", itemId: "c" }, move("b", 0)]);
+  });
+
+  it("does not send a refused batch over and over: one with nothing to leave out goes once more, then is dropped", async () => {
+    vi.useFakeTimers();
+    const { session, api } = harness({ submit: mock(async () => { throw new ApiError(409, "Conflict", "item_deleted"); }) });
+    await settle();
+    session.apply([move("a", 10)]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.submit).toHaveBeenCalledTimes(2);
+    expect(session.state).toMatchObject({ pending: 0, rejected: "Změnu nešlo uložit: prvek mezitím někdo smazal. Tabule je načtená znovu." });
+  });
+
+  it("keeps a refused batch until the board could be read again", async () => {
+    vi.useFakeTimers();
+    const { session, api } = harness();
+    await settle();
+    api.submit.mockRejectedValueOnce(new ApiError(409, "Conflict", "item_deleted"));
+    api.get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    session.apply([move("a", 10)]);
+    await settle();
+    expect(session.state).toMatchObject({ pending: 1, offline: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.submit.mock.calls[1]![1]).toBe(api.submit.mock.calls[0]![1]);
+    expect(session.state).toMatchObject({ pending: 0, offline: false });
+  });
+
+  // BOARD-4
+  it("sends what waits as soon as the connection is back, not when its back-off ends", async () => {
+    vi.useFakeTimers();
+    const { session, api, opener } = harness({}, { retryMs: () => 30_000 });
+    await settle();
+    api.submit.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    session.apply([move("a", 10)]);
+    await settle();
+    expect(session.state.offline).toBe(true);
+    opener().status!("online");
+    await settle();
+    expect(api.submit).toHaveBeenCalledTimes(2);
+    expect(session.state).toMatchObject({ pending: 0, offline: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.submit).toHaveBeenCalledTimes(2);
   });
 
   it("drops a rejected batch, says why and loads the board again", async () => {
@@ -330,6 +413,23 @@ describe("board session", () => {
     await settle();
     expect(session.state.items.find(item => item.id === "p")!.target).toMatchObject({ title: "Příručka", spaceTitle: "Tým", excerpt: "Úvod", available: true });
     expect(session.state.settings).toEqual({ background: "lines", snapToGrid: false, gridSize: 24 });
+  });
+
+  it("keeps a change of a board that went to the trash, and sends it once the board can be read again (BOARD-17)", async () => {
+    vi.useFakeTimers();
+    const gone = new ApiError(404, "Tabule nebyla nalezena.");
+    const { session, api } = harness();
+    await settle();
+    api.submit.mockRejectedValueOnce(gone);
+    api.get.mockRejectedValueOnce(gone);
+    session.apply([move("a", 10)]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.submit).toHaveBeenCalledTimes(1);
+    expect(session.state).toMatchObject({ status: "revoked", pending: 1, rejected: "", offline: false });
+    session.retry();
+    await settle();
+    expect(session.state).toMatchObject({ status: "ready", canEdit: true, pending: 0 });
+    expect(session.state.items[0]).toMatchObject({ x: 10 });
   });
 
   it("turns read-only when access is revoked and the board can no longer be read, keeping the unsaved changes visible", async () => {

@@ -16,7 +16,9 @@ import { ChevronDownIcon, TrashIcon,
 import { tableStrings } from './strings/table'
 import { tableToolbarOffset } from '../features/table/geometry'
 
-const props = defineProps<{ editor: Editor; profile: MarkdownProfile; boundary?: HTMLElement | null }>()
+const props = defineProps<{ editor: Editor; profile: MarkdownProfile; boundary?: HTMLElement | null
+  /** The table is the whole of its editor (a table field): it cannot be deleted from here. */
+  keepTable?: boolean }>()
 const ownerDocument = props.editor.view.dom.ownerDocument
 const emit = defineEmits<{ (event: 'popover-open', open: boolean): void }>()
 const { query, run, isActive } = useToolbarCommands(() => props.editor, () => props.profile)
@@ -32,7 +34,8 @@ const tableBubbleOptions = computed(() => ({
     const marginBelow = parseFloat(ownerDocument.defaultView?.getComputedStyle(wrapper).marginBottom ?? '') || 0
     return tableToolbarOffset(placement, wrapper.getBoundingClientRect(), table.getBoundingClientRect(), props.editor.view.dom.getBoundingClientRect().top, rects.floating.height, marginBelow)
   },
-  flip: { boundary: props.boundary ?? undefined, padding: 8 },
+  // A table field keeps the toolbar's room above its header (tableField.css), so there it never turns over the last row.
+  flip: props.keepTable ? false : { boundary: props.boundary ?? undefined, padding: 8 },
   shift: { boundary: [], padding: 8 },
   onHide: closeTablePopovers,
 }))
@@ -173,6 +176,7 @@ onBeforeUnmount(() => {
       @mousedown.prevent
       class="bubble-menu table-menu"
       data-testid="table-menu"
+      :data-md-own-escape="tableRowMenuOpen || tableColumnMenuOpen ? '' : undefined"
       role="toolbar"
       @keydown="onToolbarKeydown"
       :aria-label="tableStrings.toolbarLabel">
@@ -212,11 +216,11 @@ onBeforeUnmount(() => {
           <button type="button" role="menuitem" class="danger" :disabled="!query(tableCommands.deleteColumn).enabled" @click="tableCmd('deleteColumn')"><ColumnDeleteIcon/><span>{{ tableStrings.deleteColumnLabel }}</span></button>
         </div>
       </div>
-      <span class="sep" aria-hidden="true"/>
+      <span v-if="!keepTable" class="sep" aria-hidden="true"/>
       <!-- Danger stays neutral at rest — a permanently red trash can in the toolbar was the only
            coloured icon outside a menu. It turns red only on hover/focus, same as a menu's danger
            item, via .bb-danger-hover. -->
-      <button type="button" class="bb bb-danger-hover" :title="tableStrings.deleteTableLabel" :aria-label="tableStrings.deleteTableLabel" data-testid="table-delete" :disabled="!query(tableCommands.deleteTable).enabled" @click="tableCmd('deleteTable')">
+      <button v-if="!keepTable" type="button" class="bb bb-danger-hover" :title="tableStrings.deleteTableLabel" :aria-label="tableStrings.deleteTableLabel" data-testid="table-delete" :disabled="!query(tableCommands.deleteTable).enabled" @click="tableCmd('deleteTable')">
         <TrashIcon/>
       </button>
     </template>

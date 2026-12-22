@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ct from "../../i18n/components-b";
+import shell from "../../i18n/settings-shell";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { flashRow } from "../../motion/aiMotion";
 import { ApiError, errorMessage } from "../../api";
@@ -208,7 +209,7 @@ const offeredModel = computed({ get: () => offered.value, set: (value: string | 
 <template>
   <div class="ai-preferences" role="region" :aria-label="ct.aiPrefs.region">
     <SettingsSection :title="ct.aiPrefs.quotaTitle" icon="activity"><AiQuotaStatus /></SettingsSection>
-    <ConflictNote v-if="conflict" :text="ct.aiPrefs.conflict" :reload-label="ct.aiPrefs.reload" :busy="loading || saving" data-ai-preferences-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="ct.aiPrefs.conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-ai-preferences-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
     <ErrorState v-if="loadError" :title="ct.aiPrefs.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-if="loading && !saved" :label="ct.aiPrefs.loading" />
     <template v-else-if="saved">

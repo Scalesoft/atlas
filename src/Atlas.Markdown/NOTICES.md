@@ -33,7 +33,6 @@ Used core & extension packages (all MIT, peer range `^3.35.0`; lockfile resolves
 * `@tiptap/extension-task-item`
 * `@tiptap/extension-task-list`
 * `@tiptap/extension-text-align`
-* `@tiptap/extension-typography`
 * `@tiptap/extension-underline`
 * `@tiptap/suggestion`
 

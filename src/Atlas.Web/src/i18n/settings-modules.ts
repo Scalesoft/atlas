@@ -7,9 +7,7 @@ import { plural, translate } from ".";
  */
 const cs = {
   common: {
-    conflictChanges: "Nastavení mezitím změnil jiný správce. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální stav.",
-    conflictChange: "Nastavení mezitím změnil jiný správce. Vaše změna zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
-    reload: "Načíst znovu",
+    conflictChanges: "Nastavení mezitím změnil jiný správce. Vaše změny zůstaly neuložené; „Zahodit moje změny“ je zahodí a ukáže aktuální stav.",
     on: "Zapnuto",
     off: "Vypnuto",
     remove: "Odebrat",
@@ -356,7 +354,7 @@ const cs = {
     actions: { create: "Vytvořit", update: "Nová verze", skip: "Beze změny", conflict: "Konflikt", copy: "Příloha", preserve: "Pouze v ZIP" },
     impacts: { degraded: "Upraveno", unresolved: "Nepřiřazený odkaz", lost: "Jen v ZIP" },
     show: { all: "Všechny položky", findings: "Jen s upravenými částmi" },
-    counts: { create: "Nové články", update: "Nové verze", skip: "Beze změny", assets: "Přílohy", conflict: "Konflikty", unsupported: "Pouze v ZIP" },
+    counts: { create: "Nové stránky", update: "Nové verze", skip: "Beze změny", assets: "Přílohy", conflict: "Konflikty", unsupported: "Pouze v ZIP" },
     findingsSummary: (n: number) =>
       plural(n, {
         one: "# stránka má části, které se nepřenesly beze změny. Každá je uvedená u své stránky s počtem výskytů a prvním řádkem zdroje.",
@@ -370,19 +368,19 @@ const cs = {
         hint: "ZIP z Git nebo souborového úložiště Wiki.js. Nejprve zkontrolujete náhled; stránky vzniknou až po potvrzení.",
         next: "Připravit náhled",
       },
-      review: { label: "Náhled", title: (name: string) => `Náhled pro ${name}`, hint: "Zkontrolujte, co import vytvoří. Články vzniknou jako koncepty v neveřejném prostoru.", next: "Potvrdit import konceptů" },
+      review: { label: "Náhled", title: (name: string) => `Náhled pro ${name}`, hint: "Zkontrolujte, co import vytvoří. Stránky vzniknou jako koncepty v neveřejném prostoru.", next: "Potvrdit import konceptů" },
       done: { label: "Hotovo", title: "Import byl dokončen" },
     },
-    title: "Import Wiki.js",
+    title: "Import z Wiki.js",
     sourceKey: {
       label: "Identifikátor zdroje",
-      help: "Při opakovaném importu použijte stejný identifikátor. Díky němu nevzniknou duplicitní články.",
+      help: "Při opakovaném importu použijte stejný identifikátor. Díky němu nevzniknou duplicitní stránky.",
       placeholder: "firemni-wiki",
     },
     spaceName: "Název importního prostoru",
     zip: {
       label: "Zdrojový ZIP",
-      help: "Nejvýše 64 MiB ZIP, 256 MiB rozbalených dat, 16 MiB Markdownu a 500 článků včetně organizačních složek. Export nemusí obsahovat veškerý obsah vaší wiki.",
+      help: "Nejvýše 64 MiB ZIP, 256 MiB rozbalených dat, 16 MiB Markdownu a 500 stránek včetně organizačních složek. Export nemusí obsahovat veškerý obsah vaší wiki.",
       drop: "Přetáhněte ZIP sem nebo vyberte soubor",
     },
     advanced: {
@@ -399,7 +397,7 @@ const cs = {
       baseHelp: "Pomůže převést absolutní interní odkazy. U Wiki.js uveďte i jazyk, např. …/en. Server z této adresy nic nestahuje.",
       basePlaceholder: "https://wiki.firma.example.test/en",
       updateLabel: "Aktualizovat dříve importované, dosud neupravené koncepty",
-      updateHelp: "Uživatelské úpravy a rozpracované společné změny vyvolají konflikt. Publikované články se automaticky nepřepisují.",
+      updateHelp: "Uživatelské úpravy a rozpracované společné změny vyvolají konflikt. Publikované stránky se automaticky nepřepisují.",
     },
     preparing: "Příprava náhledu…",
     countsLabel: "Co import vytvoří",
@@ -411,7 +409,7 @@ const cs = {
     filterPlaceholder: "Název nebo cesta",
     showLabel: "Zobrazit",
     itemsLabel: "Zdroj a výsledek importu",
-    tagsLabel: "Štítky stránky",
+    tagsLabel: "Tagy stránky",
     conversionLabel: (title: string) => `Převod stránky ${title}`,
     noMatch: "Filtru neodpovídá žádná položka.",
     showMore: "Zobrazit dalších 50 položek",
@@ -462,9 +460,10 @@ const cs = {
     noProjects: "Servisní účet nevidí žádný projekt. Zkontrolujte jeho oprávnění v YouTracku.",
     projects: {
       title: "Prostory a projekty",
-      description: "Prázdný seznam znamená bez přístupu. Zadejte stabilní ID projektů (např. 0-7) oddělená čárkou; test spojení ukáže prvních 100 projektů servisního účtu.",
+      description: "Prostor bez projektu nemá k úkolům přístup. Vybírá se z projektů, které ukázal poslední test spojení.",
       allowed: (space: string) => `Povolené projekty · ${space}`,
-      placeholder: "Bez přístupu · např. 0-7, 0-12",
+      placeholder: "Bez přístupu · hledejte projekt",
+      notListed: "Projekty se nabídnou po testu spojení: uložte adresu a token a spojení otestujte.",
       noSpaces: "Nejprve vytvořte prostor. Potom zde vyberete jeho projekty.",
       snapshot: "Vložený název a stav úkolu jsou snímek sdílený se čtenáři stránky podle práv wiki. Změna práv v YouTracku již publikovaný snímek neodstraní.",
     },

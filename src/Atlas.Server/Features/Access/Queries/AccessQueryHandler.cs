@@ -242,7 +242,7 @@ public sealed class AccessQueryHandler
                 var memberOf = await m_session.QueryOver<GroupMembership>().Where(m => m.UserId == account.Id && m.ActiveTo == null)
                     .Select(m => m.GroupId).ListAsync<Guid>(ct);
                 groups = (await AccessGrantRows.GroupNamesAsync(m_session, memberOf.Cast<Guid?>(), ct))
-                    .OrderBy(g => g.Value, StringComparer.CurrentCulture).Select(g => new AccessGroupRef(g.Key, g.Value)).ToArray();
+                    .OrderBy(g => g.Value, CzechOrder.Titles).Select(g => new AccessGroupRef(g.Key, g.Value)).ToArray();
                 var granting = admin ? await EffectiveWikiAdmin.HubGroupsAsync(m_session, account.Id, ct) : [];
                 adminGroups = groups.Where(g => granting.Contains(g.Id)).ToArray();
             }

@@ -23,6 +23,19 @@ namespace Atlas.Server.Tests.Boards;
 /// post-commit broadcast.</summary>
 public sealed class BoardHandlerTests
 {
+    /// <summary>The list a person reads is in the one Czech order of Obsah and the tree, not by code point.</summary>
+    [PostgreSqlFact]
+    public async Task Boards_are_listed_in_czech_order()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        foreach (var title in new[] { "Zeta", "Číslo 10", "alfa", "Data", "Číslo 2" })
+        {
+            await f.CreateBoardAsync(title: title);
+        }
+        Assert.Equal(["alfa", "Číslo 2", "Číslo 10", "Data", "Zeta"],
+            (await f.As<BoardList>(f.Reader, new ListBoards(f.SpaceId))).Boards.Select(board => board.Title));
+    }
+
     [Trait("Category", "Smoke")]
     [PostgreSqlFact]
     public async Task A_writer_edits_the_board_a_reader_reads_and_nobody_else_learns_it_exists()

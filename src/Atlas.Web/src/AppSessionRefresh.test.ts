@@ -61,7 +61,7 @@ describe('session refresh ownership', () => {
       throw new Error('Unexpected request: ' + input);
     });
     wrapper = mountApp({ url: '/#/spaces/space-1', fetch: fetchMock, stubs: { PersonalLibraryPanel: true } });
-    await vi.waitFor(() => expect(wrapper!.text()).toContain('Prostor nebyl nalezen.'));
+    await vi.waitFor(() => expect(wrapper!.text()).toContain('Prostor není dostupný'));
     expect(wrapper.text()).not.toContain('REVOKED SPACE');
     expect(wrapper.find('.space-hero').exists()).toBe(false);
   });

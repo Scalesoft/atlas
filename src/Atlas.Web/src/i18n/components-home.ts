@@ -29,7 +29,7 @@ const cs = {
     aiMarkTitle: "Změna s AI; autorem zůstává člověk, za kterého AI jednala.",
   },
   recent: {
-    title: "Naposledy navštívené",
+    title: "Nedávné",
     emptyTitle: "Zatím jste nic neotevřeli",
     emptyHint: "Stránky, které otevřete, tu najdete znovu.",
     openPage: (title: string) => `Otevřít ${title}`,

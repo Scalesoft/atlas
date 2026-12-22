@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core'
+import { isValidAlignment } from '../core/documentConstraints'
 import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables'
 
 declare module '@tiptap/core' {
@@ -24,7 +25,8 @@ export const CellTextAlign = Extension.create<{ columnScope: boolean }>({
         attributes: {
           textAlign: {
             default: null,
-            parseHTML: (el) => el.getAttribute('data-text-align') || el.style.textAlign || el.getAttribute('align') || null,
+            // A foreign table says `justify` or `start` too: no alignment, or the whole paste would be refused.
+            parseHTML: (el) => [el.getAttribute('data-text-align') || el.style.textAlign || el.getAttribute('align')].find(isValidAlignment) ?? null,
             renderHTML: (attrs) => {
               // Defense in depth (the server refuses other values): only a known keyword reaches the style.
               if (!['left', 'center', 'right'].includes(attrs.textAlign)) return {}

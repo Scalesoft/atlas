@@ -5,6 +5,7 @@ const themeTokens = [
   '--text', '--text-dim', '--text-dimmer', '--line', '--line-2',
   '--accent', '--accent-ink', '--accent-line', '--accent-soft', '--on-accent', '--chip-accent-fg',
   '--green', '--amber', '--red', '--chip-green-fg', '--chip-amber-fg', '--chip-red-fg',
+  '--tt-th-bg', '--tt-cell-bg', '--tt-selected-bg',
   '--font-sans', '--font-mono', '--shadow-1', '--shadow-2',
   ...markdownMotionTokens,
   '--radius-sm', '--radius-md', '--radius-lg', '--control-h', '--control-h-sm',

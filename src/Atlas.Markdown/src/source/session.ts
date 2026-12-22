@@ -749,10 +749,12 @@ class SourceSession implements MarkdownSourceSession {
       }))
       this.render()
       const scanned = this.scan(this.text)
-      if (scanned.errors.length) throw new Error(`Source session produced an invalid text: ${scanned.errors[0]!.message}`)
+      // A block whose own text does not read (a link of a kind the editor does not know) is protected, so it never keeps the page closed.
+      const unread = scanned.errors.length ? pending.filter(entry => !ids.has(entry.index) && !this.reads(entry.key!)) : []
+      if (scanned.errors.length && !unread.length) throw new Error(`Source session produced an invalid text: ${scanned.errors[0]!.message}`)
       const matched = new Map(alignItems(this.items, scanned.items))
       let rewritten = false
-      const failing = pending.filter((entry, position) => {
+      const failing = unread.length ? unread : pending.filter((entry, position) => {
         if (ids.has(entry.index)) return false
         const counterpart = matched.get(position)
         if (counterpart === undefined) {
@@ -1047,6 +1049,10 @@ class SourceSession implements MarkdownSourceSession {
       if (!text?.isText || text.marks.length > (link ? 1 : 0) || link?.attrs.title) return undefined
       return pageKey(link?.attrs.href ?? '', text.text)
     } catch { return undefined }
+  }
+
+  private reads(markdown: string): boolean {
+    try { this.parse(markdown); return true } catch { return false }
   }
 
   /** The Markdown of the block that `markdown` alone reads back, when that is `node` again. */

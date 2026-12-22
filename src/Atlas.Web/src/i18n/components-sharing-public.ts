@@ -8,7 +8,7 @@ const cs = {
   loadFailed: "Sdílenou stránku se teď nepodařilo načíst.",
   retry: "Zkusit znovu",
   live: (date: string) => `Živě · uloženo ${date}`,
-  revision: (version: number) => `Publikovaná revize ${version}`,
+  revision: (version: number) => `Publikovaná verze ${version}`,
   validUntil: (date: string) => `platí do ${date}`,
   failed: "Tuto sdílenou stránku se nepodařilo zobrazit.",
   documentLabel: "Sdílený dokument pouze pro čtení",

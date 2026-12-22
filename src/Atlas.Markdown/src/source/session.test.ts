@@ -1177,3 +1177,20 @@ it('uses host-neutral protected fences and treats application names as ordinary 
   expect(ordinary.blocks.size).toBe(0)
   expectNoOp(ordinary, code)
 })
+
+describe('a block Markdown cannot read', () => {
+  it('protects a link the editor does not read, alone or in a list, and opens the rest of the page', () => {
+    const link = (text: string) => t(text, [{ type: 'link', attrs: { href: 'atlas://attachments/3a0f6f0e-5a0e-4d58-9b7e-0d6f6f0f1a11' } }])
+    const value = rich([p('Před'), p('Viz ', link('stránka')), { type: 'bulletList', content: [{ type: 'listItem', content: [p('text')] }, { type: 'listItem', content: [p(link('položka'))] }] }, p('Za')])
+    const session = open(value)
+    expect(session.text).toMatch(/^Před\n/)
+    expect(session.text).toContain('- text')
+    expect([...session.blocks.values()].map(block => block.reason)).toEqual(['round-trip', 'round-trip'])
+    const applied = session.apply(session.text.replace('Za', 'Za stránkou'))
+    expect(applied.ok).toBe(true)
+    if (!applied.ok) return
+    const content = applied.value.document.content as JSONContent[]
+    expect(content.slice(0, 3)).toEqual((value.document.content as JSONContent[]).slice(0, 3))
+    expect(content[3]).toMatchObject(p('Za stránkou'))
+  })
+})

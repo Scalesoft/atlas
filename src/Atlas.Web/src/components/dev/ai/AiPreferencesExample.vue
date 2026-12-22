@@ -41,7 +41,7 @@ const conflicting = local({ editorSuggestions: "on", disabledSuggestionTypes: []
     <SettingsSection title="Část typů vypnutá" description="Typ vypnutý přes Nenabízet v editoru se tu ukáže odškrtnutý.">
       <AiPreferencesSection :api="partly" />
     </SettingsSection>
-    <SettingsSection title="Souběh dvou oken" description="Uložení narazí na novější verzi: změna zůstane ve formuláři a Načíst znovu ukáže aktuální stav.">
+    <SettingsSection title="Souběh dvou oken" description="Uložení narazí na novější verzi: změna zůstane ve formuláři a „Zahodit moje změny“ ukáže aktuální stav.">
       <AiPreferencesSection :api="conflicting" />
     </SettingsSection>
     <SettingsSection title="Proč ne nová komponenta" description="Skládá OptionPills, ChoiceCards, InlineReveal, SummaryList a SaveBar stejně jako ostatní formuláře nastavení. Od Vzhledu se liší jen tím, že ukládá na server s kontrolou verze.">

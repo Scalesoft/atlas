@@ -1,7 +1,7 @@
-import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, zoomMarkdownBlock, openMarkdownContextPopover, retainMarkdownDraft, takeMarkdownDraft, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type MarkdownModuleContext, type MarkdownModuleRuntime } from '../../core'
+import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, openMarkdownContextPopover, zoomMarkdownBlock, retainMarkdownDraft, takeMarkdownDraft, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type MarkdownModuleRuntime, type MarkdownTableField, type loadMarkdownTableField } from '../../core'
 import { chartsStrings } from './runtimeStrings'
-import { defaultChart, mergeChart, normalizeChart, type ChartData } from './data'
-import { focusChartSource, readChart, selectedChartSource } from './source'
+import { chartCellError, normalizeChart, type ChartData } from './data'
+import { readChart, showChartSource } from './source'
 import { chartKindLabels, createChartKindIcon, openChartTypePicker } from './typePicker'
 import type { createChartRenderer } from './chartRenderer'
 import styles from './style.css?inline'
@@ -9,27 +9,13 @@ import styles from './style.css?inline'
 const loadRenderer = createMarkdownModuleLoader(() => import('./chartRenderer'))
 let revealCount = 0
 
-/**
- * Where the data panel stands: a line (no height) at the top of the block, or under the block's own toolbar when that sits lower (the
- * block scrolled under the window's edge keeps its toolbar there). The panel opens below it and never flips above, so it never covers
- * the toolbar, whatever the window's size and scroll.
- */
-export function chartPanelAnchor(block: HTMLElement, toolbar: HTMLElement | undefined): { getBoundingClientRect(): DOMRect; contextElement: Element } {
-  return { contextElement: block, getBoundingClientRect() {
-    const box = block.getBoundingClientRect(), bar = toolbar && !toolbar.hidden ? toolbar.getBoundingClientRect() : undefined
-    const top = bar && bar.height > 0 ? Math.max(box.top, bar.bottom) : box.top
-    return { x: box.left, y: top, left: box.left, right: box.right, top, bottom: top, width: box.width, height: 0, toJSON: () => ({}) } as DOMRect
-  } }
-}
+/** What the block's own edit (its toolbar button, Enter on it) does in the chart drawn in the element. */
+const openings = new WeakMap<Element, (anchor: HTMLElement) => void>()
+/** The table the data are edited in: loaded beside this module (index.ts), so they unfold in the task of the gesture that asks for them. */
+type CreateTableField = Awaited<ReturnType<typeof loadMarkdownTableField>>['createMarkdownTableField']
 
-/** The block's top under its toolbar and well up the window, so the panel has the room (and Apply is in reach), also on a phone. */
-function scrollForPanel(block: HTMLElement): void {
-  const top = block.getBoundingClientRect().top, height = block.ownerDocument.defaultView?.innerHeight ?? 0
-  if (!height || (top >= 64 && top <= height * 0.4)) return
-  block.style.scrollMarginTop = '72px'; block.scrollIntoView?.({ block: 'start' }); block.style.scrollMarginTop = ''
-}
-export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
-  // The plot is read (tooltips, a reader's zoom): a click selects the chart, Enter or the toolbar's button opens its data.
+export const createChartRuntime = (createTableField: CreateTableField): MarkdownModuleRuntime<ChartData> => ({
+  // The plot is read (tooltips, a reader's zoom): a click selects the chart, Enter or the toolbar's button goes into its data.
   editOnClick: false,
   render(initial) {
     let context = initial
@@ -40,13 +26,21 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     const visual = doc.createElement('div'); visual.className = 'md-chart-visual'; visual.setAttribute('role', 'img')
     const status = doc.createElement('p'); status.setAttribute('role', 'status'); status.className = 'md-chart-status'
     // The data disclosure unfolds in height and opacity (reversible midway, as the contact's QR code does): a button and its region, not a
-    // <details>, whose content appears and goes at once. The closed region is inert, so its table is neither read nor focused.
-    const details = doc.createElement('div'), summary = doc.createElement('button'); summary.type = 'button'; summary.className = 'md-chart-data-toggle'; summary.textContent = chartsStrings.dataCaption
+    // <details>, whose content appears and goes at once. The closed region is inert, so its table is neither read nor focused. A chart linked to a
+    // table of the page has no copy of its data here: a button leads to the table.
+    const details = doc.createElement('div'), button = (text: string, className: string) => { const element = doc.createElement('button'); element.type = 'button'; element.className = className; element.textContent = text; return element }
+    const summary = button(chartsStrings.dataCaption, 'md-chart-data-toggle'), sourceButton = button(chartsStrings.showSourceButton, 'md-chart-data-link'), detach = button(chartsStrings.detachButton, 'md-chart-data-link')
     const reveal = doc.createElement('div'); reveal.className = 'md-chart-data-reveal'; reveal.id = `md-chart-data-${++revealCount}`; summary.setAttribute('aria-controls', reveal.id)
     const inner = doc.createElement('div'); inner.className = 'md-chart-data-inner'; reveal.append(inner)
-    const setDataOpen = (open: boolean) => { summary.setAttribute('aria-expanded', String(open)); reveal.dataset.open = String(open); reveal.inert = !open }
-    setDataOpen(false); summary.onclick = () => setDataOpen(summary.getAttribute('aria-expanded') !== 'true')
-    const table = doc.createElement('table'); table.className = 'md-chart-data'; inner.append(table); details.append(summary, reveal)
+    const setDataOpen = (open: boolean) => {
+      if (open) showData()
+      summary.setAttribute('aria-expanded', String(open)); reveal.dataset.open = String(open); reveal.inert = !open
+      showWaiting()
+    }
+    summary.onclick = () => setDataOpen(summary.getAttribute('aria-expanded') !== 'true')
+    const error = doc.createElement('p'); error.setAttribute('role', 'alert'); error.className = 'md-chart-data-error'
+    const waiting = doc.createElement('span'); waiting.setAttribute('role', 'status'); waiting.className = 'md-chart-data-draft'
+    details.append(summary, sourceButton, detach, waiting, reveal)
     const head = doc.createElement('div'); head.className = 'md-chart-head'; head.append(title)
     // The data disclosure and the read actions share a line: the actions stay outside the unfolding region.
     const foot = doc.createElement('div'); foot.className = 'md-chart-foot'; foot.append(details)
@@ -67,14 +61,82 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
     let stopped = false, loading = false, failed = false
     let renderer: ReturnType<typeof createChartRenderer> | undefined
     let preparation: Promise<boolean> = Promise.resolve(false)
-    let closeType: (() => void) | undefined, closeEdit: (() => void) | undefined
+    let closeType: (() => void) | undefined
     let typeButton: HTMLButtonElement | undefined, editing = false
     const canEdit = () => !!(context.editor && context.update && context.editor.isEditable && !signal.aborted)
     const openType = (anchor: HTMLElement) => {
       closeType?.()
       closeType = openChartTypePicker({ editor: context.editor!, anchor, signal, data: context.data, update: context.update! })
     }
-    const openData = (anchor?: HTMLElement) => { if (!canEdit()) return; closeEdit?.(); closeEdit = openChartEditor(anchor ? { ...context, anchor } : context) }
+    // The data are the page's table (core/tableField.ts), made when they first unfold and written into the chart as they are typed.
+    let field: MarkdownTableField | undefined, shown = context.data
+    // A value not written yet stays with the data it was typed over: for the next edit, and for the chart moved elsewhere on the page.
+    const keepDrafts = () => { if (field?.drafts) retainMarkdownDraft(context.editor!, 'chart', chartsStrings.dataCaption, shown, field.drafts, true) }
+    /** Names it while its table is not seen. */
+    const showWaiting = () => {
+      const drafts = inPanel || reveal.dataset.open === 'true' ? null : field?.drafts, grid = field?.grid
+      waiting.textContent = drafts ? chartsStrings.draftWaiting(drafts.flatMap((row, r) => row.filter((text, c) => text !== grid![r]![c])).join(', ')) : ''
+      waiting.title = waiting.textContent
+    }
+    /** Why the chart's rows are not shown (two people added the last allowed row at once): the data are then two empty rows, and nothing is written. */
+    const refused = (): string => {
+      const at = context.data.grid.some(row => row.some(Boolean)) ? undefined : context.getPos?.(), node = at === undefined ? null : context.editor?.state.doc.nodeAt(at)
+      try { if (node) readChart(node); return '' } catch (cause) { return (cause as Error).message }
+    }
+    const showData = () => {
+      const { data, editor } = context, readOnly = !editing || !!data.source || !!refused()
+      shown = data
+      if (!field) {
+        field = createTableField(inner, { editor, grid: data.grid, label: chartsStrings.dataCaption, readOnly, maxRows: 201, maxColumns: 21, maxLength: 2000, columnName: chartsStrings.newSeriesName,
+          cellError: (row, column, text) => chartCellError(row, column, text, context.data.kind),
+          onInput(joins) {
+            error.textContent = ''
+            if (!joins) context.closeHistory?.()
+            try { context.update!({ ...context.data, grid: field!.grid }, { history: 'typing' }) } catch (cause) { error.textContent = (cause as Error).message }
+          },
+          onEscape() { const at = context.getPos?.(); if (at !== undefined && canEdit()) { editor!.commands.setNodeSelection(at); editor!.view.focus() } },
+          onClipped: () => { error.textContent = chartsStrings.pasteClipped } })
+        inner.append(error)
+        // A click into the table selects the chart as one elsewhere on it does, and leaves the caret where it went (contextToolbar.ts).
+        field.element.addEventListener('click', event => event.preventDefault())
+      } else {
+        const lost = field.follow(data.grid)
+        showWaiting()
+        if (lost.length) error.textContent = chartsStrings.draftCellRemoved(lost.join(', '))
+        if (field.readOnly === readOnly) return
+        field.readOnly = readOnly
+      }
+      if (!readOnly) { const drafts = takeMarkdownDraft<string[][]>(editor!, 'chart', data); if (drafts) field.drafts = drafts }
+    }
+    const goToSource = () => showChartSource(context.data.source!, context.rootContainer ?? container, canEdit() ? context.editor : undefined)
+    // An item of a board is a box of a fixed size drawn at the board's zoom: there the same table opens in a panel beside it, at its own size.
+    let inPanel = false
+    const openPanel = (anchor: HTMLElement) => {
+      showData()
+      if (inPanel) return
+      const win = doc.defaultView!, room = Math.min(360, win.innerHeight / 2)
+      openMarkdownContextPopover({ editor: context.editor!, anchor, title: chartsStrings.dataCaption, signal, className: 'md-chart-data-panel', trackSelection: false, below: true,
+        // Under the chart; over its lower part when the window has no room there.
+        positionAnchor: { getBoundingClientRect() {
+          const box = anchor.getBoundingClientRect(), top = Math.min(box.top, win.innerHeight - room)
+          return new win.DOMRect(box.left, top, box.width, Math.max(0, Math.min(box.bottom, win.innerHeight - room) - top))
+        } },
+        render(body) {
+          inPanel = true; body.append(detach, inner)
+          return () => { inPanel = false; details.insertBefore(detach, waiting); reveal.append(inner); showWaiting() }
+        } })
+    }
+    const openData = (anchor: HTMLElement) => {
+      if (context.data.sourceStatus === 'linked') { goToSource(); return }
+      if (canEdit() && container.closest('[data-md-single-block]')) { openPanel(anchor); if (!field!.readOnly) field!.focus(); return }
+      setDataOpen(true)
+      if (field!.readOnly) summary.focus(); else field!.focus()
+    }
+    openings.set(container, openData)
+    // Its height is there once it has unfolded.
+    reveal.addEventListener('transitionend', event => { if (event.target === reveal && reveal.contains(doc.activeElement)) details.scrollIntoView?.({ block: 'nearest' }) })
+    sourceButton.onclick = goToSource
+    detach.onclick = () => { if (!canEdit()) return; context.update!({ ...context.data, source: null, sourceStatus: null }); openData(container) }
     let endTitle: (() => void) | undefined
     // The edit affordances follow editability in place (contract J1.2): a flip rebuilds neither the chart nor its renderer.
     const setEditable = (on: boolean) => {
@@ -82,13 +144,13 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
       editing = on
       container.toggleAttribute('data-editable', on)
       if (!on) {
-        endTitle?.(); closeType?.(); closeEdit?.()
+        endTitle?.(); closeType?.(); keepDrafts(); if (field) field.drafts = null
         typeButton?.remove(); typeButton = undefined
         for (const name of ['tabindex', 'title', 'aria-label']) title.removeAttribute(name)
-        title.onclick = title.onkeydown = table.onclick = null; table.removeAttribute('title')
+        title.onclick = title.onkeydown = null
         return
       }
-      // The type is changed in the block's toolbar, the one way; the title and the data table edit where they are shown.
+      // The type is changed in the block's toolbar, the one way; the title and the data edit where they are shown.
       if (toolbar) typeButton = toolbar.addButton({ label: chartsStrings.typeLabel, onClick: openType })
       title.tabIndex = 0; title.title = chartsStrings.titleEditLabel; title.setAttribute('aria-label', chartsStrings.titleEditLabel)
       const editTitle = () => {
@@ -108,7 +170,7 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
           const value = input.value
           input.destroy()
           renderInlineMarkdown(title, context.data.title, context.editor)
-          if (save && value !== context.data.title && canEdit()) { try { context.update!(normalizeChart({ ...context.data, title: value })) } catch { /* invalid title: keep the old one */ } }
+          if (save && value !== context.data.title && canEdit()) { try { context.update!({ ...context.data, title: value }) } catch { /* invalid title: keep the old one */ } }
           if (refocus && (doc.activeElement === doc.body || !doc.activeElement)) title.focus()
         }
         // Its keys are its own; Esc throws the change away (Enter saves through the field's onContinue).
@@ -128,37 +190,30 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
         if (target && title.contains(target) && !target.closest('.md-inline-field')) { event.preventDefault(); editTitle() }
       }
       title.onkeydown = event => { if (event.target === title && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); editTitle() } }
-      table.title = chartsStrings.dataTableEditTitle
-      table.onclick = event => { event.preventDefault(); openData(table) }
     }
-    let signature = ''
     const refreshContent = () => {
       const data = context.data
       if (!title.querySelector('.md-inline-field')) renderInlineMarkdown(title, data.title, context.editor)
       visual.setAttribute('aria-label', chartsStrings.visualAriaLabel(chartKindLabels[data.kind], plainInlineMarkdown(data.title)))
       status.textContent = failed ? chartsStrings.renderFailed
-        : data.sourceStatus === 'linked' ? chartsStrings.linked
         : data.sourceStatus === 'missing' ? chartsStrings.sourceMissing
-        : data.sourceStatus === 'invalid' ? chartsStrings.sourceInvalid : ''
+        : data.sourceStatus === 'invalid' ? chartsStrings.sourceInvalid : refused()
       if (typeButton) {
         const label = doc.createElement('span'); label.textContent = chartKindLabels[data.kind]
         typeButton.replaceChildren(createChartKindIcon(doc, data.kind), label)
       }
-      const nextSignature = JSON.stringify([data.title, data.grid])
-      if (signature === nextSignature) return
-      signature = nextSignature
-      const caption = doc.createElement('caption'); caption.textContent = data.title || chartsStrings.dataCaption
-      const head = doc.createElement('thead'), body = doc.createElement('tbody')
-      data.grid.forEach((row, r) => {
-        const tr = doc.createElement('tr')
-        row.forEach((value, c) => {
-          const cell = doc.createElement(r === 0 || c === 0 ? 'th' : 'td'); cell.textContent = value || '—'
-          if (r === 0 || c === 0) (cell as HTMLTableCellElement).scope = r === 0 ? 'col' : 'row'
-          tr.append(cell)
-        })
-        ;(r === 0 ? head : body).append(tr)
-      })
-      table.replaceChildren(caption, head, body)
+      const linked = data.sourceStatus === 'linked'
+      summary.hidden = linked; sourceButton.hidden = !linked; detach.hidden = !data.source || !editing
+      if (!linked) {
+        const drafts = !field && editing && !data.source && takeMarkdownDraft<string[][]>(context.editor!, 'chart', data)
+        if (drafts) { showData(); field!.drafts = drafts; if (!container.closest('[data-md-single-block]')) setDataOpen(true); showWaiting() } else if (field) showData()
+      }
+      else if (field) {
+        // Linked again (an undo in its table): the keyboard goes back to the page.
+        const focused = field.element.contains(doc.activeElement)
+        keepDrafts(); setDataOpen(false); field.destroy(); field = undefined
+        if (focused) context.editor!.view.focus()
+      }
     }
     const retry = doc.createElement('button'); retry.type = 'button'; retry.textContent = chartsStrings.retryRender
     const render = async (): Promise<boolean> => {
@@ -172,12 +227,12 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
         return renderer.prepare ? await renderer.prepare() : true
       } catch {
         if (signal.aborted || stopped) return false
-        failed = true; refreshContent(); setDataOpen(true); container.append(retry)
+        failed = true; refreshContent(); if (!summary.hidden) setDataOpen(true); container.append(retry)
         return false
       } finally { loading = false }
     }
     retry.onclick = () => { if (!loading) preparation = render() }
-    setEditable(!!context.editor?.isEditable)
+    setDataOpen(false); setEditable(!!context.editor?.isEditable)
     refreshContent(); preparation = render()
     return {
       update(next) {
@@ -198,135 +253,8 @@ export const chartRuntime: MarkdownModuleRuntime<ChartData> = {
         }
         return false
       },
-      destroy() { if (stopped) return; stopped = true; closeType?.(); closeEdit?.(); renderer?.destroy() },
+      destroy() { if (stopped) return; stopped = true; closeType?.(); keepDrafts(); field?.destroy(); renderer?.destroy() },
     }
   },
-  edit: openChartEditor,
-}
-/**
- * Compact anchored inspector; cell changes remain a local draft until Použít (Ctrl+Enter), Esc or Zrušit throw it away. Leaving the
- * panel applies a valid draft (P4, D3: a press outside it or the focus going elsewhere); an invalid one keeps the panel open with its error.
- */
-export function openChartEditor(context: MarkdownModuleContext<ChartData>): () => void {
-  const { editor, update, signal } = context
-  if (!editor || !update) return () => {}
-  const doc = editor.view.dom.ownerDocument
-  const anchor = context.anchor ?? context.container
-  // The panel belongs to the block, not to the table it was opened from (which sits at the block's bottom): it stands under the block's toolbar.
-  const block = anchor.closest<HTMLElement>('[data-md-module]') ?? anchor
-  // Registered before the popover's own press handler (which closes it): the draft applies first. An invalid draft keeps the panel
-  // (D3): its press counts as the panel's own for the popover, and still reaches whatever was pressed.
-  // shortcut: a per-panel stand-in for the shared D3 veto openMarkdownContextPopover lacks; move there once it has one.
-  const kept: HTMLElement[] = []
-  let leave: ((event: Event) => void) | undefined
-  const outside = (event: Event) => { kept.length = 0; leave?.(event) }
-  doc.addEventListener('pointerdown', outside, true)
-  const stop = () => doc.removeEventListener('pointerdown', outside, true)
-  // The panel follows the chart, not the selection: a click into the page's text with an invalid draft must not close it.
-  scrollForPanel(block)
-  const close = openMarkdownContextPopover({ editor, anchor, positionAnchor: chartPanelAnchor(block, context.toolbar?.element), below: true, title: chartsStrings.editTitle, signal, className: 'md-chart-inspector', trackSelection: false, interactionRoots: kept, render(dialog, close) {
-  const style = doc.createElement('style'); style.textContent = styles; dialog.append(style)
-  const form = doc.createElement('form')
-  const titleLabel = doc.createElement('label'); titleLabel.textContent = chartsStrings.titleFieldLabel
-  // What the panel was opened on, and a draft kept when writing stopped under the last one.
-  // The chart as the page holds it now: a panel opened from the render holds a copy of the data it was rendered with.
-  const current = (): ChartData => {
-    const at = context.getPos?.(), node = at === undefined ? undefined : editor.state.doc.nodeAt(at)
-    if (node?.type.name !== 'chart') return context.data
-    try { return readChart(node) } catch { return context.data }
-  }
-  const opened = current()
-  let seen = JSON.stringify(opened)
-  const restored = takeMarkdownDraft<ChartData>(editor, 'chart', opened)
-  // The title is one line of inline Markdown (the page editor's inline field); Enter in it confirms the panel, as a form's field does.
-  // Enter confirms, Down goes on into the data's first cell; Ctrl+Enter reaches the form as from any of its fields.
-  const title = createInlineMarkdownField(titleLabel, { value: restored?.title ?? context.data.title, label: chartsStrings.titleFieldLabel, maxLength: 300,
-    onContinue: event => { if (event.key === 'Enter') form.requestSubmit(); else gridHost.querySelector<HTMLElement>('input')?.focus() } })
-  // A contenteditable takes no label: a click on the label's words focuses the line.
-  titleLabel.addEventListener('click', event => { if (!(event.target as Element | null)?.closest('.md-inline-field')) { event.preventDefault(); title.focus() } })
-  const help = doc.createElement('p'); help.className = 'md-chart-help'; help.textContent = context.data.source ? chartsStrings.linkedHelp : chartsStrings.manualHelp
-  let draft = normalizeChart(restored ?? context.data)
-  const gridHost = doc.createElement('div'); gridHost.className = 'md-chart-grid-scroll'
-  const buttons = doc.createElement('div'); buttons.className = 'md-module-actions'
-  const editSource = button(chartsStrings.editSourceButton)
-  const addRow = button(chartsStrings.addRowButton), addColumn = button(chartsStrings.addColumnButton), detach = button(chartsStrings.detachButton), link = button(chartsStrings.useSelectionButton)
-  addRow.setAttribute('aria-label', chartsStrings.addRowAriaLabel); addColumn.setAttribute('aria-label', chartsStrings.addColumnAriaLabel)
-  const selected = selectedChartSource(editor.state.tr)
-  link.hidden = !selected
-  link.title = selected ? chartsStrings.useSelectionReadyTitle : chartsStrings.useSelectionEmptyTitle
-  buttons.append(editSource, addRow, addColumn, detach, link)
-  const error = doc.createElement('p'); error.setAttribute('role', 'alert')
-  const actions = doc.createElement('div'); actions.className = 'md-module-actions'; const cancel = button(markdownStrings.cancel), save = button(markdownStrings.apply); save.type = 'submit'; save.className = 'md-context-primary'; actions.append(cancel, save)
-  form.append(titleLabel, help, gridHost, buttons, error, actions); dialog.append(form)
-
-  function button(text: string) { const element = doc.createElement('button'); element.type = 'button'; element.textContent = text; return element }
-  const renderGrid = () => {
-    const table = doc.createElement('table'); table.className = 'md-chart-data'
-    const caption = doc.createElement('caption'); caption.textContent = draft.source ? chartsStrings.linkedDataCaption : chartsStrings.editDataCaption; table.append(caption)
-    const tbody = doc.createElement('tbody')
-    draft.grid.forEach((row, r) => {
-      const tr = doc.createElement('tr')
-      row.forEach((value, c) => {
-        const cell = doc.createElement(r === 0 ? 'th' : 'td'), input = doc.createElement('input')
-        input.value = value; input.maxLength = 2000; input.disabled = !!draft.source
-        input.setAttribute('aria-label', r === 0 ? c === 0 ? chartsStrings.categoryNameAriaLabel : chartsStrings.seriesNameAriaLabel(c) : c === 0 ? chartsStrings.rowLabelAriaLabel(r) : chartsStrings.cellAriaLabel(r, c))
-        if (r > 0 && c > 0) input.inputMode = 'decimal'
-        input.oninput = () => { draft.grid[r][c] = input.value }; cell.append(input)
-        if (r === 0 && c > 0 && draft.grid[0].length > 2 && !draft.source) { const remove = button('×'); remove.setAttribute('aria-label', chartsStrings.removeSeriesLabel(c)); remove.title = chartsStrings.removeSeriesLabel(c); remove.className = 'md-chart-remove'; remove.onclick = () => { draft.grid.forEach(values => values.splice(c, 1)); renderGrid() }; cell.append(remove) }
-        tr.append(cell)
-      })
-      if (r > 0 && draft.grid.length > 2 && !draft.source) { const cell = doc.createElement('td'), remove = button('×'); remove.setAttribute('aria-label', chartsStrings.removeRowLabel(r)); remove.title = chartsStrings.removeRowLabel(r); remove.className = 'md-chart-remove'; remove.onclick = () => { draft.grid.splice(r, 1); renderGrid() }; cell.append(remove); tr.append(cell) }
-      tbody.append(tr)
-    })
-    table.append(tbody); gridHost.replaceChildren(table)
-    addRow.disabled = !!draft.source || draft.grid.length >= 201; addColumn.disabled = !!draft.source || draft.grid[0].length >= 21; detach.hidden = !draft.source; editSource.hidden = !draft.source
-  }
-  addRow.onclick = () => { draft.grid.push(Array.from({ length: draft.grid[0].length }, () => '')); renderGrid() }
-  addColumn.onclick = () => { draft.grid.forEach((row, r) => row.push(r === 0 ? chartsStrings.newSeriesName(row.length) : '')); renderGrid() }
-  editSource.onclick = () => { if (draft.source && focusChartSource(editor, draft.source)) close() }
-  detach.onclick = () => { draft = { ...draft, source: null, sourceStatus: null }; renderGrid() }
-  link.onclick = () => { if (!selected) return; try { draft = normalizeChart({ ...defaultChart, ...draft, grid: selected.grid, source: selected.source, sourceStatus: 'linked' }); error.textContent = ''; renderGrid() } catch (cause) { error.textContent = (cause as Error).message } }
-  cancel.onclick = close
-  form.onsubmit = event => { event.preventDefault(); commit() }
-  // Ctrl+Enter applies from any cell without leaving the keyboard.
-  form.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); commit() } })
-  // Writes a changed draft as one undo step and selects the chart again, so the keyboard returns to it (P7); false when it is invalid.
-  const apply = () => {
-    try {
-      // Someone else changed the chart while the panel was open: only what this draft changed is written over it, so their other cells,
-      // title and type stay. When both changed its rows, columns or link, the first confirmation shows it instead (rule 6).
-      const now = current(), mine = normalizeChart({ ...draft, title: title.value })
-      const next = JSON.stringify(now) === seen ? mine : mergeChart(JSON.parse(seen) as ChartData, mine, now)
-      if (!next) { seen = JSON.stringify(now); error.textContent = chartsStrings.changedMeanwhile; return false }
-      if (signal.aborted || editor.isDestroyed || !editor.isEditable) return true
-      if (JSON.stringify(next) !== JSON.stringify(now)) {
-        update(next)
-        const at = context.getPos?.()
-        if (at !== undefined && editor.state.doc.nodeAt(at)) editor.commands.setNodeSelection(at)
-      }
-      // What was written is what the next confirmation compares with, and the draft (the panel stays open after a press outside it) shows
-      // a colleague's values merged into it, so a later change of its rows does not write their old values back.
-      seen = JSON.stringify(next)
-      if (next !== mine) { draft = normalizeChart(next); title.value = next.title; renderGrid() }
-      return true
-    } catch (cause) { error.textContent = (cause as Error).message; return false }
-  }
-  const commit = () => { if (apply()) close() }
-  const panel = dialog.closest<HTMLElement>('.md-context-popover') ?? dialog
-  const away = (target: EventTarget | null) => !!target && !panel.contains(target as Node) && !anchor.contains(target as Node)
-  leave = event => { if (away(event.target) && !apply()) kept.push(event.target as HTMLElement) }
-  form.addEventListener('focusout', event => { if (away(event.relatedTarget) && form.isConnected) apply() })
-  renderGrid()
-  // The title first: it names what the panel edits, and the cells follow it in Tab order.
-  title.focus()
-  // Writing stopped with the panel open: the draft is kept for the next edit, announced, and nothing is written.
-  return () => {
-    stop()
-    const unsaved = { ...draft, title: title.value }
-    title.destroy()
-    if (JSON.stringify(unsaved) !== JSON.stringify(opened)) retainMarkdownDraft(editor, 'chart', chartsStrings.editTitle, opened, unsaved)
-  }
-  } })
-  if (!leave) stop()
-  return close
-}
+  edit({ container }) { openings.get(container.querySelector('[data-module-runtime]')!)?.(container) },
+})

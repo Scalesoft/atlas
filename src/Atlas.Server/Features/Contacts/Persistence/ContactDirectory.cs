@@ -216,7 +216,7 @@ public sealed class ContactDirectory(ISession session, IAtlasLocks locks, Relati
         {
             return (await usage.ReadAsync(actor, contactId, true, ct)).Visible
                 .Select(use => new ContactUse(use.Place.TypeId == "atlas.board" ? "board" : "page", use.Place.Id, use.Place.Title)).DistinctBy(use => use.Id)
-                .OrderBy(use => use.Title, StringComparer.CurrentCulture).ToArray();
+                .OrderBy(use => use.Title, CzechOrder.Titles).ToArray();
         }
         catch (ApiException error) when (error.Status == 404)
         {

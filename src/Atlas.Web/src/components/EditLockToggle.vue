@@ -45,7 +45,8 @@ watch(() => props.pulse, () => { if (!pulsing.value) pulsing.value = true; });
 .edit-lock { position: relative; color: var(--muted); transition: color var(--atlas-motion-fast) var(--atlas-ease-out), background-color var(--atlas-motion-fast) var(--atlas-ease-out), transform var(--atlas-motion-fast) var(--atlas-ease-out); }
 /* Locked it is a badge: neutral and framed, with words, so the state shows at a glance and never reads as the koncept tint. */
 .edit-lock.is-locked { gap: 6px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line); font-weight: 500; }
-@media (max-width: 680px) { .edit-lock-label { display: none; } }
+/* In a phone's and a tablet's bar its icon alone, beside „Upravit“ (shell.css makes it a square). */
+@container workspace (max-width: 900px) { .edit-lock-label { display: none; } }
 @media (hover: hover) and (pointer: fine) {
   .edit-lock:hover { background: var(--accent-soft); color: var(--accent); }
 }

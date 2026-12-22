@@ -107,7 +107,7 @@ function confirm(proofId: string | null) {
 </script>
 
 <template>
-  <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="t.wizard.label" :context="target" :busy="busy" @cancel="emit('cancel')">
+  <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="choice" :label="t.wizard.label" :context="target" :busy="busy" @cancel="emit('cancel')">
     <template #mode>
       <ChoiceCards v-model="choice" :options="options" :label="t.wizard.modes" hide-label :columns="inherited ? 2 : 3" data-protection-modes>
         <template #option="{ option }">

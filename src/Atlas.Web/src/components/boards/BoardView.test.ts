@@ -90,10 +90,31 @@ it("says whether changes are saved, waiting offline or refused, next to the boar
   status("online");
   answer.reject(new ApiError(409, "Conflict", "item_deleted"));
   await flushPromises();
+  // It fits the board as it was read again: sent once more, and refused once more.
+  answer.reject(new ApiError(409, "Conflict", "item_deleted"));
+  await flushPromises();
   expect(wrapper.get("[data-conflict-note]").text()).toContain("prvek mezitím někdo smazal");
-  expect(api.get).toHaveBeenCalledTimes(2);
+  expect(api.get).toHaveBeenCalledTimes(3);
   expect(wrapper.find('[data-board-item="a"]').exists()).toBe(true);
+  // Never „Uloženo“ beside the note that it was not (BOARD-18).
+  expect(wrapper.find("[data-board-status]").exists()).toBe(false);
+  await wrapper.get("[data-conflict-note] button").trigger("click");
   expect(badge()).toBe("Uloženo");
+});
+
+// BOARD-18: a server that answers with an error is no lost connection.
+it("says that saving fails, not „Offline“, while the server answers a change with an error", async () => {
+  const { views, opener } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(async (): Promise<never> => { throw new ApiError(500, "Chyba serveru"); }), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } });
+  await flushPromises();
+  opener.status!("online");
+  wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "reorder", itemId: "a", z: 9 }]);
+  await flushPromises();
+  expect(wrapper.get("[data-board-status]").attributes()).toMatchObject({ "data-save-state": "error", title: "Server změnu zatím nepřijal, zkouší se to znovu." });
+  opener.status!("offline");
+  await nextTick();
+  expect(wrapper.get("[data-board-status]").attributes("data-save-state")).toBe("offline");
 });
 
 // U3-1: a text being typed on the board said „Uloženo“ although a reload would lose it.
@@ -111,6 +132,97 @@ it("says „Neuloženo“ while an editor on the board holds typed text not yet 
   canvas.vm.$emit("unsaved", false);
   await nextTick();
   expect(wrapper.get("[data-board-status]").text()).toBe("Uloženo");
+});
+
+// BOARD-2, BOARD-18: what an item's live document says of the typing is the badge's too, also before the board's own channel notices.
+it("says that writing is paused, waits or goes out while a text is edited in its live document", async () => {
+  const { views, opener } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(async () => { throw new Error("not sent in this test"); }), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } });
+  await flushPromises();
+  opener.status!("online");
+  const says = async (held: unknown) => { wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("unsaved", held); await nextTick(); return wrapper!.get("[data-board-status]").text(); };
+  expect(await says("saving")).toBe("Ukládám…");
+  expect(await says("offline")).toBe("Offline, uloží se po připojení");
+  expect(hasUnsavedWork()).toBe(true);
+  expect(await says("paused")).toBe("Offline: psaní je pozastavené");
+  expect(hasUnsavedWork()).toBe(false);
+  opener.status!("offline");
+  await nextTick();
+  expect(wrapper.get("[data-board-status]").text()).toBe("Offline: psaní je pozastavené");
+});
+
+// BOARD-1, BOARD-3: what was written into an item a colleague deleted stays with the person until they decide about it.
+it("keeps the text written into a deleted item beside the board: to copy, and to restore the item with it", async () => {
+  const { views } = fakeViews();
+  let answer!: { resolve: (value: unknown) => void; reject: (error: unknown) => void };
+  const submit = vi.fn(() => new Promise<never>((resolve, reject) => { answer = { resolve: resolve as (value: unknown) => void, reject }; }));
+  const api = { get: vi.fn(async () => board), submit, after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  const open = () => { wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [] } } }); return flushPromises(); };
+  await open();
+  const lose = async (change: object, over?: boolean) => { wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("lost", change, over); await nextTick(); };
+  const written = { type: "set", itemId: "x", text: "Rozepsaný **text**" };
+  await lose(written);
+  const notice = () => wrapper!.find("[data-board-lost]");
+  expect(notice().text()).toContain("někdo mezitím smazal");
+  expect(hasUnsavedWork()).toBe(true);
+  // Left undecided, it waits for the next opening of the board.
+  wrapper!.unmount();
+  expect(hasUnsavedWork()).toBe(true);
+  await open();
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  try { await notice().get("[data-board-lost-copy]").trigger("click"); await flushPromises(); } finally { vi.unstubAllGlobals(); }
+  expect(writeText).toHaveBeenCalledWith("Rozepsaný **text**");
+  expect(hasUnsavedWork()).toBe(false);
+  expect(notice().exists()).toBe(true);
+  await notice().get("[data-board-lost-restore]").trigger("click");
+  expect(api.submit).toHaveBeenCalledWith("b1", expect.any(String), [{ type: "restore", itemId: "x" }, written], undefined);
+  // The text stays until the server has it: refused (whatever the reason, also twice the same), it can be restored again.
+  const restore = () => notice().get("[data-board-lost-restore]");
+  for (let refused = 1; refused <= 2; refused++) {
+    expect(restore().attributes("disabled")).toBeDefined();
+    answer.reject(new ApiError(400, "Text nelze uložit.", "invalid_text"));
+    await flushPromises();
+    expect(notice().text()).toContain("Rozepsaný **text**");
+    expect(restore().attributes("disabled")).toBeUndefined();
+    await restore().trigger("click");
+    expect(submit).toHaveBeenCalledTimes(refused + 1);
+  }
+  answer.resolve({ sequence: 2, duplicate: false });
+  await flushPromises();
+  expect(notice().exists()).toBe(false);
+  // Too long to be stored: only to copy, and gone once the item's text is stored after all.
+  await lose({ type: "set", itemId: "a", text: "dlouhý" }, true);
+  expect(notice().text()).toContain("delší");
+  expect(notice().find("[data-board-lost-restore]").exists()).toBe(false);
+  wrapper!.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "recorded", itemId: "a", property: "text", before: "", after: "kratší" }]);
+  await nextTick();
+  expect(notice().exists()).toBe(false);
+});
+
+it("keeps a restored text the person discards with the changes the server keeps failing on, and folds a notice with its text", async () => {
+  vi.useFakeTimers();
+  const { views } = fakeViews();
+  const api = { get: vi.fn(async () => board), submit: vi.fn(async (): Promise<never> => { throw new ApiError(500, "Chyba serveru"); }), after: vi.fn(async () => ({ sequence: 1, batches: [] })) };
+  wrapper = mount(BoardView, { attachTo: document.body, props: { boardId: "b1", deps: { api, views, references: async () => [], retryMs: () => 1 } } });
+  await vi.waitFor(() => expect(wrapper!.findComponent({ name: "BoardCanvas" }).exists()).toBe(true));
+  wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("lost", { type: "set", itemId: "x", text: "Rozepsaný text" });
+  await nextTick();
+  await wrapper.get("[data-board-lost-restore]").trigger("click");
+  await vi.waitFor(() => expect(wrapper!.find("[data-board-discard]").exists()).toBe(true));
+  await wrapper.get("[data-board-discard]").trigger("click");
+  await flushPromises();
+  const notice = wrapper.get("[data-board-lost]");
+  expect(notice.get("[data-board-lost-restore]").attributes("disabled")).toBeUndefined();
+
+  let finish = () => {};
+  notice.element.animate = (() => ({ addEventListener: (type: string, done: () => void) => { if (type === "finish") finish = done; } })) as never;
+  await notice.get(".conflict-note-close").trigger("click");
+  expect(notice.element.isConnected).toBe(true);
+  expect(notice.text()).toContain("Rozepsaný text");
+  finish();
+  expect(wrapper.find("[data-board-lost]").exists()).toBe(false);
 });
 
 it("zooms the board, not the browser page, with Ctrl and the wheel anywhere while the board is open", async () => {
@@ -209,6 +321,15 @@ it("renames like every rename: Enter saves and gives the keys to the board, a to
   wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("undo");
   await flushPromises();
   expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán" }]);
+  // A gesture after the rename: its „Zpět“ still takes back the rename, not the gesture (BOARD-12).
+  field.focus();
+  await typeTitle("Třetí", wrapper.element);
+  enter(field);
+  const backThird = (vi.mocked(toast.success).mock.calls.at(-1)![1]!.action as { onClick: (event: MouseEvent) => void }).onClick;
+  wrapper.findComponent({ name: "BoardCanvas" }).vm.$emit("change", [{ type: "reorder", itemId: "a", z: 9 }]);
+  backThird(new MouseEvent("click"));
+  await flushPromises();
+  expect(api.submit.mock.calls.at(-1)?.[2]).toEqual([{ type: "rename", title: "Plán" }]);
   // Esc throws the draft away (a single-line field, P3) and also leaves the keys on the board.
   field.focus();
   await typeTitle("Jiný", wrapper.element);
@@ -216,7 +337,7 @@ it("renames like every rename: Enter saves and gives the keys to the board, a to
   await flushPromises();
   expect(titleText(wrapper.element)).toBe("Plán");
   expect(document.activeElement).toBe(wrapper.get("[data-board-surface]").element);
-  expect(api.submit).toHaveBeenCalledTimes(4);
+  expect(api.submit).toHaveBeenCalledTimes(7);
 });
 
 it("saves the title on Enter also while the canvas takes no focus (hidden behind a deployment board's list in Chrome)", async () => {
@@ -321,9 +442,16 @@ it("says access is gone only when the board cannot be read any more, and how man
   api.get.mockRejectedValueOnce(new ApiError(404, "Nenalezeno"));
   objects.get("b1")!.revoked!();
   await letTimePass(0);
-  expect(wrapper!.get("[data-board-status]").text()).toBe("Přístup odebrán");
+  expect(wrapper!.get("[data-board-status]").text()).toBe("Nedostupná");
+  // 404 does not tell the trash from a lost right, so neither does the note (BOARD-17).
+  expect(wrapper!.get("[data-conflict-note]").text()).toContain("přesunul do koše, nebo k ní už nemáte přístup");
   expect(wrapper!.get("[data-conflict-note]").text()).toContain("Čekající změny: 1");
   expect(wrapper!.find('[data-board-tool="note"]').exists()).toBe(false);
+  // Its channel ended, so nobody says it is back: looked at again, the tab reads it and goes on.
+  window.dispatchEvent(new Event("focus"));
+  await letTimePass(0);
+  expect(wrapper!.find("[data-conflict-note]").exists()).toBe(false);
+  expect(wrapper!.find('[data-board-tool="note"]').exists()).toBe(true);
 });
 
 it("shows on a page card who edits its page elsewhere, with the server's colour and through which view", async () => {

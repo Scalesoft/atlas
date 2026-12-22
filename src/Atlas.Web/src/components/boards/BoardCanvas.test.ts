@@ -298,6 +298,30 @@ describe("BoardCanvas: moving", () => {
     expect(changes()).toEqual([[{ type: "move", itemId: "a", x: 3, y: 10, width: 200, height: 200 }]]);
   });
 
+  // BOARD-10: the series waits 600 ms for its next press; what ends the board before that must not take the shown position with it.
+  it("sends a series of nudges at once when the board closes, the tab is hidden, or it is undone", async () => {
+    vi.useFakeTimers();
+    const moved = (x: number) => [{ type: "move", itemId: "a", x, y: 0, width: 200, height: 200 }];
+    const sent = vi.fn();
+    const board = canvas({ onChange: sent }), surface = board.get("[data-board-surface]").element;
+    await select("a");
+    key(surface, { key: "ArrowRight" });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(changes()).toEqual([moved(1)]);
+    key(surface, { key: "ArrowRight" });
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    expect(changes()).toHaveLength(2);
+    key(surface, { key: "ArrowRight" });
+    key(surface, { key: "z", ctrlKey: true });
+    expect(changes()).toHaveLength(3);
+    expect(board.emitted("undo")).toHaveLength(1);
+    key(surface, { key: "ArrowRight" });
+    board.unmount();
+    expect(sent).toHaveBeenCalledTimes(4);
+  });
+
   // Keyboard-first (round 1 review): no mouse needed to size an item; a component that flows takes the width only.
   it("resizes the selected item with Alt and the arrows, a component that flows by its width alone, as one batch", async () => {
     vi.useFakeTimers();
@@ -399,6 +423,34 @@ describe("BoardCanvas: moving", () => {
 });
 
 // Owner, 4.0: an existing deployment board is put into the architecture picture on command (BoardBlockHost.layout, Projector's).
+describe("BoardCanvas: a colleague's change during my gesture (BOARD-11)", () => {
+  it("moves only where, or resizes only what I dragged: the rest stays as the colleague made it meanwhile", async () => {
+    const board = canvas({ items: [note("a"), note("b", { x: 600 })] });
+    const { width, height } = note("a");
+    await drag("a", ["a"], { x: 60, y: 120 });
+    await board.setProps({ items: [note("a", { width: 420, height: 300 }), note("b", { x: 600 })] });
+    await stop();
+    expect(changes().at(-1)).toEqual([expect.objectContaining({ type: "move", itemId: "a", width: 420, height: 300 })]);
+    expect(changes().at(-1)![0]).not.toMatchObject({ x: 0 });
+
+    const resizer = wrapper!.findAllComponents({ name: "BoardNode" }).find(entry => entry.props("id") === "b")!;
+    await select("b");
+    resizer.findComponent({ name: "NodeResizer" }).vm.$emit("resize", { params: { x: 600, y: 0, width: width + 80, height } });
+    await board.setProps({ items: [note("a"), note("b", { x: 640, y: 40 })] });
+    resizer.findComponent({ name: "NodeResizer" }).vm.$emit("resizeEnd", {});
+    await nextTick();
+    expect(changes().at(-1)).toEqual([expect.objectContaining({ type: "move", itemId: "b", x: 640, y: 40, height })]);
+    expect((changes().at(-1)![0] as { width: number }).width).toBeGreaterThan(width);
+
+    // The arrows: a series started before the colleague's resize.
+    await select("a");
+    key(node("a").element, { key: "ArrowRight" });
+    await board.setProps({ items: [note("a", { width: 420, height: 300 }), note("b", { x: 640, y: 40 })] });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(changes().at(-1)![0]).toEqual({ type: "move", itemId: "a", x: 1, y: 0, width: 420, height: 300 });
+  });
+});
+
 describe("BoardCanvas: arranging", () => {
   it("offers the host's layout where the selection holds cards it lays out and sends its changes as one batch, one step to undo", async () => {
     const moves: BoardChange[] = [{ type: "move", itemId: "a", x: 500, y: 40, width: 200, height: 200 }, { type: "move", itemId: "b", x: 900, y: 40, width: 200, height: 200 }];
@@ -713,6 +765,60 @@ describe("BoardCanvas: editing", () => {
     for (const letter of "R4") key(surface, { key: letter });
     key(surface, { key: "Escape" });
     expect(changes().at(-1)).toEqual([{ type: "set", itemId: created.id, text: "R4" }]);
+  });
+
+  // BOARD-3: a colleague deletes the item under the person writing in it.
+  it("hands over what was written into an item a colleague deletes meanwhile: a text, a component, and one too long to be stored", async () => {
+    const block = (text: string) => ({ type: "codeBlock", content: [{ type: "text", text }] });
+    const code: BoardViewItem = { id: "code", kind: "block", x: 400, y: 0, width: 300, height: 200, z: 2, props: { block: block("a") } };
+    const board = canvas({ items: [note("a"), code, note("b", { x: 800 })], blockHost: { ...inertBlockHost, liveBlock: vi.fn(() => new Promise(() => {})) } });
+    const lost = () => board.emitted("lost") ?? [];
+    flow().vm.$emit("nodeDoubleClick", { node: { id: "a" } });
+    await nextTick();
+    const binding = node("a").findComponent(EditorStub).props("binding") as TextBinding;
+    await board.setProps({ items: [code, note("b", { x: 800 })] });
+    binding.record!("a", "Rozepsaný text");
+    expect(lost()).toEqual([[{ type: "set", itemId: "a", text: "Rozepsaný text" }]]);
+
+    flow().vm.$emit("nodeDoubleClick", { node: { id: "code" } });
+    await vi.waitFor(() => expect(wrapper!.findComponent({ name: "BoardBlock" }).props("editing")).toBe(true));
+    const component = wrapper!.findComponent({ name: "BoardBlock" });
+    await board.setProps({ items: [note("b", { x: 800 })] });
+    component.vm.$emit("record", block("a"), block("b"));
+    expect(lost().at(-1)).toEqual([{ type: "set", itemId: "code", props: { block: block("b") } }]);
+
+    // Too long, in an item that is still there: said apart, since the board keeps the text before.
+    flow().vm.$emit("nodeDoubleClick", { node: { id: "b" } });
+    await nextTick();
+    (node("b").findComponent(EditorStub).props("binding") as TextBinding).over!("x".repeat(5000));
+    expect(lost().at(-1)).toEqual([{ type: "set", itemId: "b", text: "x".repeat(5000) }, true]);
+    expect(changes()).toEqual([]);
+  });
+
+  // BOARD-2: offline the shared editor turns read only under the caret, so its root is no writable field: its keys stay the text's.
+  it.each([["a note", "a"], ["a component", "code"]])("runs no shortcut of the board from inside %s being edited whose editor turned read only", async (_kind, id) => {
+    const code: BoardViewItem = { id: "code", kind: "block", x: 400, y: 0, width: 300, height: 200, z: 2, props: { block: { type: "codeBlock", content: [{ type: "text", text: "a" }] } } };
+    const board = canvas({ items: [note("a"), code] });
+    flow().vm.$emit("nodeDoubleClick", { node: { id } });
+    await nextTick();
+    const text = node(id).element.appendChild(document.createElement("div"));
+    text.setAttribute("contenteditable", "true");
+    text.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve)); // the editor has taken the keys
+    text.setAttribute("contenteditable", "false");
+    const host = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    board.element.addEventListener("keydown", host as unknown as EventListener);
+    for (const pressed of ["Backspace", "Delete", "n", "ArrowRight"]) key(text, { key: pressed });
+    // „E“ would lock the board (BoardView reads it after the canvas).
+    key(text, { key: "e" });
+    expect(host).toHaveLastReturnedWith(true);
+    key(text, { key: "z", ctrlKey: true });
+    text.dispatchEvent(clipboardEvent("cut", {}));
+    await nextTick();
+    expect(wrapper!.emitted("change")).toBeUndefined();
+    expect(wrapper!.emitted("undo")).toBeUndefined();
+    expect(board.get('[data-board-tool="select"]').attributes("aria-pressed")).toBe("true");
+    expect(node(id).get(".board-node").classes()).toContain("is-editing");
   });
 
   // U3-1: the text being edited reaches the board while the editing goes on, and the board knows while it holds unsaved text.
@@ -1530,6 +1636,25 @@ describe("BoardCanvas: „Co s tím jde dělat“ (P2)", () => {
     await select("p");
     key(node("p").element, { key: "Delete" });
     expect(toast.success).toHaveBeenLastCalledWith("Odebráno z tabule", expect.anything());
+  });
+
+  // BOARD-12: another gesture after the deletion made „Zpět“ of its toast do nothing, silently.
+  it("takes back the deletion its toast names although other gestures came after it", async () => {
+    const board = canvas({ items: [note("a"), note("b", { x: 400 })] });
+    await select("a");
+    key(node("a").element, { key: "Delete" });
+    const name = board.emitted("change")!.at(-1)![1];
+    const back = (vi.mocked(toast.success).mock.calls.at(-1)![1]!.action as { onClick: () => void }).onClick;
+    await board.setProps({ items: [note("b", { x: 400 })] });
+    await drag("b", ["b"], { x: 500, y: 0 });
+    await stop();
+    back();
+    expect(name).toEqual(expect.any(String));
+    expect(board.emitted("undo")).toEqual([[name]]);
+    // Nothing of it is missing any more: no second effect.
+    await board.setProps({ items: [note("a"), note("b", { x: 500 })] });
+    back();
+    expect(board.emitted("undo")).toHaveLength(1);
   });
 
   it("puts one handle of a selected connector in the Tab order, and Page Down and Page Up move among its handles", async () => {

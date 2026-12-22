@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PersonLink from "../../contacts/PersonLink.vue";
 import t from "../../../i18n/settings-people";
+import shell from "../../../i18n/settings-shell";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 import { disclosureHooks } from "../disclosure";
@@ -33,7 +34,7 @@ import LoadMoreButton from "../../LoadMoreButton.vue";
 /**
  * The Členové tab of a group's card in Nastavení wiki → Skupiny: rename with the CAS version (SaveBar), members added
  * from a searchable list of active accounts and removed after a confirmation. A conflict on a member (an immediate
- * action) reloads the members and says so; one on the name keeps the draft and offers Načíst znovu. The group's access
+ * action) reloads the members and says so; one on the name keeps the draft and offers „Zahodit moje změny“. The group's access
  * and its latest changes are tabs of their own.
  */
 const props = defineProps<{ group: Group; reload: () => Promise<void> }>();
@@ -53,7 +54,7 @@ const dirty = computed(() => !managed.value && name.value.trim() !== props.group
 const saving = ref(false);
 const saveError = ref("");
 const conflict = ref("");
-/** The conflict is about the name draft, which stays until Načíst znovu. */
+/** The conflict is about the name draft, which stays until „Zahodit moje změny“. */
 const nameConflict = ref(false);
 watch(dirty, (value) => {
   if (value) saveError.value = "";
@@ -256,7 +257,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="group-detail">
-    <ConflictNote v-if="conflict" :text="conflict" :reload-label="nameConflict ? t.common.reload : undefined" :busy="reloadingConflict || saving" data-group-conflict @reload="reloadAfterConflict" @dismiss="conflict = ''" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="nameConflict ? shell.conflict.discard : undefined" :busy="reloadingConflict || saving" data-group-conflict @reload="reloadAfterConflict" @dismiss="conflict = ''" />
 
     <SettingsSection :title="t.groupDetail.title" icon="users" :description="managed ? t.groupDetail.managedDescription : t.groupDetail.localDescription">
       <SettingsRow v-if="managed" :label="t.common.name" :label-for="false">

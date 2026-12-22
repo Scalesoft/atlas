@@ -50,10 +50,10 @@ public sealed class ListProtectionOverridesHandler
                 return new ProtectionOverrideView(vault.SpaceId, spaces.GetValueOrDefault(vault.SpaceId)?.Name ?? "", vault.Id, vault.Name, secret?.Id,
                     secret?.Title, ProtectionModes.FromStored(s.Mode).Name());
             })
-            .OrderBy(v => v.SpaceName, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(v => v.VaultName, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(v => v.SpaceName, CzechOrder.Titles)
+            .ThenBy(v => v.VaultName, CzechOrder.Titles)
             .ThenBy(v => v.SecretTitle is null ? 0 : 1)
-            .ThenBy(v => v.SecretTitle, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(v => v.SecretTitle, CzechOrder.Titles)
             .ToArray();
     }
 }

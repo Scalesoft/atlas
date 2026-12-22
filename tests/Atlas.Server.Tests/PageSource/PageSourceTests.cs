@@ -17,6 +17,7 @@ public sealed class PageSourceTests
         var page = await f.CreatePublished("Runbook");
         var opened = await f.Collaboration.OpenAsync(page.Id, f.SpaceAdmin);
         await f.Collaboration.AppendUpdateAsync(opened.DocumentId, Guid.NewGuid(), f.SpaceAdmin.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 1 });
+        await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", page.Id);
 
         var replaced = await f.ReplaceAsync(page.Id, new(Fixture.Rich("Fixed"), "forged", 1), f.SpaceAdmin);
 
@@ -105,7 +106,7 @@ public sealed class PageSourceTests
     }
 
     [PostgreSqlFact]
-    public async Task Own_unsaved_live_edits_are_superseded_and_an_unchanged_body_writes_no_revision()
+    public async Task Own_unsaved_live_edits_refuse_a_replace_and_an_unchanged_body_writes_no_revision()
     {
         await using var f = await Fixture.CreateAsync();
         var page = await f.CreatePublished("Mine");
@@ -113,14 +114,16 @@ public sealed class PageSourceTests
         await f.Collaboration.AppendUpdateAsync(opened.DocumentId, Guid.NewGuid(), f.SpaceAdmin.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 1 });
         await f.Collaboration.AppendUpdateAsync(opened.DocumentId, Guid.NewGuid(), f.SpaceAdmin.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 2 });
 
+        // The route stores them as a revision first (AcknowledgedEditsTests); the replace itself never deletes them.
+        Assert.Equal("collaboration_unsaved", (await Assert.ThrowsAsync<ApiException>(() => f.ReplaceAsync(page.Id, new(Fixture.Rich("Mine"), "Mine", 1), f.SpaceAdmin))).Code);
+        await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", page.Id);
         var unchanged = await f.ReplaceAsync(page.Id, new(Fixture.Rich("Mine"), "Mine", 1), f.SpaceAdmin);
         Assert.Equal(1, unchanged.Version);
         Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM \"PageAccessEvent\" WHERE \"PageId\"=:id", page.Id));
         Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=:id", page.Id));
         Assert.True(await f.Collaboration.HasExternalChangeAsync(opened.DocumentId));
 
-        var reopened = await f.Collaboration.OpenAsync(page.Id, f.SpaceAdmin);
-        await f.Collaboration.AppendUpdateAsync(reopened.DocumentId, Guid.NewGuid(), f.SpaceAdmin.Id.ToString(), DateTimeOffset.UtcNow, new byte[] { 3 });
+        await f.Collaboration.OpenAsync(page.Id, f.SpaceAdmin);
         Assert.Equal(2, (await f.ReplaceAsync(page.Id, new(Fixture.Rich("Replaced"), "Replaced", 1), f.SpaceAdmin)).Version);
     }
 
@@ -205,6 +208,8 @@ public sealed class PageSourceTests
             m_host.Actor.Current = actor;
             return m_host.InvokeAsync<PageDto>(new ReplacePageSource(id, request));
         }
+
+        public Task Execute(string sql, Guid id) => m_host.ExecuteAsync(sql, id);
 
         public async Task<long> Scalar(string sql, Guid id)
         {

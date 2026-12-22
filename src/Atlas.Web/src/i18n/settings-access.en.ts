@@ -102,7 +102,10 @@ const en: SettingsAccessMessages = {
   },
   loadFailed: "Access could not be loaded",
   loading: "Loading access…",
-  mine: { empty: "You don't have access to any space, page or vault yet." },
+  mine: {
+    explanation: "See what you can access, what you can do there and where your access comes from. Pages inheriting space permissions are summarized in one row.",
+    empty: "You don't have access to any space, page or vault yet.",
+  },
   principal: {
     explanation: "See what this person can access, what they can do and where their access comes from. Pages inheriting space permissions are summarized in one row.",
     details: (n) => `Different permissions and other resources (${n})`,

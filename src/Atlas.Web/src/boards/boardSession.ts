@@ -18,8 +18,8 @@ import { createBoardModel, fromBoardDto, type BoardItem, type BoardModel, type U
  * One open board: loads it, keeps the model in step with the server (spec §6, §7) and tells the view when to render again.
  * Local batches go out one at a time in their order, so the server orders them as the view already shows them; those not yet
  * confirmed are kept beyond the tab (`store`, boardBatchStore.ts) and the next visit sends them again under their ids. A batch that
- * cannot reach the server (no answer, 408, 429, 5xx) stays pending and is sent again with the same operation id; a refused
- * one is dropped and the board reloaded. A batch the server keeps failing on (5xx) stops the queue after a few attempts and
+ * cannot reach the server (no answer, 408, 429, 5xx) stays pending and is sent again with the same operation id; one refused
+ * for an item deleted meanwhile goes again without what no longer fits (`refit`), any other refused one is dropped and the board reloaded. A batch the server keeps failing on (5xx) stops the queue after a few attempts and
  * leaves the choice to the user: send again (everything kept) or reload the board, which drops it and those behind it. A 401 stops sending and keeps the
  * batches until the shell has checked the session. A gap in the sequence is read from `operations?after=` (tried again until
  * it works), `resync_required` reloads. A revoked board is only a hint: the board is loaded again and HTTP says whether access
@@ -58,6 +58,8 @@ export interface BoardSessionState {
   saving: boolean;
   /** The last send did not reach the server; it is retried. */
   offline: boolean;
+  /** The server answered that send, with a failure of its own. */
+  failing: boolean;
   /** Why the last batch was refused (the board has been reloaded), or an undo's or redo's contact edit (the contact was read again). */
   rejected: string;
   /** The server keeps answering one batch with a failure: how many local batches (it and those behind it) wait for the user's choice, 0 when none. */
@@ -93,9 +95,14 @@ export interface BoardSessionDeps {
   store?: BoardBatchStore;
   /** The block editor's schema (editorBlocks' boardBlockSchema), which a batch that writes a block names. */
   blockSchema?: () => MarkdownDocumentSchema;
+  /** What was written into items a colleague deleted before it was saved: the person decides what becomes of it. */
+  lost?: (texts: LostText[]) => void;
   /** Runs once before the next frame is drawn (requestAnimationFrame): what others do is told to the view at that pace. */
   frame?: (run: () => void) => void;
 }
+
+/** A text or a component written into an item that is gone, as the change that would store it once the item is restored. */
+export type LostText = Extract<BoardChange, { type: "set" }>;
 
 const rejections: Record<string, string> = t.session.rejections;
 
@@ -145,7 +152,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   let model: BoardModel | undefined;
   let status: BoardSessionState["status"] = "loading";
   let error = "", rejected = "", spaceId = "", ownerPageId = "";
-  let canEdit = false, offline = false, disposed = false, signedOut = false, blocked = false, outdated = false;
+  let canEdit = false, offline = false, failing = false, disposed = false, signedOut = false, blocked = false, outdated = false;
   /** The schemas the kept batches were written with (another release's, perhaps): sent as theirs, never as this tab's. */
   const keptSchemas = new Map<string, MarkdownDocumentSchema | undefined>();
   const schemaOf = (operationId: string, changes: readonly BoardChange[]) =>
@@ -160,7 +167,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   const sentEarly = new Set<string>();
   let attempt = 0, failures = 0, catchAttempt = 0, reloadAttempt = 0;
   let retry: ReturnType<typeof setTimeout> | undefined, catchRetry: ReturnType<typeof setTimeout> | undefined, reloadRetry: ReturnType<typeof setTimeout> | undefined;
-  let loading: Promise<void> | undefined;
+  let loading: Promise<boolean> | undefined;
   let catching = false, catchAgain = false;
   const targets = new Map<string, PageTargetInfo>();
   const asked = new Set<string>();
@@ -316,14 +323,15 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     }
   }
 
-  function load(): Promise<void> {
+  /** Whether the board was read. */
+  function load(): Promise<boolean> {
     loading ??= (async () => {
       try {
         clearTimeout(reloadRetry);
         const board = await http.get(boardId);
-        if (disposed) return;
+        if (disposed) return false;
         const restored = model ? [] : await resendable(board.sequence);
-        if (disposed) return;
+        if (disposed) return false;
         reloadAttempt = 0;
         signedOut = false;
         for (const { target } of board.items) {
@@ -352,8 +360,9 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         }
         resolveTargets();
         void flush();
+        return true;
       } catch (failure) {
-        if (disposed) return;
+        if (disposed) return false;
         const gone = failure instanceof ApiError && (failure.status === 404 || failure.status === 403);
         error = errorMessage(failure);
         if (!model) status = gone ? "missing" : "failed";
@@ -365,6 +374,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         } else if (outcomeOf(failure) === "signedOut") signedOut = true;
         // Revoked: the board is read until HTTP says whether access is gone.
         else if (revokedReload) reloadRetry = setTimeout(() => void load(), wait(failure, reloadAttempt++));
+        return false;
       } finally {
         loading = undefined;
         emit();
@@ -409,6 +419,23 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     }
   }
 
+  /** The head batch was refused for an item gone meanwhile: the board is read again and the batch goes on without what no longer fits.
+   * One that all fits (restored meanwhile, or the board read just before the deletion) goes once more as it is; refused again, false.
+   * `failed`: the board could not be read, the batch waits. */
+  let sentAgain: string | undefined;
+  async function refit(operationId: string, reason: string): Promise<boolean | "failed"> {
+    if (!await load()) return "failed";
+    const { dropped, kept } = model!.refit(operationId);
+    // Deleting what is deleted already is what the person wanted.
+    if (dropped.some(change => change.type !== "delete")) rejected = kept ? t.session.refitted : reason;
+    const texts = dropped.filter((change): change is LostText => change.type === "set" && (change.text !== undefined || !!change.props?.block));
+    if (texts.length) deps.lost?.(texts);
+    if (dropped.length) return true;
+    if (sentAgain === operationId) return false;
+    sentAgain = operationId;
+    return true;
+  }
+
   /** Sends the queue in its order. Left (`disposed`) the page lives on, so the queue still runs to its end, quietly: no reload, no retry. */
   async function flush() {
     if (inFlight || !model || status !== "ready" || signedOut || blocked) return;
@@ -428,10 +455,27 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
       const outcome = outcomeOf(failure);
       if (failure instanceof ApiError && outcome === "refused") {
         failures = 0;
-        model.reject(batch.operationId);
-        outdated ||= failure.code === "schema_mismatch";
-        rejected = `${(failure.code && rejections[failure.code]) || errorMessage(failure)} ${t.session.reloaded}`;
-        if (!disposed) void load();
+        const reason = `${(failure.code && rejections[failure.code]) || errorMessage(failure)} ${t.session.reloaded}`;
+        const refits = failure.code === "item_deleted" || failure.code === "item_missing";
+        // The board itself is gone (the trash, a lost right): read again, it says so, and the batch waits in case it comes back.
+        const gone = !refits && !disposed && (failure.status === 404 || failure.status === 403);
+        // A left board reads nothing more: the batch stays kept (boardBatchStore), and the next visit fits it to the board.
+        const fitted = refits ? (disposed ? "failed" : await refit(batch.operationId, reason)) : gone && !await load() && "failed";
+        if (fitted === "failed") {
+          inFlight = undefined;
+          if (disposed) { settled(); return; }
+          offline = !signedOut && status === "ready";
+          clearTimeout(retry);
+          if (offline) retry = setTimeout(() => void flush(), wait(failure, attempt++));
+          emit();
+          return;
+        }
+        if (!fitted) {
+          model.reject(batch.operationId);
+          outdated ||= failure.code === "schema_mismatch";
+          rejected = reason;
+          if (!disposed && !refits && !gone) void load();
+        }
       } else {
         // A left board does not retry a batch that did not get through: it stays kept (boardBatchStore) and the next visit sends it.
         if (disposed) { inFlight = undefined; settled(); return; }
@@ -441,6 +485,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
         else {
           // Not reached, 408, 429 or a server failure: the same operation id again later; the server answers a repeat as a duplicate.
           offline = true;
+          failing = failure instanceof ApiError;
           clearTimeout(retry);
           retry = setTimeout(() => void flush(), wait(failure, attempt++));
         }
@@ -508,7 +553,13 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
 
   const viewListener = {
     // Every new connection state joins the view again; a refusal of that join comes after it.
-    status(next: LiveStatus) { connection = next; liveRefused = false; emit(); },
+    status(next: LiveStatus) {
+      connection = next;
+      liveRefused = false;
+      emit();
+      // Back online: what waits goes now, not when the back-off of the last attempt ends.
+      if (next === "online" && offline) { attempt = 0; clearTimeout(retry); void flush(); }
+    },
     refused() { liveRefused = true; emit(); },
   };
   /** The board object: its changes are BoardChanged batches (a summary only says it changed), its presence the cursors. */
@@ -533,9 +584,11 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   const editable = () => !!model && canEdit && status === "ready";
   /** An undo or redo: its board changes go as a batch, its object edits through the object path. A refusal reads the object again
    * (liveObjects) and is said as a refused batch is, in the words the card says it with; the board's undo has moved on. */
-  function travel(step: (() => UndoStep | null) | undefined) {
-    const done = editable() ? step?.() : null;
-    if (!done) return;
+  function travel(step: () => UndoStep | null | undefined, waiting: boolean | undefined) {
+    if (!editable() || !waiting) return;
+    const done = step();
+    // Someone else changed all that was left to take back: said, and the buttons learn that nothing is left.
+    if (!done) { rejected = t.session.stepGone; emit(); return; }
     for (const edit of done.changes) if (isObjectEdit(edit)) objects.edit(edit.objectId, edit.after).catch(failure => { rejected = errorMessage(failure); emit(); });
     emit();
     if (done.changes.some(edit => !isObjectEdit(edit))) void flush();
@@ -543,7 +596,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
   return {
     get state(): BoardSessionState {
       return {
-        status, error, spaceId, ownerPageId, canEdit, offline, rejected, connection, liveRefused, signedOut, stale: outdated,
+        status, error, spaceId, ownerPageId, canEdit, offline, failing: offline && failing, rejected, connection, liveRefused, signedOut, stale: outdated,
         blocked: blocked ? unsent().length : 0,
         title: model?.title ?? "",
         settings: model?.settings ?? defaultBoardSettings,
@@ -569,8 +622,9 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
       if (document.visibilityState === "hidden") flushOnHide(); else void flush();
     },
     flushOnHide,
-    undo() { travel(model?.undo); },
-    redo() { travel(model?.redo); },
+    /** `named`: the gesture applied under that `coalesce`, also one under later gestures (a toast's „Zpět“). */
+    undo(named?: string) { travel(() => model?.undo(named), model?.canUndo); },
+    redo() { travel(() => model?.redo(), model?.canRedo); },
     presence(payload: PresencePayload) { if (editable()) view?.presence(boardId, compact(payload)); },
     /** The objects of the cards on screen (BoardCanvas), which get their changes and presence in detail. */
     viewport(objectIds: readonly string[]) { view?.viewport(objectIds); },
@@ -599,7 +653,7 @@ export function createBoardSession(boardId: string, changed: () => void, deps: B
     },
     /** After a 401 the shell could not settle: loads the board again, which also sends what waits. */
     resume() { signedOut = false; emit(); void load(); },
-    /** Loads the board again (after a failed first load). */
+    /** Loads the board again (after a failed first load, or one that was gone). */
     retry() { void load(); },
     /** The board is left: what waits goes now as on a hidden page (UX-B-2); the queue still sends it all in its order after the batch in
      * flight, so a batch that reached the server too early (and was refused) goes again in its turn. */

@@ -404,6 +404,15 @@ defineExpose({ open, close, publish: () => perform(null) });
   .atlas .bar-actions:has(.edit-lock.is-locked) .publish-main::after { content: none; }
   .atlas .bar-actions:has(.edit-lock.is-locked) .publish-icon { display: block; }
 }
+/* A tablet's bar (the phone's ends at 760 px) holds the path and title beside the actions: Publikovat is its icon. */
+@media (min-width: 761px) {
+  @container workspace (max-width: 900px) {
+    .atlas .bar-actions .publish-main { aspect-ratio: 1; min-width: 0; padding-inline: 0; }
+    .atlas .bar-actions .publish-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .atlas .bar-actions .publish-main.publish-button::after { content: none; }
+    .atlas .bar-actions .publish-icon { display: block; }
+  }
+}
 .publish-control .publish-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .publish-control .publish-arrow {
   width: 30px; padding-inline: 0;

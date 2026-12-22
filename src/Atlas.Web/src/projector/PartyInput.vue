@@ -78,17 +78,28 @@ function onKeydown(event: KeyboardEvent) {
   else if (event.key === "Tab" && !event.shiftKey) list.onKeyDown(new KeyboardEvent("keydown", { key: "Enter" }));
   else if ((event.key !== "Enter" || isPickEnter(event)) && list.onKeyDown(event)) { event.preventDefault(); if (event.key === "Enter") save(); }
 }
+// A press in the form around closes the names only once its click is through: they stand above its button, which would slide from under the pointer.
+let pressing = false;
+function press() {
+  pressing = true;
+  const release = () => {
+    removeEventListener("pointerup", release, true); removeEventListener("pointercancel", release, true);
+    setTimeout(() => { pressing = false; if (!host.value?.parentElement?.contains(document.activeElement)) open.value = false; });
+  };
+  addEventListener("pointerup", release, true); addEventListener("pointercancel", release, true);
+}
+function onBlur() { enterAhead = false; if (!pressing) open.value = false; }
 // Capturing: before the form's own submit handler, which may close the panel and unmount this field.
 let form: HTMLFormElement | null | undefined;
-onMounted(() => { host.value?.append(list.element); form = host.value?.closest("form"); form?.addEventListener("submit", applied, true); });
-onBeforeUnmount(() => { form?.removeEventListener("submit", applied, true); lookup.cancel(); list.destroy(); });
+onMounted(() => { host.value?.append(list.element); form = host.value?.closest("form"); form?.addEventListener("submit", applied, true); form?.addEventListener("pointerdown", press, true); });
+onBeforeUnmount(() => { form?.removeEventListener("submit", applied, true); form?.removeEventListener("pointerdown", press, true); lookup.cancel(); list.destroy(); });
 </script>
 
 <template>
   <span class="party-input">
     <input v-model="value" class="md-input" :name="name" maxlength="200" :placeholder="placeholder" :aria-label="label" role="combobox" aria-autocomplete="list"
       :aria-expanded="open" :aria-controls="listId" :aria-activedescendant="open && active ? active : undefined" autocomplete="off" spellcheck="false"
-      data-requirement-party-input @input="onInput" @keydown="onKeydown" @blur="open = false; enterAhead = false" />
+      data-requirement-party-input @input="onInput" @keydown="onKeydown" @blur="onBlur" />
     <div v-show="open" ref="host" class="party-input-list" />
   </span>
 </template>

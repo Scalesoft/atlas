@@ -1,3 +1,5 @@
+using Atlas.Server.Features.Collaboration;
+using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.Spaces.Commands;
 using Atlas.Server.Features.Spaces.Contracts;
 using Atlas.Server.Features.Spaces.Queries;
@@ -23,6 +25,7 @@ public static class SpacesEndpoints
                 await bus.InvokeAsync(new TrashSpace(spaceId, request), ct);
                 return Results.NoContent();
             })
+            .SavingOwnEdits(LiveReach.Space)
             .ProducesProblem(400).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         spaces.MapPost("/{spaceId:guid}/restore", async (Guid spaceId, IMessageBus bus, CancellationToken ct) =>
             {

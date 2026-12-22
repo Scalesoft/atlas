@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
+import { toast } from "vue-sonner";
 import type { MarkdownCollaborationAdapter } from "@atlas/markdown/core";
 import type { BoardBlockNode } from "../../../boards/boardApi";
 import { inertBlockHost } from "../../../boards/editorBlocks";
@@ -62,6 +63,19 @@ describe("BoardBlock in its live document", () => {
     expect(shown()).toContain("const a = 2 // merged");
   });
 
+  it("says which value of a chart its editing ended without writing", async () => {
+    edit(vi.fn().mockResolvedValue(session("g1")));
+    await flushPromises();
+    wrapper!.getComponent({ name: "MarkdownEditor" }).vm.$emit("created", sharedEditor(code("const a = 2")).controller);
+    await flushPromises();
+    const cell = document.body.appendChild(document.createElement("div")); // in the chart's panel, outside the item
+    cell.dataset.mdDraft = ""; cell.textContent = "12abc";
+    const warned = vi.spyOn(toast, "warning");
+    await wrapper!.trigger("keydown", { key: "Escape" });
+    cell.remove();
+    expect(warned).toHaveBeenCalledWith("Nezapsaná hodnota: 12abc");
+  });
+
   it("keeps the shared editor after the editing ends until the server has the typing, which its going would drop", async () => {
     edit(vi.fn().mockResolvedValue(session("g1")));
     await flushPromises();
@@ -96,6 +110,19 @@ describe("BoardBlock in its live document", () => {
 
     expect(wrapper!.emitted("cancel")).toHaveLength(1);
     expect(wrapper!.emitted("commit") ?? wrapper!.emitted("record")).toBeUndefined();
+  });
+
+  // BOARD-3: the board ends the editing of a component a colleague deleted; its document may already be gone too.
+  it.each([["its document still open", false], ["its ended document joining again", true]])("hands over what was written when it is taken away with %s", async (_name, ended) => {
+    edit(vi.fn().mockResolvedValueOnce(session("g1")).mockReturnValue(new Promise(() => {})));
+    await flushPromises();
+    const { controller, move } = sharedEditor(code("const a = 2"));
+    wrapper!.getComponent({ name: "MarkdownEditor" }).vm.$emit("created", controller);
+    await flushPromises();
+    if (ended) move({ lifecycle: "failed", connection: "failed", error: { kind: "collaboration", message: "[FORBIDDEN] Document gone.", recoverable: false } });
+    await flushPromises();
+    await wrapper!.setProps({ editing: false });
+    expect(wrapper!.emitted("record")).toEqual([[code("const a = 1"), code("const a = 2")]]);
   });
 
   it("goes on alone with what the shared document held when its session ends for good", async () => {

@@ -134,7 +134,7 @@ public static class InstallationModules
             new BackupTable("Vault", true, Purpose("ProtectedKdbxPassword", VaultProtection.KdbxPasswordPurpose)),
             new BackupTable("VaultSecret", true),
             new BackupTable("ProtectionSetting", true)
-        ], protection, [new VaultFilesPart(vaults)]),
+        ], protection, [new VaultFilesPart(vaults, logger)]),
         new TableBackup("access", 1, ["pages", "vaults"], Secure("SpaceGrant", "ResourceGrant", "PageShareLink"), protection),
         new TableBackup("settings", 1, ["pages"], [
             new BackupTable("StorageProfile", true, Purpose("ProtectedPassword", BackupService.DestinationPasswordPurpose)),

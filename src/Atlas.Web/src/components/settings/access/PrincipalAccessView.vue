@@ -95,7 +95,7 @@ function clear() {
 
 <template>
   <div class="principal-access" data-principal-access>
-    <p v-if="allRows.length" class="st-note">{{ t.principal.explanation }}</p>
+    <p v-if="allRows.length" class="st-note">{{ access.scope === "self" ? t.mine.explanation : t.principal.explanation }}</p>
     <div v-if="allRows.length" class="principal-access-filters" role="search" :aria-label="t.principal.filter">
       <div class="principal-access-search"><SearchField v-model="query" :label="t.principal.searchLabel" :placeholder="t.principal.searchPlaceholder" /></div>
       <FilterMenu v-if="kindOptions.length > 2" v-model="kind" :options="kindOptions" :label="t.principal.kind" icon="layers" data-access-kind-filter />

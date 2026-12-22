@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Atlas.Server.Features.Collaboration;
+using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.PageHistory.Commands;
 using Atlas.Server.Features.PageHistory.Contracts;
 using Atlas.Server.Features.PageHistory.Queries;
@@ -26,6 +28,7 @@ public static class PageHistoryEndpoints
             .ProducesProblem(404);
         pages.MapPost("/restore", async (Guid id, RestorePageRequest request, IMessageBus bus, CancellationToken ct)
                 => Results.Ok(await bus.InvokeAsync<PageDto>(new RestorePage(id, request), ct)))
+            .SavingOwnEdits(LiveReach.Page)
             .Produces<PageDto>()
             .ProducesProblem(409);
         pages.MapPost("/versions", async (Guid id, NameVersionRequest request, IMessageBus bus, CancellationToken ct)

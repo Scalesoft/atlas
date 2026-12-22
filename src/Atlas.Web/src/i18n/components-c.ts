@@ -11,7 +11,7 @@ const cs = {
     error: "Chyba",
   },
   suggestions: {
-    recent: "Nedávno otevřené",
+    recent: "Nedávné",
     favorites: "Oblíbené",
     region: "Nedávné a oblíbené stránky",
     loading: "Načítání nedávných a oblíbených stránek…",

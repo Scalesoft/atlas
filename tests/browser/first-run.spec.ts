@@ -72,7 +72,7 @@ test('first install → editor/search/theme → account activation → group Rea
   await page.getByRole('button', { name: 'Další možnost', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'YouTrack', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Další možnost', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Import Wiki.js', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Import z Wiki.js', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Další možnost', exact: true }).click()
   await expect(page.getByText(/^Krok 4 z 4/)).toBeVisible()
   // The last step's footer button; the wizard header offers Otevřít wiki at any step too.
@@ -318,7 +318,7 @@ test('first install → editor/search/theme → account activation → group Rea
   await expect(page.locator(PAGE_TEXT)).toContainText('skutečný obsah editoru')
   await expect(page.locator(PAGE_TEXT)).toHaveAttribute('contenteditable', 'false')
   await expect(page.locator('[data-edit-lock]')).toHaveCount(0)
-  for (const name of ['Publikovat', 'Zveřejnit změny', 'Nová stránka', 'Přístupy']) {
+  for (const name of ['Publikovat', 'Publikovat změny', 'Nová stránka', 'Přístupy']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   }
   const deniedAdministration = await page.request.get('/api/admin/users')

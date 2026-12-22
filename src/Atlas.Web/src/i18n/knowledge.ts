@@ -112,7 +112,7 @@ const cs = {
   near: "Příbuzná témata",
   duplicate: "Možný duplikát",
   merge: "Sloučit",
-  mergeConfirm: (from: string, into: string) => `Sloučit „${from}“ do „${into}“? Starý název zůstane jako jiný zápis a štítky stránek se přesunou.`,
+  mergeConfirm: (from: string, into: string) => `Sloučit „${from}“ do „${into}“? Starý název zůstane jako jiný zápis a tagy stránek se přesunou.`,
   merged: (into: string) => `Sloučeno do „${into}“.`,
   openTopic: (topic: string) => `Téma ${topic}`,
 };

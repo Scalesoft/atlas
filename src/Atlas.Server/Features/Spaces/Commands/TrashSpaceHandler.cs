@@ -15,11 +15,10 @@ public sealed class TrashSpaceHandler
     private readonly IContentAccess m_access;
     private readonly IAtlasLocks m_locks;
     private readonly CollaborationCheckpoints m_checkpoints;
-    private readonly IRequestChannel m_channel;
     private readonly ContentParticipants m_participants;
     private readonly Outbox m_outbox;
 
-    public TrashSpaceHandler(ISession session, IContentAccess access, IAtlasLocks locks, CollaborationCheckpoints checkpoints, IRequestChannel channel,
+    public TrashSpaceHandler(ISession session, IContentAccess access, IAtlasLocks locks, CollaborationCheckpoints checkpoints,
         ContentParticipants participants, Outbox outbox)
     {
         m_outbox = outbox;
@@ -28,7 +27,6 @@ public sealed class TrashSpaceHandler
         m_access = access;
         m_locks = locks;
         m_checkpoints = checkpoints;
-        m_channel = channel;
     }
 
     public async Task Handle(TrashSpace command, CancellationToken ct)
@@ -46,7 +44,8 @@ public sealed class TrashSpaceHandler
         var pages = await PageSubtree.LockSelectionAsync(m_session, m_access, m_locks, ids.ToList(), AccessOperation.EditContent, ct);
         var batch = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now, "Na některé stránce prostoru", m_channel.Current.RefusesOwnUnsaved, ct);
+        await PageTrash.MoveAsync(m_session, m_checkpoints, m_outbox, pages, actor.Id, batch, now,
+            "Na některé stránce prostoru jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.", ct);
         // Boards and other nodes of the tree go along, those at the space root too (unified trash spec rule 4).
         foreach (var participant in m_participants.Tree)
         {

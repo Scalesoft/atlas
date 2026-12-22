@@ -8,6 +8,7 @@ export interface EditorToolsStrings {
   codeContext: string
   /** Code block toolbar button label and its language-picker popover title. */
   codeLanguage: string
+  removeCode: string
   copyCode: string
   copyUnavailable: string
   copySuccess: string

@@ -21,7 +21,7 @@ import { boardTextInput, flattenInlineMarkdown, keepBoardLinks, restingSpellchec
 import type { TextBinding } from "./textBinding";
 import { createSavePause } from "../savePause";
 import { placeCaret, type EditPoint } from "../../../boards/boardCaret";
-import { useLiveDocument } from "../../../editor/liveDocument";
+import { useLiveDocument, type HeldText } from "../../../editor/liveDocument";
 import "./boardTextSurface.css";
 
 /**
@@ -79,8 +79,8 @@ const props = withDefaults(defineProps<{
   /** Where the editing was aimed (that word, that place); the end of the text without it. */
   at?: EditPoint;
 }>(), { inline: false, ariaLabel: t.textEditor.label, host: () => inertBlockHost, entities: true, active: true });
-/** `unsaved`: whether the editor holds typed text its binding's `save` has not yet received (the board says „Neuloženo“). */
-const emit = defineEmits<{ commit: [markdown: string]; cancel: []; unsaved: [holding: boolean] }>();
+/** `unsaved`: what the editor holds that is not saved yet (`HeldText`); true: typed text its binding's `save` has not yet received (the board says „Neuloženo“). */
+const emit = defineEmits<{ commit: [markdown: string]; cancel: []; unsaved: [holding: HeldText] }>();
 
 const theme = useEditorTheme();
 // A board text as the editor shows it: read as a page reads Markdown, without the links a board text may not keep.
@@ -148,7 +148,7 @@ function createdShared(instance: MarkdownEditorController<"rich">) {
   const place = () => {
     if (placed || !sharedWritable()) return;
     placed = true;
-    if (props.active && !done) void nextTick(() => focusEnd());
+    if (props.active && !done) void nextTick(() => { focusEnd(); if (!done) measure(); });
   };
   instance.subscribe(place);
   place();
@@ -179,17 +179,21 @@ function focusEnd(tries = 60) {
 const savePause = createSavePause(() => save());
 /** The text the binding last received while editing; undefined before the first save. */
 let saved: string | undefined;
-let holding = false;
-function hold(now: boolean) {
-  if (holding !== now) emit("unsaved", holding = now);
+let holding: boolean | "over" = false;
+const sayHeld = () => emit("unsaved", holding === "over" ? holding : shared?.held.value || holding);
+function hold(now: boolean | "over") {
+  if (holding === now) return;
+  holding = now;
+  sayHeld();
 }
+watch(() => shared?.held.value, sayHeld);
 function changed(_value: MarkdownRichValue, { origin }: { origin: "local" | "remote" }) {
   if (origin !== "local" || done) return;
   edited = true;
   clearTimeout(measureTimer);
   measureTimer = setTimeout(measure, measurePause);
   if (!props.binding.save || sharing()) return;
-  hold(true);
+  if (holding !== "over") hold(true);
   savePause.start();
 }
 
@@ -207,7 +211,9 @@ const measurePause = 300;
 let measureTimer: ReturnType<typeof setTimeout> | undefined;
 function measure() {
   clearTimeout(measureTimer);
-  over.value = edited ? Math.max(0, clean(current(), Infinity).length - limit.value) : 0;
+  // A live document keeps what the board could not store: it is said as soon as the text is opened again.
+  over.value = edited || (collaborative.value && shared!.ready.value) ? Math.max(0, clean(current(), Infinity).length - limit.value) : 0;
+  if (over.value) hold("over"); else if (holding === "over") hold(!sharing() && !!props.binding.save);
   return over.value;
 }
 const overMessage = computed(() => t.textEditor.over(over.value, formatNumber(limit.value)));
@@ -308,6 +314,7 @@ function finish(force = false, restore = false) {
   clearTimeout(measureTimer);
   // Taken away over the limit: the full text is kept as a draft, never saved cut to the limit.
   if (force && measure()) {
+    props.binding.over?.(clean(current(), Infinity));
     if (props.draftKey) keep(props.draftKey, clean(current(), Infinity));
     done = true;
     hold(false);
@@ -335,18 +342,21 @@ function finish(force = false, restore = false) {
 }
 /**
  * The end of an editing in the live document (F3): it stays open over the limit (unless taken away). Before the shared editor holds the
- * document nothing could be typed (the keys wait in the board): it ends without a change. Otherwise the document holds everyone's typing
+ * document nothing could be typed (the keys wait in the board): it ends without a change, unless it held this person's typing before and
+ * only joins again (its item deleted: the binding hands the text over). Otherwise the document holds everyone's typing
  * and the server writes it into the board: one history step of this person's editing, no batch. Always true: the editing is handled.
  */
 function finishShared(force: boolean, restore: boolean) {
   if (!collaborative.value || !shared!.ready.value) {
     done = true;
+    const held = edited && shared!.last.value ? clean(project(shared!.last.value), Infinity) : initial;
     shared!.close();
     hold(false);
+    if (held !== initial) props.binding.record?.(initial, held);
     emit("cancel");
     return true;
   }
-  if (!force && measure()) { working()?.focus(); return true; }
+  if (!force && edited && measure()) { working()?.focus(); return true; }
   done = true;
   savePause.cancel();
   clearTimeout(measureTimer);
@@ -358,6 +368,7 @@ function finishShared(force: boolean, restore: boolean) {
   shown = text;
   draft.value = boardTextDocument(text);
   // Over the limit the server cannot write it: the document keeps it for the next editing, the board its text.
+  if (edited && text !== initial && text.length > limit.value) props.binding.over?.(text);
   if (!edited || text === initial || text.length > limit.value) { emit("cancel"); return true; }
   endedFrom = initial;
   props.binding.record?.(initial, text);
@@ -430,6 +441,7 @@ onBeforeUnmount(() => {
   // Taken away mid-edit (the item went, the board closed): what was typed still reaches the binding, cut to the limit if it must be.
   finish(true);
   shared?.close();
+  if (shared?.held.value) emit("unsaved", false);
 });
 defineExpose({ finish: () => finish() });
 </script>

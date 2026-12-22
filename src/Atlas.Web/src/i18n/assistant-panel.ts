@@ -67,7 +67,7 @@ const cs = {
         koncepty: ["Psaní a úpravy textu", "Navrhne koncept stránky nebo úpravu sekce, přeformátování a přejmenování."],
         presuny: ["Přesuny stránek", "Navrhne přesun stránky pod jinou nebo do jiného prostoru."],
         menu: ["Uspořádání menu", "Navrhne nové pořadí a zanoření levého menu prostoru."],
-        struktura: ["Struktura prostorů", "Čte strom stránek, štítky a vzhled stránek."],
+        struktura: ["Struktura prostorů", "Čte strom stránek, tagy a vzhled stránek."],
         vyskyty: ["Odkazy a zmínky", "Hledá, kde se stránka nebo pojem zmiňuje a co na ni odkazuje."],
         pristup: ["Přístup", "Vysvětlí, proč někdo stránku vidí nebo nevidí."],
         historie: ["Historie a přílohy", "Čte historii verzí, autory a seznam příloh."],

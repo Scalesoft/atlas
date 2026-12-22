@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { Switch } from "../../ui/switch";
 import { api, put } from "../../../api";
 import t from "../../../i18n/settings-modules";
+import shell from "../../../i18n/settings-shell";
 import { popStatus, revealHeight } from "../../../motion/aiMotion";
 import ConflictNote from "../ConflictNote.vue";
 import ErrorState from "../ErrorState.vue";
@@ -30,11 +31,13 @@ const endpoint = "/admin/mcp";
 const enabled = ref(false);
 const guideHost = ref<HTMLElement>();
 const badgeHost = ref<HTMLElement>();
-const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, reloadAfterConflict } = useSettingsDocument<McpSettings>({
+const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict } = useSettingsDocument<McpSettings>({
   load: () => api<McpSettings>(endpoint),
   save: (current) => put<McpSettings>(endpoint, { enabled: enabled.value, expectedVersion: current.version }),
   fill: (current) => { enabled.value = current.enabled; },
   dirty: (current) => enabled.value !== current.enabled,
+  draft: { enabled },
+  label: () => t.mcp.enableLabel,
 });
 
 const status = computed(() => (state.value ? mcpState(state.value) : undefined));
@@ -73,7 +76,7 @@ onMounted(load);
 
 <template>
   <div class="mcp-module" role="region" :aria-label="t.mcp.regionLabel">
-    <ConflictNote v-if="conflict" :text="t.common.conflictChange" :reload-label="t.common.reload" :busy="loading || saving" data-module-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-module-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.mcp.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !state" :label="t.mcp.loading" />
     <template v-else-if="state">

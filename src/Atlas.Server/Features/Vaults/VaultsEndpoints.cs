@@ -4,6 +4,7 @@ using Atlas.Server.Features.Vaults.Contracts;
 using Atlas.Server.Features.Vaults.Queries;
 using Atlas.Server.Features.Vaults.References;
 using Atlas.Server.Features.Vaults.Release;
+using Atlas.Server.Platform.Localization;
 using Wolverine;
 
 namespace Atlas.Server.Features.Vaults;
@@ -36,30 +37,33 @@ public static class VaultsEndpoints
         locations.MapGet("/{id:guid}/files", async (Guid id, Guid? spaceId, string? q, VaultOperations operations, CancellationToken ct)
                 => Results.Ok(await operations.ListLocationFilesAsync(id, spaceId, q, ct)))
             .Produces<VaultLocationFiles>();
-        locations.MapPost("/test", async (TestVaultLocationRequest request, VaultOperations operations, CancellationToken ct)
-                => Results.Ok(await operations.TestLocationAsync(request, ct)))
+        locations.MapPost("/test", async (TestVaultLocationRequest request, VaultOperations operations, HttpContext http, CancellationToken ct)
+                => Results.Ok(new VaultLocationTestResult(ErrorTexts.Translate(RequestLanguage.Of(http), (await operations.TestLocationAsync(request, ct)).Message))))
             .Produces<VaultLocationTestResult>();
 
         var vaults = app.MapGroup("/api/vaults").RequireAuthorization();
-        vaults.MapGet("", async (IMessageBus bus, CancellationToken ct)
-                => Results.Ok(await bus.InvokeAsync<IReadOnlyList<VaultView>>(new ListVaults(), ct)))
+        vaults.MapGet("", async (HttpContext http, IMessageBus bus, CancellationToken ct)
+                => Results.Ok((await bus.InvokeAsync<IReadOnlyList<VaultView>>(new ListVaults(), ct)).Select(vault => Shown(vault, http))))
             .Produces<IReadOnlyList<VaultView>>();
         vaults.MapPost("/new", async (CreateVaultRequest request, VaultOperations operations, CancellationToken ct)
                 => Results.Ok(await operations.CreateAsync(request, ct)))
             .Produces<CreatedVault>();
-        vaults.MapPost("/attach", async (AttachVaultRequest request, VaultOperations operations, CancellationToken ct)
-                => Results.Ok(await operations.AttachAsync(request, ct)))
+        vaults.MapPost("/attach", async (AttachVaultRequest request, VaultOperations operations, HttpContext http, CancellationToken ct)
+                => Results.Ok(Shown(await operations.AttachAsync(request, ct), http)))
             .Produces<VaultView>();
-        vaults.MapPut("/{id:guid}/password", async (Guid id, VaultPasswordRequest request, VaultOperations operations, CancellationToken ct)
-                => Results.Ok(await operations.ReplacePasswordAsync(id, request, ct)))
+        vaults.MapPut("/{id:guid}/password", async (Guid id, VaultPasswordRequest request, VaultOperations operations, HttpContext http, CancellationToken ct)
+                => Results.Ok(Shown(await operations.ReplacePasswordAsync(id, request, ct), http)))
             .Produces<VaultView>();
         vaults.MapPost("/{id:guid}/archive", async (Guid id, VaultOperations operations, CancellationToken ct) =>
         {
             await operations.ArchiveAsync(id, ct);
             return Results.NoContent();
         });
-        vaults.MapPost("/{id:guid}/verify", async (Guid id, VaultOperations operations, CancellationToken ct)
-                => Results.Ok(await operations.VerifyAsync(id, ct)))
+        vaults.MapPost("/{id:guid}/verify", async (Guid id, VaultOperations operations, HttpContext http, CancellationToken ct) =>
+            {
+                var verified = await operations.VerifyAsync(id, ct);
+                return Results.Ok(verified with { Vault = Shown(verified.Vault, http) });
+            })
             .Produces<VaultVerification>();
         vaults.MapGet("/{id:guid}/secrets", async (Guid id, IMessageBus bus, CancellationToken ct)
                 => Results.Ok(await bus.InvokeAsync<IReadOnlyList<VaultSecretView>>(new ListVaultSecrets(id), ct)))
@@ -109,4 +113,8 @@ public static class VaultsEndpoints
             .Produces<SecurityCapabilitiesView>();
         app.MapVaultRelease();
     }
+
+    /// <summary>The failure is stored in Czech (<see cref="Runtime.VaultFailures"/>) and shown in the request's language.</summary>
+    private static VaultView Shown(VaultView vault, HttpContext http)
+        => vault.LastFailure is { } failure ? vault with { LastFailure = ErrorTexts.Translate(RequestLanguage.Of(http), failure) } : vault;
 }

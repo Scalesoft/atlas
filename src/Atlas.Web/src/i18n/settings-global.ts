@@ -245,7 +245,7 @@ const cs = {
   },
 
   spacesAccess: {
-    title: "Prostory",
+    title: "Prostory a přístupy",
     adminOnlyTitle: "Jen pro správce wiki",
     adminOnlyText: "Přístupy ke všem prostorům vidí pouze správce wiki. Přístupy svého prostoru najdete v jeho nastavení.",
     description: "Klikněte na prostor a uvidíte, kdo k němu má přístup, jeho výjimky, odkazy a činnost.",
@@ -261,7 +261,7 @@ const cs = {
   },
 
   vaults: {
-    title: "Trezory napříč prostory",
+    title: "Trezory",
     description: "Trezory ze všech prostorů. Stav a přístupy upravíte v detailu trezoru; hodnoty hesel se zde nezobrazují.",
     add: "Přidat trezor",
     loadFailed: "Trezory se nepodařilo načíst",
@@ -431,8 +431,6 @@ const cs = {
     modeManual: "Ručně",
     modeAuto: "Automaticky",
     savedFlash: "Pravidlo čištění je uložené.",
-    conflict: "Pravidlo mezitím změnil jiný správce. Vaše změna zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
-    reload: "Načíst znovu",
     retry: "Zkusit znovu",
     whoDecides: "Kdo rozhoduje",
     whoDecidesHelp: "Osiřelé jsou prvky v koši prostoru a objekty, které nikdo nepoužívá. Čistí se podle dnů bez změny.",

@@ -6,5 +6,19 @@
   "Při změně issueru nebo Client ID zadejte nový secret, nebo jej výslovně odeberte.": "When changing the issuer or Client ID, enter a new secret or explicitly remove it.",
   "Poskytovatel nebyl nalezen. Nejdříve nastavení uložte.": "Provider not found. Save the settings first.",
   "Vyberte zadání nového secretu nebo jeho odebrání.": "Choose entering a new secret or removing it.",
-  "Nastavení modulů spravuje správce wiki.": "Module settings are managed by a wiki admin."
+  "Nastavení modulů spravuje správce wiki.": "Module settings are managed by a wiki admin.",
+  "Firemní přihlášení": "Company sign-in",
+  "Připojte JetBrains Hub nebo jiného poskytovatele OpenID Connect.": "Connect JetBrains Hub or another OpenID Connect provider.",
+  "YouTrack": "YouTrack",
+  "Propojte články s úkoly a povolte projekty pro jednotlivé prostory.": "Link articles to issues and allow projects for individual spaces.",
+  "Návrhy při psaní": "Writing suggestions",
+  "Pravidlové nápovědy v editoru, například podobné stránky a kontrola odkazů. Nevolají žádný model.": "Rule-based hints in the editor, for example similar pages and link checks. They call no model.",
+  "Import z Wiki.js": "Import from Wiki.js",
+  "Zkontrolujte a bezpečně přeneste existující obsah ze ZIP exportu.": "Check and safely transfer existing content from a ZIP export.",
+  "AI": "AI",
+  "Významové hledání, související stránky a návrhy nad obsahem wiki. Volitelné; bez nastavení se wiki chová jako dosud.": "Semantic search, related pages and suggestions over the wiki content. Optional; without setup the wiki behaves as before.",
+  "Skupiny Hubu": "Hub groups",
+  "Ověřování členství a oprávnění podle skupin JetBrains Hubu.": "Verifying membership and permissions by JetBrains Hub groups.",
+  "MCP server": "MCP server",
+  "Připojte Claude Code a další nástroje s podporou MCP k obsahu wiki přes osobní token. Atlas tu žádný model nevolá.": "Connect Claude Code and other tools that support MCP to the wiki content through a personal token. Atlas calls no model here."
 }

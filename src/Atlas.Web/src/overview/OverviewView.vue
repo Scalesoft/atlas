@@ -19,10 +19,12 @@ const actions = computed(() => (kind.value?.actions ?? []).filter(action => !act
 
 // A click on the card's frame, header or empty room selects it as a table or an image is selected; its controls keep their own clicks.
 // A reader's card is never selected, nor by a click on a requirements Kanban (its cards and columns are its own).
-const CONTROLS = "button, a, input, select, textarea, label, [role=slider], [role=button], [tabindex], [data-kanban]";
+const CONTROLS = "button, a, input, select, textarea, label, [role=slider], [role=button], [tabindex], [data-kanban], [data-overview-level], .summary-segment";
 function select(event: MouseEvent) {
-  const pos = props.getPos(), control = (event.target as Element).closest?.(CONTROLS);
-  if (!editor.isEditable || typeof pos !== "number" || (control && (event.currentTarget as Element).contains(control))) return;
+  const pos = props.getPos(), path = event.composedPath();
+  // The path as it was pressed: a control its own handler redrew away („+ Požadavek“) is no longer in the card by now.
+  const control = path.slice(0, path.indexOf(event.currentTarget!)).some(element => (element as Element).matches(CONTROLS));
+  if (!editor.isEditable || typeof pos !== "number" || control) return;
   selectOverview(editor, pos);
 }
 </script>

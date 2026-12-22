@@ -102,9 +102,8 @@ public sealed class SavePageHandler
         else
         {
             // A save without a generation (personal API, a web save without a lease) resets the generation below and deletes
-            // its log; Page.Version does not move while others type, so only this guard keeps their unsaved edits.
-            // Over mcp it keeps the token owner's own as well (D3).
-            await m_checkpoints.RequireNoForeignUnsavedAsync(page.Id, actor.Id, ct, includeOwn: channel.RefusesOwnUnsaved);
+            // its log; Page.Version does not move while others type, so only this guard keeps the unsaved edits.
+            await m_checkpoints.RequireSavedAsync(page.Id, actor.Id, ct);
             // Requirement blocks (or a version-3 party) are written as requirement headings. Not in a live save: its JSON must stay the
             // collaboration's document, which repair on open converted before the session began.
             if (await m_conversion.ConvertWriteAsync(page.Id, page.SpaceId, request.ContentJson, ct) is var shaped && shaped != request.ContentJson)

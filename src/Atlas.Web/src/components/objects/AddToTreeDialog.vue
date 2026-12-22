@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { api, ApiError, errorMessage, type Space } from "../../api";
 import type { DraggedObject } from "../../boards/boardDrop";
 import { useToast } from "../../composables/useToast";
@@ -19,6 +19,8 @@ import { Button } from "../ui/button";
 const props = defineProps<{ open: boolean; object: DraggedObject | null }>();
 const emit = defineEmits<{ close: [] }>();
 const toaster = useToast();
+// A surface can hold two of these dialogs (Výskyty and Vztahy of a person).
+const formId = useId();
 const spaces = ref<Space[]>([]), spaceId = ref(""), items = ref<OrganizationTreeItem[]>([]), parentId = ref("");
 const loading = ref(false), saving = ref(false), failed = ref("");
 const pages = computed(() => items.value.filter(isPageNode));
@@ -26,7 +28,8 @@ let load = 0;
 
 watch(() => props.open, async open => {
   if (!open) return;
-  failed.value = ""; loading.value = true;
+  // The space of the last opening goes first: chosen again it would be no change and its tree would never load.
+  failed.value = ""; loading.value = true; spaceId.value = "";
   try {
     spaces.value = (await api<Space[]>("/spaces")).filter(space => space.role !== "Reader");
     spaceId.value = spaces.value[0]?.id ?? "";
@@ -58,7 +61,7 @@ async function add() {
 
 <template>
   <AppDialog :title="t.addToTree.title" :open="open" @close="emit('close')">
-    <form id="add-to-tree-form" class="add-to-tree" @submit.prevent="add">
+    <form :id="formId" class="add-to-tree" @submit.prevent="add">
       <p v-if="object?.title"><InlineMarkdown :text="object.title" /></p>
       <label v-if="spaces.length > 1" class="add-to-tree-space">{{ t.addToTree.space }}
         <select v-model="spaceId" data-add-to-tree-space><option v-for="space in spaces" :key="space.id" :value="space.id">{{ space.name }}</option></select>
@@ -69,7 +72,7 @@ async function add() {
     </form>
     <template #footer>
       <Button variant="outline" type="button" @click="emit('close')">{{ t.addToTree.cancel }}</Button>
-      <Button variant="default" type="submit" form="add-to-tree-form" :disabled="loading || saving || !spaceId">{{ t.addToTree.confirm }}</Button>
+      <Button variant="default" type="submit" :form="formId" :disabled="loading || saving || !spaceId">{{ t.addToTree.confirm }}</Button>
     </template>
   </AppDialog>
 </template>

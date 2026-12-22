@@ -12,6 +12,10 @@ import { settingsIssues } from "./global/issues";
 import type { ResourceAccess, ResourceAccessView } from "./access/accessModel";
 import { automaticRows, directSource, groupSource, resourceRows, sourcesSummary } from "./access/accessView";
 import VaultWizard from "./vaults/VaultWizard.vue";
+import globalTexts from "../../i18n/settings-global";
+import globalEnglish from "../../i18n/settings-global.en";
+import spaceTexts from "../../i18n/settings-space";
+import spaceEnglish from "../../i18n/settings-space.en";
 
 // The heavy older panels are not under test here.
 // A test can give the stub an unsaved draft with a save of its own through `accountsPage.install`.
@@ -155,6 +159,15 @@ describe("access rows of a vault", () => {
 });
 
 describe("audit and issues", () => {
+  // The server's text is the reader's language, so only its code can say that the two issues are one.
+  it.each([["run_failed", false], [null, true]] as const)("shows the backup warning beside the failed job only when it says something else (%s)", async (warningCode, shown) => {
+    const failed = { id: "backups.zip", title: "ZIP backup", description: "", module: "backups", schedule: "", retry: "", known: true, paused: false, nextDueAt: null, completedAt: null, recurring: true, lastRun: { id: 7, jobId: "backups.zip", trigger: "schedule", reason: null, state: "failed", attempt: 1, spaceId: null, queuedAt: "2026-09-27T08:00:00Z", startedAt: null, heartbeatAt: null, finishedAt: "2026-09-27T08:00:00Z", cancelRequested: false, summary: null } };
+    fakeApi(baseApi((_, url) => url.pathname === "/api/admin/jobs" ? { jobs: [failed], systemServices: [], summary: null } : url.pathname === "/api/admin/backups" ? { warning: "The last backup failed.", warningCode } : undefined));
+    const settings = await host("#/settings/security/overview", { backupWarning: "The last backup failed." });
+    expect(settings.find('[data-issue="job-backups.zip"]').exists()).toBe(true);
+    expect(settings.find('[data-issue="backups"]').exists()).toBe(shown);
+  });
+
   it("explains Hub authority revocation and identity transitions with stable external identifiers", () => {
     const event: AccessAuditEvent = { id: "hub-1", occurredAt: "2026-10-01T10:00:00Z", actorId: "admin", actorName: "Správce", action: "hub.binding.changed", userId: null, userName: null, groupId: "group", groupName: "Vývoj", spaceId: null, spaceName: null, role: null, isActive: null, isWikiAdmin: null, canIssueTokens: null,
       hubConnectionId: "connection", externalGroupId: "opaque/group", hubReason: "binding.updated", hubBindingEnabled: false, hubGrantsWikiAdmin: false };
@@ -257,6 +270,10 @@ describe("global settings", () => {
     people = [person("u-admin"), person("u-jana")];
     await navigate("#/settings/people/groups");
     expect(count()).toContain("2");
+  });
+  it("calls a section by the same name in the list of sections and in its heading", () => {
+    for (const texts of [globalTexts, globalEnglish]) expect([texts.spacesAccess.title, texts.vaults.title]).toEqual([texts.shell.nav.spacesAccess, texts.shell.nav.vaults]);
+    for (const texts of [spaceTexts, spaceEnglish]) expect([texts.sharing.title, texts.vaults.title]).toEqual([texts.nav.sharing, texts.nav.vaults]);
   });
   it("shows the overview with K řešení from the vault states and the real protection and network tiles", async () => {
     fakeApi(baseApi());

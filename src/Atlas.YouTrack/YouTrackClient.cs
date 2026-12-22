@@ -131,14 +131,14 @@ public sealed partial class YouTrackClient
             throw new YouTrackUnavailableException();
         }
         // This directory is admin-only. It is not the list of projects allowed for a wiki reader.
-        using var json = await RequestAsync(options, new Uri(Root(options), "api/admin/projects?fields=id,name,shortName&$top=100"), false, cancellationToken);
+        using var json = await RequestAsync(options, new Uri(Root(options), "api/admin/projects?fields=id,name,shortName&$top=1000"), false, cancellationToken);
         if (json?.RootElement.ValueKind != JsonValueKind.Array)
         {
             throw new YouTrackUnavailableException();
         }
         return json.RootElement.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object)
             .Select(item => new YouTrackProject(Text(item, "id"), Text(item, "name"), Text(item, "shortName")))
-            .Where(p => Valid(p.Id) && Valid(p.Name) && Valid(p.ShortName)).Take(100).ToArray();
+            .Where(p => Valid(p.Id) && Valid(p.Name) && Valid(p.ShortName)).Take(1000).ToArray();
     }
 
     public static bool IsConfigured(YouTrackOptions options)

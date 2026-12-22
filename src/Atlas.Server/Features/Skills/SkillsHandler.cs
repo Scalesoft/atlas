@@ -31,7 +31,7 @@ public sealed class SkillsHandler(PersonalPageGuard guard, ContactDirectory dire
         var evidence = await store.EvidenceAsync(actor, Ai(query.AiScopeOnly), [contactId], null, "", ct);
         var counts = evidence.GroupBy(x => x.TagId).ToDictionary(x => x.Key, x => x.Select(e => e.PageId).Distinct().Count());
         var skills = summaries.Select(x => View(x, admin, counts.GetValueOrDefault(x.TagId))).Where(Shown)
-            .OrderByDescending(x => x.Rank).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            .OrderByDescending(x => x.Rank).ThenBy(x => x.Name, CzechOrder.Titles).ToArray();
         var self = await OwnContactAsync(actor, contactId, ct);
         // Suggestions only on one's own profile: topics of pages the person wrote, not rated yet, most pages first.
         var rated = skills.Select(x => x.TagId).ToHashSet();
@@ -284,7 +284,7 @@ public sealed class SkillsHandler(PersonalPageGuard guard, ContactDirectory dire
         var admin = await AdminAsync(actor, ct);
         var summaries = (people.Count == 0 ? [] : await store.SummariesAsync(actor, admin, Ai(query.AiScopeOnly), people.Keys.ToArray(), pairs.Select(x => x.TagId).Distinct().ToArray(), ct))
             .Where(x => Shown(View(x, admin, 0))).ToList();
-        var byTopic = summaries.GroupBy(x => x.TagId).OrderByDescending(x => x.Select(y => y.ContactId).Distinct().Count()).ThenBy(x => x.First().Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var byTopic = summaries.GroupBy(x => x.TagId).OrderByDescending(x => x.Select(y => y.ContactId).Distinct().Count()).ThenBy(x => x.First().Name, CzechOrder.Titles).ToArray();
         var kept = byTopic.Take(GraphTopics).ToArray();
         var keptPeople = kept.SelectMany(x => x).Select(x => x.ContactId).ToHashSet();
         var nodes = new List<SkillNode>();

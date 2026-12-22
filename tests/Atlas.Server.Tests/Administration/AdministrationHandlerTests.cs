@@ -304,8 +304,8 @@ public sealed class AdministrationHandlerTests
 
         var user = Assert.Single(await f.As<IReadOnlyList<UserSummary>>(f.Admin, new ListUsers(Id: created.User.Id)));
         Assert.Equal("active", user.CredentialState);
-        await AdministrationFixture.Denied(400, "Aktivační odkaz je neplatný nebo vypršel.", () => f.Host.InvokeAsync(new RedeemActivation(new(new string('a', 64), "another long password"))));
-        await AdministrationFixture.Denied(400, "Aktivační odkaz je neplatný nebo vypršel.", () => f.Host.InvokeAsync(new RedeemActivation(new("short", "another long password"))));
+        await AdministrationFixture.Denied(400, "Aktivační kód je neplatný nebo vypršel.", () => f.Host.InvokeAsync(new RedeemActivation(new(new string('a', 64), "another long password"))));
+        await AdministrationFixture.Denied(400, "Aktivační kód je neplatný nebo vypršel.", () => f.Host.InvokeAsync(new RedeemActivation(new("short", "another long password"))));
         await AdministrationFixture.Denied(400, () => f.Host.InvokeAsync(new RedeemActivation(new(created.Token, "short"))));
 
         using var session = f.Host.OpenSession();

@@ -204,6 +204,46 @@ describe("the rail of three places", () => {
     expect(app.get("textarea").isVisible()).toBe(true);
   });
 
+  it.each([[200, true], [500, false]])("saves a settings draft from the question on the way out, and stays when the save is refused (%i)", async (status, leaves) => {
+    const saved: string[] = [];
+    const app = await start("#/spaces/space-1/settings/general", { routes: (path, init) => {
+      if (path !== "/api/spaces/space-1/settings" || init?.method !== "PUT") return undefined;
+      saved.push(JSON.parse(init.body as string).name);
+      return response(status === 200 ? { ...space("space-1", "Tým X"), description: "", version: "2" } : { title: "Nejde uložit" }, status);
+    } });
+    await app.findAll<HTMLInputElement>("[data-settings-host] input").find(input => input.element.value === "Tým")!.setValue("Tým X");
+    await app.get(".settings-back").trigger("click"); await settle();
+    await answer(app, "Uložit"); await settle();
+    expect(saved).toEqual(["Tým X"]);
+    expect(app.find("[data-settings-host]").exists()).toBe(!leaves);
+    expect(unsavedDialog(app)).toBeUndefined();
+  });
+  it("does not carry the space switcher into the profile (SHELL-16)", async () => {
+    const app = await start("#/spaces/space-1/settings/general");
+    expect(app.findComponent({ name: "SpaceSwitcher" }).exists()).toBe(true);
+    await visit("#/pages/page-1");
+    await visit("#/profile/account");
+    expect(app.get(".settings-sidebar-title").text()).toBe("Profil");
+    expect(app.findComponent({ name: "SpaceSwitcher" }).exists()).toBe(false);
+  });
+
+  // ADMIN-3: the shell remembered the refused section, so the next question stood over a second one and Zahodit went to that section.
+  it("keeps the section the draft is in after Zůstat: the next way out asks once and leads where it says", async () => {
+    const app = await start("#/spaces/space-1/settings/general");
+    const name = app.findAll<HTMLInputElement>("[data-settings-host] input").find(input => input.element.value === "Tým")!;
+    await name.setValue("Tým podpory"); await settle();
+    await visit("#/spaces/space-1/settings/templates");
+    await answer(app, "Zůstat"); await settle();
+    expect(location.hash).toBe("#/spaces/space-1/settings/general");
+    await visit("#/whats-new");
+    expect(app.findAll("dialog[open]")).toHaveLength(1);
+    expect(location.hash).toBe("#/spaces/space-1/settings/general");
+    expect(name.element.value).toBe("Tým podpory");
+    await answer(app, "Zahodit"); await settle();
+    expect(location.hash).toBe("#/whats-new");
+    expect(app.findComponent({ name: "SettingsHost" }).exists()).toBe(false);
+  });
+
   it("asks about a settings draft before the profile takes the rail, and unmounts the settings once it does", async () => {
     const app = await start("#/settings/security/overview");
     const host = () => app.findComponent({ name: "SettingsHost" });

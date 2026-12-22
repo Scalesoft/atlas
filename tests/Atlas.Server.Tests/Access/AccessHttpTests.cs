@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json.Nodes;
 using Atlas.Server.Tests.Platform;
 using Xunit;
@@ -17,7 +17,8 @@ public sealed class AccessHttpTests
 
     /// <summary>A person's card: the effective level of every entry is what the checks give (a direct Reader grant does not lower
     /// a Writer group grant, an expired grant counts for nothing, an own-access page without a grant is excluded, a space Admin is
-    /// never excluded, a page grant alone reaches a page), and the sources explain it. The card of oneself is the same.</summary>
+    /// never excluded, a page grant alone reaches a page), and the sources explain it. The card of oneself is the same but for the pages one cannot list: it leaves out the excluded
+    /// page and does not name it as a parent, which would tell the title of a page that answers 404.</summary>
     [PostgreSqlFact]
     public async Task Person_card_levels_match_the_authorization_checks()
     {
@@ -43,6 +44,8 @@ public sealed class AccessHttpTests
         var granted = await PageAsync(admin, spaceC, "Sdílená stránka");
         await site.ExecuteAsync("UPDATE \"Page\" SET \"OwnAccess\" = true WHERE \"Id\" = @a OR \"Id\" = @b", ("a", excluded), ("b", adminOwn));
         await Send(admin, HttpMethod.Put, $"/api/pages/{granted}/access/grants", new { userId = janaId, role = "Writer" }, HttpStatusCode.NoContent);
+        var child = await PageAsync(admin, spaceA, "Podstránka", excluded);
+        await Send(admin, HttpMethod.Put, $"/api/pages/{child}/access/grants", new { userId = janaId, role = "Writer" }, HttpStatusCode.NoContent);
 
         var card = await AtlasHttpSite.Json(await admin.GetAsync($"/api/access/principals/user/{janaId}"), HttpStatusCode.OK);
         Assert.Equal("wiki", card["scope"]!.GetValue<string>());
@@ -59,6 +62,7 @@ public sealed class AccessHttpTests
         Assert.Null(Level(Entry(card, "page", excluded)));
         Assert.DoesNotContain(card["entries"]!.AsArray(), e => e!["resourceId"]!.GetValue<string>() == adminOwn.ToString());
         Assert.Equal("write", Level(Entry(card, "page", granted)));
+        Assert.Equal("Jen pro vybrané", Entry(card, "page", child)["parentTitle"]!.GetValue<string>());
 
         // The checks agree: the space roles of the list, and the pages the account can open.
         var spaces = await AtlasHttpSite.Json(await jana.GetAsync("/api/spaces"), HttpStatusCode.OK);
@@ -72,7 +76,12 @@ public sealed class AccessHttpTests
         var self = await AtlasHttpSite.Json(await jana.GetAsync("/api/access/me"), HttpStatusCode.OK);
         Assert.Equal("self", self["scope"]!.GetValue<string>());
         Assert.False(self["canManage"]!.GetValue<bool>());
-        Assert.Equal(card["entries"]!.ToJsonString(), self["entries"]!.ToJsonString());
+        Assert.DoesNotContain("Jen pro vybrané", self.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), StringComparison.Ordinal);
+        Assert.Equal("write", Level(Entry(self, "page", child)));
+        var entries = card["entries"]!.AsArray();
+        entries.Remove(Entry(card, "page", excluded));
+        Entry(card, "page", child)["parentTitle"] = null;
+        Assert.Equal(entries.ToJsonString(), self["entries"]!.ToJsonString());
 
         // A WikiAdmin: the wiki entry (set directly, not by the OIDC mapping) and every space through it.
         var mine = await AtlasHttpSite.Json(await admin.GetAsync("/api/access/me"), HttpStatusCode.OK);
@@ -132,6 +141,22 @@ public sealed class AccessHttpTests
         Assert.Equal("write", Subject(pageEffective, janaId)!["level"]!.GetValue<string>());
         Assert.Equal("write", Subject(pageEffective, group)!["level"]!.GetValue<string>());
         Assert.Equal(2, Subject(pageEffective, petrId)!["sources"]!.AsArray().Count);
+
+        // CONCEPT-11: the server's own words follow the request's language; names of people, groups and spaces stay.
+        admin.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var english = await AtlasHttpSite.Json(await admin.GetAsync($"/api/access/resources/page/{shared}"), HttpStatusCode.OK);
+        Assert.Equal(("Wiki admins", "They manage all pages"), (english["automatic"]![0]!["label"]!.GetValue<string>(), english["automatic"]![0]!["detail"]!.GetValue<string>()));
+        Assert.Equal("Space admins", english["automatic"]![1]!["label"]!.GetValue<string>());
+        // Jana writes through her group's space role: the sentence is translated, the group's name in it is not.
+        Assert.Equal($"From a role in the space ({provoz})", Subject(english, janaId)!["sources"]![0]!["label"]!.GetValue<string>());
+        var labels = english["entries"]!.AsArray().SelectMany(e => e!["sources"]!.AsArray()).Select(s => s!["label"]!.GetValue<string>()).ToArray();
+        Assert.Contains("From a role in the space", labels);
+        Assert.Contains("Directly granted access", labels);
+        Assert.Equal("1 member", Subject(english, group)!["subject"]!["detail"]!.GetValue<string>());
+        var card = await AtlasHttpSite.Json(await admin.GetAsync("/api/access/me"), HttpStatusCode.OK);
+        Assert.Equal("Whole wiki", Entry(card, "wiki", "wiki")["title"]!.GetValue<string>());
+        Assert.Equal("Wiki admin", Entry(card, "wiki", "wiki")["sources"]![0]!["label"]!.GetValue<string>());
+        admin.DefaultRequestHeaders.AcceptLanguage.Clear();
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/access/resources/space/{space}?view=all")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/access/resources/token/{Guid.NewGuid()}")).StatusCode);
@@ -253,6 +278,30 @@ public sealed class AccessHttpTests
         Assert.All(kinds.AsArray(), k => Assert.False(k!["grantable"]!.GetValue<bool>()));
         Assert.Equal([spaceA.ToString()], (await AtlasHttpSite.Json(await manager.GetAsync("/api/access/resources?kind=space"), HttpStatusCode.OK))
             .AsArray().Select(r => r!["id"]!.GetValue<string>()).ToArray());
+    }
+
+    /// <summary>Who manages only the page may not list its parent, so the access screen does not name it; a wiki admin sees the path.</summary>
+    [PostgreSqlFact]
+    public async Task The_access_of_a_page_names_no_parent_its_manager_cannot_list()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_access_parent_");
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var space = await FirstSpaceAsync(admin);
+        var (manager, managerId) = await PersonAsync(site, admin, "spravce");
+        var parent = await PageAsync(admin, space, "Utajený projekt");
+        var child = await PageAsync(admin, space, "Zápis", parent);
+        await Send(admin, HttpMethod.Put, $"/api/pages/{child}/access/grants", new { userId = managerId, role = "Admin" },
+            HttpStatusCode.NoContent, await AtlasHttpSite.ReauthAsync(admin, site.Password));
+
+        async Task<string?> ParentAsync(HttpClient client)
+            => (await AtlasHttpSite.Json(await client.GetAsync($"/api/access/resources/page/{child}"), HttpStatusCode.OK))["resource"]!["parentTitle"]?.GetValue<string>();
+        Assert.Null(await ParentAsync(manager));
+        Assert.Equal("Utajený projekt", await ParentAsync(admin));
+        // Reading the parent brings its name.
+        await Send(admin, HttpMethod.Put, $"/api/pages/{parent}/access/grants", new { userId = managerId, role = "Reader" },
+            HttpStatusCode.NoContent);
+        Assert.Equal("Utajený projekt", await ParentAsync(manager));
     }
 
     /// <summary>The generic grant endpoints write through each kind's handler: manage on a space or page, every vault grant and the
@@ -394,6 +443,27 @@ public sealed class AccessHttpTests
         Assert.Empty((await AtlasHttpSite.Json(await admin.GetAsync($"/api/admin/access-audit?spaceId={Guid.NewGuid()}"), HttpStatusCode.OK))["items"]!.AsArray());
     }
 
+    /// <summary>The own Záznam změn joins today's title of a page: after the access ended the entries stay and the title goes with it.</summary>
+    [PostgreSqlFact]
+    public async Task My_audit_names_a_page_only_while_I_can_list_it()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_access_my_audit_");
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var page = await PageAsync(admin, await FirstSpaceAsync(admin), "Tajný projekt");
+        var (jana, janaId) = await PersonAsync(site, admin, "jana");
+        await Send(admin, HttpMethod.Put, $"/api/pages/{page}/access/grants", new { userId = janaId, role = "Reader" }, HttpStatusCode.NoContent);
+        Assert.Equal("Tajný projekt", Assert.Single(await Titles(jana, "/api/access/me/audit")));
+
+        await site.ExecuteAsync("UPDATE \"ResourceGrant\" SET \"ExpiresAt\" = now() - interval '1 minute', \"StartAt\" = now() - interval '1 hour' WHERE \"UserId\" = @user", ("user", janaId));
+        Assert.Equal(HttpStatusCode.NotFound, (await jana.GetAsync($"/api/pages/{page}")).StatusCode);
+        Assert.Null(Assert.Single(await Titles(jana, "/api/access/me/audit")));
+        Assert.Equal("Tajný projekt", Assert.Single(await Titles(admin, $"/api/admin/access-audit?userId={janaId}")));
+
+        async Task<string?[]> Titles(HttpClient client, string path) => (await AtlasHttpSite.Json(await client.GetAsync(path), HttpStatusCode.OK))["items"]!
+            .AsArray().Where(i => i!["pageId"]?.GetValue<Guid>() == page).Select(i => i!["pageTitle"]?.GetValue<string>()).ToArray();
+    }
+
     /// <summary>The security centre's search of a kind matches a part of the name, case-insensitively and without LIKE wildcards: a
     /// space by its name, a page by its published title.</summary>
     [PostgreSqlFact]
@@ -458,11 +528,11 @@ public sealed class AccessHttpTests
         return id;
     }
 
-    /// <summary>A published page at the space root.</summary>
-    private static async Task<Guid> PageAsync(HttpClient admin, Guid spaceId, string title)
+    /// <summary>A published page, at the space root without a parent.</summary>
+    private static async Task<Guid> PageAsync(HttpClient admin, Guid spaceId, string title, Guid? parentId = null)
     {
         var page = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, "/api/pages",
-            new { spaceId, parentId = (Guid?)null, title, contentJson = Rich, markdown = title }), HttpStatusCode.OK);
+            new { spaceId, parentId, title, contentJson = Rich, markdown = title }), HttpStatusCode.OK);
         await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/pages/{page["id"]}/publish",
             new { expectedVersion = page["version"]!.GetValue<int>() }), HttpStatusCode.OK);
         return page["id"]!.GetValue<Guid>();

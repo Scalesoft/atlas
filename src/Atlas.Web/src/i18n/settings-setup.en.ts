@@ -25,7 +25,7 @@ const en: SettingsSetupMessages = {
   emptyTitle: "No modules to set up",
   emptyText: "This installation has no module that can be set up.",
   loadFailed: "Couldn't load the modules",
-  reload: "Reload",
+  reload: "Retry",
   adminOnlyTitle: "Wiki admins only",
   adminOnlyText: "Modules and integrations are set up by a wiki admin.",
 };

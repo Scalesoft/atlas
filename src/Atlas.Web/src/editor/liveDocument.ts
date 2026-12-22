@@ -6,8 +6,16 @@ import { collaborationSessionCheck, type CollaborationLease } from "../collabora
 import { createUnsentEdits } from "./unsentEdits";
 
 export type LiveSession = { lease: CollaborationLease; adapter: MarkdownCollaborationAdapter };
-/** How long a closed editing waits for the server to acknowledge its typing before its session goes anyway. */
+/** How long a closed editing waits, while connected, for the server to acknowledge its typing before its session goes anyway. */
 const DRAIN_MS = 10_000;
+/** The typing counts as saved this long after the last of it was acknowledged: the state does not blink with every key. */
+const SETTLE_MS = 500;
+/**
+ * What an editor holds that is not saved yet: `saving`, its typing on the way to the live document; `offline`, the same without a
+ * connection; `paused`, nothing, but its live document takes no typing until the connection is back; `over`, a text too long to be stored;
+ * true, typed text its own save waits for.
+ */
+export type HeldText = boolean | "saving" | "offline" | "paused" | "over";
 
 /**
  * One live document an editor edits while it is open (F2: a board block's), with a page editor's session rules (DocumentEditor): the
@@ -39,6 +47,16 @@ export function useLiveDocument(options: {
   let controller: MarkdownEditorController<"rich"> | undefined;
   let unsubscribe: (() => void) | undefined;
   let rejoins = false;
+  /** Whether the typing in the document is with the server, for the host's save state. */
+  const held = ref<HeldText>(false);
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  function hold(next: HeldText) {
+    if (!next && settling) return;
+    clearTimeout(settling);
+    settling = undefined;
+    if (!next && held.value === "saving") settling = setTimeout(() => { settling = undefined; held.value = false; }, SETTLE_MS);
+    else held.value = next;
+  }
 
   function detach() {
     unsubscribe?.();
@@ -46,6 +64,7 @@ export function useLiveDocument(options: {
     controller = undefined;
     session.value = undefined;
     ready.value = false;
+    hold(false);
     options.peers?.([]);
   }
 
@@ -71,7 +90,7 @@ export function useLiveDocument(options: {
   /**
    * The editing ended. The provider sends one update at a time and drops what it still holds when its editor goes, so typing the server
    * has not acknowledged (a slow network, keys right before Esc) keeps the session, and the shared editor with it, until it has: at most
-   * `DRAIN_MS`, or until the session fails.
+   * `DRAIN_MS` (without a connection as long as it takes), or until the session fails.
    */
   function close() {
     request?.abort();
@@ -89,7 +108,8 @@ export function useLiveDocument(options: {
       if (controller === instance) detach();
     };
     const stop = instance.subscribe(() => { if (instance.state.pendingChanges === 0 || instance.state.lifecycle === "failed") settled(); });
-    const timer = setTimeout(settled, DRAIN_MS);
+    const wait = () => setTimeout(() => { if (instance.state.connection === "online") settled(); else timer = wait(); }, DRAIN_MS);
+    let timer = wait();
     drain = { instance, release: () => { stop(); clearTimeout(timer); } };
     draining.value = true;
   }
@@ -122,6 +142,8 @@ export function useLiveDocument(options: {
       if (state.lifecycle === "failed" && state.error) { ended(state.error); return; }
       if (state.connection === "online") rejoins = true;
       if (state.lifecycle === "ready" && state.binding === "collaborative") ready.value = true;
+      const away = ready.value && (state.connection === "offline" || state.connection === "reconnecting");
+      hold(away ? (state.pendingChanges ? "offline" : "paused") : state.pendingChanges > 0 && "saving");
       options.peers?.(state.connection === "online" ? state.peers ?? [] : []);
       unsent.track(state);
     };
@@ -134,5 +156,5 @@ export function useLiveDocument(options: {
     if (!controller && session.value) ended(error);
   }
 
-  return { session, failure, joining, ready, last, draining, open, close, observe, failed };
+  return { session, failure, joining, ready, last, draining, held, open, close, observe, failed };
 }

@@ -1,5 +1,6 @@
 ﻿using Atlas.Server.Features.PersonalLibrary.Commands;
 using Atlas.Server.Features.PersonalLibrary.Contracts;
+using Atlas.Server.Features.PersonalLibrary.Queries;
 using Atlas.Server.Features.PersonalLibrary;
 using Atlas.Server.Features.Pages.Contracts;
 using Xunit;
@@ -80,6 +81,29 @@ public sealed class PageActivityTests
         Assert.Empty((await f.As<ActivitySummary>(f.Reader, new GetActivity(from, to, "wiki"))).Days);
         await f.Execute("""UPDATE "SpaceGrant" SET "ActiveTo"=clock_timestamp() WHERE "UserId"=:id AND "ActiveTo" IS NULL""", f.OtherWriter.Id);
         Assert.Empty((await f.As<ActivityChanges>(f.OtherWriter, new GetActivityChanges(new DateOnly(2026, 3, 29), "wiki"))).Items);
+    }
+
+    [PostgreSqlFact]
+    public async Task Activity_counts_a_version_group_once_as_the_profile_does()
+    {
+        await using var f = await PersonalLibraryFixture.CreateAsync();
+        var page = await f.Create("Grouped");
+        for (var version = 1; version <= 3; version++)
+        {
+            await f.Pages.SaveAsync(page.Id, new SavePageRequest("Grouped", PersonalLibraryFixture.Rich($"text {version}"), $"text {version}", version), f.Writer, default);
+        }
+        // Versions 1-3 are one stretch of writing, 4 is a change of its own.
+        await f.Execute("""UPDATE "PageRevision" r SET "GroupId"=g."Id" FROM "PageRevision" g WHERE g."PageId"=:id AND g."Version"=1 AND r."PageId"=g."PageId" AND r."Version"<=3""", page.Id);
+        await f.Execute("""UPDATE "PageRevision" SET "GroupId"="Id" WHERE "PageId"=:id AND "Version"=4""", page.Id);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/Prague"));
+        var activity = await f.As<ActivitySummary>(f.Writer, new GetActivity(today, today, "mine"));
+        var profile = await f.As<PersonActivity>(f.Writer, new GetPersonActivity(null));
+        Assert.Equal(2, activity.Revisions);
+        Assert.Equal(2, Assert.Single(activity.Days).Count);
+        Assert.Equal(2, Assert.Single(activity.Authors).Revisions);
+        Assert.Equal(profile.Days.Sum(day => day.Changes), activity.Revisions);
+        var changes = await f.As<ActivityChanges>(f.Writer, new GetActivityChanges(today, "mine"));
+        Assert.Equal([4, 3], changes.Items.Select(change => change.Version));
     }
 
     [PostgreSqlFact]

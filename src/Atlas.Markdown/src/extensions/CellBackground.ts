@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core'
+import { isValidCellColor } from '../core/documentConstraints'
 import { CellSelection } from '@tiptap/pm/tables'
 
 declare module '@tiptap/core' {
@@ -31,7 +32,7 @@ export const CellBackground = Extension.create({
         attributes: {
           backgroundColor: {
             default: null,
-            parseHTML: (el) => el.getAttribute('data-bg') || null,
+            parseHTML: (el) => [el.getAttribute('data-bg')].find(isValidCellColor) || null,
             renderHTML: (attrs) => {
               if (!attrs.backgroundColor) return {}
               return { 'data-bg': attrs.backgroundColor }

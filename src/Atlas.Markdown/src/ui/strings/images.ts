@@ -56,6 +56,8 @@ export interface ImagesStrings {
   downloadEditedLabel: string
   resetAppearanceLabel: string
   removeImageLabel: string
+  /** The placeholder of a picture that cannot load and has no description or file name. */
+  imageUnavailable: string
   downloadRequiresCors: string
   invalidImageGeometry: string
   exportNotSupported: string
@@ -142,6 +144,7 @@ export const imagesStrings: ImagesStrings = registerMarkdownStrings('images', {
   downloadEditedLabel: 'Stáhnout upravený',
   resetAppearanceLabel: 'Obnovit vzhled',
   removeImageLabel: 'Smazat obrázek',
+  imageUnavailable: 'Obrázek není dostupný',
   downloadRequiresCors: 'Stažení vyžaduje obrázek ze stejného webu nebo server s povoleným CORS.',
   invalidImageGeometry: 'Obrázek nemá platné rozměry.',
   exportNotSupported: 'Prohlížeč nepodporuje export obrázku.',

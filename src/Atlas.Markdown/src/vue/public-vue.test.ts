@@ -153,6 +153,24 @@ describe('public Vue bindings', () => {
     expect(uploadError).toHaveBeenCalledTimes(1)
   })
 
+  it('says why an image was not uploaded until the message is closed', async () => {
+    let editor!: Editor
+    const probe: markdown.MarkdownPlugin = { id: 'test.upload-probe', apiVersion: 1, create: () => ({ onAttach: context => { editor = context.editor } }) }
+    const imageUpload = async () => { throw new Error('Soubor je větší než 10 MB.') }
+    const { host } = mount(() => h(markdown.MarkdownEditor, { modelValue: { format: 'atlas-rich', version: 1, document: { type: 'doc', content: [{ type: 'paragraph' }] } }, profile: 'rich', ariaLabel: 'Upload editor', plugins: [probe],
+      imageUpload }))
+    // The menus register their plugins once mounted, which starts the upload's plugin again.
+    await new Promise(resolve => setTimeout(resolve))
+    vi.stubGlobal('ClipboardEvent', Event)
+    const event = new Event('paste', { cancelable: true, bubbles: true })
+    Object.defineProperty(event, 'clipboardData', { value: { files: [new File(['x'], 'foto.png', { type: 'image/png' })], items: [], types: ['Files'], getData: () => '' } })
+    editor.view.dom.dispatchEvent(event)
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Soubor je větší než 10 MB.'))
+    host.querySelector<HTMLElement>('[role="alert"] button')!.click()
+    await nextTick()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
+
   it('keeps slash command availability coherent when the surface variant changes', async () => {
     const variant = ref<'document' | 'compact'>('document')
     let editor!: Editor

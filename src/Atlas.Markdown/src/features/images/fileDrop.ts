@@ -84,10 +84,10 @@ export function canHandleMarkdownFiles(editor: Editor, files: readonly File[]): 
   return !editor.isDestroyed && editor.isEditable && files.some(file => !!resolver(editor, file).load)
 }
 
-/** Shared by the native ProseMirror drop route and surrounding editor whitespace. */
-export function handleMarkdownFileDrop(editor: Editor, event: DragEvent, position?: number): boolean {
+/** Shared by the native ProseMirror drop route, surrounding editor whitespace and pasted files (at the caret). */
+export function handleMarkdownFileDrop(editor: Editor, event: DragEvent | ClipboardEvent, position?: number): boolean {
   if (handledEvents.has(event)) return true
-  const files = [...event.dataTransfer?.files ?? []]
+  const files = [...('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.files ?? []]
   if (editor.isDestroyed || !editor.isEditable || !files.length || !scopes.has(editor)) return false
   handledEvents.add(event); event.preventDefault()
   const view = editor.view
@@ -98,7 +98,7 @@ export function handleMarkdownFileDrop(editor: Editor, event: DragEvent, positio
     }))
     return true
   }
-  const point = position ?? view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from
+  const point = position ?? ('clipboardData' in event ? undefined : view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos) ?? view.state.selection.from
   const plans = files.map(file => ({ file, ...resolver(editor, file) }))
   scopes.get(editor)!.insert(point, async signal => {
     const policy = resourcePolicyFor(editor)

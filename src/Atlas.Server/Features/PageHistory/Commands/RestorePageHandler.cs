@@ -48,10 +48,9 @@ public sealed class RestorePageHandler
         var (page, actor) = await m_pages.RequirePageAsync(command.Id, true, ct);
         Rules.ExpectVersion(page.Version, command.Request.ExpectedVersion);
         var source = await m_pages.FindRevisionAsync(command.Id, command.Request.RevisionId, ct);
-        // The restore resets the generation like a save without one; the restorer already confirmed discarding only their own edits.
-        // Over mcp nobody confirmed anything, so any unsaved edits refuse (D3).
+        // The restore resets the generation like a save without one.
         var channel = m_channel.Current;
-        await m_checkpoints.RequireNoForeignUnsavedAsync(page.Id, actor.Id, ct, includeOwn: channel.RefusesOwnUnsaved);
+        await m_checkpoints.RequireSavedAsync(page.Id, actor.Id, ct);
         var current = await m_session.QueryOver<PageRevision>()
             .Where(x => x.PageId == command.Id && x.ActiveTo == null)
             .SingleOrDefaultAsync(ct)

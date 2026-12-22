@@ -65,6 +65,54 @@ public sealed class BoardItemLiveWriteTests
         Assert.Empty((await BatchesAsync(live.Admin, live.Board)).AsArray());
     }
 
+    /// <summary>SYNC-3: the undo of a delete gives back what was typed, not only what had reached the block; typing the block cannot take
+    /// neither refuses the delete nor goes with it.</summary>
+    [PostgreSqlTheory]
+    [InlineData(0)]
+    [InlineData(70 * 1024)] // over a block's 64 KB, within its document's 1 MiB
+    public async Task Deleting_a_block_and_undoing_it_keeps_what_was_typed_in_it(int padding)
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_board_blocks_", settings => settings["Modules:Boards:Enabled"] = "true", shared: true);
+        var live = await LiveBlockAsync(site);
+        var typed = "const typed = 2 //" + new string('x', padding);
+        await TypeAsync(site.Services, live.Session, live.AdminId, typed);
+
+        await ApplyAsync(live, new BoardChange("delete", ItemId: live.Item));
+        await ApplyAsync(live, new BoardChange("restore", ItemId: live.Item));
+
+        var reopened = await OpenAsync(live.Admin, live.Board, live.Item);
+        Assert.Contains(typed, await MaterializedAsync(site, new BoardItemCollaborationSession(reopened, BoardItemDocumentId.Parse(reopened).Generation)));
+    }
+
+    /// <summary>SYNC-10: a batch beside the document waits for an edit being stored, and never deletes the document over it.</summary>
+    [PostgreSqlFact]
+    public async Task A_batch_beside_a_document_that_just_got_an_edit_is_refused_and_the_edit_stays()
+    {
+        await using var f = await BoardsFixture.SharedAsync();
+        var board = await f.CreateBoardAsync();
+        var item = Guid.NewGuid();
+        await f.ApplyAsync(f.Writer, board, Code(item, "const a = 1"));
+        await f.As<BoardItemCollaborationSession>(f.Writer, new OpenBoardItemCollaboration(board, item, Schema));
+
+        await using var connection = new Npgsql.NpgsqlConnection(f.Host.ConnectionString);
+        await connection.OpenAsync();
+        await using var append = await connection.BeginTransactionAsync();
+        await using (var command = new Npgsql.NpgsqlCommand($"""
+            SELECT 1 FROM "BoardItem" WHERE "Id" = '{item}' FOR UPDATE;
+            UPDATE "BoardItemCollaboration" SET "Sequence" = 1 WHERE "ItemId" = '{item}';
+            """, connection, append))
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+        var write = f.ApplyAsync(f.Writer, board,
+            new BoardChange("set", ItemId: item, Props: (JsonObject)Code(item, "const b = 9").Item!.Props!.DeepClone()));
+        await Task.WhenAny(write, Task.Delay(TimeSpan.FromSeconds(1)));
+        await append.CommitAsync();
+
+        Assert.Equal("collaboration_unsaved", (await Assert.ThrowsAsync<ApiException>(() => write)).Code);
+        Assert.Equal(1L, await OutboxTests.ScalarAsync(f.Host.ConnectionString, $"""SELECT "Sequence" FROM "BoardItemCollaboration" WHERE "ItemId" = '{item}'"""));
+    }
+
     [PostgreSqlFact]
     public async Task A_whole_block_from_a_view_that_lags_the_typing_changes_only_what_its_author_changed()
     {
@@ -250,6 +298,9 @@ public sealed class BoardItemLiveWriteTests
         return AtlasHttpSite.SendAsync(client, HttpMethod.Post, $"/api/boards/{board}/operations",
             new BoardBatchRequest(Guid.NewGuid(), [new BoardChange("set", ItemId: item, Props: new JsonObject { ["block"] = block })], Schema));
     }
+
+    private static async Task ApplyAsync(LiveBlock live, BoardChange change) => await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(live.Admin,
+        HttpMethod.Post, $"/api/boards/{live.Board}/operations", new BoardBatchRequest(Guid.NewGuid(), [change], Schema)), HttpStatusCode.OK);
 
     private static async Task<JsonNode> BatchesAsync(HttpClient client, Guid board)
         => (await AtlasHttpSite.Json(await client.GetAsync($"/api/boards/{board}/operations?after=1"), HttpStatusCode.OK))["batches"]!;

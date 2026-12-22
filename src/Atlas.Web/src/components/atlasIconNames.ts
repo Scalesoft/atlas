@@ -65,8 +65,8 @@ export const atlasIconNames: Record<string, MarkdownIconName> = {
   list: "list",
   // Záloha do Gitu: the registry has no Lucide `git-branch`; `workflow` (two nodes joined by a branch line) is the closest drawing.
   "git-branch": "workflow",
-  // Oznámení (inbox spec 2026-10-29): the registry has no bell, at-sign or share drawing; the closest ones keep the rail in the core.
-  notifications: "megaphone",
+  // The registry has no at-sign or share drawing; the closest ones keep the rail in the core.
+  notifications: "bell",
   "comment-mention": "quote",
   "page-mention": "file-text",
   shared: "users",

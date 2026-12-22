@@ -112,7 +112,7 @@ test('document workspace and routed profile remain consistent on desktop and mob
     const workspace = await page.locator('.workspace').boundingBox();
     const surface = await page.locator('.document-body').boundingBox();
     // The page dock sits inside the workspace beside the document on a wide screen (2.5); the document takes the rest.
-    const dock = page.getByRole('complementary', { name: 'Boční panel stránky', exact: true });
+    const dock = page.getByRole('complementary', { name: 'Boční panel', exact: true });
     const dockWidth = await dock.isVisible() ? (await dock.boundingBox())!.width : 0;
     expect(surface!.width).toBeGreaterThanOrEqual(workspace!.width - dockWidth - 4);
     expect(surface!.height).toBeGreaterThan(viewport.height * .45);

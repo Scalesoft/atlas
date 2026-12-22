@@ -112,6 +112,8 @@ public sealed class SpaceDraftApprovalHttpTests
 
         var other = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, "/api/spaces", new { name = TestLogin.For("Other space") }), HttpStatusCode.OK);
         await Create(admin, other["id"]!.GetValue<string>(), "Elsewhere");
+        // A space the account cannot see answers as one that does not exist; 403 would tell that it exists.
+        Assert.Equal(HttpStatusCode.NotFound, (await writer.GetAsync($"/api/spaces/{other["id"]}/drafts")).StatusCode);
         var trash = await Create(admin, spaceId, "Removed draft");
         await site.ExecuteAsync("UPDATE \"Page\" SET \"IsTrashed\"=true,\"TrashedAt\"=now(),\"TrashedById\"=\"OwnerId\",\"TrashBatchId\"=gen_random_uuid() WHERE \"Id\"=@id", ("id", trash["id"]!.GetValue<Guid>()));
         var empty = await AtlasHttpSite.Json(await admin.GetAsync($"/api/spaces/{spaceId}/drafts"), HttpStatusCode.OK);
@@ -123,6 +125,38 @@ public sealed class SpaceDraftApprovalHttpTests
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/spaces/{spaceId}/drafts?{filter}")).StatusCode);
         }
+    }
+
+    /// <summary>The answer to somebody who may not approve does not tell a page they cannot see from one that does not exist.</summary>
+    [PostgreSqlFact]
+    public async Task Approval_answers_a_draft_one_cannot_see_as_a_page_that_does_not_exist()
+    {
+        await using var site = await AtlasHttpSite.CreateAsync("atlas_draft_unseen_");
+        using var admin = site.Client();
+        await site.CompleteSetupAsync(admin);
+        var spaceId = await AtlasHttpSite.OwnSpaceAsync(admin);
+        var login = TestLogin.For("reader");
+        var invitation = await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, "/api/admin/users",
+            new { username = login, displayName = "Reader", isWikiAdmin = false }), HttpStatusCode.Created);
+        using var reader = site.Client();
+        Assert.Equal(HttpStatusCode.NoContent, (await AtlasHttpSite.SendAsync(reader, HttpMethod.Post, "/api/auth/activate", new { token = invitation["token"]!.GetValue<string>(), newPassword = site.Password })).StatusCode);
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(reader, HttpMethod.Post, "/api/auth/login", new { username = login, password = site.Password }), HttpStatusCode.OK);
+        var id = (await Create(admin, spaceId, "Hidden draft"))["id"]!.GetValue<string>();
+
+        async Task<(HttpStatusCode, string?)> ApproveAsync(string page)
+        {
+            var answer = await AtlasHttpSite.SendAsync(reader, HttpMethod.Post, $"/api/spaces/{spaceId}/drafts/{page}/approve", new { expectedVersion = 1, expectedRevisionId = Guid.NewGuid() });
+            return (answer.StatusCode, JsonNode.Parse(await answer.Content.ReadAsStringAsync())!["title"]?.GetValue<string>());
+        }
+        var missing = (HttpStatusCode.NotFound, "Stránka nebyla nalezena.");
+        Assert.Equal(missing, await ApproveAsync(Guid.NewGuid().ToString()));
+        Assert.Equal(missing, await ApproveAsync(id));
+        // A reader of the space may not see another owner's draft either; once it is published they know the page.
+        Assert.Equal(HttpStatusCode.NoContent, (await AtlasHttpSite.SendAsync(admin, HttpMethod.Put, $"/api/spaces/{spaceId}/access",
+            new { userId = invitation["user"]!["id"]!.GetValue<string>(), role = "Reader", expectedVersion = (string?)null })).StatusCode);
+        Assert.Equal(missing, await ApproveAsync(id));
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, $"/api/pages/{id}/publish", new { expectedVersion = 1 }), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ApproveAsync(id)).Item1);
     }
 
     private static async Task<JsonNode> Create(HttpClient admin, string spaceId, string title)

@@ -25,4 +25,6 @@ export interface TextBinding {
   live?(signal: AbortSignal): Promise<LiveSession>;
   /** F3: an editing in the live document changed the text from `before` to `after`, which the server writes: one history step, no batch. */
   record?(before: string, after: string): void;
+  /** The editing was taken away while its text was over the limit: this text is not stored (the next editing goes on with it). */
+  over?(text: string): void;
 }

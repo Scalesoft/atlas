@@ -3,6 +3,7 @@ import t from "../../../i18n/boards";
 import { computed, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, ref, shallowRef, watch } from "vue";
 import { MarkdownEditor } from "@atlas/markdown/vue";
 import { markdownOverlaysFor, markdownStrings, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from "@atlas/markdown/core";
+import { toast } from "vue-sonner";
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import "@atlas/markdown/styles/base.css";
@@ -24,7 +25,7 @@ import { kindOfNode } from "../../../overview/overviewKinds";
 import OverviewReadCard from "../../../overview/OverviewReadCard.vue";
 import AtlasIcon from "../../AtlasIcon.vue";
 import { createSavePause } from "../savePause";
-import { useLiveDocument } from "../../../editor/liveDocument";
+import { useLiveDocument, type HeldText } from "../../../editor/liveDocument";
 import { createCollaborationPresence } from "../../../collaborationPresence";
 import { clearEditorUndo, setEditorUndo } from "../../../boards/editorUndo";
 import { sameJson } from "../../../boards/boardModel";
@@ -86,7 +87,7 @@ const props = withDefaults(defineProps<{
   itemId?: string;
 }>(), { editing: false, host: () => inertBlockHost, ariaLabel: t.block.label, readonly: false, fit: false });
 /** `save`: the block so far while it is edited (the editing goes on); `unsaved`: whether the editor holds a change not yet saved. */
-const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: boolean];
+const emit = defineEmits<{ commit: [node: BoardBlockNode, others?: BoardBlockNode[]]; save: [node: BoardBlockNode]; cancel: []; remove: []; unsaved: [holding: HeldText];
   /** The editing in the live document as one history step: the block as it was opened, and as it was closed. */
   record: [before: BoardBlockNode, after: BoardBlockNode] }>();
 
@@ -138,7 +139,11 @@ const shared = useLiveDocument({ join: signal => props.host.liveBlock!(props.ite
 const sharedRequested = computed(() => editable.value && !props.insert && !!props.itemId && !!props.host.liveBlock);
 // A closed editing's shared editor stays while the server still takes its typing (useLiveDocument `close`).
 const collaborative = computed(() => (sharedRequested.value || shared.draining.value) && !!shared.session.value);
-watch(sharedRequested, requested => { if (requested) void shared.open(); else shared.close(); }, { immediate: true });
+watch(sharedRequested, (requested, before) => {
+  if (requested) { void shared.open(); return; }
+  if (before) finish(true);
+  shared.close();
+}, { immediate: true });
 // The shared editor takes over: editing begins anew in it once it holds the document.
 watch(collaborative, () => { begun = false; });
 // A session that ends for good: the editor goes on alone with what the shared document held, as this person's change of the block.
@@ -246,7 +251,7 @@ let done = false;
 let begun = false;
 let opening: ReturnType<typeof setTimeout> | undefined;
 watch(editable, open => {
-  if (!open) return;
+  if (!open) { finish(true); return; }
   done = begun = false;
   opened = props.block;
   // A live block keeps its editor: editing begins in it once it is writable.
@@ -288,6 +293,7 @@ let holding = false;
 function hold(now: boolean) {
   if (holding !== now) emit("unsaved", holding = now);
 }
+watch(shared.held, held => emit("unsaved", held || holding));
 // An edited item keeps only its first block: the root's `data-md-single-block` has a plugin add to that block, not after it.
 /** The edited block as the board would store it, when it differs from what the board holds; none for a deleted block. */
 function changedNode() {
@@ -455,19 +461,27 @@ function openForm(tries: number) {
   else opening = setTimeout(() => openForm(tries - 1), 50);
 }
 
-function finish() {
-  if (done || !editable.value) return;
+/** `taken`: the board ended the editing (its item deleted, another one edited): what was written still reaches it. */
+function finish(taken = false) {
+  if (done || !(editable.value || taken)) return;
   done = true;
   clearTimeout(opening);
   savePause.cancel();
   hold(false);
+  // A chart's value that could not be written goes with this editor; its table may be in the panel beside the item.
+  const lost = [...document.querySelectorAll("[data-md-draft]")].map(cell => cell.textContent).join(", ");
+  if (lost) toast.warning(t.block.valueLost(lost));
   // A session not holding the document yet (joining, its editor not ready): nothing could be typed, and the stand-in's value is old.
-  if (sharedRequested.value && !shared.failure.value && !shared.ready.value) {
+  // One that joins again held this person's writing before (its item deleted: the board hands it over).
+  const sharing = !props.insert && !!props.itemId && !!props.host.liveBlock && !shared.failure.value;
+  if (sharing && !shared.ready.value) {
+    const held = shared.last.value && firstBlock(shared.last.value.document);
     shared.close();
-    emit("cancel");
+    if (held && opened && !sameJson(asStoredNode(held), opened)) emit("record", opened, asStoredNode(held));
+    else emit("cancel");
     return;
   }
-  if (collaborative.value && controller) {
+  if (sharing && controller) {
     // The shared document holds everyone's text merged already, and the server writes it into the board: one history step, no batch.
     const edited = firstBlock(controller.getValue().document);
     shared.close();
@@ -534,6 +548,7 @@ onBeforeUnmount(() => {
   clearEditorUndo(undoToken);
   // Taken away mid-edit (the canvas stopped drawing the node, the board closed): the change still reaches the canvas.
   finish();
+  if (shared.held.value) emit("unsaved", false);
 });
 
 /** A press on a control or link inside the rendered block belongs to it, not to the canvas (no drag, no selection change). */

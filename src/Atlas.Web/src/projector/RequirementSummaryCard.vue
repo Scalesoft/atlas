@@ -487,7 +487,7 @@ const share = (value: number) => `${value * 100}%`;
 <style scoped>
 /* One card: the headline, the states as a bar and a legend, the parts under a hairline, the view's strip at the foot. Tones by state: the one map of requirements.css (--rq-tone-*, --tone). */
 .summary {
-  container-type: inline-size; display: grid; gap: .75rem; margin: .75rem 0 1.25rem; padding: 1rem 1.125rem 1.125rem; border: 1px solid var(--line);
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin: .75rem 0 1.25rem; padding: 1rem 1.125rem 1.125rem; border: 1px solid var(--line);
   border-radius: var(--atlas-radius-lg, 12px); background: var(--paper, var(--surface)); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 5%, transparent);
   font-size: .875rem; line-height: 1.45; user-select: none;
   transition: border-color var(--atlas-motion-slow) var(--atlas-ease-out), background-color var(--atlas-motion-slow) var(--atlas-ease-out);

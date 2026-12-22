@@ -138,7 +138,7 @@ public sealed class CommitImportHandler
                 {
                     await m_session.RefreshAsync(page, LockMode.Upgrade, ct);
                     var live = await m_session.GetAsync<PageCollaboration>(page.Id, LockMode.Upgrade, ct);
-                    if (live is not null && live.Sequence > 0)
+                    if (live is not null && live.Sequence > (live.LastSavedSequence ?? 0))
                     {
                         throw new ApiException(409, "Stránka má neuložené společné změny. Import je nepřepíše.");
                     }

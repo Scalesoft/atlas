@@ -18,11 +18,12 @@ import type { MarkdownIntention, MarkdownIntentionProvider } from './intentions'
  * and their containers turn (a table, a chart or a chip offers its own rows). The current kind is listed checked and does nothing (§5.4).
  */
 type Target = { id: string; label: string; icon: string; keywords: string[]; node: string; attrs?: Record<string, unknown>; item?: string }
-const heading = (level: 1 | 2 | 3 | 4, label: string): Target => ({ id: `h${level}`, label, icon: `heading-${level}`, keywords: ['nadpis', `h${level}`, 'heading'], node: 'heading', attrs: { level } })
+const heading = (level: 1 | 2 | 3 | 4 | 5 | 6, label: string): Target => ({ id: `h${level}`, label, icon: `heading-${level}`, keywords: ['nadpis', `h${level}`, 'heading'], node: 'heading', attrs: { level } })
 // The icons are the slash menu's for the same kinds (SlashCommands.ts).
 const targets = (): Target[] => [
-  { id: 'paragraph', label: 'Odstavec', icon: 'pilcrow', keywords: ['odstavec', 'text', 'paragraph'], node: 'paragraph' },
+  { id: 'paragraph', label: intentionsStrings.paragraph, icon: 'pilcrow', keywords: ['odstavec', 'text', 'paragraph'], node: 'paragraph' },
   heading(1, slashStrings.heading1Title), heading(2, slashStrings.heading2Title), heading(3, slashStrings.heading3Title), heading(4, slashStrings.heading4Title),
+  heading(5, slashStrings.heading5Title), heading(6, slashStrings.heading6Title),
   { id: 'bullet', label: slashStrings.bulletListTitle, icon: 'list', keywords: ['odrazky', 'seznam', 'bullet'], node: 'bulletList', item: 'listItem' },
   { id: 'ordered', label: slashStrings.orderedListTitle, icon: 'list-ordered', keywords: ['cisla', 'ciselny', 'seznam', 'ordered'], node: 'orderedList', item: 'listItem' },
   { id: 'task', label: intentionsStrings.tasks, icon: 'list-checks', keywords: ['ukol', 'todo', 'checklist'], node: 'taskList', item: 'taskItem' },

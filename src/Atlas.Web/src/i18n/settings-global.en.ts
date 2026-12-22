@@ -245,7 +245,7 @@ const en: SettingsGlobalMessages = {
   },
 
   spacesAccess: {
-    title: "Spaces",
+    title: "Spaces and access",
     adminOnlyTitle: "Wiki admins only",
     adminOnlyText: "Only a wiki admin can see the access to all spaces. You can find the access to your own space in its settings.",
     description: "Click a space to see who has access to it, its exceptions, links and activity.",
@@ -261,7 +261,7 @@ const en: SettingsGlobalMessages = {
   },
 
   vaults: {
-    title: "Vaults across spaces",
+    title: "Vaults",
     description: "Vaults from all spaces. You can edit the status and access in the vault detail; secret values are not shown here.",
     add: "Add vault",
     loadFailed: "Couldn't load vaults",
@@ -431,8 +431,6 @@ const en: SettingsGlobalMessages = {
     modeManual: "Manual",
     modeAuto: "Automatic",
     savedFlash: "The cleanup rule was saved.",
-    conflict: "Another admin changed the rule in the meantime. Your change stayed unsaved; Reload discards it and shows the current state.",
-    reload: "Reload",
     retry: "Retry",
     whoDecides: "Who decides",
     whoDecidesHelp: "Orphaned items are items in a space trash and objects that nobody uses. They are cleaned up by days without a change.",

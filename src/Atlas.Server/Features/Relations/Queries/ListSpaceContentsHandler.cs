@@ -25,8 +25,6 @@ public sealed class ListSpaceContentsHandler(IContentAccess access, PageListing 
 {
     private static readonly string[] RelationFilters = ["unused", "noIncoming", "broken", "attached", "mostUsed"];
     private static readonly string[] Sorts = ["title", "updated", "used"];
-    // Natural order: „Poznámka 2“ before „Poznámka 10“.
-    private static readonly StringComparer Titles = StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
 
     public async Task<SpaceContents> Handle(ListSpaceContents query, CancellationToken ct)
     {
@@ -166,7 +164,7 @@ public sealed class ListSpaceContentsHandler(IContentAccess access, PageListing 
         {
             return number;
         }
-        var text = Titles.Compare(a.Text, b.Text);
+        var text = CzechOrder.Titles.Compare(a.Text, b.Text);
         return text != 0 ? text : a.Id.CompareTo(b.Id);
     }
 

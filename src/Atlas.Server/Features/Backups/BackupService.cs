@@ -190,7 +190,8 @@ public sealed class BackupService
                 run.Size = input.Length;
                 run.FileName = name;
                 run.Status = "succeeded";
-                run.Message = "Záloha byla úspěšně vytvořena.";
+                run.Message = archive.MissingFiles == 0 ? "Záloha byla úspěšně vytvořena."
+                    : $"Záloha byla vytvořena, ale chybí v ní soubory ({archive.MissingFiles}): přílohy, obrázky prostorů nebo trezory, které nejsou v úložišti Atlasu. Které to jsou, uvádí log serveru.";
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

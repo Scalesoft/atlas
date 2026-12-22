@@ -143,6 +143,20 @@ describe('Atlas 2.x documents the schema refused', () => {
     expect(pasted).toEqual([expect.objectContaining({ target: '_blank', rel: 'noopener noreferrer', class: null })])
   })
 
+  it('reads a page link stored as atlas://pages/ as the editor\'s #/pages/, as the server does; any other atlas address stays', () => {
+    const page = '3a0f6f0e-5a0e-4d58-9b7e-0d6f6f0f1a11'
+    const linked = (href: string) => doc(paragraph(text('stránka', [link(href)])))
+    for (const heading of ['', '?heading=uvod']) {
+      const after = repairLegacyDocument(linked(`atlas://pages/${page}${heading}`))
+      expect(after).toEqual(linked(`#/pages/${page}${heading}`))
+      expect(repairLegacyDocument(after)).toBe(after)
+    }
+    for (const href of [`atlas://attachments/${page}`, 'atlas://pages/nic', `https://example.com/?a=atlas://pages/${page}`]) {
+      const other = linked(href)
+      expect(repairLegacyDocument(other)).toBe(other)
+    }
+  })
+
   it('moves a diagram\'s source into its text at any depth, as the server does (the same cases)', () => {
     for (const entry of legacyDiagrams) {
       const after = repairLegacyDocument(entry.before)

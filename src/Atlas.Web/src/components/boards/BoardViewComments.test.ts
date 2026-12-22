@@ -43,8 +43,8 @@ it("counts the board's comments for its Diskuse and its cards' objects on their 
   expect([panel.open.value, panel.label.value, panel.activeTab.value]).toEqual([true, "Detail tabule", "comments"]);
   expect(panel.contentProps.value).toMatchObject({ boardId: "b1", item: null, tab: "comments", commentCount: 2 });
   expect(view.discussionOpen).toBe(true);
-  // The tabs the board shares with a page stand in the page dock's order.
-  expect(panel.tabs.value?.map(tab => tab.id).slice(-2)).toEqual(["history", "comments"]);
+  // No Historie: a board has none yet, and a tab never leads to a promise (BOARD-20).
+  expect(panel.tabs.value?.map(tab => tab.id)).toEqual(["overview", "description", "relations", "usage", "comments"]);
 
   // A comment on the board itself, announced by id through the board's view session: the counts are read again.
   vi.mocked(comments.counts).mockResolvedValue({ b1: 3, "page-1": 1 });

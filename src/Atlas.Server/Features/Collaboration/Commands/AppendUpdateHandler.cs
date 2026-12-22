@@ -76,9 +76,11 @@ public sealed class AppendUpdateHandler
             AiConversationId = command.Origin?.ConversationId
         }, ct);
         // Receipts below the snapshot are pruned when the next snapshot is stored (FlushDocumentHandler), never here.
-        if (head.Sequence <= head.LastSavedSequence)
+        var unsaved = head.Sequence - head.LastSavedSequence;
+        if (unsaved <= 0 || unsaved % 64 == 0)
         {
-            // The first unsaved update: the server stores the page at the latest this long after it (LiveCheckpoints).
+            // The first unsaved update: the server stores the page at the latest this long after it (LiveCheckpoints). Every 64th
+            // one asks again, as a board's block does: a checkpoint nobody could be the author of ends quietly.
             m_outbox.Enqueue(new CheckpointLivePage(command.PageId, command.Generation), command.PageId.ToString(), m_options.ServerCheckpointInterval);
         }
         return new AppendUpdateResult(nextSequence, false);

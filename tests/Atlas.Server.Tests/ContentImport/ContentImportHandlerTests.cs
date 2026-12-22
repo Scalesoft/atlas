@@ -194,6 +194,10 @@ public sealed class ContentImportHandlerTests
         var conflict = await f.PreviewAsync(f.Admin, next, new WikiImportOptions(f.Source, "Import", UpdateExisting: true));
         Assert.False(conflict.CanCommit);
         Assert.Equal(1, conflict.Counts.Conflict);
+
+        // Saved, the shared edits are in the page's revision, whose version the import checks: nothing is left to discard.
+        await f.Execute("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", id);
+        Assert.Equal(1, (await f.Import("Imported update", true)).Counts.Update);
     }
 
     [PostgreSqlFact]

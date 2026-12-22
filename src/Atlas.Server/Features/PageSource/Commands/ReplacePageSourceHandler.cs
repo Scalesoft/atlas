@@ -56,7 +56,7 @@ public sealed class ReplacePageSourceHandler
             (referenced, markdown) = Rules.ValidateDocument(request.ContentJson);
         }
         var channel = m_channel.Current;
-        await m_checkpoints.RequireNoForeignUnsavedAsync(page.Id, actor.Id, ct, includeOwn: channel.RefusesOwnUnsaved);
+        await m_checkpoints.RequireSavedAsync(page.Id, actor.Id, ct);
         var current = await m_session.QueryOver<PageRevision>()
             .Where(x => x.PageId == command.Id && x.ActiveTo == null)
             .SingleOrDefaultAsync(ct)

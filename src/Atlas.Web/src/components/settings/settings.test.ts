@@ -342,7 +342,7 @@ describe("StepFlow", () => {
       { id: "range", label: "Rozsah", title: "Název a adresy", icon: "map-pin" },
     ];
     const wrapper = mount(StepFlow, {
-      props: { steps, label: "Přidat síť", modelValue: "range", "onUpdate:modelValue": (value: string) => wrapper.setProps({ modelValue: value }) },
+      props: { steps, draft: "", label: "Přidat síť", modelValue: "range", "onUpdate:modelValue": (value: string) => wrapper.setProps({ modelValue: value }) },
       slots: { kind: "<p class='kind'>druh</p>", range: "<p class='range'>rozsah</p>" },
     });
     expect(wrapper.text()).toContain("Krok 2 z 2");
@@ -362,7 +362,7 @@ describe("StepFlow", () => {
       { id: "range", label: "Rozsah", title: "Název a adresy", icon: "map-pin" },
     ];
     const wrapper = mount(StepFlow, {
-      props: { steps, label: "Přidat síť", modelValue: "kind", "onUpdate:modelValue": (value: string) => wrapper.setProps({ modelValue: value }) },
+      props: { steps, draft: "", label: "Přidat síť", modelValue: "kind", "onUpdate:modelValue": (value: string) => wrapper.setProps({ modelValue: value }) },
       slots: { kind: "<p>druh</p>", range: "<p>rozsah</p>" },
     });
     expect(wrapper.get(".step-flow").attributes("data-direction")).toBe("forward");

@@ -36,8 +36,8 @@ public sealed class GetObjectUsageHandler(IContentAccess access, ObjectUsage usa
         var actor = await access.LockActorAsync(null, ct);
         var uses = await usage.ReadAsync(actor, query.ObjectId, query.Drafts, ct, query.Part);
         var page = uses.Visible
-            .OrderBy(use => use.Place.SpaceName ?? "", UsagePaging.Titles).ThenBy(use => use.Place.SpaceId)
-            .ThenBy(use => use.Place.Title, UsagePaging.Titles).ThenBy(use => use.Place.Id).ThenBy(use => use.Edge.Kind, StringComparer.Ordinal)
+            .OrderBy(use => use.Place.SpaceName ?? "", CzechOrder.Titles).ThenBy(use => use.Place.SpaceId)
+            .ThenBy(use => use.Place.Title, CzechOrder.Titles).ThenBy(use => use.Place.Id).ThenBy(use => use.Edge.Kind, StringComparer.Ordinal)
             .Skip(from).Take(GetObjectUsage.PageSize).ToArray();
         var why = await reasons.ReadAsync(query.ObjectId, page.Select(use => use.Edge).ToArray(), ct);
         var rows = page.Select(use =>
@@ -102,7 +102,7 @@ public sealed class ListSpaceUsageHandler(IContentAccess access, PageListing lis
             })
             .ToArray();
         var shown = rows.Where(row => (query.Type is null || row.TypeId == query.Type) && (!query.Unused || row.Unused))
-            .OrderBy(row => row.TypeId, StringComparer.Ordinal).ThenBy(row => row.Title, UsagePaging.Titles).ThenBy(row => row.Id)
+            .OrderBy(row => row.TypeId, StringComparer.Ordinal).ThenBy(row => row.Title, CzechOrder.Titles).ThenBy(row => row.Id)
             .Skip(from).Take(ListSpaceUsage.PageSize + 1).ToArray();
         var page = shown.Take(ListSpaceUsage.PageSize).ToArray();
         return new SpaceUsage(page, rows.GroupBy(row => row.TypeId).ToDictionary(group => group.Key, group => group.Count()), rows.Count(row => row.Unused),
@@ -113,8 +113,6 @@ public sealed class ListSpaceUsageHandler(IContentAccess access, PageListing lis
 /// <summary>Paging by position: both lists are read whole and sorted in memory, so the position is stable while nothing changes.</summary>
 internal static class UsagePaging
 {
-    public static readonly StringComparer Titles = StringComparer.Create(CultureInfo.GetCultureInfo("cs-CZ"), CompareOptions.IgnoreCase);
-
     public static string Cursor(int offset) => offset.ToString(CultureInfo.InvariantCulture);
 
     public static int Offset(string? cursor)

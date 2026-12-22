@@ -549,7 +549,7 @@ describe("person card", () => {
     expect(view.get("[data-revoke-all-conflict]").text()).toContain("Změněno");
   });
 
-  it("saves the account with its version and keeps the draft on a conflict until Načíst znovu", async () => {
+  it("saves the account with its version and on a conflict keeps the person's changes over the current account", async () => {
     const view = await open("#/settings/people/accounts/u-jana/account");
     expect(view.get("h2").text()).toBe("Jana Nováková");
     expect(view.find("[data-save-bar-save]").exists()).toBe(false);
@@ -559,18 +559,20 @@ describe("person card", () => {
     expect(view.get("h2").text()).toBe("Jana Svobodová");
 
     state.conflict = "/admin/users/u-jana";
-    state.users = state.users.map((item) => (item.id === "u-jana" ? { ...item, displayName: "Jana od kolegy", version: "other-v3" } : item));
-    const reads = calls.filter((call) => call.method === "GET" && call.path === "/admin/users").length;
+    state.users = state.users.map((item) => (item.id === "u-jana" ? { ...item, displayName: "Jana od kolegy", isActive: false, version: "other-v3" } : item));
     await view.get("[data-account-display-name]").setValue("Moje změna");
     await click("[data-save-bar-save]");
-    expect(view.get("[data-account-conflict]").text()).toContain("mezitím změnil někdo jiný");
+    expect(view.get("[data-account-conflict]").text()).toContain("Změnili jste oba: Zobrazované jméno.");
     expect(calls.filter((call) => call.method === "PUT" && call.path === "/admin/users/u-jana").at(-1)?.body).toMatchObject({ expectedVersion: "saved-v2" });
-    // Never replaced silently: the draft stays until the user chooses Načíst znovu.
-    expect(calls.filter((call) => call.method === "GET" && call.path === "/admin/users").length).toBe(reads);
+    // Never replaced silently: the typed name stays, what only the colleague changed is taken over.
     expect((view.get("[data-account-display-name]").element as HTMLInputElement).value).toBe("Moje změna");
     expect(view.find("[data-conflict-overwrite]").exists()).toBe(false);
-    await click("[data-conflict-reload]");
-    expect(calls.filter((call) => call.method === "GET" && call.path === "/admin/users").length).toBe(reads + 1);
+    await click("[data-save-bar-save]");
+    expect(calls.filter((call) => call.method === "PUT" && call.path === "/admin/users/u-jana").at(-1)?.body).toMatchObject({ displayName: "Moje změna", isActive: false, expectedVersion: "other-v3" });
+    // Nothing changed since: the server's reason, not the note.
+    expect(view.find("[data-account-conflict]").exists()).toBe(false);
+    expect(view.get(".save-bar").text()).toContain("Změněno");
+    await click("[data-save-bar-cancel]");
     expect((view.get("[data-account-display-name]").element as HTMLInputElement).value).toBe("Jana od kolegy");
     expect(view.find("[data-account-conflict]").exists()).toBe(false);
   });
@@ -854,6 +856,8 @@ describe("groups", () => {
     await settle();
     await click("[data-save-bar-save]");
     expect(view.get("[data-group-conflict]").text()).toContain("mezitím změnil někdo jiný");
+    expect(view.get("[data-group-conflict]").text()).toContain("„Zahodit moje změny“ ji zahodí");
+    expect(view.get("[data-conflict-reload]").text()).toBe("Zahodit moje změny");
     expect((view.get("[data-group-rename]").element as HTMLInputElement).value).toBe("Jinak");
     await click("[data-conflict-reload]");
     expect((view.get("[data-group-rename]").element as HTMLInputElement).value).toBe("Provoz");

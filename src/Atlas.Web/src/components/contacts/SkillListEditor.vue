@@ -9,6 +9,7 @@ import { useToast } from "../../composables/useToast";
 import AtlasIcon from "../AtlasIcon.vue";
 import UnsavedChangesDialog from "../UnsavedChangesDialog.vue";
 import { leaveInPlace } from "../library/leaveInPlace";
+import { useDraftGuard } from "../settings/dirtyGuard";
 import InlineReveal from "../settings/InlineReveal.vue";
 import OptionPills from "../settings/OptionPills.vue";
 import { Button } from "../ui/button";
@@ -39,10 +40,12 @@ const root = ref<HTMLElement>();
 const field = ref<InstanceType<typeof TopicField>>();
 /** The rows of the first render rise in staggered; a row added later rises at once. */
 const stagger = new Map(rows.value.map((row, index) => [row.key, Math.min(index, 8)]));
-watch(() => props.skills, skills => { rows.value = rowsOf(skills.skills); removed.value = []; });
+function reset() { rows.value = rowsOf(props.skills.skills); removed.value = []; }
+watch(() => props.skills, reset);
 
 const changes = computed(() => changesOf(rows.value, removed.value));
 const dirty = computed(() => changes.value.length > 0);
+useDraftGuard(dirty, { save, discard: reset });
 const visibilities = computed(() => (self.value
   ? [{ value: "shared", label: t.visibleAll }, { value: "private", label: t.private }]
   : [{ value: "shared", label: t.anonymous }, { value: "signed", label: t.signed }, { value: "private", label: t.private }]));

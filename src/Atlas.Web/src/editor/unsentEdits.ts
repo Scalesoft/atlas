@@ -70,36 +70,47 @@ export function reapplyUnsent(acknowledged: JSONContent, local: JSONContent, cur
  * next session once it can be written: a page's (DocumentEditor) and a board block's (useLiveDocument) one logic. `single`: the
  * document is one block (a board block's), which this person's unsent version replaces whole, so it stays one block.
  */
-export function createUnsentEdits(liveEditor: () => Pick<Editor, "state" | "isDestroyed" | "isEditable" | "commands"> | undefined, { single = false } = {}) {
+export function createUnsentEdits(liveEditor: () => Pick<Editor, "state" | "isDestroyed" | "isEditable" | "commands"> | undefined,
+  { single = false, applied }: { single?: boolean; applied?: () => void } = {}) {
   /** The shared document as the server acknowledged it last (a ProseMirror node, kept by reference). */
   let acknowledged: { toJSON(): JSONContent } | undefined;
-  let unsent: { acknowledged: JSONContent; local: JSONContent } | undefined;
+  /** Changes the server has not acknowledged, by the last state; undefined between sessions. */
+  let waiting: number | undefined;
+  let unsent: { acknowledged: JSONContent; local: JSONContent } | undefined, applying = false;
   return {
     /** Edits wait to be put back. */
     get held() { return !!unsent; },
     /** Each state of the shared editor: the unsent edits go back once it can be written; a state with nothing pending is the acknowledged one. */
     track(state: MarkdownEditorState) {
       if (state.binding !== "collaborative" || state.lifecycle !== "ready") return;
-      if (unsent && state.editable) {
+      if (unsent && state.editable && !applying) {
         const pending = unsent;
-        unsent = undefined;
+        applying = true;
         void nextTick(() => {
+          applying = false;
           const editor = liveEditor();
+          // Gone or locked in the meantime: the edits wait for the next state that can take them.
           if (!editor || editor.isDestroyed || !editor.isEditable) return;
+          unsent = undefined;
           const merged = single
             ? (JSON.stringify(pending.local) === JSON.stringify(pending.acknowledged) ? null : pending.local)
             : reapplyUnsent(pending.acknowledged, pending.local, editor.state.doc.toJSON());
           if (merged) editor.commands.setContent(merged, { emitUpdate: true });
+          applied?.();
         });
       }
-      if (state.pendingChanges === 0) acknowledged = liveEditor()?.state.doc;
+      waiting = state.pendingChanges;
+      if (waiting) return;
+      const doc = liveEditor()?.state.doc;
+      // The editor's own change comes here just before the session counts it: with that change counted, this is not the acknowledged one.
+      queueMicrotask(() => { if (waiting === 0) acknowledged = doc; });
     },
     /** The session ended (`replaced`: on a new generation) with `pending` changes: keeps them for the next session; true when it did. */
     capture(replaced: boolean, pending: number) {
       const editor = liveEditor();
       const kept = replaced && !!acknowledged && !!editor && pending > 0;
       if (kept) unsent = { acknowledged: acknowledged!.toJSON(), local: editor!.state.doc.toJSON() };
-      acknowledged = undefined;
+      acknowledged = waiting = undefined;
       return kept;
     },
   };

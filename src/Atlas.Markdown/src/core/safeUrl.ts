@@ -3,6 +3,11 @@ export const MARKDOWN_LINK_PROTOCOLS: readonly string[] = ['http:', 'https:', 'm
 /** Protocols an imported image may load from. */
 export const MARKDOWN_IMAGE_PROTOCOLS: readonly string[] = ['http:', 'https:']
 
+/** What is linked as it is typed or pasted: an address with a scheme, `www.` or an e-mail. „README.md“ and „asp.net“ stay text. */
+export function isExplicitAddress(text: string): boolean {
+  return /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:|www\.)/i.test(text) || /^[^\s@/:]+@[^\s@/:]+$/.test(text)
+}
+
 /**
  * The URL itself when it is unambiguous and uses one of `protocols`, else null. URL() silently
  * percent-encodes whitespace, but the raw href is serialized to Markdown, so whitespace and control

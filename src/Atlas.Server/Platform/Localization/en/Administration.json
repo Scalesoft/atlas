@@ -7,7 +7,7 @@
   "Současné heslo není správné nebo lokální přihlášení není aktivní.": "The current password is incorrect, or local sign-in is not active.",
   "Uživatelské jméno už existuje.": "The username already exists.",
   "Skupinu spravuje Hub. Členství a název měňte v Hubu, propojení v nastavení integrace Hub.": "The group is managed by Hub. Change its membership and name in Hub, and the link in the Hub integration settings.",
-  "Aktivační odkaz je neplatný nebo vypršel.": "The activation link is invalid or has expired.",
+  "Aktivační kód je neplatný nebo vypršel.": "The activation code is invalid or has expired.",
   "Účet nemá lokální přihlašovací metodu.": "The account has no local sign-in method.",
   "Zadejte platný e-mail.": "Enter a valid email address.",
   "Nelze odebrat nebo deaktivovat posledního aktivního správce wiki.": "You cannot remove or deactivate the last active wiki admin.",

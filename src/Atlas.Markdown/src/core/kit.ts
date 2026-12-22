@@ -1,4 +1,4 @@
-import { Extension, PasteRule, type AnyExtension, type Attributes, type Editor, type KeyboardShortcutCommand } from '@tiptap/core'
+import { Extension, InputRule, PasteRule, type AnyExtension, type Attributes, type Editor, type KeyboardShortcutCommand } from '@tiptap/core'
 import CharacterCount from '@tiptap/extension-character-count'
 import Highlight from '@tiptap/extension-highlight'
 import Image from '@tiptap/extension-image'
@@ -6,7 +6,7 @@ import { RichImage } from '../extensions/RichImage'
 import { Callout } from '../extensions/ContentBlocks'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
-import type { Mark as ProseMirrorMark, Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, type Mark as ProseMirrorMark, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import TableCell from '@tiptap/extension-table-cell'
@@ -15,7 +15,6 @@ import TableRow from '@tiptap/extension-table-row'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import TextAlign from '@tiptap/extension-text-align'
-import Typography from '@tiptap/extension-typography'
 import Underline from '@tiptap/extension-underline'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from 'tiptap-markdown'
@@ -23,6 +22,9 @@ import { CellBackground } from '../extensions/CellBackground'
 import { CellTextAlign } from '../extensions/CellTextAlign'
 import { ImageUpload } from '../extensions/ImageUpload'
 import { RowHeight } from '../extensions/RowHeight'
+import { Typography } from '../extensions/Typography'
+import { BlockTurns } from '../extensions/BlockTurns'
+import { PlainTextCopy } from '../extensions/PlainTextCopy'
 import { LinkToolbar } from '../extensions/LinkToolbar'
 import { cellAlignment, isRemoteChange, MarkdownTable, tableRepairRequest } from './tableMarkdown'
 import type { ImageUploadService } from '../features/images/uploadService'
@@ -41,6 +43,7 @@ import type { MarkdownLexiconSource } from './recognition/lexicon'
 import { SelectedElementEscape } from '../features/modules/selectionEscape'
 import { WordHistoryBoundary } from '../engine/historyBoundary'
 import { HEADING_LEVELS, LINK_REL } from './documentConstraints'
+import { isExplicitAddress } from './safeUrl'
 import type { MarkdownEmbedResolver, MarkdownImportHandler, MarkdownWikiLinkResolver } from './types'
 
 export type MarkdownProfile = 'markdown-safe' | 'rich'
@@ -151,21 +154,28 @@ function serializeCodeBlock(state: MarkdownCodeBlockState, node: ProseMirrorNode
   state.write(ticks)
   state.closeBlock(node)
 }
+const isLinkTarget = (href: unknown) => typeof href === 'string' && (isExplicitAddress(href) || href.startsWith('#/'))
+
 /**
  * Inline code combines with the other marks (rich revision 4), so a mark's paste rules (`**x**`, `==x==`, a bare URL) must skip
  * code text themselves: Tiptap's paste rules skip code only through mark exclusion. Typing is safe: input rules skip code marks.
  */
 const outsideInlineCode = <T extends AnyExtension>(mark: T): T => mark.extend({
+  addInputRules() {
+    return ((this.parent?.() ?? []) as InputRule[]).map(rule => new InputRule({ ...rule, handler: props => spacedMark(props.match) ? null : rule.handler(props) }))
+  },
   addPasteRules() {
     return ((this.parent?.() ?? []) as PasteRule[]).map(rule => new PasteRule({
       find: rule.find,
       handler: props => {
         const code = props.state.schema.marks.code
-        return code && props.state.doc.rangeHasMark(props.range.from, props.range.to, code) ? null : rule.handler(props)
+        return spacedMark(props.match) || (code && props.state.doc.rangeHasMark(props.range.from, props.range.to, code)) ? null : rule.handler(props)
       },
     }))
   },
 }) as T
+/** „a * b * c“: Markdown reads no mark whose text starts or ends with a blank, tiptap's rules do. */
+const spacedMark = (match: RegExpMatchArray) => /^\s|\s$/.test(match.at(-1) ?? '')
 const dialectCodeBlock = (codeBlock: AnyExtension): AnyExtension => codeBlock.extend({
   addStorage() { return { ...this.parent?.(), markdown: { ...(this.parent?.() as { markdown?: object } | undefined)?.markdown, serialize: serializeCodeBlock } } },
 })
@@ -203,7 +213,27 @@ const headingToText = (heading: AnyExtension): AnyExtension => heading.extend({
 type OrderedListState = { inTightList: boolean; closed: ProseMirrorNode | null; flushClose(size: number): void; repeat(text: string, count: number): string
   renderList(node: ProseMirrorNode, delim: string, firstDelim: (index: number) => string): void }
 const orderedListApart = (list: AnyExtension): AnyExtension => list.extend({
-  addStorage() {
+  // Its only plugin reads pasted plain text as a list by itself: „J. Novák“ became item 10 of a list without the initial. Lists come through MarkdownInput.
+  addProseMirrorPlugins() { return [] },
+  addInputRules(this: { parent?: (() => InputRule[]) | null }) {
+    /** Where the first line of an item begins whose number was just typed, and the number as typed. */
+    let typed: { at: number; marker: string } | undefined
+    // „1. 5. 2026“ and „30. listopadu“ are dates: the list the number made is text again. A number the list itself gave (Enter, the menu) stays.
+    const date = new InputRule({
+      find: /^(?:(?:0?[1-9]|1[0-2])\.|ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince)\s$/iu,
+      handler: ({ state, range, commands }) => {
+        if (typed?.at !== range.from || state.doc.resolve(range.from).node(-1).type.name !== 'listItem' || !commands.liftListItem('listItem')) return null
+        const { tr } = state
+        tr.insertText(`${typed.marker} `, tr.selection.$from.start())
+      },
+    })
+    return [date, ...((this.parent?.() ?? []) as InputRule[]).map(rule => new InputRule({ ...rule, find: /^(\d+)[.)]\s$/, handler: props => {
+      const result = rule.handler(props)
+      typed = result === null || !/^\d{1,2}\./.test(props.match[0]) ? undefined : { at: props.state.tr.selection.from, marker: props.match[0].trim() }
+      return result
+    } }))]
+  },
+  addStorage(this: { parent?: (() => object) | null }) {
     return { ...this.parent?.(), markdown: { parse: {}, serialize(state: OrderedListState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
       const start = (node.attrs.start as number) || 1
       // After an empty paragraph nothing is interrupted, and an item that starts with two blank lines would end empty.
@@ -286,6 +316,25 @@ const DomCaretFirst = Extension.create({
  * view never hears of `editable`: the boxes are marked when it flips and, while reading, when a remote change draws new ones.
  */
 const ReaderTaskItem = TaskItem.extend({
+  addInputRules() {
+    // `- [ ] ` as Markdown writes a task: „- “ has made a bullet already, and that item becomes a task.
+    return [...this.parent?.() ?? [], new InputRule({
+      find: /^\[([ x])?\]\s$/i,
+      handler: ({ state, range, match }) => {
+        const $at = state.doc.resolve(range.from), { taskList, taskItem } = state.schema.nodes
+        if ($at.depth < 3 || $at.node(-1).type.name !== 'listItem' || $at.index(-1) !== 0 || $at.node(-2).type.name !== 'bulletList') return null
+        const { tr } = state, at = $at.before(-2), index = $at.index(-2)
+        tr.delete(range.from, range.to)
+        const list = tr.doc.nodeAt(at)!, items = list.children
+        const before = items.slice(0, index), after = items.slice(index + 1)
+        const task = taskList!.create(null, taskItem!.create({ checked: match[1]?.toLowerCase() === 'x' }, items[index]!.content))
+        tr.replaceWith(at, at + list.nodeSize, [...before.length ? [list.copy(Fragment.from(before))] : [], task, ...after.length ? [list.copy(Fragment.from(after))] : []])
+        // Task list, item, paragraph.
+        tr.setSelection(TextSelection.create(tr.doc, at + (before.length ? before.reduce((size, item) => size + item.nodeSize, 2) : 0) + 3))
+        if (!before.length && tr.doc.resolve(at).nodeBefore?.type === taskList) tr.join(at)
+      },
+    })]
+  },
   addProseMirrorPlugins() {
     return [...this.parent?.() ?? [], new Plugin({ view(view) {
       let editable: boolean | undefined
@@ -405,6 +454,13 @@ export function createMarkdownContentKit(options: MarkdownContentKitOptions = {}
           mixable: true,
         } } }
       },
+      // `[text](url)` links an address or a place in the app; `arr[0](x)` is code.
+      addInputRules() {
+        return (this.parent?.() ?? []).map(rule => new InputRule({ ...rule, handler: props => isLinkTarget(props.match.data?.href) ? rule.handler(props) : null }))
+      },
+      addPasteRules() {
+        return (this.parent?.() ?? []).map(rule => new PasteRule({ find: rule.find, handler: props => isLinkTarget(props.match.data?.href) ? rule.handler(props) : null }))
+      },
       // Autolink reads the transaction that fills the editor from the shared document (y-sync) like typing, and linked a bare URL
       // of the first text block on open: the page counted as changed. Only what is typed or pasted is linked. A transaction appended
       // to the fill or the seed (a repeated heading id renamed) belongs to it too.
@@ -430,6 +486,9 @@ export function createMarkdownContentKit(options: MarkdownContentKitOptions = {}
     }).configure({
       openOnClick: false,
       autolink: true,
+      shouldAutoLink: isExplicitAddress,
+      // `[text](url)` typed.
+      markdownLinks: true,
       HTMLAttributes: {},
     }),
     (rich ? RichImage : Image).extend({
@@ -463,6 +522,8 @@ export function createMarkdownContentKit(options: MarkdownContentKitOptions = {}
     CellTextAlign.configure({ columnScope: !rich }),
     ...(rich ? [CellBackground, RowHeight] : []),
     Typography,
+    BlockTurns,
+    PlainTextCopy,
     LinkToolbar,
     DomCaretFirst,
     TypedTextInput,

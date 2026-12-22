@@ -16,7 +16,7 @@ const en: AuthMessages = {
     busy: "Recovering…",
     submit: "Recover administrator access",
     unavailable: "Recovery isn't available right now. Follow the server instructions above.",
-    reload: "Reload",
+    reload: "Retry",
     back: "Back to sign-in",
   },
   identity: {

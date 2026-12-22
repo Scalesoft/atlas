@@ -19,6 +19,7 @@ import InlineReveal from "../InlineReveal.vue";
 import ReauthDialog from "../ReauthDialog.vue";
 import StatusBadge from "../StatusBadge.vue";
 import t from "../../../i18n/settings-modules";
+import shell from "../../../i18n/settings-shell";
 import CopyField from "./CopyField.vue";
 import OidcProviderWizard from "./OidcProviderWizard.vue";
 import { callbackUrl, maxOidcProviders, oidcSaveBody, providerDraft, type OidcProviderDraft, type OidcSettings, type OidcTestResult } from "./oidc";
@@ -30,7 +31,7 @@ import { disclosureHooks } from "../disclosure";
  * Firemní přihlášení (module `oidc`): the public origin and the providers with their state, the
  * discovery test and the callback address. A provider is added or edited in OidcProviderWizard,
  * which changes only the draft; the SaveBar saves the whole configuration in one PUT (with the
- * CAS version), as before. The client secret stays in the draft only until the next save attempt.
+ * CAS version), as before. The client secret stays in the draft only until it is stored or thrown away.
  * The providers decide who signs in and who becomes a wiki administrator, so the save is a security
  * change confirmed by a fresh sign-in (SEC-A-1), and removing a saved provider says first how many
  * accounts sign in through it (UX-N-12).
@@ -39,6 +40,11 @@ const endpoint = "/admin/modules/oidc";
 const origin = ref("");
 const editOrigin = ref(false);
 const providers = ref<OidcProviderDraft[]>([]);
+/** By the stored id (a new one by its order), so that two administrators may change different providers. */
+const providersByKey = computed<Record<string, OidcProviderDraft>>({
+  get: () => Object.fromEntries(providers.value.map((provider, index) => [provider.savedId ?? `+${index}`, provider])),
+  set: (value) => { providers.value = Object.values(value); },
+});
 const baseline = ref("");
 const originError = ref("");
 const notice = ref("");
@@ -47,13 +53,12 @@ const testing = ref("");
 const testError = ref<Record<string, string>>({});
 /** Index of the provider in the wizard, "new" for a new one, null when the list is shown. */
 const editing = ref<number | "new" | null>(null);
-const wizardDirty = ref(false);
 /** The fresh sign-in of the save: open while it is asked for, the proof it gave while the save runs. */
 const confirming = ref(false), attempt = ref(0);
 let proof: string | null = null, refused = false;
 
 const snapshot = computed(() => JSON.stringify({ origin: origin.value, providers: providers.value }));
-const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, isDisposed } = useSettingsDocument<OidcSettings>({
+const { saved: state, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict, isDisposed } = useSettingsDocument<OidcSettings>({
   load: () => api<OidcSettings>(endpoint),
   save: async (current) => {
     try {
@@ -63,8 +68,6 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
       throw failure;
     } finally {
       proof = null;
-      // The typed secret went out with this request; it is never kept for a retry.
-      providers.value.forEach((provider) => (provider.clientSecret = ""));
     }
   },
   fill: (current) => {
@@ -86,23 +89,20 @@ const { saved: state, loading, loadError, saving, saveError, conflict, dirty, lo
   onSaved: () => {
     notice.value = t.oidc.saved;
   },
+  draft: { origin, providers: providersByKey },
+  label: ([, id]) => (id ? providers.value.find((provider) => provider.savedId === id)?.displayName ?? id : t.oidc.originLabel),
 });
-const pending = computed(() => dirty.value || wizardDirty.value);
-
 function discard() {
   editing.value = null;
-  wizardDirty.value = false;
   reset();
 }
-function reloadAfterConflict() {
-  conflict.value = false;
-  discard();
-  void load();
+function discardChanges() {
+  editing.value = null;
+  discardAfterConflict();
 }
 
-const guard = useDraftGuard(pending, { save, discard });
-// While the wizard is open its draft is not part of the configuration yet: leaving can only discard it.
-watch(editing, (value) => guard?.register(value === null ? { save, discard } : { discard }));
+// While the wizard is open it holds its own draft: that one is not part of the configuration yet, so leaving can only discard it.
+useDraftGuard(dirty, { save, discard });
 
 function startAdding() {
   if (providers.value.length >= maxOidcProviders) return;
@@ -115,11 +115,9 @@ function applyProvider(provider: OidcProviderDraft) {
     if (!origin.value.trim()) origin.value = location.origin;
   } else if (editing.value !== null) providers.value.splice(editing.value, 1, provider);
   editing.value = null;
-  wizardDirty.value = false;
 }
 function cancelWizard() {
   editing.value = null;
-  wizardDirty.value = false;
 }
 function originMissing() {
   return providers.value.length > 0 && !origin.value.trim();
@@ -188,7 +186,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="oidc-module" :aria-label="t.oidc.regionLabel" role="region">
-    <ConflictNote v-if="conflict" :text="t.common.conflictChanges" :reload-label="t.common.reload" :busy="loading || saving" data-module-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-module-conflict @reload="discardChanges" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.oidc.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !state" :label="t.oidc.loading" />
     <template v-else-if="state">
@@ -202,7 +200,7 @@ onBeforeUnmount(() => {
       <!-- The list and the wizard swap like the tabs and the authentication parts do: the old one leaves, the new one rises in. -->
       <Transition name="st-step" mode="out-in">
       <SettingsSection v-if="editing !== null" key="wizard" :label="editing === 'new' ? t.oidc.wizardAdd : t.oidc.wizardEdit">
-        <OidcProviderWizard :key="String(editing)" :provider="editedProvider" :taken-ids="takenIds" :origin="shownOrigin" @done="applyProvider" @cancel="cancelWizard" @dirty="wizardDirty = $event" />
+        <OidcProviderWizard :key="String(editing)" :provider="editedProvider" :taken-ids="takenIds" :origin="shownOrigin" @done="applyProvider" @cancel="cancelWizard" />
       </SettingsSection>
 
       <div v-else key="list" class="oidc-list">
@@ -273,7 +271,7 @@ onBeforeUnmount(() => {
           </div>
           <InlineReveal :open="editOrigin" class="reveal-tail">
             <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.oidc.originLabel" :help="t.oidc.originHelp" :error="originError" stacked>
-              <input :id="id" v-model="origin" class="st-input" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" :placeholder="shownOrigin" :aria-describedby="describedBy" :aria-invalid="invalid" data-oidc-origin />
+              <input :id="id" v-model="origin" class="st-input" :disabled="saving" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" :placeholder="shownOrigin" :aria-describedby="describedBy" :aria-invalid="invalid" data-oidc-origin />
             </SettingsRow>
           </InlineReveal>
         </SettingsSection>

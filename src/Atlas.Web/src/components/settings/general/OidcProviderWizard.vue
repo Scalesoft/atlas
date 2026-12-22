@@ -21,7 +21,7 @@ import { callbackUrl, emptyProviderDraft, issuerPattern, maxAdminMappings, provi
  * provider together with its SaveBar, as the server takes them in one request.
  */
 const props = withDefaults(defineProps<{ provider?: OidcProviderDraft; takenIds?: string[]; origin: string }>(), { provider: undefined, takenIds: () => [] });
-const emit = defineEmits<{ done: [provider: OidcProviderDraft]; cancel: []; dirty: [value: boolean] }>();
+const emit = defineEmits<{ done: [provider: OidcProviderDraft]; cancel: [] }>();
 
 const clone = (value: OidcProviderDraft): OidcProviderDraft => ({ ...value, scopes: [...value.scopes], adminMappings: value.adminMappings.map((mapping) => ({ ...mapping })) });
 const draft = ref(clone(props.provider ?? emptyProviderDraft()));
@@ -29,8 +29,6 @@ const scopeText = ref(draft.value.scopes.join(" "));
 const step = ref("identity");
 // A new provider's id follows its name until the administrator types an id of their own.
 const idTouched = ref(!!props.provider);
-const start = JSON.stringify({ draft: draft.value, scopes: scopeText.value });
-watch([draft, scopeText], () => emit("dirty", JSON.stringify({ draft: draft.value, scopes: scopeText.value }) !== start), { deep: true });
 watch(
   () => draft.value.displayName,
   (name) => {
@@ -149,7 +147,7 @@ function onNext(current: FlowStep) {
 </script>
 
 <template>
-  <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="provider ? t.oidc.wizardEdit : t.oidc.wizardAdd" :context="provider?.displayName || t.oidcWizard.context" @next="onNext" @cancel="emit('cancel')">
+  <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="[draft, scopeText]" :label="provider ? t.oidc.wizardEdit : t.oidc.wizardAdd" :context="provider?.displayName || t.oidcWizard.context" @next="onNext" @cancel="emit('cancel')">
     <template #identity>
       <SettingsRow v-slot="{ id: fieldId, describedBy }" :label="t.oidcWizard.name.label" :help="t.oidcWizard.name.help">
         <input :id="fieldId" v-model="draft.displayName" class="st-input" maxlength="200" :aria-describedby="describedBy" data-step-focus data-provider-name />

@@ -60,8 +60,8 @@ public sealed class ListRecentChangesHandler(ISession session, IContentAccess ac
         ORDER BY g.at DESC,g."PageId" DESC LIMIT :take
         """;
 
-    private static readonly string DaysSql = Changes + """
-        SELECT to_char(timezone('Europe/Prague',c."ActiveFrom"),'YYYY-MM-DD'),v."SpaceId",v."SpaceName",CAST(count(*) AS int)
+    private static readonly string DaysSql = Changes + $"""
+        SELECT to_char(timezone('{AtlasTime.ZoneId}',c."ActiveFrom"),'YYYY-MM-DD'),v."SpaceId",v."SpaceName",CAST(count(*) AS int)
         FROM change c JOIN node v ON v."Id"=c."PageId"
         GROUP BY 1,2,3 ORDER BY 1,3
         """;

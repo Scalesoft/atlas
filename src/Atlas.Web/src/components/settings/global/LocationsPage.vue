@@ -12,7 +12,6 @@ import SettingsListRow from "../SettingsListRow.vue";
 import SettingsPage from "../SettingsPage.vue";
 import SettingsSection from "../SettingsSection.vue";
 import StatusBadge from "../StatusBadge.vue";
-import { useDirtyGuard } from "../dirtyGuard";
 import { useSettingsFlash } from "../flash";
 import t from "../../../i18n/settings-global";
 import { useSettingsRoute } from "../useSettingsRoute";
@@ -26,7 +25,6 @@ const props = defineProps<{ editing?: string }>();
 const router = useSettingsRoute();
 const registry = useVaultRegistry();
 const flash = useSettingsFlash();
-const guard = useDirtyGuard();
 
 const editedLocation = computed(() => (props.editing && props.editing !== "new" ? registry.locations.value.find((item) => item.id === props.editing) : undefined));
 const wizardOpen = computed(() => props.editing === "new" || !!editedLocation.value);
@@ -36,13 +34,11 @@ const submit = (draft: VaultLocationDraft) => vaultApi.saveLocation(editedLocati
 function done(location: VaultLocation) {
   const added = !editedLocation.value;
   registry.saveLocation(location);
-  if (guard) guard.dirty.value = false;
-  router.navigate("general/files");
+  router.visit(router.href("general/files"));
   flash.notify(added ? t.locations.added(location.name) : t.locations.saved(location.name), { highlight: location.id });
 }
 function cancel() {
-  if (guard) guard.dirty.value = false;
-  router.navigate("general/files");
+  router.visit(router.href("general/files"));
 }
 
 const removing = ref<VaultLocation>();
@@ -73,7 +69,7 @@ async function remove() {
     </template>
 
     <!-- The wizard is a card of its own; a frame around it made it a band of an empty outer card, with a stray line on top. -->
-    <VaultLocationWizard v-if="wizardOpen" :location="editedLocation" :test="test" :submit="submit" @done="done" @cancel="cancel" @dirty="guard && (guard.dirty.value = $event)" />
+    <VaultLocationWizard v-if="wizardOpen" :location="editedLocation" :test="test" :submit="submit" @done="done" @cancel="cancel" />
     <EmptyState v-else-if="editing && registry.loaded.value" icon="folder" :title="t.locations.notFoundTitle" :text="t.locations.notFoundText">
       <Button as-child variant="outline"><a :href="router.href('general/files')"><AtlasIcon name="back" :size="16" />{{ t.locations.back }}</a></Button>
     </EmptyState>

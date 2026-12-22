@@ -205,14 +205,8 @@ function reveal(id: string) {
   highlighted.value = id;
 }
 
-async function change(id: string, patch: ContactPatch) {
-  note.value = "";
-  try { await store.value.edit(id, patch); }
-  catch (failure) { note.value = errorMessage(failure); }
-}
-
-/** „Co s tím jde dělat“ of a contact's row (P2): editing it in place (F2) and its trash button. */
-const rowActions: ActionMenuItem[] = [{ id: "edit", label: t.directory.edit, icon: "pencil", shortcut: "F2" }, { id: "trash", label: t.directory.delete, icon: "trash", shortcut: "Delete", destructive: true, group: "trash" }];
+/** „Co s tím jde dělat“ of a contact's row (P2): editing it in place (F2) and its trash button; one's own card is only edited, not trashed. */
+const rowActions = computed<ActionMenuItem[]>(() => [{ id: "edit", label: t.directory.edit, icon: "pencil", shortcut: "F2" }, { id: "trash", label: t.directory.delete, icon: "trash", shortcut: "Delete", destructive: true, group: "trash" }].filter(item => item.id !== "trash" || canCreate.value));
 /** The row whose card is being edited in place; the others are links to the person. */
 const editingRow = ref<string | null>(null);
 async function rowAction(id: string, action: string) {
@@ -341,8 +335,8 @@ function merged(id: string) { store.value.revoke(id); restored.value = true; }
           :data-first="row === first || undefined" :data-editing="editingRow === row.id || undefined" @focusout="leftRow(row.id, $event)">
           <a v-if="editingRow !== row.id" class="contact-directory-open" :href="personHref(row.id)" :aria-label="t.directory.openPerson(row.object.title)"
             data-contact-open @click="openRow(row.id, $event)" />
-          <ContactCard :contact="row.contact" :editable="row.object.canEdit && editingRow === row.id" :upload="file => uploadContactPhoto(row.id, file)" @change="change(row.id, $event)" />
-          <Button v-if="row.object.canEdit" variant="ghost" size="sm" type="button" class="contact-directory-trash" :aria-label="t.directory.moveToTrashOf(row.object.title)"
+          <ContactCard :contact="row.contact" :editable="row.object.canEdit && editingRow === row.id" :upload="file => uploadContactPhoto(row.id, file)" :id="row.id" :save="(patch, base) => store.edit(row.id, patch, { ...base })" />
+          <Button v-if="canCreate" variant="ghost" size="sm" type="button" class="contact-directory-trash" :aria-label="t.directory.moveToTrashOf(row.object.title)"
             :title="t.directory.moveToTrashOf(row.object.title)" data-contact-trash @click="askTrash(row.id)">
             <AtlasIcon name="trash" :size="15" />
           </Button>

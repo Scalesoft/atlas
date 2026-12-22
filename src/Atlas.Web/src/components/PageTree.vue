@@ -305,7 +305,7 @@ function rowKeys(page: TreePage, event: KeyboardEvent) {
   if (event.key === "Enter" && mod && page.attachedBoardId) { emit("action", "openAttached", page); return true; }
   return false;
 }
-const canRename = (page: TreePage) => !!page.canEdit && isPageNode(page);
+const canRename = (page: TreePage) => !!page.canEdit && !isReferenceNode(page);
 /** A row opens its page on the first click (as a board item is selected, D1), so the in-place gesture is the second one: F2, the row's menu, or this. */
 function renameByDoubleClick(page: TreePage, event: MouseEvent) {
   if (!props.menu || props.busy || !canRename(page) || !(event.target instanceof Element) || event.target.closest("button, input")) return;

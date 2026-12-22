@@ -253,7 +253,7 @@ watch(() => props.view.version, () => {
           </template>
           <template v-else-if="!rerank">
             <SettingsRow :label="t.summary.thinking" :label-for="false" :help="kind === 'chat' ? t.fields.thinkingChatHelp : t.fields.thinkingQuickHelp">
-              <OptionPills v-model="draft.reasoningEffort" :options="reasoning" :label="t.fields.thinkingLevel" hide-label />
+              <OptionPills v-model="draft.reasoningEffort" :options="reasoning" :label="t.fields.thinkingLevel" hide-label :disabled="disabled" />
             </SettingsRow>
             <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.fields.temperature" :help="t.fields.temperatureHelp" :error="errors.temperature">
               <input :id="id" v-model="draft.temperature" class="st-input" inputmode="decimal" autocomplete="off" :placeholder="t.fields.defaultValue" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="disabled" data-ai-temperature />

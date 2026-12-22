@@ -36,6 +36,7 @@
   <ItemGroup><EmbeddedResource Include="Features/AiWriting/Prompts/*.txt" LogicalName="Atlas.Server.Features.AiWriting.Prompts.%(Filename)%(Extension)" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Atlas.YouTrack/Atlas.YouTrack.csproj" /><ProjectReference Include="../Atlas.Markdown.Sync/Atlas.Markdown.Sync.csproj" /></ItemGroup>
   <ItemGroup>
+    <Using Include="Atlas.Server.Platform" />
     <Using Include="Atlas.Server.Platform.Persistence" />
     <Using Include="Atlas.Server.Platform.Identity" />
     <Using Include="Atlas.Server.Platform.Validation" />

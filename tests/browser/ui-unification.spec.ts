@@ -165,7 +165,7 @@ test.describe('UI unification acceptance', () => {
     // A phone keeps the outline folded into the „Na této stránce“ row (PageOutline, board 13): no list of headings and
     // no page dock over the text until the reader asks for it.
     await expect(page.locator('.page-outline-list').and(page.locator(':visible'))).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: 'Boční panel stránky', exact: true })).toBeHidden();
+    await expect(page.getByRole('complementary', { name: 'Boční panel', exact: true })).toBeHidden();
   });
 
   test('offline while editing shows exactly one connection notice and the offline save state', async ({ page, context }) => {

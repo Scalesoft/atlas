@@ -54,7 +54,7 @@ const cs = {
     removed: (name: string) => `Přístup pro ${name} je odebraný.`,
   },
   row: {
-    why: "Proč má tento přístup",
+    why: "Odkud tento přístup je",
     hubVerified: "Ověřuje Hub",
     hubExpired: "Ověření Hubu vypršelo",
     hubHelp: "Členství ověřuje Hub. Ověření se průběžně obnovuje; pokud se neobnoví včas, přístup touto cestou přestane platit.",
@@ -103,7 +103,10 @@ const cs = {
   },
   loadFailed: "Přístupy se nepodařilo načíst",
   loading: "Načítání přístupů…",
-  mine: { empty: "Zatím nemáte přístup k žádnému prostoru, stránce ani trezoru." },
+  mine: {
+    explanation: "Přehled ukazuje, kam se dostanete, co tam smíte a odkud jste přístup získali. Stránky dědící oprávnění prostoru jsou shrnuté v jednom řádku.",
+    empty: "Zatím nemáte přístup k žádnému prostoru, stránce ani trezoru.",
+  },
   principal: {
     explanation: "Přehled ukazuje, kam se člověk dostane, co tam smí a odkud přístup získal. Stránky dědící oprávnění prostoru jsou shrnuté v jednom řádku.",
     details: (n: number) => `Odlišné přístupy a další zdroje (${n})`,

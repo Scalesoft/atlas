@@ -11,7 +11,7 @@ import { useToastLift } from "./ui/sonner/toastLift";
  * the page's comments as the top bar's discussion button does (hidden on a phone): the unread ones, accented, while a colleague's are new; it
  * leads to the section under the content. It only
  * gathers actions that also exist elsewhere (the top bar on wider screens, the ⋯ menu, the AI entries), so hiding it
- * never removes one. Shown below 681 px. The lock is the page's (3.6-F): a touch screen opens pages locked, so scrolling
+ * never removes one. Shown up to 760 px. The lock is the page's (3.6-F): a touch screen opens pages locked, so scrolling
  * never opens the keyboard; unlocking attaches the editor.
  */
 const props = withDefaults(defineProps<{
@@ -39,11 +39,11 @@ onBeforeUnmount(() => room?.removeAttribute("data-page-mobile-bar"));
 
 <template>
   <nav ref="bar" class="page-mobile-bar" :aria-label="t.mobile.actions">
-    <button type="button" class="page-mobile-action" aria-current="page" @click="emit('read')"><AtlasIcon name="book" :size="20" /><span>{{ t.mobile.read }}</span></button>
+    <button type="button" class="page-mobile-action" :aria-current="locked || !lockable ? 'page' : undefined" @click="emit('read')"><AtlasIcon name="book" :size="20" /><span>{{ t.mobile.read }}</span></button>
     <button v-if="discussion !== null" type="button" class="page-mobile-action" :aria-label="shell.common.discussionCount(discussion, unread)" data-page-mobile-discussion @click="emit('discussion')">
       <span class="page-mobile-icon"><AtlasIcon name="quote" :size="20" /><Transition name="page-mobile-count" mode="out-in"><span v-if="badge()" :key="badge()" class="page-mobile-count discussion-count" :data-fresh="unread > 0 || undefined" aria-hidden="true">{{ badge() }}</span></Transition></span><span>{{ t.mobile.discussion }}</span></button>
     <button v-if="canAsk" type="button" class="page-mobile-action" @click="emit('ask')"><CommandIcon name="ai" :size="20" /><span>{{ t.mobile.assistant }}</span></button>
-    <button type="button" class="page-mobile-action" :aria-pressed="favorite" :disabled="favoriteBusy" @click="emit('favorite')"><AtlasIcon name="star" :size="20" /><span>{{ t.mobile.favorites }}</span></button>
+    <button type="button" class="page-mobile-action" :aria-pressed="favorite" :aria-disabled="favoriteBusy || undefined" @click="!favoriteBusy && emit('favorite')"><AtlasIcon name="star" :size="20" /><span>{{ t.mobile.favorites }}</span></button>
     <button v-if="lockable" type="button" class="page-mobile-action" :aria-pressed="locked" :aria-label="locked ? t.mobile.unlockEditing : t.mobile.lockEditing" data-page-mobile-lock @click="emit('lock')"><AtlasIcon :name="locked ? 'lock' : 'lock-open'" :size="20" /><span>{{ locked ? t.mobile.unlock : t.mobile.lock }}</span></button>
   </nav>
 </template>

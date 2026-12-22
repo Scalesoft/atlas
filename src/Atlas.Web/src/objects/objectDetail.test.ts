@@ -11,10 +11,10 @@ const tabIds = () => panel.tabs.value?.map(tab => tab.id);
 
 it("gives a person their own tabs and the dock's footer, Aktivita only with an account", async () => {
   contact("c-ext");
-  showObjectDetail({ id: "c-ext", typeId: "atlas.contact", title: "Ota", spaceId: "" }, { onOpen: () => {} }, true, "history");
+  showObjectDetail({ id: "c-ext", typeId: "atlas.contact", title: "Ota", spaceId: "" }, { onOpen: () => {} }, true, "usage");
   expect(tabIds()).toEqual(["overview", "mentions", "comments"]);
   expect(panel.tabs.value?.map(tab => tab.label)).toEqual(["Přehled", "Výskyty", "Diskuse"]);
-  // A tab a person does not have (Historie) opens Přehled.
+  // A tab a person does not have (Použito na) opens Přehled.
   expect(panel.activeTab.value).toBe("overview");
   expect(panel.footer.value).not.toBeNull();
   // A tree node opens a contact not read yet: Aktivita comes once it is known to be someone's account.
@@ -27,7 +27,7 @@ it("gives a person their own tabs and the dock's footer, Aktivita only with an a
 
 it("keeps a page's tabs and gives it no footer", () => {
   showObjectDetail({ id: "p-1", typeId: "atlas.page", title: "Úvod", spaceId: "s" }, { onOpen: () => {} }, true, "usage");
-  expect(tabIds()).toEqual(["overview", "relations", "usage", "history", "comments"]);
+  expect(tabIds()).toEqual(["overview", "relations", "usage", "comments"]);
   expect(panel.activeTab.value).toBe("usage");
   expect(panel.footer.value).toBeNull();
 });

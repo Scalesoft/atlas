@@ -85,7 +85,7 @@ const openVault = (vault: Vault) => { location.hash = vaultHref(vault); };
           >
             <template #meta>
               <VaultStatusBadge :status="vault.status" />
-              <StatusBadge v-if="vault.lastFailure" tone="danger" icon="triangle-alert" :label="vault.lastFailure" size="sm" />
+              <StatusBadge v-if="vault.lastFailure" tone="danger" icon="triangle-alert" :label="vault.lastFailure" :title="vault.lastFailure" size="sm" />
             </template>
             <template #actions>
               <Button variant="ghost" size="sm" as-child><a :href="vaultHref(vault)" :data-open-vault="vault.id"><AtlasIcon name="arrow-right" :size="15" />{{ t.vaults.open }}</a></Button>

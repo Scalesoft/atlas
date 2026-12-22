@@ -689,6 +689,40 @@ public sealed class MarkdownDialectTests
             EditorMarkdownWriter.Write(Doc([.. parsed])));
     }
 
+    /// <summary>A date without a year or with the month in words starts a line of text, as the editor's paste reads it
+    /// (markdownInput.ts <c>LEADING_DATE</c>); a number no month follows still starts a list.</summary>
+    [Fact]
+    public void A_date_without_a_year_is_text_and_not_nested_ordered_lists()
+    {
+        var parsed = Parse("3. 5. porada\n\n30. listopadu uzávěrka\n\n- 7. 5. oslava\n\n1. 15. položka\n\n2. lednaček");
+
+        Assert.Equal(["paragraph", "paragraph", "bulletList", "orderedList"], parsed.Select(RichDocument.TypeOf));
+        Assert.StartsWith("3\\. 5. porada\n\n30\\. listopadu uzávěrka\n\n- 7\\. 5. oslava", EditorMarkdownWriter.Write(Doc([.. parsed])), StringComparison.Ordinal);
+    }
+
+    /// <summary>A line whose number continues an ordered list is its item, not a date; a date that follows a date, a bullet, a heading or
+    /// a list that has ended, and one with its year, stays text. The cases of the editor's clipboard corpus (<c>clipboardCorpus.test.ts</c>).</summary>
+    [Theory]
+    [InlineData("3. 5. a\n4. 5. b\n\n5. 5. c", "paragraph,paragraph", "5. 5. c")]
+    [InlineData("- 3. 5. porada\n- 4. 5. oslava\n- 30. listopadu", "bulletList:3", "3. 5. porada")]
+    [InlineData("1. přízemí\n2. 3. patro\n3. 5. patro", "orderedList:3", "3. patro")]
+    [InlineData("1. a\n2. 1. května je svátek\n3. c", "orderedList:3", "1. května je svátek")]
+    [InlineData("1. a\n   pokračování\n   - bod\n\n2. 3. patro", "orderedList:2", "3. patro")]
+    [InlineData("- dům\n  1. a\n  2. 3. patro", "bulletList:1", "3. patro")]
+    [InlineData("1. a\n\nText\n\n2. 5. porada", "orderedList:1,paragraph,paragraph", "2. 5. porada")]
+    [InlineData("1. a\n\n2. 5. 2026 porada", "orderedList:1,paragraph", "2. 5. 2026 porada")]
+    [InlineData("1. a\n# Květen\n2. 5. porada", "orderedList:1,heading,paragraph", "2. 5. porada")]
+    [InlineData("1. a\n   1. b\n2. c\n\n   2. 5. porada", "orderedList:2", "2. 5. porada")]
+    public void A_number_that_continues_an_ordered_list_is_an_item_and_not_a_date(string markdown, string expected, string text)
+    {
+        var parsed = Parse(markdown);
+
+        Assert.Equal(expected, string.Join(',', parsed.Select(x => RichDocument.TypeOf(x)
+            + (RichDocument.TypeOf(x).EndsWith("List", StringComparison.Ordinal) ? $":{x["content"]!.AsArray().Count}" : ""))));
+        // The text of one node, encoded as the document writes it.
+        Assert.Contains(JsonValue.Create(text).ToJsonString(), string.Concat(parsed.Select(x => x.ToJsonString())), StringComparison.Ordinal);
+    }
+
     /// <summary>A timed list (rich revision 5) is a bullet list whose first item starts with a stamp, a fresh one without text too; the
     /// Markdown is a bullet list's either way.</summary>
     [Fact]

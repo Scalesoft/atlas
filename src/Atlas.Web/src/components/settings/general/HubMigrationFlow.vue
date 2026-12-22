@@ -160,7 +160,7 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); });
       <Transition :css="false" v-bind="disclosureHooks"><p v-if="error" class="migration-alert" role="alert">{{ error }}</p></Transition>
       <p v-if="conflict" class="st-note">{{ t.hubMigration.conflictNote }} <Button variant="outline" size="sm" :disabled="busy" @click="load(true)">{{ t.hubMigration.loadCurrent }}</Button></p>
       <Transition :css="false" v-bind="disclosureHooks"><p v-if="expired" class="migration-alert" role="alert">{{ t.hubMigration.previewExpired }}</p></Transition>
-      <StepFlow v-model="step" :steps="steps" :label="t.hubMigration.flowLabel" :busy="busy" @next="active => active.id === 'selection' && preview()" @cancel="emit('cancel')">
+      <StepFlow v-model="step" :steps="steps" :draft="dirty" :label="t.hubMigration.flowLabel" :busy="busy" @next="active => active.id === 'selection' && preview()" @cancel="emit('cancel')">
         <template #selection>
           <SettingsSection :title="t.hubMigration.local.title" icon="users" :description="t.hubMigration.local.description">
             <SearchableChoiceList v-model="local" :options="localOptions" :label="t.hubMigration.local.localGroup" :hide-label="false" data-migration-local />

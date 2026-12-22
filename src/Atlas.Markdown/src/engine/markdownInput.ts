@@ -6,10 +6,14 @@ import type {
 } from '../core/types'
 import { dispatchMarkdownImportNotice, dispatchMarkdownInputError } from '../core/inputErrors'
 import { MAX_MARKDOWN_TEXT_LENGTH } from '../core/documentConstraints'
+import { isExplicitAddress } from '../core/safeUrl'
 import { markdownStrings } from '../ui/strings'
+import { inputStrings } from '../ui/strings/input'
+import { imageSource, resourcePolicyFor } from '../features/images/resourcePolicy'
+import { hasPastedText, normalizePastedHtml } from './clipboardHtml'
 import {
   createImportSession, currentImportSession, degradedParts, installImportSyntax, markdownDialectActive, recordDegraded,
-  registerMarkdownDialect, withImportSession, whitespace, type MarkdownIt, type MdBlockState, type MdInlineState,
+  registerMarkdownDialect, withImportSession, whitespace, type MarkdownIt, type MdBlockState, type MdCoreState, type MdInlineState, type MdToken,
 } from './markdownImportSyntax'
 import { loadedMarkdownDialect } from './markdownDialectLoader'
 
@@ -293,6 +297,56 @@ function installInputSyntax(md: MarkdownIt): void {
     return image(tokens, index, options, env, self)
   }
   installImportSyntax(md)
+  md.core.ruler.after('block', 'list_numbers', keepListNumbers)
+  // A bare file name or domain („README.md“) is text; `inBareLink` still asks linkify for all it knows.
+  const match = md.linkify.match
+  let linking = false
+  md.linkify.match = function (text) {
+    const links = match.call(this, text)
+    return linking ? links?.filter(link => isExplicitAddress(text.slice(link.index, link.lastIndex))) ?? null : links
+  }
+  md.core.ruler.before('linkify', 'linkify_start', () => { linking = true })
+  md.core.ruler.after('linkify', 'linkify_end', () => { linking = false })
+}
+
+/** Whether a list's numbers neither follow one another nor are all the same (Markdown's lazy numbering). */
+const gapped = (numbers: readonly number[]) => numbers.some((number, index) => number !== numbers[0]! + index) && numbers.some(number => number !== numbers[0])
+
+/**
+ * CommonMark renumbers a list from its first item, so pasted „1. a / 5. b“ read as 1, 2: an item whose number does not follow starts a
+ * list of its own. The page source and a `.md` file keep Markdown's numbering.
+ */
+function keepListNumbers(state: MdCoreState): void {
+  if (currentImportSession()?.source !== 'paste') return
+  const numbers = new Map<MdToken, number[]>(), open: (MdToken | undefined)[] = []
+  for (const token of state.tokens) {
+    if (token.type === 'ordered_list_open') { open.push(token); numbers.set(token, []) }
+    else if (token.type === 'bullet_list_open') open.push(undefined)
+    else if (/^(?:ordered|bullet)_list_close$/.test(token.type)) open.pop()
+    else if (token.type === 'list_item_open' && open.at(-1)) numbers.get(open.at(-1)!)!.push(Number(token.info))
+  }
+  if (![...numbers.values()].some(gapped)) return
+  const tokens: MdToken[] = [], lists: ({ list: MdToken; next: number } | undefined)[] = []
+  for (const token of state.tokens) {
+    const current = lists.at(-1)
+    if (token.type === 'ordered_list_open') lists.push(gapped(numbers.get(token)!) ? { list: token, next: numbers.get(token)![0]! } : undefined)
+    else if (token.type === 'bullet_list_open') lists.push(undefined)
+    else if (/^(?:ordered|bullet)_list_close$/.test(token.type)) lists.pop()
+    else if (token.type === 'list_item_open' && current) {
+      const number = Number(token.info), { list } = current
+      if (number !== current.next) {
+        const { level, markup, map } = list
+        const next = Object.assign(new state.Token('ordered_list_open', 'ol', 1), { level, markup, block: true, map: map && token.map ? [token.map[0], map[1]] : map })
+        next.attrSet('start', String(number))
+        if (map && token.map) list.map = [map[0], token.map[0]]
+        tokens.push(Object.assign(new state.Token('ordered_list_close', 'ol', -1), { level, markup, block: true }), next)
+        current.list = next
+      }
+      current.next = number + 1
+    }
+    tokens.push(token)
+  }
+  state.tokens = tokens
 }
 
 // ---------------------------------------------------------------------------
@@ -355,20 +409,39 @@ function notifyDegraded(editor: Editor, detail: Parameters<typeof dispatchMarkdo
   if (typeof dom?.dispatchEvent === 'function') dispatchMarkdownImportNotice(dom, detail)
 }
 
-// A history line „- 30. 10. 2026 — text“: CommonMark reads "30." and "10." as two nested ordered lists.
-const LEADING_DATE = /^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+\d{1,2}\.[ \t]+\d{4})/
+// „30. 10. 2026 — text“, „3. 5. porada“ or „30. listopadu“: CommonMark reads "30." and "10." as ordered lists. MarkdownToRich.LeadingDate is the same.
+const LEADING_DATE = /^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+(?:(?:0?[1-9]|1[0-2])\.(?=[ \t]|\d{4}|$)|(?:ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince)(?!\p{L})))/iu
+// A line's indent, its bullet or heading marker, and the number of an ordered item (a date with its year is none). MarkdownToRich.ListLine is the same.
+const LIST_LINE = /^([ \t]*)((?:[-*+]|#{1,6})[ \t]+)?(?:([0-9]{1,9})\.(?=[ \t]|$)(?![ \t]+[0-9]{1,2}\.[ \t]*[0-9]{4}))?/
+// A number an item's text starts with („2. 3. patro“): no list right inside the item. MarkdownToRich.ItemTextNumber is the same.
+const ITEM_TEXT_NUMBER = /^([ \t]*[0-9]{1,9}\.[ \t]+[0-9]{1,2})\./
 const FENCE = /^[ \t]*(`{3,}|~{3,})/
 
-/** A Czech date starting a line or a list item outside fenced code with its day escaped, as the writer stores it (MarkdownToRich.EscapeLeadingDates). */
+/**
+ * A Czech date starting a line or a list item outside fenced code with its day escaped, as the writer stores it. A number that continues
+ * an ordered list („1. přízemí“, „2. 3. patro“) is its item with the text „3. patro“, not a date (MarkdownToRich.EscapeLeadingDates).
+ */
 function escapeLeadingDates(markdown: string): string {
-  let fence: string | undefined
+  let fence: string | undefined, blank = false
+  // The last item of each open ordered list.
+  let items: { indent: number; number: number }[] = []
   return markdown.split('\n').map(line => {
     const open = FENCE.exec(line)?.[1]
     if (open && (!fence || open.startsWith(fence))) {
       fence = fence ? undefined : open
       return line
     }
-    return fence ? line : line.replace(LEADING_DATE, '$1$2\\.$3')
+    if (fence) return line
+    if (!line.trim()) { blank = true; return line }
+    const [, lead = '', marker = '', digits] = LIST_LINE.exec(line)!
+    const indent = lead.length + marker.length, number = digits ? Number(digits) : undefined
+    const continues = !marker && items.some(item => item.indent === indent && item.number + 1 === number)
+    const date = LEADING_DATE.test(line), item = number !== undefined && (continues || !date)
+    // A line right below an item continues its text; a bullet, a heading, another item and text after a blank line end the lists at their indent.
+    if (marker || item || blank) items = items.filter(open => open.indent < lead.length)
+    if (item) items.push({ indent, number })
+    blank = false
+    return !date ? line : continues ? line.replace(ITEM_TEXT_NUMBER, '$1\\.') : line.replace(LEADING_DATE, '$1$2\\.$3')
   }).join('\n')
 }
 
@@ -463,6 +536,25 @@ function isElement(value: unknown): value is HTMLElement {
 export function importMarkdownFile(editor: Editor, text: string, fileName: string): JSONContent[] {
   const element = parseMarkdownImport(editor, text, { source: 'file', fileName })
   return parseInputDocument(element, editor.schema).toJSON().content ?? []
+}
+
+/** „2. NP“ or „1. patro“ pasted into a sentence, alone on its line, is text: only a list's first number on an empty line starts a list. */
+function escapeLoneNumber(text: string, context: ResolvedPos): string {
+  if (/\n[^\n]*\S/.test(text.trimStart())) return text
+  return text.replace(/^(\s*)(\d{1,9})(?=[.)][ \t])/, (match, blanks: string, number: string) =>
+    number !== '1' || context.parent.content.size ? `${blanks}${number}\\` : match)
+}
+
+/** Tab-separated text pasted into a table (a terminal, a plain-text copy of a sheet) as rows of cells; undefined for any other text. */
+function tabSeparatedRows(text: string, context: ResolvedPos): Slice | undefined {
+  const { schema } = context.doc.type, { table, tableRow, tableCell, paragraph } = schema.nodes
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').map(line => line.split('\t'))
+  if (!table || lines.some(cells => cells.length < 2)) return undefined
+  if (!Array.from({ length: context.depth }, (_, depth) => context.node(depth)).some(node => node.type === table)) return undefined
+  const width = Math.max(...lines.map(cells => cells.length))
+  const rows = lines.map(cells => tableRow!.create(null, Array.from({ length: width }, (_, column) =>
+    tableCell!.create(null, paragraph!.create(null, cells[column] ? schema.text(cells[column]) : null)))))
+  return new Slice(Fragment.from(table.create(null, rows)), 0, 0)
 }
 
 function markdownSlice(editor: Editor, text: string, context: ResolvedPos, lineBreaks = false): Slice {
@@ -591,9 +683,27 @@ export const MarkdownInput = Extension.create<MarkdownInputOptions>({
     let shift = false
     let lastKey = ''
     let forceMarkdown = false
+    let skippedImages = 0
+    const reportSkippedImages = (missing: boolean) => {
+      if (skippedImages && missing) dispatchMarkdownInputError(editor.view.dom, { source: 'paste', message: inputStrings.pastedImagesSkipped(skippedImages) })
+      skippedImages = 0
+      return false
+    }
     return [new Plugin({
       key: new PluginKey('markdownInput'),
       props: {
+        transformPastedHTML(html, view) {
+          const policy = resourcePolicyFor(editor)
+          const pasted = normalizePastedHtml(view.dom.ownerDocument, html, source => {
+            // Another page's blob is gone with that page.
+            try { return !/^\s*blob:/i.test(source) && !!imageSource(source, policy) } catch { return false }
+          })
+          skippedImages = pasted.skippedImages
+          return pasted.html
+        },
+        // A picture copied alone comes as a file too, and ImageUpload takes that file.
+        handlePaste: (_view, event, slice) => reportSkippedImages(!event.clipboardData?.files?.length || hasPastedText(slice)),
+        handleDrop: (_view, event) => reportSkippedImages(!event.dataTransfer?.files?.length),
         // Replaces tiptap-markdown's clipboard parser (transformPastedText is off).
         // Code blocks never reach this; ProseMirror pastes into them literally.
         clipboardTextParser(text, context, plainText) {
@@ -601,7 +711,8 @@ export const MarkdownInput = Extension.create<MarkdownInputOptions>({
           if ((plainText && !forceMarkdown) || text.length > MAX_MARKDOWN_TEXT_LENGTH || !markdownStorage(editor)) return null as unknown as Slice
           // Text without a sign of Markdown is plain text (an e-mail, a chat): its line breaks stay; Markdown source (a code editor's copy,
           // „paste as Markdown“, text with Markdown in it) wraps as CommonMark.
-          return markdownSlice(editor, text, context, !forceMarkdown && !MARKDOWN_HINT.test(text))
+          if (forceMarkdown) return markdownSlice(editor, text, context)
+          return tabSeparatedRows(text, context) ?? markdownSlice(editor, escapeLoneNumber(text, context), context, !MARKDOWN_HINT.test(escapeLeadingDates(text)))
         },
         handleKeyDown(_view, event) {
           if (!isPasteMarkdownShortcut(event) || !editor.isEditable || !markdownStorage(editor)) return false

@@ -9,7 +9,7 @@ const en: ComponentsMessages = {
     error: "Error",
   },
   suggestions: {
-    recent: "Recently opened",
+    recent: "Recent",
     favorites: "Favorites",
     region: "Recent and favorite pages",
     loading: "Loading recent and favorite pages…",

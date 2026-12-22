@@ -259,6 +259,68 @@ const chartGrid = (page: Page, editor: string) => page.evaluate(selector => {
   return find(view.getJSON())?.content?.map(row => row.content?.map(cell => cell.attrs?.value ?? "") ?? []) ?? null;
 }, editor);
 
+// 5.4.2: unfolded inside the item's box the table was cut to two rows, its plot squeezed to a strip, and on a phone drawn at 40 %.
+for (const phone of [false, true]) {
+  test(`a chart on a board opens its data in a panel of its own size, whole and with every action in reach (${phone ? "phone" : "desktop"})`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const size = phone ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+    const context = await browser.newContext({ baseURL: process.env.ATLAS_URL, viewport: size, ...phone && { hasTouch: true, isMobile: true } });
+    const desk = await newContext(browser);
+    try {
+      const seeder = await signIn(desk), seeded = await seed(desk.request, "card"), block = randomUUID();
+      await openBoard(seeder, seeded.board);
+      const joined = seeder.waitForRequest(request => request.method() === "POST" && /\/items\/[^/]+\/collaboration$/.test(request.url()));
+      await editItem(seeder, seeded.note);
+      const schema = ((await joined).postDataJSON() as { schema: unknown }).schema;
+      const content = [["Měsíc", "Kč"], ["Leden", "10"], ["Únor", "20"], ["Březen", "30"]].map(row => ({ type: "chartRow", content: row.map(value => ({ type: "chartCell", attrs: { value } })) }));
+      await send(desk.request, "post", `/api/boards/${seeded.board}/operations`, { operationId: randomUUID(), schema, changes: [
+        { type: "create", item: { id: block, kind: "block", x: 0, y: 300, width: 480, height: 320, z: 9,
+          props: { block: { type: "chart", attrs: { data: { version: 1, title: "Tržby", kind: "bar", source: null, sourceStatus: null } }, content } } } }] });
+      const page = await context.newPage();
+      await page.goto("/");
+      const developer = page.getByRole("button", { name: /^(Přihlásit jako vývojář|Sign in as developer)$/ });
+      await developer.click(); await expect(developer).toHaveCount(0);
+      await openBoard(page, seeded.board);
+      const item = page.locator(`.vue-flow__node[data-id="${block}"]`), panel = page.locator(".md-chart-data-panel:not([data-leaving])");
+      // At rest it is the plot alone.
+      await expect(item.locator(".md-chart-visual")).toBeVisible();
+      await expect(item.locator(".md-chart-data-toggle")).toBeHidden();
+      const plot = (await item.locator(".md-chart-visual").boundingBox())!.height;
+      const press = (target: ReturnType<Page["locator"]>) => phone ? target.tap() : target.click();
+      if (phone) {
+        const unlock = page.getByRole("button", { name: /^(Upravit|Edit)$/ }).first();
+        if (await unlock.isVisible()) await unlock.tap();
+      }
+      const box = (await item.boundingBox())!, x = Math.min(box.x + box.width / 2, size.width - 12), y = box.y + box.height / 3;
+      if (phone) { await page.touchscreen.tap(x, y); await page.waitForTimeout(700); await page.touchscreen.tap(x, y); await page.waitForTimeout(90); await page.touchscreen.tap(x, y); }
+      else await page.mouse.dblclick(x, y);
+      await expect(panel.locator("td")).toHaveCount(6);
+      await expect(page.locator(".md-table-field")).toHaveCount(1);
+      expect((await item.locator(".md-chart-visual").boundingBox())!.height).toBeGreaterThan(plot * .9);
+      for (const cell of [panel.locator("th").first(), panel.locator("td").last()]) await expect(cell).toBeInViewport({ ratio: 1 });
+      await press(panel.locator("td").nth(1));
+      await page.keyboard.press("End"); await page.keyboard.type("5");
+      // The toolbar covers no cell and each row of its menus can be pressed.
+      const toolbar = panel.locator("[data-testid=table-menu]");
+      await expect(toolbar).toBeVisible();
+      const bar = (await toolbar.boundingBox())!, head = (await panel.locator("th").first().boundingBox())!;
+      expect(bar.y + bar.height).toBeLessThanOrEqual(head.y + 1);
+      await press(toolbar.locator(".bb-menu-trigger").nth(1));
+      await expect(panel.locator(".bb-table-actions[data-positioned]")).toBeVisible();
+      expect(await panel.locator(".bb-table-actions [role=menuitem]").evaluateAll(rows => rows.every(row => {
+        const { left, top, width, height } = row.getBoundingClientRect();
+        return row.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      }))).toBe(true);
+      await press(panel.locator(".bb-table-actions [role=menuitem]").nth(1));
+      await expect(panel.locator("th")).toHaveCount(3);
+      // Esc closes the panel first, then the editing; the board holds the data.
+      await page.keyboard.press("Escape"); await expect(panel).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect.poll(async () => JSON.stringify((await storedItem(desk, seeded.board, block))?.props?.block ?? null), { timeout: 15_000 }).toContain('"105"');
+    } finally { await context.close(); await desk.close(); }
+  });
+}
+
 test("COL2-9 charts: two people change different cells of one chart at once and both changes stay", async ({ browser }) => {
   test.setTimeout(120_000);
   const [ca, cb] = [await newContext(browser), await newContext(browser)];
@@ -271,21 +333,34 @@ test("COL2-9 charts: two people change different cells of one chart at once and 
       contentJson: JSON.stringify({ format: "atlas-rich", version: 1, plugins: [{ id: "charts", version: 2 }], // A paragraph first: editing starts with a click into the page's first text.
       document: { type: "doc", content: [paragraph("Nad grafem."), chart, paragraph("Pod grafem.")] } }) }) as { id: string };
     for (const page of [a, b]) await editInWiki(page, id);
-    // Each opens the chart's data and changes a value of another month, then applies (Ctrl+Enter), one after the other's panel opened.
-    const open = async (page: Page) => {
-      // The data table sits in the closed „data“ disclosure; a click on it opens the panel (as a reader's Enter on the chart does).
-      await page.locator(WIKI_EDITOR).locator(".md-chart-data").first().dispatchEvent("click");
-      await expect(page.locator(".md-chart-inspector")).toBeVisible();
+    // Each unfolds the chart's data, the page's table, and changes a value of another month in it: it is written as it is typed.
+    const table = (page: Page) => page.locator(WIKI_EDITOR).locator(".md-chart .md-table-field, [data-md-module=chart] .md-table-field").first();
+    for (const page of [a, b]) { await page.locator(WIKI_EDITOR).locator(".md-chart-data-toggle").first().click(); await expect(table(page)).toBeVisible(); }
+    // Three clicks take a cell's text, typing replaces it.
+    const fill = async (page: Page, row: number, value: string) => {
+      await table(page).locator("tr").nth(row).locator("td").nth(1).click({ clickCount: 3 });
+      await page.keyboard.type(value);
     };
-    await open(a); await open(b);
-    await a.getByLabel("Řádek 1, řada 1").fill("11");
-    await b.getByLabel("Řádek 2, řada 1").fill("22");
-    await a.keyboard.press("Control+Enter");
-    await expect(a.locator(".md-chart-inspector")).toBeHidden();
-    await b.keyboard.press("Control+Enter");
-    await expect(b.locator(".md-chart-inspector")).toBeHidden();
+    await fill(a, 1, "11");
+    await fill(b, 2, "22");
 
     const both = [["Měsíc", "Kč"], ["Leden", "11"], ["Únor", "22"]];
-    for (const page of [a, b]) await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual(both);
+    for (const page of [a, b]) {
+      await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual(both);
+      await expect(table(page).locator("td")).toHaveText(["Leden", "11", "Únor", "22"]);
+    }
+    // The colleague drags the row a value is being typed in: the caret and a text that is no value yet go along with their row.
+    const caretBehind = async (page: Page, row: number) => { await table(page).locator("tr").nth(row).locator("td").nth(1).click(); await page.keyboard.press("End"); };
+    await caretBehind(a, 1);
+    await table(b).locator("tr").nth(1).locator("td").first().hover();
+    // The rails follow the table once its unfolding and the values above have settled.
+    await b.waitForTimeout(500);
+    const chip = (await table(b).locator('.tt-table-row-chip[data-row-index="1"]').boundingBox())!, last = (await table(b).locator("tr").nth(2).boundingBox())!;
+    await b.mouse.move(chip.x + 12, chip.y + 12); await b.mouse.down();
+    await b.mouse.move(chip.x + 14, chip.y + 24, { steps: 5 }); await b.mouse.move(chip.x + 14, last.y + last.height - 4, { steps: 8 }); await b.mouse.up();
+    await expect(table(a).locator("td")).toHaveText(["Únor", "22", "Leden", "11"]);
+    await a.keyboard.type("5ks");
+    for (const page of [a, b]) await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual([["Měsíc", "Kč"], ["Únor", "22"], ["Leden", "115"]]);
+    await expect(table(a).locator("td")).toHaveText(["Únor", "22", "Leden", "115ks"]);
   } finally { await ca.close(); await cb.close(); }
 });

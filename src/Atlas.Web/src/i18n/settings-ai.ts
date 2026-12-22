@@ -4,7 +4,6 @@ import { formatNumber, translate } from ".";
 const cs = {
   access: {
     invalidQuotas: "Vlastní limity musí být celá čísla od 1 do 10 000.",
-    conflict: "Přístup mezitím změnil jiný správce. Vaše změny zůstaly neuložené; načtení je zahodí.",
     loadFailed: "Přístup k AI se nepodařilo načíst",
     loading: "Načítání přístupu k AI…",
     sectionTitle: "Skupiny s přístupem k AI",
@@ -137,11 +136,10 @@ const cs = {
     fixHighlighted: "Opravte zvýrazněná pole.",
     noLimit: "bez limitu",
     region: "Funkce AI",
-    conflict: "Funkce mezitím změnil jiný správce. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální stav.",
     reload: "Načíst znovu",
     loadFailed: "Funkce AI se nepodařilo načíst",
     loading: "Načítání funkcí…",
-    intro: "Tady vyberete dostupné funkce AI. Kdo je může používat, nastavíte v části Přístup.",
+    intro: "Tady vyberete dostupné funkce AI. Kdo je může používat, nastavíte v části Přístup a limity.",
     enabledCount: (enabled: number, total: number) => `Zapnuto ${enabled} z ${total}`,
     listLabel: (group: string) => `Funkce: ${group}`,
     turnOn: (title: string) => `Zapnout: ${title}`,
@@ -189,7 +187,7 @@ const cs = {
   models: {
     uses: {
       chat: "Asistent a odpověď z wiki",
-      quick: "Návrhy v editoru, štítky, popis změny",
+      quick: "Návrhy v editoru, tagy, popis změny",
       embeddings: "Významové hledání, související stránky",
       rerank: "Přeřazení podkladů odpovědí (volitelné)",
     },
@@ -212,8 +210,7 @@ const cs = {
   },
   overview: {
     region: "Přehled AI",
-    conflict: "Vypínač mezitím změnil jiný správce. Vaše změna zůstala neuložená; Načíst znovu ji zahodí a ukáže aktuální stav.",
-    reload: "Načíst znovu",
+    conflict: "Vypínač mezitím změnil jiný správce. Vaše změna zůstala neuložená; „Zahodit moje změny“ ji zahodí a ukáže aktuální stav.",
     loadFailed: "Přehled AI se nepodařilo načíst",
     loading: "Načítání přehledu AI…",
     switchTitle: "Hlavní vypínač",
@@ -322,7 +319,7 @@ const cs = {
     waiting: "čeká",
     modelUses: {
       chat: "Asistent, odpověď z wiki",
-      quick: "Návrhy v editoru, štítky, popis změny",
+      quick: "Návrhy v editoru, tagy, popis změny",
       embeddings: "Významové hledání, související stránky",
       rerank: "Přeřazení podkladů odpovědí (volitelné)",
     },
@@ -351,7 +348,7 @@ const cs = {
   profile: {
     descriptions: {
       embeddings: "Model pro hledání podle významu (embeddingy) pomáhá najít vhodné podklady, i když otázka používá jiná slova. Běžné hledání podle slov ho nepotřebuje.",
-      quick: "Model pro návrhy v editoru, kontrolu před publikací, popis změny a návrhy štítků. Jednotlivé úlohy zapnete na kartě Funkce.",
+      quick: "Model pro návrhy v editoru, kontrolu před publikací, popis změny a návrhy tagů. Jednotlivé úlohy zapnete na kartě Funkce.",
       rerank: "Přeřazení podkladů odpovědí z wiki podle relevance (cross-encoder, např. bge-reranker-v2-m3). Volitelné: bez něj zůstává dnešní výběr podkladů.",
       chat: "Odpověď z wiki a Asistent. Stav firemní nebo cloudový uvidí uživatel u každé odpovědi.",
     },
@@ -362,7 +359,6 @@ const cs = {
     sourceChatHint: "Rychlé úlohy použijí model a klíč z karty Chat. Pro návrhy v editoru a při publikaci.",
     sourceLabel: "Zdroj modelu",
     region: (kind: string) => `Nastavení: ${kind}`,
-    conflict: "Nastavení mezitím změnil jiný správce. Vaše změny zůstaly neuložené; Načíst znovu je zahodí a ukáže aktuální stav.",
     loadFailed: (kind: string) => `${kind}: nastavení se nepodařilo načíst`,
     loading: "Načítání nastavení…",
     quickChatBefore: "Uložením se Rychlé úlohy zapnou a použijí profil Chat. Nastavíte ho na ",
@@ -610,8 +606,8 @@ const cs = {
     allIndexed: "Všechny stránky jsou v indexu",
     missing: (pages: string) => `Chybí ${pages}`,
     freshness: "Aktuálnost",
-    stale: (pages: string) => `${pages} má starší revizi`,
-    revisionsMatch: "Revize odpovídají publikovaným stránkám",
+    stale: (pages: string) => `${pages} má starší verzi`,
+    revisionsMatch: "Verze odpovídají publikovaným stránkám",
     vectorSize: "Rozměr vektorů",
     vectorsOk: "1 024, vektory jsou v pořádku",
     vectorsBad: "Rozměr nebo hodnoty nesedí",

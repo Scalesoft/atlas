@@ -46,6 +46,18 @@ describe("a board in the page tree", () => {
     app.unmount();
   });
 
+  it("renames a board in place like a page: F2, the row's menu, a double click (CONCEPT-7)", async () => {
+    const app = mount(PageTree, { props: { pages, menu: true }, attachTo: document.body });
+    await row(app, "map").trigger("keydown", { key: "F2" });
+    const field = app.get<HTMLInputElement>('[data-tree-rename="map"]');
+    await field.setValue("Mapa");
+    await field.trigger("keydown", { key: "Enter" });
+    expect(app.emitted("rename")).toEqual([[expect.objectContaining({ id: "map", type: "board" }), "Mapa"]]);
+    await row(app, "plan").trigger("dblclick");
+    expect(app.find('[data-tree-rename="plan"]').exists()).toBe(true);
+    app.unmount();
+  });
+
   it("drags a board to reorder without the page payload a board canvas would turn into a card", async () => {
     const app = mount(PageTree, { props: { pages, canReorder: true } });
     await new Promise(resolve => setTimeout(resolve, 5));

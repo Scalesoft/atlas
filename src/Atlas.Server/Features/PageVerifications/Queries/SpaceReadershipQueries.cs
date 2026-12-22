@@ -5,8 +5,6 @@ namespace Atlas.Server.Features.PageVerifications.Queries;
 /// <summary>The readership reads of Stav obsahu (<see cref="PageVerificationQueryHandler"/>) and of the panel's „Čtenost“.</summary>
 public static class SpaceReadership
 {
-    internal static readonly TimeZoneInfo Prague = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
-
     /// <summary>One published page of a space with its readership in the period (<see cref="SpaceReadsAsync"/>); the last view is a Prague
     /// day only, so a single reader is not singled out by the time. <paramref name="CanEdit"/>: the actor may edit it (a space writer may only
     /// read a page with its own access).</summary>
@@ -23,7 +21,7 @@ public static class SpaceReadership
     public static Task<List<SpaceRead>> SpaceReadsAsync(ISession session, Guid actorId, Guid spaceId, DateTime start, DateTime end, CancellationToken ct)
         => session.ReadRowsAsync(SpaceReadsSql, new Dictionary<string, object> { ["actor"] = actorId, ["space"] = spaceId, ["start"] = start, ["end"] = end },
             row => new SpaceRead(row.GetGuid(0), row.IsDBNull(1) ? null : row.GetGuid(1), row.GetString(2), row.GetInt32(3), row.GetInt64(4),
-                row.GetInt64(5), row.IsDBNull(6) ? null : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(row.GetDateTime(6)), Prague)), row.IsDBNull(7) ? null : Utc(row.GetDateTime(7)), row.GetBoolean(8)), ct);
+                row.GetInt64(5), row.IsDBNull(6) ? null : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(row.GetDateTime(6)), AtlasTime.Zone)), row.IsDBNull(7) ? null : Utc(row.GetDateTime(7)), row.GetBoolean(8)), ct);
 
     /// <summary>The statement of <see cref="SpaceReadsAsync"/> (:actor, :space, :start, :end); public for its budget test.</summary>
     public const string SpaceReadsSql = """
@@ -55,7 +53,7 @@ public static class SpaceReadership
     /// <summary>The (start, end) of the last <paramref name="days"/> days ending today, as the period of the other reads.</summary>
     public static (DateTime Start, DateTime End) LastDays(int days, DateTime now)
     {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, Prague));
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, AtlasTime.Zone));
         return PersonalLibrary.AnalyticsHandler.Period(today.AddDays(1 - days), today);
     }
 

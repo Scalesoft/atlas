@@ -44,8 +44,10 @@ import "./settings/settings-tailwind.css";
 // the page menu) is that one screen alone.
 const props = withDefaults(defineProps<{ space: Space; pages: TreePage[]; initialParentId: string; dark: boolean; accent: Appearance["accent"]; asTemplate?: boolean; asBoard?: boolean; initialTitle?: string; projector?: boolean; deployment?: boolean }>(), { asTemplate: false, asBoard: false, initialTitle: "", projector: false, deployment: false });
 const emit = defineEmits<{ created: [page: Page]; createdBoard: [boardId: string]; cancel: []; dirty: [value: boolean]; busy: [value: boolean] }>();
+/** A board starts empty and „Nové nasazení“ is a deployment already: neither offers a starting content. */
 const single = computed(() => props.asBoard || props.deployment);
-const step = ref(single.value ? "details" : "template");
+// One step: the name (required) and the place come first, the starting content follows with the blank page preselected.
+const step = ref("details");
 const selected = ref(props.deployment ? projectorTemplate.value : "blank");
 const title = ref(props.initialTitle);
 const parentId = ref(props.initialParentId);
@@ -75,7 +77,6 @@ const options = computed<ChoiceOption[]>(() => [
       : { value: template.id, label: plainTitle(template.title), description: t.flow.preset(requirements), icon: "list-checks" };
   }),
 ]);
-const currentName = computed(() => options.value.find(option => option.value === selected.value)?.label ?? t.flow.templateUnavailable);
 const validSelection = computed(() => isBuiltIn(selected.value) || spaceTemplates.value.some(item => item.id === selected.value));
 const previewValue = computed(() => { try { return readDocument(preview.value.contentJson); } catch { return emptyDocument(); } });
 const isDeployment = computed(() => props.projector && selected.value === projectorTemplate.value);
@@ -155,15 +156,16 @@ function applyTemplate() {
   appliedTemplate.value = found.templateId;
   selected.value = found.templateId;
 }
+/** What the page starts with is here: create() waits for it, so its button does too. */
+const contentReady = computed(() => validSelection.value && !previewLoading.value && !previewError.value && draftReady.value);
 const deploymentStep = computed<FlowStep>(() => ({ id: "details", label: t.flow.deploymentLabel, title: t.flow.deploymentTitle,
   hint: t.flow.deploymentHint,
-  icon: "list-checks", manual: true, nextLabel: t.flow.createDeployment, ready: !!title.value.trim() && !submitting.value && draftReady.value }));
+  icon: "list-checks", manual: true, nextLabel: t.flow.createDeployment, ready: !!title.value.trim() && !submitting.value && contentReady.value }));
 const steps = computed<FlowStep[]>(() => props.asBoard ? [
   { id: "details", label: t.flow.nameAndPlace, title: t.flow.boardTitle, hint: t.flow.boardHint, icon: "layout-dashboard", manual: true, nextLabel: t.flow.createBoard, ready: !!title.value.trim() && !submitting.value },
-] : props.deployment ? [deploymentStep.value] : [
-  { id: "template", label: t.flow.content, title: t.flow.contentTitle, hint: t.flow.contentHint, icon: "layers", summary: currentName.value, ready: validSelection.value && !previewLoading.value && !previewError.value },
+] : [
   isDeployment.value ? deploymentStep.value
-    : { id: "details", label: props.asTemplate ? t.flow.name : t.flow.nameAndPlace, title: props.asTemplate ? t.flow.nameTemplate : t.flow.namePage, hint: props.asTemplate ? t.flow.hintTemplate : t.flow.hintPage, icon: "page", manual: true, nextLabel: props.asTemplate ? t.flow.createTemplate : t.flow.createPage, ready: !!title.value.trim() && !submitting.value },
+    : { id: "details", label: props.asTemplate ? t.flow.name : t.flow.nameAndPlace, title: props.asTemplate ? t.flow.nameTemplate : t.flow.namePage, hint: props.asTemplate ? t.flow.hintTemplate : t.flow.hintPage, icon: "page", manual: true, nextLabel: props.asTemplate ? t.flow.createTemplate : t.flow.createPage, ready: !!title.value.trim() && !submitting.value && contentReady.value },
 ]);
 
 async function loadTemplates() {
@@ -206,23 +208,20 @@ watch(selected, id => { submissionError.value = ""; void loadPreview(id); });
 watch(() => props.space.id, () => {
   generation++; if (submitting.value) { submitting.value = false; emit("busy", false); } parentId.value = props.initialParentId; selected.value = props.deployment ? projectorTemplate.value : "blank";
   if (!isDeployment.value || nameTyped.value) title.value = props.initialTitle;
-  step.value = single.value ? "details" : "template"; spaceTemplates.value = [];
+  spaceTemplates.value = [];
   if (!single.value) { void loadTemplates(); void loadPreview("blank"); }
 }, { immediate: true });
 onUnmounted(() => { mounted = false; generation++; listRequest++; emit("busy", false); emit("dirty", false); });
 // The flow starts at its top, however far the view before it was scrolled.
-onMounted(() => { for (let node = root.value?.parentElement; node; node = node.parentElement) node.scrollTop = 0; });
-// The caret waits in the name as soon as it can be typed (the content step is ready): typing and Enter create the page.
-let nameFocused = false;
-watch(step, async value => {
-  if (value !== "details" || nameFocused) return;
-  nameFocused = true;
-  await nextTick();
-  root.value?.querySelector<HTMLInputElement>('input[name="page-title"]')?.focus({ preventScroll: true });
-}, { immediate: true });
+// The caret waits in the name: typing and Enter create the page.
+onMounted(() => {
+  for (let node = root.value?.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+  void nextTick(() => root.value?.querySelector<HTMLInputElement>('input[name="page-title"]')?.focus({ preventScroll: true }));
+});
 // After the update, not after a timer (P7): the radio group focuses its card on the press, before the click that lands the choice, and its own arrow
 // selection is a script click (detail 0) that does not come here, so nothing takes the focus back and no key typed meanwhile goes to the card.
-const focusName = () => void nextTick(() => root.value?.querySelector<HTMLInputElement>('input[name="page-title"]')?.focus());
+// The name stands above the cards: the view stays where the reader chose.
+const focusName = () => void nextTick(() => root.value?.querySelector<HTMLInputElement>('input[name="page-title"]')?.focus({ preventScroll: true }));
 // A deployment's Enter goes on to its modules; their Enter creates it.
 const createOnEnter = (event: KeyboardEvent) => pickOnEnter(event, title.value.trim(), () => {
   if (isDeployment.value) root.value?.querySelector<HTMLInputElement>("[data-catalog-query]")?.focus();
@@ -266,7 +265,7 @@ function escape(event: KeyboardEvent) {
 }
 async function create() {
   if (props.asBoard) return createBoard();
-  if (submitting.value || !title.value.trim() || !validSelection.value || previewLoading.value || previewError.value || !draftReady.value) return;
+  if (submitting.value || !title.value.trim() || !contentReady.value) return;
   submitting.value = true;
   const request = generation;
   const activeSpaceId = props.space.id;
@@ -310,24 +309,7 @@ async function create() {
   <div ref="root" class="page-creation-flow settings-ui" @keydown.esc="escape">
     <SettingsPage :title="asBoard ? t.flow.newBoard : asTemplate ? t.flow.newTemplate : deployment ? t.flow.newDeployment : t.flow.newPage" :description="asTemplate ? t.flow.templateDescription(space.name) : t.flow.spaceDescription(space.name)" :icon="asBoard ? 'layout-dashboard' : deployment ? 'list-checks' : 'file-plus'">
       <SettingsSection :label="asBoard ? t.flow.creatingBoard : asTemplate ? t.flow.creatingTemplate : t.flow.creatingPage">
-        <ProgressiveFlow v-model="step" :steps="steps" :label="asBoard ? t.flow.newBoard : asTemplate ? t.flow.newTemplate : t.flow.newPage" :busy="submitting" @next="create()" @cancel="emit('cancel')">
-          <template v-if="!single" #template>
-            <ErrorState v-if="listError" :title="t.flow.templatesError" :text="listError" @retry="loadTemplates" />
-            <LoadingRegion :loading="listLoading" :ready="true" note :label="t.flow.templatesLoading">
-              <!-- A clicked card (or Enter on one) is the choice made: the caret goes on to the name, which sits below the cards. -->
-              <div @click.capture="(event: MouseEvent) => event.detail > 0 && focusName()" @keydown.enter="focusName">
-                <ChoiceCards v-model="selected" :options="options" :label="t.flow.defaultContent" hide-label :columns="2" size="hero" :disabled="submitting" />
-              </div>
-            </LoadingRegion>
-            <ErrorState v-if="previewError && !previewLoading" :title="t.flow.previewUnavailable" :text="previewError" @retry="loadPreview(selected)" />
-            <!-- An empty page has nothing to preview. -->
-            <LoadingRegion v-else-if="selected !== 'blank' && !isDeployment" :loading="previewLoading" :ready="true" note :label="t.flow.previewLoading">
-              <p class="template-preview-label"><AtlasIcon name="eye" :size="15" />{{ t.flow.previewLabel }}</p>
-              <div class="template-preview" :aria-label="t.flow.previewAria">
-                <DocumentEditor :key="previewKey" :value="previewValue" :readonly="true" :dark="dark" :accent="accent" :space-id="space.id" />
-              </div>
-            </LoadingRegion>
-          </template>
+        <ProgressiveFlow v-model="step" :steps="steps" :draft="dirty" :label="asBoard ? t.flow.newBoard : asTemplate ? t.flow.newTemplate : t.flow.newPage" :busy="submitting" @next="create()" @cancel="emit('cancel')">
           <template #details>
             <SettingsRow v-slot="{ id, describedBy }" :label="asBoard ? t.flow.titleOfBoard : asTemplate ? t.flow.titleOfTemplate : isDeployment ? t.flow.titleOfDeployment : t.flow.titleOfPage" :help="asTemplate ? t.flow.helpTemplate : asBoard ? t.flow.helpBoard : isDeployment ? t.flow.helpDeployment : t.flow.helpPage" stacked>
               <Input :id="id" v-model="title" name="page-title" :aria-describedby="describedBy" maxlength="200" required autocomplete="off" data-step-focus @keydown.enter="createOnEnter" @keydown.down="toSimilarPages" @focus="selectPrefilled" @input="nameTyped = true" />
@@ -337,6 +319,25 @@ async function create() {
             <SettingsRow v-if="!asTemplate" v-slot="{ labelId }" :label="t.flow.location" :label-for="false" stacked>
               <PageLocationPicker v-model="parentId" :items="pages.map(page => ({ ...page, canEdit: !!page.canEdit }))" :label-id="labelId" :label="t.flow.parentPage" :disabled="submitting" />
               <PlacementSuggestion v-if="showPlacement && placementFound" :suggestion="placementFound" :state="placementState" @apply="applyPlacement" @dismiss="dismissPlacement(); returnFocus()" />
+            </SettingsRow>
+            <SettingsRow v-if="!single" :label="t.flow.content" :help="t.flow.contentHint" :label-for="false" stacked>
+              <div class="page-creation-content">
+                  <ErrorState v-if="listError" :title="t.flow.templatesError" :text="listError" @retry="loadTemplates" />
+                  <LoadingRegion :loading="listLoading" :ready="true" note :label="t.flow.templatesLoading">
+                    <!-- A clicked card (or Enter on one) is the choice made: the caret goes back to the name, so Enter creates. -->
+                    <div @click.capture="(event: MouseEvent) => event.detail > 0 && focusName()" @keydown.enter="focusName">
+                      <ChoiceCards v-model="selected" :options="options" :label="t.flow.defaultContent" hide-label :columns="2" size="hero" :disabled="submitting" />
+                    </div>
+                  </LoadingRegion>
+                  <ErrorState v-if="previewError && !previewLoading" :title="t.flow.previewUnavailable" :text="previewError" @retry="loadPreview(selected)" />
+                  <!-- An empty page has nothing to preview. -->
+                  <LoadingRegion v-else-if="selected !== 'blank' && !isDeployment" :loading="previewLoading" :ready="true" note :label="t.flow.previewLoading">
+                    <p class="template-preview-label"><AtlasIcon name="eye" :size="15" />{{ t.flow.previewLabel }}</p>
+                    <div class="template-preview" :aria-label="t.flow.previewAria">
+                      <DocumentEditor :key="previewKey" :value="previewValue" :readonly="true" :dark="dark" :accent="accent" :space-id="space.id" />
+                    </div>
+                  </LoadingRegion>
+              </div>
             </SettingsRow>
             <!-- The catalog's modules unfold under the place once the content is a deployment; Enter in the search creates it. -->
             <InlineReveal :open="isDeployment">
@@ -358,6 +359,7 @@ async function create() {
 <style scoped>
 .page-creation-flow { width: 100%; max-width: 1080px; min-width: 0; margin: 0 auto; padding: 20px var(--atlas-page-gutter, 24px) 40px; }
 @media (max-width: 680px) { .page-creation-flow { padding: 16px 16px 72px; } }
+.page-creation-content { display: grid; gap: 12px; min-width: 0; width: 100%; }
 .template-preview-label { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .template-preview { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: var(--st-radius); padding: 12px; }
 .template-error { color: var(--error); }

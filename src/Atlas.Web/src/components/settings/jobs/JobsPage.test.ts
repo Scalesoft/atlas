@@ -215,12 +215,12 @@ describe("the overview", () => {
     job("links", "Propojit kontakty", { lastRun: run(33, "links", "succeeded"), completedAt: iso(-60) }),
   ];
 
-  it("stands with „…“ while the list loads and takes the focus, then counts and links each tile to its filter", async () => {
+  it("stands with „…“ while the list loads and leaves the focus where it was, then counts and links each tile to its filter", async () => {
     let release!: () => void;
     const { api } = fakeApi(jobs, [], { summary, gate: new Promise<void>((resolve) => { release = resolve; }) });
     const view = mount(api);
     expect(view.get('[data-stat="running"]').text()).toContain("…");
-    expect(document.activeElement).toBe(view.get("[data-job-summary]").element);
+    expect(document.activeElement).toBe(document.body);
     release();
     await flushPromises();
 
@@ -554,5 +554,7 @@ describe("the words", () => {
     expect(humanize("pagesDone")).toBe("Hotové stránky");
     expect(humanize("someCount")).toBe("Some count");
     expect(summaryText(run(1, "a", "succeeded", { summary: { linked: 120, purgedGenerations: 2, ignored: { nested: 1 } } }))).toBe("propojeno 120, smazané generace 2");
+    // Where a run stands (its checkpoint) is not a number for a person, and every key a job reports has words.
+    expect(summaryText(run(1, "a", "succeeded", { summary: { afterPageId: "00000000-0000-0000-0000-000000000000", topics: 3, neighbours: 12, deferred: 1 } }))).toBe("témata 3, sousední témata 12, odloženo 1");
   });
 });

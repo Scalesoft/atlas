@@ -62,6 +62,8 @@ public sealed class InstallationBackupTests
         await using var f = await InstallationFixture.CreateAsync();
         await f.PopulateAsync();
         await f.GenerateKeyAsync();
+        // The writer's live edits are saved: a save never deletes unsaved ones.
+        await f.Pages.Host.ExecuteAsync("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", f.PageId);
         var before = Entries(await f.ArchiveAsync("before.zip"));
         var page = await f.Pages.As<PageDto>(f.Pages.Writer, new GetPage(f.PageId));
 
@@ -565,6 +567,14 @@ public sealed class InstallationBackupTests
         var entries = Entries(Path.Combine(target, run.FileName!));
         Assert.Contains($"\"keyId\": \"{key.Id}\"", entries[BackupManifest.Path]);
         Assert.Contains(entries.Keys, x => x.StartsWith(".atlas/secure/identity/", StringComparison.Ordinal));
+        Assert.Equal("Záloha byla úspěšně vytvořena.", run.Message);
+
+        // SYNC-7: files lost from the disk do not stop the backup, but its message says the archive is without them.
+        File.Delete(f.Pages.Files.PathFor(f.CoverFileId));
+        File.Delete(Path.Combine(f.Installation.Vaults.Managed(f.LocationId), "Provoz.kdbx"));
+        var incomplete = await service.RunAsync("manual", true, default);
+        Assert.Equal("succeeded", incomplete!.Status);
+        Assert.Contains("chybí v ní soubory (2)", incomplete.Message);
     }
 
     [PostgreSqlFact]

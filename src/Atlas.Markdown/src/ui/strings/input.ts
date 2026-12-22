@@ -27,6 +27,8 @@ export interface InputStrings {
   calloutCaution: string
   /** Shown when a table paste exceeds the supported dimensions or attributes. */
   tablePasteRejected: string
+  /** Pasted text whose images (a local file, an e-mail's own picture) the page cannot load. */
+  pastedImagesSkipped: (count: number) => string
   /** `> [!a-concealed]` followed by anything but its settings `{…}`, or by an invalid one. */
   concealedSettingsInvalid: string
   /** Markdown dialect (`a-` components): an `a-` fence or link name the editor does not know. */
@@ -69,5 +71,7 @@ export const inputStrings: InputStrings = registerMarkdownStrings('input', {
   calloutImportant: 'Důležité',
   calloutCaution: 'Pozor',
   tablePasteRejected: 'Obsah nelze vložit: překračuje povolené rozměry tabulky nebo obsahuje nepodporované atributy.',
+  pastedImagesSkipped: count => count === 1 ? 'Text je vložený bez 1 obrázku, který se ze schránky nedá načíst. Zkopírujte a vložte ho samostatně.'
+    : `Text je vložený bez ${count} obrázků, které se ze schránky nedají načíst. Zkopírujte a vložte je samostatně.`,
   concealedSettingsInvalid: 'Za značkou [!a-concealed] smí stát jen nastavení {reveal=scratch|button reconcealAfterMs=0–600000|null completeAtPercent=10–100|null}.',
 } satisfies Omit<InputStrings, DialectStringKey>)

@@ -27,13 +27,13 @@ public static class AccessEndpoints
                 Levels = kind.Levels.Select(level => level with { Description = ErrorTexts.Translate(language, level.Description) }).ToList()
             }));
         });
-        access.MapGet("/me", async (IMessageBus bus, CancellationToken ct)
-            => Results.Ok(await bus.InvokeAsync<PrincipalAccess>(new GetMyAccess(), ct)));
+        access.MapGet("/me", async (HttpContext http, IMessageBus bus, CancellationToken ct)
+            => Results.Ok(AccessTexts.Translate(await bus.InvokeAsync<PrincipalAccess>(new GetMyAccess(), ct), RequestLanguage.Of(http))));
         // The account's own access audit (people model, Přístupy of one's own page): the admin audit's shape, only the events about the caller.
         access.MapGet("/me/audit", async (string? beforeId, int? limit, IMessageBus bus, CancellationToken ct)
             => Results.Ok(await bus.InvokeAsync<AccessAuditList>(new GetAccessAudit(beforeId, limit ?? 50, Mine: true), ct)));
-        access.MapGet("/principals/{kind}/{id:guid}", async (string kind, Guid id, Guid? spaceId, IMessageBus bus, CancellationToken ct)
-            => Results.Ok(await bus.InvokeAsync<PrincipalAccess>(new GetPrincipalAccess(kind, id, spaceId), ct)));
+        access.MapGet("/principals/{kind}/{id:guid}", async (string kind, Guid id, Guid? spaceId, HttpContext http, IMessageBus bus, CancellationToken ct)
+            => Results.Ok(AccessTexts.Translate(await bus.InvokeAsync<PrincipalAccess>(new GetPrincipalAccess(kind, id, spaceId), ct), RequestLanguage.Of(http))));
         access.MapGet("/principals/user/{id:guid}/revoke-all", async (Guid id, IMessageBus bus, CancellationToken ct)
             => Results.Ok(await bus.InvokeAsync<RevokeAllImpact>(new GetRevokeAllImpact(id), ct)));
         access.MapPost("/principals/user/{id:guid}/revoke-all", async (Guid id, IMessageBus bus, CancellationToken ct) =>
@@ -41,10 +41,11 @@ public static class AccessEndpoints
             await bus.InvokeAsync(new RevokeAllAccess(id), ct);
             return Results.NoContent();
         });
-        access.MapGet("/resources", async (string? kind, string? q, IMessageBus bus, CancellationToken ct)
-            => Results.Ok(await bus.InvokeAsync<IReadOnlyList<AccessResource>>(new SearchAccessResources(kind, q), ct)));
-        access.MapGet("/resources/{kind}/{id}", async (string kind, string id, string? view, string? q, IMessageBus bus, CancellationToken ct)
-            => Results.Ok(await bus.InvokeAsync<ResourceAccess>(new GetResourceAccess(kind, id, view, q), ct)));
+        access.MapGet("/resources", async (string? kind, string? q, HttpContext http, IMessageBus bus, CancellationToken ct)
+            => Results.Ok((await bus.InvokeAsync<IReadOnlyList<AccessResource>>(new SearchAccessResources(kind, q), ct))
+                .Select(resource => AccessTexts.Translate(resource, RequestLanguage.Of(http)))));
+        access.MapGet("/resources/{kind}/{id}", async (string kind, string id, string? view, string? q, HttpContext http, IMessageBus bus, CancellationToken ct)
+            => Results.Ok(AccessTexts.Translate(await bus.InvokeAsync<ResourceAccess>(new GetResourceAccess(kind, id, view, q), ct), RequestLanguage.Of(http))));
         access.MapPut("/resources/{kind}/{id:guid}/grants", async (string kind, Guid id, UpdateAccessGrant request, IMessageBus bus, CancellationToken ct) =>
         {
             await bus.InvokeAsync(new SetAccessGrant(kind, id, request), ct);

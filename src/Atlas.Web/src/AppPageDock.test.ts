@@ -50,7 +50,7 @@ async function start(role = "Writer", width = 1440, url = "/#/pages/page-1") {
   for (let i = 0; i < 5; i++) await flushPromises();
   return wrapper;
 }
-const dock = () => document.querySelector<HTMLElement>('[role="complementary"][aria-label="Boční panel stránky"]');
+const dock = () => document.querySelector<HTMLElement>('[role="complementary"][aria-label="Boční panel"]');
 const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")].find((button) => button.textContent?.trim() === name);
 beforeEach(() => { memory.clear(); assistantCapable = false; pageExtra = {}; comments = []; vi.stubGlobal("localStorage", storage); });
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; useWorkspacePanel().reset(); useAiCapabilities().stop(); useAssistant().reset(); resetBrowser(); Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 }); });
@@ -81,6 +81,18 @@ describe("page dock", () => {
     resize(1440);
     for (let i = 0; i < 3; i++) await flushPromises();
     expect(dock()).not.toBeNull();
+  });
+  // SHELL-8: 125 % zoom is a narrower window too; the comment being written went away with the dock and the keyboard fell to <body>.
+  it("stays while the reader writes in it when the window narrows", async () => {
+    const resize = async (width: number) => { Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width }); window.dispatchEvent(new Event("resize")); for (let i = 0; i < 3; i++) await flushPromises(); };
+    await start();
+    tab("Hledat")!.click();
+    await vi.waitFor(() => expect(dock()!.querySelector("input")).not.toBeNull());
+    const field = dock()!.querySelector("input")!;
+    field.focus();
+    await resize(1200);
+    expect(dock()).not.toBeNull();
+    expect(document.activeElement).toBe(field);
   });
   it("remembers that the reader closed it and stays closed on the next visit", async () => {
     const app = await start();

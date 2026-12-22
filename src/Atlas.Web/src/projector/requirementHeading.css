@@ -238,6 +238,7 @@ form.rq-party-line, form.rq-blocker-line { margin: 0; }
    the flow (the popover would clip them). The popover's own buttons have a frame and padding: the chips and the × keep their look. */
 .rq-line-panel .rq-line { margin: 0 0 8px; font-size: .9375rem; line-height: 1.7; color: var(--muted, var(--text-dim)); }
 .rq-line-panel :is(.rq-party-line, .rq-blocker-line, .rq-dep-line) { width: min(22rem, calc(100vw - 48px)); color: var(--muted, var(--text-dim)); }
+.rq-line-panel.is-wide-line { width: min(34rem, calc(100vw - 24px)); }
 .rq-line-panel.is-wide-line .rq-blocker-line { width: min(32rem, calc(100vw - 48px)); }
 .rq-line-panel input { box-sizing: border-box; }
 .rq-line-panel :is(.rq-party-line, .rq-blocker-line, .rq-dep-line)::before { flex-basis: 100%; min-width: 0; margin-right: 0; }

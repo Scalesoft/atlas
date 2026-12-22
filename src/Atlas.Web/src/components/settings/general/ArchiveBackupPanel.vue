@@ -202,11 +202,11 @@ const runById = computed(() => new Map(runs.value.map((run) => [run.id, run])));
       </SettingsRow>
       <InlineReveal :open="draft.enabled" class="reveal-rows">
         <SettingsRow :label="t.archivePanel.schedule.interval" :label-for="false" :error="showErrors ? intervalError : undefined">
-          <OptionPills :model-value="intervalChoice" :options="intervalOptions()" :label="t.archivePanel.schedule.intervalLabel" hide-label data-backup-interval @update:model-value="chooseInterval" />
+          <OptionPills :model-value="intervalChoice" :options="intervalOptions()" :label="t.archivePanel.schedule.intervalLabel" hide-label :disabled="saving" data-backup-interval @update:model-value="chooseInterval" />
           <InlineReveal :open="intervalChoice === 'custom'">
             <label class="archive-inline-field">
               <span>{{ t.archivePanel.schedule.customMinutes }}</span>
-              <input :value="customMinutes" class="st-input" inputmode="numeric" :aria-invalid="showErrors && !!intervalError" data-backup-custom-minutes @input="setCustomMinutes(($event.target as HTMLInputElement).value)" />
+              <input :value="customMinutes" class="st-input" :disabled="saving" inputmode="numeric" :aria-invalid="showErrors && !!intervalError" data-backup-custom-minutes @input="setCustomMinutes(($event.target as HTMLInputElement).value)" />
             </label>
           </InlineReveal>
         </SettingsRow>

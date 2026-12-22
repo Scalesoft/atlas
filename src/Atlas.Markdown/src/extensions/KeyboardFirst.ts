@@ -5,7 +5,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { moveBlock } from '../features/drag/blockCommands'
 import { blockRangeForHandle } from '../features/drag/blockSelection'
 import { dispatchMarkdownHistoryOperation } from '../engine/historyBoundary'
-import { MARKDOWN_BLOCK_REMOVAL_META, MARKDOWN_LEAVE_START_EVENT, MARKDOWN_SHORTCUT_HELP_EVENT } from '../core/keyboardShortcuts'
+import { MARKDOWN_BLOCK_REMOVAL_META, MARKDOWN_LEAVE_START_EVENT, MARKDOWN_OPEN_LINK_EVENT, MARKDOWN_SHORTCUT_HELP_EVENT } from '../core/keyboardShortcuts'
 import { caretIntoSelected, selectBlockAtCaret, selectedTextBlock } from '../features/modules/selectionEscape'
 import { isMarkdownComposition } from '../features/modules/composition'
 
@@ -154,6 +154,20 @@ function toDocumentEdge(editor: Editor, forward: boolean, extend: boolean): bool
   editor.view.dispatch(editor.state.tr.setSelection(extend ? TextSelection.between(selection.$anchor, edge.$head) : edge).scrollIntoView())
   return true
 }
+/** Ctrl+A in a code block or a table cell takes that text first; pressed again, what is around it, in the end the page. */
+function selectInside(editor: Editor): boolean {
+  const { selection, doc } = editor.state, { $from, $to } = selection
+  if (!(selection instanceof TextSelection)) return false
+  for (let depth = $from.sharedDepth($to.pos); depth > 0; depth--) {
+    const { spec } = $from.node(depth).type
+    if (!spec.code && !/cell/.test(String(spec.tableRole ?? ''))) continue
+    const inside = TextSelection.between(doc.resolve($from.start(depth)), doc.resolve($from.end(depth)))
+    if (inside.from >= $from.pos && inside.to <= $to.pos) continue
+    editor.view.dispatch(editor.state.tr.setSelection(inside))
+    return true
+  }
+  return false
+}
 /** The top-level block a selection selects whole (Esc, the grip): Delete removes it, a heading with its section. */
 const selectedBlock = (editor: Editor) => editor.state.selection instanceof NodeSelection && !editor.state.selection.$from.depth
 
@@ -203,6 +217,7 @@ export const KeyboardFirst = Extension.create<KeyboardFirstOptions>({
       'Mod-Shift-End': () => toDocumentEdge(editor, true, true),
       'Mod-Shift-Home': () => toDocumentEdge(editor, false, true),
       'Mod-Shift-Backspace': () => deleteBlock(editor),
+      'Mod-Shift-k': () => editor.isEditable && ask(editor, MARKDOWN_OPEN_LINK_EVENT),
       'Mod-/': () => ask(editor, MARKDOWN_SHORTCUT_HELP_EVENT),
       // Up on the first line of the text: the host's field above (the page title) takes the caret.
       ArrowUp: () => !this.options.compact() && inFirstBlock(editor) && editor.view.endOfTextblock('up') && ask(editor, MARKDOWN_LEAVE_START_EVENT),
@@ -273,7 +288,7 @@ export const KeyboardFirst = Extension.create<KeyboardFirstOptions>({
   },
 })
 
-/** Enter before the core keymap: a pipe row becomes a table, a selected component opens its controls, a selected text block takes the caret back. */
+/** Keys before the core keymap. Enter: a pipe row becomes a table, a selected component opens its controls, a selected text block takes the caret back. */
 export const KeyboardFirstEnter = Extension.create({
   name: 'markdownKeyboardFirstEnter',
   priority: 1000,
@@ -284,7 +299,7 @@ export const KeyboardFirstEnter = Extension.create({
     // Backspace and Delete on a block selected whole before the core keymap, which would delete a heading alone and leave its section
     // (a requirement's title went, its lines stayed: J4.2).
     const remove = () => selectedBlock(editor) && deleteBlock(editor)
-    return { Enter: () => openSelectedComponent(editor) || intoText() || pipeRowToTable(editor), Backspace: remove, Delete: remove }
+    return { Enter: () => openSelectedComponent(editor) || intoText() || pipeRowToTable(editor), Backspace: remove, Delete: remove, 'Mod-a': () => selectInside(editor) }
   },
   addInputRules() {
     const editor = this.editor

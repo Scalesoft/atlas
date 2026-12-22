@@ -117,7 +117,7 @@ async function pickIssues() {
         <!-- It opens with the whole example in view at any width, a phone's too (a real board opens there at a readable zoom). -->
         <BoardCanvas class="boards-example-canvas" :items="items" label="Plánování vydání" :can-edit="canEdit" :remote="remote" :settings="settings" :fit-min-zoom="0"
           :can-undo="model.canUndo" :can-redo="model.canRedo" :pick-page="pickPage" :pick-issues="pickIssues" :paste-context="{ origin: 'https://atlas.example' }"
-          @change="(changes, coalesce) => confirm(model.apply(changes, coalesce))" @undo="confirm(model.undo())" @redo="confirm(model.redo())" @open-page="opened = targets.get($event)?.title ?? ''"
+          @change="(changes, coalesce) => confirm(model.apply(changes, coalesce))" @undo="confirm(model.undo($event))" @redo="confirm(model.redo())" @open-page="opened = targets.get($event)?.title ?? ''"
           @open-detail="openDetail" />
         <WorkspaceSidePanel v-model:open="detailOpen" :label="detailItem ? 'Detail objektu' : 'Detail tabule'" :tabs="boardDetailTabs" :active-tab="detailTab"
           :min-width="360" :default-width="400" @update:active-tab="detailTab = $event as BoardDetailTab">

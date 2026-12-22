@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
-import { ref, watch } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import type { MarkdownEditorController, MarkdownProfile } from '../core/types'
 import BlockHandle from './BlockHandle.vue'
 import BlockInserter from './BlockInserter.vue'
@@ -8,11 +8,12 @@ import FormattingToolbar from './FormattingToolbar.vue'
 import TableToolbar from './TableToolbar.vue'
 import TableCellMenu from './TableCellMenu.vue'
 import type { MarkdownFormattingItem } from './formatting'
+import { onTableFieldsChange, tableFieldsOf } from '../features/table/fields'
 
 const cellPopover = ref(false)
 const tablePopover = ref(false)
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   editor: Editor
   profile: MarkdownProfile
   boundary: HTMLElement | null
@@ -30,6 +31,12 @@ withDefaults(defineProps<{
 }>(), { showBlockAddButton: true, showBlockInserter: false, readerBubble: true })
 const emit = defineEmits<{ 'formatting-popover': [open: boolean]; 'table-popover': [open: boolean] }>()
 watch([cellPopover, tablePopover], ([cell, table]) => emit('table-popover', cell || table))
+// The tables edited inside a component (a chart's data) get the page's table toolbar.
+const tableFields = shallowRef<readonly Editor[]>([])
+watch(() => props.editor, (editor, _previous, onCleanup) => {
+  const read = () => { tableFields.value = tableFieldsOf(editor) }
+  read(); onCleanup(onTableFieldsChange(editor, read))
+}, { immediate: true })
 </script>
 
 <template>
@@ -45,6 +52,9 @@ watch([cellPopover, tablePopover], ([cell, table]) => emit('table-popover', cell
     <div style="display: contents">
       <TableToolbar :editor="editor" :profile="profile" :boundary="boundary"
         @popover-open="tablePopover = $event" />
+    </div>
+    <div v-for="field in tableFields" :key="field.instanceId" style="display: contents">
+      <TableToolbar :editor="field" profile="markdown-safe" keep-table />
     </div>
     <div style="display: contents">
       <TableCellMenu :editor="editor" :profile="profile" @popover-open="cellPopover = $event" />

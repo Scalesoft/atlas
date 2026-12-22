@@ -51,11 +51,14 @@ defineProps<{ wikiName: string }>();
 @keyframes login-echo { from { transform: translate(var(--echo-x), 22px) rotate(var(--echo-angle)) scale(.65); opacity: 0; } 25% { opacity: .24; } to { transform: translate(0, 0) rotate(0) scale(1); opacity: 0; } }
 @media (max-width: 700px) {
   .login-layout { grid-template-columns: 1fr; max-width: 480px; }
-  .login-art { padding: 24px; }
-  .login-theatre { min-height: 180px; }
-  .login-hero, .login-echo { width: 145px; height: 145px; }
-  .login-orbit { width: 220px; height: 90px; }
-  .login-orbit-second { width: 190px; height: 130px; }
+  .login-art { padding: 20px 26px; }
+  .login-theatre { min-height: 124px; }
+  .login-hero, .login-echo { width: 104px; height: 104px; }
+  .login-orbit { width: 160px; height: 66px; }
+  .login-orbit-second { width: 138px; height: 94px; }
+  .login-message h2 { margin-bottom: 4px; font-size: 22px; }
+  /* The picture above the form already carries the logo and the name: the form comes up instead of saying them twice. */
+  .atlas .login-layout > .login-content :deep(.entry-brand) { display: none; }
   .login-content { min-height: 0; }
   .atlas .login-layout > .login-content :deep(.entry-card) { padding: 26px; }
 }

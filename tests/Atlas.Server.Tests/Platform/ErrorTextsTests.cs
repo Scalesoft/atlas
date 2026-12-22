@@ -35,11 +35,21 @@ public sealed class ErrorTextsTests
         Assert.StartsWith("The field title of the request body", (await ProblemOf(czech, "en", null)).GetProperty("title").GetString());
     }
 
+    [Theory]
+    [InlineData("en", "Správce prostoru Stránky (x) {y}", "Admin of the space Stránky (x) {y}")]
+    [InlineData("en", "Správce wiki", "Wiki admin")]
+    [InlineData("en", "Něco jiného", "Něco jiného")]
+    [InlineData("cs", "Správce prostoru Stránky", "Správce prostoru Stránky")]
+    public void A_text_filled_before_it_is_shown_is_translated_by_its_template_and_its_value_stays(string language, string filled, string shown)
+        => Assert.Equal(shown, ErrorTexts.TranslateFilled(language, filled, "Správce prostoru {space}"));
+
     [Fact]
     public void Every_English_text_translates_a_Czech_text_the_server_still_has()
     {
         var root = Path.Combine(RepositoryRoot(), "src", "Atlas.Server");
         var source = string.Concat(Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            // The reason a migration requests a job with.
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "Persistence", "Migrations"), "*.sql"))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
             .Select(File.ReadAllText));
         // A key as a C# literal escapes a backslash and a quote.
@@ -64,6 +74,6 @@ public sealed class ErrorTextsTests
         return JsonDocument.Parse(((MemoryStream)context.Response.Body).ToArray()).RootElement;
     }
 
-    private static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
+    internal static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string path = "")
         => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path))))!;
 }

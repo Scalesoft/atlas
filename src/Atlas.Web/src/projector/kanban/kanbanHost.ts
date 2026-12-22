@@ -32,8 +32,8 @@ export interface KanbanHost {
   block(id: string, blocker: Blocker, was: { state: RequirementState; stateLabel: string }): void;
   /** Who blocks a blocked requirement, what and since: its newest „Blokováno“ record, as the line reads it; null for none. */
   blocker(id: string): Blocker | null;
-  /** A new requirement heading after the section of `after` (its level), its title read as inline Markdown; with a party when given. */
-  add(after: string, title: string, state: RequirementState, party?: string): void;
+  /** A new requirement heading after the section of `after` (its level), its title read as inline Markdown; with a party when given. False: not written. */
+  add(after: string, title: string, state: RequirementState, party?: string): boolean;
   /** The heading's title as the page shows it (its inline Markdown: bold, code, links as text), or null for one gone. */
   title(id: string): DocumentFragment | null;
   /** The notes under the heading (its paragraphs that are no facts or dependency line), for the preview. */
@@ -83,12 +83,13 @@ export function editorKanbanHost(editor: Editor): KanbanHost {
     },
     add(after, title, state, party = "") {
       const text = title.trim(), section = requirementSections(editor.state.doc).find(each => each.id === after);
-      if (!editable() || !text || !section) return;
+      if (!editable() || !text || !section) return false;
       const parsed = parseMarkdownContent(editor, escapeInlineMarkdown(text)).firstChild;
       const heading = editor.schema.nodes.heading!.create({ level: editor.state.doc.nodeAt(section.headingPos)!.attrs.level, state, party: party.trim(), partyContactId: "" },
         parsed?.isTextblock ? parsed.content : editor.schema.text(text));
       // The caret stays where the writer had it (the insert maps it): quick add is the board's, the page keeps its place.
       dispatchMarkdownHistoryOperation(editor, editor.state.tr.insert(section.end, heading));
+      return true;
     },
     title(id) {
       const heading = headingOf(editor.state.doc, id);

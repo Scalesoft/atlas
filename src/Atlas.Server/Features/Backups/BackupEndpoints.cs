@@ -16,14 +16,14 @@ public static class BackupEndpoints
     public static void MapWikiBackups(this WebApplication app)
     {
         var group = app.MapGroup("/api/admin/backups").RequireAuthorization();
-        group.MapGet("", async (IMessageBus bus, BackupService backups, GitBackupService git, CancellationToken ct) =>
+        group.MapGet("", async (IMessageBus bus, BackupService backups, GitBackupService git, HttpContext http, CancellationToken ct) =>
         {
             await bus.InvokeAsync<Guid>(new RequireBackupAdministrator(), ct);
             var status = await backups.GetStatusAsync(ct);
             // The administration badge reads this warning; a failing git backup needs the same attention.
-            return Results.Ok(status with { Warning = status.Warning ?? await git.WarningAsync(ct) });
+            return Results.Ok(Shown(status with { Warning = status.Warning ?? await git.WarningAsync(ct) }, http));
         });
-        group.MapPut("", async (BackupSettingsRequest request, IMessageBus bus, BackupService backups, CancellationToken ct) =>
+        group.MapPut("", async (BackupSettingsRequest request, IMessageBus bus, BackupService backups, HttpContext http, CancellationToken ct) =>
         {
             await bus.InvokeAsync<Guid>(new RequireBackupAdministrator(), ct);
             backups.Validate(request);
@@ -31,7 +31,7 @@ public static class BackupEndpoints
                 AuthorizeBackupDestinationHandler.ArchiveDestination(request), request.Mode, request.Enabled), ct);
             var saved = await backups.SaveSettingsAsync(request, ct, approval);
             await bus.InvokeAsync(new RescheduleWikiBackup(), ct);
-            return Results.Ok(saved);
+            return Results.Ok(Shown(saved, http));
         });
         group.MapPost("/test", async (BackupSettingsRequest request, IMessageBus bus, BackupService backups, HttpContext http, CancellationToken ct) =>
         {
@@ -224,14 +224,33 @@ public static class BackupEndpoints
         return (upload, key.Length > 0 ? key : null, form["acknowledge"].ToString() == "true");
     }
 
+    private static BackupStatus Shown(BackupStatus status, HttpContext http) => status with
+    {
+        Warning = Shown(status.Warning, http), WarningCode = status.Warning == BackupPolicy.FailedRun ? BackupPolicy.FailedRunCode : null
+    };
+
+    private static GitBackupStatus? Shown(GitBackupStatus? status, HttpContext http)
+        => status is null ? null : status with { Warning = Shown(status.Warning, http), LastError = Shown(status.LastError, http) };
+
+    /// <summary>A warning in the request's language. What git, ssh or the system said inside it stays as it was said.</summary>
+    private static string? Shown(string? text, HttpContext http)
+    {
+        const string failed = "Záloha do Gitu selhala: ";
+        return text is null ? null
+            : text.StartsWith(failed, StringComparison.Ordinal) ? ErrorTexts.Translate(RequestLanguage.Of(http), failed) + Shown(text[failed.Length..], http)
+            : ErrorTexts.TranslateFilled(RequestLanguage.Of(http), text, "Repozitář není prázdný a nemá větev {branch} se zálohou Atlasu. Použijte prázdný repozitář.",
+                "Větev {branch} ve vzdáleném repozitáři obsahuje cizí změny, které nejdou automaticky sloučit.",
+                "Přístup ověřen: čtení i zápis. Větev {branch} už existuje; synchronizace pokračuje jen v záloze této wiki.");
+    }
+
     private static void MapGitBackup(RouteGroupBuilder git)
     {
-        git.MapGet("", async (IMessageBus bus, GitBackupService service, CancellationToken ct) =>
+        git.MapGet("", async (IMessageBus bus, GitBackupService service, HttpContext http, CancellationToken ct) =>
         {
             await bus.InvokeAsync<Guid>(new RequireBackupAdministrator(), ct);
-            return Results.Ok(await service.GetStatusAsync(ct));
+            return Results.Ok(Shown(await service.GetStatusAsync(ct), http));
         });
-        git.MapPut("", async (GitBackupSettingsRequest request, IMessageBus bus, GitBackupService service, CancellationToken ct) =>
+        git.MapPut("", async (GitBackupSettingsRequest request, IMessageBus bus, GitBackupService service, HttpContext http, CancellationToken ct) =>
         {
             await bus.InvokeAsync<Guid>(new RequireBackupAdministrator(), ct);
             var url = service.Validate(request);
@@ -239,23 +258,23 @@ public static class BackupEndpoints
             var saved = await service.SaveSettingsAsync(request, ct, approval);
             if (request.Enabled)
                 await bus.InvokeAsync(new RequestGitBackup(), ct);
-            return Results.Ok(saved);
+            return Results.Ok(Shown(saved, http));
         });
-        git.MapPost("/key", async (IMessageBus bus, GitBackupService service, CancellationToken ct) =>
+        git.MapPost("/key", async (IMessageBus bus, GitBackupService service, HttpContext http, CancellationToken ct) =>
         {
             var approval = await bus.InvokeAsync<BackupDestinationApproval>(new AuthorizeBackupDestination(AuthorizeBackupDestinationHandler.GitKey, ""), ct);
-            return Results.Ok(await service.GenerateKeyAsync(ct, approval));
+            return Results.Ok(Shown(await service.GenerateKeyAsync(ct, approval), http));
         });
-        git.MapPost("/test", async (GitBackupTestRequest request, IMessageBus bus, GitBackupService service, CancellationToken ct) =>
+        git.MapPost("/test", async (GitBackupTestRequest request, IMessageBus bus, GitBackupService service, HttpContext http, CancellationToken ct) =>
         {
             await bus.InvokeAsync<Guid>(new RequireBackupAdministrator(), ct);
-            return Results.Ok(new { message = await service.TestAsync(request, ct) });
+            return Results.Ok(new { message = Shown(await service.TestAsync(request, ct), http) });
         });
-        git.MapPost("/sync", async (IMessageBus bus, GitBackupService service, IHostApplicationLifetime lifetime, CancellationToken ct) =>
+        git.MapPost("/sync", async (IMessageBus bus, GitBackupService service, IHostApplicationLifetime lifetime, HttpContext http, CancellationToken ct) =>
         {
             await bus.InvokeAsync<Guid>(new RequireBackupAdministrator(), ct);
             // A first run replays the whole history: a closed tab or a proxy timeout must not kill git halfway.
-            return Results.Ok(await service.SyncAsync(true, lifetime.ApplicationStopping));
+            return Results.Ok(Shown(await service.SyncAsync(true, lifetime.ApplicationStopping), http));
         });
     }
 

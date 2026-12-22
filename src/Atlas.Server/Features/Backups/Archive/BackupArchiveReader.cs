@@ -356,7 +356,9 @@ internal sealed class BackupArchiveReader : IDisposable
                                     ? "rozbalovací blok převeden na nadpis s obsahem"
                                     : change.Code == LegacyDocumentRepair.LinkAttributes
                                         ? "odkaz měl cíl, rel nebo třídu, které editor nevykresluje; vynechány"
-                                        : "položka seznamu nezačínala odstavcem; doplněn prázdný odstavec")));
+                                        : change.Code == LegacyDocumentRepair.PageLink
+                                            ? "odkaz na stránku ve tvaru atlas:// převeden na odkaz editoru"
+                                            : "položka seznamu nezačínala odstavcem; doplněn prázdný odstavec")));
         using var json = JsonDocument.Parse(content, MarkdownDocumentValidator.JsonOptions);
         IReadOnlySet<Guid> referenced;
         try

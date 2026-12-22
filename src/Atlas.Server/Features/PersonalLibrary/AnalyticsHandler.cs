@@ -9,8 +9,6 @@ namespace Atlas.Server.Features.PersonalLibrary;
 public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, VaultGrantSnapshots vaultGrants)
 {
     private const int PageSize = 50;
-    private const string Zone = "Europe/Prague";
-    private static readonly TimeZoneInfo TimeZone = TimeZoneInfo.FindSystemTimeZoneById(Zone);
     // Page roles from EffectivePageAccess (WP3 S3), including group grants, item grants and wiki administrators.
     private const string VisiblePages = """
         WITH visible AS (
@@ -26,11 +24,18 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
                       SELECT 1 FROM "EffectiveWikiAdmin" h WHERE h."UserId"=u."Id"))))))
         )
         """;
+    // A change as the home page and a person's profile count it (ListRecentChangesHandler): one per version, its group's newest revision.
+    private const string Change = """
+
+        AND r."SameAsRevisionId" IS NULL
+        AND NOT EXISTS (SELECT 1 FROM "PageRevision" n WHERE n."PageId"=r."PageId" AND n."GroupId"=r."GroupId" AND n."Version">r."Version")
+
+        """;
     private const string RevisionFilter = """
         FROM "PageRevision" r JOIN visible p ON p."Id"=r."PageId" AND p."Role">=2
         WHERE r."ActiveFrom">=:start AND r."ActiveFrom"<:end
         AND (:all OR r."AuthorId"=:actor)
-        """;
+        """ + Change;
 
     public async Task<ActivitySummary> Handle(GetActivity query, CancellationToken ct)
     {
@@ -39,14 +44,15 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
         var actor = await guard.LockIdentityAsync(null, false, ct);
         var totals = await Revisions("""SELECT count(*) AS revisions, count(DISTINCT r."PageId") AS pages """ + RevisionFilter,
             actor, start, end, all).UniqueResultAsync<object[]>(ct);
-        var days = await Revisions("""
-            SELECT to_char(timezone('Europe/Prague',r."ActiveFrom"),'YYYY-MM-DD'), count(*)
+        var days = await Revisions($"""
+            SELECT to_char(timezone('{AtlasTime.ZoneId}',r."ActiveFrom"),'YYYY-MM-DD'), count(*)
             """ + RevisionFilter + " GROUP BY 1 ORDER BY 1", actor, start, end, all).ListAsync<object[]>(ct);
         var authors = await Revisions("""
             SELECT r."AuthorId", u."DisplayName", count(*) AS revisions, count(DISTINCT r."PageId") AS pages
             FROM "PageRevision" r JOIN visible p ON p."Id"=r."PageId" AND p."Role">=2
             JOIN "UserAccount" u ON u."Id"=r."AuthorId"
             WHERE r."ActiveFrom">=:start AND r."ActiveFrom"<:end AND (:all OR r."AuthorId"=:actor)
+            """ + Change + """
             GROUP BY r."AuthorId", u."DisplayName" ORDER BY count(*) DESC, u."DisplayName", r."AuthorId"
             """, actor, start, end, all).SetMaxResults(20).ListAsync<object[]>(ct);
         return new ActivitySummary((long)totals[0], (long)totals[1],
@@ -65,6 +71,7 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
             FROM "PageRevision" r JOIN visible p ON p."Id"=r."PageId" AND p."Role">=2
             JOIN "UserAccount" u ON u."Id"=r."AuthorId"
             WHERE r."ActiveFrom">=:start AND r."ActiveFrom"<:end AND (:all OR r."AuthorId"=:actor)
+            """ + Change + """
             ORDER BY r."ActiveFrom" DESC, r."Id"
             """, actor, start, end, all).SetFirstResult(query.Offset).SetMaxResults(PageSize + 1).ListAsync<object[]>(ct);
         return new ActivityChanges(rows.Take(PageSize).Select(row => new ActivityChange(
@@ -82,12 +89,12 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
                 (SELECT count(DISTINCT v."UserId") FROM "PageView" v WHERE v."PageId"=:page AND v."ViewedAt">=:start AND v."ViewedAt"<:end) AS readers,
                 (SELECT count(*) FROM released) AS secrets
             """, query.PageId, start, end, vaults).UniqueResultAsync<object[]>(ct);
-        var days = await Readership("""
+        var days = await Readership($"""
             SELECT d.day, sum(d.views) AS views, sum(d.secrets) AS secrets FROM (
-                SELECT to_char(timezone('Europe/Prague',v."ViewedAt"),'YYYY-MM-DD') AS day, 1 AS views, 0 AS secrets
+                SELECT to_char(timezone('{AtlasTime.ZoneId}',v."ViewedAt"),'YYYY-MM-DD') AS day, 1 AS views, 0 AS secrets
                 FROM "PageView" v WHERE v."PageId"=:page AND v."ViewedAt">=:start AND v."ViewedAt"<:end
                 UNION ALL
-                SELECT to_char(timezone('Europe/Prague',r."At"),'YYYY-MM-DD'), 0, 1 FROM released r
+                SELECT to_char(timezone('{AtlasTime.ZoneId}',r."At"),'YYYY-MM-DD'), 0, 1 FROM released r
             ) d GROUP BY d.day ORDER BY d.day
             """, query.PageId, start, end, vaults).ListAsync<object[]>(ct);
         var rows = await Readership("""
@@ -169,8 +176,8 @@ public sealed class AnalyticsHandler(ISession session, PersonalPageGuard guard, 
     {
         if (from.Year < 1970 || to.Year >= 9999 || to < from || to.DayNumber - from.DayNumber > 365)
             throw new ApiException(400, "Vyberte období od 1 do 366 dní.");
-        return (TimeZoneInfo.ConvertTimeToUtc(from.ToDateTime(TimeOnly.MinValue), TimeZone),
-            TimeZoneInfo.ConvertTimeToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeZone));
+        return (TimeZoneInfo.ConvertTimeToUtc(from.ToDateTime(TimeOnly.MinValue), AtlasTime.Zone),
+            TimeZoneInfo.ConvertTimeToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), AtlasTime.Zone));
     }
 
     private static bool Scope(string scope) => scope switch

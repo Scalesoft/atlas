@@ -51,7 +51,11 @@ public sealed record BackupFile(string Path, Func<Stream>? Open);
 
 /// <param name="Key">Encrypts the secure part; without it the secure part is left out.</param>
 /// <param name="ChangedSince">A 32-bit transaction id: rows whose xmin is lower are unchanged since the previous export. Null exports all.</param>
-public sealed record BackupExport(BackupKey? Key, long? ChangedSince);
+public sealed record BackupExport(BackupKey? Key, long? ChangedSince)
+{
+    /// <summary>Files a row names that the disk lost: the backup goes on without them and its message says how many.</summary>
+    public int MissingFiles { get; set; }
+}
 
 public enum RestoreMode
 {

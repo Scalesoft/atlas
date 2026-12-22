@@ -1,8 +1,8 @@
-import { watch } from 'vue'
+import { effectScope, watch } from 'vue'
 import { registerCollaborationAdapter } from '../core/internal'
 import { collaborationStrings } from '../ui/strings/collaborationAddons'
 import type { MarkdownCollaborationAdapter, MarkdownEditorState } from '../core/types'
-import { useCollab, type CollabUser } from './useCollab'
+import { useCollab, type CollabHandle, type CollabUser } from './useCollab'
 import { createLinkQuality } from './linkQuality'
 import { isInvalidContentError } from './provider/protocol'
 import { SignalRYjsProvider } from './SignalRYjsProvider'
@@ -29,6 +29,18 @@ export interface SignalRMarkdownAdapterOptions {
   readonly initialWritable?: boolean
   /** A reader of a live page: light presence without carets (see useCollab). */
   readonly reader?: boolean
+  /**
+   * The editor went while the server had not acknowledged every change: the session goes on without it (and without presence) until it
+   * has, and the host decides how long it waits. Without this callback the unacknowledged changes go with the editor.
+   */
+  readonly onUnsent?: (session: UnsentSession) => void
+}
+/** A document session that outlives its editor only to deliver the changes the server has not acknowledged. */
+export interface UnsentSession {
+  readonly pendingChanges: number
+  /** True once the server acknowledged everything, false when it refused or `stop` gave up; the connection is closed by then. */
+  readonly settled: Promise<boolean>
+  stop(): void
 }
 
 /** One opaque handle owns one document session; construction never opens a connection. */
@@ -88,8 +100,26 @@ export function createSignalRMarkdownAdapter(options: SignalRMarkdownAdapterOpti
       isRemoteTransaction: () => remoteTransaction,
       attachEditor: session.attachEditor,
       detachEditor: session.detachEditor,
-      destroy() { unregisterJournal(); stop(); quality.destroy(); session.ydoc.off('beforeTransaction', trackOrigin); session.destroy() },
+      destroy() {
+        unregisterJournal(); stop(); quality.destroy(); session.ydoc.off('beforeTransaction', trackOrigin)
+        if (!config.onUnsent || !session.leave || !session.pendingUpdates.value || session.fatalError.value || session.documentFull.value) { session.destroy(); return }
+        session.leave()
+        config.onUnsent(unsentSession(session))
+      },
     }
   })
   return adapter
+}
+
+function unsentSession(session: CollabHandle): UnsentSession {
+  let settle!: (acknowledged: boolean) => void
+  const settled = new Promise<boolean>(resolve => { settle = resolve })
+  // Its own scope: the component whose editor goes would stop the watcher with itself.
+  const scope = effectScope(true)
+  const end = (acknowledged: boolean) => { scope.stop(); session.destroy(); settle(acknowledged) }
+  scope.run(() => watch([session.pendingUpdates, session.fatalError, session.documentFull], ([pending, fatal, full]) => {
+    if (fatal || full) end(false)
+    else if (!pending) end(true)
+  }, { flush: 'sync' }))
+  return { get pendingChanges() { return session.pendingUpdates.value }, settled, stop: () => end(false) }
 }

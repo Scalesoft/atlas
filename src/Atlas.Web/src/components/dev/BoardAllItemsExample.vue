@@ -208,7 +208,7 @@ function confirm(batch: UndoStep | null) {
       <div v-else class="board-all-stage" data-board-all-items>
         <BoardCanvas class="board-all-canvas" :items="viewItems" label="Vše, co tabule umí" can-edit :settings="settings" :block-host="host"
           :can-undo="model.canUndo" :can-redo="model.canRedo"
-          @change="(changes, coalesce) => confirm(model!.apply(changes, coalesce))" @undo="confirm(model!.undo())" @redo="confirm(model!.redo())" />
+          @change="(changes, coalesce) => confirm(model!.apply(changes, coalesce))" @undo="confirm(model!.undo($event))" @redo="confirm(model!.redo())" />
       </div>
     </SettingsSection>
     <SettingsSection title="Ve stránce" description="Tytéž komponenty mimo tabuli, jak je vykreslí stránka (sloupec 720 px). Vzhled na tabuli platí jen uvnitř položky tabule, stránky se nemění; tady je to vidět vedle sebe.">

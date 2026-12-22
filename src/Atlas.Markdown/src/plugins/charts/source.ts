@@ -61,15 +61,16 @@ export function selectedChartSource(tr: Transaction): { source: ChartSource; gri
   return { source: { tableId: table.attrs.chartRef, cells }, grid, tableAt: start - 1, insertAt: start - 1 + table.nodeSize }
 }
 
-/** Move the caret into the first source cell of a linked chart and scroll it into view. */
-export function focusChartSource(editor: Editor, source: ChartSource): boolean {
+/** Scrolls to the first source cell of a linked chart on the page (`root`), with the caret in it for a writer (`editor`). */
+export function showChartSource(source: ChartSource, root: HTMLElement, editor?: Editor): void {
   const id = source.cells[0]?.[0]
+  if (!editor) { [...root.querySelectorAll('[data-chart-ref]')].find(element => element.getAttribute('data-chart-ref') === id)?.scrollIntoView({ block: 'center' }); return }
   let found = -1
   editor.state.doc.descendants((node, pos) => {
     if (found < 0 && id && node.attrs.chartRef === id && (node.type.name === 'tableCell' || node.type.name === 'tableHeader')) found = pos
     return found < 0
   })
-  return found >= 0 && editor.chain().focus().setTextSelection(found + 2).scrollIntoView().run()
+  if (found >= 0) editor.chain().focus().setTextSelection(found + 2).scrollIntoView().run()
 }
 
 export function refreshChartSource(data: ChartData, doc: PMNode): ChartData {

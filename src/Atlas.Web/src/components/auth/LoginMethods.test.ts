@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import LoginMethods from "./LoginMethods.vue";
 import { api, post } from "../../api";
+import { forgetUnsentText, holdUnsentText, setUnsentAccount } from "../../editor/unsentText";
 vi.mock("../../api", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   api: vi.fn(),
@@ -53,6 +54,58 @@ describe("login and one-time activation", () => {
     expect(wrapper.emitted("signedIn")).toBeUndefined();
   });
 });
+describe("a form that cannot be sent", () => {
+  const field = (name: string) => wrapper!.get<HTMLInputElement>(`input[name="${name}"]`);
+  const errors = () => wrapper!.findAll('form p[id$="-error"]').map((error) => error.text());
+  it("says at each field what it needs, in the language of the wiki, and starts the keyboard at the first one", async () => {
+    vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
+    wrapper = mount(LoginMethods, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get("form").attributes("novalidate")).toBeDefined();
+    await wrapper.get("form").trigger("submit");
+    expect(errors()).toEqual(["Vyplňte toto pole.", "Vyplňte toto pole."]);
+    // The first field reads its own error (aria-describedby); alerts would say all of them at once.
+    expect(wrapper.find('form [role="alert"]').exists()).toBe(false);
+    expect(field("username").attributes("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("username").element);
+    await field("username").setValue("jana");
+    expect(errors()).toHaveLength(1);
+    expect(post).not.toHaveBeenCalled();
+  });
+  it("returns to the password after a wrong one and keeps what was typed", async () => {
+    vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
+    vi.mocked(post).mockRejectedValue(new Error("Neplatné přihlašovací údaje."));
+    wrapper = mount(LoginMethods, { attachTo: document.body });
+    await flushPromises();
+    await field("username").setValue("jana");
+    await field("password").setValue("wrong");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Neplatné přihlašovací údaje.");
+    expect(document.activeElement).toBe(field("password").element);
+    expect(field("password").element.value).toBe("wrong");
+  });
+  it("shows the activation code as it is typed, and a refused one above the way back", async () => {
+    vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
+    vi.mocked(post).mockRejectedValue(new Error("Aktivační kód je neplatný nebo vypršel."));
+    wrapper = mount(LoginMethods, { attachTo: document.body });
+    await flushPromises();
+    await wrapper.get(".login-alternative").trigger("click");
+    expect(field("activationCode").attributes("type") ?? "text").toBe("text");
+    await field("activationCode").setValue("wrong-code");
+    await field("newPassword").setValue("short");
+    await field("confirmPassword").setValue("a-long-new-password");
+    await wrapper.get("form").trigger("submit");
+    expect(errors()).toEqual(["Zadejte alespoň 12 znaků."]);
+    expect(post).not.toHaveBeenCalled();
+    await field("newPassword").setValue("a-long-new-password");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    const alert = wrapper.get(".notice.error");
+    expect(alert.element.compareDocumentPosition(wrapper.get(".login-alternative").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(field("activationCode").element);
+  });
+});
 describe("where the keyboard starts", () => {
   it("puts the caret in the user name once the sign-in methods load, and the first provider when there is no local account", async () => {
     vi.mocked(api).mockResolvedValue({ builtinEnabled: true, providers: [] });
@@ -64,6 +117,26 @@ describe("where the keyboard starts", () => {
     wrapper = mount(LoginMethods, { attachTo: document.body });
     await flushPromises();
     expect(document.activeElement?.textContent).toContain("Pokračovat přes Firemní Hub");
+  });
+});
+describe("a provider's sign-in while unsent text waits in this window", () => {
+  afterEach(() => { forgetUnsentText(); setUnsentAccount(undefined); vi.unstubAllGlobals(); });
+  it("runs in a popup, so the window keeps the text, and signs in with what the popup left", async () => {
+    setUnsentAccount("ann");
+    holdUnsentText({ account: "ann", pageId: "page-1", title: "Page", markdown: () => "Typed" });
+    setUnsentAccount(undefined);
+    const user = { id: "ann", username: "ann" };
+    vi.mocked(api).mockImplementation(async path => path === "/auth/me" ? user
+      : { builtinEnabled: false, providers: [{ id: "hub", displayName: "Firemní Hub", loginUrl: "/api/auth/oidc/hub/login" }] });
+    const popup = { closed: false, location: { href: "" }, close: vi.fn() };
+    vi.stubGlobal("open", vi.fn(() => popup));
+    wrapper = mount(LoginMethods);
+    await flushPromises();
+    await wrapper.get(".login-provider").trigger("click");
+    expect(popup.location.href).toBe("/api/auth/oidc/hub/login?returnUrl=%2F%3FatlasReauth%3D1");
+    expect(wrapper.emitted("signedIn")).toBeUndefined();
+    popup.closed = true;
+    await vi.waitFor(() => expect(wrapper!.emitted("signedIn")).toEqual([[user]]));
   });
 });
 describe("developer sign-in", () => {

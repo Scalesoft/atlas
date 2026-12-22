@@ -351,6 +351,13 @@ html { scrollbar-gutter: stable; }
 @media (min-width: 1025px) and (pointer: coarse) {
   .atlas .spaces-scroll:not(.md-editor):not(.md-editor *) { overscroll-behavior: auto; }
 }
+/* A low window (200 % zoom, a phone on its side): the list of spaces keeps a usable height (it stays the tree's scroller) and the
+   rail as a whole scrolls to it and to the account row below. */
+@media (max-height: 640px) {
+  .atlas .sidebar:not(.md-editor):not(.md-editor *) { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .atlas .sidebar > .sidebar-spaces:not(.md-editor):not(.md-editor *) { flex-shrink: 0; min-height: 200px; }
+  .atlas .spaces-scroll:not(.md-editor):not(.md-editor *) { overscroll-behavior: auto; }
+}
 /* Pinned spaces (SidebarSpace.vue): the section heading and the link to all spaces stay put
    while the rows and their trees scroll between them. A space row reads like a tree row one
    level up: the chevron on the left, the space icon, the name; its tree stands below in the same columns. */
@@ -1384,6 +1391,8 @@ html { scrollbar-gutter: stable; }
   .atlas .workspace-content[data-page-mobile-bar]::after { content: ""; order: 1; flex: 1 0 24px; }
   /* The article keeps its own height, so that the leftover goes under „Odtud dál“ and not between it and the text. */
   .atlas .workspace-content[data-page-mobile-bar] > .document-body:not(.md-editor):not(.md-editor *) { flex: none; }
+  /* The bar's height: the caret stops above it while writing (the editor's deferredScroll.ts). */
+  .atlas .workspace-content[data-page-mobile-bar] .ProseMirror { scroll-margin-bottom: calc(77px + env(safe-area-inset-bottom, 0px)); }
   .atlas .breadcrumbs:not(.md-editor):not(.md-editor *) {
     flex: 1 1 140px;
     gap: 6px;
@@ -1580,7 +1589,9 @@ html { scrollbar-gutter: stable; }
   .atlas .bar-actions .document-actions:not(.md-editor):not(.md-editor *) { padding-right: 0; margin-right: 0; border-right: 0; }
   .atlas .new-page-label-full:not(.md-editor):not(.md-editor *) { display: none; }
   .atlas .new-page-label-short:not(.md-editor):not(.md-editor *) { display: inline; }
-  /* The lock says „Jen pro čtení“ by its icon alone here (EditLockToggle): a square. */
+}
+/* The lock says „Jen pro čtení“ by its icon alone here (EditLockToggle): a square. */
+@container workspace (max-width: 900px) {
   .atlas .bar-actions .document-primary-actions .edit-lock.is-locked { aspect-ratio: 1; padding-inline: 0; }
 }
 /* The 44px touch target above only fired on a narrow viewport, missing touch input on a
@@ -1688,7 +1699,7 @@ html { scrollbar-gutter: stable; }
   max-width: none;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 761px) {
   .atlas[data-reading-width="wide"]
     .document-header
     :is(h1, .document-title-input, .document-meta):not(.md-editor):not(.md-editor *),
@@ -1705,11 +1716,30 @@ html { scrollbar-gutter: stable; }
 .action-disclosure-panel [role^="menuitem"].mobile-page-action {
   display: none;
 }
-@media (min-width: 900px) {
+@media (min-width: 761px) {
   .atlas .board-menu-phone-only { display: none; }
 }
 
-@media (max-width: 899px) {
+/* A draft's bar on a tablet (the switch and Publikovat) leaves no room for the path: the link and access move into „…“. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .atlas .workspace-bar[data-publication="draft"] .document-actions :is(.page-link-control, .page-access-button):not(.md-editor *) { display: none; }
+  .action-disclosure-panel [role^="menuitem"].draft-page-action { display: flex; }
+}
+/* The same bar below 900 px of room: the space is its icon, so the page's name keeps some. */
+@media (min-width: 761px) {
+  @container workspace (max-width: 900px) {
+    .atlas .workspace-bar[data-publication="draft"] .breadcrumb-label:not(.md-editor):not(.md-editor *) { display: none; }
+    .atlas .workspace-bar[data-publication="draft"] .breadcrumb-trail li.breadcrumb-space-crumb:not(.md-editor):not(.md-editor *) { min-width: 30px; flex-shrink: 0; }
+  }
+}
+/* A phone's bar has no room for the path (PageMobileBar holds the actions): the way up to the parent page or space stands above the title. */
+.atlas .page-up { display: none; }
+@media (max-width: 760px) {
+  .atlas .page-up:not(.md-editor):not(.md-editor *) { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 32px; width: calc(100% - 40px); margin-inline: auto; color: var(--muted); font-size: 13px; }
+  .atlas .page-up > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* The phone's bar (760 px, AGENTS.md): from 761 px up the bar is the desktop one, with path, title, search and „Nový“. */
+@media (max-width: 760px) {
   .atlas[data-document-open="true"] .workspace-bar:not(.md-editor):not(.md-editor *) {
     height: auto;
     min-height: var(--atlas-topbar-height);

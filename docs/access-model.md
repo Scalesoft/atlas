@@ -107,13 +107,15 @@ interface AccessEntry {
   spaceIcon?: string | null;    // appearance of the space, cards only
   spaceColor?: string | null;
   level: AccessLevel | null;    // effective (highest effective source); null = none applies now: a page with own access
-                                //   and none of the sources, a token that can no longer authenticate
+                                //   and none of the sources (an administrator's view only), a token that can no longer authenticate
   sources: AccessSource[];      // strongest first
   note?: string | null;         // "4 hesla", "41 stránek přebírá přístup prostoru", "Vlastní přístup — nepřebírá běžná práva prostoru", "2 projekty"
 }
 // Which entries a card lists:
 // - page: every page with a page grant for the principal (not only own-access pages); own-access pages have note
 //   "Vlastní přístup — nepřebírá běžná práva prostoru". A WikiAdmin card has no page entries: its wiki entry covers them.
+//   Scope "self" lists only pages the caller can list and names a parent only when the caller can list it too: the title of
+//   anything else would tell what answers 404 (architecture.md §10).
 // - secret: only where secret grants exist. vault: note is the count of its passwords ("4 hesla").
 // - youtrack: resourceId = the space id, title = the project ids joined, note like "2 projekty".
 

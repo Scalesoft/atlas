@@ -51,6 +51,9 @@ const current = ref(props.building ? (isIndexBuildComplete(props.building) ? "ve
 const generation = ref<GenerationView | null>(props.building);
 const selectedProfile = computed(() => props.savedProfile?.profile ?? props.profile);
 const draft = reactive<ProfileDraft>({ ...draftFromView(selectedProfile.value), enabled: true });
+const openedDraft = JSON.stringify(draft);
+// From Stavba on, the server keeps the generation and the flow resumes; only the profile being filled in would be lost.
+const profileChanged = computed(() => !generation.value && JSON.stringify(draft) !== openedDraft);
 const showErrors = ref(false);
 const busy = ref(false);
 const error = ref("");
@@ -217,7 +220,7 @@ const verifyItems = computed(() => {
 
 <template>
   <div class="ai-index-flow" :data-ai-index-flow="mode">
-    <StepFlow v-model="current" :steps="steps" :label="modeLabel" :context="t.flow.context(modeLabel)" :busy="busy" :cancel-label="hasGeneration ? t.flow.cancelBuild : t.evaluation.cancel" @next="onNext" @cancel="onCancel">
+    <StepFlow v-model="current" :steps="steps" :draft="profileChanged" :label="modeLabel" :context="t.flow.context(modeLabel)" :busy="busy" :cancel-label="hasGeneration ? t.flow.cancelBuild : t.evaluation.cancel" @next="onNext" @cancel="onCancel">
       <template #profile>
         <template v-if="hasGeneration">
           <p class="st-note" data-ai-flow-started><AtlasIcon name="info" :size="15" />{{ t.flow.started }}</p>

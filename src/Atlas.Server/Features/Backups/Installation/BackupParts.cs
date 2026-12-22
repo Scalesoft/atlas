@@ -116,6 +116,7 @@ internal sealed class AttachmentBlobsPart(AttachmentFiles files, ILogger logger)
             {
                 // One lost file must not stop the backup; the restore reports the attachment without its bytes.
                 logger.LogWarning("No file holds the attachment content {Sha256}; the backup leaves it out", blob.Key);
+                export.MissingFiles++;
                 continue;
             }
             yield return new BackupFile(Prefix + blob.Key, blob.Any(x => (bool)x[2]) ? () => files.Open(held) : null);
@@ -181,7 +182,7 @@ internal sealed class AttachmentBlobsPart(AttachmentFiles files, ILogger logger)
 /// The KDBX files of vaults in a managed location (the folder Atlas keeps under <c>Vaults:DataPath</c>), encrypted under
 /// <c>.atlas/secure/vaults/files/&lt;vault&gt;.kdbx.enc</c>. Files of local and SMB locations live outside Atlas and are not copied.
 /// </summary>
-internal sealed class VaultFilesPart(VaultFolders folders) : IBackupPart
+internal sealed class VaultFilesPart(VaultFolders folders, ILogger logger) : IBackupPart
 {
     private const string Prefix = ".atlas/secure/vaults/files/";
     private static readonly BackupTable VaultTable = new("Vault", true);
@@ -205,6 +206,8 @@ internal sealed class VaultFilesPart(VaultFolders folders) : IBackupPart
             var file = Path.Combine(folders.Managed(row.LocationId), row.FileName);
             if (!File.Exists(file))
             {
+                logger.LogWarning("The file of vault {VaultId} is missing; the backup leaves it out", row.Id);
+                export.MissingFiles++;
                 continue;
             }
             var path = Prefix + row.Id.ToString("D") + ".kdbx.enc";

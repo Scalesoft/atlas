@@ -14,7 +14,8 @@ namespace Atlas.Server.Features.PageAccess;
 /// write and manage. A card lists only the pages that differ from the space: those with own access in a space the principal reads
 /// below Admin (level null when none of its sources applies; a space Admin is never excluded, D4) and those with a grant of the
 /// principal. A person's level is its EffectivePageAccess row under the list draft rule, the decision lists and search make and
-/// ResourceAccessPolicy agrees with. The resource list mirrors the access tab (PageAccessDirectory) for those with ManageAccess;
+/// ResourceAccessPolicy agrees with. One's own card names only pages and parents one can list, so it has none of the excluded ones
+/// (architecture §10). The resource list mirrors the access tab (PageAccessDirectory) for those with ManageAccess;
 /// grants go through SetPageGrantHandler.
 /// </summary>
 public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
@@ -32,14 +33,16 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
     private readonly IContentAccess m_content;
     private readonly SpaceRoles m_roles;
     private readonly PageReader m_reader;
+    private readonly PageListing m_listing;
     private readonly SetPageGrantHandler m_grants;
 
-    public PageAccessKind(ISession session, IContentAccess content, SpaceRoles roles, PageReader reader, SetPageGrantHandler grants)
+    public PageAccessKind(ISession session, IContentAccess content, SpaceRoles roles, PageReader reader, PageListing listing, SetPageGrantHandler grants)
     {
         m_session = session;
         m_content = content;
         m_roles = roles;
         m_reader = reader;
+        m_listing = listing;
         m_grants = grants;
     }
 
@@ -77,15 +80,17 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
         var spaces = await AccessGrantRows.SpacesAsync(m_session, pages.Select(p => p.SpaceId), ct);
         var groups = await AccessGrantRows.GroupNamesAsync(m_session, grants.Select(g => g.GroupId), ct);
         var deadlines = account is null ? null : await GrantQueryLimits.GroupDeadlinesAsync(m_session, account.Id, ct);
-        var roles = account is null ? null : (await m_session.QueryOver<PageAccessEntry>()
-            .Where(e => e.UserId == account.Id)
-            .And(GrantQueryLimits.InChunks(Projections.Property<PageAccessEntry>(e => e.PageId), pages.Select(p => p.Id).ToArray()))
-            .ListAsync(ct)).ToDictionary(e => e.PageId, e => e.Role);
+        var self = who.Id == scope.Viewer.Id;
+        var listed = account is null ? null : await m_listing.ListedAsync(account, [.. pages.Select(p => p.Id), .. parents.Keys], ct);
+        if (self)
+        {
+            parents = parents.Where(p => listed!.ContainsKey(p.Key)).ToDictionary();
+        }
         var viewerAdmin = await EffectiveWikiAdmin.IsAdminAsync(m_session, scope.Viewer, ct);
         var entries = new List<AccessEntry>();
         foreach (var page in pages)
         {
-            if (!titles.TryGetValue(page.Id, out var title) || !AccessPageTitles.Visible(title, scope.Viewer, viewerAdmin) || !spaces.TryGetValue(page.SpaceId, out var space))
+            if (self && !listed!.ContainsKey(page.Id) || !titles.TryGetValue(page.Id, out var title) || !AccessPageTitles.Visible(title, scope.Viewer, viewerAdmin) || !spaces.TryGetValue(page.SpaceId, out var space))
             {
                 continue;
             }
@@ -104,11 +109,11 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
             }
             var ordered = AccessSources.Ordered(sources);
             var level = account is null ? GroupLevel(page, ordered)
-                : roles!.TryGetValue(page.Id, out var pageRole) && Listed(page, pageRole, account) ? AccessLevels.FromRole(pageRole) : null;
+                : listed!.TryGetValue(page.Id, out var pageRole) ? AccessLevels.FromRole(pageRole) : null;
             entries.Add(new AccessEntry(Kind.Id, page.Id.ToString(), AccessPageTitles.Title(title), AccessPageTitles.ParentTitle(title, parents, scope.Viewer, viewerAdmin),
                 space.Id, space.Name, level, ordered, page.OwnAccess ? "Vlastní přístup — nepřebírá běžná práva prostoru" : null));
         }
-        return entries.OrderBy(e => e.SpaceName, StringComparer.CurrentCulture).ThenBy(e => e.Title, StringComparer.CurrentCulture).ToArray();
+        return entries.OrderBy(e => e.SpaceName, CzechOrder.Titles).ThenBy(e => e.Title, CzechOrder.Titles).ToArray();
     }
 
     public async Task<ResourceAccess?> ForResourceAsync(Guid resourceId, AccessView view, string? query, CancellationToken ct)
@@ -117,7 +122,9 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
         var viewer = await m_content.LockActorAsync(page.SpaceId, ct);
         var space = (await m_session.GetAsync<Space>(page.SpaceId, ct))!;
         var title = (await AccessPageTitles.EntriesAsync(m_session, [page.Id], ct))[page.Id];
-        var parents = await AccessPageTitles.EntriesAsync(m_session, page.ParentId is { } parent ? [parent] : [], ct);
+        // Who manages only this page may not list the page above it.
+        var parents = await AccessPageTitles.EntriesAsync(m_session,
+            page.ParentId is { } parent ? (await m_listing.ListedAsync(viewer, [parent], ct)).Keys.ToArray() : [], ct);
         var direct = view == AccessView.Direct;
         var groups = (await PageAccessDirectory.GroupsAsync(m_session, page, "", ct)).Select(group =>
         {
@@ -176,12 +183,6 @@ public sealed class PageAccessKind : IAccessKind, IAccessGrantWriter
             ?? throw new ApiException(400, "Vyberte úroveň přístupu ke stránce: read (čte), write (upravuje) nebo manage (spravuje).");
         return m_grants.Handle(new SetPageGrant(resourceId, new UpdatePageGrant(change.UserId, change.GroupId, role, change.ExpectedVersion,
             change.StartAt, change.ExpiresAt)), ct);
-    }
-
-    /// <summary>The list draft rule (PageListing.Listed) for one account that is no WikiAdmin.</summary>
-    private static bool Listed(Page page, int role, UserAccount account)
-    {
-        return role >= 1 && (page.PublishedRevisionId is not null || (role >= 2 && page.OwnerId == account.Id));
     }
 
     /// <summary>A group's level as EffectivePageAccess gives it to its members: a template is managed only through the space Admin

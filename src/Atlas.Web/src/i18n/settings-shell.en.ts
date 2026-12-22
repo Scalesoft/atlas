@@ -13,6 +13,12 @@ const en: SettingsShellMessages = {
   retry: "Retry",
   dismissBanner: "Dismiss notification",
   dismissNote: "Dismiss notice",
+  conflict: {
+    notSaved: "Not saved, someone else saved changes in the meantime.",
+    merged: "Someone else saved changes in the meantime. We loaded them and kept your edits. Save again.",
+    both: (fields) => `Someone else saved changes in the meantime. We loaded them and kept your edits. You both changed: ${fields}. Saving applies your value.`,
+    discard: "Discard my changes",
+  },
   liveUpdate: { unavailable: "Live update unavailable.", refresh: "Refresh" },
   tags: {
     empty: "Nothing matches the search.",
@@ -34,7 +40,7 @@ const en: SettingsShellMessages = {
     purgeTitle: "Delete permanently?",
     emptyTitle: "Trash is empty",
     failed: "Couldn't load the trash",
-    reload: "Reload",
+    reload: "Retry",
     loading: "Loading trash…",
     restore: "Restore",
     restoreItem: (title) => `Restore: ${title}`,

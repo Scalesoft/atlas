@@ -96,9 +96,9 @@ const editorDescriptors: readonly Descriptor[] = [
   { id: 'toc', label: 'Obsah dokumentu', saves: 'draft', type: 'tableOfContents', node: block('tableOfContents', { title: 'Obsah', minLevel: 1, maxLevel: 3 }),
     target: '.md-toc-title', field: '.md-toc-title-input', value: 'Kapitoly', read: node => data(node).title, commit: 'Enter', checks: inPlace,
     touch: 'Klepnutí na název otevře pole; rozsah úrovní jde vybrat dotykem.' },
-  { id: 'chart', selectsOnClick: true, label: 'Graf (data)', saves: 'apply', type: 'chart', node: block('chart', { kind: 'bar', title: 'Tržby', grid: [['Měsíc', 'Kč'], ['Leden', '1']] }),
-    target: '.md-chart-visual, .md-chart-canvas, .md-chart', field: '.md-chart-data input[aria-label="Popisek 1"]', value: 'Únor', read: node => JSON.stringify(node.content?.map(row => row.content?.map(cell => cell.attrs?.value)) ?? data(node).grid), commit: 'Mod-Enter', checks: all,
-    touch: 'Klepnutí na graf otevře data; tabulka dat se na 375 px posouvá uvnitř panelu, ne stránka.' },
+  { id: 'chart', selectsOnClick: true, label: 'Graf (data)', saves: 'live', type: 'chart', node: block('chart', { kind: 'bar', title: 'Tržby', grid: [['Měsíc', 'Kč'], ['Leden', '1']] }),
+    target: '.md-chart-visual, .md-chart-canvas, .md-chart', field: '.md-table-field td', value: 'Únor', read: node => JSON.stringify(node.content?.map(row => row.content?.map(cell => cell.attrs?.value)) ?? data(node).grid), commit: 'Escape', checks: inPlace,
+    touch: 'Data grafu rozbalí tlačítko pod grafem; tabulka se na 375 px posouvá v sobě, ne stránka.' },
   { id: 'chart.title', label: 'Graf (název)', saves: 'draft', type: 'chart', node: block('chart', { kind: 'bar', title: 'Tržby', grid: [['Měsíc', 'Kč'], ['Leden', '1']] }),
     target: '.md-chart-title', field: '.md-chart-title-input, input.md-chart-title', value: 'Náklady', read: node => data(node).title, commit: 'Enter', checks: inPlace,
     touch: 'Klepnutí na název otevře pole na místě.' },
@@ -140,7 +140,7 @@ const plainNodes: Record<string, string> = {
   tableRow: 'část tabulky', tableCell: 'část tabulky', tableHeader: 'část tabulky', emoji: 'znak v textu', details: 'část rozbalovacího bloku',
   detailsSummary: 'část rozbalovacího bloku', detailsContent: 'část rozbalovacího bloku',
   timedList: 'text (razítko je součást textu položky)', timedItem: 'text (razítko je součást textu položky)',
-  chartRow: 'data grafu, upravují se v jeho panelu', chartCell: 'data grafu, upravují se v jeho panelu',
+  chartRow: 'data grafu, upravují se v jeho tabulce', chartCell: 'data grafu, upravují se v jeho tabulce',
 }
 
 const plugins = (): MarkdownPlugin[] => [
@@ -247,6 +247,9 @@ function type(descriptor: Descriptor) {
   // An inline Markdown field (a chart's title, createInlineMarkdownField) is an editor of its own: the text is typed into its line.
   const line = field.matches('input, textarea') ? null : field.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')
   if (line?.editor) { line.focus(); line.editor.chain().selectAll().insertContent(descriptor.value!).run(); return true }
+  // A table field (a chart's data, createMarkdownTableField) is one too: the text of its cell is replaced.
+  const table = field.closest<HTMLElement & { editor?: Editor }>('.md-table-field .ProseMirror')
+  if (table?.editor) { const from = table.editor.view.posAtDOM(field.querySelector('p')!, 0); table.focus(); table.editor.commands.insertContentAt({ from, to: from + field.textContent!.length }, descriptor.value!); return true }
   field.focus(); field.value = descriptor.value!; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true }))
   return true
 }

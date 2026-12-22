@@ -182,6 +182,18 @@ describe("board model: connectors", () => {
 });
 
 describe("board model: undo and redo", () => {
+  it("undoes a named gesture under later ones, once, and leaves those (BOARD-12)", () => {
+    const board = model();
+    board.apply([{ type: "delete", itemId: "a" }], "deletion");
+    board.apply([move("b", 340)]);
+    expect(board.undo("deletion")!.changes).toEqual([{ type: "restore", itemId: "a" }]);
+    expect(board.undo("deletion")).toBeNull();
+    expect(board.undo()!.changes).toEqual([move("b", 300)]);
+    expect(board.redo()!.changes).toEqual([move("b", 340)]);
+    expect(board.redo()!.changes).toEqual([{ type: "delete", itemId: "a" }]);
+    expect(board.undo("deletion")).toBeNull();
+  });
+
   it("undoes a gesture as one inverse batch against the current view and redoes it", () => {
     const board = model();
     board.apply([move("a", 50), move("b", 70)]);

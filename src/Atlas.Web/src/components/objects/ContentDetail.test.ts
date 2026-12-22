@@ -12,7 +12,7 @@ afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.restoreAllMocks();
 /** The directory's live objects over one contact: `data` as stored, `canEdit` the reader's right to change it. */
 function directory(data: Record<string, unknown> | null, canEdit = false) {
   const get = vi.fn(async (objectId: string) => ({ id: objectId, typeId: "atlas.contact", title: String(data?.name ?? ""), version: 1, data, canEdit }) as unknown as ObjectDto);
-  const change = vi.fn(async () => ({ version: 2, duplicate: false }));
+  const change = vi.fn(async (_id: string, _payload: Record<string, unknown>) => ({ version: 2, duplicate: false }));
   return { store: createLiveObjects({ get, change }), get, change };
 }
 async function show(row: DetailRow, store?: ReturnType<typeof directory>["store"], graph = true, extra: { tab?: "overview" | "activity" | "mentions"; page?: boolean } = {}) {
@@ -28,8 +28,7 @@ it("shows any contact's profile: its card, edited in place through the directory
   expect(get).toHaveBeenCalledWith(id);
   const card = app.findComponent(ContactCard);
   expect([card.props("contact").name, card.props("editable")]).toEqual(["Ota Dodavatel", true]);
-  card.vm.$emit("change", { title: "Obchodník" });
-  await flushPromises();
+  await card.props("save")!({ title: "Obchodník" }, card.props("contact"));
   expect(change).toHaveBeenCalledWith(id, { fields: { title: "Obchodník" } });
   expect(store.get(id)?.data).toMatchObject({ title: "Obchodník" });
   // Someone outside the company: no activity, which only an account has; their knowledge (colleagues record it) and the account part
@@ -43,6 +42,20 @@ it("shows any contact's profile: its card, edited in place through the directory
   // A contact has no frame of its own to open; a host without a graph offers none.
   expect(app.find("[data-content-detail-open]").exists()).toBe(false);
   expect(app.find("[data-content-detail-focus]").exists()).toBe(false);
+});
+
+it("a field still open when the panel moves on to another contact is saved to its own one", async () => {
+  type Editable = HTMLElement & { editor?: import("@tiptap/core").Editor };
+  const { store, change } = directory({ name: "Ota Dodavatel" }, true);
+  const app = await show(contactRow("Ota Dodavatel"), store, false);
+  await app.get('[data-contact-field="name"]').trigger("click");
+  const prose = await vi.waitFor(() => { const element = app.find<Editable>('[data-contact-field="name"] .ProseMirror').element; expect(element.editor).toBeDefined(); return element; });
+  await flushPromises();
+  prose.editor!.chain().focus("end").insertContent(" ml.").run();
+  await flushPromises();
+  await app.setProps({ row: { ...contactRow("Eva"), id: "99999999-9999-4999-8999-999999999999" } });
+  await vi.waitFor(() => expect(change).toHaveBeenCalled());
+  expect(change.mock.calls).toEqual([[id, { fields: { name: "Ota Dodavatel ml." } }]]);
 });
 
 it("shows a colleague's knowledge, a line of their activity and the account part, each linking „Vše →“ to the person page, and opens their pages", async () => {
@@ -88,4 +101,15 @@ it("shows a person's Aktivita in full and their Výskyty as Použito na and Vazb
   expect(usage.usage.mock.calls[0]![0]).toBe(id);
   expect(api.relations.mock.calls[0]![0]).toBe(id);
   expect(wrapper.findAll(".content-detail-part h4").map(heading => heading.text())).toEqual(["Použito na", "Vazby"]);
+});
+
+it("keeps loading the contact the reader switched to when the one before answers first", async () => {
+  const other = "99999999-9999-4999-8999-999999999999", answers = new Map<string, (value: ObjectDto) => void>();
+  const store = createLiveObjects({ get: objectId => new Promise<ObjectDto>(resolve => answers.set(objectId, resolve)), change: vi.fn() });
+  const app = await show(contactRow("Eva"), store);
+  await app.setProps({ row: { ...contactRow("Ota"), id: other } });
+  answers.get(id)!({ id, typeId: "atlas.contact", title: "Eva", version: 1, data: { name: "Eva" }, canEdit: false } as unknown as ObjectDto);
+  await flushPromises();
+  expect(app.findComponent({ name: "LoadingSkeleton" }).exists()).toBe(true);
+  expect(app.findComponent({ name: "EmptyState" }).exists()).toBe(false);
 });

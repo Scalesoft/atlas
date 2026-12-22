@@ -20,12 +20,12 @@ public sealed class SavedProfileStore(ISession session)
     {
         var assignment = await CurrentAiSettings.LoadAssignmentAsync(session, kind, ct);
         var rows = await session.QueryOver<AiSavedProfile>().Where(x => x.Kind == kind && x.ActiveTo == null)
-            .OrderBy(x => x.Name).Asc.ListAsync(ct);
+            .ListAsync(ct);
         if (rows.Count == 0) return new([], assignment is null ? null : AdministrationVersion.Format(assignment.ActiveFrom));
         var ids = rows.Select(x => x.RevisionId).Distinct().ToArray();
         var revisions = (await session.QueryOver<AiProfileRevision>().WhereRestrictionOn(x => x.Id).IsIn(ids).ListAsync(ct))
             .ToDictionary(x => x.Id);
-        return new(rows.Select(row => View(row, revisions[row.RevisionId], assignment)).ToArray(),
+        return new(rows.OrderBy(row => row.Name, CzechOrder.Titles).Select(row => View(row, revisions[row.RevisionId], assignment)).ToArray(),
             assignment is null ? null : AdministrationVersion.Format(assignment.ActiveFrom));
     }
 

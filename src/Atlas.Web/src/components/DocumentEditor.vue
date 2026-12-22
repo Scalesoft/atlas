@@ -131,6 +131,8 @@ import {
   type CollaborationStatus,
 } from "../collaboration";
 import { collaborationErrorText } from "../documentPresentation";
+import { deliverUnsent, holdUnsentText, releaseUnsentText, type UnsentText } from "../editor/unsentText";
+import type { UnsentSession } from "@atlas/markdown/collaboration/signalr";
 const props = defineProps<{
   value: MarkdownRichValue;
   readonly: boolean;
@@ -653,6 +655,7 @@ function discardSourceDraft() {
 watch(sourceAllowed, allowed => { if (!allowed && sourceTab.value) { settleSourceConfirmation(false); closeSource(); } });
 function publishStatus() {
   const state = controller?.state;
+  if (state?.pendingChanges === 0) answered = undefined;
   presence.update(sessionRequested.value && !joining.value && !joinError.value && state?.connection === "online"
     ? state.peers ?? [] : []);
   // One undo query per publication (a can() chain), sent only when the answer changes.
@@ -670,6 +673,7 @@ function publishStatus() {
     error: joinFailure.value ?? state?.error ?? null,
     projectionSave: state?.projectionSave ?? "local",
     currentVersion: lease.value?.currentVersion,
+    unsent: unsentOffline(),
   });
   // The editor renders no toolbar of its own (toolbar-presentation="hidden"); the wiki
   // lists these in its page menu, so there is one row of chrome above the document.
@@ -711,6 +715,7 @@ function currentValue() {
 }
 function detach() {
   changeHeld = false;
+  leaving = leavingText();
   presence.update([]);
   preserveValue();
   unsubscribe?.();
@@ -718,6 +723,55 @@ function detach() {
   controller = undefined;
   adapter.value = undefined;
   lease.value = undefined;
+}
+/**
+ * Typing the server has not acknowledged when its session loses the editor (COLL-1 to 5). Left with the connection alive it goes on in
+ * the background (`deliverUnsent`); with the connection down the reader is asked first (`resolveUnsent`); refused by the server it is
+ * held to copy. The value is taken while the session still answers and written as Markdown only when somebody copies it; a value that
+ * cannot be read or written is copied as plain text, never lost.
+ */
+function typedText(): UnsentText | undefined {
+  const typed = liveEditor()?.state.doc;
+  if (!typed || !props.pageId || !props.identity) return undefined;
+  let current: MarkdownRichValue | undefined;
+  try { current = controller!.getValue(); } catch { /* plain text below */ }
+  return { account: props.identity.id, pageId: props.pageId, title: props.documentTitle ?? "", markdown() {
+    try { return markdownProjection(current!, contentPlugins()); }
+    catch { return typed.textBetween(0, typed.content.size, "\n\n", "\n"); }
+  } };
+}
+/** The text of a session that is about to lose its editor: read while the editor still stands. */
+let leaving: UnsentText | undefined;
+const leavingText = () => ((controller?.state.pendingChanges ?? 0) > 0 ? typedText() : undefined);
+/** The text `unsentEdits` puts into the next session: held to copy only when there is none. */
+let returning: UnsentText | undefined;
+/** What the reader answered to `resolveUnsent`, for the changes unsent at that moment; what is typed after it is asked about again. */
+let answered: { pending: number; drop: boolean } | undefined;
+function unsentOffline() {
+  const state = controller?.state;
+  return !!state && state.pendingChanges > (answered?.pending ?? 0) && (state.connection === "reconnecting" || state.connection === "offline");
+}
+function onUnsent(session: UnsentSession) {
+  const text = leaving ?? typedText();
+  if (!text || (answered?.drop && session.pendingChanges <= answered.pending)) session.stop();
+  else deliverUnsent(session, text);
+}
+const unsentQuestion = shallowRef<(leave: boolean) => void>();
+/** Host guard before leaving: true when nothing typed waits behind a lost connection, or once the reader copied or dropped it. */
+function resolveUnsent(): Promise<boolean> {
+  if (!unsentOffline()) return Promise.resolve(true);
+  if (unsentQuestion.value) return Promise.resolve(false);
+  return new Promise(resolve => { unsentQuestion.value = resolve; });
+}
+async function answerUnsent(answer: "stay" | "copy" | "drop") {
+  if (answer === "copy") {
+    try { await navigator.clipboard.writeText(typedText()!.markdown()); }
+    catch { toast.error(t.toast.revokedTextCopyFailed); answer = "stay"; }
+  }
+  if (answer !== "stay") { answered = { pending: controller?.state.pendingChanges ?? 0, drop: answer === "drop" }; publishStatus(); }
+  const resolve = unsentQuestion.value;
+  unsentQuestion.value = undefined;
+  resolve?.(answer !== "stay");
 }
 function reloadPage() { window.location.reload(); }
 /**
@@ -762,10 +816,11 @@ async function configure() {
     const bundled = !bundleUsed && props.collaboration ? props.collaboration : undefined;
     bundleUsed = true;
     bundleOpening.value = !!bundled;
-    const opened = bundled && await openBundledCollaboration(bundled, props.identity);
+    const opened = bundled && await openBundledCollaboration(bundled, props.identity, onUnsent);
     // Without the bundle's state the editor joins as without a bundle: the page's own value shows meanwhile, not the skeleton.
     if (!opened) bundleOpening.value = false;
-    const result = opened || await joinPageCollaboration(props.pageId, props.identity, readingLive.value);
+    const result = opened || await (readingLive.value ? joinPageCollaboration(props.pageId, props.identity, true)
+      : joinPageCollaboration(props.pageId, props.identity, false, undefined, onUnsent));
     if (disposed || request !== attempt) return;
     // Without a controller the page's own value is the baseline.
     collaborationBaseline = controller
@@ -782,6 +837,7 @@ async function configure() {
     if (!disposed && request === attempt && readingLive.value) liveIdle.value = true;
     else if (!disposed && request === attempt) {
       joinFailure.value = ended ?? { kind: "collaboration", message: errorMessage(error), recoverable: true };
+      if (returning) holdUnsentText(returning);
       // The join was refused before a session began (a page opened during the deploy): nothing was typed into it.
       if (schemaMismatch.value) reloadStale();
     }
@@ -818,7 +874,7 @@ function observe(instance: MarkdownEditorController<"rich">) {
   else { publishStatus(); settleHydration(instance.state); unsentEdits.track(instance.state); restoreCaret(instance.state); }
 }
 /** What a session that ended (`[SUPERSEDED]`) left unsent: put back into the next session as text once it can be written. */
-const unsentEdits = createUnsentEdits(liveEditor);
+const unsentEdits = createUnsentEdits(liveEditor, { applied: () => { if (returning) releaseUnsentText(returning); returning = undefined; } });
 /** The caret of a writer whose session a replace ended: the next session mounts a new editor, which gets it back (typing goes on there). */
 let caret: KeptCaret | undefined;
 function restoreCaret(state: MarkdownEditorState) {
@@ -906,15 +962,17 @@ function providerFailed(error: NonNullable<MarkdownEditorState["error"]>) {
   // What was typed and never reached the server stays: on screen in the stand-in, and put back when the user joins again.
   const replaced = /\[(SUPERSEDED|FORBIDDEN)\]/.test(error.message);
   const pending = controller?.state.pendingChanges ?? 0;
-  if (unsentEdits.capture(replaced, controller?.state.pendingChanges ?? 0)) {
-    try { value.value = controller!.getValue(); valueStale = false; } catch { /* the stand-in keeps the last value */ }
-  }
+  const typed = leavingText();
+  if (pending) try { value.value = controller!.getValue(); valueStale = false; } catch { /* the stand-in keeps the last value */ }
+  if (unsentEdits.capture(replaced, pending)) returning = typed;
   const editor = liveEditor();
   caret = replaced && rejoin && editor?.view.hasFocus() ? keepCaret(editor.state.doc, editor.state.selection) : undefined;
   detach();
   joining.value = false;
+  if (typed && returning !== typed) holdUnsentText(typed);
   // A new generation (a colleague restored a version, replaced the source) opens by itself; the host names who did it (`reopened`).
   if (replaced && rejoin) { rejoinOf = error; void configure(); return; }
+  if (returning) holdUnsentText(returning);
   joinFailure.value = error;
   publishStatus();
   // The server of the new release refused a session that was open over the deploy: with every change acknowledged, load the new editor.
@@ -950,6 +1008,9 @@ watch(sharedCodeBlock, (value, previous) => {
   if (value && !previous) codeBlockGeneration.value++;
 });
 onBeforeUnmount(() => {
+  leaving = leavingText();
+  if (returning) holdUnsentText(returning);
+  unsentQuestion.value?.(false);
   if (detail.dirty.value) emit("detailDraft", false);
   if (sourceDirty.value) emit("sourceDraft", false);
   settleSourceConfirmation(false);
@@ -1203,6 +1264,8 @@ defineExpose({
   openSource,
   /** Discard / Continue for an unsaved page source draft; `true` when none remains. */
   resolveSourceDraft,
+  /** Stay / Discard / Copy and leave for typing that waits behind a lost connection; `true` when the reader may go. */
+  resolveUnsent,
   /** Drops the page source draft after the reader confirmed discarding all unsaved work. */
   discardSourceDraft,
   /** „Přesunout do trezoru“ for a password the publication check found (a `text` target); `true` once replaced. */
@@ -1309,6 +1372,8 @@ defineExpose({
       :message="sourceConfirmation?.apply ? shellMore.doc.sourceUnsaved : shellMore.doc.sourceUnsavedExcluded" :save-label="shellMore.doc.applyAndClose"
       @stay="chooseSource('continue')" @discard="chooseSource('discard')" @save="chooseSource('apply')" />
   </div>
+  <UnsavedChangesDialog :open="!!unsentQuestion" :message="shellMore.doc.unsentOffline" :save-label="shellMore.doc.copyAndLeave"
+    @stay="answerUnsent('stay')" @discard="answerUnsent('drop')" @save="answerUnsent('copy')" />
   <OpenApiDetailPanels :detail="detail" :change="detailChange" />
   <component :is="SecretReauthDialog" v-if="secretReauth.pending.value" :controller="secretReauth" />
   </div>

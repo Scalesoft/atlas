@@ -23,6 +23,8 @@ export interface IntentionsStrings {
   turnInto: (kind: string) => string
   /** The task list's kind in Změnit na… (the old toolbar's word). */
   tasks: string
+  /** The paragraph's kind in Změnit na…. */
+  paragraph: string
 }
 
 export const intentionsStrings: IntentionsStrings = registerMarkdownStrings('intentions', {
@@ -37,4 +39,5 @@ export const intentionsStrings: IntentionsStrings = registerMarkdownStrings('int
   duplicate: 'Duplikovat',
   turnInto: kind => `Změnit na: ${kind}`,
   tasks: 'Úkoly',
+  paragraph: 'Odstavec',
 } satisfies IntentionsStrings)

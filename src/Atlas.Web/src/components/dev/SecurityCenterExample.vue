@@ -373,7 +373,7 @@ const example = computed(() => {
         <SettingsSection title="AccessExceptionsList" description="access/AccessExceptionsList.vue — výjimky prostoru; každá otevře tentýž panel Kdo má přístup.">
           <AccessExceptionsList :exceptions="provoz.exceptions ?? []" :href="exceptionHref" />
         </SettingsSection>
-        <SettingsSection title="Sestavy" description="PrincipalAccessView seskupuje přístupy podle skutečné ikony a barvy prostoru (SettingsSection slot icon); jednu skupinu kreslí jeho část PrincipalAccessGroup (jen uvnitř něj, samostatně se nepoužívá). Výjimky a další zdroje se rozbalují pomocí InlineReveal; při hledání se otevřou automaticky. Provoz ukazuje obnovované ověření Hubu, trezor skutečný konec oprávnění. Proč má tento přístup vypíše všechny cesty, i slabší. ResourceAccessPanel je opačný pohled: lidé u jednoho zdroje." />
+        <SettingsSection title="Sestavy" description="PrincipalAccessView seskupuje přístupy podle skutečné ikony a barvy prostoru (SettingsSection slot icon); jednu skupinu kreslí jeho část PrincipalAccessGroup (jen uvnitř něj, samostatně se nepoužívá). Výjimky a další zdroje se rozbalují pomocí InlineReveal; při hledání se otevřou automaticky. Provoz ukazuje obnovované ověření Hubu, trezor skutečný konec oprávnění. Odkud tento přístup je vypíše všechny cesty, i slabší. ResourceAccessPanel je opačný pohled: lidé u jednoho zdroje." />
       </div>
     </div>
   </div>

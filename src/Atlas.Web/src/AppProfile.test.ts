@@ -183,6 +183,17 @@ describe('profile is a workspace page', () => {
     expect(app.find('.profile-page').exists()).toBe(false);
   });
 
+  it('saves unsaved account edits from the question on the way out', async () => {
+    const app = await start('#/profile/account');
+    await vi.waitFor(() => expect(app.find('input[autocomplete="name"]').exists()).toBe(true));
+    await app.get('input[autocomplete="name"]').setValue('Změněné jméno');
+    await app.get('.settings-back').trigger('click'); await flushPromises();
+    leaveButton('Uložit')!.click(); await settleLazyViews();
+    const saves = vi.mocked(fetch).mock.calls.filter(([path, init]) => String(path).endsWith('/api/profile/account') && init?.method === 'PUT');
+    expect(saves.map(([, init]) => JSON.parse(init!.body as string).displayName)).toEqual(['Změněné jméno']);
+    expect(app.find('.profile-page').exists()).toBe(false);
+  });
+
   it('guards leaveProfile through the UnsavedChangesDialog instead of a native confirm (finding 5)', async () => {
     const app = await start();
     await vi.waitFor(() => expect(app.find('textarea').exists()).toBe(true));

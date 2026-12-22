@@ -50,7 +50,7 @@ public sealed class GetObjectRelationsHandler(IContentAccess access, RelationRea
             .Select(id => graph.Nodes.TryGetValue(id, out var node) && node.Visible
                 ? new RelationNodeDto(id, node.TypeId, node.Title, node.SpaceId, node.SpaceName, true)
                 : new RelationNodeDto(id, null, null, null, null, false))
-            .OrderBy(node => node.Id != root).ThenBy(node => !node.Readable).ThenBy(node => node.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(node => node.Id)
+            .OrderBy(node => node.Id != root).ThenBy(node => !node.Readable).ThenBy(node => node.Title, CzechOrder.Titles).ThenBy(node => node.Id)
             .ToArray();
         var shown = query.Depth == 2 ? kept.Where(why.ContainsKey).Concat(Merged(kept.Where(edge => !why.ContainsKey(edge)))) : kept;
         return new ObjectRelations(nodes, shown.OrderBy(edge => edge.Kind, StringComparer.Ordinal).ThenBy(edge => edge.SourceId).ThenBy(edge => edge.TargetId)

@@ -7,6 +7,7 @@ using Atlas.Server.Features.Boards.LiveBlocks.Commands;
 using Atlas.Server.Features.Boards.LiveBlocks.Queries;
 using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Objects;
+using NHibernate;
 using NHibernate.Linq;
 using Wolverine;
 using ISession = NHibernate.ISession;
@@ -195,11 +196,14 @@ public static class BoardItemDocuments
     /// it, so its peers rejoin a document started from the new block: the row goes now and, after the commit, its peers are told (their access
     /// is refreshed, the authorizer finds no generation). A live write keeps the documents it holds and writes into them. The document's own
     /// propagation only marks what it saved.
+    /// <para>Edits not yet in the block are never deleted with the document: a delete keeps the row of a document that still has some
+    /// (its peers are told all the same), so restoring the item brings them back and asks for their propagation; a block written beside
+    /// them is refused (409 <c>collaboration_unsaved</c>).</para>
     /// </summary>
-    public static async Task SettleAsync(ISession session, AccessChanges access, DocumentAccessCoordinator documents, IReadOnlyList<BoardChange> changes,
-        CancellationToken ct)
+    public static async Task SettleAsync(ISession session, AccessChanges access, DocumentAccessCoordinator documents, Outbox outbox,
+        IReadOnlyList<BoardChange> changes, CancellationToken ct)
     {
-        var touched = changes.Where(change => change.ItemId is not null && (change.Type == "delete" || Writes(change)))
+        var touched = changes.Where(change => change.ItemId is not null && (change.Type is "delete" or "restore" || Writes(change)))
             .Select(change => change.ItemId!.Value).Distinct().ToArray();
         if (touched.Length == 0)
         {
@@ -208,7 +212,18 @@ public static class BoardItemDocuments
         var propagated = BoardItemPropagationScope.Current;
         var live = BoardItemLiveWriteScope.Current;
         var dropped = new HashSet<string>(StringComparer.Ordinal);
-        var states = await session.Query<BoardItemCollaboration>().Where(x => Uuids.In(x.ItemId, touched)).ToListAsync(ct);
+        // The items' rows, then the documents', as an append locks them (BoardItemDocumentHandler.LockAsync): what is decided below holds
+        // until the commit. A document is born under the board's row, which the batch holds.
+        var states = new List<BoardItemCollaboration>();
+        foreach (var itemId in await session.Query<BoardItemCollaboration>().Where(x => Uuids.In(x.ItemId, touched)).Select(x => x.ItemId).ToListAsync(ct))
+        {
+            // Not GetForUpdateAsync: it would read the item again and lose what the batch has just written into it.
+            await session.GetAsync<BoardItem>(itemId, LockMode.Upgrade, ct);
+            if (await session.GetForUpdateAsync<BoardItemCollaboration>(itemId, ct) is { } state)
+            {
+                states.Add(state);
+            }
+        }
         // A propagation of a generation that ended meanwhile (a batch beside the document) writes nothing over the batch that ended it.
         if (propagated is not null && touched.Contains(propagated.Document.ItemId)
             && !states.Any(state => state.ItemId == propagated.Document.ItemId && state.Generation == propagated.Document.Generation))
@@ -224,12 +239,32 @@ public static class BoardItemDocuments
                 state.LastSavedSequence = Math.Max(state.LastSavedSequence, Math.Min(propagated.Sequence, state.Sequence));
                 continue;
             }
-            if (live?.Holds(id) == true && !deleted && await live.WriteAsync(session, state, ct))
+            var unsaved = state.Sequence > state.LastSavedSequence;
+            if (!deleted && !changes.Any(change => Writes(change) && change.ItemId == state.ItemId))
             {
-                continue; // the batch's block (or text) is the document's next update, in this transaction
+                if (unsaved) // a restored item whose document kept its edits
+                {
+                    outbox.Enqueue(new PropagateBoardItem(state.ItemId, state.Generation), state.ItemId.ToString());
+                }
+                continue;
+            }
+            if (live?.Holds(id) == true && !deleted)
+            {
+                if (await live.WriteAsync(session, state, ct))
+                {
+                    continue; // the batch's block (or text) is the document's next update, in this transaction
+                }
+                unsaved = false; // the live write has saved the typing, or found it one the board never takes
+            }
+            if (unsaved && !deleted)
+            {
+                throw new ApiException(409, CollaborationCheckpoints.UnsavedMessage, "collaboration_unsaved");
             }
             dropped.Add(id.ToString());
-            await session.DeleteAsync(state, ct);
+            if (!unsaved)
+            {
+                await session.DeleteAsync(state, ct);
+            }
         }
         if (live is not null)
         {

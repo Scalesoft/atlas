@@ -31,6 +31,19 @@ async function open(override: Record<string, unknown> = {}, fullVersion = true) 
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.resetAllMocks(); document.body.innerHTML = ""; });
 
 describe("page history", () => {
+  it("shows three changed headings and keeps the rest behind one control", async () => {
+    const sections = Array.from({ length: 18 }, (_, i) => `Kapitola ${i + 1}`);
+    vi.mocked(historyApi.list).mockResolvedValue({ ...history(), items: [{ ...summary(3), changes: changes({ sections }) }, summary(2)] });
+    vi.mocked(historyApi.revision).mockImplementation(async (_, id) => revision(Number(id.split("-")[1])));
+    wrapper = mount(PageHistoryPanel, { props: props(), attachTo: document.body }); await flushPromises();
+    expect(wrapper.findAll(".history-section-chip")).toHaveLength(3);
+    const more = wrapper.get("[data-more-sections]");
+    expect(more.text()).toBe("+15");
+    expect(more.attributes("aria-expanded")).toBe("false");
+    await more.trigger("click");
+    expect(wrapper.findAll(".history-section-chip")).toHaveLength(18);
+    expect(wrapper.get("[data-more-sections]").attributes("aria-expanded")).toBe("true");
+  });
   it("opens the version selected in the article dock instead of the latest revision", async () => {
     const view = await open({ initialRevision: summary(2) }, false);
     expect(view.get('[data-revision="revision-2"]').attributes("aria-current")).toBe("true");
@@ -360,7 +373,7 @@ it("downloads the explicitly selected historical PDF and keeps its preview on fa
   await wrapper!.findAll(".history-version")[1]!.trigger("click"); await flushPromises();
   vi.mocked(downloadContentExport).mockRejectedValueOnce(new Error("PDF není dostupné."));
   await wrapper!.get("[data-history-pdf]").trigger("click"); await flushPromises();
-  expect(downloadContentExport).toHaveBeenCalledWith("pages", "page", "pdf", expect.objectContaining({ revisionId: "revision-2", coverDetails: ["revision"], name: expect.stringContaining("revize 2") }));
+  expect(downloadContentExport).toHaveBeenCalledWith("pages", "page", "pdf", expect.objectContaining({ revisionId: "revision-2", coverDetails: ["revision"], name: expect.stringContaining("verze 2") }));
   expect(wrapper!.text()).toContain("PDF není dostupné.");
   expect(wrapper!.get("[data-preview]").text()).toBe("historical-2");
 });

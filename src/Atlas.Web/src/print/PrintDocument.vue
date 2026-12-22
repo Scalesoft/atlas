@@ -62,9 +62,9 @@ onMounted(async () => {
       <p class="print-kicker">{{ snapshot.space }} · Dokumentace</p>
       <h1><InlineMarkdown :text="snapshot.title" /></h1>
       <dl v-if="['revision', 'state', 'revisionDate', 'exportedAt'].some(shows)" class="print-metadata">
-        <div v-if="shows('revision')"><dt>Revize dokumentu</dt><dd>{{ snapshot.version }}</dd></div>
-        <div v-if="shows('state')"><dt>Stav revize</dt><dd>{{ snapshot.isPublished ? 'Publikovaná' : 'Pracovní' }}</dd></div>
-        <div v-if="shows('revisionDate')"><dt>Datum revize</dt><dd>{{ date(snapshot.activeFrom) }}</dd></div>
+        <div v-if="shows('revision')"><dt>Verze dokumentu</dt><dd>{{ snapshot.version }}</dd></div>
+        <div v-if="shows('state')"><dt>Stav verze</dt><dd>{{ snapshot.isPublished ? 'Publikovaná' : 'Pracovní' }}</dd></div>
+        <div v-if="shows('revisionDate')"><dt>Datum verze</dt><dd>{{ date(snapshot.activeFrom) }}</dd></div>
         <div v-if="shows('exportedAt')"><dt>Exportováno</dt><dd>{{ date(snapshot.exportedAt) }}</dd></div>
       </dl>
       <p v-if="shows('pageId')" class="print-identity">ID stránky · {{ snapshot.pageId }}</p>

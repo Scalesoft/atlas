@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
-import { applyObjectChange, createLiveObjects, liveObjectOf, type LiveObject } from "./liveObjects";
+import { applyObjectChange, createLiveObjects, editOnto, liveObjectOf, type LiveObject } from "./liveObjects";
 import type { ObjectDto } from "./objectApi";
 
 const jana: LiveObject = { id: "c1", typeId: "atlas.contact", version: 3, title: "Jana", data: { name: "Jana", title: "Ředitelka" }, canEdit: true, available: true };
@@ -17,6 +17,27 @@ describe("applyObjectChange", () => {
     expect(applyObjectChange(jana, { objectId: "c1", version: 5, change: { fields: { title: "x" } } })).toBe("refresh");
     expect(applyObjectChange(jana, { objectId: "c1", version: 4, change: { operations: [] } })).toBe("refresh");
     expect(applyObjectChange({ ...jana, data: null }, { objectId: "c1", version: 4, change: { fields: {} } })).toBe("refresh");
+  });
+});
+
+describe("editOnto (two people in one list, BOARD-8)", () => {
+  const merged = (base: string[], mine: string[] | null, current: string[]) => editOnto({ emails: mine }, { emails: base }, { emails: current }).emails;
+
+  it.each([
+    ["each adds one: both stay", ["1"], ["1", "mine"], ["1", "theirs"], ["1", "theirs", "mine"]],
+    ["mine removed, theirs added", ["1", "2"], ["2"], ["1", "2", "3"], ["2", "3"]],
+    ["theirs removed, mine added", ["1", "2"], ["1", "2", "3"], ["2"], ["2", "3"]],
+    ["the same row edited by both: neither is lost", ["1"], ["1 mine"], ["1 theirs"], ["1 theirs", "1 mine"]],
+    ["a row edited in place keeps its place, the first one is the main one", ["1", "2"], ["1 mine", "2"], ["1", "2", "3"], ["1 mine", "2", "3"]],
+    ["reordered here, added there", ["1", "2"], ["2", "1"], ["1", "2", "3"], ["2", "1", "3"]],
+    ["added here, reordered there", ["1", "2"], ["1", "2", "3"], ["2", "1"], ["2", "1", "3"]],
+    ["the same one added by both, once", ["1"], ["1", "a@x.test"], ["1", "A@x.test"], ["1", "a@x.test"]],
+  ])("%s", (_name, base, mine, current, result) => { expect(merged(base, mine, current)).toEqual(result); });
+
+  it("clears a list only when nothing of anybody is left, and leaves a field that is no list as it was written", () => {
+    expect(merged(["1"], null, ["1"])).toBeNull();
+    expect(merged(["1"], null, ["1", "2"])).toEqual(["2"]);
+    expect(editOnto({ emails: ["a"], title: "Já" }, {}, { title: "Kolega" })).toEqual({ emails: ["a"], title: "Já" });
   });
 });
 
@@ -82,5 +103,17 @@ describe("createLiveObjects", () => {
     objects.seed(jana);
     await expect(objects.edit("c1", { emails: ["x"] })).rejects.toThrow("E-mail");
     expect(objects.get("c1")).toEqual(jana);
+  });
+
+  it("writes a list over what a colleague stored meanwhile, on the version it was merged with, and again when that one moved (BOARD-8)", async () => {
+    const get = vi.fn(async () => ({ ...dto, version: 5, data: { name: "Jana", emails: ["1", "b", "c"] } }) as unknown as ObjectDto);
+    const change = vi.fn<(id: string, payload: unknown, expected?: number) => Promise<{ version: number; duplicate: boolean }>>()
+      .mockRejectedValueOnce(new ApiError(409, "Objekt mezitím změnil někdo jiný.", "version_conflict")).mockResolvedValueOnce({ version: 6, duplicate: false });
+    const objects = createLiveObjects({ get, change });
+    // „b“ was heard while the field was open; „c“ is stored but not heard yet.
+    objects.seed({ ...jana, version: 4, data: { name: "Jana", emails: ["1", "b"] } });
+    await objects.edit("c1", { emails: ["1", "a"] }, { emails: ["1"] });
+    expect(change.mock.calls).toEqual([["c1", { fields: { emails: ["1", "b", "a"] } }, 4], ["c1", { fields: { emails: ["1", "b", "c", "a"] } }, 5]]);
+    expect(objects.get("c1")).toMatchObject({ version: 6, data: { emails: ["1", "b", "c", "a"] } });
   });
 });

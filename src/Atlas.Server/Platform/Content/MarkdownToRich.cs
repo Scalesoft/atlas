@@ -110,9 +110,19 @@ public static partial class MarkdownToRich
     [GeneratedRegex(@"^(?:atlas://pages/|/?#/pages/)(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})(?<heading>\?heading=[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$")]
     private static partial Regex PageLink();
 
-    // A history line „- 30. 10. 2026 — text“ (the MCP help's format): CommonMark reads "30." and "10." as two nested ordered lists.
-    [GeneratedRegex(@"^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+\d{1,2}\.[ \t]+\d{4})", RegexOptions.Multiline)]
+    // A history line „- 30. 10. 2026 — text“ (the MCP help's format), „3. 5. porada“ or „30. listopadu“: CommonMark reads "30." and "10."
+    // as ordered lists. The editor's LEADING_DATE (markdownInput.ts) is the same.
+    [GeneratedRegex(@"^([ \t]*(?:[-*+][ \t]+)?)(\d{1,2})\.([ \t]+(?:(?:0?[1-9]|1[0-2])\.(?=[ \t]|\d{4}|$)|(?:ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince)(?!\p{L})))",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingDate();
+
+    // A line's indent, its bullet or heading marker, and the number of an ordered item (a date with its year is none). The editor's LIST_LINE is the same.
+    [GeneratedRegex(@"^([ \t]*)((?:[-*+]|#{1,6})[ \t]+)?(?:([0-9]{1,9})\.(?=[ \t]|$)(?![ \t]+[0-9]{1,2}\.[ \t]*[0-9]{4}))?")]
+    private static partial Regex ListLine();
+
+    // A number an item's text starts with („2. 3. patro“): no list right inside the item. The editor's ITEM_TEXT_NUMBER is the same.
+    [GeneratedRegex(@"^([ \t]*[0-9]{1,9}\.[ \t]+[0-9]{1,2})\.")]
+    private static partial Regex ItemTextNumber();
 
     [GeneratedRegex(@"^[ \t]*(`{3,}|~{3,})")]
     private static partial Regex Fence();
@@ -199,8 +209,9 @@ public static partial class MarkdownToRich
         return conversion;
     }
 
-    /// <summary>A Czech date starting a line or a list item outside fenced code with its day escaped (<c>30\. 10. 2026</c>), as the
-    /// editor's writer stores it, so the line stays text and not two nested ordered lists.</summary>
+    /// <summary>A Czech date (its year is optional) starting a line or a list item outside fenced code with its day escaped (<c>30\. 10. 2026</c>), as the
+    /// editor's writer stores it, so the line stays text and not two nested ordered lists. A number that continues an ordered list
+    /// („1. přízemí“, „2. 3. patro“) is its item with the text „3. patro“, not a date. The editor's <c>escapeLeadingDates</c> (markdownInput.ts) is the same.</summary>
     private static string EscapeLeadingDates(string markdown)
     {
         if (!LeadingDate().IsMatch(markdown))
@@ -209,15 +220,42 @@ public static partial class MarkdownToRich
         }
         var lines = markdown.Split('\n');
         string? fence = null;
+        var blank = false;
+        // The last item of each open ordered list.
+        var items = new List<(int Indent, int Number)>();
         for (var i = 0; i < lines.Length; i++)
         {
             if (Fence().Match(lines[i]) is { Success: true } open && (fence is null || open.Groups[1].Value.StartsWith(fence, StringComparison.Ordinal)))
             {
                 fence = fence is null ? open.Groups[1].Value : null;
             }
+            else if (fence is null && string.IsNullOrWhiteSpace(lines[i]))
+            {
+                blank = true;
+            }
             else if (fence is null)
             {
-                lines[i] = LeadingDate().Replace(lines[i], @"$1$2\.$3");
+                var match = ListLine().Match(lines[i]);
+                var lead = match.Groups[1].Length;
+                var indent = lead + match.Groups[2].Length;
+                int? number = match.Groups[3].Success ? int.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture) : null;
+                var continues = !match.Groups[2].Success && items.Exists(x => x.Indent == indent && x.Number + 1 == number);
+                var date = LeadingDate().IsMatch(lines[i]);
+                var item = number is not null && (continues || !date);
+                // A line right below an item continues its text; a bullet, a heading, another item and text after a blank line end the lists at their indent.
+                if (match.Groups[2].Success || item || blank)
+                {
+                    items.RemoveAll(x => x.Indent >= lead);
+                }
+                if (item)
+                {
+                    items.Add((indent, number!.Value));
+                }
+                blank = false;
+                if (date)
+                {
+                    lines[i] = continues ? ItemTextNumber().Replace(lines[i], @"$1\.") : LeadingDate().Replace(lines[i], @"$1$2\.$3");
+                }
             }
         }
         return string.Join('\n', lines);

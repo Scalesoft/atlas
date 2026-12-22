@@ -21,11 +21,12 @@ public sealed class GetSpaceDraftsHandler
     public async Task<SpaceDraftList> Handle(GetSpaceDrafts query, CancellationToken ct)
     {
         var actor = await m_access.LockActorAsync(query.SpaceId, ct);
+        // First, so a space the account cannot see answers 404 as one that does not exist.
+        await m_access.RequireSpaceAsync(query.SpaceId, SpaceRole.Reader, ct);
         if (!await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
         {
             throw new ApiException(403, "Koncepty může schvalovat pouze správce wiki.");
         }
-        await m_access.RequireSpaceAsync(query.SpaceId, SpaceRole.Admin, ct);
         ValidateFilters(query);
 
         Page page = null!;
@@ -45,8 +46,9 @@ public sealed class GetSpaceDraftsHandler
         var authorRows = await rows.Clone()
             .Select(Projections.Distinct(Projections.ProjectionList()
                 .Add(Projections.Property(() => author.Id)).Add(Projections.Property(() => author.DisplayName))))
-            .OrderBy(() => author.DisplayName).Asc.ThenBy(() => author.Id).Asc.ListAsync<object[]>(ct);
-        var authors = authorRows.Select(row => new SpaceDraftAuthor((Guid)row[0], (string)row[1])).ToArray();
+            .ListAsync<object[]>(ct);
+        var authors = authorRows.Select(row => new SpaceDraftAuthor((Guid)row[0], (string)row[1]))
+            .OrderBy(x => x.Name, CzechOrder.Titles).ThenBy(x => x.Id).ToArray();
         if (!string.IsNullOrWhiteSpace(query.Query))
         {
             rows = rows.And(Restrictions.InsensitiveLike(Projections.Property(() => current.Title), query.Query.Trim(), MatchMode.Anywhere));

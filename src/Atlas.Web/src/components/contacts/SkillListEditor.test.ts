@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { defineComponent, h } from "vue";
 import SkillListEditor from "./SkillListEditor.vue";
+import { hasUnsavedWork } from "../../lib/unsavedWork";
+import { createDirtyGuard, provideDirtyGuard } from "../settings/dirtyGuard";
 import type { ContactSkill, ContactSkills } from "../../contacts/skillApi";
 
 let wrapper: VueWrapper | undefined;
@@ -48,4 +51,26 @@ it("adds several topics typed at once and a suggestion with one click; Esc with 
   await wrapper!.get("[data-skill-editor]").trigger("keydown", { key: "Escape" });
   expect(wrapper!.emitted("close")).toBeUndefined();
   expect(document.body.textContent).toContain("Neuložené změny");
+});
+
+it("holds unsaved levels for the surface it lives in: the question saves or discards them", async () => {
+  const guard = createDirtyGuard();
+  const save = vi.fn(async () => skills);
+  wrapper = mount(defineComponent({
+    setup() { provideDirtyGuard(guard); return () => h(SkillListEditor, { skills, api: { save, topics: vi.fn(async () => ({ items: [] })) } }); },
+  }), { attachTo: document.body });
+  await row("C#").trigger("keydown", { key: "2" });
+  expect(guard.dirty.value).toBe(true);
+  expect(guard.canSave.value).toBe(true);
+  await guard.save();
+  expect(save).toHaveBeenCalledTimes(1);
+  guard.discard();
+  await flushPromises();
+  expect(guard.dirty.value).toBe(false);
+  expect(row("C#").findAll(".skill-editor-level.on")).toHaveLength(4);
+  wrapper.unmount();
+  // Without such a surface (the contact's dock) the tab asks before it closes.
+  editor();
+  await row("C#").trigger("keydown", { key: "2" });
+  expect(hasUnsavedWork()).toBe(true);
 });

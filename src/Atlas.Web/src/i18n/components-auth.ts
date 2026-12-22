@@ -16,7 +16,7 @@ const cs = {
     busy: "Obnovujeme…",
     submit: "Obnovit přístup správce",
     unavailable: "Obnova není nyní dostupná. Postupujte podle instrukcí serveru výše.",
-    reload: "Načíst znovu",
+    reload: "Zkusit znovu",
     back: "Zpět k přihlášení",
   },
   identity: {

@@ -281,6 +281,9 @@ export function put<T>(path: string, body: unknown) {
 }
 /** How fetch reports a refused or dropped connection: the browser's own English TypeError (Chromium, Firefox, Safari). */
 const networkFailure = /failed to fetch|networkerror|load failed|network request failed/i;
+/** A failure that says nothing about what was sent (a lost request, the server's own error): the same request may go through later. */
+export const isTransientFailure = (error: unknown) =>
+  error instanceof TypeError && networkFailure.test(error.message) || error instanceof ApiError && error.status >= 500;
 export function errorMessage(error: unknown) {
   // Only the shown text changes: callers still tell a network failure from an ApiError by its type.
   if (error instanceof TypeError && networkFailure.test(error.message))

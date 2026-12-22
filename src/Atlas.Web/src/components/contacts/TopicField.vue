@@ -83,7 +83,7 @@ defineExpose({ focus: () => (field.value?.$el as HTMLInputElement | undefined)?.
   background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color var(--atlas-motion-fast) var(--atlas-ease-out); }
 .topic-field-options button[data-first] { background: var(--state-active-row-bg, var(--hover)); }
 .topic-field-options small { color: var(--muted); }
-.topic-field-new { color: var(--muted) !important; }
+.topic-field-options .topic-field-new { justify-content: flex-start; color: var(--muted); }
 @media (hover: hover) and (pointer: fine) { .topic-field-options button:hover { background: var(--hover); } }
 .topic-field-options button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>

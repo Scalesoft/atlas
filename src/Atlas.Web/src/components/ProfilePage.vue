@@ -8,6 +8,7 @@ import { markdownInitials } from "@atlas/markdown/core/userColor";
 import { themedUserColor } from "../live/collaboratorColors";
 import t from "../i18n/profile";
 import pt from "../i18n/people";
+import shell from "../i18n/settings-shell";
 import { liveObjects } from "../objects/liveObjects";
 import { hideObjectDetail, openDetailId } from "../objects/objectDetail";
 import { contactTypeId, type ContactData } from "../contacts/contactData";
@@ -35,11 +36,13 @@ import { Input } from "./ui/input";
 import ChoiceCards from "./settings/ChoiceCards.vue";
 import ConfirmDialog from "./settings/ConfirmDialog.vue";
 import ConflictNote from "./settings/ConflictNote.vue";
+import { conflictText, mergeDraft } from "./settings/useSettingsDocument";
 import EmptyState from "./settings/EmptyState.vue";
 import ErrorState from "./settings/ErrorState.vue";
 import LoadingNote from "./settings/LoadingNote.vue";
 import OptionPills from "./settings/OptionPills.vue";
 import SaveBar from "./settings/SaveBar.vue";
+import { createDirtyGuard, provideDirtyGuard } from "./settings/dirtyGuard";
 import SettingsPage from "./settings/SettingsPage.vue";
 import SettingsRow from "./settings/SettingsRow.vue";
 import SettingsSection from "./settings/SettingsSection.vue";
@@ -103,10 +106,10 @@ const emit = defineEmits<{
 type SectionGroup = "person" | "access" | "account";
 const sectionGroups: { id: SectionGroup; label: string }[] = [{ id: "person", label: pt.groups.person }, { id: "access", label: ct.profilePage.navAccess }, { id: "account", label: ct.profilePage.navAccount }];
 const sections: { id: ProfileTab; label: string; icon: string; description: string; group?: SectionGroup }[] = [
-  { id: "overview", label: pt.sections.overview, icon: "layout-dashboard", group: "person", description: pt.descriptions.overview },
-  { id: "knowledge", label: pt.sections.knowledge, icon: "star", group: "person", description: pt.descriptions.knowledge },
+  { id: "overview", label: pt.sections.overview, icon: "layout-dashboard", group: "person", description: ct.profilePage.overviewDescription },
+  { id: "knowledge", label: pt.sections.knowledge, icon: "star", group: "person", description: ct.profilePage.knowledgeDescription },
   { id: "activity", label: ct.profilePage.activity, icon: "activity", group: "person", description: ct.profilePage.activityDescription },
-  { id: "mentions", label: pt.sections.mentions, icon: "link", group: "person", description: pt.descriptions.mentions },
+  { id: "mentions", label: pt.sections.mentions, icon: "link", group: "person", description: ct.profilePage.mentionsDescription },
   { id: "visits", label: ct.profilePage.visits, icon: "history", group: "person", description: ct.profilePage.visitsDescription },
   { id: "account", label: ct.profilePage.accountAndAppearance, icon: "account", group: "account", description: ct.profilePage.accountDescription },
   { id: "security", label: ct.profilePage.security, icon: "shield-check", group: "account", description: ct.profilePage.securityDescription },
@@ -175,11 +178,14 @@ const account = ref<ProfileAccount>();
 const name = ref(""), email = ref(""), error = ref(""), conflict = ref(""), saveError = ref("");
 const loading = ref(false), pending = ref(false);
 const changed = computed(() => !!account.value && (name.value !== account.value.displayName || email.value !== (account.value.email ?? "")));
-const childDirty = reactive({ password: false, identities: false, tokens: false, ai: false });
+const childDirty = reactive({ password: false, identities: false, ai: false });
+// What a section holds by itself (the form of a new token, its secret, knowledge being edited), as in Správa wiki.
+const guard = createDirtyGuard();
+provideDirtyGuard(guard);
 const childBusy = reactive({ password: false, identities: false, tokens: false, ai: false });
 const aiSection = ref<InstanceType<typeof AiPreferencesSection>>();
 const busy = computed(() => pending.value || Object.values(childBusy).some(Boolean));
-watch(() => changed.value || Object.values(childDirty).some(Boolean), (value) => emit("dirty", value), { flush: "sync" });
+watch(() => changed.value || guard.dirty.value || Object.values(childDirty).some(Boolean), (value) => emit("dirty", value), { flush: "sync" });
 watch(busy, (value) => emit("busy", value), { flush: "sync" });
 let request: AbortController | undefined;
 async function loadAccount() {
@@ -232,8 +238,21 @@ async function saveAccount() {
     emit("accountSaved", result.displayName);
   } catch (failure) {
     if (current.signal.aborted) return;
-    if (failure instanceof ApiError && failure.status === 409) conflict.value = ct.profilePage.conflict;
-    else saveError.value = errorMessage(failure);
+    const before = account.value;
+    const stored = failure instanceof ApiError && failure.status === 409 ? await api<ProfileAccount>("/profile/account", { signal: current.signal }).catch(() => undefined) : undefined;
+    if (current.signal.aborted) return;
+    if (!stored || stored.version === before.version) { saveError.value = errorMessage(failure); return; }
+    // Saved elsewhere meanwhile: the current account comes in and what was typed stays on top of it.
+    const fields = (value: ProfileAccount) => ({ displayName: value.displayName, email: value.email ?? "" });
+    const both: string[] = [];
+    const merged = mergeDraft(fields(before), { displayName: name.value, email: email.value }, fields(stored), ([field]) => both.push(field === "email" ? ct.profilePage.contactEmail : ct.profilePage.displayName)) as ReturnType<typeof fields>;
+    account.value = stored;
+    name.value = merged.displayName;
+    email.value = merged.email;
+    if (changed.value) {
+      conflict.value = conflictText(both);
+      saveError.value = shell.conflict.notSaved;
+    }
   } finally {
     if (!current.signal.aborted) pending.value = false;
   }
@@ -243,6 +262,7 @@ function cancelAccount() {
   name.value = account.value.displayName;
   email.value = account.value.email ?? "";
   saveError.value = "";
+  conflict.value = "";
 }
 // Reloading over a draft asks first (ConfirmDialog), never window.confirm.
 const confirmReload = ref(false);
@@ -385,13 +405,15 @@ const visitsRefresh = ref(0);
 
 // Leaving a section or the profile with a draft asks explicitly, with a real save where there is one.
 const sectionDirty = computed(() => {
+  if (guard.dirty.value) return true;
   if (accountPage.value) return changed.value || props.appearanceDirty;
   if (props.tab === "security") return childDirty.password || childDirty.identities;
-  if (props.tab === "api") return childDirty.tokens;
   if (props.tab === "ai") return childDirty.ai;
   return false;
 });
-const canSaveSection = computed(() => accountPage.value || props.tab === "ai");
+// What the guard holds may say what is lost; the drafts beside it (the account, the appearance, the password, AI) are the plain question. Once nothing is unsaved the text stays while the dialog fades out.
+const unsavedMessage = computed<string | undefined>((before) => (guard.dirty.value ? guard.message.value : sectionDirty.value ? undefined : before));
+const canSaveSection = computed(() => (guard.dirty.value ? guard.canSave.value : accountPage.value || props.tab === "ai"));
 // Without an AI capability a section that holds no draft has nothing to show any more.
 watch(aiAvailable, (value) => { if (!value && props.tab === "ai" && !childDirty.ai && !locked.value) emit("navigate", "account"); });
 const locked = computed(() => busy.value || props.appearancePending);
@@ -443,14 +465,14 @@ function proceedPending() {
   else emit("back");
 }
 function discardAndLeave() {
+  guard.discard();
   if (accountPage.value) {
     cancelAccount();
     if (props.appearanceDirty) emit("cancelAppearance");
   } else if (props.tab === "security") {
     childDirty.password = false;
     childDirty.identities = false;
-  } else if (props.tab === "api") childDirty.tokens = false;
-  else if (props.tab === "ai") aiSection.value?.discard();
+  } else if (props.tab === "ai") aiSection.value?.discard();
   proceedPending();
 }
 function waitAppearanceSaved(): Promise<void> {
@@ -466,29 +488,37 @@ function waitAppearanceSaved(): Promise<void> {
     );
   });
 }
-async function saveAndLeave() {
+/** Saves what the open section holds; false when something was refused and stays unsaved. */
+async function saveSection() {
   dialogSaving.value = true;
   try {
+    await guard.save();
+    if (guard.dirty.value) return false;
     if (accountPage.value) {
       // Both halves save as their own bars do: the account first, then the appearance; a refusal stays here.
       if (changed.value) {
         await saveAccount();
-        if (conflict.value || saveError.value) return;
+        if (conflict.value || saveError.value) return false;
       }
       if (props.appearanceDirty) {
         emit("saveAppearance");
         await waitAppearanceSaved();
-        if (props.appearanceError) return;
+        if (props.appearanceError) return false;
       }
     } else if (props.tab === "ai") {
-      if (!(await aiSection.value?.save())) return;
+      if (!(await aiSection.value?.save())) return false;
     }
-    // Security and API drafts live inside their own forms; leaving discards them like "Zahodit".
+    // Security drafts live inside their own forms; leaving discards them like "Zahodit".
+    return true;
   } finally {
     dialogSaving.value = false;
   }
-  proceedPending();
 }
+async function saveAndLeave() {
+  if (await saveSection()) proceedPending();
+}
+/** For the shell's question on the way out of the profile: the same answers as between its sections. */
+defineExpose({ canSave: canSaveSection, message: unsavedMessage, save: saveSection });
 </script>
 
 <template>
@@ -539,7 +569,7 @@ async function saveAndLeave() {
           <div class="profile-block" data-profile-section="account">
             <LoadingNote v-if="loading && !account" :label="ct.profilePage.loadingAccount" />
             <ErrorState v-if="error" :title="ct.profilePage.accountFailed" :text="error" :busy="loading" @retry="reloadAccount" />
-            <ConflictNote v-if="conflict" :text="conflict" :reload-label="ct.profilePage.reloadLabel" :busy="loading || pending" data-account-conflict @reload="reloadAccount" @dismiss="conflict = ''" />
+            <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || pending" data-account-conflict @reload="cancelAccount" @dismiss="conflict = ''" />
             <SettingsSection v-if="account" :title="ct.profilePage.navAccount">
               <SettingsRow v-slot="{ id, describedBy }" icon="account" :label="ct.profilePage.displayName" :help="account.canEditDisplayName ? ct.profilePage.nameHelpEditable : ct.profilePage.nameHelpManaged">
                 <Input :id="id" v-model="name" autocomplete="name" required maxlength="200" :readonly="!account.canEditDisplayName" :aria-describedby="describedBy" :disabled="pending || loading" data-profile-name />
@@ -635,12 +665,12 @@ async function saveAndLeave() {
 
         <LoadingNote v-else-if="apiCatalogLoading && !apiCatalog" :label="ct.profilePage.loadingApi" />
         <ErrorState v-else-if="apiCatalogError && !apiCatalog" :title="ct.profilePage.apiFailed" :text="apiCatalogError" :busy="apiCatalogLoading" @retry="loadApiCatalog" />
-        <PersonalApiTokens v-else :initial-catalog="apiCatalog" :account-href="ownAccountHref" @catalog-updated="apiCatalog = $event" @dirty="childDirty.tokens = $event" @busy="childBusy.tokens = $event" />
+        <PersonalApiTokens v-else :initial-catalog="apiCatalog" :account-href="ownAccountHref" @catalog-updated="apiCatalog = $event" @busy="childBusy.tokens = $event" />
       </SettingsPage>
       </Transition>
     </SettingsShell>
 
-    <UnsavedChangesDialog :open="pendingNav !== null" :saving="dialogSaving" :can-save="canSaveSection" @stay="pendingNav = null" @discard="discardAndLeave" @save="saveAndLeave" />
+    <UnsavedChangesDialog :open="pendingNav !== null" :saving="dialogSaving" :can-save="canSaveSection" :message="unsavedMessage" @stay="pendingNav = null" @discard="discardAndLeave" @save="saveAndLeave" />
     <ConfirmDialog :open="confirmReload" :title="ct.profilePage.reloadTitle" :confirm-label="ct.profilePage.reloadConfirm" confirm-icon="refresh" @confirm="reloadDiscarding" @cancel="confirmReload = false">
       <p>{{ ct.profilePage.reloadText }}</p>
     </ConfirmDialog>

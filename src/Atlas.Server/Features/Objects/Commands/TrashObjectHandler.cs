@@ -28,11 +28,14 @@ public sealed class TrashObjectHandler
         m_relay = relay;
     }
 
-    public async Task Handle(TrashObject command, CancellationToken ct)
+    public Task Handle(TrashObject command, CancellationToken ct) => TrashAsync(command.ObjectId, false, ct);
+
+    /// <summary><paramref name="merged"/>: a merge moves the source's account to the target, so no active account is left without its contact.</summary>
+    public async Task TrashAsync(Guid objectId, bool merged, CancellationToken ct)
     {
-        var spaceId = await m_session.QueryOver<ContentResource>().Where(x => x.Id == command.ObjectId).Select(x => x.SpaceId).SingleOrDefaultAsync<Guid?>(ct);
+        var spaceId = await m_session.QueryOver<ContentResource>().Where(x => x.Id == objectId).Select(x => x.SpaceId).SingleOrDefaultAsync<Guid?>(ct);
         var actor = await m_access.LockActorAsync(spaceId, ct);
-        var envelope = await m_session.GetForUpdateAsync<ContentResource>(command.ObjectId, ct);
+        var envelope = await m_session.GetForUpdateAsync<ContentResource>(objectId, ct);
         if (envelope is not { TrashedAt: null } || m_types.Find(envelope.TypeId) is not { } type)
         {
             throw ObjectErrors.NotFound();
@@ -51,6 +54,11 @@ public sealed class TrashObjectHandler
         if (envelope.Scope == ObjectScopes.Private && envelope.OwnerId != actor.Id)
         {
             throw ObjectErrors.ReadOnly();
+        }
+        if (!merged && type is Contacts.ContactObjectType people && await people.IsActivePersonAsync(envelope, ct)
+            && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
+        {
+            throw Contacts.Domain.ContactErrors.ActiveAccount();
         }
         if (type is not IObjectChangeHandler)
         {

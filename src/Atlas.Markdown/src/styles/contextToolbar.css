@@ -4,7 +4,9 @@
   color: var(--text, #102f36); font-family: var(--font-sans, Inter, ui-sans-serif, sans-serif);
 }
 .md-context-toolbar { flex-wrap: wrap; width: max-content; max-width: calc(100vw - 24px); }
-:is(.md-editor .bubble-menu, .md-context-toolbar) .bb-danger { color: var(--red, #b83e46); }
+/* One way to draw a delete: neutral at rest, as the other actions, red on hover and focus, as a menu's destructive row. */
+:is(.md-editor .bubble-menu, .md-context-toolbar) .bb-danger-hover:focus-visible { color: var(--chip-red-fg, #a62d38); background: color-mix(in oklab, var(--red, #b83e46) 10%, transparent); }
+@media (hover: hover) and (pointer: fine) { :is(.md-editor .bubble-menu, .md-context-toolbar) .bb-danger-hover:hover:not(:disabled) { color: var(--chip-red-fg, #a62d38); background: color-mix(in oklab, var(--red, #b83e46) 10%, transparent); } }
 :is(.md-editor .bubble-menu, .md-context-toolbar) .bb[aria-expanded=true] { background: var(--accent-soft, #e3f4f7); color: var(--chip-accent-fg, #164f5a); }
 /* Surface (background/border/radius/shadow) comes from the shared rule in controls.css that
    covers every popover-shaped surface — .bb-popover, .link-popover, .md-context-popover,

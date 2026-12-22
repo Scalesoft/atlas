@@ -59,8 +59,8 @@ const key: InjectionKey<SettingsRouter> = Symbol("settings-router");
 export interface SettingsRouteOptions {
   /**
    * Asked before the route moves to another hash of this surface (a link, the nav, Back). Returning
-   * false keeps the current page: the address is put back and the caller asks the user (unsaved
-   * changes), then continues with `visit`. Hashes outside the surface belong to the application shell.
+   * false keeps the current page and the caller asks the user (unsaved changes), then continues with
+   * `visit`. A refused link or `navigate` never touches the address; after Back it is put back. Hashes outside the surface belong to the application shell.
    */
   guard?: (target: string) => boolean;
 }
@@ -70,23 +70,32 @@ export function provideSettingsRoute(base: string, options: SettingsRouteOptions
   const prefix = base.startsWith("#") ? base : `#${base}`;
   const hash = ref(typeof location === "undefined" ? "" : location.hash);
   const within = (value: string) => value === prefix || value.startsWith(`${prefix}/`) || value.startsWith(`${prefix}?`);
+  const pathOf = (value: string) => value.split("?", 1)[0];
+  // Query changes (filters) never leave the page, so they never ask.
+  const refused = (next: string) => !!options.guard && within(next) && within(hash.value) && pathOf(next) !== pathOf(hash.value) && !options.guard(next);
   let bypass: string | undefined;
   const sync = () => {
     const next = location.hash;
     if (next === hash.value) return;
     const forced = bypass === next;
     bypass = undefined;
-    const pathOf = (value: string) => value.split("?", 1)[0];
-    // Query changes (filters) never leave the page, so they never ask.
-    if (!forced && options.guard && within(next) && within(hash.value) && pathOf(next) !== pathOf(hash.value) && !options.guard(next)) {
+    if (!forced && refused(next)) {
       history.pushState(history.state, "", hash.value);
       return;
     }
     hash.value = next;
   };
+  // A link is refused before the address moves: neither the history nor the shell learns a page nobody went to.
+  const click = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.("a[href^='#']");
+    if (link && !link.hasAttribute("target") && refused(link.getAttribute("href")!)) event.preventDefault();
+  };
+  document.addEventListener("click", click);
   window.addEventListener("hashchange", sync);
   window.addEventListener("popstate", sync);
   onBeforeUnmount(() => {
+    document.removeEventListener("click", click);
     window.removeEventListener("hashchange", sync);
     window.removeEventListener("popstate", sync);
   });
@@ -97,8 +106,9 @@ export function provideSettingsRoute(base: string, options: SettingsRouteOptions
     href: (path, query) => buildSettingsHash(base, path, query),
     navigate(path, query) {
       const target = buildSettingsHash(base, path, query);
-      if (target === location.hash) return;
+      if (target === location.hash || refused(target)) return;
       // A real hash navigation: the shell's history handling (popstate) sees it like a clicked link.
+      bypass = target;
       location.hash = target;
       sync();
     },

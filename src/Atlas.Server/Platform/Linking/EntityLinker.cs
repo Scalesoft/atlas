@@ -46,7 +46,7 @@ public sealed class EntityLinker(PlaceNames names, PlaceLexiconCache places)
     /// <summary>The candidates of <paramref name="occurrence"/> the actor may see, best first: the most linked in the place, then by name.</summary>
     public static IReadOnlyList<ReferenceCandidate> Visible(ContentOccurrence occurrence, PlaceLexicon actor) => occurrence.Candidates
         .Select(key => actor.Entities.GetValueOrDefault(key)).OfType<PlaceEntity>()
-        .OrderByDescending(entity => entity.Uses).ThenBy(entity => entity.Label, StringComparer.CurrentCulture).ThenBy(entity => entity.Hint, StringComparer.CurrentCulture)
+        .OrderByDescending(entity => entity.Uses).ThenBy(entity => entity.Label, CzechOrder.Titles).ThenBy(entity => entity.Hint, CzechOrder.Titles)
         .Select(entity => new ReferenceCandidate(entity.Id, entity.Label, entity.Hint)).ToArray();
 
     /// <summary>What the core decides for the actor: a whole name of one visible person a chip, of several an unresolved chip, else an

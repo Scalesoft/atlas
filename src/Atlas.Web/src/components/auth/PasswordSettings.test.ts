@@ -56,4 +56,16 @@ describe("own password security", () => {
     expect(inputs[2]!.attributes("aria-invalid")).toBe("true");
     expect(post).not.toHaveBeenCalled();
   });
+  it("says at the field what is missing instead of the browser's bubble", async () => {
+    vi.mocked(api).mockResolvedValue({ hasBuiltinCredential: true, credentialState: "active" });
+    wrapper = mount(PasswordSettings);
+    await flushPromises();
+    await wrapper.get("[data-password-change]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("form").attributes("novalidate")).toBeDefined();
+    await wrapper.findAll("form input")[1]!.setValue("short");
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.findAll('form [role="alert"]').map((alert) => alert.text())).toEqual(["Vyplňte toto pole.", "Zadejte alespoň 12 znaků.", "Vyplňte toto pole."]);
+    expect(post).not.toHaveBeenCalled();
+  });
 });

@@ -7,7 +7,7 @@ const en: HomeMessages = {
   cards: "Overview",
   showAll: "Show all",
   showAllOf: (title: string) => `Show all: ${title}`,
-  retry: "Try again",
+  retry: "Retry",
   loadFailed: (title: string) => `${title} could not be loaded`,
   loading: (title: string) => `Loading: ${title}…`,
   changes: {
@@ -29,7 +29,7 @@ const en: HomeMessages = {
     aiMarkTitle: "A change with AI; the author stays the person AI acted for.",
   },
   recent: {
-    title: "Recently visited",
+    title: "Recent",
     emptyTitle: "You have not opened anything yet",
     emptyHint: "Pages you open will be here to come back to.",
     openPage: (title: string) => `Open ${title}`,

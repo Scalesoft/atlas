@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import type { Editor } from '@tiptap/core'
 import { MarkdownEditor, type MarkdownPlugin } from '../index'
+import { createMarkdownTableField } from '../core/tableField'
 
 let app: App
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} }) })
@@ -30,4 +31,28 @@ it('the table\'s bar is a toolbar like the others: arrows, Home and End move bet
   key('End'); expect(document.activeElement).toBe(buttons.at(-1))
   // The table's bubble menus update on a timer: let it run while the editor still stands.
   await new Promise(resolve => setTimeout(resolve, 300))
+})
+
+it('a table edited in a component\'s panel gets the same bar, without the bin of the table and without the cell menu, until it goes', async () => {
+  let editor!: Editor
+  const plugins: MarkdownPlugin[] = [{ id: 'test.field', apiVersion: 1, create: () => ({ onAttach: context => { editor = context.editor } }) }]
+  const host = document.createElement('div'); document.body.append(host)
+  app = createApp({ render: () => h(MarkdownEditor, { modelValue: 'Text', ariaLabel: 'Page', plugins }) })
+  app.mount(host); await nextTick()
+  const field = createMarkdownTableField(host, { editor, grid: [['', 'A'], ['x', '1']], label: 'Data', maxRows: 9, maxColumns: 9, maxLength: 99, columnName: index => `S${index}` })
+  field.focus()
+  const bar = await vi.waitFor(() => { const element = document.querySelector<HTMLElement>('[data-testid=table-menu]'); expect(element?.querySelector('button')).toBeTruthy(); return element! })
+  expect(bar.querySelector('[data-testid=table-row-menu-trigger]')).toBeTruthy()
+  expect(bar.querySelector('[data-testid=table-delete]')).toBeNull()
+  expect(document.querySelector('[data-testid=cell-menu-trigger]')).toBeNull()
+  // Esc is the open menu's first: a panel holding the table (a chart's data on a board) closes with the next one.
+  const row = bar.querySelector<HTMLButtonElement>('[data-testid=table-row-menu-trigger]')!
+  expect(row.closest('[data-md-own-escape]')).toBeNull()
+  row.click(); await nextTick()
+  expect(row.closest('[data-md-own-escape]')).toBe(bar)
+  row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await nextTick()
+  expect(row.closest('[data-md-own-escape]')).toBeNull()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  field.destroy(); await nextTick()
+  expect(document.querySelector('[data-testid=table-menu]')).toBeNull()
 })

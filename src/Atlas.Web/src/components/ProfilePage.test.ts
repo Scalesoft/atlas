@@ -144,25 +144,31 @@ describe('profile navigation state', () => {
     expect(wrapper.find('[data-api-docs-reference]').exists()).toBe(false);
   });
 
-  it('locks the account form during reload and refuses a save against the stale version', async () => {
+  it('keeps the typed name over an account changed meanwhile, and saves it with the current version', async () => {
     configure();
     wrapper = mount(ProfilePage, { props }); await flushPromises();
     await wrapper.get('input[autocomplete=name]').setValue('Draft');
-    vi.mocked(api).mockRejectedValueOnce(new ApiError(409, 'Conflict'));
+    const current = { ...account, displayName: 'Current name', version: 'v2' };
+    vi.mocked(api).mockRejectedValueOnce(new ApiError(409, 'Conflict')).mockResolvedValueOnce(current);
     await saveAccount(); await flushPromises();
-    const reload = deferred<typeof account>();
-    vi.mocked(api).mockReturnValueOnce(reload.promise);
-    const confirm = vi.spyOn(window, 'confirm');
-    await wrapper.get('[role=alert] button').trigger('click');
-    // Reloading over a draft asks through ConfirmDialog, never window.confirm.
-    expect(confirm).not.toHaveBeenCalled();
-    await wrapper.get('[data-confirm-action]').trigger('click');
-    await flushPromises();
-    await saveAccount();
-    expect(vi.mocked(api).mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(1);
-    reload.resolve({ ...account, displayName: 'Current name', version: 'v2' }); await flushPromises();
+    expect((wrapper.get('input[autocomplete=name]').element as HTMLInputElement).value).toBe('Draft');
+    expect(wrapper.get('[data-account-conflict]').text()).toContain('Zobrazované jméno');
+    vi.mocked(api).mockResolvedValueOnce({ ...current, displayName: 'Draft', version: 'v3' });
+    await saveAccount(); await flushPromises();
+    const puts = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === 'PUT');
+    expect(JSON.parse(String(puts[1]![1]!.body))).toMatchObject({ displayName: 'Draft', expectedVersion: 'v2' });
+    expect(wrapper.find('[data-account-conflict]').exists()).toBe(false);
+  });
+
+  it('puts the current account back when the person throws the changes away after a conflict', async () => {
+    configure();
+    wrapper = mount(ProfilePage, { props }); await flushPromises();
+    await wrapper.get('input[autocomplete=name]').setValue('Draft');
+    vi.mocked(api).mockRejectedValueOnce(new ApiError(409, 'Conflict')).mockResolvedValueOnce({ ...account, displayName: 'Current name', version: 'v2' });
+    await saveAccount(); await flushPromises();
+    await wrapper.get('[data-conflict-reload]').trigger('click'); await flushPromises();
     expect((wrapper.get('input[autocomplete=name]').element as HTMLInputElement).value).toBe('Current name');
-    expect(wrapper.get('input[autocomplete=name]').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('[data-account-conflict]').exists()).toBe(false);
   });
 
   it('propagates password drafts and locks profile navigation while the password changes', async () => {
@@ -199,6 +205,31 @@ describe('profile navigation state', () => {
     await wrapper.get('[data-token-secret] input[type="checkbox"]').setValue(true);
     await wrapper.get('[data-one-time-done]').trigger('click');
     expect(last('dirty')).toBe(false);
+  });
+
+  it('speaks of the one-time value only while it is unsaved, not of a later draft of the account', async () => {
+    configure();
+    const base = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, options) => path === '/profile/api-tokens' && issuing(options)
+      ? { secret: 'one-time-test-secret', token: { id: 'token-1', name: 'Automation', expiresAt: '2026-10-01T00:00:00Z' } } : base(path, options));
+    wrapper = mount(ProfilePage, { props: { ...props, tab: 'api' } });
+    await vi.waitFor(() => expect(wrapper!.find('[data-token-new]').exists()).toBe(true), { timeout: 5000 });
+    await wrapper.get('[data-token-new]').trigger('click');
+    await wrapper.get('[data-token-name]').setValue('Automation');
+    await confirmIssue(); await flushPromises();
+    const message = () => (wrapper!.vm as unknown as { message?: string }).message;
+    const secret = message();
+    expect(secret).toBeTruthy();
+    await wrapper.get('[data-token-secret] input[type="checkbox"]').setValue(true);
+    await wrapper.get('[data-one-time-done]').trigger('click');
+    // Nothing is unsaved: the text stays for a dialog that is fading out.
+    expect(message()).toBe(secret);
+    await wrapper.setProps({ tab: 'account' }); await flushPromises();
+    await wrapper.get('input[autocomplete=name]').setValue('Draft name');
+    expect(message()).toBeUndefined();
+    await wrapper.get(tab('security')).trigger('click');
+    expect(wrapper.get('dialog').text()).toContain('Chcete je uložit, nebo zahodit?');
+    expect(wrapper.get('dialog').text()).not.toContain(secret);
   });
 
   it('gives every navigation item its own icon', async () => {
@@ -309,6 +340,7 @@ describe('profile navigation state', () => {
     await wrapper.findAll('.identity-connections button').find(button => button.text() === 'Propojit')!.trigger('click');
     expect(last('dirty')).toBe(true);
     const saving = deferred<unknown>(); vi.mocked(post).mockReturnValueOnce(saving.promise);
+    await wrapper.get('form[aria-label="Potvrzení propojení identity"] input').setValue('current-password');
     await wrapper.get('form[aria-label="Potvrzení propojení identity"]').trigger('submit');
     expect(last('busy')).toBe(true);
     expect(wrapper.get(tab('account')).attributes('aria-disabled')).toBe('true');

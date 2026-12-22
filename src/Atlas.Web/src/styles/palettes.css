@@ -286,6 +286,8 @@
    filled controls the action pair instead of making that shared ink dark. */
 [data-mode="dark"] .md-btn-primary,
 [data-mode="dark"] .md-btn[aria-pressed="true"],
+[data-mode="dark"] .md-openapi-actions .md-btn-primary,
+[data-mode="dark"] .md-openapi-modes button[aria-pressed="true"],
 [data-mode="dark"] .md-image-panel-actions .md-image-panel-apply,
 [data-mode="dark"] .atlas-document-editor.md-editor .find-and-replace-result-current {
   background: var(--action);

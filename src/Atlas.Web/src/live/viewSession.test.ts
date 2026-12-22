@@ -272,6 +272,13 @@ describe("view sessions", () => {
     views.open(boardKey, second);
     expect(second.status).toHaveBeenLastCalledWith("online");
     expect(second.refused).toHaveBeenCalledExactlyOnceWith("forbidden");
+    // It asked again, now granted (a board back from the trash, BOARD-17): both openers hear that the view is live.
+    first.status.mockClear();
+    second.status.mockClear();
+    await settle();
+    expect(fake.invoked("JoinView")).toHaveLength(2);
+    expect(first.status).toHaveBeenCalledExactlyOnceWith("online");
+    expect(second.status).toHaveBeenCalledExactlyOnceWith("online");
     // A reconnect joins again, now granted: a later opener hears no old refusal.
     fake.reconnect();
     await settle();

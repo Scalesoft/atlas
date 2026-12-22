@@ -297,7 +297,7 @@ function onKeydown(event: KeyboardEvent) {
   if (!props.editor.isDestroyed && !props.editor.isEditable) onEditorKeydown(event)
 }
 function onReaderSelection() { if (!props.editor.isDestroyed && !props.editor.isEditable) onFocusMoved() }
-// The host's link button asks for the link field (Ctrl+K is Atlas's search, so the editor binds no key for it).
+// The host's link button and Ctrl+Shift+K ask for the link field (Ctrl+K is Atlas's search).
 function onOpenLink(event: Event) {
   if (!props.editor.isEditable) return
   event.preventDefault()
@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
         <CodeIcon/>
       </button>
       <span v-if="separatorBefore(2)" class="sep" aria-hidden="true"/>
-      <button v-if="visible('link')" ref="linkTrigger" type="button" class="bb" :class="{ on: isActive('link') }" :title="toolbarStrings.linkTitle" :aria-label="toolbarStrings.linkTitle" :aria-expanded="linkMenuOpen" :aria-controls="linkMenuOpen ? linkPopupId : undefined" @click="openLink">
+      <button v-if="visible('link')" ref="linkTrigger" type="button" class="bb" :class="{ on: isActive('link') }" :title="keyHint(toolbarStrings.linkTitle, 'Mod Shift K')" :aria-label="toolbarStrings.linkTitle" :aria-expanded="linkMenuOpen" :aria-controls="linkMenuOpen ? linkPopupId : undefined" @click="openLink">
         <LinkIcon/>
       </button>
       <template v-if="groupVisible(3)">

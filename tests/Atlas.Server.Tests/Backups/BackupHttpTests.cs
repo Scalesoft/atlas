@@ -57,6 +57,7 @@ public sealed class BackupHttpTests
         var status = (await response.Content.ReadFromJsonAsync<BackupStatus>())!;
         Assert.NotNull(status.Warning);
         Assert.False(status.Settings.Enabled);
+        Assert.Equal(("Backups are not set up.", null), await EnglishWarning());
         // No run of the ZIP job yet: the page shows none, without an error.
         Assert.Equal(HttpStatusCode.NoContent, (await admin.GetAsync(endpoint + "/run")).StatusCode);
         var request = new BackupSettingsRequest(false, 1440, "full", "", "", "", 10);
@@ -67,6 +68,13 @@ public sealed class BackupHttpTests
         Assert.Equal(HttpStatusCode.BadRequest, (await AtlasHttpSite.SendAsync(admin, HttpMethod.Put, endpoint,
             request with { Destination = "smb://server" })).StatusCode);
 
+        // The failed run is told by its code: its text is the reader's language, and the job's own issue says the same.
+        await Tests.Events.OutboxTests.ScalarAsync(site.ConnectionString, """
+            WITH settings AS (UPDATE "BackupSettings" SET "Enabled" = true, "Destination" = '/backups' RETURNING 1)
+            INSERT INTO "JobRun" ("JobId", "Key", "Trigger", "Reason", "State", "FinishedAt") VALUES ('backups.zip', '', 'schedule', '', 'failed', now()) RETURNING 1
+            """);
+        Assert.Equal(("The last backup failed. Check the run history.", "run_failed"), await EnglishWarning());
+
         var created = await AtlasHttpSite.SendAsync(admin, HttpMethod.Post, "/api/admin/users", new { username = "reader", displayName = "Reader" });
         using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         using var member = site.Client();
@@ -75,6 +83,13 @@ public sealed class BackupHttpTests
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(endpoint)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await AtlasHttpSite.SendAsync(member, HttpMethod.Post, endpoint + "/run")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(endpoint + "/run")).StatusCode);
+
+        async Task<(string? Warning, string? Code)> EnglishWarning()
+        {
+            using var asked = new HttpRequestMessage(HttpMethod.Get, endpoint) { Headers = { { "Accept-Language", "en" } } };
+            var shown = await AtlasHttpSite.Json(await admin.SendAsync(asked), HttpStatusCode.OK);
+            return ((string?)shown["warning"], (string?)shown["warningCode"]);
+        }
     }
 
     /// <summary>SEC1-2: a backup holds the private notes and personal boards, so pointing it at another repository, folder or key needs

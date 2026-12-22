@@ -7,6 +7,7 @@ import { foldSearchText } from '../suggestions/match'
 import { chipToTextShortcut, convertMarkdownChipToText, markdownChipText } from '../chips/chipText'
 import { formatMarkdownShortcut } from '../../core/keyboardShortcuts'
 import { dispatchMarkdownHistoryOperation } from '../../engine/historyBoundary'
+import { tableCell } from './tableCell'
 import { blockActions, turnInto } from './turnInto'
 import { intentionsStrings } from '../../ui/strings/intentions'
 
@@ -124,11 +125,12 @@ export interface MarkdownIntentionsMenu { close(): void; key(event: KeyboardEven
 const open = new WeakMap<Editor, MarkdownIntentionsMenu>()
 
 /** Opens the menu at the caret or the selection; false where it cannot open (a read-only editor). */
-export function openMarkdownIntentions(editor: Editor, { point, block, ...options }: { filter?: string; aiFirst?: boolean; point?: { x: number; y: number }; /** From the block handle: adds Změnit na…. */ block?: boolean } = {}): boolean {
+export function openMarkdownIntentions(editor: Editor, { point, block, offered, ...options }: { /** Only with a row to show now. */ offered?: boolean; filter?: string; aiFirst?: boolean; point?: { x: number; y: number }; /** From the block handle: adds Změnit na…. */ block?: boolean } = {}): boolean {
   if (editor.isDestroyed || !editor.isEditable) return false
   open.get(editor)?.close()
   const abort = new AbortController(), context = contextOf(editor, abort.signal, block)
-  const rows = [chipToText, ...(providers.get(editor) ?? []), turnInto, blockActions, selectedElement].flatMap(provider => { try { return [provider(context)] } catch { return [] } })
+  const rows = [chipToText, ...(providers.get(editor) ?? []), tableCell, turnInto, blockActions, selectedElement].flatMap(provider => { try { return [provider(context)] } catch { return [] } })
+  if (offered && !rows.some(answer => !(answer instanceof Promise) && answer.length)) { abort.abort(); return false }
   // At the pointer for a right click, else at the caret or the selection.
   const rect = () => { if (point) return new DOMRect(point.x, point.y, 0, 0); try { return posToDOMRect(editor.view, context.from, context.to) } catch { return editor.view.dom.getBoundingClientRect() } }
   const doc = editor.view.dom.ownerDocument
@@ -289,9 +291,12 @@ export const Intentions = Extension.create({
               if (node?.isAtom && NodeSelection.isSelectable(node)) editor.commands.setNodeSelection(at.inside)
               else editor.commands.setTextSelection(at.pos)
             }
-            event.preventDefault()
             view.focus()
-            return openMarkdownIntentions(editor, { point: { x: event.clientX, y: event.clientY } })
+            // Nothing to offer: the browser's own menu (spelling, paste). A provider that answers later cannot be waited for here; the
+            // names it is about are underlined (core recognition).
+            const opened = openMarkdownIntentions(editor, { point: { x: event.clientX, y: event.clientY }, offered: !target?.closest?.('.md-recognition-candidate') })
+            if (opened) event.preventDefault()
+            return opened
           },
         },
       },

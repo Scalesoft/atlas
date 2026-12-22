@@ -1,6 +1,7 @@
 using NHibernate.Linq;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Features.Mcp;
+using Atlas.Server.Features.PageOrganization.Domain;
 using Atlas.Server.Features.PersonalApi.Domain;
 using ISession = NHibernate.ISession;
 
@@ -12,6 +13,12 @@ namespace Atlas.Server.Features.Collaboration.Commands;
 public sealed record GetLiveWritePage(Guid PageId, bool Mcp = false);
 public sealed record LiveWritePage(Guid Generation, long Sequence, long LastSavedSequence, int Version, string Title, Guid RevisionId);
 public sealed record LiveWritePageResult(LiveWritePage? Page);
+
+/// <summary>The version of <paramref name="Id"/> (a page, or null for a space) and the pages of the write's reach whose unsaved edits are the
+/// actor's own (<see cref="CollaborationCheckpoints.OwnUnsavedAsync"/>).</summary>
+public sealed record GetOwnUnsavedPages(Guid Id, LiveReach Reach);
+public enum LiveReach { Page, Subtree, Space }
+public sealed record OwnUnsavedPages(int? Version, IReadOnlyList<UnsavedPage> Pages);
 
 /// <summary>Who an agent writes for: the account's name and stamp, and the personal API token's name.</summary>
 public sealed record GetLiveWriteAgent(Guid AccountId, Guid? TokenId);
@@ -28,8 +35,21 @@ public sealed record ResetLiveWrite(Guid PageId, Guid RevisionId, Guid Generatio
 public sealed record LiveWriteRevisionExists(Guid RevisionId);
 public sealed record LiveWriteRevision(bool Exists);
 
-public sealed class LiveWriteCommandsHandler(ISession session, CollaborationCheckpoints checkpoints, PageGate gate, McpVisibility visibility)
+public sealed class LiveWriteCommandsHandler(ISession session, CollaborationCheckpoints checkpoints, PageGate gate, McpVisibility visibility, ICurrentActor actor)
 {
+    /// <summary>Tells the caller's own process only, so it needs no access check: each checkpoint and the write itself check theirs.</summary>
+    public async Task<OwnUnsavedPages> Handle(GetOwnUnsavedPages query, CancellationToken ct)
+    {
+        var page = query.Reach == LiveReach.Space ? null : await session.GetAsync<Page>(query.Id, ct);
+        var ids = query.Reach switch
+        {
+            LiveReach.Space => await session.Query<Page>().Where(x => x.SpaceId == query.Id && !x.IsTrashed).Select(x => x.Id).ToListAsync(ct),
+            LiveReach.Subtree when page is not null => await PageSubtree.DescendantsAsync(session, page, false, ct),
+            _ => (IReadOnlyList<Guid>)[query.Id]
+        };
+        return new OwnUnsavedPages(page?.Version, await checkpoints.OwnUnsavedAsync(ids, actor.Claimed().Id, ct));
+    }
+
     public async Task<LiveWritePageResult> Handle(GetLiveWritePage query, CancellationToken ct)
     {
         if ((await gate.ReadAsync(query.PageId, AccessOperation.EditContent, ct)).State != PageOpeningState.Open

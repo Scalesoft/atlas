@@ -36,7 +36,6 @@ export const CZECH_LITERAL_BASELINE: Record<string, number> = {
   "src/components/assistant/AssistantPanel.vue": 1,
   "src/components/boards/BoardView.vue": 1,
   "src/components/settings/general/ai/aiAdminMock.ts": 25,
-  "src/components/settings/global/GlobalSettings.vue": 1,
   "src/components/settings/jobs/jobFormat.ts": 1,
   "src/contracts/editability.ts": 1,
   "src/contracts/interaction.ts": 52,

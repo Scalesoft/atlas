@@ -369,6 +369,26 @@ describe("AiProfileFields", () => {
     expect((view.get("[data-ai-model]").element as HTMLInputElement).value).toBe("jiny-model");
   });
 
+  it("keeps a key typed alone and says it was not saved, on a version conflict and after any other refusal", async () => {
+    let theirs = false;
+    let answer: () => Response = () => { theirs = true; return problem(409, "Nastavení změnil jiný správce."); };
+    const stored = { ...blank("chat"), configured: true, enabled: true, provider: "gateway", location: "company", baseUrl: "http://gateway.test/v1", model: "company-chat", version: "v1" } as AiProfileView;
+    const { calls, view } = await section("chat", { enabled: true }, (method, path) => path !== "/admin/ai/profiles/chat" ? undefined
+      : method === "PUT" ? answer() : { ...stored, ...(theirs && { timeoutSeconds: 45, version: "theirs" }) });
+    const key = () => (view.get("[data-ai-key-input]").element as HTMLInputElement).value;
+    await view.get("[data-ai-key-input]").setValue("sk-typed");
+    await view.get("[data-save-bar-save]").trigger("click");
+    await flushPromises();
+    expect(view.get("[data-ai-conflict]").text()).toContain("vaše úpravy zůstaly");
+    expect(key()).toBe("sk-typed");
+    answer = () => problem(502, "Server neodpověděl.");
+    await view.get("[data-save-bar-save]").trigger("click");
+    await flushPromises();
+    expect(calls.filter((call) => call.method === "PUT")[1]!.body).toMatchObject({ apiKey: "sk-typed", expectedVersion: "theirs" });
+    expect(view.get(".save-bar").text()).toContain("Server neodpověděl.");
+    expect(key()).toBe("sk-typed");
+  });
+
   it("switches an already configured quick profile off with Nenastaveno and keeps its values", async () => {
     const { calls, view } = await section("quick", { enabled: true, configured: true });
     await view.get('[data-value="none"] [role="radio"]').trigger("click");

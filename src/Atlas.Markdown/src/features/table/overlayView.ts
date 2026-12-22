@@ -95,7 +95,8 @@ export function createTableControlsView(editor: Editor, view: EditorView, richTa
   function sync() {
     if (destroyed) return
     const tables = view.editable
-      ? Array.from(view.dom.querySelectorAll<HTMLTableElement>('.tableWrapper > table'))
+      // Not a table field's inside a component (core/tableField.ts): its own editor draws them.
+      ? Array.from(view.dom.querySelectorAll<HTMLTableElement>('.tableWrapper > table')).filter(table => table.closest('.ProseMirror') === view.dom)
       : []
     const seen = new Set(tables)
     // Dispose first: replacing a table can keep its wrapper, whose old overlay must go too.

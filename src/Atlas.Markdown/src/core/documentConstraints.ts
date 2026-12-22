@@ -66,6 +66,8 @@ export function canGrowSelectedTable(editor: Editor, axis: 'row' | 'column'): bo
   for (let depth = position.depth; depth > 0; depth--) {
     const table = position.node(depth)
     if (table.type.name !== 'table') continue
+    // A table field's own commands hold its limits (core/tableField.ts).
+    if (table.type.spec.gridField) return true
     const rows = table.childCount
     let columns = 0
     table.firstChild?.forEach(cell => { columns += Number(cell.attrs.colspan) || 1 })

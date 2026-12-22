@@ -6,6 +6,7 @@ import { ApiError } from "../../api";
 import { createLiveObjects } from "../../objects/liveObjects";
 import type { ObjectDto, ObjectList, ObjectSummary, TrashedObject } from "../../objects/objectApi";
 import ContactDirectory from "./ContactDirectory.vue";
+import RowActionsMenu from "../RowActionsMenu.vue";
 import { showContactDetail } from "../../contacts/contactDock";
 
 // The form's fields load their editor lazily; cold, the first import outlasts a waitFor.
@@ -264,4 +265,7 @@ it("keeps the reader's own card editable where they create no contacts, as the s
   // The profile's Přehled reads the same live object: a stale „no“ from this list would hide the reader's own editing there.
   expect(store.get("c-own")?.canEdit).toBe(true);
   expect(store.get("c2")?.canEdit).toBe(false);
+  // Editing only: the server lets nobody trash a contact without the right to write contacts.
+  expect(wrapper.find("[data-contact-trash]").exists()).toBe(false);
+  expect(wrapper.findAllComponents(RowActionsMenu).map(menu => menu.props("items").map(item => item.id))).toEqual([["edit"], []]);
 });

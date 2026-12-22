@@ -87,6 +87,14 @@ watch(() => props.items.map((item) => item.state), async (states, before) => {
 .flow-chip[data-state="current"] .flow-chip-mark { background: var(--accent); color: var(--on-accent); }
 .flow-chip[data-state="done"] .flow-chip-mark { background: var(--success-bg); color: var(--success); }
 .flow-chip[data-state="todo"] { color: var(--muted); }
+/* On a phone only the current step says its name, the others are their marks (as in StepFlow): seven steps take one row, not four.
+   The text stays in the accessible name. */
+@container settings-shell (max-width: 560px) {
+  .flow-chip:not([data-state="current"]) { gap: 0; padding: 4px; }
+  .flow-chip:not([data-state="current"]) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .flow-progress { gap: 4px; }
+  .flow-progress-separator { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .flow-chip::before, .flow-chip::after { transform: none !important; transition: opacity var(--atlas-motion-base); }
 }

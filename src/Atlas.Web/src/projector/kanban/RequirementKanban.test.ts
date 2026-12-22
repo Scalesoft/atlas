@@ -10,7 +10,7 @@ import type { KanbanHost } from "./kanbanHost";
 import RequirementKanban from "./RequirementKanban.vue";
 
 const toasts: { message: string; undo?: () => void }[] = [];
-vi.mock("../../composables/useToast", () => ({ useToast: () => ({ success: (message: string, options?: { undo?: () => void }) => toasts.push({ message, undo: options?.undo }) }) }));
+vi.mock("../../composables/useToast", () => ({ useToast: () => ({ success: (message: string, options?: { undo?: () => void }) => toasts.push({ message, undo: options?.undo }), warning: (message: string) => toasts.push({ message }) }) }));
 
 const item = (id: string, attrs: Partial<RequirementAttributes> = {}): PageRequirement => ({ id, title: id, ancestors: [], attrs: { ...requirementDefaults, key: id, ...attrs } });
 const entries: OutlineEntry[] = [{ heading: "Portál", level: 2 }, { block: "ssl" }, { block: "install" }, { block: "proxy" }, { block: "pilot" }, { block: "sablona" }];
@@ -23,12 +23,13 @@ function page(width = Infinity) {
   ]);
   const writes: string[] = [], popovers: Parameters<KanbanHost["popover"]>[0][] = [];
   const write = (id: string, attrs: Partial<RequirementAttributes>) => { items.value = items.value.map(each => each.id === id ? item(id, { ...each.attrs, ...attrs }) : each); };
+  const canEdit = ref(true);
   const host: KanbanHost = {
-    editable: () => true,
+    editable: () => canEdit.value,
     setState: (id, state, word = "") => { writes.push(`${id}:${state}:${word}`); write(id, { state, stateLabel: word }); },
     setParty: (id, state, party) => { writes.push(`${id}:${state}:party=${party}`); write(id, { state, stateLabel: "", party }); },
     block: (id, blocker, was) => { writes.push(`${id}:blocker=${blocker.who} — ${blocker.reason}:was=${was.state}`); }, blocker: () => null,
-    add: () => {}, title: () => null, notes: () => [], suggest: async () => [], lastChange: () => ({ remote: false }),
+    add: (after, title) => { if (canEdit.value) writes.push(`${after}+${title}`); return canEdit.value; }, title: () => null, notes: () => [], suggest: async () => [], lastChange: () => ({ remote: false }),
     popover: options => { popovers.push(options); return () => options.closed?.(); },
   };
   // The board measures its own width (one column below five states' room).
@@ -37,7 +38,7 @@ function page(width = Infinity) {
   const wrapper = mount(Board, { attachTo: document.body });
   const card = (id: string) => wrapper.find(`[data-kb-key="${id}"]`);
   const state = (id: string): RequirementState => items.value.find(each => each.id === id)!.attrs.state;
-  return { wrapper, items, writes, popovers, card, state };
+  return { wrapper, items, writes, popovers, card, state, canEdit };
 }
 const drop = async (board: ReturnType<typeof page>, id: string, column: string) => {
   const dataTransfer = { setData: () => {}, effectAllowed: "", dropEffect: "" };
@@ -69,6 +70,39 @@ describe("the requirements Kanban", () => {
     toasts[0]!.undo!();
     expect(board.writes.at(-1)).toBe("proxy:in_progress:");
     expect(board.state("install")).toBe("done");
+  });
+
+  it("Zpět leaves a card someone moved since where they put it, and says so (BOARD-7)", async () => {
+    const board = page();
+    await flushPromises();
+    await drop(board, "install", "in_progress");
+    board.items.value = board.items.value.map(each => each.id === "install" ? item("install", { ...each.attrs, state: "done" }) : each);
+    await nextTick();
+    const writes = board.writes.length;
+    toasts[0]!.undo!();
+    expect(board.state("install")).toBe("done");
+    expect(board.writes).toHaveLength(writes);
+    expect(toasts.at(-1)!.message).toBe("„install“ mezitím změnil někdo jiný, zůstává ve sloupci Hotovo.");
+  });
+
+  it("quick add keeps its field and title while the page cannot be written, and writes them after (BOARD-19)", async () => {
+    const board = page();
+    await flushPromises();
+    await board.wrapper.find('[data-kb-cell$="|planned"] [data-kb-add]').trigger("click");
+    const field = () => board.wrapper.find<HTMLInputElement>("[data-kb-add-input]");
+    await field().setValue("Záloha");
+    board.canEdit.value = false;
+    await nextTick();
+    expect(field().exists()).toBe(true);
+    await board.wrapper.find(".kb-add-form").trigger("submit");
+    expect(field().element.value).toBe("Záloha");
+    expect(board.writes).toEqual([]);
+    expect(board.wrapper.find("[data-kb-add]").exists()).toBe(false);
+    board.canEdit.value = true;
+    await nextTick();
+    await board.wrapper.find(".kb-add-form").trigger("submit");
+    expect(board.writes).toEqual(["sablona+Záloha"]);
+    expect(field().element.value).toBe("");
   });
 
   it("Alt+→ into Blokováno asks once the card has travelled; Esc takes the move back, an answer writes the record", async () => {

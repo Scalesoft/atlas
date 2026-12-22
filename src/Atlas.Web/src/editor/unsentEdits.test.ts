@@ -1,10 +1,11 @@
+import { nextTick } from "vue";
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { getSchema } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
-import { caretIn, keepCaret, reapplyUnsent } from "./unsentEdits";
+import { createUnsentEdits, caretIn, keepCaret, reapplyUnsent } from "./unsentEdits";
 
 const doc = (...texts: string[]) => ({ type: "doc", content: texts.map(text => ({ type: "paragraph", content: [{ type: "text", text }] })) });
 const texts = (value: ReturnType<typeof reapplyUnsent>) => value?.content?.map(block => block.content?.[0]?.text);
@@ -64,4 +65,25 @@ it("puts the caret into the block now at its place when that block changed, as f
   expect(where(caretIn(keepCaret(before, at(before, "A", 1)), node("Alpha", "Beta", "C")))).toEqual(["Alpha", 1, true]);
   // Past the end of a shorter document: its last block.
   expect(where(caretIn(keepCaret(before, at(before, "C", 1)), node("Only")))).toEqual(["Only", 1, true]);
+});
+
+// The editor's state comes before the session counts the change it made: the first letter typed is not acknowledged by that.
+it("puts the whole typing back in place of its block, not beside it, when the session ended before any answer", async () => {
+  const doc = (...texts: string[]) => ({ toJSON: () => ({ type: "doc", content: texts.map(text => ({ type: "paragraph", content: [{ type: "text", text }] })) }) });
+  const setContent = vi.fn();
+  const editor = { state: { doc: doc("start", "druhý") }, isDestroyed: false, isEditable: true, commands: { setContent } };
+  const edits = createUnsentEdits(() => editor as never);
+  const state = (pendingChanges: number) => ({ binding: "collaborative", lifecycle: "ready", editable: true, pendingChanges }) as never;
+  edits.track(state(0));
+  await nextTick();
+  editor.state = { doc: doc("start X", "druhý") };
+  edits.track(state(0));
+  edits.track(state(1));
+  await nextTick();
+  expect(edits.capture(true, 1)).toBe(true);
+  editor.state = { doc: doc("start", "druhý") };
+  edits.track(state(0));
+  await nextTick();
+  await nextTick();
+  expect(setContent).toHaveBeenCalledWith(doc("start X", "druhý").toJSON(), { emitUpdate: true });
 });

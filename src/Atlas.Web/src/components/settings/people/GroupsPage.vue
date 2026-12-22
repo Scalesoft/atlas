@@ -16,7 +16,6 @@ import SettingsPage from "../SettingsPage.vue";
 import SettingsSection from "../SettingsSection.vue";
 import SubjectAvatar from "../SubjectAvatar.vue";
 import { useSettingsContext } from "../context";
-import { useDirtyGuard } from "../dirtyGuard";
 import { useSettingsFlash } from "../flash";
 import { useSettingsRoute } from "../useSettingsRoute";
 import CreateGroupWizard from "./CreateGroupWizard.vue";
@@ -32,7 +31,6 @@ const props = defineProps<{ sub?: string; part?: string }>();
 const context = useSettingsContext();
 const router = useSettingsRoute();
 const flash = useSettingsFlash();
-const guard = useDirtyGuard();
 
 const groups = ref<Group[]>([]);
 const loading = ref(false);
@@ -83,17 +81,12 @@ const shown = computed(() => {
 const takenNames = computed(() => groups.value.map((item) => item.name));
 const submit = (name: string) => adminApi.createGroup(name);
 function created(next: Group, open: boolean) {
-  if (guard) guard.dirty.value = false;
   groups.value = [...groups.value.filter((item) => item.id !== next.id), next];
   router.navigate(open ? `people/groups/${next.id}/members` : "people/groups");
   flash.notify(t.groups.created(next.name, open), { highlight: next.id });
 }
 function cancel() {
-  if (guard) guard.dirty.value = false;
-  router.navigate("people/groups");
-}
-function setDirty(value: boolean) {
-  if (guard) guard.dirty.value = value;
+  router.visit(router.href("people/groups"));
 }
 function replace(saved: Group) {
   groups.value = groups.value.map((item) => (item.id === saved.id ? saved : item));
@@ -112,7 +105,7 @@ function replace(saved: Group) {
     <LoadingNote v-else-if="!loaded" :label="t.groups.loading" />
 
     <SettingsSection v-else-if="mode === 'new'" :label="t.groups.newTitle">
-      <CreateGroupWizard :submit="submit" :taken-names="takenNames" @done="created($event, false)" @open="created($event, true)" @cancel="cancel" @dirty="setDirty" />
+      <CreateGroupWizard :submit="submit" :taken-names="takenNames" @done="created($event, false)" @open="created($event, true)" @cancel="cancel" />
     </SettingsSection>
 
     <EmptyState v-else-if="mode === 'detail'" icon="users" :title="t.groups.notFound" :text="t.groups.notFoundText">

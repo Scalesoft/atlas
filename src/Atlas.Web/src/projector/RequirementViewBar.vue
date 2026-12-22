@@ -58,5 +58,6 @@ const states: ChoiceOption[] = [{ value: "", label: t.viewBar.all, icon: "filter
 </template>
 
 <style scoped>
+.requirement-level { min-width: 0; }
 .requirement-view-menus { display: inline-flex; flex-wrap: wrap; gap: .375rem; }
 </style>

@@ -30,6 +30,14 @@ export function parseChartNumber(value: string): number | null {
   return number
 }
 
+/** What is wrong with a cell's value (the first row and column are names, any text); with `kind`, also what that type cannot show. */
+export function chartCellError(row: number, column: number, cell: string, kind?: ChartKind): string | null {
+  if (!row || !column) return null
+  try {
+    return (kind === 'pie' || kind === 'doughnut') && (parseChartNumber(cell) ?? 0) < 0 ? chartsStrings.negativeValuesNotAllowed : (parseChartNumber(cell), null)
+  } catch (error) { return (error as Error).message }
+}
+
 export function validateChartGrid(value: unknown): string[][] {
   if (!Array.isArray(value) || value.length < 2 || value.length > 201) throw new TypeError(chartsStrings.gridNeedsHeaderAndRows)
   const width = Array.isArray(value[0]) ? value[0].length : 0
@@ -38,9 +46,8 @@ export function validateChartGrid(value: unknown): string[][] {
     if (!Array.isArray(row) || row.length !== width) throw new TypeError(chartsStrings.rowsMustMatchWidth)
     return row.map((cell, c) => {
       if (typeof cell !== 'string' || cell.length > 2000) throw new TypeError(chartsStrings.cellTooLong)
-      if (r > 0 && c > 0) {
-        try { parseChartNumber(cell) } catch (error) { throw new TypeError(chartsStrings.cellError(r + 1, c + 1, (error as Error).message)) }
-      }
+      const error = chartCellError(r, c, cell)
+      if (error) throw new TypeError(chartsStrings.cellError(r + 1, c + 1, error))
       return cell
     })
   })
@@ -89,21 +96,3 @@ export function chartText(data: ChartData): string {
  */
 export const chartMarkdownLossy = (data: ChartData, document?: PMNode): boolean => data.grid.some(row => row.some(cell => cell.includes('\r')))
   || (!!data.source && !(document && chartSourceRectangle(document, data.source)))
-
-const sameShape = (a: string[][], b: string[][]) => a.length === b.length && a.every((row, r) => row.length === b[r]!.length)
-
-/**
- * `mine`, an edit of `base`, over `theirs` (the chart as it is now): only what the edit changed, so a colleague's change of other cells,
- * the title or the type stays. Null when both changed the grid's shape or its link (rows, columns, the table) and the edit would have to
- * guess where its cells went.
- */
-export function mergeChart(base: ChartData, mine: ChartData, theirs: ChartData): ChartData | null {
-  const pick = <K extends keyof ChartData>(key: K) => JSON.stringify(mine[key]) !== JSON.stringify(base[key]) ? mine[key] : theirs[key]
-  const reshaped = (data: ChartData) => !sameShape(data.grid, base.grid) || JSON.stringify(data.source) !== JSON.stringify(base.source)
-  let grid: string[][]
-  if (reshaped(mine)) { if (JSON.stringify(theirs.grid) !== JSON.stringify(base.grid) || JSON.stringify(theirs.source) !== JSON.stringify(base.source)) return null; grid = mine.grid }
-  else if (reshaped(theirs)) { if (JSON.stringify(mine.grid) !== JSON.stringify(base.grid)) return null; grid = theirs.grid }
-  else grid = theirs.grid.map((row, r) => row.map((cell, c) => mine.grid[r]![c] !== base.grid[r]![c] ? mine.grid[r]![c]! : cell))
-  return normalizeChart({ version: 1, title: pick('title'), kind: pick('kind'), grid, source: reshaped(mine) ? mine.source : theirs.source,
-    sourceStatus: reshaped(mine) ? mine.sourceStatus : theirs.sourceStatus })
-}

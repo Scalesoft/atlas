@@ -41,6 +41,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("page creation flow", () => {
+  // SHELL-14: the only required field comes first (a phone shows it on arrival); the starting content follows the place.
+  it("asks for the name first, then the place, then the content, in one step", async () => {
+    const wrapper = await flow();
+    const order = wrapper.findAll('input[name="page-title"], [data-location-value], [data-value="blank"]').map(part => part.attributes("name") ?? part.attributes("data-value") ?? "place");
+    expect(order).toEqual(["page-title", "place", "blank"]);
+    expect(wrapper.findAll("[data-step]")).toHaveLength(1);
+    wrapper.unmount();
+  });
   // U2-4: with module Projector a deployment page from the catalog is one of the starting contents.
   it("offers a deployment from the catalog only with module Projector", async () => {
     const plain = await flow();
@@ -205,6 +213,19 @@ describe("page creation flow", () => {
       await flushPromises();
       expect(post).toHaveBeenCalledWith("/pages", expect.objectContaining({ spaceId: "space-1", title: "Team contacts", isTemplate: true, markdown: "built in" }));
     } finally { wrapper.unmount(); }
+  });
+  it("does not offer to create the page while its template loads or after it failed", async () => {
+    let refuse!: (failure: Error) => void;
+    vi.mocked(api).mockImplementation(() => new Promise((_, reject) => { refuse = reject; }) as never);
+    const wrapper = await flow(false, "New release");
+    const submit = () => wrapper.get("[data-flow-next]").attributes("aria-disabled");
+    expect(submit()).toBeUndefined();
+    await wrapper.get('[data-value="template-1"]').trigger("click");
+    expect(submit()).toBe("true");
+    refuse(new Error("Server neodpovídá."));
+    await flushPromises();
+    expect(submit()).toBe("true");
+    wrapper.unmount();
   });
   it("keeps a retained page location out of a template creation request", async () => {
     const wrapper = await flow();

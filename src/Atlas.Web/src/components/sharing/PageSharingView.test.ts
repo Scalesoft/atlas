@@ -94,7 +94,7 @@ it("zneplatní a link only after the confirmation", async () => {
   vi.mocked(sharingApi.revokeLink).mockResolvedValue(undefined);
   const page = await view({ tab: "links" });
   const row = page.get('[data-share-link="l"]');
-  expect(row.text()).toContain("Anonymní odkaz · revize 7");
+  expect(row.text()).toContain("Anonymní odkaz · verze 7");
   expect(row.text()).toContain("poslední zaznamenané otevření");
   await row.get("[data-revoke-link]").trigger("click");
   expect(sharingApi.revokeLink).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ it("loads history only on its part and attributes anonymous use to its link", as
   expect(sharingApi.accessHistory).toHaveBeenCalledWith("page", undefined);
   const timeline = page.get(".activity-timeline");
   expect(timeline.text()).toContain("Anonymní návštěvník otevřel anonymní odkaz „Pro zákazníka“");
-  expect(timeline.text()).toContain("revize 7");
+  expect(timeline.text()).toContain("verze 7");
   expect(timeline.text()).not.toContain("Já");
 });
 

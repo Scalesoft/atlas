@@ -26,7 +26,7 @@ import type { InviteDraft } from "./types";
 /** `initial`: what is known already (a profile's „Vytvořit účet“ brings the contact's name). */
 const props = withDefaults(defineProps<{ submit: (draft: InviteDraft, proof?: string | null) => Promise<Invitation>; takenUsernames?: string[]; initial?: Partial<InviteDraft> }>(),
   { takenUsernames: () => [], initial: () => ({}) });
-const emit = defineEmits<{ done: [invitation: Invitation]; cancel: []; dirty: [value: boolean] }>();
+const emit = defineEmits<{ done: [invitation: Invitation]; cancel: [] }>();
 
 const draft = ref<InviteDraft>({ username: "", displayName: "", isWikiAdmin: false, ...props.initial });
 const step = ref("who");
@@ -34,7 +34,6 @@ const busy = ref(false);
 const failure = ref("");
 const invitation = ref<Invitation>();
 
-watch(draft, (value) => emit("dirty", !invitation.value && (!!value.username.trim() || !!value.displayName.trim() || value.isWikiAdmin)), { deep: true });
 watch(step, () => (failure.value = ""));
 
 const roleOptions = computed<ChoiceOption[]>(() => [
@@ -95,7 +94,6 @@ async function create(proof?: string | null) {
   failure.value = "";
   try {
     invitation.value = await props.submit({ username: draft.value.username.trim(), displayName: draft.value.displayName.trim(), isWikiAdmin: draft.value.isWikiAdmin }, proof);
-    emit("dirty", false);
     step.value = "code";
   } catch (reason) {
     failure.value = reason instanceof Error ? reason.message : t.invite.failed;
@@ -114,7 +112,7 @@ function finish() {
 </script>
 
 <template>
-    <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="t.invite.label" :context="t.invite.context" :busy="busy" @next="onNext" @cancel="emit('cancel')">
+    <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="draft" :label="t.invite.label" :context="t.invite.context" :busy="busy" @next="onNext" @cancel="emit('cancel')">
     <template #who>
       <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.invite.username" :help="t.invite.usernameHelp" :error="usernameError || undefined">
         <input :id="id" v-model="draft.username" class="st-input" maxlength="100" autocomplete="off" spellcheck="false" :aria-describedby="describedBy" :aria-invalid="invalid" data-step-focus data-invite-username />

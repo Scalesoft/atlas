@@ -8,8 +8,7 @@ import StatTile from "../StatTile.vue";
 /**
  * The top of Úlohy na pozadí (3.6): what runs, what failed, what needs a look and the runs of the last 14 days, as the audit's overview
  * (ActivitySummarySection) composes StatTile. The tiles stand from the first frame with „…“ while the list loads, so nothing below jumps;
- * a tile with something to show is a link that filters the list below (`href` gives the URL of a filter). The page focuses the region
- * (`data-job-summary`) when it opens, Tab goes on through the tiles to the filters. Compact tiles, no heading of its own: the list must stay in
+ * a tile with something to show is a link that filters the list below (`href` gives the URL of a filter). Compact tiles, no heading of its own: the list must stay in
  * view. While a run goes, the Běží tile's icon turns (stopped under reduced motion).
  */
 const props = defineProps<{ list?: JobList; href: (query: Record<string, string>) => string }>();
@@ -31,7 +30,7 @@ const bars = computed(() => {
 </script>
 
 <template>
-  <section class="job-summary" tabindex="-1" :aria-label="t.summary.label" data-job-summary>
+  <section class="job-summary" :aria-label="t.summary.label">
     <div class="job-summary-tiles">
       <StatTile compact :label="t.summary.running" icon="workflow" :value-icon="summary?.running ? 'loader-circle' : undefined" :value="number(summary?.running)" :data-active="summary?.running ? '' : undefined" :href="summary?.running || summary?.queued ? href({ stav: summary.running ? 'running' : 'queued' }) : undefined" data-stat="running">
         <template v-if="summary">{{ summary.queued ? t.summary.queued(number(summary.queued)) : t.summary.nothingQueued }}</template>
@@ -55,8 +54,7 @@ const bars = computed(() => {
 </template>
 
 <style scoped>
-.job-summary { min-width: 0; border-radius: 12px; }
-.job-summary:focus-visible { outline: var(--state-focus-ring); outline-offset: var(--state-focus-offset); }
+.job-summary { min-width: 0; }
 .job-summary-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 /* Something runs: the value's icon turns, as every Atlas spinner (motion.css .atlas-spinner), and stands still under reduced motion. */
 [data-active] :deep(.stat-tile-value > svg) { animation: atlas-spin var(--atlas-motion-spin) linear infinite; }

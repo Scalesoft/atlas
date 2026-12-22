@@ -5,6 +5,7 @@ import { computed, nextTick, ref, useId, watch } from "vue";
 import { useHeightEase } from "../../composables/useHeightEase";
 import AtlasIcon from "../AtlasIcon.vue";
 import { Button } from "../ui/button";
+import { useDraftGuard } from "./dirtyGuard";
 import type { FlowStep } from "./types";
 
 /**
@@ -14,9 +15,10 @@ import type { FlowStep } from "./types";
  * apply (absent steps are skipped), whether the current one is `ready`, how to `validate` it on
  * Další, and its button. StepFlow owns navigation, focus and the transitions (rise and fade; only
  * fade with reduced motion). Další moves to the next step and emits `next`; a `manual` step (an
- * async submit) and the last step only emit, the parent decides where to go.
+ * async submit) and the last step only emit, the parent decides where to go. `draft` is everything the
+ * person has chosen and typed so far: once it differs from what the flow opened with, leaving asks.
  */
-const props = withDefaults(defineProps<{ steps: FlowStep[]; label: string; context?: string; busy?: boolean; cancelLabel?: string }>(), {
+const props = withDefaults(defineProps<{ steps: FlowStep[]; draft: unknown; label: string; context?: string; busy?: boolean; cancelLabel?: string }>(), {
   context: undefined,
   busy: false,
   cancelLabel: undefined,
@@ -28,6 +30,8 @@ const stage = ref<HTMLElement>();
 const index = computed(() => Math.max(0, props.steps.findIndex((step) => step.id === current.value)));
 const step = computed(() => props.steps[index.value]!);
 const final = computed(() => !!step.value.final);
+const opened = JSON.stringify(props.draft);
+useDraftGuard(computed(() => !final.value && JSON.stringify(props.draft) !== opened));
 let moved = false;
 // Which way the flow went decides which way the steps move: forward they leave upwards and the next rises from below,
 // back they leave downwards and the previous comes down from above (data-direction, the rise token turned round).

@@ -64,14 +64,17 @@ const props = defineProps<{ pages: TreePage[]; canWrite: boolean; initialType?: 
 const emit = defineEmits<{ open: [id: string, type: TreeNodeType]; published: []; refresh: []; /** What the type tiles add up to: the tab shows it. */ counted: [count: number] }>();
 const published = ref(new Set<string>());
 const busy = ref(false), completed = ref(0), total = ref(0), error = ref('');
-const query = ref('');
-const relation = ref<ContentRelation | ''>('');
+// What the reader narrowed the list to stays with its history entry, as its scroll does (lib/scrollMemory.ts): Back finds the same rows there.
+type KeptFilter = { spaceId: string; query: string; type: string; relation: ContentRelation | '' };
+const entry = history.state?.atlasSpaceList as KeptFilter | undefined, kept = entry?.spaceId === props.spaceId ? entry : undefined;
+const query = ref(kept?.query ?? '');
+const relation = ref<ContentRelation | ''>(kept?.relation ?? '');
 // The rows (below); declared here because the watchers that reset on a filter read them while the setup runs.
 const contentRows = shallowRef<ContentRow[]>([]);
 const summary = shallowRef<ContentSummary | null>(null);
 const nextCursor = ref<string | null>(null);
 // The type filter is an object type (`atlas.page`); the address of a space's boards asks for `board`.
-const type = ref<string>(props.initialType ? `atlas.${props.initialType}` : '');
+const type = ref<string>(kept ? kept.type : props.initialType ? `atlas.${props.initialType}` : '');
 const byId = computed(() => new Map(props.pages.map(item => [item.id, item])));
 const isLive = (item: TreePage) => item.isPublished || published.value.has(item.id);
 const drafts = computed(() => props.pages.filter(item => !isLive(item)));
@@ -101,7 +104,7 @@ watch(() => props.pages, () => {
 
 // ---- The objects of the space, read from the server (spec §4, §13.3).
 const loading = ref(false), loaded = ref(false), loadError = ref('');
-const needle = ref('');
+const needle = ref(query.value.trim());
 /** The object whose neighbourhood the graph draws: the one picked in the list or asked for, else the first row (preselected). */
 const subjectId = ref('');
 const root = ref<HTMLElement>();
@@ -132,6 +135,11 @@ async function load(more = false) {
 // Typing asks the server after a short pause; Enter does not wait for it (`searchKeys`).
 watch(query, text => { enterPending = false; clearTimeout(typingTimer); typingTimer = setTimeout(() => { needle.value = text.trim(); }, 200); });
 watch([needle, type, relation, () => props.spaceId], () => { subjectId.value = ''; void load(); }, { immediate: true });
+watch([needle, type, relation], () => {
+  // The address may already be the next view's while this one is on its way out.
+  if (!location.hash.startsWith(`#/spaces/${props.spaceId}`)) return;
+  history.replaceState({ ...history.state, atlasSpaceList: { spaceId: props.spaceId, query: needle.value, type: type.value, relation: relation.value } satisfies KeptFilter }, '');
+});
 watch(contentRows, () => { if (active.value >= contentRows.value.length) active.value = 0; });
 const typeIds = computed(() => {
   // Until the summary is here, the types the tree already knows, so the pills stand in the first frame (F3).
@@ -337,7 +345,7 @@ async function publish() {
         <FilterMenu v-model="relation" :options="relationOptions()" :label="t.content.relation" icon="network" data-content-relation />
         <OptionPills v-model="view" segmented class="content-view-switch" :options="viewOptions()" :label="t.content.viewLabel" hide-label />
       </div>
-      <BulkSelectBar v-if="view === 'list'" class="content-bulk" :selection="selection" :disabled="busy">
+      <BulkSelectBar v-if="view === 'list'" class="content-bulk" :selection="selection" :all-label="t.content.selectDrafts" :disabled="busy">
         <Button data-publish variant="default" size="sm" :disabled="busy || !chosen.length" @click="publish"><AtlasIcon name="published" :size="15" />{{ busy ? t.content.publishing(completed, total) : t.content.publishSelected(chosen.length) }}</Button>
         <p class="content-bulk-note">{{ t.content.publishNote }}</p>
       </BulkSelectBar>

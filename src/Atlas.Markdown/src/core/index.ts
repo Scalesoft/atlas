@@ -92,3 +92,6 @@ export {
   INLINE_FIELD_FORMATTING, createInlineFieldPlugin, createInlineMarkdownField, escapeInlineFieldMarkdown, inlineFieldMarkdown, inlineFieldValue, plainInlineMarkdown,
   renderInlineMarkdown, type InlineFieldPluginOptions, type InlineMarkdownField, type InlineMarkdownFieldOptions,
 } from './inlineField'
+export type { MarkdownTableField, MarkdownTableFieldOptions } from './tableField'
+/** The table a component's data are edited in (`createMarkdownTableField`): only a page with such a component loads it. */
+export const loadMarkdownTableField = () => import('./tableField')

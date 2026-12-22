@@ -27,6 +27,8 @@ export interface YouTrackSettings {
   version: string | null;
   spaces: { id: string; name: string }[];
   spaceProjects: { spaceId: string; projectIds: string[] }[];
+  /** The projects' short names by ID, as YouTrack last listed them. */
+  projectKeys: Record<string, string>;
   status: "disabled" | "not-configured" | "configured";
 }
 

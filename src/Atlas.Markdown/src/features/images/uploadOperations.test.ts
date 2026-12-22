@@ -70,7 +70,7 @@ describe('pending image insertions', () => {
     expect(await previousResult).toBe(false)
 
     const paste = new Event('paste', { cancelable: true }) as ClipboardEvent
-    Object.defineProperty(paste, 'clipboardData', { value: { items: [file], types: [] } })
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [file], types: ['Files'], getData: () => '' } })
     const handled = editor.view.someProp('handlePaste', handler => handler(editor.view, paste, editor.state.doc.slice(0, 0)))
     expect(handled).toBe(true)
     await vi.waitFor(() => expect(editor.view.dom.querySelector('img')?.getAttribute('src')).toBe('/next-service.png'))
@@ -248,7 +248,7 @@ describe('pending image insertions', () => {
     const request = deferredUpload()
     const operation = prepareImageUpload(editor, 9, request.upload)!
     const result = operation.upload(file)
-    request.reject(new Error('Network failure'))
+    request.reject(new TypeError('Failed to fetch'))
 
     expect(await result).toBe(false)
     expect(onError).toHaveBeenCalledTimes(1)

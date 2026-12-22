@@ -151,7 +151,7 @@ public sealed class OperationalRetention(AtlasDatabase database, RetentionOption
         ["AiDuplicateDismissal"] = "one row per pair of pages, deleted with either page",
         ["ApiLevelsReview"] = "a one-time review notice of the security overview",
         ["GitBackupPage"] = "one row per page, deleted with it",
-        ["BoardItemCollaboration"] = "one row per board block being edited, deleted with the block or when its props.block is rewritten",
+        ["BoardItemCollaboration"] = "one row per board block being edited, deleted with the block or when its props.block is rewritten (a deleted block's stays while it holds edits the block never got)",
         ["BoardItemCollaborationUpdate"] = "pruned at each stored snapshot of its document, deleted with it",
         ["ContactLinkRun"] = "one row per link run an administrator starts",
         ["RequirementConversionUse"] = "one row per approved case kind of the 3.6 requirement conversion (four); the table goes in the next release",

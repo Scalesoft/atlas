@@ -115,6 +115,8 @@ const en: SettingsFlowMessages = {
     hide: "Hide",
     copied: "Copied",
     copy: "Copy",
+    copyFailed: "The value couldn't be copied. Show it and copy it by hand.",
+    leave: "The value is shown only once and you haven't confirmed that you stored it. If you leave, nobody can show it again.",
     next: "Continue",
   },
   suggestion: { label: "Suggestion", apply: "Apply", dismiss: "Dismiss", stale: "The suggestion no longer matches the text.", applied: "Applied", why: "Why this suggestion" },

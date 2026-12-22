@@ -20,22 +20,28 @@ import AiQuotaFields from "./AiQuotaFields.vue";
 import { emptyQuotas, quotaSummary, validQuotas } from "./aiAccess";
 import { useSettingsRoute } from "../../useSettingsRoute";
 import t from "../../../../i18n/settings-ai";
+import shell from "../../../../i18n/settings-shell";
 const router = useSettingsRoute();
 const props = withDefaults(defineProps<{ client?: Pick<typeof adminApi, "groups" | "aiAccess" | "setAiAccess"> }>(), { client: () => adminApi });
 const emit = defineEmits<{ saved: [] }>();
 /** What one load reads: the access together with the groups that can be added to it. */
 interface Loaded { access: AiAccessView; groups: Group[] }
 const draft = ref<AiAccessGroup[]>([]);
+/** By the group's id, so that two administrators may change different groups. */
+const draftByGroup = computed<Record<string, AiAccessGroup>>({
+  get: () => Object.fromEntries(draft.value.map(group => [group.groupId, group])),
+  set: (value) => { draft.value = Object.values(value); },
+});
 const adding = ref(false), expanded = ref<string[]>([]);
-const { saved: loaded, loading, loadError: error, saving, saveError, conflict, dirty, load, save: saveDocument, reset: discard, reloadAfterConflict } = useSettingsDocument<Loaded>({
+const { saved: loaded, loading, loadError: error, saving, saveError, conflict, dirty, load, save: saveDocument, reset: discard, discardAfterConflict } = useSettingsDocument<Loaded>({
   load: async () => { const [access, candidates] = await Promise.all([props.client.aiAccess(), props.client.groups()]); return { access, groups: candidates }; },
   save: async (current): Promise<Loaded> => ({ access: await props.client.setAiAccess(draft.value.map(({ groupName: _, ...group }) => group), current.access.version), groups: current.groups }),
   fill: (current) => { draft.value = current.access.groups.map(group => ({ ...group })); },
   dirty: (current): boolean => JSON.stringify(draft.value) !== JSON.stringify(current.access.groups),
   beforeSave: () => draft.value.every(validQuotas) ? undefined : t.access.invalidQuotas,
   onSaved: () => emit("saved"),
-  clearConflictOnSave: true,
-  quietConflict: true,
+  draft: { groups: draftByGroup },
+  label: ([, id]): string => (id && groups.value.find(group => group.id === id)?.name) || t.access.sectionTitle,
 });
 const saved = computed(() => loaded.value?.access);
 const groups = computed(() => loaded.value?.groups ?? []);
@@ -52,7 +58,7 @@ onMounted(load);
 </script>
 <template>
   <div class="ai-access">
-    <ConflictNote v-if="conflict" data-ai-access-conflict :text="t.access.conflict" :busy="loading || saving" @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" data-ai-access-conflict :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="error" :title="t.access.loadFailed" :text="error" :busy="loading" @retry="load" />
     <LoadingNote v-if="loading && !saved" :label="t.access.loading" />
     <SettingsSection v-if="saved" :title="t.access.sectionTitle" icon="users" :description="t.access.sectionDescription">

@@ -318,6 +318,13 @@ export class SignalRYjsProvider {
     this.notify(() => this.opts.onProjectionStatus?.('pending'))
   }
 
+  /** The person left for good while changes still wait for the server: only the outbox goes on (nobody is shown as present), until `destroy`. */
+  leave(): void {
+    this.detachEditor()
+    try { this.presence.announceLeave() } catch { /* best-effort advisory cleanup */ }
+    this.presence.stop()
+  }
+
   /** Connect + join. Initial outages retry indefinitely; local edits remain queued in the Y.Doc. */
   async start(): Promise<void> {
     if (this.started || this.destroyed) return

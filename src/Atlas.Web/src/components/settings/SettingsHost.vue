@@ -45,6 +45,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   dirty: [value: boolean];
+  /** The address the surface moved to, once the leave question let it. */
+  moved: [hash: string];
   imported: [spaceId: string];
   warning: [value: string | null];
   openPage: [pageId: string, pdfExport?: boolean];
@@ -119,6 +121,8 @@ const context: SettingsContext = {
 provideSettingsContext(context);
 
 watch(guard.dirty, (value) => emit("dirty", value), { immediate: true });
+// Before anything else answers the same history step: the shell compares with it.
+watch(router.route, () => emit("moved", location.hash), { flush: "sync" });
 // A page that is left takes its draft with it.
 watch(
   () => router.route.value.path,
@@ -134,6 +138,8 @@ function discardAndLeave() {
   guard.discard();
   leave();
 }
+/** For the shell's question on the way out of this surface: the same answers as between its sections. `save` is false when something stays unsaved. */
+defineExpose({ canSave: guard.canSave, message: guard.message, save: async () => { await guard.save(); return !guard.dirty.value; } });
 async function saveAndLeave() {
   saving.value = true;
   let failed: { error: unknown } | undefined;
@@ -158,7 +164,7 @@ async function saveAndLeave() {
     <GlobalSettings v-if="scope === 'global'" />
     <PersonPage v-else-if="scope === 'person' && contactId" :key="contactId" :contact-id="contactId" />
     <SpaceSettings v-else-if="spaceId" :key="spaceId" :space-id="spaceId" />
-    <UnsavedChangesDialog :open="!!pending" :saving="saving" :can-save="guard.canSave.value" @stay="pending = undefined" @discard="discardAndLeave" @save="saveAndLeave" />
+    <UnsavedChangesDialog :open="!!pending" :saving="saving" :can-save="guard.canSave.value" :message="guard.message.value" @stay="pending = undefined" @discard="discardAndLeave" @save="saveAndLeave" />
   </div>
 </template>
 

@@ -1,13 +1,16 @@
 using System.Security.Cryptography;
 using NHibernate;
+using NHibernate.Linq;
 using Atlas.Server.Features.Attachments;
 using Atlas.Server.Features.Attachments.Domain;
+using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Features.PageAccess;
 using Atlas.Server.Features.PageOrganization.Domain;
 using Atlas.Server.Features.SpaceCovers.Domain;
 using Atlas.Server.Platform.Events;
 using Atlas.Server.Platform.Persistence;
+using Wolverine;
 using Wolverine.Runtime;
 using ISession = NHibernate.ISession;
 
@@ -59,6 +62,10 @@ public sealed class WikiBackupImport(AtlasDatabase database, AttachmentFiles att
         RequireValidDocuments(Preview(archive, mode));
         using var scope = scopes.CreateScope();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<WikiBackupImport>>();
+        if (mode == "restore")
+        {
+            await StoreLiveEditsAsync(scope.ServiceProvider.GetRequiredService<IMessageBus>(), archive.Pages.Select(x => x.Page.Id).ToArray(), actorId, ct);
+        }
         using var session = database.OpenSession();
         using var transaction = session.BeginTransaction();
         // Outside a handler: the outbox's envelopes are written in the import's own transaction and go to their queue after its commit.
@@ -94,6 +101,38 @@ public sealed class WikiBackupImport(AtlasDatabase database, AttachmentFiles att
                 logger.LogWarning("Backup import commit result is uncertain; retaining {Count} staged attachment files", createdFiles.Count);
             }
             throw;
+        }
+    }
+
+    /// <summary>What people typed in the restored pages and nothing saved yet becomes their revision (<see cref="CheckpointLivePage"/>), which
+    /// the restore keeps in the history; ones that cannot be stored refuse the restore, by name, before anything is written.</summary>
+    private async Task StoreLiveEditsAsync(IMessageBus bus, Guid[] pageIds, Guid actorId, CancellationToken ct)
+    {
+        foreach (var page in await UnsavedAsync())
+        {
+            try
+            {
+                await bus.InvokeAsync(new CheckpointLivePage(page.PageId, page.Generation) { OrElse = actorId }, ct);
+            }
+            catch (ApiException error) when (error.Code == "collaboration_unsaved")
+            {
+                // Named below, with every other one.
+            }
+        }
+        var left = (await UnsavedAsync()).Select(x => x.PageId).ToArray();
+        if (left.Length == 0)
+        {
+            return;
+        }
+        using var session = database.OpenSession();
+        var titles = await session.Query<PageRevision>().Where(x => Uuids.In(x.PageId, left) && x.ActiveTo == null).OrderBy(x => x.Title).Select(x => x.Title).ToListAsync(ct);
+        throw new ApiException(409, "Na obnovovaných stránkách jsou živé úpravy, které nejde uložit ({pages}). Otevřete je, zkraťte nebo opravte jejich obsah a zkuste to znovu.",
+            "collaboration_unsaved", args: new Dictionary<string, object?> { ["pages"] = string.Join(", ", titles.Take(5)) + (titles.Count > 5 ? ", …" : "") });
+
+        async Task<IList<PageCollaboration>> UnsavedAsync()
+        {
+            using var read = database.OpenSession();
+            return await read.Query<PageCollaboration>().Where(x => Uuids.In(x.PageId, pageIds) && x.Sequence > (x.LastSavedSequence ?? 0)).ToListAsync(ct);
         }
     }
 
@@ -166,6 +205,8 @@ public sealed class WikiBackupImport(AtlasDatabase database, AttachmentFiles att
         await ImportSpacesAsync(session, archive, ids, trashBatches, actorId, suffix, ct);
         await ImportCoversAsync(session, archive, ids, actorId, createdFiles, releasedFiles, ct);
         await ImportPageAnchorsAsync(session, archive, ids, pages, actorId, ct);
+        await new CollaborationCheckpoints(session).RequireSavedAsync(pages.Values.Where(x => x.Existing).Select(x => x.Page.Id).ToArray(), actorId,
+            "Na některé obnovované stránce jsou neuložené živé úpravy. Počkejte, až se uloží, a zkuste to znovu.", ct);
         var spacesBefore = pages.Values.Where(x => x.Existing).ToDictionary(x => x.Page.Id, x => x.Page.SpaceId);
         var trashedBefore = pages.Values.Where(x => x.Existing && x.Page.IsTrashed).Select(x => x.Page.Id).ToHashSet();
         RestorePlacement(archive, pages, ids, trashBatches, actorId);

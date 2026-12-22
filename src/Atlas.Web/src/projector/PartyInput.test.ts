@@ -148,3 +148,27 @@ it("shows the known names at once (P17) and lets the answer refine them", async 
   await nextTick();
   expect(options()).toHaveLength(2);
 });
+
+// The names stand above the form's button: closed on the press, the button would slide from under the pointer and the click would be lost.
+it("a press on the form's button keeps the names open until the click has reached it", async () => {
+  const form = document.createElement("form"), button = document.createElement("button");
+  button.type = "button";
+  document.body.append(form);
+  wrapper = mount(PartyInput, { attachTo: form, props: { modelValue: "", suggest: vi.fn(async () => rows) } });
+  form.append(button);
+  input().element.focus();
+  await type("novak");
+  button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  button.focus();
+  await nextTick();
+  expect(input().attributes("aria-expanded")).toBe("true");
+  button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+  await vi.advanceTimersByTimeAsync(0); await nextTick();
+  expect(input().attributes("aria-expanded")).toBe("false");
+  input().element.focus();
+  await type("novak");
+  // The keyboard's way out closes them at once.
+  button.focus();
+  await nextTick();
+  expect(input().attributes("aria-expanded")).toBe("false");
+});

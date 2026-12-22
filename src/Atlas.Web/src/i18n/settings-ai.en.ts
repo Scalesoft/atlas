@@ -4,7 +4,6 @@ import type { AiMessages } from "./settings-ai";
 const en: AiMessages = {
   access: {
     invalidQuotas: "Custom limits must be whole numbers from 1 to 10,000.",
-    conflict: "Another admin changed access in the meantime. Your changes are still unsaved; reloading discards them.",
     loadFailed: "Couldn't load AI access",
     loading: "Loading AI access…",
     sectionTitle: "Groups with AI access",
@@ -136,11 +135,10 @@ const en: AiMessages = {
     fixHighlighted: "Fix the highlighted fields.",
     noLimit: "no limit",
     region: "AI features",
-    conflict: "Another admin changed the features in the meantime. Your changes are still unsaved; Reload discards them and shows the current state.",
     reload: "Reload",
     loadFailed: "Couldn't load AI features",
     loading: "Loading features…",
-    intro: "Here you choose which AI features are available. Who can use them is set in the Access section.",
+    intro: "Here you choose which AI features are available. Who can use them is set under Access and limits.",
     enabledCount: (enabled: number, total: number) => `${enabled} of ${total} on`,
     listLabel: (group: string) => `Features: ${group}`,
     turnOn: (title: string) => `Turn on: ${title}`,
@@ -211,8 +209,7 @@ const en: AiMessages = {
   },
   overview: {
     region: "AI overview",
-    conflict: "Another admin changed the switch in the meantime. Your change is still unsaved; Reload discards it and shows the current state.",
-    reload: "Reload",
+    conflict: "Another admin changed the switch in the meantime. Your change is still unsaved; “Discard my changes” discards it and shows the current state.",
     loadFailed: "Couldn't load the AI overview",
     loading: "Loading the AI overview…",
     switchTitle: "Main switch",
@@ -361,7 +358,6 @@ const en: AiMessages = {
     sourceChatHint: "Quick tasks use the model and key from the Chat tab. For suggestions in the editor and when publishing.",
     sourceLabel: "Model source",
     region: (kind: string) => `Settings: ${kind}`,
-    conflict: "Another admin changed the settings in the meantime. Your changes are still unsaved; Reload discards them and shows the current state.",
     loadFailed: (kind: string) => `${kind}: couldn't load the settings`,
     loading: "Loading the settings…",
     quickChatBefore: "Saving turns Quick tasks on and they use the Chat profile. You set it on the ",

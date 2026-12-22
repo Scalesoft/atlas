@@ -107,6 +107,8 @@ public sealed class YouTrackResolutionTests
         var projects = await Client(transport).TestConnectionAsync(Settings());
         Assert.Equal("0-7", Assert.Single(projects).Id);
         Assert.Equal("/youtrack/api/admin/projects", transport.Uri!.AbsolutePath);
+        // The settings choose from this list alone: a company with more than a hundred projects needs them all.
+        Assert.Equal(150, (await Client(new Transport("[" + string.Join(",", Enumerable.Range(0, 150).Select(i => $$"""{"id":"0-{{i}}","name":"P{{i}}","shortName":"P{{i}}"}""")) + "]")).TestConnectionAsync(Settings())).Count);
     }
 
     [Fact]

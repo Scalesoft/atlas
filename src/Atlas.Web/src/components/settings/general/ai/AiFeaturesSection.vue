@@ -16,6 +16,7 @@ import { useDraftGuard } from "../../dirtyGuard";
 import { useSettingsDocument } from "../../useSettingsDocument";
 import SettingsRow from "../../SettingsRow.vue";
 import t from "../../../../i18n/settings-ai";
+import shell from "../../../../i18n/settings-shell";
 import { featureGroups, featureTexts, parseDailyLimit, type AiFeaturesView, type AiProfileView, type AiFeatureItem, type ProfileKind } from "./aiAdmin";
 
 /**
@@ -35,7 +36,7 @@ interface Loaded {
 const shownLimitErrors = ref(false);
 const limitsOpen = ref(false);
 const root = ref<HTMLElement>();
-const { saved: loaded, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, reloadAfterConflict } = useSettingsDocument<Loaded>({
+const { saved: loaded, loading, loadError, saving, saveError, conflict, dirty, load, save, reset, discardAfterConflict } = useSettingsDocument<Loaded>({
   load: async () => {
     const kinds: ProfileKind[] = ["embeddings", "quick", "chat", "rerank"];
     const [features, read] = await Promise.all([api<AiFeaturesView>(endpoint), Promise.all(kinds.map(kind => api<AiProfileView>(`/admin/ai/profiles/${kind}`).catch(() => undefined)))]);
@@ -66,7 +67,8 @@ const { saved: loaded, loading, loadError, saving, saveError, conflict, dirty, l
     void focusFirstLimitError();
     return t.features.fixHighlighted;
   },
-  clearConflictOnSave: true,
+  draft: { drafts },
+  label: ([, task]) => (task ? textOf(task).title : t.features.region),
 });
 
 const view = computed(() => loaded.value?.features);
@@ -103,13 +105,12 @@ onMounted(load);
 
 <template>
   <div ref="root" class="ai-features" role="region" :aria-label="t.features.region" data-ai-features>
-    <ConflictNote v-if="conflict" :text="t.features.conflict" :reload-label="t.features.reload" :busy="loading || saving" data-ai-conflict @reload="reloadAfterConflict" @dismiss="conflict = false" />
+    <ConflictNote v-if="conflict" :text="conflict" :reload-label="shell.conflict.discard" :busy="loading || saving" data-ai-conflict @reload="discardAfterConflict" @dismiss="conflict = ''" />
     <ErrorState v-if="loadError" :title="t.features.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !view" :label="t.features.loading" />
     <template v-else-if="view">
-      <p class="ai-features-intro">{{ t.features.intro }}</p>
+      <div class="ai-features-intro"><p>{{ t.features.intro }}</p><StatusBadge tone="neutral" icon="list-checks" :label="t.features.enabledCount(enabledCount, items.length)" size="sm" /></div>
       <SettingsSection v-for="group in groups" :key="group.id" :title="group.label" :description="groupDescriptions()[group.id]" :icon="group.icon" :data-ai-group="group.id">
-        <template v-if="group === groups[0]" #actions><StatusBadge tone="neutral" icon="list-checks" :label="t.features.enabledCount(enabledCount, items.length)" size="sm" /></template>
         <SettingsList :label="t.features.listLabel(group.label)" :class="{ 'reveal-lead': !companyTextNote(group.items) }">
           <SettingsListRow v-for="item in group.items" :key="item.task" :title="textOf(item.task).title" :description="textOf(item.task).description" :icon="textOf(item.task).icon" :data-ai-feature="item.task">
             <template #actions><Switch v-if="drafts[item.task]" v-model="drafts[item.task]!.enabled" :aria-label="t.features.turnOn(textOf(item.task).title)" :disabled="saving" data-ai-feature-switch /></template>
@@ -141,7 +142,8 @@ onMounted(load);
 
 <style scoped>
 .ai-features { display: grid; gap: 16px; min-width: 0; }
-.ai-features-intro { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ai-features-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ai-features-intro > p { margin: 0; }
 .ai-limit-input { max-width: 140px; }
 .ai-company-note { margin: 0; color: var(--muted); font-size: 12.5px; }
 .ai-cloud-permissions { display: grid; gap: 8px; padding: 12px 0 2px; border-top: 1px solid var(--line); }

@@ -4,6 +4,8 @@ import { defineComponent, h, onMounted, watch } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { toast } from "vue-sonner";
 import type { Page } from "./api";
+import DocumentEditor from "./components/DocumentEditor.vue";
+import SidebarSpace from "./components/SidebarSpace.vue";
 import { jsonResponse as response, mountApp, quietRoutes, resetBrowser, routedFetch, sessionRoutes, type Route } from "./testing/appHarness";
 
 // The check before publishing (package E, plan §9) in the shell: App saves, the check runs on the saved page, and
@@ -24,6 +26,9 @@ const rich = (...content: unknown[]) => JSON.stringify({ format: "atlas-rich", v
 const text = (value: string) => ({ type: "text", text: value });
 const withPassword = rich({ type: "heading", attrs: { level: 2 }, content: [text("Přístup")] }, { type: "paragraph", content: [text(`Účet admin, heslo ${PASSWORD}`)] });
 const plain = rich({ type: "paragraph", content: [text("Postup bez nálezů.")] });
+let parent: Page | undefined;
+/** How the open page is stored, where the test needs it published. */
+let stored: Partial<Page> = {};
 const page: Page = { id: "page-1", spaceId: "space-1", parentId: null, title: "VPN z mobilu", version: 2,
   isPublished: false, publishedVersion: null, contentJson: plain, activeFrom: "2026-10-04T08:00:00Z", canEdit: true };
 
@@ -31,13 +36,15 @@ let wrapper: VueWrapper | undefined;
 // A publication is confirmed in a toast; the header keeps only the state chip (D4).
 let toasted = vi.spyOn(toast, "success");
 beforeEach(() => { toasted = vi.spyOn(toast, "success"); });
+/** Answers „Řadit abecedně“ of the tree, which is held until then. */
+let sorted: () => void;
 let requests: { method: string; path: string; body: string }[] = [];
 // Notes every request, before any route looks at it, and answers none.
 const record: Route = (path, init) => {
   requests.push({ method: init?.method ?? "GET", path, body: typeof init?.body === "string" ? init.body : "" });
   return undefined;
 };
-async function start(content: string, check: Route, me: Record<string, unknown> = {}) {
+async function start(content: string, check: Route, me: Record<string, unknown> = {}, saving?: () => Response | void) {
   requests = [];
   editorState.content = content;
   editorState.reveal = vi.fn((_target: unknown) => true);
@@ -49,13 +56,16 @@ async function start(content: string, check: Route, me: Record<string, unknown> 
     if (path.startsWith("/api/pages/page-1/publication-check")) { const answer = check(path, init); if (answer) return answer; }
     if (path === "/api/pages/page-1" && init?.method === "PUT") {
       const body = JSON.parse(init.body as string);
-      return response({ ...page, title: body.title, contentJson: body.contentJson, version: 3 });
+      const refused = saving?.();
+      if (refused) return refused;
+      return response({ ...page, parentId: parent?.id ?? null, title: body.title, contentJson: body.contentJson, version: 3 });
     }
     if (path === "/api/pages/page-1/publish") return response({ ...page, version: 3, isPublished: true, publishedVersion: 3 });
+    if (path === "/api/spaces/space-1/tree/sort") return new Promise<Response>(resolve => { sorted = () => resolve(response({ version: 1, affectedIds: [] })); });
     if (path === "/api/auth/me") return response({ id: "user-1", username: "writer", displayName: "Writer", isWikiAdmin: false, appearance: { layout: "connected", accent: "blue", mode: "system" }, ...me });
     if (path === "/api/spaces") return response([{ id: "space-1", name: "Team", role: "Writer", icon: "book", color: "blue" }]);
-    if (path === "/api/pages/page-1") return response(page);
-    if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: [{ ...page, sortOrder: 1024, canEdit: true }] });
+    if (path === "/api/pages/page-1") return response({ ...page, ...stored, parentId: parent?.id ?? null });
+    if (path === "/api/spaces/space-1/tree") return response({ spaceId: "space-1", version: 1, items: [...(parent ? [{ ...parent, sortOrder: 1024, canEdit: true }] : []), { ...page, parentId: parent?.id ?? null, sortOrder: 2048, canEdit: true }] });
     if (path === "/api/spaces/space-1/pages") return response([page]);
     if (path.startsWith("/api/pages/page-1/connections")) return response({ linksHere: { items: [], total: 0 } });
   };
@@ -76,9 +86,17 @@ const writes = () => requests.filter(request => (request.method !== "GET" && !re
 const published = () => requests.filter(request => request.path === "/api/pages/page-1/publish");
 const linkCheck = (links: unknown[]): Route => () => Promise.resolve(response({ version: 3, links }));
 
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
+afterEach(() => { parent = undefined; stored = {}; wrapper?.unmount(); wrapper = undefined; resetBrowser(); });
 
 describe("publication check in the shell", () => {
+  it.each([[false, ["Nadřazená stránka „Provoz“ není publikovaná. Čtenáři uvidí tuto stránku v kořeni prostoru."]], [true, undefined]])("warns before the first publication under a parent readers do not see (parent published: %s)", async (isPublished, expected) => {
+    parent = { ...page, id: "parent", title: "Provoz", isPublished };
+    const app = await start(plain, linkCheck([]));
+    await publishClick(app);
+    if (expected) await vi.waitFor(() => expect(panel()).not.toBeNull());
+    expect(panel() ? findings() : undefined).toEqual(expected);
+    expect(published()).toHaveLength(expected ? 0 : 1);
+  });
   it.each([{ links: [] }, { links: [{ targetPageId: "missing", state: "unavailable", title: null }] }])("discards a publication check after navigating to another page (%j)", async ({ links }) => {
     let complete!: (response: Response) => void;
     const app = await start(plain, () => new Promise<Response>(resolve => { complete = resolve; }));
@@ -105,6 +123,51 @@ describe("publication check in the shell", () => {
     expect(JSON.parse(published()[0]!.body)).toEqual({ expectedVersion: 3 });
     expect(panel()).toBeNull();
     expect(toasted).toHaveBeenCalledWith("Stránka byla publikována.", expect.anything());
+  });
+
+  // COLL-6: a colleague types on during the save; the version saved for the click goes out, and the toast says the newer edits wait.
+  it.each([[true, 1], [false, 0]])("publishes the saved version while a colleague keeps typing (session ready: %s)", async (canSave, times) => {
+    const typing = { on: false };
+    const app = await start(plain, linkCheck([]), {}, () => {
+      if (!typing.on) return;
+      const editor = app.getComponent(DocumentEditor);
+      editor.vm.$emit("change");
+      if (!canSave) editor.vm.$emit("collaborationStatus", { enabled: true, canSave: false });
+    });
+    typing.on = true;
+    await publishClick(app);
+    expect(published()).toHaveLength(times);
+    if (times) expect(toasted).toHaveBeenCalledWith("Uložená verze byla publikována. Novější úpravy se uloží jako nepublikované změny.", expect.anything());
+  });
+
+  // A published page a colleague types on: every save of this tab waits, and the changes could not be published until they stopped.
+  it("offers Publikovat once the save of a published page waits for a colleague's typing", async () => {
+    stored = { isPublished: true, publishedVersion: 2 };
+    const app = await start(plain, linkCheck([]), {}, () => response({ title: "Čeká se", code: "collaboration_pending" }, 409));
+    expect(app.find(".document-actions .publish-main").exists()).toBe(false);
+    app.getComponent(DocumentEditor).vm.$emit("change");
+    await vi.waitFor(() => expect(app.find(".document-actions .publish-main").exists()).toBe(true), { timeout: 4000 });
+  });
+
+  // FE-5: the save was dropped while another operation ran, and the check went on with the revision from before it.
+  it("saves before it checks and publishes also when another operation is still under way", async () => {
+    const app = await start(plain, linkCheck([]));
+    const editor = app.getComponent(DocumentEditor);
+    editor.vm.$emit("collaborationStatus", { enabled: true, canSave: false });
+    await flushPromises();
+    await publishClick(app);
+    app.getComponent(SidebarSpace).vm.$emit("sortRoot", true);
+    await settle();
+    editor.vm.$emit("collaborationStatus", { enabled: true, canSave: true });
+    await settle();
+    expect(writes()).toEqual(["POST /api/spaces/space-1/tree/sort"]);
+    sorted();
+    await settle();
+    expect(writes().slice(1)).toEqual([
+      "PUT /api/pages/page-1",
+      "GET /api/pages/page-1/publication-check?expectedVersion=3",
+      "POST /api/pages/page-1/publish",
+    ]);
   });
 
   it("warns about a password with assist switched off, goes back to it and publishes anyway", async () => {

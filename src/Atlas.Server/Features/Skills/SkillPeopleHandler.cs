@@ -160,7 +160,7 @@ public sealed class SkillPeopleHandler(PersonalPageGuard guard, ContactDirectory
         }
         // Exact ones above related ones always (owner decision 8); within: the asked product, the asked organization, then the score.
         var ranked = matches.OrderBy(x => x.Tier).ThenByDescending(x => x.Same).ThenByDescending(x => x.Match.InContext).ThenByDescending(x => x.Match.Score)
-            .ThenBy(x => x.Match.Contact["name"]?.ToString(), StringComparer.CurrentCultureIgnoreCase).ToList();
+            .ThenBy(x => x.Match.Contact["name"]?.ToString(), CzechOrder.Titles).ToList();
         var shown = ranked.Where(x => x.Tier == 1).Take(query.Limit).Concat(ranked.Where(x => x.Tier == 2).Take(query.Limit)).ToList();
         var withPages = await PagesAsync(actor, ai, shown.Select(x => x.Match).ToList(), [.. relations.Keys], ct);
         return new PeopleResult(view with { Near = nearRefs }, context, organization, minLevel, meaning,
@@ -193,7 +193,7 @@ public sealed class SkillPeopleHandler(PersonalPageGuard guard, ContactDirectory
             }
             found.Add(new PersonMatch(id, contact, Account(contact), best, "name", null, null, best?.Rank ?? 0, false, []));
         }
-        var ranked = found.OrderBy(x => x.Contact["name"]?.ToString(), StringComparer.CurrentCultureIgnoreCase).ToList();
+        var ranked = found.OrderBy(x => x.Contact["name"]?.ToString(), CzechOrder.Titles).ToList();
         return new PeopleResult(null, null, null, minLevel, null, [], [], [], ranked.Take(query.Limit).ToArray(), ranked.Count, Facets(organizations));
     }
 
@@ -219,7 +219,7 @@ public sealed class SkillPeopleHandler(PersonalPageGuard guard, ContactDirectory
         var clusters = byTopic.Where(x => refs.ContainsKey(x.Key)).GroupBy(x => refs[x.Key].CategoryId)
             .Select(group => new SkillCluster(group.Key, group.SelectMany(x => x.Value).Distinct().Count(),
                 group.Select(x => refs[x.Key] with { People = x.Value.Count }).OrderByDescending(x => x.People)
-                    .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray()))
+                    .ThenBy(x => x.Name, CzechOrder.Titles).ToArray()))
             .OrderBy(x => x.CategoryId is null).ThenByDescending(x => x.People).ThenBy(x => x.CategoryId is { } id ? order.GetValueOrDefault(id) : 0).ToArray();
         return new SkillMap(categories, clusters);
     }
@@ -280,7 +280,7 @@ public sealed class SkillPeopleHandler(PersonalPageGuard guard, ContactDirectory
     }
 
     private static IReadOnlyList<Facet> Facets(Dictionary<string, int> counts)
-        => counts.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.CurrentCultureIgnoreCase).Take(20).Select(x => new Facet(x.Key, x.Value)).ToArray();
+        => counts.OrderByDescending(x => x.Value).ThenBy(x => x.Key, CzechOrder.Titles).Take(20).Select(x => new Facet(x.Key, x.Value)).ToArray();
 
     /// <summary>A colleague (the contact of an account), not an external contact.</summary>
     private static bool Account(JsonObject contact) => contact["directoryId"]?.ToString() is { Length: > 0 };

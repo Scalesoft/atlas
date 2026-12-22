@@ -162,6 +162,8 @@ const en: ShellMoreMessages = {
     technicalDetails: "Technical details",
     refreshPage: "Refresh the page",
     reconnect: "Reconnect",
+    unsentOffline: "The connection to the server is down and your latest changes to the page have not been sent yet. Copy your text, or wait until the connection is back.",
+    copyAndLeave: "Copy and leave",
     openFailed: (reason) => `The document could not be opened: ${reason} The saved content was not changed.`,
     pageView: "Page view",
     pageContent: "Page content",

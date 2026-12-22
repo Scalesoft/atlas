@@ -262,9 +262,9 @@ describe('image viewport and editing lifetime', () => {
     mount(); await Promise.resolve()
     document.querySelector<HTMLButtonElement>('[aria-label="Další možnosti obrázku"]')!.click()
     const actions = [...document.querySelectorAll<HTMLButtonElement>('.md-image-menu-action')]
-    expect(actions).toHaveLength(4)
+    expect(actions).toHaveLength(3)
     expect(actions.every(button => !!button.querySelector('svg[aria-hidden=true]'))).toBe(true)
-    expect(document.querySelectorAll('.md-image-menu-separator')).toHaveLength(2)
+    expect(document.querySelectorAll('.md-image-menu-separator')).toHaveLength(1)
     actions[0]!.focus(); actions[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     expect(document.activeElement).toBe(actions[1])
   })
@@ -315,5 +315,26 @@ describe('edited PNG export', () => {
     const pending = exportImage(editor, '/source.png', imagePresentation(null), abort.signal)
     await Promise.resolve(); abort.abort(); encode(new Blob(['PNG'])); await pending
     expect(downloadMarkdownFile).not.toHaveBeenCalled()
+  })
+  it('deletes straight from its toolbar, as every other component does', async () => {
+    const { editor } = mount()
+    await Promise.resolve()
+    document.querySelector<HTMLButtonElement>('.md-image-toolbar [aria-label="Smazat obrázek"]')!.click()
+    expect(editor.state.doc.firstChild!.type.name).not.toBe('image')
+  })
+  it('shows a placeholder with the alternative text where the picture cannot load, in the same box', () => {
+    const { container } = mount({ naturalWidth: 1200, naturalHeight: 800 })
+    const image = container.querySelector('img')!, figure = container.querySelector<HTMLElement>('.md-image-view')!
+    const placeholder = () => container.querySelector<HTMLElement>('.md-image-missing')!
+    expect(placeholder().hidden).toBe(true)
+    image.dispatchEvent(new Event('error'))
+    expect(placeholder().hidden).toBe(false)
+    expect(placeholder().textContent).toContain('Obrázek')
+    expect(figure.classList.contains('md-image-broken')).toBe(true)
+    expect(container.querySelector<HTMLElement>('.md-image-viewport')!.style.aspectRatio.replace(/\s/g, '')).toBe('1200/800')
+    expect([...container.querySelectorAll<HTMLElement>('.md-image-resize')].every(handle => handle.hidden)).toBe(true)
+    Object.defineProperties(image, { naturalWidth: { value: 1200 }, naturalHeight: { value: 800 } })
+    image.dispatchEvent(new Event('load'))
+    expect(placeholder().hidden).toBe(true)
   })
 })

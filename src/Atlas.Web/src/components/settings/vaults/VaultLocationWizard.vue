@@ -2,6 +2,7 @@
 import t from "../../../i18n/settings-vaults";
 import { computed, ref, useId, watch } from "vue";
 import AtlasIcon from "../../AtlasIcon.vue";
+import { useDraftGuard } from "../dirtyGuard";
 import { disclosureHooks } from "../disclosure";
 import LoadingNote from "../LoadingNote.vue";
 import ChoiceCards from "../ChoiceCards.vue";
@@ -18,7 +19,7 @@ import VaultLocationFields from "./VaultLocationFields.vue";
  * Add or edit a vault location in place: selecting a kind reveals fields, then a live summary.
  * Saving is explicit. Store-free: the
  * location to edit, `test` and `submit` come in as props; `submit` resolves with the saved location
- * or rejects with the reason, shown on the summary. `dirty` reports whether the draft differs.
+ * or rejects with the reason, shown on the summary.
  */
 const props = withDefaults(
   defineProps<{
@@ -28,7 +29,7 @@ const props = withDefaults(
   }>(),
   { location: undefined, test: undefined },
 );
-const emit = defineEmits<{ done: [location: VaultLocation]; cancel: []; dirty: [value: boolean] }>();
+const emit = defineEmits<{ done: [location: VaultLocation]; cancel: [] }>();
 
 const initial = (): VaultLocationDraft => ({
   name: props.location?.name ?? "",
@@ -45,10 +46,8 @@ const uid = useId();
 const busy = ref(false);
 const failure = ref("");
 const start = JSON.stringify(initial());
-watch(draft, (value) => {
-  emit("dirty", JSON.stringify(value) !== start);
-  failure.value = "";
-}, { deep: true });
+useDraftGuard(computed(() => JSON.stringify(draft.value) !== start));
+watch(draft, () => (failure.value = ""), { deep: true });
 
 const kindOptions: ChoiceOption[] = (Object.keys(vaultLocationKinds) as VaultLocationKind[])
   .map((value) => ({ value, label: vaultLocationKinds[value].label, description: vaultLocationKinds[value].description, icon: vaultLocationKinds[value].icon }));
@@ -105,7 +104,6 @@ async function save() {
   try {
     const saved = await props.submit({ ...draft.value, name: draft.value.name.trim(), root: draft.value.kind === "managed" ? "" : draft.value.root.trim(), username: draft.value.username.trim(), domain: draft.value.domain.trim() });
     draft.value.password = "";
-    emit("dirty", false);
     emit("done", saved);
   } catch (reason) {
     failure.value = reason instanceof Error ? reason.message : t.location.saveFailed;

@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="content-import wiki-import" :aria-busy="busy">
     <SettingsSection :label="t.wikiJs.title">
-      <ProgressiveFlow :key="flowKey" v-model="step" :steps="steps" :label="t.wikiJs.title" :busy="busy" :cancel-disabled="uncertain" @next="onNext" @cancel="reset">
+      <ProgressiveFlow :key="flowKey" v-model="step" :steps="steps" :draft="dirty" :label="t.wikiJs.title" :busy="busy" :cancel-disabled="uncertain" @next="onNext" @cancel="reset">
         <template #source>
           <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.wikiJs.sourceKey.label" :help="t.wikiJs.sourceKey.help" :error="sourceKeyError">
             <input :id="id" v-model="sourceKey" class="st-input st-mono" maxlength="80" :placeholder="t.wikiJs.sourceKey.placeholder" autocomplete="off" spellcheck="false" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="busy" data-step-focus data-import-source />

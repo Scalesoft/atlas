@@ -3,6 +3,7 @@
  * No editor code: a shell may import it without loading the editor. Keep in step with extensions/KeyboardFirst.ts and the
  * tiptap defaults it lists.
  */
+import { markdownStrings } from '../ui/strings'
 export interface MarkdownShortcut {
   /** Key names joined by „+“ in the overview; `Mod` is Ctrl (⌘ on Apple devices). Letters upper case. */
   readonly keys: readonly string[]
@@ -26,6 +27,7 @@ export const markdownKeyboardShortcuts: readonly MarkdownShortcut[] = Object.fre
   shortcut('Text', 'Mod Shift S', 'Přeškrtnuté'),
   shortcut('Text', 'Mod E', 'Inline kód'),
   shortcut('Text', 'Mod Shift H', 'Zvýraznit'),
+  shortcut('Text', 'Mod Shift K', 'Odkaz'),
   // No Ctrl+K (Atlas's search), Ctrl+S (save the draft), Ctrl+J (assistant) or Ctrl+Shift+P (commands): the host's everywhere.
   shortcut('Text', 'Mod Z', 'Zpět'),
   shortcut('Text', 'Mod Shift Z', 'Znovu (také Ctrl Y)'),
@@ -86,6 +88,7 @@ export const markdownTypingShortcuts: readonly { readonly typed: string; readonl
   { typed: '>', label: 'Citace' },
   { typed: '> [!note], [!tip], [!warning], [!important], [!caution]', label: 'Informační box' },
   { typed: '```ts', label: 'Blok kódu s jazykem' },
+  { typed: '[text](adresa)', label: 'Odkaz' },
   { typed: '---', label: 'Vodorovná čára' },
   { typed: '|Jméno|Telefon| a Enter', label: 'Tabulka' },
 ])
@@ -104,9 +107,10 @@ export const MARKDOWN_BLOCK_REMOVAL_META = 'markdownBlockRemoval'
 
 
 const appleNames: Readonly<Record<string, string>> = { Mod: '⌘', Alt: '⌥', Shift: '⇧', Ctrl: '⌃' }
-const names: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Backspace: 'Backspace', Space: 'Mezerník' }
+const names: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', Backspace: 'Backspace' }
 /** The keys as the platform writes them: „Ctrl+Alt+1“, on Apple devices „⌘⌥1“. */
 export function formatMarkdownShortcut(keys: readonly string[], apple = /Mac|iPhone|iPad|iPod/u.test(globalThis.navigator?.userAgent ?? '')): string {
-  const parts = keys.map(key => (apple ? appleNames[key] : undefined) ?? names[key] ?? (key === 'Mod' ? 'Ctrl' : key))
+  const space = markdownStrings.locale.startsWith('cs') ? 'Mezerník' : 'Space'
+  const parts = keys.map(key => (apple ? appleNames[key] : undefined) ?? names[key] ?? (key === 'Space' ? space : key === 'Mod' ? 'Ctrl' : key))
   return apple ? parts.join('') : parts.join('+')
 }

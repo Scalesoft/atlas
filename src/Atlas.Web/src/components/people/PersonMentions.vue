@@ -14,7 +14,7 @@ const emit = defineEmits<{ open: [id: string, typeId: string] }>();
 <template>
   <SettingsSection :title="t.mentions.usage" icon="link"><UsagePanel :object-id="contactId" @open="(id, typeId) => emit('open', id, typeId)" /></SettingsSection>
   <SettingsSection :title="t.mentions.relations" icon="network"><ObjectRelations :object-id="contactId" @open="(id, typeId) => emit('open', id, typeId)" /></SettingsSection>
-  <SettingsSection :title="t.mentions.discussion" icon="comment">
+  <SettingsSection :title="t.mentions.discussion" icon="quote">
     <CommentThread :object-id="contactId" :view-key="`object:${contactId}`" :host="pageCommentHost(contactId, '')" :lazy="false" />
   </SettingsSection>
 </template>

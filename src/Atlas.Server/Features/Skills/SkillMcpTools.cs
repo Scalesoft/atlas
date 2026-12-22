@@ -118,7 +118,7 @@ public sealed class SkillMcpTools(IMessageBus bus)
         var categories = (await bus.InvokeAsync<IReadOnlyList<TopicCategoryView>>(new GetTopicCategories(), ct)).ToDictionary(x => x.Id, x => McpText.Line(x.Name, 48));
         var body = new StringBuilder();
         string? category = "";
-        foreach (var topic in graph.Nodes.Where(x => x.Kind == "topic").OrderBy(x => x.CategoryId is { } id && categories.ContainsKey(id) ? categories[id] : "\uffff", StringComparer.CurrentCulture))
+        foreach (var topic in graph.Nodes.Where(x => x.Kind == "topic").OrderBy(x => x.CategoryId is { } id && categories.ContainsKey(id) ? categories[id] : "\uffff", CzechOrder.Titles))
         {
             var named = topic.CategoryId is { } c && categories.TryGetValue(c, out var n) ? n : "Nezařazeno";
             if (named != category)

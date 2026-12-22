@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from "../../../api";
 import { hubApi, hubErrorMessage, type HubBinding, type HubBindingDraft, type HubDraft, type HubGroups, type HubIdentity, type HubMode, type HubSettings } from "../../../hub";
 import { reauthRequiredCode } from "../../../protection";
 import t from "../../../i18n/settings-modules";
+import shell from "../../../i18n/settings-shell";
 import { formatDateTime } from "../../../formatDate";
 import { Button } from "../../ui/button";
 import { Switch } from "../../ui/switch";
@@ -170,7 +171,7 @@ onBeforeUnmount(() => { disposed = true; draft.value.token = ""; });
 
 <template>
   <div class="hub-module" role="region" :aria-label="t.hub.regionLabel">
-    <ConflictNote v-if="conflict" :text="t.common.conflictChanges" :reload-label="t.common.reload" :dismissible="false" :busy="busy || loading" data-hub-conflict @reload="load" />
+    <ConflictNote v-if="conflict" :text="t.common.conflictChanges" :reload-label="shell.conflict.discard" :dismissible="false" :busy="busy || loading" data-hub-conflict @reload="load" />
     <ErrorState v-if="loadError" :title="t.hub.loadFailed" :text="loadError" :busy="loading" @retry="load" />
     <LoadingNote v-else-if="loading && !state" :label="t.hub.loading" />
     <template v-else-if="state">
@@ -195,7 +196,7 @@ onBeforeUnmount(() => { disposed = true; draft.value.token = ""; });
             <input :id="id" v-model="draft.token" type="password" class="st-input" autocomplete="new-password" maxlength="8192" :placeholder="state.hasToken ? t.hub.connection.tokenStored : t.hub.connection.tokenPlaceholder" :aria-describedby="describedBy" :disabled="busy || anyBindingDirty" data-hub-token />
           </SettingsRow>
           <SettingsRow :label="t.hub.connection.mode" :label-for="false">
-            <OptionPills v-model="draft.mode" :label="t.hub.connection.modeLabel" hide-label :options="modeOptions" data-hub-mode />
+            <OptionPills v-model="draft.mode" :label="t.hub.connection.modeLabel" hide-label :options="modeOptions" :disabled="busy" data-hub-mode />
             <p class="st-note">{{ t.hub.connection.modeNote[draft.mode] }}</p>
           </SettingsRow>
           <Button variant="outline" type="button" :disabled="busy || !draft.baseUrl || anyBindingDirty" data-hub-test @click="test">{{ t.hub.connection.test }}</Button>

@@ -16,7 +16,8 @@ import type { BulkSelection } from "./bulkSelection";
  * on every row once something is ticked, and always on a touch screen, and its room is kept, so nothing moves. Not for picking
  * items inside a form or a dialog (BoardPickList, the AI proposal): those are choices, not a selection to act on.
  */
-defineProps<{ selection: BulkSelection; disabled?: boolean }>();
+// `allLabel`: what the box ticks where that is not every shown row (Obsah ticks drafts only).
+withDefaults(defineProps<{ selection: BulkSelection; disabled?: boolean; allLabel?: string }>(), { allLabel: undefined });
 </script>
 
 <template>
@@ -30,11 +31,11 @@ defineProps<{ selection: BulkSelection; disabled?: boolean }>();
     </InlineReveal>
     <label v-if="selection.total" class="bulk-select-all">
       <!-- Some rows ticked: the box is filled with a dash (ui/checkbox draws only the tick). -->
-      <Checkbox :model-value="selection.all" class="data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground data-[state=indeterminate]:border-primary" :aria-label="t.selectShownCount(selection.total)" :disabled="disabled" data-bulk-all @update:model-value="selection.toggleAll()">
+      <Checkbox :model-value="selection.all" class="data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground data-[state=indeterminate]:border-primary" :aria-label="allLabel ? `${allLabel} (${formatNumber(selection.total)})` : t.selectShownCount(selection.total)" :disabled="disabled" data-bulk-all @update:model-value="selection.toggleAll()">
         <svg v-if="selection.all === 'indeterminate'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>
         <svg v-else xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="30" d="M4 12l5 5L20 6" /></svg>
       </Checkbox>
-      <span>{{ t.selectShown }} <span class="bulk-select-total">({{ formatNumber(selection.total) }})</span></span>
+      <span>{{ allLabel ?? t.selectShown }} <span class="bulk-select-total">({{ formatNumber(selection.total) }})</span></span>
     </label>
   </div>
 </template>

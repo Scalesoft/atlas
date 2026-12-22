@@ -3,9 +3,7 @@ import type { SettingsModulesMessages } from "./settings-modules";
 
 const en: SettingsModulesMessages = {
   common: {
-    conflictChanges: "Another admin changed these settings in the meantime. Your changes are still unsaved; Reload discards them and shows the current state.",
-    conflictChange: "Another admin changed these settings in the meantime. Your change is still unsaved; Reload discards it and shows the current state.",
-    reload: "Reload",
+    conflictChanges: "Another admin changed these settings in the meantime. Your changes are still unsaved; “Discard my changes” discards them and shows the current state.",
     on: "On",
     off: "Off",
     remove: "Remove",
@@ -352,7 +350,7 @@ const en: SettingsModulesMessages = {
     actions: { create: "Create", update: "New version", skip: "Unchanged", conflict: "Conflict", copy: "Attachment", preserve: "In the ZIP only" },
     impacts: { degraded: "Modified", unresolved: "Unmatched link", lost: "In the ZIP only" },
     show: { all: "All items", findings: "Only with modified parts" },
-    counts: { create: "New articles", update: "New versions", skip: "Unchanged", assets: "Attachments", conflict: "Conflicts", unsupported: "In the ZIP only" },
+    counts: { create: "New pages", update: "New versions", skip: "Unchanged", assets: "Attachments", conflict: "Conflicts", unsupported: "In the ZIP only" },
     findingsSummary: (n) =>
       plural(n, {
         one: "# page has parts that were not transferred unchanged. Each is listed on its page with the number of occurrences and the first line in the source.",
@@ -365,19 +363,19 @@ const en: SettingsModulesMessages = {
         hint: "A ZIP from the Git or file storage of Wiki.js. You review a preview first; pages are created only after you confirm.",
         next: "Prepare preview",
       },
-      review: { label: "Preview", title: (name) => `Preview for ${name}`, hint: "Review what the import will create. Articles are created as drafts in a non-public space.", next: "Confirm import of drafts" },
+      review: { label: "Preview", title: (name) => `Preview for ${name}`, hint: "Review what the import will create. Pages are created as drafts in a non-public space.", next: "Confirm import of drafts" },
       done: { label: "Done", title: "The import is complete" },
     },
     title: "Import from Wiki.js",
     sourceKey: {
       label: "Source identifier",
-      help: "Use the same identifier for a repeated import. It prevents duplicate articles.",
+      help: "Use the same identifier for a repeated import. It prevents duplicate pages.",
       placeholder: "company-wiki",
     },
     spaceName: "Name of the import space",
     zip: {
       label: "Source ZIP",
-      help: "At most 64 MiB of ZIP, 256 MiB of unpacked data, 16 MiB of Markdown and 500 articles including organizational folders. The export may not contain all the content of your wiki.",
+      help: "At most 64 MiB of ZIP, 256 MiB of unpacked data, 16 MiB of Markdown and 500 pages including organizational folders. The export may not contain all the content of your wiki.",
       drop: "Drop the ZIP here or choose a file",
     },
     advanced: {
@@ -394,7 +392,7 @@ const en: SettingsModulesMessages = {
       baseHelp: "Helps convert absolute internal links. For Wiki.js include the language too, e.g. …/en. The server downloads nothing from this address.",
       basePlaceholder: "https://wiki.company.example.test/en",
       updateLabel: "Update previously imported drafts that have not been edited",
-      updateHelp: "User edits and shared changes in progress cause a conflict. Published articles are never overwritten automatically.",
+      updateHelp: "User edits and shared changes in progress cause a conflict. Published pages are never overwritten automatically.",
     },
     preparing: "Preparing the preview…",
     countsLabel: "What the import will create",
@@ -419,7 +417,7 @@ const en: SettingsModulesMessages = {
     ackQuarantine: "I agree to the import into a non-public space without automatic publishing and without taking over permissions.",
     importing: "Importing…",
     done: (space) =>
-      `The import is complete. The articles are drafts in the space ${space}. In the space overview choose “Select drafts” and then “Publish selected”. Before publishing, review the content and set the access.`,
+      `The import is complete. The pages are drafts in the space ${space}. In the space overview choose “Select drafts” and then “Publish selected”. Before publishing, review the content and set the access.`,
     createdLabel: "What the import created",
     openDrafts: "Go to the drafts in the space",
     another: "Prepare another import",
@@ -457,9 +455,10 @@ const en: SettingsModulesMessages = {
     noProjects: "The service account sees no project. Check its permissions in YouTrack.",
     projects: {
       title: "Spaces and projects",
-      description: "An empty list means no access. Enter the stable project IDs (e.g. 0-7) separated by commas; the connection test shows the first 100 projects of the service account.",
+      description: "A space without a project has no access to issues. You choose from the projects the last connection test showed.",
       allowed: (space) => `Allowed projects · ${space}`,
-      placeholder: "No access · e.g. 0-7, 0-12",
+      placeholder: "No access · search for a project",
+      notListed: "Projects are offered after a connection test: save the address and token, then test the connection.",
       noSpaces: "Create a space first. Then you pick its projects here.",
       snapshot: "The inserted issue name and state are a snapshot shared with readers of the page according to wiki permissions. Changing permissions in YouTrack doesn't remove an already published snapshot.",
     },

@@ -36,6 +36,8 @@ public sealed record LegacyDocumentChange(string Path, string Code, string? Remo
 /// disclosures stay siblings, a nested one goes below its parent.</item>
 /// <item>link attributes (Atlas 4.0): a <c>target</c> other than <c>_blank</c>, a <c>rel</c> other than <c>noopener noreferrer</c> and any
 /// <c>class</c> are dropped (the attribute takes its default), as the editor renders none of them.</item>
+/// <item>a page link an API client stored as Markdown writes it, <c>atlas://pages/{id}</c>, is the editor's <c>#/pages/{id}</c>, its
+/// <c>?heading=</c> kept.</item>
 /// <item>a diagram's source (Atlas 5.4, diagrams 4) is the node's text, so two people typing into it merge per character:
 /// <c>attrs.data.source</c> becomes the text of a diagram that has none, and leaves <c>data</c> (one with text keeps its text).</item>
 /// <item>a chart's grid (Atlas 5.4, charts 2) is the node's rows of cells (<see cref="ModuleGrid"/>), so two people changing different
@@ -54,6 +56,7 @@ public static partial class LegacyDocumentRepair
     public const string TimedList = "timed_list";
     public const string DisclosureHeading = "disclosure_heading";
     public const string LinkAttributes = "link_attributes";
+    public const string PageLink = "page_link";
     public const string DiagramText = "diagram_text";
     public const string ChartGrid = "chart_grid";
 
@@ -121,9 +124,18 @@ public static partial class LegacyDocumentRepair
             }
             for (var i = 0; i < marks.Count; i++)
             {
-                if (Type(marks[i]) == "link" && marks[i]!["attrs"] is JsonObject attrs && DropLinkAttributes(attrs))
+                if (Type(marks[i]) != "link" || marks[i]!["attrs"] is not JsonObject attrs)
+                {
+                    continue;
+                }
+                if (DropLinkAttributes(attrs))
                 {
                     changes.Add(new LegacyDocumentChange($"{path}.marks[{i}]", LinkAttributes));
+                }
+                if (attrs["href"] is JsonValue href && href.TryGetValue<string>(out var address) && AtlasPage().IsMatch(address))
+                {
+                    attrs["href"] = "#/pages/" + address["atlas://pages/".Length..];
+                    changes.Add(new LegacyDocumentChange($"{path}.marks[{i}]", PageLink));
                 }
             }
         }
@@ -305,6 +317,9 @@ public static partial class LegacyDocumentRepair
         Type(item) == "listItem" && item!["content"] is JsonArray { Count: > 0 } blocks && Type(blocks[0]) == "paragraph"
         && blocks[0]!["content"] is JsonArray inlines
         && Stamp().IsMatch(string.Concat(inlines.Select(x => Type(x) == "text" && x!["text"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "")));
+
+    [GeneratedRegex(@"^atlas://pages/[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?:\?heading=[A-Za-z0-9][A-Za-z0-9._-]{0,127})?\z", RegexOptions.IgnoreCase)]
+    private static partial Regex AtlasPage();
 
     /// <summary>Drops a link's target but <c>_blank</c>, rel but <c>noopener noreferrer</c> and any class; true when one went.</summary>
     private static bool DropLinkAttributes(JsonObject attrs)

@@ -112,7 +112,8 @@ describe("AiPreferencesSection", () => {
     await pill("Vypnuto").trigger("click");
     await save();
     await flushPromises();
-    expect(wrapper!.find("[data-ai-preferences-conflict]").exists()).toBe(true);
+    expect(wrapper!.get("[data-ai-preferences-conflict]").text()).toContain("„Zahodit moje změny“ ji zahodí");
+    expect(wrapper!.get("[data-ai-preferences-conflict] button").text()).toBe("Zahodit moje změny");
     expect(wrapper!.get('[data-summary="mode"]').text()).toContain("Vypnuto");
     api.load.mockResolvedValueOnce({ ...base, editorSuggestions: "on", version: "v3" });
     await wrapper!.get("[data-ai-preferences-conflict] button").trigger("click");

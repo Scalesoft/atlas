@@ -5,16 +5,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { markdownOverlaysFor, type MarkdownRichValue } from "@atlas/markdown/core";
 import type { Editor } from "@tiptap/core";
 import { placeCaret, type EditPoint } from "../../../boards/boardCaret";
-import { api, errorMessage, readPageBundle, type Appearance, type Page, type User } from "../../../api";
+import { api, errorMessage, isTransientFailure, readPageBundle, type Appearance, type Page, type User } from "../../../api";
 import type { CollaborationStatus } from "../../../collaboration";
 import type { CollaborationPeer } from "../../../collaborationPresence";
 import { readDocument } from "../../../document";
+import { collaborationErrorText } from "../../../documentPresentation";
 import { useToast } from "../../../composables/useToast";
 import { createCheckpointScheduler } from "../../../editor/pageAutosave";
 import { contactApi } from "../../../contacts/contactApi";
 import { seedPageReferences } from "../../../linking/pageReferenceAnswers";
 import { pageLink } from "../../../pageLinks";
-import { putWithCollaborationRetry, untilProjected } from "../../../savePage";
+import { isCollaborationPending, isCollaborationSuperseded, putWithCollaborationRetry, untilProjected } from "../../../savePage";
 import { clearEditorUndo, setEditorUndo } from "../../../boards/editorUndo";
 import AppDialog from "../../AppDialog.vue";
 import AtlasIcon from "../../AtlasIcon.vue";
@@ -133,6 +134,8 @@ function escape(event: KeyboardEvent) {
   const target = event.target as Element | null, text = target?.closest?.(".ProseMirror");
   // The block grip (Alt+F10) takes its own Esc back to the text, as on a page; the next one closes the panel.
   if (target?.closest?.(".dh-wrap")) return;
+  // A dialog of the editor's own (its question about unsent typing) too.
+  if (body.value?.contains(target?.closest?.("dialog") ?? null)) return;
   if (markdownOverlaysFor(text ?? null).some(overlay => !overlay.hidden && overlay.dataset.mdOverlayConsumesEscape !== "false" && overlay.getAttribute("aria-hidden") !== "true")) return;
   event.preventDefault();
   event.stopPropagation();
@@ -166,18 +169,22 @@ async function checkpoint() {
     throw error;
   }
 }
-const autosave = createCheckpointScheduler(checkpoint);
+const autosave = createCheckpointScheduler(checkpoint, { retry: failure => isCollaborationPending(failure) || isCollaborationSuperseded(failure) || isTransientFailure(failure) });
 watch(() => status.value?.canSave, ready => { if (ready && dirty.value) autosave.changed(); });
+const failed = computed(() => canEdit.value && status.value?.connection === "failed");
+const saveReason = computed(() => saveError.value || collaborationErrorText(status.value?.error?.message ?? ""));
 const saveState = computed<SaveStateKind | null>(() => {
+  if (failed.value) return "error";
   if (!saved.value && !dirty.value && !saveError.value) return null;
   const connection = status.value?.connection;
   if ((dirty.value || saveError.value) && (connection === "offline" || connection === "reconnecting")) return "offline";
   if (saveError.value) return "error";
   return dirty.value ? "saving" : "saved";
 });
-/** Closing takes the last changes at once, before the editor goes (the wiki's leaveCheckpoint); offline they stay in the shared session. */
-function close() {
+/** Closing takes the last changes at once, before the editor goes (the wiki's leaveCheckpoint); behind a lost connection the editor asks first. */
+async function close() {
   if (!open.value) return;
+  if (status.value?.unsent && (!(await editor.value?.resolveUnsent()) || !open.value)) return;
   open.value = false;
   leave();
   // The panel says it once it has slid away (AppDialog `closed`); in place there is nothing to wait for.
@@ -240,7 +247,7 @@ onBeforeUnmount(() => {
     </div>
     <template v-if="!inline" #footer>
       <span class="board-page-editor-state" role="status" data-board-page-editor-state>{{ state }}</span>
-      <SaveState v-if="saveState" :state="saveState" :error="saveError" data-board-page-editor-save />
+      <SaveState v-if="saveState" :state="saveState" :error="saveReason" :retry="failed ? undefined : () => void autosave.flush().catch(() => {})" data-board-page-editor-save />
       <a class="board-page-editor-wiki" :href="pageLink(pageId)">{{ t.pageEditor.openWiki }}<AtlasIcon name="external" :size="14" /></a>
     </template>
   </component>

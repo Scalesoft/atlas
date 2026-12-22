@@ -28,9 +28,12 @@ afterEach(() => {
 describe("Administrace → AI", () => {
   it("edits only selected AI groups and saves all limits in one CAS request, retaining a conflicting draft", async () => {
     const selected = { groupId: "g-ops", groupName: "Provoz", searchAnswerDailyLimit: null, chatAnswerDailyLimit: null, pageSummaryDailyLimit: null, agentDailyLimit: null, toolsEnabled: true };
+    let theirs = false;
     const { calls } = useAiMock({}, (method, path) => {
       if (path === "/admin/groups") return [{ id: "g-ops", name: "Provoz" }, { id: "g-dev", name: "Vývoj" }];
-      if (path === "/admin/ai/access") return method === "GET" ? { groups: [selected], version: "a1" } : problem(409, "Konflikt");
+      if (path !== "/admin/ai/access") return undefined;
+      if (method !== "GET") { theirs = true; return problem(409, "Konflikt"); }
+      return theirs ? { groups: [{ ...selected, toolsEnabled: false }], version: "a2" } : { groups: [selected], version: "a1" };
     });
     const { wrapper: view, guard } = await open("access");
     expect(view.findAll("[data-ai-access-group]")).toHaveLength(1);
@@ -60,6 +63,8 @@ describe("Administrace → AI", () => {
       { groupId: "g-dev", searchAnswerDailyLimit: null, chatAnswerDailyLimit: 0, pageSummaryDailyLimit: null, agentDailyLimit: null, toolsEnabled: false },
     ] });
     expect(view.find("[data-ai-access-conflict]").exists()).toBe(true);
+    // The other administrator changed another group: taken over, the added one stays.
+    expect(view.get('[data-ai-access-group="g-ops"]').text()).toContain("Bez nástrojů");
     expect(row.get('[data-quota="chatAnswerDailyLimit"] [data-value="unlimited"]').attributes("data-state")).toBe("checked");
     expect(guard.dirty.value).toBe(true);
   });
@@ -124,7 +129,7 @@ describe("Administrace → AI", () => {
     expect(view.get("[data-ai-switch-state]").text()).toBe("Vypnuto");
     expect(guard.dirty.value).toBe(false);
 
-    // A stale version: the draft stays, the note offers Načíst znovu.
+    // A stale version: the draft stays, the note offers to throw it away.
     view.unmount();
     useAiMock({ enabled: true, configured: true }, (method, path) => (method === "PUT" && path === "/admin/ai/switch" ? problem(409, "Nastavení změnil jiný správce.") : undefined));
     const { wrapper: second } = await open();
@@ -134,7 +139,8 @@ describe("Administrace → AI", () => {
     await flushPromises();
     confirmButton()!.click();
     await flushPromises();
-    expect(second.find("[data-ai-conflict]").exists()).toBe(true);
+    expect(second.get("[data-ai-conflict]").text()).toContain("„Zahodit moje změny“ ji zahodí");
+    expect(second.get("[data-ai-conflict] button").text()).toBe("Zahodit moje změny");
     expect(second.get("[data-ai-switch-state]").text()).toBe("Zapnuto");
     expect(second.get("[data-save-bar-save]").element).toBeTruthy();
   });

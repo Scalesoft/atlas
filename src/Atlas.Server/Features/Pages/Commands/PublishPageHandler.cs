@@ -48,10 +48,6 @@ public sealed class PublishPageHandler
             throw new ApiException(404, "Stránka nebyla nalezena.");
         }
         var actor = await m_access.LockActorAsync(spaceId, ct);
-        if (command.Review is not null && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
-        {
-            throw new ApiException(403, "Koncepty může schvalovat pouze správce wiki.");
-        }
         var page = await m_session.GetAsync<Page>(command.Id, LockMode.Upgrade, ct) ?? throw new ApiException(404, "Stránka nebyla nalezena.");
         // An earlier MCP check may already have loaded this entity. Upgrading its lock does not refresh NHibernate's identity map.
         await m_session.RefreshAsync(page, ct);
@@ -66,6 +62,11 @@ public sealed class PublishPageHandler
             throw new ApiException(404, "Stránka nebyla nalezena.");
         }
         await m_access.RequirePageAsync(page, AccessOperation.EditContent, ct);
+        // After the page's own answer: 403 for a page the actor may not see would tell that it exists.
+        if (command.Review is not null && !await EffectiveWikiAdmin.IsAdminAsync(m_session, actor, ct))
+        {
+            throw new ApiException(403, "Koncepty může schvalovat pouze správce wiki.");
+        }
         var current = await m_session.QueryOver<PageRevision>()
             .Where(x => x.PageId == command.Id && x.ActiveTo == null)
             .SingleOrDefaultAsync(ct);
@@ -80,13 +81,13 @@ public sealed class PublishPageHandler
         {
             // D3: publishing never resets and stays unguarded for web and api. An agent (mcp, assistant) must not publish the saved revision while
             // anyone, the token owner included, has unsaved live edits that the publication would silently leave out.
-            await m_checkpoints.RequireNoForeignUnsavedAsync(page.Id, actor.Id, ct, includeOwn: true);
+            await m_checkpoints.RequireSavedAsync(page.Id, actor.Id, ct);
         }
         else if (command.Request.RefuseUnsavedLiveEdits)
         {
             // Publikovat změny outside editing: edits typed in a window that closed live only in the shared log, and publishing the
             // saved revision silently left them out (UX EP2-8).
-            await m_checkpoints.RequireNoForeignUnsavedAsync(page.Id, actor.Id, ct, UnsavedLiveEditsMessage, includeOwn: true);
+            await m_checkpoints.RequireSavedAsync(page.Id, actor.Id, ct, UnsavedLiveEditsMessage);
         }
         await PagePublications.RecordAsync(m_session, m_outbox, page, current.Id, actor.Id, changeSummary, channel.Code, channel.ApiTokenId, ct);
         return await m_reader.ReadEditedWithoutProofAsync(command.Id, ct);

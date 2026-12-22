@@ -282,8 +282,6 @@ public sealed class QueryRequirementsHandler(SpaceRequirementRows rows, Projecto
 /// reader is shown (an editor's working one): the block's dated note lines and the state changes of the versions up to it.</summary>
 public sealed class GetRequirementHistoryHandler(PageGate gate, RequirementIndex index, ISession session)
 {
-    private static readonly TimeZoneInfo Prague = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
-
     public async Task<RequirementHistory> Handle(GetRequirementHistory query, CancellationToken ct)
     {
         if (query.Limit is < 1 or > GetRequirementHistory.MaxLimit)
@@ -306,7 +304,7 @@ public sealed class GetRequirementHistoryHandler(PageGate gate, RequirementIndex
         // At most the limit of state changes: the newest by version are the newest by time, and no more of them can be shown.
         var states = (await index.StateChangesAsync(page.Page.Id, blockId, revision.Version, ct, query.Limit)).Select(x =>
         {
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(x.ChangedAt, DateTimeKind.Utc), Prague);
+            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(x.ChangedAt, DateTimeKind.Utc), AtlasTime.Zone);
             return new RequirementHistoryEntry("state", local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), local.ToString("HH:mm", CultureInfo.InvariantCulture))
             {
                 From = x.From, To = x.To, ChangedById = x.AuthorId, ChangedBy = x.ChangedBy, ChangedAt = x.ChangedAt

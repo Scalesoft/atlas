@@ -41,7 +41,7 @@ it("requires matching passwords and returns the recovered session even when buil
     appearance: {},
   };
   vi.mocked(post).mockResolvedValue(recoveredUser);
-  wrapper = mount(AdminRecovery);
+  wrapper = mount(AdminRecovery, { attachTo: document.body });
   await flushPromises();
   const fields = wrapper.findAll("input");
   await fields[0]!.setValue("recovery-secret");
@@ -50,6 +50,7 @@ it("requires matching passwords and returns the recovered session even when buil
   await wrapper.get("form").trigger("submit");
   expect(post).not.toHaveBeenCalled();
   expect(wrapper.text()).toContain("neshodují");
+  expect(document.activeElement).toBe(fields[2]!.element);
   await fields[2]!.setValue("long-new-password");
   await wrapper.get("form").trigger("submit");
   await flushPromises();

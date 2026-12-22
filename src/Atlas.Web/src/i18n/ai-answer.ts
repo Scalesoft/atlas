@@ -63,7 +63,7 @@ const cs = {
   reports: {
     noReason: "Bez důvodu",
     tasks: {
-      "admin.eval": "Ladicí ověření", "page.tag-suggest": "Návrh štítků",
+      "admin.eval": "Ladicí ověření", "page.tag-suggest": "Návrh tagů",
       "search.answer": "Odpověď v hledání", "chat.answer": "Asistent", "page.summary": "Shrnutí stránky",
       "editor.transform": "Úprava výběru", "editor.intent": "Návrhy při psaní", "editor.outline": "Osnova stránky",
       "search.embed-query": "Významové hledání", "index.embed": "Indexování", "editor.link": "Odkazy při psaní",

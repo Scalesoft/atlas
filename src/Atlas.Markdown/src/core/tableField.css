@@ -1,0 +1,20 @@
+/* The page's table styles draw it (styles/tables.css, through the editor's classes); here only what a table inside a component
+   needs: no page around it, and the first row and column without the bin (they stay). */
+.md-editor.md-table-field, .md-editor.md-table-field:focus-within:not(.readonly) { border: 0; background: none; box-shadow: none; }
+.md-editor.md-table-field .editor-body { padding: 0; min-height: 0; }
+/* The table toolbar stands above the header, over the column rail (tableToolbarOffset): with the rail's 30 px this is its height, so it covers neither
+   what is above the field nor its last row. */
+.md-editor.md-table-field .ProseMirror { display: flow-root; padding-top: 14px; }
+@media (pointer: coarse) { .md-editor.md-table-field .ProseMirror { padding-top: 22px; } }
+/* On a phone it reaches into the component's own padding, not over its frame into the page's margins. */
+@container md-document (max-width: 600px) { .md-editor.md-table-field .editor-body .tableWrapper { margin-inline: -14px; } }
+.md-editor.md-table-field .table-menu { z-index: 5; }
+/* A panel's touch height is for its own buttons; the rails keep theirs, clear of the header. */
+.md-editor.md-table-field .tt-table-controls button { min-height: 0; }
+/* One line in a cell: rows as high as it, more of them in sight. The line fills the cell, its padding too (a height to be a percentage of,
+   the row grows from it): Chrome puts the caret of a click below it, in the cell's own padding, into the next cell. */
+.md-editor.md-table-field .editor-body .tableWrapper > table :is(td, th) { height: 1px; min-height: 0; padding: 0; }
+.md-editor.md-table-field .editor-body :is(td, th) > p { box-sizing: border-box; height: 100%; margin: 0; padding: 11px 12px; }
+.md-editor.md-table-field .editor-body :is([data-col-index="0"], [data-row-index="0"]) .tt-table-handle-del { display: none; }
+.md-editor.md-table-field .editor-body .tableWrapper > table [aria-invalid=true] { box-shadow: inset 0 0 0 1px var(--red, #b54b67); }
+.md-editor.md-table-field .editor-body p[data-error]::after { content: attr(data-error); display: block; color: var(--chip-red-fg, var(--red, #b54b67)); font-size: 11px; font-weight: 400; line-height: 1.4; max-width: 24ch; white-space: normal; }

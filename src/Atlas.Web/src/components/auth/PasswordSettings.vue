@@ -16,6 +16,7 @@ import { createApiReauthEnvironment } from "../settings/security/apiReauth";
 import { createSecurityState } from "../settings/security/securityState";
 import { api, clearCsrf, errorMessage, post } from "../../api";
 import { securityChange } from "../../protection";
+import { useFormErrors } from "./useFormErrors";
 import t from "../../i18n/components-auth";
 
 /**
@@ -37,6 +38,7 @@ const settingFirst = computed(() => security.value?.credentialState !== "active"
 const firstMismatch = computed(() => (form.confirmation && form.newPassword !== form.confirmation ? t.password.mismatch : ""));
 const canSetFirst = computed(() => form.newPassword.length >= 12 && form.newPassword === form.confirmation && (!!security.value?.username || !!form.username.trim()));
 const root = ref<HTMLElement>();
+const { errors, check, forget } = useFormErrors();
 let disposed = false;
 watch(computed(() => Object.values(form).some((value) => value.length > 0)), (value) => emit("dirty", value), { flush: "sync" });
 watch(busy, (value) => emit("busy", value), { flush: "sync" });
@@ -45,6 +47,7 @@ const mismatch = computed(() => (submitted.value && form.newPassword !== form.co
 function clear() {
   Object.assign(form, { currentPassword: "", newPassword: "", confirmation: "", username: "" });
   submitted.value = false;
+  errors.value = {};
 }
 async function load() {
   loading.value = true;
@@ -98,12 +101,12 @@ function cancel() {
   changing.value = false;
   void focus("[data-password-change]");
 }
-async function save() {
+async function save(event: Event) {
   if (busy.value || security.value?.credentialState !== "active") return;
   error.value = "";
   notice.value = "";
   submitted.value = true;
-  if (mismatch.value) return;
+  if (!check(event) || mismatch.value) return;
   busy.value = true;
   try {
     await post("/profile/password", { currentPassword: form.currentPassword, newPassword: form.newPassword });
@@ -165,15 +168,15 @@ onUnmounted(() => {
             </SettingsRow>
           </InlineReveal>
           <InlineReveal :open="changing">
-            <form class="password-form" :aria-label="t.password.formLabel" @submit.prevent="save">
-              <SettingsRow v-slot="{ id, describedBy }" :label="t.password.current">
-                <Input :id="id" v-model="form.currentPassword" required type="password" autocomplete="current-password" :aria-describedby="describedBy" :disabled="busy" />
+            <form class="password-form" :aria-label="t.password.formLabel" novalidate @submit.prevent="save" @input="forget">
+              <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.password.current" :error="errors.currentPassword">
+                <Input :id="id" v-model="form.currentPassword" name="currentPassword" required type="password" autocomplete="current-password" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="busy" />
               </SettingsRow>
-              <SettingsRow v-slot="{ id, describedBy }" :label="t.password.newPassword" :help="t.password.newPasswordHelp">
-                <Input :id="id" v-model="form.newPassword" required type="password" minlength="12" maxlength="128" autocomplete="new-password" :aria-describedby="describedBy" :disabled="busy" />
+              <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.password.newPassword" :help="t.password.newPasswordHelp" :error="errors.newPassword">
+                <Input :id="id" v-model="form.newPassword" name="newPassword" required type="password" minlength="12" maxlength="128" autocomplete="new-password" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="busy" />
               </SettingsRow>
-              <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.password.confirmPassword" :error="mismatch || undefined">
-                <Input :id="id" v-model="form.confirmation" required type="password" minlength="12" maxlength="128" autocomplete="new-password" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="busy" />
+              <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.password.confirmPassword" :error="errors.confirmation ?? (mismatch || undefined)">
+                <Input :id="id" v-model="form.confirmation" name="confirmation" required type="password" minlength="12" maxlength="128" autocomplete="new-password" :aria-describedby="describedBy" :aria-invalid="invalid" :disabled="busy" />
               </SettingsRow>
               <Transition :css="false" v-bind="disclosureHooks"><p v-if="error" class="password-error" role="alert"><AtlasIcon name="triangle-alert" :size="15" />{{ error }}</p></Transition>
               <div class="st-actions is-end">

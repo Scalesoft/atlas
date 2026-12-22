@@ -12,5 +12,9 @@ public static class ContactErrors
         "Kontakt nejde obnovit: jeho e-mail nebo účet už má jiný kontakt v adresáři (třeba ten, do kterého byl sloučen). Odeberte je nejdřív z toho kontaktu.",
         "contact_restore_duplicate", Id(contactId));
 
+    /// <summary>The person of an active account is trashed only by a wiki admin (<see cref="ContactObjectType.IsActivePersonAsync"/>).</summary>
+    public static ApiException ActiveAccount() => new(403,
+        "Kontakt člověka s aktivním účtem v Atlasu přesune do koše jen správce wiki. Údaje kontaktu upravit můžete.", "account_contact");
+
     private static Dictionary<string, object?>? Id(Guid? contactId) => contactId is { } id ? new() { ["contactId"] = id } : null;
 }

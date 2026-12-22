@@ -54,8 +54,7 @@ describe('the inline Markdown field (one line of an object: a title, a caption)'
       type(editor, `${start}x`)
       expect(editor.getJSON().content).toHaveLength(1)
       expect(editor.getJSON().content![0]!.type).toBe('paragraph')
-      // The page's typography still applies (-- is a dash); only no block is made.
-      expect(editor.getText()).toBe(start === '---' ? '—-x' : `${start}x`)
+      expect(editor.getText()).toBe(`${start}x`)
     }
   })
 

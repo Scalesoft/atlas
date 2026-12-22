@@ -29,7 +29,7 @@ public static class AccessSources
         return sources.OrderByDescending(source => source.Effective)
             .ThenByDescending(source => AccessLevels.Rank(source.Level))
             .ThenBy(source => source.Via switch { Automatic => 0, Direct => 1, Group => 2, _ => 3 })
-            .ThenBy(source => source.Label, StringComparer.CurrentCulture)
+            .ThenBy(source => source.Label, CzechOrder.Titles)
             .ToArray();
     }
 

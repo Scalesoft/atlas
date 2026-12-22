@@ -1,6 +1,8 @@
 import { Extension, type Editor } from '@tiptap/core'
+import type { Slice } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { hasPastedText } from '../engine/clipboardHtml'
 import { cancelImageUploads, createImageUploadTargetsPlugin, prepareImageUpload } from '../features/images/uploadOperations'
 import { createHttpImageUpload, type ImageUploadService } from '../features/images/uploadService'
 import { cancelMarkdownFileDrops, createMarkdownFileDropTargetsPlugin, handleMarkdownFileDrop } from '../features/images/fileDrop'
@@ -62,33 +64,20 @@ export const ImageUpload = Extension.create<ImageUploadOptions, ImageUploadStora
       void prepareImageUpload(editor, pos, upload)?.upload(file)
     }
 
-    const collectImages = (files: FileList | DataTransferItemList | undefined | null): File[] => {
-      if (!files) return []
-      const out: File[] = []
-      for (let i = 0; i < files.length; i++) {
-        const item = files[i] as File | DataTransferItem
-        if ('kind' in item) {
-          if (item.kind !== 'file') continue
-          const f = item.getAsFile()
-          if (f && options.accept.includes(f.type)) out.push(f)
-        } else if (options.accept.includes(item.type)) {
-          out.push(item)
-        }
-      }
-      return out
-    }
-
     return [
       createImageUploadTargetsPlugin(editor),
       createMarkdownFileDropTargetsPlugin(editor),
       new Plugin({
         key: new PluginKey('imageUpload'),
         props: {
-          handlePaste: (view: EditorView, event: ClipboardEvent) => {
+          handlePaste: (view: EditorView, event: ClipboardEvent, slice: Slice) => {
+            if (!editor.isEditable) return false
+            const files = [...event.clipboardData?.files ?? []]
+            // Copied text or cells with their own picture beside them: the text is what was copied.
+            if (files.length === 0 || (event.clipboardData?.types.includes('text/html') && hasPastedText(slice))) return false
+            const pos = view.state.selection.from
             const upload = storage.upload
-            if (!upload || !editor.isEditable) return false
-            const files = collectImages(event.clipboardData?.items)
-            if (files.length === 0) return false
+            if (!upload || !files.every(file => options.accept.includes(file.type))) return handleMarkdownFileDrop(editor, event, pos)
             try { checkFileBudget(files, resourcePolicyFor(editor)) }
             catch (error) {
               event.preventDefault()
@@ -97,14 +86,7 @@ export const ImageUpload = Extension.create<ImageUploadOptions, ImageUploadStora
               }))
               return true
             }
-            // Wave 8 — only swallow the paste if the clipboard has files
-            // ONLY. If it also carries text/html (typical Excel / Word
-            // copy with embedded images), let ProseMirror handle the HTML
-            // path AND fire image uploads alongside. The user gets both
-            // the rich content and the uploaded images.
-            const hasHtml = !!event.clipboardData?.types.includes('text/html')
-            if (!hasHtml) event.preventDefault()
-            const pos = view.state.selection.from
+            event.preventDefault()
             const policy = resourcePolicyFor(editor)
             if (policy.maxImagePixels === undefined) {
               for (const f of files) uploadAndInsert(f, pos, upload)
@@ -122,7 +104,7 @@ export const ImageUpload = Extension.create<ImageUploadOptions, ImageUploadStora
                   }))
                 })
             }
-            return !hasHtml
+            return true
           },
           handleDrop: (view: EditorView, event: DragEvent, _slice, moved: boolean) => {
             if (moved) return false

@@ -58,6 +58,23 @@ public sealed class BackupImportTests
     }
 
     [PostgreSqlFact]
+    public async Task Restore_refuses_over_live_edits_it_cannot_store_and_changes_nothing()
+    {
+        await using var fixture = await BackupFixture.CreateAsync();
+        using var archive = await fixture.Archive.CreateAsync("full", default);
+        var collaboration = new TestCollaboration(fixture.Host);
+        var admin = await fixture.Host.OpenSession().GetAsync<UserAccount>(fixture.AdminId);
+        var live = await collaboration.OpenAsync(fixture.PageId, admin);
+        await collaboration.AppendUpdateAsync(live.DocumentId, Guid.NewGuid(), fixture.AdminId.ToString(), DateTimeOffset.UtcNow, new byte[] { 1 });
+
+        await using var input = File.OpenRead(archive.Path);
+        var refused = await Assert.ThrowsAsync<ApiException>(() => fixture.Import.ImportAsync(input, "restore", fixture.AdminId, default));
+
+        Assert.Equal((409, "collaboration_unsaved"), (refused.Status, refused.Code));
+        Assert.Single((await collaboration.LoadAsync(live.DocumentId))!.Updates);
+    }
+
+    [PostgreSqlFact]
     public async Task Restored_pages_project_their_links()
     {
         await using var fixture = await BackupFixture.CreateAsync();

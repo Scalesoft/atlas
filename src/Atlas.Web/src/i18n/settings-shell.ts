@@ -12,6 +12,12 @@ const cs = {
   retry: "Zkusit znovu",
   dismissBanner: "Skrýt oznámení",
   dismissNote: "Skrýt upozornění",
+  conflict: {
+    merged: "Mezitím uložil změny někdo jiný. Načetli jsme je a vaše úpravy zůstaly. Uložte je znovu.",
+    both: (fields: string) => `Mezitím uložil změny někdo jiný. Načetli jsme je a vaše úpravy zůstaly. Změnili jste oba: ${fields}. Uložením platí vaše hodnota.`,
+    notSaved: "Neuloženo, mezitím uložil změny někdo jiný.",
+    discard: "Zahodit moje změny",
+  },
   liveUpdate: { unavailable: "Živá aktualizace nedostupná.", refresh: "Obnovit" },
   tags: {
     empty: "Nic neodpovídá hledání.",
@@ -33,7 +39,7 @@ const cs = {
     purgeTitle: "Smazat trvale?",
     emptyTitle: "Koš je prázdný",
     failed: "Koš se nepodařilo načíst",
-    reload: "Načíst znovu",
+    reload: "Zkusit znovu",
     loading: "Načítání koše…",
     restore: "Obnovit",
     restoreItem: (title: string) => `Obnovit: ${title}`,

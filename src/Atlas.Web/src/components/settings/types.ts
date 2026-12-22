@@ -20,6 +20,9 @@ export interface SettingsNavItem {
   note?: string;
 }
 
+/** The section the path is in: its own page, or one below it. */
+export const isCurrentSection = (item: SettingsNavItem, path: string) => path === item.path || !item.exact && path.startsWith(`${item.path}/`);
+
 export interface SettingsNavGroup {
   id: string;
   label?: string;

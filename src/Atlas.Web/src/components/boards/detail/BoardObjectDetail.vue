@@ -21,10 +21,10 @@ import { flattenInlineMarkdown } from "../text/boardMarkdownText";
 
 /**
  * The object detail of a board's card or of the board itself (objects spec §6), the content of the page workspace dock
- * (WorkspaceSidePanel, the dock of pages) whose tabs are Přehled · Popis · Vazby · Použito na · Historie. It shows what the
+ * (WorkspaceSidePanel, the dock of pages) whose tabs are Přehled · Popis · Vazby · Použito na · Diskuse. It shows what the
  * board knows today: a page card's page (its preview as Popis), its connectors as Vazby, its cards on this board as Kde je
  * použito and its Diskuse (CommentThread: an object card's object's comments, else the board's, anchored at the item); the rest
- * says what will fill it. Typed relations, placements across boards and history come with the object core.
+ * says what will fill it. Typed relations, and placements across boards come with the object core.
  */
 
 const props = defineProps<{
@@ -115,13 +115,11 @@ function showAnchor(anchor: string) {
       <EmptyState v-else icon="layers" :title="t.detailView.noUsage" :text="t.detailView.noUsageText" />
     </template>
 
-    <template v-else-if="tab === 'comments'">
+    <template v-else>
       <CommentThread v-if="discussion" :key="`${discussion.objectId}:${discussion.anchor}`" :object-id="discussion.objectId" :anchor="discussion.anchor"
         :view-key="`board:${boardId}`" :host="host" :lazy="false" v-bind="comments" @count="emit('comments', discussion.objectId, $event)" @anchor="showAnchor" />
       <EmptyState v-else icon="quote" :title="t.detailView.noDiscussion" :text="t.detailView.noDiscussionText" />
     </template>
-
-    <EmptyState v-else icon="history" :title="t.detailView.noHistory" :text="t.detailView.noHistoryText" />
   </div>
 </template>
 

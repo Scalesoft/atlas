@@ -48,6 +48,9 @@ public sealed class YouTrackHandlerTests
         Assert.Equal(2, rows.Count);
         Assert.Equal(rows[0].ActiveTo, rows[1].ActiveFrom);
         Assert.Null(rows[1].ActiveTo);
+        // The names a connection test listed are what the settings choose from.
+        await f.Host.InvokeAsync(new StoreYouTrackProjectKeys(rows[1].Id.ToString("N"), new Dictionary<string, string?> { ["0-8"] = "PX" }));
+        Assert.Equal(new Dictionary<string, string> { ["0-8"] = "PX" }, (await f.As<YouTrackSettingsDto>(f.Admin, new GetYouTrackSettings())).ProjectKeys);
         Assert.All(rows, row => Assert.DoesNotContain(SyntheticToken, row.ProtectedToken, StringComparison.Ordinal));
     }
 

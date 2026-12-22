@@ -18,7 +18,7 @@ import type { FlowStep, SummaryItem } from "../types";
  * a duplicate name early.
  */
 const props = withDefaults(defineProps<{ submit: (name: string) => Promise<Group>; takenNames?: string[] }>(), { takenNames: () => [] });
-const emit = defineEmits<{ done: [group: Group]; open: [group: Group]; cancel: []; dirty: [value: boolean] }>();
+const emit = defineEmits<{ done: [group: Group]; open: [group: Group]; cancel: [] }>();
 
 const name = ref("");
 const step = ref("name");
@@ -26,9 +26,6 @@ const busy = ref(false);
 const failure = ref("");
 const created = ref<Group>();
 
-watch(name, (value) => {
-  emit("dirty", !created.value && !!value.trim());
-});
 watch(step, () => (failure.value = ""));
 const taken = computed(() => new Set(props.takenNames.map((item) => item.trim().toLocaleLowerCase("cs"))));
 const nameError = computed(() => taken.value.has(name.value.trim().toLocaleLowerCase("cs")) ? t.createGroup.nameTaken : "");
@@ -58,7 +55,6 @@ async function onNext(current: FlowStep) {
   failure.value = "";
   try {
     created.value = await props.submit(name.value.trim());
-    emit("dirty", false);
     step.value = "done";
   } catch (reason) {
     failure.value = reason instanceof Error ? reason.message : t.createGroup.failed;
@@ -69,7 +65,7 @@ async function onNext(current: FlowStep) {
 </script>
 
 <template>
-  <ProgressiveFlow autofocus v-model="step" :steps="steps" :label="t.createGroup.label" :context="t.createGroup.context" :busy="busy" @next="onNext" @cancel="emit('cancel')">
+  <ProgressiveFlow autofocus v-model="step" :steps="steps" :draft="name" :label="t.createGroup.label" :context="t.createGroup.context" :busy="busy" @next="onNext" @cancel="emit('cancel')">
     <template #name>
       <SettingsRow v-slot="{ id, describedBy, invalid }" :label="t.createGroup.nameLabel" :error="nameError || undefined">
         <input :id="id" v-model="name" class="st-input" maxlength="100" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" data-step-focus data-group-name />

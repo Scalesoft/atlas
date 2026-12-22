@@ -66,7 +66,7 @@ export const tableStrings: TableStrings = registerMarkdownStrings('table', {
   rowPositionLabel: position => `Řádek ${position}`,
   toolbarLabel: 'Tabulka',
   cellAsHeaderLabel: 'Buňka jako záhlaví',
-  mergeSplitCellsLabel: 'Sloučit / rozdělit buňky (rich)',
+  mergeSplitCellsLabel: 'Sloučit / rozdělit buňky',
   toggleHeaderRowLabel: 'Přepnout řádek záhlaví',
   rowOperationsLabel: 'Operace s řádkem',
   insertRowAboveLabel: 'Vložit řádek nad',

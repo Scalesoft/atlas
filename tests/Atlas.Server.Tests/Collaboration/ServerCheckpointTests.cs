@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Collaboration.Commands;
+using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Tests.Mcp;
 using Atlas.Server.Tests.Platform;
 using Wolverine;
@@ -39,7 +40,7 @@ public sealed class ServerCheckpointTests
             FROM "PageRevision" r WHERE r."PageId"=@page AND r."ActiveTo" IS NULL
             """, ("page", Guid.Parse(page.Id))));
         Assert.Equal(generation, await f.Site.ScalarAsync("SELECT \"Generation\" FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", Guid.Parse(page.Id))));
-        // A save without the live session (another person, so RequireNoForeignUnsaved decides) is no longer refused collaboration_unsaved.
+        // A save without the live session (another person, so RequireSaved decides) is no longer refused collaboration_unsaved.
         var saved = await AtlasHttpSite.SendAsync(f.Admin, HttpMethod.Put, $"/api/pages/{page.Id}", new
         {
             title = "Živá", contentJson = Rich("Po odchodu."), markdown = "Po odchodu.", expectedVersion = 2
@@ -196,6 +197,180 @@ public sealed class ServerCheckpointTests
         Assert.Equal("1:1", await f.Site.ScalarAsync("""
             SELECT (SELECT count(*) FROM "PageRevision" WHERE "PageId"=@page) || ':' || (SELECT count(*) FROM "CollaborationUpdate" WHERE "PageId"=@page)
             """, ("page", Guid.Parse(page.Id))));
+    }
+
+    /// <summary>5.5 (SYNC-6): the checkpoint that ended without storing is asked for again while others type, not only when everyone leaves.</summary>
+    [PostgreSqlFact]
+    public async Task A_tail_whose_checkpoint_could_not_be_stored_is_tried_again_while_a_colleague_types()
+    {
+        await using var f = await McpSite.CreateAsync(services: services =>
+        {
+            CollaborationContentGuardHttpTests.BrowserSeeds(services);
+            services.Replace(ServiceDescriptor.Singleton(new MarkdownSyncOptions { ServerCheckpointInterval = TimeSpan.FromMilliseconds(500) }));
+        });
+        var (live, page, generation) = await McpLiveWriteTests.OpenLiveAsync(f);
+        await using var hub = live.Hub;
+        var (second, _) = await SecondWriterAsync(f, live.DocumentId);
+        await using var other = second;
+        var first = Typed([], "Text A. První.");
+        Assert.Equal(1L, await live.Hub.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), first));
+        await RevokeAsync(f, live.UserId);
+        // His checkpoint ends with nobody to store it as (later than this it would only find the colleague's text too).
+        await Task.Delay(TimeSpan.FromSeconds(6));
+
+        var updates = new List<byte[]> { first };
+        for (var n = 2; n <= 66; n++)
+        {
+            await Task.Delay(60); // under the hub's updates per second
+            var update = Typed(updates, $"Text B. Druhý {n}.", paragraph: 3);
+            Assert.Equal(n, await second.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), update));
+            updates.Add(update);
+        }
+
+        await WaitForAsync(async () => await SavedAsync(f, page.Id) is { } saved && !saved.EndsWith(":0", StringComparison.Ordinal));
+        Assert.Contains("První.", (string)(await f.Site.ScalarAsync(
+            "SELECT \"Markdown\" FROM \"PageRevision\" WHERE \"PageId\"=@page AND \"ActiveTo\" IS NULL", ("page", Guid.Parse(page.Id))))!);
+    }
+
+    /// <summary>COLL-6: the web saves before it publishes or names a version, asking again every 80 ms (savePage.ts), while a colleague
+    /// types on without a pause. Two people do so at once; each gets everything acknowledged before they asked, the typist stays its author.</summary>
+    [PostgreSqlFact]
+    public async Task A_save_somebody_waits_for_goes_through_while_a_colleague_types_on()
+    {
+        await using var f = await McpSite.CreateAsync(services: CollaborationContentGuardHttpTests.BrowserSeeds);
+        var (live, page, generation) = await McpLiveWriteTests.OpenLiveAsync(f);
+        await using var hub = live.Hub;
+        var (_, secondId) = await f.UserAsync("publisher", level: null);
+        await f.GrantAsync(await f.FirstSpaceAsync(), secondId, "Writer");
+        var second = f.Site.Client();
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(second, HttpMethod.Post, "/api/auth/login", new { username = f.Login(secondId), password = f.Site.Password }),
+            HttpStatusCode.OK);
+        var acknowledged = 0;
+        using var stop = new CancellationTokenSource();
+        var typing = Task.Run(async () =>
+        {
+            var updates = new List<byte[]>();
+            for (var n = 1; !stop.IsCancellationRequested; n++)
+            {
+                var update = Typed(updates, $"Text A. slovo{n:D4}");
+                Assert.Equal(n, await live.Hub.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), update));
+                updates.Add(update);
+                Volatile.Write(ref acknowledged, n);
+                await Task.Delay(60);
+            }
+        });
+        try
+        {
+            await WaitForAsync(() => Task.FromResult(Volatile.Read(ref acknowledged) >= 3));
+            var before = Volatile.Read(ref acknowledged);
+
+            var saved = await Task.WhenAll(new[] { f.Admin, second }.Select(client => SaveWaitingAsync(client, page, generation)));
+
+            Assert.False(typing.IsCompleted, typing.Exception?.ToString());
+            foreach (var version in saved)
+            {
+                var markdown = (string)(await f.Site.ScalarAsync("SELECT \"Markdown\" FROM \"PageRevision\" WHERE \"PageId\"=@page AND \"Version\"=@version",
+                    ("page", Guid.Parse(page.Id)), ("version", version)))!;
+                Assert.True(int.Parse(markdown.Split("slovo")[1][..4]) >= before, markdown);
+            }
+            var history = (await AtlasHttpSite.Json(await f.Admin.GetAsync($"/api/pages/{page.Id}/history"), HttpStatusCode.OK))["items"]![0]!;
+            Assert.Contains(live.UserId, history["changes"]!["contributors"]!.AsArray().Select(x => x!["id"]!.GetValue<string>()));
+            Assert.Equal(generation, await f.Site.ScalarAsync("SELECT \"Generation\" FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", Guid.Parse(page.Id))));
+        }
+        finally
+        {
+            await stop.CancelAsync();
+        }
+        await typing; // every update was acknowledged in order, before, during and after the saves
+    }
+
+    /// <summary>COLL-6: a timed autosave asks once and backs off, so it never makes the server project the page; one who may not edit it
+    /// never does either.</summary>
+    [PostgreSqlFact]
+    public async Task A_save_asked_for_once_or_by_a_reader_projects_nothing()
+    {
+        await using var f = await McpSite.CreateAsync(services: CollaborationContentGuardHttpTests.BrowserSeeds);
+        var (live, page, generation) = await McpLiveWriteTests.OpenLiveAsync(f);
+        await using var hub = live.Hub;
+        var (_, readerId) = await f.UserAsync("reader", level: null);
+        await f.GrantAsync(await f.FirstSpaceAsync(), readerId, "Reader");
+        var reader = f.Site.Client();
+        await AtlasHttpSite.Json(await AtlasHttpSite.SendAsync(reader, HttpMethod.Post, "/api/auth/login", new { username = f.Login(readerId), password = f.Site.Password }),
+            HttpStatusCode.OK);
+        Assert.Equal(1L, await live.Hub.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), McpLiveWriteTests.Human));
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            Assert.Equal("collaboration_pending",
+                (await AtlasHttpSite.Json(await SaveAsync(f.Admin, page, generation), HttpStatusCode.Conflict))["code"]!.GetValue<string>());
+            Assert.False((await SaveAsync(reader, page, generation)).IsSuccessStatusCode);
+            await Task.Delay(1000); // the client's shortest backoff
+        }
+
+        Assert.Equal("1:0", await SavedAsync(f, page.Id));
+        Assert.Equal(0L, await f.Site.ScalarAsync("SELECT \"SnapshotSequence\" FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", Guid.Parse(page.Id))));
+    }
+
+    /// <summary>COLL-6: a head the server cannot project leaves the save its wait, and is not tried again with every attempt.</summary>
+    [PostgreSqlFact]
+    public async Task A_waiting_save_stays_pending_when_the_server_cannot_store_the_head()
+    {
+        var authority = new FailingAuthority();
+        await using var f = await McpSite.CreateAsync(services: services =>
+        {
+            CollaborationContentGuardHttpTests.BrowserSeeds(services);
+            services.AddSingleton<ILiveWriteAuthority>(authority);
+        });
+        var (live, page, generation) = await McpLiveWriteTests.OpenLiveAsync(f);
+        await using var hub = live.Hub;
+        Assert.Equal(1L, await live.Hub.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), McpLiveWriteTests.Human));
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.Equal("collaboration_pending",
+                (await AtlasHttpSite.Json(await SaveAsync(f.Admin, page, generation), HttpStatusCode.Conflict))["code"]!.GetValue<string>());
+        }
+
+        Assert.Equal(1, authority.Checkpoints);
+        Assert.Equal("1:0", await SavedAsync(f, page.Id));
+        // The gate was released: the colleague types on.
+        Assert.Equal(2L, await live.Hub.InvokeAsync<long>("SendUpdate", live.DocumentId, Guid.NewGuid().ToString("D"), Typed([McpLiveWriteTests.Human], "Text B. Dál.", paragraph: 3)));
+    }
+
+    private sealed class FailingAuthority : ILiveWriteAuthority
+    {
+        public int Checkpoints;
+
+        public Task<DocSnapshot> CheckpointAsync(MarkdownDocumentSchema schema, byte[] snapshot, IReadOnlyList<byte[]> updates, long sequence, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Checkpoints);
+            throw new InvalidDataException("[AUTHORITY_TIMEOUT] test");
+        }
+
+        public Task<byte[]> WriteAsync(MarkdownDocumentSchema schema, byte[] snapshot, IReadOnlyList<byte[]> updates, JsonElement target, long sequence, CancellationToken ct)
+            => throw new NotSupportedException();
+
+        public Task<DocSnapshot> SeedAsync(MarkdownDocumentSchema schema, JsonElement document, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    /// <summary>The web's checkpoint of a live page: no content, only the generation.</summary>
+    private static Task<HttpResponseMessage> SaveAsync(HttpClient client, (string Id, int Version) page, object? generation)
+        => AtlasHttpSite.SendAsync(client, HttpMethod.Put, $"/api/pages/{page.Id}", new { title = "Živá", expectedVersion = page.Version, collaborationGeneration = generation });
+
+    /// <summary>putWithCollaborationRetry of the web (5.4.1): 37 more attempts, 80 ms apart; the saved version.</summary>
+    private static async Task<int> SaveWaitingAsync(HttpClient client, (string Id, int Version) page, object? generation)
+    {
+        for (var retries = 0; ; retries++)
+        {
+            var response = await SaveAsync(client, page, generation);
+            if (response.StatusCode == HttpStatusCode.Conflict && retries < 37)
+            {
+                Assert.Equal("collaboration_pending", (await AtlasHttpSite.Json(response, HttpStatusCode.Conflict))["code"]!.GetValue<string>());
+                await Task.Delay(80);
+                continue;
+            }
+            return (await AtlasHttpSite.Json(response, HttpStatusCode.OK))["version"]!.GetValue<int>();
+        }
     }
 
     private static async Task CheckpointAsync(McpSite f, string pageId, object? generation)

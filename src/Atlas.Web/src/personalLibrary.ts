@@ -21,6 +21,8 @@ export interface LibraryItem {
   isFavorite: boolean;
   visitedAt: string | null;
   publishedAt: string | null;
+  /** The newest change the reader may see: a writer's working change when it is newer than the publication. */
+  changedAt?: string | null;
   /** The publisher's note on the latest publication (updates tab); null when none was given. */
   changeSummary?: string | null;
   /** Channel of that publication (updates tab) and its token, the latter only for its owner and wiki administrators. */

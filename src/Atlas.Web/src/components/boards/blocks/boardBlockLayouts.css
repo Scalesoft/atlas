@@ -71,9 +71,9 @@
 .board-node[data-block-layout="fill"] .board-block .ProseMirror > .md-module > div:first-child,
 .board-node[data-block-layout="fill"] .board-block .ProseMirror > .md-module > div:first-child > div { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 
-/* Graf: the title over a plot that takes the rest; its data table is for the editor and the page. */
+/* Graf: the title over a plot that takes the rest; its data open in a panel beside the item while it is edited (charts/runtime.ts). */
 .board-node[data-block-layout] .board-block .md-chart-visual { flex: 1; height: auto; min-height: 48px; }
-.board-node[data-block-layout] .board-block .md-chart-title ~ details { display: none; }
+.board-node[data-block-layout] .board-block .md-chart-foot > div > :not(.md-chart-data-draft) { display: none; }
 
 /* Diagram: like a chart, the drawing fits the item's box, proportions kept, and the box never follows the source (connectors stay put).
    At rest it is a picture the board moves; click → line and the handles belong to editing, in the diagram's wide editor dialog. */

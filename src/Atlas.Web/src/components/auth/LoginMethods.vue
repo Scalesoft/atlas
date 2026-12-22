@@ -9,6 +9,8 @@ import {
 import { lazyComponent } from "../../lazyComponent";
 const AdminRecovery = lazyComponent(() => import("./AdminRecovery.vue"));
 import { api, clearCsrf, errorMessage, post, type User } from "../../api";
+import { unsentTextLeft } from "../../editor/unsentText";
+import { openReauthPopup, reauthReturnUrl, waitForReauthPopup } from "../../reauthPopup";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import FormField from "../FormField.vue";
@@ -18,6 +20,7 @@ import type { AuthMethods } from "../../administration";
 import { animateAtlas, motionMs } from "../../motion/aiMotion";
 import { disclosureHooks } from "../settings/disclosure";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import { useFormErrors } from "./useFormErrors";
 import t from "../../i18n/components-login";
 defineProps<{ version?: string }>();
 const emit = defineEmits<{ signedIn: [user: User] }>();
@@ -32,6 +35,7 @@ const methods = ref<AuthMethods>(),
   recovering = ref(false);
 const credentials = reactive({ username: "", password: "" }),
   activation = reactive({ token: "", newPassword: "", confirmPassword: "" });
+const { errors, check, forget } = useFormErrors();
 let disposed = false;
 // Sign-in and activation swap like the steps of a settings flow (leave fast, rise in), and the stage between them eases
 // from the height of the one that left to the one that arrives, so the card and everything under the form glide
@@ -84,10 +88,18 @@ async function load() {
   if (!disposed && (!document.activeElement || document.activeElement === document.body))
     shell.value?.querySelector<HTMLElement>('.login-provider, input[autocomplete="username"]')?.focus();
 }
-async function login() {
+/** A refusal leaves the keyboard at the field to correct, not on the button that was disabled meanwhile. */
+async function correct(selector: string) {
+  await nextTick();
+  const field = shell.value?.querySelector<HTMLInputElement>(selector);
+  field?.focus();
+  field?.select();
+}
+async function login(event: Event) {
   if (busy.value) return;
-  busy.value = true;
   error.value = "";
+  if (!check(event)) return;
+  busy.value = true;
   try {
     const user = await post<User>("/auth/login", { ...credentials });
     credentials.password = "";
@@ -95,6 +107,8 @@ async function login() {
     emit("signedIn", user);
   } catch (e) {
     error.value = errorMessage(e);
+    busy.value = false;
+    await correct('input[name="password"]');
   } finally {
     busy.value = false;
   }
@@ -114,11 +128,13 @@ async function developerLogin() {
     busy.value = developerBusy.value = false;
   }
 }
-async function activate() {
+async function activate(event: Event) {
   if (busy.value) return;
   error.value = "";
+  if (!check(event)) return;
   if (activation.newPassword !== activation.confirmPassword) {
-    error.value = t.passwordMismatch;
+    errors.value.confirmPassword = t.passwordMismatch;
+    await correct('input[name="confirmPassword"]');
     return;
   }
   busy.value = true;
@@ -137,6 +153,8 @@ async function activate() {
     clearCsrf();
   } catch (e) {
     error.value = errorMessage(e);
+    busy.value = false;
+    await correct('input[name="activationCode"]');
   } finally {
     busy.value = false;
   }
@@ -144,6 +162,7 @@ async function activate() {
 function toggleActivation() {
   if (busy.value) return;
   activating.value = !activating.value;
+  errors.value = {};
   error.value = "";
   notice.value = "";
   credentials.password = "";
@@ -169,7 +188,7 @@ function recovered(user: User) {
   recovering.value = false;
   emit("signedIn", user);
 }
-function externalLogin(loginUrl: string) {
+async function externalLogin(loginUrl: string) {
   if (busy.value) return;
   const url = new URL(loginUrl, location.origin);
   if (
@@ -179,8 +198,24 @@ function externalLogin(loginUrl: string) {
     error.value = t.badProviderUrl;
     return;
   }
-  url.searchParams.set("returnUrl", location.pathname + location.hash);
   busy.value = true;
+  // Leaving for the provider would drop the text only this window holds: the sign-in runs beside it (a blocked popup leaves, and the
+  // browser asks about it).
+  const popup = unsentTextLeft() ? openReauthPopup() : null;
+  if (popup) {
+    url.searchParams.set("returnUrl", reauthReturnUrl);
+    popup.location.href = url.pathname + url.search;
+    error.value = "";
+    await waitForReauthPopup(popup, Date.now() + 300_000);
+    try {
+      const user = await api<User>("/auth/me");
+      clearCsrf();
+      if (!disposed) emit("signedIn", user);
+    } catch { error.value = t.externalFailed; }
+    finally { busy.value = false; }
+    return;
+  }
+  url.searchParams.set("returnUrl", location.pathname + location.hash);
   location.assign(url.pathname + url.search);
 }
 onMounted(async () => {
@@ -229,19 +264,23 @@ onUnmounted(() => {
             {{ t.orLocal }}
           </p>
         </div>
-        <form v-if="methods.builtinEnabled" @submit.prevent="login">
+        <form v-if="methods.builtinEnabled" novalidate @submit.prevent="login" @input="forget">
           <fieldset :disabled="busy">
-            <FormField :label="t.username"
+            <FormField quiet v-slot="{ describedBy, invalid }" :label="t.username" :error="errors.username"
               ><Input
                 v-model="credentials.username"
+                name="username"
                 required
-                autocomplete="username" /></FormField
-            ><FormField :label="t.password"
+                autocomplete="username"
+                :aria-describedby="describedBy" :aria-invalid="invalid" /></FormField
+            ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.password" :error="errors.password"
               ><Input
                 v-model="credentials.password"
+                name="password"
                 required
                 type="password"
                 autocomplete="current-password"
+                :aria-describedby="describedBy" :aria-invalid="invalid"
             /></FormField>
           </fieldset>
           <Button variant="default" :disabled="busy">
@@ -265,31 +304,40 @@ onUnmounted(() => {
         v-else
         key="activate"
         :aria-label="t.activationLabel"
+        novalidate
         @submit.prevent="activate"
+        @input="forget"
       >
         <h2>{{ t.activationTitle }}</h2>
         <p class="help">
           {{ t.activationHelp }}
         </p>
         <fieldset :disabled="busy">
-          <FormField :label="t.activationCode"
+          <!-- Readable: the code works once and may be retyped from paper. -->
+          <FormField quiet v-slot="{ describedBy, invalid }" :label="t.activationCode" :error="errors.activationCode"
             ><Input
               v-model="activation.token"
+              name="activationCode"
               required
-              type="password"
               autocomplete="off"
-              spellcheck="false" /></FormField
-          ><FormField :label="t.newPassword"
+              autocapitalize="off"
+              spellcheck="false"
+              :aria-describedby="describedBy" :aria-invalid="invalid" /></FormField
+          ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.newPassword" :error="errors.newPassword"
             ><Input
               v-model="activation.newPassword"
+              name="newPassword"
+              :aria-describedby="describedBy" :aria-invalid="invalid"
               required
               type="password"
               minlength="12"
               maxlength="128"
               autocomplete="new-password" /></FormField
-          ><FormField :label="t.confirmPassword"
+          ><FormField quiet v-slot="{ describedBy, invalid }" :label="t.confirmPassword" :error="errors.confirmPassword"
             ><Input
               v-model="activation.confirmPassword"
+              name="confirmPassword"
+              :aria-describedby="describedBy" :aria-invalid="invalid"
               required
               type="password"
               minlength="12"
@@ -302,6 +350,9 @@ onUnmounted(() => {
           {{ busy ? t.settingPassword : t.setPassword }}
         </Button>
       </form></Transition></div>
+      <!-- A message unfolds under the form it belongs to instead of popping in and moving it. -->
+      <Transition :css="false" v-bind="disclosureHooks"><p v-if="notice" class="notice success" role="status">{{ notice }}</p></Transition>
+      <Transition :css="false" v-bind="disclosureHooks"><p v-if="error" class="notice error" role="alert">{{ error }}</p></Transition>
       <button
         v-if="methods.builtinEnabled"
         class="login-alternative"
@@ -324,9 +375,7 @@ onUnmounted(() => {
         </button></AtlasVersionInfo
       ></div
     ></Transition></div>
-    <!-- A message unfolds under the form instead of popping in and moving it. -->
-    <Transition :css="false" v-bind="disclosureHooks"><p v-if="notice" class="notice success" role="status">{{ notice }}</p></Transition>
-    <Transition :css="false" v-bind="disclosureHooks"><p v-if="error" class="notice error" role="alert">{{ error }}</p></Transition>
+    <Transition :css="false" v-bind="disclosureHooks"><p v-if="error && !methods" class="notice error" role="alert">{{ error }}</p></Transition>
     <Button variant="outline"
  v-if="!methods && !loading"
 

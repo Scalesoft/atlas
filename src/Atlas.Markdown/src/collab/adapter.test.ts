@@ -283,6 +283,63 @@ describe('optional collaboration adapter public contract', () => {
     expect(editor.getValue()).toEqual(draft)
   })
 
+  describe('an editor that goes with changes the server has not acknowledged', () => {
+    async function leaving(onUnsent = vi.fn()) {
+      const hub = connection(true)
+      const stopped = vi.spyOn(transport.current, 'stop'), sent = vi.spyOn(transport.current, 'send')
+      const editor = controller(signalr.createSignalRMarkdownAdapter({ hubUrl: 'http://localhost/hubs/markdown', documentId: 'wiki:test',
+        presence: { id: 'alice', name: 'Alice' }, onUnsent }))
+      attach(editor); hub.join.resolve(seed); hub.snapshot.resolve()
+      await waitFor(() => expect(editor.state.editable).toBe(true))
+      return { hub, stopped, sent, editor, onUnsent }
+    }
+
+    it('keeps the transport for the host until they are acknowledged, and its presence leaves at once', async () => {
+      const { hub, stopped, sent, editor, onUnsent } = await leaving()
+      editor.dispatch({ type: 'set-paragraph' })
+      editor.dispatch({ type: 'set-alignment', alignment: 'center' })
+      editor.destroy()
+      expect(onUnsent).toHaveBeenCalledOnce()
+      const session = onUnsent.mock.calls[0]![0] as signalr.UnsentSession
+      expect(session.pendingChanges).toBeGreaterThan(0)
+      expect(stopped).not.toHaveBeenCalled()
+      const awareness = sent.mock.calls.length
+      // The connection drops and comes back meanwhile: the changes go again, the person who left does not appear again.
+      hub.interrupt()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      hub.reconnect()
+      await expect(session.settled).resolves.toBe(true)
+      expect(hub.server.getXmlFragment('default').toString()).toContain('textAlign="center"')
+      expect(sent.mock.calls.slice(awareness).some(call => atob(String(call[2])).includes('Alice'))).toBe(false)
+      expect(session.pendingChanges).toBe(0)
+      await waitFor(() => expect(stopped).toHaveBeenCalled())
+    })
+
+    it('tells the host when the server refuses them, or when the host gives up', async () => {
+      const refused = await leaving()
+      refused.editor.dispatch({ type: 'set-paragraph' })
+      refused.editor.destroy()
+      refused.hub.updateAck.reject(new Error('[FORBIDDEN] Access to the document has been revoked.'))
+      const first = refused.onUnsent.mock.calls[0]![0] as signalr.UnsentSession
+      await expect(first.settled).resolves.toBe(false)
+      const given = await leaving()
+      given.editor.dispatch({ type: 'set-paragraph' })
+      given.editor.destroy()
+      const second = given.onUnsent.mock.calls[0]![0] as signalr.UnsentSession
+      second.stop()
+      await expect(second.settled).resolves.toBe(false)
+      expect(second.pendingChanges).toBeGreaterThan(0)
+      expect(given.stopped).toHaveBeenCalled()
+    })
+
+    it('closes at once when nothing is waiting', async () => {
+      const { stopped, editor, onUnsent } = await leaving()
+      editor.destroy()
+      expect(onUnsent).not.toHaveBeenCalled()
+      expect(stopped).toHaveBeenCalled()
+    })
+  })
+
   it('never overrides host readonly preference after a disconnected session rejoins', async () => {
     const hub = connection(), editor = controller()
     attach(editor); hub.join.resolve(seed); hub.snapshot.resolve()

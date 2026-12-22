@@ -47,7 +47,7 @@ import { loadConnectorStyle, rememberConnectorStyle, saveConnectorStyle, type Co
 import { nearestConnection, pointOn, stepConnection, type Port } from "../../boards/boardRoute";
 import { createRouter, keepObstacles, type RouteInput } from "../../boards/boardRouting";
 import { linkOf, neighbourhood, pathBetween, type Highlight } from "../../boards/boardNeighbours";
-import type { BoardItem } from "../../boards/boardModel";
+import { sameJson, type BoardItem } from "../../boards/boardModel";
 import { planConnectorMotion, planGroupMotion, planMotion } from "../../boards/boardMotion";
 import { appPasteContext, dropAccepts, parsePaste, placedContacts, readDrop, type PasteContext, type PasteItem } from "../../boards/boardPaste";
 import type { BoardBlockHost, EditorBlockModule } from "../../boards/editorBlocks";
@@ -55,7 +55,7 @@ import type { BoardDetailTab } from "../../boards/boardDetail";
 import { whenIdle } from "../../idle";
 import { preheatTextEditor } from "./text/textEditorChunk";
 import { freeSpot, nearestInDirection, readingOrder, type Direction } from "../../boards/boardPlacement";
-import type { BoardViewItem, PresencePayload, RemoteDrag } from "../../boards/boardSession";
+import type { BoardViewItem, LostText, PresencePayload, RemoteDrag } from "../../boards/boardSession";
 import { snapMove, snapResize, type GridSnap, type Guide } from "../../boards/boardSnap";
 import { timelineTicks, xOfDate } from "../../boards/boardTimeline";
 import { readBoardPlace, saveBoardPlace } from "../../boards/boardPlace";
@@ -75,10 +75,10 @@ import BoardToolRail from "./canvas/BoardToolRail.vue";
 import BoardZoomControls from "./canvas/BoardZoomControls.vue";
 import { isBoardCard } from "../../boards/objectViews";
 import type { EditPoint } from "../../boards/boardCaret";
+import type { HeldText } from "../../editor/liveDocument";
 import type { EditorView } from "@tiptap/pm/view";
 import { useToast } from "../../composables/useToast";
 import t from "../../i18n/boards";
-import { drafts } from "../../lib/unsavedWork";
 
 /**
  * The board surface (Atlas 3, module Boards), on Vue Flow in
@@ -126,7 +126,7 @@ const props = withDefaults(defineProps<{
 }>(), { preselect: null, canEdit: false, remote: () => [], canUndo: false, canRedo: false, settings: () => defaultBoardSettings, pickPage: undefined, pickIssues: undefined, pickContacts: undefined, pasteContext: undefined, resolveIssue: undefined, blockHost: undefined, createPage: undefined });
 /** `openDetail`: the object detail of a page card or, at its Diskuse, of any item (its item id), or of the board itself (null). */
 /** `change`'s `coalesce`: the editing whose saves (each pause in typing) are one undo step. */
-const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: []; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: boolean]; selection: [ids: string[]] }>();
+const emit = defineEmits<{ change: [changes: BoardEdit[], coalesce?: string]; preview: [payload: PresencePayload]; undo: [named?: string]; redo: []; openPage: [pageId: string, heading?: string, block?: string]; openObject: [id: string, typeId: string]; openDetail: [itemId: string | null, tab?: BoardDetailTab]; viewport: [objectIds: string[]]; unsaved: [holding: HeldText]; selection: [ids: string[]]; lost: [change: LostText, over?: boolean] }>();
 
 const flowId = `board-${useId()}`;
 const flow = useVueFlow(flowId);
@@ -501,10 +501,12 @@ function visibleArea(): Geometry {
 
 // Emitting. A gesture of more than the server's 200 changes goes as several batches (and as several undo steps).
 let ownChange = false;
-/** Counts my gestures, undos and redos: a toast's „Zpět“ acts only while its gesture is still the last thing in my history. */
+/** Counts my gestures, undos and redos (`fresh`). */
 let gestures = 0;
 // An undone item may be the one with the focus: the keys stay with the board (P7), not on the page body.
-function undo() { gestures++; emit("undo"); void nextTick(keepKeys); }
+// A series of nudges still open is the last step: it is what goes back.
+/** `named`: the gesture sent under that name (a toast's „Zpět“), whatever came after it. */
+function undo(named?: string) { commitNudge(); gestures++; emit("undo", named); void nextTick(keepKeys); }
 function redo() { gestures++; emit("redo"); void nextTick(keepKeys); }
 /** What my last gesture moved: its batch comes back as items after the local geometry is gone, and must not glide back. */
 let settled: ReadonlySet<string> = new Set();
@@ -703,11 +705,20 @@ function onEdgesChange(changes: EdgeChange[]) {
   if (next) selected.value = next;
 }
 
+/** What my gesture began with, and the item then on the board: what I did not change ends as a colleague changed it meanwhile. */
+const begun = new Map<string, { mine: Geometry; stored: Geometry }>();
+function begin(id: string, mine?: Geometry) {
+  const item = byId.value.get(id);
+  if (!item) return undefined;
+  const stored = geometryOf(item);
+  begun.set(id, { mine: mine ?? stored, stored });
+  return mine ?? stored;
+}
 function onDragStart({ nodes: dragged }: { nodes: GraphNode[] }) {
   if (!props.canEdit || !dragged.length) return;
   commitNudge();
   const ids = withMembers(dragged.map(node => node.id), items.value);
-  const origin = new Map(ids.flatMap(id => { const item = byId.value.get(id); return item ? [[id, geometryOf(item)] as const] : []; }));
+  const origin = new Map(ids.flatMap(id => { const g = begin(id); return g ? [[id, g] as const] : []; }));
   // Neighbours to align with: what is in view and does not move along.
   const view = visibleArea();
   const others = cards.value.filter(item => !origin.has(item.id) && item.x < view.x + view.width && item.x + item.width > view.x && item.y < view.y + view.height && item.y + item.height > view.y).map(geometryOf);
@@ -760,19 +771,24 @@ function onDragStop() {
 function finishLocal() {
   // Against what the board stores: a component that flows takes its height along as its content lays out now (a width changed by
   // Alt with the arrows or a handle reflowed it after the series began), read from its node, else as last measured.
-  const placed = new Map([...local.value].map(([id, g]) => {
-    const item = byId.value.get(id), height = item && blockLayoutOf(item) === "flow" ? shownHeight(id) || measured.value.get(id) : undefined;
+  const placed = new Map([...local.value].map(([id, mine]) => {
+    const item = byId.value.get(id), from = begun.get(id), now = item && geometryOf(item);
+    const kept = (key: keyof Geometry) => (now && from && mine[key] === from.mine[key] && now[key] !== from.stored[key] ? now[key] : mine[key]);
+    const g = { x: kept("x"), y: kept("y"), width: kept("width"), height: kept("height") };
+    const height = item && blockLayoutOf(item) === "flow" ? shownHeight(id) || measured.value.get(id) : undefined;
     return [id, height ? { ...g, height } : g] as const;
   }));
   const changes = moveChanges(props.items, placed);
   settled = new Set(local.value.keys());
   send(changes, [...local.value.keys()]);
   local.value = new Map();
+  begun.clear();
   presence();
 }
 
 // Resize from a node.
 function resizing(id: string, g: Geometry) {
+  if (!dragActive.value) begin(id);
   const grid = keys.value.alt ? undefined : gridSnap();
   const snapped = grid ? snapResize(g, grid.step) : g;
   // A component that flows is as tall as its content, never a grid step.
@@ -791,7 +807,7 @@ function nudgeBy(dx: number, dy: number) {
   nudge ??= { kind: "move", ids: withMembers(chosen, items.value), timer: undefined as never };
   clearTimeout(nudge.timer);
   local.value = new Map(nudge.ids.flatMap(id => {
-    const g = local.value.get(id) ?? sent?.get(id) ?? (byId.value.get(id) && geometryOf(byId.value.get(id)!));
+    const g = local.value.get(id) ?? begin(id, sent?.get(id));
     return g ? [[id, { ...g, x: g.x + dx, y: g.y + dy }] as const] : [];
   }));
   showDropTarget(dropTargets(items.value, local.value));
@@ -811,7 +827,7 @@ function resizeBy(dw: number, dh: number) {
   const sent = nudge && (nudge.kind !== "resize" || nudge.ids[0] !== item.id) ? commitNudge() : undefined;
   nudge ??= { kind: "resize", ids: [item.id], timer: undefined as never };
   clearTimeout(nudge.timer);
-  const g = local.value.get(item.id) ?? sent?.get(item.id) ?? geometryOf(item);
+  const g = local.value.get(item.id) ?? begin(item.id, sent?.get(item.id))!;
   const min = minSizeOf(item);
   const next = fitGeometry({ ...g, width: Math.max(min.width, g.width + dw), height: flowing ? g.height : Math.max(min.height, g.height + dh) });
   local.value = new Map([[item.id, next]]);
@@ -832,6 +848,15 @@ function commitNudge() {
   finishLocal();
   return sent;
 }
+// The board closed, the tab hidden, closed or reloaded within the series: it goes out as it is shown.
+const nudgeHidden = () => { if (document.visibilityState === "hidden") commitNudge(); };
+window.addEventListener("pagehide", commitNudge);
+document.addEventListener("visibilitychange", nudgeHidden);
+onBeforeUnmount(() => {
+  window.removeEventListener("pagehide", commitNudge);
+  document.removeEventListener("visibilitychange", nudgeHidden);
+  commitNudge();
+});
 
 // Creating.
 const textKinds = new Set(["note", "text", "shape", "frame", "group"]);
@@ -916,23 +941,27 @@ function inserted(node: BoardBlockNode, others: readonly BoardBlockNode[] = []) 
   inserting.value = null;
   insert([node, ...others].map(block => ({ kind: "block" as const, block })), at);
 }
-const saveBlock = (id: string, node: BoardBlockNode) => send(styleChanges(items.value, [id], { props: { block: node } }), [], editingRun(id));
+function saveBlock(id: string, node: BoardBlockNode) {
+  if (byId.value.has(id)) send(styleChanges(items.value, [id], { props: { block: node } }), [], editingRun(id));
+  else loseWritten(id, { props: { block: node } });
+}
 function commitBlock(id: string, node: BoardBlockNode) {
   saveBlock(id, node);
   endEdit(id);
 }
 /** The server holds the block (its live document wrote it): the board's history takes the editing as one step, its undo a batch. */
 function recordBlock(id: string, before: BoardBlockNode, after: BoardBlockNode) {
-  if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id)); }
+  if (!byId.value.has(id)) loseWritten(id, { props: { block: after } });
+  else if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "prop:block", before, after }], editingRun(id)); }
   endEdit(id);
 }
 /**
  * The server holds the text (its live document wrote it, F3): the board's history takes the editing as one step, its undo a batch. It is a
- * gesture, so a new note typed into is not taken back as untouched (`endEdit`) while the server's text is on its way. A note removed by
- * someone else meanwhile keeps what was typed as its draft, with a way back (`keepLostText`), as a saved text does.
+ * gesture, so a new note typed into is not taken back as untouched (`endEdit`) while the server's text is on its way. What was
+ * typed into a note removed by someone else meanwhile is handed over (`loseWritten`), as a saved text is.
  */
 function recordText(id: string, before: string, after: string) {
-  if (!byId.value.get(id)) { if (lost?.id === id) keepLostText(lost, after); }
+  if (!byId.value.has(id)) loseWritten(id, { text: after });
   else if (props.canEdit) { gestures++; emit("change", [{ type: "recorded", itemId: id, property: "text", before, after }], editingRun(id)); }
   endEdit(id);
 }
@@ -1058,29 +1087,30 @@ const editingRun = (id: string) => (editing.value === id ? `${id}#${editRun}` : 
 function saveText(id: string, text: string) {
   const item = byId.value.get(id);
   if (item) send(textChanges(item, text), [], editingRun(id));
-  else if (lost?.id === id) keepLostText(lost, text);
+  else loseWritten(id, { text });
+}
+/** The editing was taken away while its text was too long to be stored: the board keeps the text before, and the person is told. */
+function overText(id: string, text: string) {
+  if (byId.value.has(id)) emit("lost", { type: "set", itemId: id, text }, true);
+  else loseWritten(id, { text });
 }
 /**
- * The item being typed into was removed by someone else. Its editor ends at once; what was typed is kept as the text's draft (the next
- * editing of the item, once it is restored, starts from it) and said with a way back (`keepLostText`), and the keys still arriving
- * for it belong to no shortcut of the board (`holdKeys`).
+ * The item being written into was removed by someone else. Its editor ends at once; what was written is handed to the view, which keeps
+ * it with a way back (`loseWritten`), and the keys still arriving for it belong to no shortcut of the board (`holdKeys`).
  */
 let lost: BoardViewItem | undefined;
 let lostTyping = 0;
 function loseEditing(id: string) {
   const item = itemsBefore.get(id);
-  if (!item || !(textKinds.has(item.kind) || item.kind === "connector")) return;
+  if (!item || !(textKinds.has(item.kind) || item.kind === "connector" || item.kind === "block")) return;
   lost = item;
   if (itemElement(id)?.contains(document.activeElement)) { lostTyping = performance.now() + 800; void nextTick(focusSurface); }
 }
-function keepLostText(item: BoardViewItem, text: string) {
+function loseWritten(id: string, written: Pick<LostText, "text" | "props">) {
+  if (lost?.id !== id) return;
+  const before = lost;
   lost = undefined;
-  if (text === (item.text ?? "")) return;
-  const key = `board-text:${item.id}`;
-  drafts.set(key, text);
-  toaster.success(t.canvas.lostText, {
-    action: { label: t.canvas.restoreWithText, run: () => { drafts.delete(key); send([{ type: "restore", itemId: item.id }, ...textChanges(item, text)]); } },
-  });
+  if (written.text === undefined ? !sameJson(written.props?.block, before.props?.block) : written.text !== (before.text ?? "")) emit("lost", { type: "set", itemId: id, ...written });
 }
 function commitText(id: string, text: string) {
   saveText(id, text);
@@ -1093,12 +1123,13 @@ function editedObject(id: string, edit: Pick<ObjectEdit, "objectId" | "before" |
   gestures++;
   emit("change", [{ type: "object", itemId: id, ...edit }], editingRun(id));
 }
-/** The items whose editor holds typed text not yet saved (U3-1): the board says „Neuloženo“ meanwhile. */
-const holding = new Set<string>();
-function unsaved(id: string, now: boolean) {
-  const before = holding.size > 0;
-  if (now) holding.add(id); else holding.delete(id);
-  if (before !== holding.size > 0) emit("unsaved", holding.size > 0);
+/** The items whose editor holds what is not saved yet (U3-1): the board says so, by the one that changed last. */
+const holding = new Map<string, HeldText>();
+function unsaved(id: string, now: HeldText) {
+  const last = () => [...holding.values()].at(-1) ?? false, before = last();
+  holding.delete(id);
+  if (now) holding.set(id, now);
+  if (before !== last()) emit("unsaved", last());
 }
 function endEdit(id: string) {
   if (editing.value !== id) return;
@@ -1345,11 +1376,12 @@ function removeSelection(cut = false) {
   const removed = selectedIds();
   const cards = onlyCards(selectedItems.value);
   const trashed = cut !== true ? contactsLeft(removed) : Promise.resolve<string[]>([]);
-  send(deleteChanges(removed));
-  const deletion = gestures;
-  // „Zpět“ undoes the deletion only while nothing of mine came after it (undo would take that instead).
+  const deletion = newId();
+  send(deleteChanges(removed), [], deletion);
+  const step = gestures;
+  // „Zpět“ takes back this deletion, not what came after it; nothing once it is all back.
   toaster.success(cards ? t.canvas.removed(count) : t.canvas.deleted(count),
-    { undo: () => { if (gestures === deletion) { undo(); void trashed.then(ids => contactsRestored(ids)); } } });
+    { undo: () => { if (gestures === step || removed.some(id => !byId.value.has(id))) { undo(deletion); void trashed.then(ids => contactsRestored(ids)); } } });
   select([]);
   focusSurface();
 }
@@ -1384,11 +1416,11 @@ async function convertToPage(id: string) {
   if (!page) return;
   const changes = noteToPageChanges(items.value, id, page.id, newId);
   const card = changes.find(change => change.type === "create");
-  send(changes);
+  const conversion = newId();
+  send(changes, [], conversion);
   // A conversion says so with „Zpět“ (P6): the note comes back in the card's place. The page stays in its space (trashing it needs
   // the tree's versions, which the board does not hold), and the toast says so.
-  const conversion = gestures;
-  toaster.success(t.canvas.converted, { undo: () => { if (gestures === conversion) undo(); } });
+  toaster.success(t.canvas.converted, { undo: () => { if (!byId.value.has(id)) undo(conversion); } });
   if (card?.type === "create") select([card.item.id]);
 }
 const reorder = (where: "front" | "back") => send(reorderChanges(items.value, selectedIds(), where));
@@ -1516,6 +1548,12 @@ const onPaneReady = () => fitOpened(false);
 // A slider (an overview's level) keeps its arrows and letters.
 // A connector's segment handle and its label take only their arrows (BoardEdge): the board's other keys (undo, delete, Esc) go on working there.
 const typing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.("input, textarea, select, [role='slider']:not([data-board-edge-handle], [data-board-edge-label]), [contenteditable]:not([contenteditable='false'])");
+/**
+ * Inside the item whose text or component is being written: its keys and clipboard are its text's, also while its editor is read only
+ * under them (its live document lost the connection, or still loads). A contact's card and the links keep the board's keys: their fields
+ * are `typing`.
+ */
+const inWriting = (target: EventTarget | null) => !!editing.value && (editsText() || byId.value.get(editing.value)?.kind === "block") && !!itemElement(editing.value)?.contains(target as Node | null);
 const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** The controls of a component at rest (a link, a disclosure, a reveal, a download): Tab reaches them from their item. */
 // Not a live requirement: its check, chip and pencil keep their own way through Tab (BoardBlock `live`).
@@ -1604,6 +1642,12 @@ function onKeydown(event: KeyboardEvent) {
   // A page's preview being entered (its editor loads): the keys until the editor has them are not the board's (the letters wait for it in
   // holdKeys); Esc gives it up.
   if (editing.value && byId.value.get(editing.value)?.kind === "page") { event.preventDefault(); if (event.key === "Escape") endEdit(editing.value); return; }
+  if (inWriting(event.target)) {
+    if (event.key === "Escape") { event.preventDefault(); endEdit(editing.value!); }
+    // A letter is no shortcut of the view either (E, its lock); Space may press a control of the component.
+    else if (typedKey(event) && event.key !== " ") event.preventDefault();
+    return;
+  }
   const target = event.target as HTMLElement | null;
   // Linking (L) owns the keys until it ends: no control inside a component takes them meanwhile.
   // A selected connector's handles are its controls as a component's are a node's: Tab reaches the current one (BoardEdge, roving).
@@ -2069,7 +2113,6 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onWindowKey, true);
   window.removeEventListener("keyup", onWindowKey, true);
   window.removeEventListener("blur", onWindowBlur);
-  clearTimeout(nudge?.timer);
   clearTimeout(motionTimer);
   clearTimeout(leaveTimer);
   clearTimeout(hoverTimer);
@@ -2093,7 +2136,7 @@ function markdownOf(item: BoardViewItem): string | undefined {
   try { return node && blockText?.(node); } catch { return undefined; }
 }
 function onCopy(event: ClipboardEvent, cut = false) {
-  if (typing(event.target) || !event.clipboardData) return;
+  if (typing(event.target) || inWriting(event.target) || !event.clipboardData) return;
   const payload = copyPayload(items.value, withMembers(selectedIds(), items.value), markdownOf);
   if (!payload) return;
   event.preventDefault();
@@ -2102,7 +2145,7 @@ function onCopy(event: ClipboardEvent, cut = false) {
   if (cut) removeSelection(true);
 }
 function onPaste(event: ClipboardEvent) {
-  if (typing(event.target) || !event.clipboardData || !props.canEdit) return;
+  if (typing(event.target) || inWriting(event.target) || !event.clipboardData || !props.canEdit) return;
   event.preventDefault();
   const at = cursor ?? centre();
   const copied = readPayload(event.clipboardData.getData(boardClipboardType));
@@ -2174,7 +2217,7 @@ provide(boardCanvasKey, {
   selectItem: (id, toggle) => { const next = new Set(toggle ? selected.value : []); if (toggle && next.has(id)) next.delete(id); else next.add(id); select(next); },
   flowId, canEdit: computed(() => props.canEdit), tool: activeTool, editing, editPoint, entering, single, overview, storedHeight: id => storedHeights.value.get(id), shift: computed(() => keys.value.shift), highlight, hoveredEdge, dropTarget: landing,
   per: perItemState(),
-  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, recordText, remove: removeItem, editedObject,
+  startEdit, saveText, commitText, endEdit, unsaved, resizing, resized, open, openTarget, blockHost: props.blockHost, saveBlock, commitBlock, recordBlock, recordText, overText, remove: removeItem, editedObject,
   restyle: (id: string, patch: { props: BoardPropsPatch }, coalesce?: string) => send(styleChanges(items.value, [id], patch), [], coalesce),
   toneOf, obstacles, endRadius, toBoard, draftRoute: (id, draft) => { routeDraft.value = draft && { id, ...draft }; }, labelLayer: computed(() => flow.viewportRef.value?.querySelector<HTMLElement>(".vue-flow__edge-labels") ?? undefined),
 });
@@ -2245,7 +2288,7 @@ defineExpose({ fit, zoomTo, centreOn, focusSurface, focusSelection, wheel: onWhe
         <template #connection-line="line">
           <BoardConnectorPreview v-if="connectionPreview(line)" v-bind="connectionPreview(line)!" />
         </template>
-        <MiniMap v-if="minimap" class="board-minimap" pannable zoomable :node-class-name="minimapClass" :width="180" :height="120" :aria-label="t.canvas.minimap" />
+        <MiniMap v-if="minimap" class="board-minimap" mask-color="color-mix(in oklab, var(--text) 12%, transparent)" pannable zoomable :node-class-name="minimapClass" :width="180" :height="120" :aria-label="t.canvas.minimap" />
       </VueFlow>
       <BoardGuides :guides="guides" :viewport="viewport" />
       <svg v-if="linkPreview" class="board-link-preview" aria-hidden="true">

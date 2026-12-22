@@ -137,7 +137,11 @@ export function atlasBundle(options = {}) {
   // and plainTitle in the tree, the breadcrumbs, the headings and the lists, which show a title's plain text at once; the Markdown reader
   // stays lazy (it loads for a title with markup). The rest are the audit reviews' fixes in the shell (unsavedWork, the keyboard
   // navigation, the library's segmented thumb). None of it can load later without a title appearing late. Raised by 3 KiB.
-  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 5.25;
+  // 5.4.2 (2026-12-22, the audit's fixes): 5.4.1 left no headroom (329.0 of 329.1 KiB); measured 334.1 (script 4.4, CSS 0.7). Most of it
+  // keeps typed text: App's own handling of a save, a sign-in or an update that comes while something is unsent (2.7), the unsent texts and
+  // their notice (1.7), the sign-in form's errors and return (0.9), SaveState. It must be there when the server is not, or when a new
+  // release took the old chunks away, so it cannot load on demand. Raised by 5.5 KiB.
+  const budget = options.budgetGzipKiB ?? 314.4 * 1.03 + 10.75;
   let chunks = new Map();
   let root = process.cwd();
   return {

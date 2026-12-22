@@ -6,6 +6,7 @@ import './strings'
 export const editorToolsStrings: MarkdownStrings['editorTools'] = registerMarkdownStrings('editorTools', {
   codeContext: 'Kód',
   codeLanguage: 'Jazyk kódu',
+  removeCode: 'Smazat blok kódu',
   copyCode: 'Kopírovat kód',
   copyUnavailable: 'Kopírování není v tomto prostředí dostupné',
   copySuccess: 'Kód zkopírován',

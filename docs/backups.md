@@ -25,7 +25,7 @@ Kontrola porovná historii uložených revizí článků, příznaky šablon a �
 
 Beze změn se zaznamená: „Od poslední úspěšné zálohy se obsah nezměnil. Poslední záloha zůstala zachována.“ Archiv se znovu nevytváří ani nestahuje; ověří se jeho existence. Chybějící archiv se vytvoří znovu. Retence probíhá až po úspěšném vytvoření nového ZIPu a maže pouze archivy evidované touto funkcí v daném cíli. Skipped/failed běhy nemažou předchozí zálohy.
 
-Historie zobrazuje čas, výsledek, zprávu, cíl, režim, velikost a stažení dostupného ZIPu. Poslední dobrý archiv zůstává dostupný i po více než 100 kontrolách beze změn. Výstraha správci označuje nenastavené/vypnuté zálohy, chybu, problém retence nebo opožděnou kontrolu.
+Historie zobrazuje čas, výsledek, zprávu, cíl, režim, velikost a stažení dostupného ZIPu. Poslední dobrý archiv zůstává dostupný i po více než 100 kontrolách beze změn. Výstraha správci označuje nenastavené/vypnuté zálohy, chybu, problém retence nebo opožděnou kontrolu. Když úplná záloha nenajde soubor přílohy, obrázku prostoru nebo spravovaného trezoru, vytvoří se bez něj a zpráva běhu uvede počet chybějících souborů; které to jsou, je v logu serveru.
 
 ## Přenosný formát
 

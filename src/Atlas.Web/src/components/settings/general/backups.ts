@@ -51,6 +51,8 @@ export interface BackupState {
   lastSuccessAt: string | null;
   lastBackup?: BackupRun | null;
   warning: string | null;
+  /** Which warning it is, for what must not depend on its language: "run_failed", the failed run its job reports as well. */
+  warningCode?: string | null;
   /** The backup key the save that switched the complete mode on created: in that one response only. */
   newBackupKey?: { key: string; keyId: string; createdAt: string } | null;
 }

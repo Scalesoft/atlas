@@ -24,8 +24,11 @@ public sealed class CollaborationChannelTests
         Assert.DoesNotContain(f.Writer.DisplayName, refused.Message);
         Assert.Equal(1L, await f.Scalar("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=:id", page.Id));
 
-        // The api channel keeps 1.5.1: the owner's own unsaved edits are superseded by the save.
+        // Over the api too (its route stores what people typed first, LivePageWrites); saved, they are no obstacle.
         f.Host.Channel.Current = new RequestChannel(ContentChannel.Api, token);
+        Assert.Equal("collaboration_unsaved", (await Assert.ThrowsAsync<ApiException>(() =>
+            f.Pages.SaveAsync(page.Id, new("Api", Fixture.Rich("Api"), "api", 1), f.Writer, default))).Code);
+        await f.Host.ExecuteAsync("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", page.Id);
         Assert.Equal(2, (await f.Pages.SaveAsync(page.Id, new("Api", Fixture.Rich("Api"), "api", 1), f.Writer, default)).Version);
         Assert.Equal(0L, await f.Scalar("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=:id", page.Id));
 
@@ -104,6 +107,7 @@ public sealed class CollaborationChannelTests
         Assert.Equal(1L, await f.Scalar("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=:id", page.Id));
 
         f.Host.Channel.Current = RequestChannel.Web;
+        await f.Host.ExecuteAsync("UPDATE \"PageCollaboration\" SET \"LastSavedSequence\"=\"Sequence\" WHERE \"PageId\"=:id", page.Id);
         await f.Pages.SaveAsync(page.Id, new("Mine", Fixture.Rich("Saved"), "Saved", 2), f.Writer, default);
         f.Host.Channel.Current = RequestChannel.Assistant;
         Assert.Equal(4, (await f.Pages.SaveAsync(page.Id, new("Assistant", Fixture.Rich("Assistant"), "assistant", 3), f.Writer, default)).Version);

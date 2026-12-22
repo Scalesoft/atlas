@@ -32,7 +32,7 @@ public sealed class DescribeVaultVerificationHandler
         // Registry management is not Discover: titles are listed only as far as the actor may see the entries.
         var access = await m_grants.ForVaultsAsync(actor, [vault], ct);
         var missing = VaultReads.VisibleSecrets(vault, registered.Where(s => !present.Contains(s.EntryUuid)), access, DateTime.UtcNow)
-            .OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(s => s.Title, CzechOrder.Titles)
             .ToList();
         return new VaultVerification(view, snapshot.Entries.Count, VaultReads.Hex(snapshot.Sha256), missing);
     }
