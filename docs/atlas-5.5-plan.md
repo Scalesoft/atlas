@@ -582,6 +582,13 @@ sloučení dvojích pravidel CSS mezi `shell.css` a `refresh.css`.
 - **Jeden tabulkový engine (dokončení).** 5.4.2 dává datům grafu stejnou tabulku jako stránce, přímo v rozbalených datech. Zbývá sjednotit
   i uložení: data grafu jako skutečná (skrytá) tabulka dokumentu, aby graf s vlastními daty a graf napojený na tabulku byly jedno a totéž.
   Mění schéma, potřebuje převod a zpětné čtení starých grafů.
+- **Přesun řádku a sloupce v živém dokumentu (tabulka i data grafu).** Přesun je v Yjs smazání a vložení: když dva lidé ve stejném okamžiku
+  (nebo bez spojení) přesunou tentýž řádek, je v dokumentu dvakrát, a hodnota psaná do řádku, který kolega právě přesouvá, se ztratí.
+  Současný přesun řádku a přidání nebo smazání sloupce může posunout hodnoty toho řádku. Řešení: stálé ID řádku a sloupce a pořadí jako údaj,
+  ne poloha v dokumentu. Patří ke sjednocení uložení výše.
+- **Koncept neplatné hodnoty podle grafu, ne podle jeho dat.** Hodnota rozepsaná ve smazaném grafu se dnes nabídne i v novém grafu se
+  stejnými daty (nic se nezapíše). Klíčem má být ID bloku.
+- **Graf z tabulky je těžké najít.** „Graf z výběru tabulky“ je jen v nabídce stránky „…“; patří i na lištu tabulky.
 - **Limity řeknou totéž při psaní i při uložení.** Živá stránka přijme až 4 MiB, uložení odmítne text nad 1 MB; poznámka nad 4 000 znaků
   a blok nad 64 KB na tabuli žijí jen v živém záznamu. Editor má na limit upozornit dřív, než ho uložení odmítne (§ 14, bod 12).
 - **„Ukládám…“ při psaní ve dvou** svítí pořád: stav má sledovat vlastní nepotvrzené úpravy, ne úpravy kolegy.
