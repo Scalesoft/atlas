@@ -88,8 +88,9 @@ const plugins: Plugins = {
     detachButton: "Detach from table",
     titleEditLabel: "Edit chart title",
     showSourceButton: "Data from the table on the page",
-    draftCellRemoved: texts => `Someone removed the row or column meanwhile. Value not saved: ${texts}`,
-    pasteClipped: "Only a part was pasted: a chart holds at most 200 rows and 20 data series.",
+    draftCellRemoved: texts => `Someone removed or changed the row or column meanwhile. Value not saved: ${texts}`,
+    pasteClipped: "Only a part was pasted: a chart holds at most 200 rows, 20 data series and 2,000 characters in a cell.",
+    draftWaiting: texts => `Value not saved: ${texts}`,
     newSeriesName: (index) => `Series ${index}`,
   },
   concealed: {

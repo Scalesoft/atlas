@@ -20,7 +20,8 @@ export const chartsStrings: MarkdownStrings['charts'] = registerMarkdownStrings(
   showSourceButton: 'Data z tabulky na stránce',
   detachButton: 'Odpojit od tabulky',
   titleEditLabel: 'Upravit název grafu',
-  draftCellRemoved: texts => `Řádek nebo sloupec mezitím někdo odebral. Nezapsaná hodnota: ${texts}`,
-  pasteClipped: 'Vložila se jen část: graf pojme nejvýše 200 řádků a 20 datových řad.',
+  draftCellRemoved: texts => `Řádek nebo sloupec mezitím někdo odebral nebo změnil. Nezapsaná hodnota: ${texts}`,
+  pasteClipped: 'Vložila se jen část: graf pojme nejvýše 200 řádků, 20 datových řad a 2 000 znaků v buňce.',
+  draftWaiting: texts => `Nezapsaná hodnota: ${texts}`,
   newSeriesName: index => `Řada ${index}`,
 } satisfies Omit<MarkdownStrings['charts'], ChartsEntryKey | ChartsDialectKey>)

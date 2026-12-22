@@ -163,6 +163,60 @@ describe('table field', () => {
     expect(field.follow([['Měsíc', 'Nová', 'Kč', 'Lidé'], ['Prosinec', '', '1', '1'], ['Únor', '', '20', '2']])).toEqual(['x10'])
     expect(field.drafts).toBeNull()
   })
+  describe('a colleague moves what the caret is in', () => {
+    const at = (field: MarkdownTableField, text: string) => field.drafts?.flatMap((row, r) => row.flatMap((cell, c) => cell === text ? [[r, c]] : []))[0]
+    it.each([
+      ['a row dragged below', start, [start[0]!, start[2]!, start[1]!], [1, 1], [2, 1]],
+      ['two columns swapped', start, start.map(row => [row[0]!, row[2]!, row[1]!]), [1, 1], [1, 2]],
+      ['a row above, no labels', [['', 'Kč'], ['', '10'], ['', '20']], [['', 'Kč'], ['', ''], ['', '10'], ['', '20']], [1, 1], [2, 1]],
+      ['a row above, equal labels', [['', 'Kč'], ['a', '10'], ['a', '20']], [['', 'Kč'], ['a', '5'], ['a', '10'], ['a', '20']], [2, 1], [3, 1]],
+      ['a rename', start, [start[0]!, ['Prosinec', '10', '1'], start[2]!], [1, 1], [1, 1]],
+    ] as [string, string[][], string[][], [number, number], [number, number]][])('%s: the caret and the unwritten text go along', (_name, grid, next, from, to) => {
+      const { field, editor, caret, here } = mount({ cellError, grid, maxLength: 2000 })
+      caret(...from); editor.commands.insertContent('x'); editor.view.focus()
+      expect(field.follow(next)).toEqual([]); expect(here()).toEqual(to); expect(at(field, `x${grid[from[0]]![from[1]]}`)).toEqual(to)
+      expect(field.grid).toEqual(next); expect(document.activeElement).toBe(editor.view.dom)
+    })
+    it('gives the text back and leaves the field when the row cannot be told: the next letter is in nobody\'s value', () => {
+      const { field, editor, caret, here } = mount({ cellError })
+      caret(1, 1); editor.commands.insertContent('x'); editor.view.focus()
+      expect(field.follow([start[0]!, ['Duben', '40', '4'], start[2]!])).toEqual(['x10'])
+      expect(field.drafts).toBeNull(); expect(here()).toEqual([0, 0]); expect(document.activeElement).toBe(field.element)
+    })
+  })
+  it('takes a stored text the component cannot show any more for no draft: it is marked, and undo is the page\'s', () => {
+    const { field, caret, key, editor } = mount({ cellError, grid: [start[0]!, ['Leden', 'x', '1']] })
+    expect(field.element.querySelectorAll('td[aria-invalid=true]')).toHaveLength(1); expect(field.drafts).toBeNull()
+    caret(1, 1); key('z', { ctrlKey: true }); expect(undone).toEqual(['undo'])
+    editor.commands.insertContent('x'); expect(field.drafts![1]![1]).toBe('xx')
+    key('z', { ctrlKey: true }); expect(field.drafts).toBeNull(); expect(undone).toEqual(['undo'])
+  })
+  it('starts a new undo step for a cell whose first letters were not a value yet', () => {
+    const onInput = vi.fn(), { editor, caret } = mount({ onInput, cellError: (row, column, text) => row && column && !/^(-?\d+)?$/.test(text) ? 'není číslo' : null, grid: [start[0]!, ['Leden', '', '']] })
+    const type = (text: string) => editor.view.dispatch(editor.state.tr.insertText(text))
+    caret(1, 1); type('5'); caret(1, 2); type('-'); type('3'); type('4')
+    expect(onInput.mock.calls.map(([joins]) => joins)).toEqual([false, false, true])
+  })
+  it('pastes any amount: 130 000 lines, a quoted cell of 10 MB, more than a cell holds', () => {
+    const onClipped = vi.fn(), { field, caret, paste } = mount({ onClipped })
+    caret(1, 1); paste('1\n'.repeat(130_000)); expect(field.grid).toHaveLength(6); expect(onClipped).toHaveBeenCalledTimes(1)
+    caret(1, 0); paste(`"${'a'.repeat(10_000_000)}\n"`); expect(field.grid[1]![0]).toBe(`${'a'.repeat(15)}Leden`); expect(onClipped).toHaveBeenCalledTimes(2)
+    caret(2, 0); paste(`${'b'.repeat(30)}\tc`); expect(field.grid[2]![0]).toBe('b'.repeat(20)); expect(onClipped).toHaveBeenCalledTimes(3)
+  })
+  it('leaves the cell alone while an input method composes in it, and marks it after', async () => {
+    const onInput = vi.fn(), { field, editor, caret } = mount({ cellError, onInput }), cell = () => field.element.querySelectorAll('td')[1]!
+    caret(1, 1); const before = cell(), fire = (type: string) => editor.view.dom.dispatchEvent(new CompositionEvent(type, { bubbles: true, data: 'x' }))
+    fire('compositionstart'); editor.view.dispatch(editor.state.tr.insertText('x'))
+    expect(cell()).toBe(before); expect(onInput).not.toHaveBeenCalled(); expect(field.grid).toEqual(start)
+    expect(field.follow([start[0]!, start[1]!, ['Únor', '21', '2']])).toEqual([]); expect(cell()).toBe(before)
+    fire('compositionend')
+    await vi.waitFor(() => expect(field.drafts?.[1]).toEqual(['Leden', 'x10', '1'])); expect(field.grid[1]).toEqual(start[1]); expect(onInput).not.toHaveBeenCalled()
+  })
+  it('keeps Escape to itself when it leads out into the component: what is around must not end too', () => {
+    const onEscape = vi.fn(), outer = vi.fn(), { key, caret } = mount({ onEscape }); document.body.addEventListener('keydown', outer)
+    caret(1, 1); key('Escape'); document.body.removeEventListener('keydown', outer)
+    expect(onEscape).toHaveBeenCalledTimes(1); expect(outer).not.toHaveBeenCalled()
+  })
   it('is not written into while read-only, and leaves nothing behind', () => {
     const { field, editor } = mount({ readOnly: true })
     expect(editor.view.editable).toBe(false)

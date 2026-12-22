@@ -287,5 +287,18 @@ test("COL2-9 charts: two people change different cells of one chart at once and 
       await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual(both);
       await expect(table(page).locator("td")).toHaveText(["Leden", "11", "Únor", "22"]);
     }
+    // The colleague drags the row a value is being typed in: the caret and a text that is no value yet go along with their row.
+    const caretBehind = async (page: Page, row: number) => { await table(page).locator("tr").nth(row).locator("td").nth(1).click(); await page.keyboard.press("End"); };
+    await caretBehind(a, 1);
+    await table(b).locator("tr").nth(1).locator("td").first().hover();
+    // The rails follow the table once its unfolding and the values above have settled.
+    await b.waitForTimeout(500);
+    const chip = (await table(b).locator('.tt-table-row-chip[data-row-index="1"]').boundingBox())!, last = (await table(b).locator("tr").nth(2).boundingBox())!;
+    await b.mouse.move(chip.x + 12, chip.y + 12); await b.mouse.down();
+    await b.mouse.move(chip.x + 14, chip.y + 24, { steps: 5 }); await b.mouse.move(chip.x + 14, last.y + last.height - 4, { steps: 8 }); await b.mouse.up();
+    await expect(table(a).locator("td")).toHaveText(["Únor", "22", "Leden", "11"]);
+    await a.keyboard.type("5ks");
+    for (const page of [a, b]) await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual([["Měsíc", "Kč"], ["Únor", "22"], ["Leden", "115"]]);
+    await expect(table(a).locator("td")).toHaveText(["Únor", "22", "Leden", "115ks"]);
   } finally { await ca.close(); await cb.close(); }
 });

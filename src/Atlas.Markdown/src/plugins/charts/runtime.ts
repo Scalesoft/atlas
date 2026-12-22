@@ -1,7 +1,7 @@
 import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, zoomMarkdownBlock, retainMarkdownDraft, takeMarkdownDraft, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type MarkdownModuleRuntime, type MarkdownTableField, type loadMarkdownTableField } from '../../core'
 import { chartsStrings } from './runtimeStrings'
 import { chartCellError, normalizeChart, type ChartData } from './data'
-import { showChartSource } from './source'
+import { readChart, showChartSource } from './source'
 import { chartKindLabels, createChartKindIcon, openChartTypePicker } from './typePicker'
 import type { createChartRenderer } from './chartRenderer'
 import styles from './style.css?inline'
@@ -35,10 +35,12 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
     const setDataOpen = (open: boolean) => {
       if (open) showData()
       summary.setAttribute('aria-expanded', String(open)); reveal.dataset.open = String(open); reveal.inert = !open
+      showWaiting()
     }
-    setDataOpen(false); summary.onclick = () => setDataOpen(summary.getAttribute('aria-expanded') !== 'true')
+    summary.onclick = () => setDataOpen(summary.getAttribute('aria-expanded') !== 'true')
     const error = doc.createElement('p'); error.setAttribute('role', 'alert'); error.className = 'md-chart-data-error'
-    details.append(summary, sourceButton, detach, reveal)
+    const waiting = doc.createElement('span'); waiting.setAttribute('role', 'status'); waiting.className = 'md-chart-data-draft'
+    details.append(summary, sourceButton, detach, waiting, reveal)
     const head = doc.createElement('div'); head.className = 'md-chart-head'; head.append(title)
     // The data disclosure and the read actions share a line: the actions stay outside the unfolding region.
     const foot = doc.createElement('div'); foot.className = 'md-chart-foot'; foot.append(details)
@@ -67,10 +69,23 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
       closeType = openChartTypePicker({ editor: context.editor!, anchor, signal, data: context.data, update: context.update! })
     }
     // The data are the page's table (core/tableField.ts), made when they first unfold and written into the chart as they are typed.
-    let field: MarkdownTableField | undefined
-    const keepDrafts = () => { if (field?.drafts) retainMarkdownDraft(context.editor!, 'chart', chartsStrings.dataCaption, context.data, field.drafts) }
+    let field: MarkdownTableField | undefined, shown = context.data
+    // A value not written yet stays with the data it was typed over: for the next edit, and for the chart moved elsewhere on the page.
+    const keepDrafts = () => { if (field?.drafts) retainMarkdownDraft(context.editor!, 'chart', chartsStrings.dataCaption, shown, field.drafts, true) }
+    /** Names it while its table is not seen. */
+    const showWaiting = () => {
+      const drafts = reveal.dataset.open === 'true' ? null : field?.drafts, grid = field?.grid
+      waiting.textContent = drafts ? chartsStrings.draftWaiting(drafts.flatMap((row, r) => row.filter((text, c) => text !== grid![r]![c])).join(', ')) : ''
+      waiting.title = waiting.textContent
+    }
+    /** Why the chart's rows are not shown (two people added the last allowed row at once): the data are then two empty rows, and nothing is written. */
+    const refused = (): string => {
+      const at = context.data.grid.some(row => row.some(Boolean)) ? undefined : context.getPos?.(), node = at === undefined ? null : context.editor?.state.doc.nodeAt(at)
+      try { if (node) readChart(node); return '' } catch (cause) { return (cause as Error).message }
+    }
     const showData = () => {
-      const { data, editor } = context, readOnly = !editing || !!data.source
+      const { data, editor } = context, readOnly = !editing || !!data.source || !!refused()
+      shown = data
       if (!field) {
         field = createTableField(inner, { editor, grid: data.grid, label: chartsStrings.dataCaption, readOnly, maxRows: 201, maxColumns: 21, maxLength: 2000, columnName: chartsStrings.newSeriesName,
           cellError: (row, column, text) => chartCellError(row, column, text, context.data.kind),
@@ -86,6 +101,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
         field.element.addEventListener('click', event => event.preventDefault())
       } else {
         const lost = field.follow(data.grid)
+        showWaiting()
         if (lost.length) error.textContent = chartsStrings.draftCellRemoved(lost.join(', '))
         if (field.readOnly === readOnly) return
         field.readOnly = readOnly
@@ -136,7 +152,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
           const value = input.value
           input.destroy()
           renderInlineMarkdown(title, context.data.title, context.editor)
-          if (save && value !== context.data.title && canEdit()) { try { context.update!(normalizeChart({ ...context.data, title: value })) } catch { /* invalid title: keep the old one */ } }
+          if (save && value !== context.data.title && canEdit()) { try { context.update!({ ...context.data, title: value }) } catch { /* invalid title: keep the old one */ } }
           if (refocus && (doc.activeElement === doc.body || !doc.activeElement)) title.focus()
         }
         // Its keys are its own; Esc throws the change away (Enter saves through the field's onContinue).
@@ -163,18 +179,21 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
       visual.setAttribute('aria-label', chartsStrings.visualAriaLabel(chartKindLabels[data.kind], plainInlineMarkdown(data.title)))
       status.textContent = failed ? chartsStrings.renderFailed
         : data.sourceStatus === 'missing' ? chartsStrings.sourceMissing
-        : data.sourceStatus === 'invalid' ? chartsStrings.sourceInvalid : ''
+        : data.sourceStatus === 'invalid' ? chartsStrings.sourceInvalid : refused()
       if (typeButton) {
         const label = doc.createElement('span'); label.textContent = chartKindLabels[data.kind]
         typeButton.replaceChildren(createChartKindIcon(doc, data.kind), label)
       }
       const linked = data.sourceStatus === 'linked'
       summary.hidden = linked; sourceButton.hidden = !linked; detach.hidden = !data.source || !editing
-      if (!linked) { if (field) showData() }
+      if (!linked) {
+        const drafts = !field && editing && !data.source && takeMarkdownDraft<string[][]>(context.editor!, 'chart', data)
+        if (drafts) { setDataOpen(true); field!.drafts = drafts } else if (field) showData()
+      }
       else if (field) {
         // Linked again (an undo in its table): the keyboard goes back to the page.
         const focused = field.element.contains(doc.activeElement)
-        setDataOpen(false); field.destroy(); field = undefined
+        keepDrafts(); setDataOpen(false); field.destroy(); field = undefined
         if (focused) context.editor!.view.focus()
       }
     }
@@ -195,7 +214,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
       } finally { loading = false }
     }
     retry.onclick = () => { if (!loading) preparation = render() }
-    setEditable(!!context.editor?.isEditable)
+    setDataOpen(false); setEditable(!!context.editor?.isEditable)
     refreshContent(); preparation = render()
     return {
       update(next) {

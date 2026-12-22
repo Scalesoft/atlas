@@ -33,6 +33,8 @@
 :is(.md-chart-data-toggle, .md-chart-data-link):focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
 .md-chart-data-link { margin-inline-end: 8px; }
 :is(.md-chart-data-toggle, .md-chart-data-link)[hidden] { display: none; }
+.md-chart-data-draft { display: inline-block; max-width: 24ch; margin-inline-start: 4px; overflow: hidden; vertical-align: middle; white-space: nowrap; text-overflow: ellipsis; color: var(--chip-red-fg, var(--red, #b54b67)); font-size: 12px; }
+.md-chart-data-draft:empty { display: none; }
 .md-chart-data-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease), visibility var(--md-motion-base) var(--md-motion-ease); }
 /* Visible from the start of the unfolding: the caret goes into the table in the same task. */
 .md-chart-data-reveal[data-open=true] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }

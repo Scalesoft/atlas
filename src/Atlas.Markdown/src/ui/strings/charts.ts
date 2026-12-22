@@ -39,7 +39,9 @@ export interface ChartsStrings {
   titleEditLabel: string
   /** Under the data after a paste larger than a chart can hold: only its part was pasted. */
   pasteClipped: string
-  /** A colleague removed the row or column of a cell whose text was not a number yet. */
+  /** Beside the folded data (or the way to a linked chart's table): a cell's text that is not a value yet. */
+  draftWaiting: (texts: string) => string
+  /** A colleague removed or replaced the row or column of a cell whose text was not a number yet. */
   draftCellRemoved: (texts: string) => string
   /** Default header text for a newly added series column, e.g. "Řada 3". */
   newSeriesName: (index: number) => string

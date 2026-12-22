@@ -42,7 +42,7 @@ export interface MarkdownTableFieldOptions {
   readonly cellError?: (row: number, column: number, text: string) => string | null
   /** The person changed `grid`; `joins`: by typing on in the same word of a cell, one undo step with the change before. */
   readonly onInput?: (joins: boolean) => void
-  /** Escape in a cell: the way out, into the component around. */
+  /** Escape in a cell: the way out, into the component around; what is around that does not get the key. */
   readonly onEscape?: () => void
   /** A paste did not fit the limits and was cut to them. */
   readonly onClipped?: () => void
@@ -55,8 +55,8 @@ export interface MarkdownTableField {
   /** Its cells as they are shown, when one of them holds a text `grid` does not; set, it shows them again (null: only `grid`). */
   drafts: string[][] | null
   readOnly: boolean
-  /** Shows the component's grid as it is now, changing only the cells that differ: a text not in `grid` and the caret stay in their cell.
-   *  Returns the texts whose row or column is gone. */
+  /** Shows the component's grid as it is now, changing only the cells that differ: a text not in `grid` and the caret stay in their cell,
+   *  wherever it is now. Returns the texts whose row or column is gone or cannot be told; the caret of such a one leaves the table. */
   follow(grid: readonly (readonly string[])[]): string[]
   /** The caret into the first cell. */
   focus(): void
@@ -65,6 +65,8 @@ export interface MarkdownTableField {
 
 /** The cell's text as the component has it: its text, or the last right one under a text `cellError` refuses. */
 const written = (cell: Node): string => cell.attrs.written ?? cell.textContent
+/** The cell holds a text the component does not have; one it has and cannot show any more (a merge) is only marked. */
+const isDraft = (cell: Node): boolean => cell.attrs.written !== null && cell.attrs.written !== cell.textContent
 const paragraphOf = (schema: Schema, text: string) => schema.nodes.paragraph!.create(null, text ? schema.text(text) : null)
 
 /** The table of `grid`; `kept`: the cell that goes on at that place, if any (its text stays while it is one the component does not have). */
@@ -73,7 +75,7 @@ function gridTable(schema: Schema, grid: readonly (readonly string[])[], cellErr
   return table!.create(null, grid.map((row, r) => tableRow!.create(null, row.map((text, c) => {
     const type = r ? tableCell! : tableHeader!, old = kept?.(r, c)
     if (old?.type === type && written(old) === text) return old
-    const draft = old?.type === type && old.attrs.written !== null ? old : undefined
+    const draft = old?.type === type && isDraft(old) ? old : undefined
     return type.create({ written: draft || cellError?.(r, c, text) ? text : null }, draft?.content ?? paragraphOf(schema, text))
   }))))
 }
@@ -104,7 +106,8 @@ function isTyping(transaction: Transaction): boolean {
   return $from.parent.isTextblock && $from.sameParent(transaction.before.resolve(step.to)) && (step.slice.content.firstChild?.isText ?? true)
 }
 
-function fieldExtensions(options: MarkdownTableFieldOptions) {
+/** `component`: its grid as the field last had it or reported it; `undoing`: the page's undo runs from the field. */
+function fieldExtensions(options: MarkdownTableFieldOptions, component: { grid: readonly (readonly string[])[]; undoing: boolean }) {
   const { maxRows, maxColumns, maxLength, columnName, cellError, editor: page } = options
   // The limits belong to the commands: the rails, the toolbar (its `can()`) and Tab all ask them.
   const grow = (axis: 'row' | 'column', side: 'before' | 'after') => (parent: (props: CommandProps) => boolean) => (props: CommandProps): boolean => {
@@ -175,9 +178,10 @@ function fieldExtensions(options: MarkdownTableFieldOptions) {
         if (!dispatch) return (page?.can() as unknown as Record<string, (() => boolean) | undefined>)?.[name]?.() ?? false
         tr.setMeta('preventDispatch', true)
         // A text the component does not have is newer than the page's last step.
-        const { from, to } = view.state.selection, drafts = cells(view.state.doc).filter(({ pos, cell }) => cell.attrs.written !== null && from <= pos + cell.nodeSize && to >= pos)
+        const { from, to } = view.state.selection, drafts = cells(view.state.doc).filter(({ pos, cell }) => isDraft(cell) && from <= pos + cell.nodeSize && to >= pos)
         if (name === 'undo' && drafts.length) { const back = view.state.tr; for (const { pos, cell } of drafts.reverse()) setText(back, pos, written(cell)); view.dispatch(back); return true }
-        return (page?.commands as unknown as Record<string, (() => boolean) | undefined>)?.[name]?.() ?? false
+        component.undoing = true
+        try { return (page?.commands as unknown as Record<string, (() => boolean) | undefined>)?.[name]?.() ?? false } finally { component.undoing = false }
       }
       return { undo: history('undo'), redo: history('redo') } as object
     },
@@ -188,12 +192,15 @@ function fieldExtensions(options: MarkdownTableFieldOptions) {
     addProseMirrorPlugins() {
       const { editor } = this
       return [new Plugin({
-        // Each cell with an error remembers the last right text, wherever it is moved to.
-        appendTransaction(_transactions, before, state) {
-          let tr: Transaction | undefined, old: string[][] | undefined
+        // Each cell with an error remembers the last right text, wherever it is moved to. Marking a cell draws it anew, which would end an
+        // input method's composition in it: after it. What the component's own change made right stays marked until it is written (follow).
+        appendTransaction(transactions, _before, state) {
+          if (editor.view.composing) return
+          const following = transactions.some(transaction => transaction.getMeta('follow'))
+          let tr: Transaction | undefined
           for (const { row, column, pos, cell } of cells(state.doc)) {
             const wrong = !!cellError?.(row, column, cell.textContent)
-            if (wrong !== (cell.attrs.written !== null)) (tr ??= state.tr).setNodeAttribute(pos, 'written', wrong ? (old ??= tableGrid(before.doc))[row]?.[column] ?? '' : null)
+            if (wrong !== (cell.attrs.written !== null) && (wrong || !following)) (tr ??= state.tr).setNodeAttribute(pos, 'written', wrong ? component.grid[row]?.[column] ?? '' : null)
           }
           return tr
         },
@@ -209,6 +216,10 @@ function fieldExtensions(options: MarkdownTableFieldOptions) {
           return valid
         },
         props: {
+          handleDOMEvents: {
+            // Once ProseMirror has read the composed text (its own delay is 20 ms).
+            compositionend(view) { setTimeout(() => { if (!view.isDestroyed && !view.composing) view.dispatch(view.state.tr) }, 50); return false },
+          },
           attributes(state): Record<string, string> {
             // A phone's keyboard for the values, as the caret stands in one.
             const { $head } = state.selection
@@ -228,9 +239,15 @@ function fieldExtensions(options: MarkdownTableFieldOptions) {
           handlePaste(view, event) {
             const text = event.clipboardData?.getData('text/plain')
             if (!text || !isInTable(view.state)) return false
-            const data = parseTabSeparated(text), { state } = view, width = Math.max(...data.map(row => row.length))
-            const clean = (value: string) => value.replace(/\s*\n\s*/g, ' ').slice(0, maxLength)
-            if (data.length === 1 && width === 1 && !(state.selection instanceof CellSelection)) { view.dispatch(state.tr.insertText(clean(data[0]![0]!)).setMeta('uiEvent', 'paste').scrollIntoView()); return true }
+            const data = parseTabSeparated(text), { state } = view, width = data.reduce((most, row) => Math.max(most, row.length), 0)
+            let clipped = false
+            const clean = (value: string, room = maxLength) => { if (value.length > room) clipped = true; return value.slice(0, room).replace(/\s*\n\s*/g, ' ') }
+            if (data.length === 1 && width === 1 && !(state.selection instanceof CellSelection)) {
+              const { $from, from, to } = state.selection, added = clean(data[0]![0]!, maxLength - $from.parent.content.size + to - from)
+              if (added) view.dispatch(state.tr.insertText(added).setMeta('uiEvent', 'paste').scrollIntoView())
+              if (clipped) options.onClipped?.()
+              return true
+            }
             const rect = selectedRect(state), grid = tableGrid(state.doc, cell => cell.textContent), columns = grid[0]!.length
             // A larger selection repeats the values, as in the page's table and in Excel.
             const selected = state.selection instanceof CellSelection
@@ -243,7 +260,7 @@ function fieldExtensions(options: MarkdownTableFieldOptions) {
             const tr = state.tr.replaceWith(0, state.doc.content.size, gridTable(state.schema, next)), { map, width: across } = TableMap.get(tr.doc.firstChild!)
             tr.setSelection(CellSelection.create(tr.doc, 1 + map[rect.top * across + rect.left]!, 1 + map[(bottom - 1) * across + end - 1]!))
             dispatchMarkdownHistoryOperation(editor, tr.scrollIntoView())
-            if (bottom < rect.top + down || end < rect.left + right) options.onClipped?.()
+            if (clipped || bottom < rect.top + down || end < rect.left + right) options.onClipped?.()
             return true
           },
         },
@@ -271,27 +288,35 @@ export function createMarkdownTableField(host: HTMLElement, options: MarkdownTab
   element.setAttribute(markdownOverlayOwnerAttribute, createMarkdownOverlayOwnerId())
   element.append(body); host.append(element)
   const attributes = (readOnly: boolean): Record<string, string> => ({ 'aria-label': options.label, ...readOnly ? { role: 'group' } : { role: 'textbox', 'aria-multiline': 'true' } })
-  let known = JSON.stringify(options.grid), typed = ''
+  const component = { grid: options.grid, undoing: false }
+  let known = JSON.stringify(options.grid), typed = '', parted = false
   const editor = createTiptapEditor({
-    element: body, extensions: fieldExtensions(options), editable: !options.readOnly, editorProps: { attributes: attributes(!!options.readOnly) },
+    element: body, extensions: fieldExtensions(options, component), editable: !options.readOnly, editorProps: { attributes: attributes(!!options.readOnly) },
     onUpdate({ transaction }) {
       const { $head } = editor.state.selection, cell = isTyping(transaction) ? `${$head.index(1)},${$head.index(2)}` : '', joins = !!cell && cell === typed
       typed = endsWord(transaction) ? '' : cell
-      const now = JSON.stringify(tableGrid(editor.state.doc))
-      if (now === known) return
-      known = now; options.onInput?.(joins)
+      // A step of its own whose first letters were not a value yet stays one.
+      if (!joins) parted = true
+      const now = grid(), text = JSON.stringify(now)
+      if (text === known) return
+      known = text; component.grid = now
+      const apart = parted; parted = false; options.onInput?.(!apart)
     },
   })
+  /** The component's grid with what was written since: of a cell just being composed that is no value yet, the last one. */
+  const grid = () => tableGrid(editor.state.doc).map((row, r) => row.map((text, c) => editor.view.composing && options.cellError?.(r, c, text) ? component.grid[r]?.[c] ?? '' : text))
   const { schema } = editor
   const filled = editor.state.tr.replaceWith(0, editor.state.doc.content.size, gridTable(schema, options.grid, options.cellError))
   editor.view.dispatch(filled.setSelection(TextSelection.atStart(filled.doc)).setMeta('preventUpdate', true))
+  // The field took Escape (ProseMirror's own handling lets it bubble): a board's card around must not end its editing with it.
+  element.addEventListener('keydown', event => { if (event.key === 'Escape' && options.onEscape && editor.isEditable) event.stopPropagation() })
   // Ctrl+Z on a rail undoes as in the cells.
   element.addEventListener('keydown', createUndoFromControls(editor))
   const unregister = options.editor && registerTableField(options.editor, editor)
   return {
     element,
-    get grid() { return tableGrid(editor.state.doc) },
-    get drafts() { return cells(editor.state.doc).some(({ cell }) => cell.attrs.written !== null) ? tableGrid(editor.state.doc, cell => cell.textContent) : null },
+    get grid() { return grid() },
+    get drafts() { return cells(editor.state.doc).some(({ cell }) => isDraft(cell)) ? tableGrid(editor.state.doc, cell => cell.textContent) : null },
     set drafts(texts) {
       const { tr } = editor.state
       for (const { row, column, pos, cell } of cells(editor.state.doc).reverse()) { const text = texts ? texts[row]?.[column] : written(cell); if (text !== undefined && text !== cell.textContent) setText(tr, pos, text) }
@@ -299,25 +324,32 @@ export function createMarkdownTableField(host: HTMLElement, options: MarkdownTab
     },
     get readOnly() { return !editor.isEditable },
     set readOnly(readOnly) { editor.setOptions({ editorProps: { attributes: attributes(readOnly) } }); editor.setEditable(!readOnly, false) },
-    follow(grid) {
-      const { state } = editor, table = state.doc.firstChild!, before = tableGrid(state.doc), all = cells(state.doc)
-      const { rows, columns } = alignGrid(before, grid), { tr } = state
-      known = JSON.stringify(grid)
+    follow(next) {
+      const { state } = editor, table = state.doc.firstChild!, before = grid(), all = cells(state.doc)
+      const { rows, columns } = alignGrid(before, next), { tr } = state
+      known = JSON.stringify(next); component.grid = next
+      let away = false
       if (known !== JSON.stringify(before)) {
-        const next = gridTable(schema, grid, options.cellError, (r, c) => rows[r]! < 0 || columns[c]! < 0 ? undefined : table.child(rows[r]!).child(columns[c]!))
-        if (before.length === grid.length && before[0]!.length === grid[0]!.length) for (const { row, column, pos, cell } of [...all].reverse()) { const now = next.child(row).child(column); if (now !== cell) tr.replaceWith(pos, pos + cell.nodeSize, now) }
-        else tr.replaceWith(0, state.doc.content.size, next)
-        // The selection stays in its cells, wherever they are now; in their place when they are gone.
+        const now = gridTable(schema, next, options.cellError, (r, c) => rows[r]! < 0 || columns[c]! < 0 ? undefined : table.child(rows[r]!).child(columns[c]!))
+        if (before.length === next.length && before[0]!.length === next[0]!.length) for (const { row, column, pos, cell } of [...all].reverse()) { const other = now.child(row).child(column); if (other !== cell && next[row]![column] !== before[row]![column] || rows[row] !== row || columns[column] !== column) tr.replaceWith(pos, pos + cell.nodeSize, other) }
+        else tr.replaceWith(0, state.doc.content.size, now)
+        // The selection stays in its cells, wherever they are now. When they are gone it leaves the table, so the next letter goes into nobody's
+        // value; the person's own undo keeps it in their place.
         const map = TableMap.get(tr.doc.firstChild!), { selection } = state
-        const place = ($pos: typeof selection.$head) => { const now = (kept: number[], at: number) => kept.includes(at) ? kept.indexOf(at) : Math.min(at, kept.length - 1); return 1 + map.map[now(rows, $pos.index(1)) * map.width + now(columns, $pos.index(2))]! }
+        const place = ($pos: typeof selection.$head) => { const now = (kept: number[], at: number) => { if (kept.includes(at)) return kept.indexOf(at); if (!component.undoing) away = true; return Math.min(at, kept.length - 1) }; return 1 + map.map[now(rows, $pos.index(1)) * map.width + now(columns, $pos.index(2))]! }
         const text = selection instanceof TextSelection, [anchor, head] = text ? [selection.$anchor, selection.$head] : selection instanceof CellSelection ? [selection.$anchorCell, selection.$headCell] : []
         const [from, to] = [anchor ? place(anchor) : -1, head ? place(head) : -1]
         const inside = (pos: number, offset: number) => pos + 2 + Math.min(offset, tr.doc.nodeAt(pos)!.content.size - 2)
-        if (from >= 0 && to >= 0) tr.setSelection(text ? TextSelection.create(tr.doc, inside(from, anchor!.parentOffset), inside(to, head!.parentOffset)) : CellSelection.create(tr.doc, from, to))
+        if (away) tr.setSelection(TextSelection.atStart(tr.doc))
+        else if (from >= 0 && to >= 0) tr.setSelection(text ? TextSelection.create(tr.doc, inside(from, anchor!.parentOffset), inside(to, head!.parentOffset)) : CellSelection.create(tr.doc, from, to))
       }
-      const drafts = all.filter(({ cell }) => cell.attrs.written !== null)
+      const drafts = all.filter(({ cell }) => isDraft(cell))
       // Dispatched for the drafts alone too: what is wrong with a cell may have changed with the component (a pie takes no negative value).
-      if (tr.docChanged || drafts.length) editor.view.dispatch(tr)
+      const marks = drafts.length || tr.docChanged || all.some(({ row, column, cell }) => (cell.attrs.written === null) === !!options.cellError?.(row, column, cell.textContent))
+      if (marks) editor.view.dispatch(tr.setMeta('follow', true))
+      if (away && editor.view.hasFocus()) { element.tabIndex = -1; element.focus() }
+      // What became right is written once the page's own update is over: inside a colleague's change the collaboration would not see it.
+      if (drafts.length) queueMicrotask(() => { if (!editor.isDestroyed && editor.isEditable) editor.view.dispatch(editor.state.tr) })
       return drafts.filter(({ row, column }) => !rows.includes(row) || !columns.includes(column)).map(({ cell }) => cell.textContent)
     },
     focus() { editor.view.focus(); editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)).scrollIntoView()) },

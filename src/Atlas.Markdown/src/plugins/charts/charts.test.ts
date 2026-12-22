@@ -201,7 +201,7 @@ describe('chart data edited in the table under the plot', () => {
     writeCell(2, 1, '-3'); caret(1, 1)
     expect(invalid()).toContain('nezáporné'); expect(chart(editor).grid[2]![1]).toBe('18')
     editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'data', { ...editor.state.doc.firstChild!.attrs.data, kind: 'bar' }))
-    expect(invalid()).toBeUndefined(); expect(chart(editor).grid[2]![1]).toBe('-3')
+    await vi.waitFor(() => expect(chart(editor).grid[2]![1]).toBe('-3')); expect(invalid()).toBeUndefined()
   })
   it('takes a colleague\'s change of other cells in place: the invalid cell being typed, the caret and the row they added stay', async () => {
     const { editor, remote } = await unfolded()
@@ -219,6 +219,39 @@ describe('chart data edited in the table under the plot', () => {
     const { host, remote } = await unfolded()
     writeCell(1, 1, 'dvanáct'); remote([['Období', 'Hodnota'], ['Únor', '18']])
     expect(host.querySelector('.md-chart-foot [role=alert]')!.textContent).toContain('dvanáct')
+  })
+  it('keeps a value not written yet when the chart is moved, and unfolds the data with it', async () => {
+    const { editor, host } = await unfolded()
+    writeCell(1, 1, '12 ks')
+    const node = editor.state.doc.firstChild!
+    editor.view.dispatch(editor.state.tr.delete(0, node.nodeSize)); expect(dataTable()).toBeNull()
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, node))
+    await vi.waitFor(() => expect(dataTable()?.textContent).toContain('12 ks'))
+    expect(host.querySelector('.md-chart-data-toggle')!.getAttribute('aria-expanded')).toBe('true'); expect(chart(editor).grid).toEqual(defaultChart.grid)
+  })
+  it('says under the folded data that a value is not written, and nothing while they are unfolded', async () => {
+    const { host, toggle } = await unfolded(), note = () => host.querySelector('.md-chart-data-draft')!.textContent
+    writeCell(1, 1, '12 ks'); expect(note()).toBe('')
+    toggle.click(); expect(note()).toContain('12 ks')
+    toggle.click(); expect(note()).toBe(''); writeCell(1, 1, '12'); toggle.click(); expect(note()).toBe('')
+  })
+  it('writes other cells of a pie that holds a negative value (a merge of two edits), its title and its undo; a reader hears of no draft', async () => {
+    const { controller, editor, host, caret, key, invalid, remote } = await unfolded({ kind: 'pie' }), announced = vi.fn()
+    editor.view.dom.addEventListener('markdown-input-error', announced)
+    remote([['Období', 'Hodnota'], ['Leden', '-3'], ['Únor', '18']]); expect(invalid()).toContain('nezáporné')
+    writeCell(2, 1, '20'); const grid = () => { const rows: unknown[] = []; editor.state.doc.firstChild!.forEach(row => { rows.push(row.child(1).attrs.value) }); return rows }
+    expect(grid()).toEqual(['Hodnota', '-3', '20']); expect(dataTable().textContent).toContain('20')
+    caret(1, 1); key('z', { ctrlKey: true }); expect(grid()).toEqual(['Hodnota', '-3', '18'])
+    // No new negative value.
+    writeCell(2, 1, '-1'); caret(1, 1); expect(grid()).toEqual(['Hodnota', '-3', '18']); key('z', { ctrlKey: true }); writeCell(2, 1, '18'); caret(1, 1)
+    controller.setEditable(false); await Promise.resolve(); expect(host.querySelector('.md-chart-data-draft')!.textContent).toBe(''); expect(announced).not.toHaveBeenCalled()
+  })
+  it('shows a chart whose rows cannot be shown read-only, with the reason', async () => {
+    const { editor, host, remote } = await unfolded()
+    remote([['Období', 'Hodnota'], ...Array.from({ length: 201 }, (_, at) => [`${at}`, '1'])])
+    expect(dataTable().getAttribute('contenteditable')).toBe('false'); expect(host.querySelector('.md-chart-status')!.textContent).toContain('200')
+    remote(defaultChart.grid); expect(dataTable().getAttribute('contenteditable')).toBe('true'); expect(host.querySelector('.md-chart-status')!.textContent).toBe('')
+    expect(chart(editor).grid).toEqual(defaultChart.grid)
   })
   it('Enter on the selected chart unfolds the data with the caret in the first cell, Esc goes back to the chart', async () => {
     const { editor, key, toggle } = await unfolded(); toggle.click()
@@ -256,6 +289,10 @@ describe('chart data edited in the table under the plot', () => {
     editor.commands.undo(); editor.commands.undo(); expect(chart(editor).sourceStatus).toBe('linked')
     expect(host.querySelector('.md-table-field')).toBeNull(); expect(document.activeElement).toBe(editor.view.dom)
     expect(editor.state.doc.firstChild!.textContent).toContain('1 250,50')
+    // A value not written yet is named while its table is not there, and is back with it.
+    button('Odpojit od tabulky')!.click(); writeCell(1, 1, '12 ks'); editor.commands.undo(); expect(chart(editor).sourceStatus).toBe('linked')
+    const note = () => host.querySelector('.md-chart-data-draft')!.textContent
+    expect(note()).toContain('12 ks'); editor.commands.redo(); expect(dataTable().textContent).toContain('12 ks'); expect(note()).toBe('')
   })
   it('a chart whose table is gone shows its last values read-only, and can be detached', async () => {
     const { controller, editor, host } = mount(); selectTable(editor); controller.dispatch(insertChartFromSelection())

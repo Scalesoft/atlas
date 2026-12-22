@@ -196,7 +196,8 @@ describe('the data table under the plot, two people in it', () => {
     container.querySelector<HTMLButtonElement>('.md-chart-data-toggle')!.click()
     const field = container.querySelector<HTMLElement & { editor: Editor }>('.md-table-field .ProseMirror')!
     const cellOf = (r: number, c: number) => field.querySelectorAll('tr')[r]!.children[c] as HTMLElement
-    return { text: () => [...field.querySelectorAll('tr')].map(row => [...row.children].map(item => item.textContent)),
+    return { field: field.editor, caret: (r: number, c: number) => { const at = field.editor.view.posAtDOM(cellOf(r, c), 0) + 1; field.editor.commands.setTextSelection(at + cellOf(r, c).textContent!.length) },
+      text: () => [...field.querySelectorAll('tr')].map(row => [...row.children].map(item => item.textContent)),
       type: (r: number, c: number, text: string) => { const from = field.editor.view.posAtDOM(cellOf(r, c), 0) + 1; field.editor.view.dispatch(field.editor.state.tr.insertText(text, from, from + cellOf(r, c).textContent!.length)) } }
   }
   it('shows each the other\'s cell at once and keeps both, also under a cell that is not a number yet', async () => {
@@ -209,5 +210,37 @@ describe('the data table under the plot, two people in it', () => {
     expect(a.text()).toEqual(both); expect(b.text()).toEqual(cell(2, 1, '2x')({ grid: both } as ChartData).grid)
     b.type(2, 1, '22'); a.type(1, 0, 'Led'); exchange(alice, bob)
     expect(a.text()).toEqual(b.text()); expect(a.text().map(row => row.join())).toEqual(['Měsíc,Kč,Lidé', 'Led,11,1', 'Únor,22,2', 'Březen,30,33'])
+  })
+  /** The caret behind a cell's text, and typing there: what a person does, whatever the colleague did meanwhile. */
+  const typeAt = (field: Editor, text: string) => { for (const letter of text) field.view.dispatch(field.state.tr.insertText(letter)) }
+  it.each([
+    ['row', (current: ChartData) => ({ grid: [current.grid[0]!, current.grid[2]!, current.grid[1]!, current.grid[3]!] }), ['Únor', '20', '2'], ['Leden', '105', '1']],
+    ['column', (current: ChartData) => ({ grid: current.grid.map(row => [row[0]!, row[2]!, row[1]!]) }), ['Leden', '1', '105'], ['Únor', '2', '20']],
+  ] as const)('goes on typing in its own value after the colleague moved its %s', async (_axis, move, first, second) => {
+    const { alice, bob } = pair([chart(grid)])
+    const [a, bobWrites] = [await table(alice.editor), await writer(bob.editor)]
+    a.caret(1, 1); bobWrites(move); exchange(alice, bob); typeAt(a.field, '5'); exchange(alice, bob)
+    for (const { editor } of [alice, bob]) expect(data(editor).grid.slice(1, 3)).toEqual([first, second])
+  })
+  it('a row moved while the colleague types into another one: both changes stay, in their own rows', async () => {
+    const { alice, bob } = pair([chart(grid)])
+    const [aliceWrites, bobWrites] = [await writer(alice.editor), await writer(bob.editor)]
+    aliceWrites(current => ({ grid: [current.grid[0]!, current.grid[2]!, current.grid[3]!, current.grid[1]!] })); bobWrites(cell(3, 1, '305')); exchange(alice, bob)
+    for (const { editor } of [alice, bob]) expect(data(editor).grid.slice(1)).toEqual([['Únor', '20', '2'], ['Březen', '305', '3'], ['Leden', '10', '1']])
+  })
+  it('writes a value the colleague\'s change of the type made right, to both', async () => {
+    const { alice, bob } = pair([chart(grid, { kind: 'pie' })])
+    const [a, bobWrites] = [await table(alice.editor), await writer(bob.editor)]
+    a.type(1, 1, '-3'); exchange(alice, bob); expect(data(bob.editor).grid[1]![1]).toBe('10')
+    bobWrites(() => ({ kind: 'bar' })); exchange(alice, bob); await Promise.resolve(); exchange(alice, bob)
+    for (const { editor } of [alice, bob]) expect(data(editor)).toMatchObject({ kind: 'bar', grid: cell(1, 1, '-3')({ grid } as ChartData).grid })
+    expect(a.text()[1]![1]).toBe('-3')
+  })
+  it('a negative value typed while the colleague made a pie of it: the other cells are still written, to both', async () => {
+    const { alice, bob } = pair([chart(grid)])
+    const [a, bobWrites] = [await table(alice.editor), await writer(bob.editor)]
+    bobWrites(() => ({ kind: 'pie' })); a.type(1, 1, '-3'); exchange(alice, bob)
+    a.type(2, 1, '21'); exchange(alice, bob)
+    for (const { editor } of [alice, bob]) { const rows = editor.state.doc.nodeAt(chartAt(editor))!; expect([1, 2].map(row => rows.child(row).child(1).attrs.value)).toEqual(['-3', '21']) }
   })
 })
