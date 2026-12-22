@@ -4,10 +4,12 @@ using System.Text.Json;
 using Atlas.Markdown.Sync;
 using Atlas.Server.Features.Backups.Archive;
 using Atlas.Server.Features.Collaboration;
+using Atlas.Server.Features.Collaboration.Commands;
 using Atlas.Server.Features.Collaboration.Domain;
 using Atlas.Server.Tests.ApiActivity;
 using Atlas.Server.Tests.Platform;
 using Microsoft.Extensions.DependencyInjection;
+using Wolverine;
 using Xunit;
 
 namespace Atlas.Server.Tests.Collaboration;
@@ -18,6 +20,9 @@ namespace Atlas.Server.Tests.Collaboration;
 /// </summary>
 public sealed class AcknowledgedEditsTests
 {
+    /// <summary>The live log takes it, a revision does not (Rules.RequireMarkdownSize).</summary>
+    private static readonly string OverLimit = new('a', 1_000_001);
+
     [PostgreSqlFact]
     public async Task Trash_of_a_subtree_keeps_what_the_actor_typed_in_its_pages()
     {
@@ -112,7 +117,7 @@ public sealed class AcknowledgedEditsTests
         Assert.Equal("Napsáno.", await f.TextAsync(root));
     }
 
-    /// <summary>What nobody can store (here unreadable; as well a text over the limit) must not refuse its own author for ever: the write
+    /// <summary>What nobody can store (a text over the limit) must not refuse its own author for ever: the write
     /// replaces it, as they asked. A colleague's still refuses.</summary>
     [PostgreSqlTheory]
     [InlineData("trash", true)]
@@ -124,15 +129,29 @@ public sealed class AcknowledgedEditsTests
         var page = await f.PageAsync("Stránka");
         var first = (Guid)(await f.Site.ScalarAsync("SELECT \"Id\" FROM \"PageRevision\" WHERE \"PageId\"=@page", ("page", page)))!;
         var author = own ? f.UserId : await f.ColleagueAsync(page);
-        await f.TypeAsync(page, "Napsáno.", author);
-        // The guard lets nothing unreadable in; the log is damaged behind it.
-        await f.Site.ScalarAsync("UPDATE \"CollaborationUpdate\" SET \"Payload\"=decode('01','hex') WHERE \"PageId\"=@page", ("page", page));
+        await f.TypeAsync(page, OverLimit, author);
 
         var response = write == "trash"
             ? await f.SendAsync(HttpMethod.Post, $"/api/pages/{page}/trash", new { includeSubtree = false, expectedTreeVersion = await f.TreeVersionAsync(), expectedVersion = 1 })
             : await f.SendAsync(HttpMethod.Post, $"/api/pages/{page}/restore", new { revisionId = first, expectedVersion = 1 });
 
         Assert.Equal(own ? HttpStatusCode.OK : HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    /// <summary>The server's own checkpoint of such content ends without a failure: every retry would refuse the same, and each message became
+    /// a dead letter the administrator was asked to look at. The text waits in the log; the editor tells its author.</summary>
+    [PostgreSqlFact]
+    public async Task A_checkpoint_of_edits_that_cannot_be_stored_is_no_failed_message()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var page = await f.PageAsync("Stránka");
+        await f.TypeAsync(page, OverLimit);
+        var generation = (Guid)(await f.Site.ScalarAsync("SELECT \"Generation\" FROM \"PageCollaboration\" WHERE \"PageId\"=@page", ("page", page)))!;
+        await using var scope = f.Site.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<IMessageBus>().InvokeAsync(new CheckpointLivePage(page, generation)); // does not throw
+
+        Assert.Equal(1L, await f.Site.ScalarAsync("SELECT count(*) FROM \"CollaborationUpdate\" WHERE \"PageId\"=@page", ("page", page)));
     }
 
     /// <summary>One request is one entry of the audit, however many times the write ran; a refused one is there too.</summary>
@@ -198,6 +217,7 @@ public sealed class AcknowledgedEditsTests
     private sealed class Fixture : IAsyncDisposable
     {
         private static readonly YjsDocumentMaterializer Reader = new(HostDocumentValidator.Instance.Schema);
+        private static readonly YjsDocumentWriter Writer = new(HostDocumentValidator.Instance.Schema);
 
         private static readonly MarkdownDocumentSchema HostSchema = new(HostDocumentValidator.Instance.Schema.SchemaRevision, HostDocumentValidator.Instance.Schema.Profile,
             HostDocumentValidator.Instance.Schema.Plugins.Values.Select(plugin => new MarkdownSchemaPlugin(plugin.Id, plugin.Version)).ToArray());
@@ -263,8 +283,8 @@ public sealed class AcknowledgedEditsTests
                 .RootElement.GetProperty("content")[0].GetProperty("content")[0].GetProperty("text").GetString()!;
             using var target = JsonDocument.Parse(Rich(text));
             Assert.NotEqual(before, text);
-            var update = await Site.Services.GetRequiredService<ILiveWriteAuthority>().WriteAsync(HostSchema, hold.Snapshot, hold.Updates,
-                target.RootElement.GetProperty("document"), hold.Sequence + 1, default);
+            // As a browser writes it: nothing but the relay looks at it, so it may be over the limit of a revision.
+            var update = Writer.Write(hold.Snapshot, hold.Updates.Select(update => (ReadOnlyMemory<byte>)update), target.RootElement.GetProperty("document"), 4711).Update;
             await hold.AppendAsync(new CollabUser((author ?? UserId).ToString(), "Autor"), update, null!, default);
         }
 

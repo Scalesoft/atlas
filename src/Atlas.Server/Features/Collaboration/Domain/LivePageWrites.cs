@@ -116,14 +116,11 @@ public sealed class LivePageWrites(IMessageBus bus, LiveDocumentWriter writer, I
     /// The server's own checkpoint of a live page (Commands.LiveCheckpoints), as the actor, a person who typed in it: under the document
     /// gate, what people typed becomes their revision as before an agent's write. Nothing when <paramref name="generation"/> is no longer
     /// the page's or nothing is unsaved (a browser's or another checkpoint saved it meanwhile).
+    /// Content that cannot be stored (over the limit) stays in the log without a failure: a retry would refuse the same.
     /// </summary>
     /// <returns>False when the actor may not edit the page (nothing was done): the caller asks the next person of the tail.</returns>
     public async Task<bool> CheckpointAsync(Guid pageId, Guid generation, CancellationToken ct)
-        => (await StoreAsync(pageId, generation, false, ct)) switch
-        {
-            { Unstorable: true } => throw Unsaved(),
-            var stored => stored.MayEdit
-        };
+        => (await StoreAsync(pageId, generation, false, ct)).MayEdit;
 
     /// <summary>What a checkpoint of the actor did: <paramref name="Over"/> is the version it was stored over (null: nothing was stored),
     /// <paramref name="Unstorable"/> says that waiting changes nothing, the content itself is refused.</summary>
