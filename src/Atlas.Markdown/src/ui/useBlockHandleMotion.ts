@@ -204,6 +204,8 @@ export function useBlockHandleMotion(editor: Editor, row: Ref<HTMLElement | null
     const element = handle()
     if (element) element.dataset.motion = dragTargetPos >= 0 && pos >= 0 && pos !== dragTargetPos ? 'glide' : 'instant'
     if (element) element.inert = pos < 0 || node?.type.name === 'table'
+    // Tiptap's wrapper stands at z-index 10, inline and again with every new plugin view: over the host's sticky header and a phone's bar.
+    if (element?.parentElement) element.parentElement.style.zIndex = '3'
     dragTargetPos = pos
     dragTargetSize = node?.nodeSize ?? 0
     dragTargetType.value = node?.type?.name ?? null

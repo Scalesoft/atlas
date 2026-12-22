@@ -336,8 +336,6 @@ function onAddBlockBelow(ev: MouseEvent) {
 </template>
 
 <style scoped>
-/* Tiptap puts its wrapper at z-index 10 inline: over the host's sticky header and a phone's action bar while the page scrolls. */
-:global(.md-editor :has(> .dh-wrap)) { z-index: 3 !important; }
 .dh-wrap {
   user-select: none;
   -webkit-user-drag: element;
