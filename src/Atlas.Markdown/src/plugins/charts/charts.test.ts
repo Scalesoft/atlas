@@ -384,10 +384,18 @@ describe('lazy readonly chart rendering', () => {
 })
 
 describe('chart edited where it is shown', () => {
+  // The editor's part: a chart that goes takes its title's and its data's editors along (a view left alive reads the DOM later).
+  const goes: (() => void)[] = []
+  afterEach(() => goes.splice(0).forEach(go => go()))
   async function shown(toolbar?: unknown, data: ChartData = defaultChart) {
     HTMLDialogElement.prototype.showModal = vi.fn()
     const { editor } = mount(), update = vi.fn(), abort = new AbortController(), container = document.createElement('div'); document.body.append(container)
-    await chartRuntime.render({ container, data, document: editor.getJSON(), signal: abort.signal, editor, update, toolbar } as never)
+    const cleanup = await chartRuntime.render({ container, data, document: editor.getJSON(), signal: abort.signal, editor, update, toolbar } as never)
+    goes.push(() => {
+      const views = [...container.querySelectorAll<HTMLElement & { editor: Editor }>('.ProseMirror')].map(element => element.editor)
+      if (typeof cleanup === 'function') cleanup(); else cleanup?.destroy()
+      expect(views.map(view => view.isDestroyed)).toEqual(views.map(() => true))
+    })
     return { editor, update, container }
   }
   it('opens a formatted title for editing from any of its words', async () => {

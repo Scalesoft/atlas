@@ -23,6 +23,7 @@ vi.mock('./runtime', () => ({ createChartRuntime: () => ({ render: (context: Mar
 const editors: Editor[] = []
 const docs: Y.Doc[] = []
 afterEach(() => {
+  shown.views.forEach(view => view.destroy()) // before their page's editor, as a node view goes
   editors.splice(0).forEach(editor => editor.destroy())
   docs.splice(0).forEach(doc => doc.destroy())
   shown.contexts.length = 0; shown.views.clear(); document.body.replaceChildren()

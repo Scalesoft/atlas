@@ -253,7 +253,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
         }
         return false
       },
-      destroy() { if (stopped) return; stopped = true; closeType?.(); keepDrafts(); field?.destroy(); renderer?.destroy() },
+      destroy() { if (stopped) return; stopped = true; closeType?.(); endTitle?.(); keepDrafts(); field?.destroy(); renderer?.destroy() },
     }
   },
   edit({ container }) { openings.get(container.querySelector('[data-module-runtime]')!)?.(container) },
