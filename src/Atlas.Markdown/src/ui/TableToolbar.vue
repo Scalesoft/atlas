@@ -176,6 +176,7 @@ onBeforeUnmount(() => {
       @mousedown.prevent
       class="bubble-menu table-menu"
       data-testid="table-menu"
+      :data-md-own-escape="tableRowMenuOpen || tableColumnMenuOpen ? '' : undefined"
       role="toolbar"
       @keydown="onToolbarKeydown"
       :aria-label="tableStrings.toolbarLabel">

@@ -45,6 +45,13 @@ it('a table edited in a component\'s panel gets the same bar, without the bin of
   expect(bar.querySelector('[data-testid=table-row-menu-trigger]')).toBeTruthy()
   expect(bar.querySelector('[data-testid=table-delete]')).toBeNull()
   expect(document.querySelector('[data-testid=cell-menu-trigger]')).toBeNull()
+  // Esc is the open menu's first: a panel holding the table (a chart's data on a board) closes with the next one.
+  const row = bar.querySelector<HTMLButtonElement>('[data-testid=table-row-menu-trigger]')!
+  expect(row.closest('[data-md-own-escape]')).toBeNull()
+  row.click(); await nextTick()
+  expect(row.closest('[data-md-own-escape]')).toBe(bar)
+  row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await nextTick()
+  expect(row.closest('[data-md-own-escape]')).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 300))
   field.destroy(); await nextTick()
   expect(document.querySelector('[data-testid=table-menu]')).toBeNull()
