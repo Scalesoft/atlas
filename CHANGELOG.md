@@ -166,6 +166,7 @@ Opravy z auditu celé aplikace (data, spolupráce, UI). Bez migrace databáze. V
 - Přihlášení, aktivace a heslo píší chybu u pole v jazyce wiki. Texty serveru ve správě odpovídají jazyku čtenáře. Stejné věci mají jedno pojmenování.
 - Přístup stránky, vlastní karta, audit a fronty konceptů neprozradí stránky a prostory, které účet nevidí. Cizí odpovídají 404 jako neexistující.
 - Aktivita počítá jednu změnu na verzi stejně jako profil a domovská stránka, čísla jsou proto nižší. Projekty YouTracku se vybírají podle názvu. Jména se všude řadí česky.
+- Bezpečnost: YamlDotNet 18.1.2 (GHSA-r5w3-c3gf-w53h). Zdroj OpenAPI s klíčem, který obsahuje sám sebe, dřív přetečením zásobníku ukončil celý server.
 - Rozpočet eager balíku 329,1 → 334,6 KiB: ochrana neodeslaného textu, návrat přihlášení a stav uložení musí být v prohlížeči i bez serveru.
 
 ## 5.3 · Vivid Vanilla

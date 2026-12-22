@@ -21,7 +21,7 @@
     <PackageReference Include="WolverineFx" Version="6.65.1" />
     <PackageReference Include="WolverineFx.Postgresql" Version="6.65.1" />
     <PackageReference Include="WolverineFx.RuntimeCompilation" Version="6.65.1" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <!-- Development settings (developer sign-in on) stay out of every publish; a published build run in Development names its switches. -->
   <ItemGroup><Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" /></ItemGroup>
