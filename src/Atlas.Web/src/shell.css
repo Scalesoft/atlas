@@ -1589,7 +1589,9 @@ html { scrollbar-gutter: stable; }
   .atlas .bar-actions .document-actions:not(.md-editor):not(.md-editor *) { padding-right: 0; margin-right: 0; border-right: 0; }
   .atlas .new-page-label-full:not(.md-editor):not(.md-editor *) { display: none; }
   .atlas .new-page-label-short:not(.md-editor):not(.md-editor *) { display: inline; }
-  /* The lock says „Jen pro čtení“ by its icon alone here (EditLockToggle): a square. */
+}
+/* The lock says „Jen pro čtení“ by its icon alone here (EditLockToggle): a square. */
+@container workspace (max-width: 900px) {
   .atlas .bar-actions .document-primary-actions .edit-lock.is-locked { aspect-ratio: 1; padding-inline: 0; }
 }
 /* The 44px touch target above only fired on a narrow viewport, missing touch input on a

@@ -54,7 +54,7 @@ watch(() => props.editor, (editor, _previous, onCleanup) => {
         @popover-open="tablePopover = $event" />
     </div>
     <div v-for="field in tableFields" :key="field.instanceId" style="display: contents">
-      <TableToolbar :editor="field" profile="markdown-safe" :boundary="boundary" keep-table />
+      <TableToolbar :editor="field" profile="markdown-safe" keep-table />
     </div>
     <div style="display: contents">
       <TableCellMenu :editor="editor" :profile="profile" @popover-open="cellPopover = $event" />

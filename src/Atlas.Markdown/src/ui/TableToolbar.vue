@@ -34,7 +34,8 @@ const tableBubbleOptions = computed(() => ({
     const marginBelow = parseFloat(ownerDocument.defaultView?.getComputedStyle(wrapper).marginBottom ?? '') || 0
     return tableToolbarOffset(placement, wrapper.getBoundingClientRect(), table.getBoundingClientRect(), props.editor.view.dom.getBoundingClientRect().top, rects.floating.height, marginBelow)
   },
-  flip: { boundary: props.boundary ?? undefined, padding: 8 },
+  // A table field keeps the toolbar's room above its header (tableField.css), so there it never turns over the last row.
+  flip: props.keepTable ? false : { boundary: props.boundary ?? undefined, padding: 8 },
   shift: { boundary: [], padding: 8 },
   onHide: closeTablePopovers,
 }))

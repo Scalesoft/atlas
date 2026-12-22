@@ -53,6 +53,42 @@ function replaceCell(editor: Editor, row: number, column: number, text: string) 
   editor.view.dispatch(editor.state.tr.insertText(text, pos + 2, pos + cell.nodeSize - 2))
 }
 
+describe('chart on a board', () => {
+  const board = async (data: ChartData = { ...defaultChart, grid: [['Měsíc', 'Kč'], ['Leden', '12'], ['Únor', '18']] }) => {
+    const mounted = mount({ type: 'doc', content: [chartNode(data)] })
+    mounted.host.dataset.mdSingleBlock = ''
+    await vi.waitFor(() => expect(mounted.host.querySelector('.md-chart-data-toggle')).not.toBeNull())
+    mounted.editor.commands.setNodeSelection(0); mounted.editor.view.focus()
+    const open = () => [...document.querySelectorAll<HTMLButtonElement>('.md-context-toolbar button')].find(button => /Graf/.test(button.getAttribute('aria-label') ?? button.textContent!))!.click()
+    await vi.waitFor(open)
+    return { ...mounted, open }
+  }
+  it('opens its data once, in a panel beside the item, and keeps a value not written yet when the panel closes', async () => {
+    const { editor, host, open } = await board()
+    await vi.waitFor(() => expect(document.querySelector('.md-chart-data-panel .md-table-field')).not.toBeNull())
+    expect(document.querySelectorAll('.md-table-field')).toHaveLength(1)
+    expect(host.querySelector('.md-table-field')).toBeNull()
+    writeCell(1, 1, '15')
+    expect(chart(editor).grid[1]).toEqual(['Leden', '15'])
+    writeCell(2, 1, '18 ks')
+    dataTable().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(document.querySelector('.md-chart-data-panel:not([data-leaving])')).toBeNull()
+    expect(host.querySelector('.md-chart-data-draft')!.textContent).toContain('18 ks')
+    open()
+    await vi.waitFor(() => expect(document.querySelector('.md-chart-data-panel:not([data-leaving]) .md-table-field')!.textContent).toContain('18 ks'))
+    expect(chart(editor).grid[2]).toEqual(['Únor', '18'])
+  })
+  it('offers to detach a chart whose table is on another page in the panel, and then its data are written', async () => {
+    const { editor } = await board({ ...defaultChart, grid: [['Měsíc', 'Kč'], ['Leden', '12']], source: { tableId: 't', cells: [['a', 'b'], ['c', 'd']] }, sourceStatus: 'missing' })
+    const detach = await vi.waitFor(() => { const found = [...document.querySelectorAll<HTMLButtonElement>('.md-chart-data-panel button')].find(button => /Odpojit/.test(button.textContent!)); expect(found).toBeTruthy(); return found! })
+    detach.click()
+    await vi.waitFor(() => expect(chart(editor).source).toBeNull())
+    writeCell(1, 1, '7')
+    expect(chart(editor).grid[1]).toEqual(['Leden', '7'])
+    expect(document.querySelectorAll('.md-chart-data-panel:not([data-leaving]) .md-table-field')).toHaveLength(1)
+  })
+})
+
 describe('chart data', () => {
   it('parses Czech numbers, preserves gaps, rejects malformed numbers and negative pie values', () => {
     expect(parseChartNumber('1\u00a0234,50')).toBe(1234.5)

@@ -68,10 +68,10 @@ test('home is capped by the page frame and centred on a wide monitor', async ({ 
 });
 
 // A writer on a page two levels deep, answered from here: what the shell tests below share.
-async function writerPage(page: import('@playwright/test').Page, canEdit = true) {
+async function writerPage(page: import('@playwright/test').Page, canEdit = true, more: object = {}) {
   const contentJson = JSON.stringify({ format: 'atlas-rich', version: 1, document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text stránky.' }] }] } });
   const parent = { id: 'parent', spaceId: 'space', parentId: null, title: 'Nadřazená stránka', version: 1, isPublished: true, publishedVersion: 1, canEdit, contentJson, activeFrom: '2026-10-09T10:00:00Z' };
-  const child = { ...parent, id: 'page', parentId: 'parent', title: 'Stránka s dlouhým názvem pro úzký horní pruh' };
+  const child = { ...parent, id: 'page', parentId: 'parent', title: 'Stránka s dlouhým názvem pro úzký horní pruh', ...more };
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const value = path === '/api/setup/status' ? { version: '2.6.0-dev+ui-fixture', databaseReady: true, requiresSetup: false }
@@ -123,6 +123,26 @@ for (const width of [761, 820, 899]) {
       await expect(bar.locator(part).filter({ visible: true }).first(), part).toBeInViewport({ ratio: 1 });
     expect((await bar.boundingBox())!.height).toBeLessThan(70);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+// 5.4.2: on a touch tablet the 44 px targets and the sentence about a draft pushed the bar 130 px out of the window.
+for (const width of [768, 820, 1024]) {
+  test(`a draft's bar fits a touch tablet of ${width} px, read and written`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, hasTouch: true, isMobile: true });
+    try {
+      const page = await context.newPage();
+      await writerPage(page, true, { isPublished: false, publishedVersion: null });
+      await page.goto('/#/pages/page');
+      const bar = page.locator('.workspace-bar'), unlock = bar.getByRole('button', { name: 'Upravit', exact: true });
+      await expect(bar.locator('.page-publication-state')).toBeVisible();
+      // An emulated phone widens its own window to what overflows: measured against the width asked for.
+      const fits = () => page.evaluate(() => document.documentElement.scrollWidth);
+      await expect.poll(fits).toBeLessThanOrEqual(width);
+      if (await unlock.isVisible()) { await unlock.tap(); await expect(unlock).toHaveCount(0); }
+      await expect.poll(fits).toBeLessThanOrEqual(width);
+      await expect(bar.locator('.new-page-button').filter({ visible: true }).first()).toBeInViewport({ ratio: 1 });
+    } finally { await context.close(); }
   });
 }
 

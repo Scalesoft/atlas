@@ -1,4 +1,4 @@
-import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, zoomMarkdownBlock, retainMarkdownDraft, takeMarkdownDraft, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type MarkdownModuleRuntime, type MarkdownTableField, type loadMarkdownTableField } from '../../core'
+import { addMarkdownReadActions, copyMarkdownText, createMarkdownModuleLoader, markdownStrings, openMarkdownContextPopover, zoomMarkdownBlock, retainMarkdownDraft, takeMarkdownDraft, createInlineMarkdownField, plainInlineMarkdown, renderInlineMarkdown, type MarkdownModuleRuntime, type MarkdownTableField, type loadMarkdownTableField } from '../../core'
 import { chartsStrings } from './runtimeStrings'
 import { chartCellError, normalizeChart, type ChartData } from './data'
 import { readChart, showChartSource } from './source'
@@ -10,7 +10,7 @@ const loadRenderer = createMarkdownModuleLoader(() => import('./chartRenderer'))
 let revealCount = 0
 
 /** What the block's own edit (its toolbar button, Enter on it) does in the chart drawn in the element. */
-const openings = new WeakMap<Element, () => void>()
+const openings = new WeakMap<Element, (anchor: HTMLElement) => void>()
 /** The table the data are edited in: loaded beside this module (index.ts), so they unfold in the task of the gesture that asks for them. */
 type CreateTableField = Awaited<ReturnType<typeof loadMarkdownTableField>>['createMarkdownTableField']
 
@@ -74,7 +74,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
     const keepDrafts = () => { if (field?.drafts) retainMarkdownDraft(context.editor!, 'chart', chartsStrings.dataCaption, shown, field.drafts, true) }
     /** Names it while its table is not seen. */
     const showWaiting = () => {
-      const drafts = reveal.dataset.open === 'true' ? null : field?.drafts, grid = field?.grid
+      const drafts = inPanel || reveal.dataset.open === 'true' ? null : field?.drafts, grid = field?.grid
       waiting.textContent = drafts ? chartsStrings.draftWaiting(drafts.flatMap((row, r) => row.filter((text, c) => text !== grid![r]![c])).join(', ')) : ''
       waiting.title = waiting.textContent
     }
@@ -109,8 +109,26 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
       if (!readOnly) { const drafts = takeMarkdownDraft<string[][]>(editor!, 'chart', data); if (drafts) field.drafts = drafts }
     }
     const goToSource = () => showChartSource(context.data.source!, context.rootContainer ?? container, canEdit() ? context.editor : undefined)
-    const openData = () => {
+    // An item of a board is a box of a fixed size drawn at the board's zoom: there the same table opens in a panel beside it, at its own size.
+    let inPanel = false
+    const openPanel = (anchor: HTMLElement) => {
+      showData()
+      if (inPanel) return
+      const win = doc.defaultView!, room = Math.min(360, win.innerHeight / 2)
+      openMarkdownContextPopover({ editor: context.editor!, anchor, title: chartsStrings.dataCaption, signal, className: 'md-chart-data-panel', trackSelection: false, below: true,
+        // Under the chart; over its lower part when the window has no room there.
+        positionAnchor: { getBoundingClientRect() {
+          const box = anchor.getBoundingClientRect(), top = Math.min(box.top, win.innerHeight - room)
+          return new win.DOMRect(box.left, top, box.width, Math.max(0, Math.min(box.bottom, win.innerHeight - room) - top))
+        } },
+        render(body) {
+          inPanel = true; body.append(detach, inner)
+          return () => { inPanel = false; details.insertBefore(detach, waiting); reveal.append(inner); showWaiting() }
+        } })
+    }
+    const openData = (anchor: HTMLElement) => {
       if (context.data.sourceStatus === 'linked') { goToSource(); return }
+      if (canEdit() && container.closest('[data-md-single-block]')) { openPanel(anchor); if (!field!.readOnly) field!.focus(); return }
       setDataOpen(true)
       if (field!.readOnly) summary.focus(); else field!.focus()
     }
@@ -118,7 +136,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
     // Its height is there once it has unfolded.
     reveal.addEventListener('transitionend', event => { if (event.target === reveal && reveal.contains(doc.activeElement)) details.scrollIntoView?.({ block: 'nearest' }) })
     sourceButton.onclick = goToSource
-    detach.onclick = () => { if (!canEdit()) return; context.update!({ ...context.data, source: null, sourceStatus: null }); openData() }
+    detach.onclick = () => { if (!canEdit()) return; context.update!({ ...context.data, source: null, sourceStatus: null }); openData(container) }
     let endTitle: (() => void) | undefined
     // The edit affordances follow editability in place (contract J1.2): a flip rebuilds neither the chart nor its renderer.
     const setEditable = (on: boolean) => {
@@ -188,7 +206,7 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
       summary.hidden = linked; sourceButton.hidden = !linked; detach.hidden = !data.source || !editing
       if (!linked) {
         const drafts = !field && editing && !data.source && takeMarkdownDraft<string[][]>(context.editor!, 'chart', data)
-        if (drafts) { setDataOpen(true); field!.drafts = drafts } else if (field) showData()
+        if (drafts) { showData(); field!.drafts = drafts; if (!container.closest('[data-md-single-block]')) setDataOpen(true); showWaiting() } else if (field) showData()
       }
       else if (field) {
         // Linked again (an undo in its table): the keyboard goes back to the page.
@@ -238,5 +256,5 @@ export const createChartRuntime = (createTableField: CreateTableField): Markdown
       destroy() { if (stopped) return; stopped = true; closeType?.(); keepDrafts(); field?.destroy(); renderer?.destroy() },
     }
   },
-  edit({ container }) { openings.get(container.querySelector('[data-module-runtime]')!)?.() },
+  edit({ container }) { openings.get(container.querySelector('[data-module-runtime]')!)?.(container) },
 })

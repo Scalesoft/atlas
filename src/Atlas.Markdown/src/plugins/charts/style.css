@@ -38,7 +38,12 @@
 .md-chart-data-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease), visibility var(--md-motion-base) var(--md-motion-ease); }
 /* Visible from the start of the unfolding: the caret goes into the table in the same task. */
 .md-chart-data-reveal[data-open=true] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
-.md-chart-data-inner { min-height: 0; overflow: hidden; }
+/* Clipped only while it unfolds, and never scrolled aside by a caret: unfolded, the table's controls stand in the page's margins (tables.css). */
+.md-chart-data-inner { min-height: 0; overflow: clip; }
+.md-chart-data-reveal[data-open=true] .md-chart-data-inner { overflow: visible; transition: overflow 0s var(--md-motion-base) allow-discrete; }
+.md-chart-data-panel .md-chart-data-inner { overflow: visible; }
+.md-chart-data-panel { width: min(560px, calc(100vw - 24px)); min-height: min(320px, calc(50vh - 18px)); }
+@media (max-width: 640px) and (pointer: coarse) { .md-chart-data-panel { min-height: min(70vh, 560px); } }
 .md-chart-data-error { margin: 8px 0 0; color: var(--chip-red-fg, var(--red, #b54b67)); font-size: 12px; }
 .md-chart-data-error:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .md-chart-data-reveal { grid-template-rows: 1fr; } .md-chart-data-toggle::before { transition: none; } }
