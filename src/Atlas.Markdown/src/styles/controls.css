@@ -4,7 +4,7 @@
   backdrop-filter: blur(8px);
 }
 /* Text formatting sits above table rails, resize markers and the block handle (Tiptap's
-   drag-handle wrapper sets z-index 10 inline). Popovers (contextToolbar.css) stay above it.
+   drag-handle wrapper, BlockHandle.vue). Popovers (contextToolbar.css) stay above it.
    The structural table toolbar has its own anchor outside the table and keeps its own layer. */
 .md-editor .bubble-menu:not(.table-menu) {
   z-index: 11;

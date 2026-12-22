@@ -1391,6 +1391,8 @@ html { scrollbar-gutter: stable; }
   .atlas .workspace-content[data-page-mobile-bar]::after { content: ""; order: 1; flex: 1 0 24px; }
   /* The article keeps its own height, so that the leftover goes under „Odtud dál“ and not between it and the text. */
   .atlas .workspace-content[data-page-mobile-bar] > .document-body:not(.md-editor):not(.md-editor *) { flex: none; }
+  /* The bar's height: the caret stops above it while writing (the editor's deferredScroll.ts). */
+  .atlas .workspace-content[data-page-mobile-bar] .ProseMirror { scroll-margin-bottom: calc(77px + env(safe-area-inset-bottom, 0px)); }
   .atlas .breadcrumbs:not(.md-editor):not(.md-editor *) {
     flex: 1 1 140px;
     gap: 6px;

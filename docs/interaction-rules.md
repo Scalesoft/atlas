@@ -28,7 +28,8 @@ Tři zásady nad vším:
 ## P2 Jedna nabídka akcí „Co s tím jde dělat“
 
 - **Ctrl+mezerník** u kurzoru, na vybraném prvku nebo výběru. Stejnou nabídku otevře **Alt+Enter**, **Ctrl+.**,
-  **Shift+F10**, klávesa nabídky a **pravé tlačítko** (Shift + pravé tlačítko nechá nabídku prohlížeče).
+  **Shift+F10**, klávesa nabídky a **pravé tlačítko** (Shift + pravé tlačítko nechá nabídku prohlížeče;
+  pravé tlačítko ji nechá i tam, kde není co nabídnout, kvůli pravopisu a vložení). V buňce tabulky nabízí řádek a sloupec.
 - Platí všude: text a prvky stránky, čipy, tabule a její položky, strom stránek, řádky seznamů (kontakty, koš, přístupy).
 - Obsah podle toho, co je pod kurzorem: úpravy prvku, převody (na čip, na text, na odkaz), vložení, kopírovat odkaz,
   otevřít, smazat, a položky AI (P11). První řádek předvybraný, psaním se filtruje, Enter provede, Esc zavře.
