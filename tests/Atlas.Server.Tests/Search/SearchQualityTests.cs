@@ -60,6 +60,11 @@ public sealed class SearchQualityTests
         Assert.Equal("", OpenApiSearchText.Of(OpenApiDocuments.Rich("openapi: [")));
     }
 
+    /// <summary>GHSA-r5w3-c3gf-w53h: a key that contains itself overflowed the stack of YamlDotNet before 18.1.2 and ended the whole server.</summary>
+    [Fact]
+    public void An_openapi_source_with_a_key_that_contains_itself_is_answered_and_does_not_end_the_process()
+        => Assert.DoesNotContain("### ", OpenApiSearchText.Of(OpenApiDocuments.Rich("? &a [*a]\n: x\n")));
+
     [Theory]
     [InlineData("Co je to freebusy", "freebusy")]
     [InlineData("Jak se připojím k VPN z domova?", "připojím VPN domova?")]
