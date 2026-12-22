@@ -577,6 +577,24 @@ sloučení dvojích pravidel CSS mezi `shell.css` a `refresh.css`.
 | S-e | **Společný kód živého dokumentu** pro stránku a položku tabule; tabulky zůstanou oddělené (rozhodnutí 5.4). Po N1. | 6–8 |
 | S-f | **Časová zóna jako nastavení instalace** (dnes napevno Praha) a odstranění koncových bodů, které nikdo nevolá. | 2 |
 
+### 12.3 Drobnosti z auditu, které 5.4.2 neřeší
+
+- **Jeden tabulkový engine (dokončení).** 5.4.2 dává datům grafu stejnou tabulku jako stránce, přímo v rozbalených datech. Zbývá sjednotit
+  i uložení: data grafu jako skutečná (skrytá) tabulka dokumentu, aby graf s vlastními daty a graf napojený na tabulku byly jedno a totéž.
+  Mění schéma, potřebuje převod a zpětné čtení starých grafů.
+- **Limity řeknou totéž při psaní i při uložení.** Živá stránka přijme až 4 MiB, uložení odmítne text nad 1 MB; poznámka nad 4 000 znaků
+  a blok nad 64 KB na tabuli žijí jen v živém záznamu. Editor má na limit upozornit dřív, než ho uložení odmítne (§ 14, bod 12).
+- **„Ukládám…“ při psaní ve dvou** svítí pořád: stav má sledovat vlastní nepotvrzené úpravy, ne úpravy kolegy.
+- **Rozepsaný komentář** přežije odchod ze stránky, ale ne obnovení karty.
+- **Zobrazené a zkopírované tajemství** se z webu do auditu nezapisuje.
+- **Úprava bloku na tabuli** se ostatním ukáže za 4–8 s, kód slibuje 3 s.
+- **Najít a nahradit** v editoru chybí (najít je).
+- **Přístup po odebrání práva:** záznam o přístupech ukazuje názvy trezoru a tajemství i tomu, komu přístup skončil.
+- **Nastavení:** `GlobalSettings.vue` načítá stav záloh dvakrát; `ErrorTexts.TranslateFilled` a tabulka výrazů v `JobTexts` jsou dvě řešení
+  jedné věci; přepínač AI po neúspěšném kroku smaže zadaný klíč; několik stránek má vlastní zacházení s kolizí (409) místo společného.
+- **Zbylá čeština v anglickém rozhraní:** logy úloh, podrobnosti git a ssh, varování importu Wiki.js, „Test přístupu selhal“.
+- **Průvodce trezorem** má na telefonu sedm kroků, poslední se zalomí na druhý řádek.
+
 ## 13. Pořadí linie A
 
 ```
@@ -607,3 +625,4 @@ na tom nezávisí.
 9. **Zálohy starší než 3.6 (S-a):** převádět jen při obnově (doporučeno), nebo je odmítnout?
 10. **Starý veřejný editor v balíku (A9):** odstranit?
 11. **Struktura Správy wiki (A10)** mění dřívější rozhodnutí. Souhlas?
+12. **Velikost stránky:** zvednout limit uložení, nebo zastavit psaní na 1 MB? Doporučuji nechat 1 MB a upozornit od 90 %.
