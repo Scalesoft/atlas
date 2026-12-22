@@ -40,7 +40,7 @@
 .md-chart-data-reveal[data-open=true] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
 /* Clipped only while it unfolds, and never scrolled aside by a caret: unfolded, the table's controls stand in the page's margins (tables.css). */
 .md-chart-data-inner { min-height: 0; overflow: clip; }
-.md-chart-data-reveal[data-open=true] .md-chart-data-inner { overflow: visible; transition: overflow 0s var(--md-motion-base) allow-discrete; }
+.md-chart-data-reveal[data-open=true] .md-chart-data-inner { overflow: visible; transition: overflow 0s var(--md-motion-base) var(--md-motion-ease) allow-discrete; }
 .md-chart-data-panel .md-chart-data-inner { overflow: visible; }
 .md-chart-data-panel { width: min(560px, calc(100vw - 24px)); min-height: min(320px, calc(50vh - 18px)); }
 @media (max-width: 640px) and (pointer: coarse) { .md-chart-data-panel { min-height: min(70vh, 560px); } }
