@@ -53,7 +53,7 @@ Tři zásady nad vším:
 ## P5 Ukládání
 
 - **Průběžně, bez tlačítka**: pole, štítky, čipy, text, nastavení zobrazení prvku.
-- **„Použít“** jen u velkých nebo strukturálních změn, které je dobré dopsat celé: zdroj API (YAML), tabulka dat grafu,
+- **„Použít“** jen u velkých nebo strukturálních změn, které je dobré dopsat celé: zdroj API (YAML),
   ořez a efekty obrázku, práva a přístupy. Jedno slovo „Použít“, Ctrl+Enter = Použít.
 - **Nastavení** (stránky nastavení) ukládá lišta „Uložit“ s hlídáním neuložených změn.
 - Jinde žádné „Uložit“. Stránka se ukládá sama; Ctrl+S ve stránce uloží pojmenovanou verzi („Uložit verzi“), nic jiného ho nepřebírá.

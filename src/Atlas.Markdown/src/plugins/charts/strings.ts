@@ -14,7 +14,6 @@ const entry = {
   fromTableActionLabel: 'Graf z výběru tabulky',
   fromTableActionDescription: 'Vyberte záhlaví, popisky a číselné hodnoty.',
   fromTableDefaultTitle: 'Graf z tabulky',
-  linked: 'Propojeno s tabulkou',
   notANumber: value => `„${value}“ není číslo. Použijte například 1 234,50.`,
   numberTooLarge: 'Číslo je příliš velké.',
   gridNeedsHeaderAndRows: 'Graf potřebuje záhlaví a 1–200 datových řádků.',

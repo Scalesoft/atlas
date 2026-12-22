@@ -1,37 +1,12 @@
 .md-chart-visual { position: relative; height: 300px; min-width: 0; }
-.md-chart-data { width: 100%; border-collapse: collapse; font-size: .9em; }
-.md-chart-data th, .md-chart-data td { padding: .5rem; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); text-align: start; }
-.md-chart-data caption { text-align: start; padding-block: .6rem; font-weight: 600; }
-.md-chart-dialog { width: min(900px, 94vw); }
-.md-chart-grid-scroll { overflow-x: auto; }
-.md-chart-data input { min-width: 100px; width: 100%; box-sizing: border-box; }
-.md-chart-data button { font-size: .75em; margin-block-start: .3rem; }
 .md-chart-head { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .md-chart-title { font-size: 15px; font-weight: 650; letter-spacing: -.015em; margin: 0; flex: 1 1 auto; min-width: 0; }
 .md-chart-title[tabindex] { cursor: text; border-radius: 4px; transition: background-color var(--md-motion-fast) var(--md-motion-ease); }
 .md-chart-title[tabindex]:focus-visible { background: var(--accent-soft, #e3f4f7); }
 @media (hover: hover) and (pointer: fine) { .md-chart-title[tabindex]:hover { background: var(--accent-soft, #e3f4f7); } }
 .md-chart-title-input { width: 100%; box-sizing: border-box; font: inherit; }
-[data-editable] .md-chart-data { cursor: pointer; }
 .md-chart-status { color: var(--text-dim, #49676e); font-size: 11px; margin: .4rem 0; }
 .md-chart-status:empty { display: none; }
-.md-chart-inspector { width: min(560px, calc(100vw - 24px)) !important; }
-.md-chart-inspector form { display: grid; gap: 12px; }
-.md-chart-inspector label { display: grid; gap: 6px; font-size: 12px; font-weight: 550; }
-/* The title's line is the field's text, not the label's: normal weight; its box draws the focus, inside it. */
-.md-chart-inspector .md-inline-field { font-weight: 400; cursor: text; }
-.md-chart-inspector .md-inline-field .ProseMirror:focus-visible { outline-offset: -2px; }
-.md-chart-help { color: var(--text-dim, #49676e); font-size: 11px; line-height: 1.5; margin: 0; }
-.md-chart-inspector .md-chart-grid-scroll { border: 1px solid var(--line, #d4e4e7); border-radius: 8px; max-height: min(240px, 32vh); }
-.md-chart-inspector .md-chart-data { font-size: 12px; }
-.md-chart-inspector .md-chart-data caption { padding: 8px 10px; font-size: 11px; background: var(--bg-3, #e2eef0); font-weight: 500; }
-.md-chart-inspector .md-chart-data td, .md-chart-inspector .md-chart-data th { padding: 0; position: relative; }
-.md-chart-inspector .md-chart-data input { border: 0; border-radius: 0; min-width: 80px; min-height: 34px; padding: 7px 10px; background: transparent; }
-.md-chart-inspector .md-chart-data th input { font-weight: 600; padding-right: 26px; }
-.md-chart-inspector .md-chart-data .md-chart-remove { padding: 0; width: 22px; height: 24px; border: 0; background: transparent; font-size: 16px; opacity: .45; margin: 0; }
-.md-chart-inspector .md-chart-data th .md-chart-remove { position: absolute; right: 2px; top: 5px; }
-@media (hover: hover) and (pointer: fine) { .md-chart-inspector .md-chart-data .md-chart-remove:hover { opacity: 1; color: var(--red, #b54b67); } }
-.md-chart-inspector .md-module-actions { flex-wrap: wrap; }
 .md-chart-type-popover { width: min(348px, calc(100vw - 24px)); }
 .md-chart-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .md-chart-types .md-chart-type-card {
@@ -52,13 +27,18 @@
 @media (prefers-reduced-motion: reduce) { .md-chart-types .md-chart-type-card, .md-chart-title[tabindex] { transition: none; } }
 
 /* The data disclosure unfolds in height and opacity, reversible midway; reduced motion keeps the fade (the tokens shorten it). */
-.md-chart-data-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; border-radius: 4px; }
+.md-chart-data-toggle, .md-chart-data-link { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; border-radius: 4px; }
 .md-chart-data-toggle::before { content: ''; width: 0; height: 0; border-block: 4px solid transparent; border-inline-start: 6px solid currentColor; transition: transform var(--md-motion-base) var(--md-motion-ease); }
 .md-chart-data-toggle[aria-expanded=true]::before { transform: rotate(90deg); }
-.md-chart-data-toggle:focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
+:is(.md-chart-data-toggle, .md-chart-data-link):focus-visible { outline: 2px solid var(--accent, #58a9b9); outline-offset: 2px; }
+.md-chart-data-link { margin-inline-end: 8px; }
+:is(.md-chart-data-toggle, .md-chart-data-link)[hidden] { display: none; }
 .md-chart-data-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease), visibility var(--md-motion-base) var(--md-motion-ease); }
-.md-chart-data-reveal[data-open=true] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+/* Visible from the start of the unfolding: the caret goes into the table in the same task. */
+.md-chart-data-reveal[data-open=true] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows var(--md-motion-base) var(--md-motion-ease), opacity var(--md-motion-base) var(--md-motion-ease); }
 .md-chart-data-inner { min-height: 0; overflow: hidden; }
+.md-chart-data-error { margin: 8px 0 0; color: var(--chip-red-fg, var(--red, #b54b67)); font-size: 12px; }
+.md-chart-data-error:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .md-chart-data-reveal { grid-template-rows: 1fr; } .md-chart-data-toggle::before { transition: none; } }
 
 /* The read actions sit at the end of the data disclosure line. */

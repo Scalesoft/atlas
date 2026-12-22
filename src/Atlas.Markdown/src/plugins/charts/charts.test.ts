@@ -3,12 +3,27 @@ import { type Editor, type JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import { CellSelection, TableMap } from '@tiptap/pm/tables'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMarkdownEditorController, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../../core'
-import { createChartsPlugin, defaultChart, insertChart, insertChartFromSelection, normalizeChart, parseChartNumber, type ChartData } from './index'
-import { chartPanelAnchor, chartRuntime, openChartEditor } from './runtime'
+import { createMarkdownEditorController, writeModuleGrid, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../../core'
+import { chartNode, createChartsPlugin, defaultChart, insertChart, insertChartFromSelection, normalizeChart, parseChartNumber, type ChartData } from './index'
+import { createMarkdownTableField } from '../../core/tableField'
+import { moveRow } from '../../features/table/rowOrder'
+import { createChartRuntime } from './runtime'
 import { readChart } from './source'
 import { chartText } from './data'
 
+const chartRuntime = createChartRuntime(createMarkdownTableField)
+
+/** The chart's data: the page's table in an editor of its own (core/tableField.ts). */
+const dataTable = () => document.querySelector<HTMLElement & { editor: Editor }>('.md-table-field .ProseMirror')!
+/** Writes a cell of it as a person does: the caret in the cell, its text typed over. */
+function writeCell(row: number, column: number, text: string) {
+  const { editor } = dataTable()
+  editor.setOptions({ editorProps: { ...editor.options.editorProps, handleScrollToSelection: () => true } })
+  let at = 0
+  editor.state.doc.firstChild!.forEach((line, lineOffset, r) => line.forEach((_cell, offset, c) => { if (r === row && c === column) at = 4 + lineOffset + offset }))
+  const end = at + editor.state.doc.resolve(at).parent.content.size
+  editor.commands.setTextSelection({ from: at, to: end }); editor.commands.insertContent(text)
+}
 const canvasMocks = vi.hoisted(() => ({ cleanup: vi.fn(), render: vi.fn(), update: vi.fn() }))
 vi.mock('./chartRenderer', () => ({ createChartRenderer: (...args: unknown[]) => { canvasMocks.render(...args); return { destroy: canvasMocks.cleanup, update: canvasMocks.update } } }))
 const controllers: MarkdownEditorController[] = []
@@ -17,7 +32,7 @@ const tableJSON = (): JSONContent => ({ type: 'table', content: [['Měsíc', 'P�
 function mount(document: JSONContent = { type: 'doc', content: [tableJSON(), { type: 'paragraph' }] }) {
   let editor!: Editor
   const driver: MarkdownPlugin = { id: 'chart-test-driver', apiVersion: 1, create: () => ({ onCreate(context) { editor = context.editor } }) }
-  const value = { format: 'atlas-rich', version: 1, document } as MarkdownRichValue
+  const value = { format: 'atlas-rich', version: 1, plugins: [{ id: 'charts', version: createChartsPlugin().schemaVersion ?? 1 }], document } as MarkdownRichValue
   const controller = createMarkdownEditorController({ profile: 'rich', plugins: [createChartsPlugin(), driver], source: { kind: 'local', value } })
   controllers.push(controller)
   const host = window.document.createElement('div'); window.document.body.append(host); controller.attachView(host, { ariaLabel: 'Charts test editor' })
@@ -135,69 +150,122 @@ describe('linked charts', () => {
   })
 })
 
-describe('chart grid popover', () => {
-  it('keeps invalid drafts in a labelled grid and commits only after a valid Save', () => {
-    HTMLDialogElement.prototype.showModal = vi.fn()
-    const { editor } = mount(), update = vi.fn(), abort = new AbortController()
-    const close = openChartEditor({ container: document.createElement('div'), data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update })
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
-    input.value = 'špatně'; input.dispatchEvent(new Event('input'))
-    document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
-    expect(update).not.toHaveBeenCalled(); expect(document.querySelector('[role="alert"]')!.textContent).toContain('není číslo')
-    input.value = '15,5'; input.dispatchEvent(new Event('input'))
-    document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
-    expect(update).toHaveBeenCalledTimes(1); expect(update.mock.calls[0][0].grid[1][1]).toBe('15,5')
-    expect(document.querySelector('[role="dialog"]')).toBeNull(); close()
+describe('chart data edited in the table under the plot', () => {
+  /** A page of a chart and a paragraph, its data unfolded by their button. */
+  async function unfolded(data: Partial<ChartData> = {}) {
+    const page = mount({ type: 'doc', content: [chartNode({ ...defaultChart, title: 'Graf', ...data }), { type: 'paragraph' }] })
+    const toggle = await vi.waitFor(() => { const button = page.host.querySelector<HTMLButtonElement>('.md-chart-data-toggle'); expect(button).not.toBeNull(); return button! })
+    toggle.click()
+    return { ...page, toggle, invalid: () => page.host.querySelector<HTMLElement>('td[aria-invalid=true] p')?.dataset.error,
+      caret: (row: number, column: number) => { const { editor } = dataTable(); editor.commands.setTextSelection(editor.view.posAtDOM(dataTable().querySelectorAll('tr')[row]!.children[column]!, 0) + 1) },
+      key: (key: string, more: KeyboardEventInit = {}) => { dataTable().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })) },
+      /** A colleague's grid, as their transaction. */
+      remote: (grid: string[][]) => { const tr = page.editor.state.tr.setMeta('addToHistory', false); writeModuleGrid(tr, 0, grid); page.editor.view.dispatch(tr) } }
+  }
+  it('shows the data once: the page\'s table in the unfolded region, made on the first unfolding, no panel and no inputs', async () => {
+    const { host, toggle } = await unfolded()
+    expect(host.querySelectorAll('.md-chart-data-reveal[data-open=true] .editor-body .tableWrapper > table.tt-table')).toHaveLength(1)
+    expect(host.querySelectorAll('table')).toHaveLength(1)
+    expect(dataTable().getAttribute('aria-label')).toBe('Data grafu')
+    expect(document.querySelector('[role=dialog], .md-chart input')).toBeNull()
+    const table = dataTable(); toggle.click(); toggle.click()
+    expect(dataTable()).toBe(table)
   })
-  it('applies a valid draft when the person leaves the panel and keeps an invalid one open with its error (P4, D3)', () => {
-    const { editor } = mount(), update = vi.fn(), abort = new AbortController()
-    const outside = document.createElement('button'); document.body.append(outside)
-    const open = () => openChartEditor({ container: document.createElement('div'), data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update })
-    const input = () => document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
-    const type = (value: string) => { input().value = value; input().dispatchEvent(new Event('input')) }
-    const press = () => outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
-    open(); type('špatně'); press()
-    expect(update).not.toHaveBeenCalled(); expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain('není číslo')
-    type('15,5'); press()
-    expect(update).toHaveBeenCalledTimes(1); expect(update.mock.calls[0][0].grid[1][1]).toBe('15,5')
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
-    // The focus going to another control applies too.
-    open(); type('7'); input().focus(); outside.focus()
-    expect(update).toHaveBeenCalledTimes(2); expect(update.mock.calls[1][0].grid[1][1]).toBe('7')
-    abort.abort()
+  it('writes a valid cell at once as the page\'s undo step, typing in one cell as one, and follows the page\'s undo and redo', async () => {
+    const { editor, caret, key } = await unfolded(), grid = () => chart(editor).grid
+    const type = (text: string) => { for (const letter of text) dataTable().editor.view.dispatch(dataTable().editor.state.tr.insertText(letter)) }
+    caret(1, 1); type('34'); expect(grid()[1]).toEqual(['Leden', '3412'])
+    caret(2, 1); type('5'); expect(grid()[2]).toEqual(['Únor', '518'])
+    dataTable().editor.commands.addRowAfter(); expect(grid()).toHaveLength(4)
+    key('z', { ctrlKey: true }); expect(grid()).toHaveLength(3); expect(dataTable().editor.state.doc.firstChild!.childCount).toBe(3)
+    key('z', { ctrlKey: true }); expect(grid().map(row => row[1])).toEqual(['Hodnota', '3412', '18'])
+    expect(dataTable().textContent).not.toContain('518')
+    key('z', { ctrlKey: true }); expect(grid()).toEqual(defaultChart.grid)
+    key('y', { ctrlKey: true }); expect(grid()[1]![1]).toBe('3412'); expect(dataTable().textContent).toContain('3412')
   })
-  it('keeps an invalid draft open on a click into the page text, and the press still reaches what was pressed (D3)', async () => {
-    const { controller, editor } = mount({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }, { type: 'paragraph' }] })
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-    controller.dispatch(insertChart(defaultChart))
-    let at = -1; editor.state.doc.descendants((node, pos) => { if (node.type.name === 'chart') at = pos })
-    editor.commands.setNodeSelection(at)
-    const update = vi.fn(), abort = new AbortController()
-    openChartEditor({ container: editor.view.nodeDOM(at) as HTMLElement, data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update })
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
-    input.value = 'špatně'; input.dispatchEvent(new Event('input'))
-    const paragraph = editor.view.dom.querySelector('p')!, reached = vi.fn()
-    paragraph.addEventListener('pointerdown', reached)
-    paragraph.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
-    // ProseMirror's own mousedown then puts the caret into the text.
-    editor.commands.setTextSelection(2)
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(reached).toHaveBeenCalledTimes(1)
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain('není číslo')
-    expect(update).not.toHaveBeenCalled()
-    abort.abort()
+  it('keeps a cell that is not a number to itself: the chart holds its last value, the other cells are written', async () => {
+    const { editor, invalid, key, caret } = await unfolded()
+    writeCell(1, 1, 'dvanáct'); expect(invalid()).toBeUndefined()
+    writeCell(2, 1, '20')
+    expect(invalid()).toContain('„dvanáct“ není číslo'); expect(chart(editor).grid.map(row => row[1])).toEqual(['Hodnota', '12', '20'])
+    // Moved with its row, it still stands for its own last value.
+    moveRow(dataTable().editor, 0, 1, 2)
+    expect(chart(editor).grid.map(row => row.join())).toEqual(['Období,Hodnota', 'Únor,20', 'Leden,12'])
+    // Undo takes back the unwritten text first.
+    caret(2, 1); key('z', { ctrlKey: true })
+    expect(dataTable().textContent).not.toContain('dvanáct'); expect(chart(editor).grid).toHaveLength(3)
+    writeCell(2, 1, '15,5'); expect(chart(editor).grid[2]![1]).toBe('15,5')
   })
-  it('cancels local cell edits on abort without touching the document', () => {
-    HTMLDialogElement.prototype.showModal = vi.fn()
-    const { editor } = mount(), update = vi.fn(), abort = new AbortController()
-    openChartEditor({ container: document.createElement('div'), data: defaultChart, document: editor.getJSON(), signal: abort.signal, editor, update })
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
-    input.value = '99'; input.dispatchEvent(new Event('input'))
-    abort.abort()
-    expect(document.querySelector('[role="dialog"]')).toBeNull(); expect(update).not.toHaveBeenCalled()
-    expect(defaultChart.grid[1][1]).toBe('12')
+  it('marks a value a pie cannot show in its cell, and writes it once the type can', async () => {
+    const { editor, caret, invalid } = await unfolded({ kind: 'pie' })
+    writeCell(2, 1, '-3'); caret(1, 1)
+    expect(invalid()).toContain('nezáporné'); expect(chart(editor).grid[2]![1]).toBe('18')
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'data', { ...editor.state.doc.firstChild!.attrs.data, kind: 'bar' }))
+    expect(invalid()).toBeUndefined(); expect(chart(editor).grid[2]![1]).toBe('-3')
+  })
+  it('takes a colleague\'s change of other cells in place: the invalid cell being typed, the caret and the row they added stay', async () => {
+    const { editor, remote } = await unfolded()
+    writeCell(1, 1, '12x')
+    const cell = dataTable().querySelectorAll('td')[1]!, selection = () => { const { $head } = dataTable().editor.state.selection; return [$head.index(1), $head.index(2), $head.parentOffset] }
+    remote([['Období', 'Hodnota'], ['Leden', '12'], ['Únor', '99']])
+    expect(dataTable().querySelectorAll('td')[1]).toBe(cell); expect(cell.textContent).toBe('12x'); expect(selection()).toEqual([1, 1, 3])
+    remote([['Období', 'Hodnota'], ['Prosinec', '1'], ['Leden', '12'], ['Únor', '99']])
+    expect(selection()).toEqual([2, 1, 3]); expect(dataTable().textContent).toContain('12x')
+    dataTable().editor.commands.deleteRange({ from: dataTable().editor.state.selection.head - 1, to: dataTable().editor.state.selection.head })
+    dataTable().editor.commands.insertContent('5')
+    expect(chart(editor).grid).toEqual([['Období', 'Hodnota'], ['Prosinec', '1'], ['Leden', '125'], ['Únor', '99']])
+  })
+  it('says what was typed when a colleague removes the row under an unwritten cell', async () => {
+    const { host, remote } = await unfolded()
+    writeCell(1, 1, 'dvanáct'); remote([['Období', 'Hodnota'], ['Únor', '18']])
+    expect(host.querySelector('.md-chart-foot [role=alert]')!.textContent).toContain('dvanáct')
+  })
+  it('Enter on the selected chart unfolds the data with the caret in the first cell, Esc goes back to the chart', async () => {
+    const { editor, key, toggle } = await unfolded(); toggle.click()
+    editor.view.focus(); editor.commands.setNodeSelection(0)
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))
+    expect(toggle.getAttribute('aria-expanded')).toBe('true'); expect(document.activeElement).toBe(dataTable())
+    expect(dataTable().editor.state.selection.$head.index(1)).toBe(0)
+    key('Escape')
+    expect(document.activeElement).toBe(editor.view.dom); expect(editor.state.selection).toMatchObject({ from: 0, node: expect.anything() })
+  })
+  it('leaves the right button in the table to it: the page\'s menu is not about its cells', async () => {
+    const { host } = await unfolded(), right = (target: Element) => { const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }); target.dispatchEvent(event); return event.defaultPrevented }
+    expect(right(dataTable().querySelector('td')!)).toBe(false); expect(right(host.querySelector('.md-chart-visual')!)).toBe(true)
+  })
+  it('a reader gets the same table, read-only', async () => {
+    const { controller, editor, host } = await unfolded()
+    controller.setEditable(false)
+    await vi.waitFor(() => expect(dataTable().getAttribute('contenteditable')).toBe('false')); expect(host.querySelectorAll('.md-table-field table.tt-table')).toHaveLength(1)
+    controller.setEditable(true); await vi.waitFor(() => expect(dataTable().getAttribute('contenteditable')).toBe('true'))
+    expect(chart(editor).grid).toEqual(defaultChart.grid)
+  })
+  it('a linked chart shows no copy of its data: a way to its table and a way to detach', async () => {
+    const { controller, editor, host } = mount(); selectTable(editor); controller.dispatch(insertChartFromSelection())
+    const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('.md-chart-foot button')].find(item => item.textContent === label && !item.hidden)
+    const source = await vi.waitFor(() => { const found = button('Data z tabulky na stránce'); expect(found).toBeTruthy(); return found! })
+    expect(button('Data grafu')).toBeUndefined(); expect(host.querySelector('.md-table-field')).toBeNull()
+    source.click()
+    expect(editor.state.selection.$from.node(-3).type.name).toBe('table'); expect(editor.state.selection.$from.parent.textContent).toBe('Měsíc')
+    // A reader is taken to the table too.
+    const cell = host.querySelector<HTMLElement>('.tableWrapper th')!, scroll = cell.scrollIntoView = vi.fn()
+    controller.setEditable(false); await vi.waitFor(() => expect(button('Odpojit od tabulky')).toBeUndefined()); source.click(); expect(scroll).toHaveBeenCalledTimes(1)
+    controller.setEditable(true); await vi.waitFor(() => button('Odpojit od tabulky')!.click())
+    expect(chart(editor)).toMatchObject({ source: null, sourceStatus: null }); expect(document.activeElement).toBe(dataTable())
+    writeCell(1, 1, '5'); expect(chart(editor).grid[1]).toEqual(['Leden', '5', '100'])
+    editor.commands.undo(); editor.commands.undo(); expect(chart(editor).sourceStatus).toBe('linked')
+    expect(host.querySelector('.md-table-field')).toBeNull(); expect(document.activeElement).toBe(editor.view.dom)
+    expect(editor.state.doc.firstChild!.textContent).toContain('1 250,50')
+  })
+  it('a chart whose table is gone shows its last values read-only, and can be detached', async () => {
+    const { controller, editor, host } = mount(); selectTable(editor); controller.dispatch(insertChartFromSelection())
+    await vi.waitFor(() => expect(host.querySelector('.md-chart-data-toggle')).not.toBeNull())
+    editor.view.dispatch(editor.state.tr.delete(0, editor.state.doc.firstChild!.nodeSize))
+    await vi.waitFor(() => host.querySelector<HTMLButtonElement>('.md-chart-data-toggle')!.click())
+    expect(host.querySelector('.md-chart-status')!.textContent).toContain('odstraněna')
+    expect(dataTable().getAttribute('contenteditable')).toBe('false')
+    ;[...host.querySelectorAll<HTMLButtonElement>('.md-chart-foot button')].find(item => item.textContent === 'Odpojit od tabulky')!.click()
+    expect(dataTable().getAttribute('contenteditable')).toBe('true')
   })
 })
 
@@ -207,11 +275,13 @@ describe('lazy readonly chart rendering', () => {
     const cleanup = await chartRuntime.render({ container, data: defaultChart, document: { type: 'doc' }, signal: abort.signal })
     await vi.waitFor(() => expect(canvasMocks.render).toHaveBeenCalledTimes(1))
     expect(container.querySelector('.md-chart-visual')!.getAttribute('aria-label')).toContain(defaultChart.title)
-    expect(container.querySelector('caption')!.textContent).toBe(defaultChart.title)
-    expect(container.querySelectorAll('th[scope="col"]')).toHaveLength(2)
-    expect(container.querySelectorAll('td')[0].textContent).toBe('12')
+    // No table before it is asked for; without an editor around it is read-only.
+    expect(container.querySelector('table')).toBeNull()
+    container.querySelector<HTMLButtonElement>('.md-chart-data-toggle')!.click()
+    expect([...container.querySelectorAll('td, th')].map(cell => cell.textContent)).toEqual(defaultChart.grid.flat())
+    expect(container.querySelector('.md-table-field .ProseMirror')!.getAttribute('contenteditable')).toBe('false')
     // A reader has no editing control; the data disclosure, zoom and copy are for everyone.
-    expect([...container.querySelectorAll('button')].filter(button => !button.classList.contains('md-read-action') && !button.classList.contains('md-chart-data-toggle'))).toEqual([])
+    expect([...container.querySelectorAll('button')].filter(button => !button.hidden && !button.classList.contains('md-read-action') && !button.classList.contains('md-chart-data-toggle'))).toEqual([])
     if (typeof cleanup === 'function') cleanup()
     else cleanup?.destroy()
     expect(canvasMocks.cleanup).toHaveBeenCalledTimes(1)
@@ -247,20 +317,12 @@ describe('chart edited where it is shown', () => {
     await chartRuntime.render({ container, data, document: editor.getJSON(), signal: abort.signal, editor, update, toolbar } as never)
     return { editor, update, container }
   }
-  it('opens a formatted title for editing from any of its words, and its panel confirms with Ctrl+Enter from the title', async () => {
-    const { update, container } = await shown(undefined, { ...defaultChart, title: 'Tržby **2026**' })
+  it('opens a formatted title for editing from any of its words', async () => {
+    const { container } = await shown(undefined, { ...defaultChart, title: 'Tržby **2026**' })
     const title = container.querySelector<HTMLElement>('.md-chart-title')!
     expect(title.querySelector('strong')?.textContent).toBe('2026')
     title.querySelector('strong')!.click()
     expect(title.querySelector('.md-inline-field')).not.toBeNull()
-    title.querySelector<HTMLElement>('.md-inline-field .ProseMirror')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    container.querySelector<HTMLElement>('table.md-chart-data')!.click()
-    const field = document.querySelector<HTMLElement & { editor?: Editor }>('.md-chart-inspector .md-inline-field .ProseMirror')!
-    field.editor!.chain().selectAll().insertContent('Výnosy ').toggleItalic().insertContent('2026').run()
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true }))
-    expect(update).not.toHaveBeenCalled()
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, ctrlKey: true, bubbles: true, cancelable: true }))
-    expect(update.mock.calls.at(-1)![0].title).toBe('Výnosy *2026*')
   })
   it('reads a title of inline Markdown as its words where only text fits (the text projection)', () => {
     expect(chartText({ ...defaultChart, title: 'Tržby **2026** a `kód`' }).split('\n')[0]).toBe('Tržby 2026 a kód')
@@ -297,40 +359,5 @@ describe('chart edited where it is shown', () => {
     expect([toggle.getAttribute('aria-expanded'), region.dataset.open, region.inert]).toEqual(['true', 'true', false])
     toggle.click()
     expect([toggle.getAttribute('aria-expanded'), region.dataset.open, region.inert]).toEqual(['false', 'false', true])
-  })
-  it('puts the panel under the block\'s toolbar, never over it', () => {
-    const rect = (top: number, bottom: number) => ({ x: 10, y: top, left: 10, right: 300, top, bottom, width: 290, height: bottom - top }) as DOMRect
-    const block = document.createElement('div'), bar = document.createElement('div')
-    vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(rect(300, 700)); vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(254, 290))
-    // The toolbar above the block: the panel starts at the block's top, a line of zero height.
-    expect(chartPanelAnchor(block, bar).getBoundingClientRect()).toMatchObject({ top: 300, bottom: 300, height: 0, left: 10, width: 290 })
-    // The block scrolled up under the window's edge and the toolbar kept at it: under the toolbar.
-    vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(rect(-80, 320)); vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(12, 48))
-    expect(chartPanelAnchor(block, bar).getBoundingClientRect()).toMatchObject({ top: 48, bottom: 48, height: 0 })
-    // No toolbar (a hidden one reports nothing): the block's top.
-    expect(chartPanelAnchor(block, undefined).getBoundingClientRect()).toMatchObject({ top: -80 })
-  })
-  it('opens the data editor from the data table, focuses the title first and applies with Ctrl+Enter', async () => {
-    const { update, container } = await shown()
-    container.querySelector<HTMLElement>('table.md-chart-data')!.click()
-    const title = document.querySelector<HTMLElement>('.md-chart-inspector .md-inline-field .ProseMirror')!
-    expect(document.activeElement).toBe(title)
-    expect(title.getAttribute('aria-label')).toBe('Název grafu')
-    expect(document.querySelector<HTMLInputElement>('.md-chart-inspector input[aria-label="Název kategorií"]')!.autofocus).toBe(false)
-    const cell = document.querySelector<HTMLInputElement>('input[aria-label="Řádek 1, řada 1"]')!
-    cell.value = '20'; cell.dispatchEvent(new Event('input'))
-    cell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
-    expect(update.mock.calls[0][0].grid[1][1]).toBe('20')
-  })
-  it('moves the caret into the source table of a linked chart', () => {
-    HTMLDialogElement.prototype.showModal = vi.fn()
-    const { controller, editor } = mount(); selectTable(editor); controller.dispatch(insertChartFromSelection())
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-    const abort = new AbortController()
-    openChartEditor({ container: document.createElement('div'), data: chart(editor), document: editor.getJSON(), signal: abort.signal, editor, update: vi.fn() })
-    document.querySelector<HTMLButtonElement>('.md-chart-inspector .md-module-actions button')!.click()
-    expect(editor.state.selection.$from.node(-3).type.name).toBe('table')
-    expect(editor.state.selection.$from.parent.textContent).toBe('Měsíc')
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 })

@@ -711,9 +711,10 @@ export function defineMarkdownBlockModule<T>(options: MarkdownBlockModuleOptions
           // The event's own origin, not its target: a field inside a block's shadow root (a diagram's rename) reaches here retargeted to its
           // host, and a key on a focused part of that shadow root (a diagram's node) would otherwise replace or delete the selected block.
           return { dom, stopEvent: event => {
-            if (event.type === 'contextmenu') return false
             const origin = (event.composedPath?.()[0] ?? event.target) as HTMLElement | null
-            return (origin !== event.target && /^(?:key|beforeinput|input|composition|cut|copy|paste|drag|drop)/.test(event.type)) || !!origin?.closest?.('button,input,textarea,select,a,details,.md-inline-field')
+            // A table field is an editor of its own: the page's menu is not about its cells.
+            if (event.type === 'contextmenu') return !!origin?.closest?.('.md-table-field')
+            return (origin !== event.target && /^(?:key|beforeinput|input|composition|cut|copy|paste|drag|drop)/.test(event.type)) || !!origin?.closest?.('button,input,textarea,select,a,details,.md-inline-field,.md-table-field')
           }, ignoreMutation: () => true,
             selectNode() { dom.classList.add('ProseMirror-selectednode'); mounted?.activate() },
             deselectNode() { dom.classList.remove('ProseMirror-selectednode') },

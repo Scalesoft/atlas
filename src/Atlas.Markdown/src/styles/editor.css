@@ -15,6 +15,8 @@
 @import '../core/recognition/recognition.css';
 /* One line of an object's text (a diagram's name, a chart's title), written with the inline field (core cannot import CSS). */
 @import '../core/inlineField.css';
+/* A component's grid edited as the page's table (a chart's data). */
+@import '../core/tableField.css';
 @import './editor-tools.css';
 @import './tables.css';
 @import './drag.css';

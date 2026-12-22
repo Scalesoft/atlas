@@ -66,14 +66,14 @@
 .board-node[data-block-layout][data-board-color][data-color$="-4"] .board-block .md-contact-avatar { box-shadow: inset 0 0 0 1px var(--line-2); }
 
 /* fill: the whole box, down to the component's own drawing. */
-.board-node[data-block-layout="fill"] .board-block :is(.md-editor, .md-editor > div, .md-editor > div > div, .paper-inner, .editor-body, .ProseMirror) { height: 100%; min-height: 0; }
+.board-node[data-block-layout="fill"] .board-block :is(.md-editor, .md-editor > div, .md-editor > div > div, .paper-inner, .editor-body, .ProseMirror):not(:where(.md-table-field, .md-table-field *)) { height: 100%; min-height: 0; }
 .board-node[data-block-layout="fill"] .board-block .ProseMirror > :is(.md-module, .md-concealed-block) { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; min-height: 0; }
 .board-node[data-block-layout="fill"] .board-block .ProseMirror > .md-module > div:first-child,
 .board-node[data-block-layout="fill"] .board-block .ProseMirror > .md-module > div:first-child > div { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 
-/* Graf: the title over a plot that takes the rest; its data table is for the editor and the page. */
+/* Graf: the title over a plot that takes the rest. Its data unfold inside the box, whose size stays: a longer table scrolls. */
 .board-node[data-block-layout] .board-block .md-chart-visual { flex: 1; height: auto; min-height: 48px; }
-.board-node[data-block-layout] .board-block .md-chart-title ~ details { display: none; }
+.board-node[data-block-layout="fill"] .board-block .md-chart-foot { max-height: 60%; overflow: auto; }
 
 /* Diagram: like a chart, the drawing fits the item's box, proportions kept, and the box never follows the source (connectors stay put).
    At rest it is a picture the board moves; click → line and the handles belong to editing, in the diagram's wide editor dialog. */
@@ -110,10 +110,10 @@
    rules go (a table of six columns and more is `max-content` there). */
 /* Never scrolled (it always fits the width): while edited its row and column controls stand a little outside it, in the editor's
    margins, which only a table at rest drops. */
-.board-node[data-block-layout] .board-block .md-editor .editor-body .tableWrapper { overflow: visible; padding-right: 0; padding-bottom: 0; }
+.board-node[data-block-layout] .board-block .md-editor .editor-body .tableWrapper:not(:where(.md-table-field *)) { overflow: visible; padding-right: 0; padding-bottom: 0; }
 .board-node[data-block-layout] .board-block:not(.is-editing) .md-editor .editor-body .tableWrapper { margin: 0; padding: 0; }
-.board-node[data-block-layout] .board-block .md-editor .editor-body .tableWrapper > table { width: 100%; min-width: 0; table-layout: fixed; }
-.board-node[data-block-layout] .board-block .md-editor .editor-body .tableWrapper > table :is(th, td) { min-width: 0; overflow-wrap: anywhere; }
+.board-node[data-block-layout] .board-block .md-editor .editor-body .tableWrapper:not(:where(.md-table-field *)) > table { width: 100%; min-width: 0; table-layout: fixed; }
+.board-node[data-block-layout] .board-block .md-editor .editor-body .tableWrapper:not(:where(.md-table-field *)) > table :is(th, td) { min-width: 0; overflow-wrap: anywhere; }
 @container board-block (max-width: 320px) {
   .board-node[data-block-layout] .board-block .tableWrapper > table { font-size: 12px; }
   .board-node[data-block-layout] .board-block .tableWrapper > table :is(th, td) { padding: 6px 8px; }

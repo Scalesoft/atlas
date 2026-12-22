@@ -30,7 +30,10 @@ export const budgets = {
   // Measured again 2026-12-09 (Atlas 5.4): develop had used the margin, and a diagram's source as document text (the block module's
   // textField: its read and write split, the minimal text edits, the guard against writes from elsewhere, the open-time text check)
   // adds about 3 KiB raw, which the node needs when the editor is created, not behind import().
-  richEager: measured(878314, 278989),
+  // Measured again 2026-12-22 (Atlas 5.4.2): develop had used the margin (917.0 kB raw / 292.2 kB gzip of 292.9), and a chart's data as the
+  // page's table (core/tableField.ts) needs the table code split into chunks it can share: +2.8 kB raw, +2.6 kB gzip. The field itself is
+  // behind import().
+  richEager: measured(919888, 294847),
   // The package's global stylesheet (`./style.css`). Measured again 2026-12-04 (Atlas 5.4): develop had used the margin to the last
   // bytes, and the shared pressed state of `.md-btn` (OpenAPI's display mode and a diagram's choices, one rule instead of two copies)
   // went over. Before: 2026-11-03 (Atlas 3.6), when 3.6-G's editor styles had used the margin.

@@ -13,7 +13,8 @@ export function columnOrder(width: number, from: number, to: number, count = 1):
 /** Reorder existing cell nodes, preserving every attribute and every row's identity.
  * A merged cell may move as a unit, but a single-column move must never split it. */
 export function reorderedTable(table: Node, from: number, to: number, count = 1): Node | null {
-  if (table.type.name !== 'table') return null
+  // A table field's first column names its rows and stays first (core/tableField.ts).
+  if (table.type.name !== 'table' || (table.type.spec.gridField && (from < 1 || to < 1))) return null
   const map = TableMap.get(table)
   if (map.problems?.length || !Number.isInteger(from) || !Number.isInteger(to)
     || !Number.isInteger(count) || count < 1 || from < 0 || to < 0

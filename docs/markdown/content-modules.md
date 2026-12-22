@@ -197,10 +197,10 @@ buňky, přidávání/odstraňování řádků a řad a validaci českých i des
 čísel s tečkou. Prázdná hodnota je mezera, u koláče nula.
 
 Pro vytvoření propojeného grafu označte obdélníkovou oblast v tabulce včetně
-záhlaví a popisků a použijte „Graf z výběru tabulky“. Identifikátory tabulky,
+záhlaví a popisků a v nabídce „…“ stránky zvolte „Graf z výběru tabulky“. Identifikátory tabulky,
 řádků a buněk zachovávají vazbu při přesouvání. Graf sleduje původní výběr
-a pořadí kategorií; nové řádky se automaticky nepřidávají. Nastavení dovoluje
-zdroj odpojit a dále upravovat vlastní data. Pro jinou oblast tabulky lze
+a pořadí kategorií; nové řádky se automaticky nepřidávají. „Odpojit od tabulky“
+pod grafem z nich udělá vlastní data grafu, která se upravují přímo v něm. Pro jinou oblast tabulky lze
 vytvořit nový propojený graf z příslušného výběru.
 
 Při odstranění zdroje nebo neplatné hodnotě graf zobrazí poslední platná data

@@ -4,7 +4,8 @@ import { prepareMarkdownModulesForExport } from '../../core'
 import { renderMarkdownValue } from '../../engine/staticRenderer'
 import { createChartsPlugin, defaultChart } from '../../plugins/charts'
 import { createDiagramsPlugin, createDiagramNode } from '../../plugins/diagrams'
-import { chartRuntime } from '../../plugins/charts/runtime'
+import { createMarkdownTableField } from '../../core/tableField'
+import { createChartRuntime } from '../../plugins/charts/runtime'
 import type { MarkdownModuleView } from './block'
 import type { ChartData } from '../../plugins/charts/data'
 import type { MarkdownRichValue } from '../../core/types'
@@ -47,7 +48,7 @@ describe('actual built-in async readiness', () => {
     const ready = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
     engines.chart.mockImplementation(() => ({ update() {}, destroy() {}, prepare: ready }))
     const container = document.createElement('div'); document.body.append(container); const abort = new AbortController()
-    const view = await chartRuntime.render({ container, data: defaultChart, document: { type: 'doc' }, signal: abort.signal }) as MarkdownModuleView<ChartData>
+    const view = await createChartRuntime(createMarkdownTableField).render({ container, data: defaultChart, document: { type: 'doc' }, signal: abort.signal }) as MarkdownModuleView<ChartData>
     cleanup.push(() => { abort.abort(); view.destroy() })
     expect(await view.prepare!()).toBe(true)
     expect(ready).toHaveBeenCalledTimes(2)

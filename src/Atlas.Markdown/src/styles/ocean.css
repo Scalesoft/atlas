@@ -1,5 +1,6 @@
 /* Optional Ocean theme. Override these tokens on the editor shell for a custom theme. */
-:where(.md-editor) {
+/* Not a table field inside a component (core/tableField.ts): it keeps the theme of the editor around it. */
+:where(.md-editor:not(.md-table-field)) {
   --bg-1: #ffffff;
   --bg-2: #edf5f6;
   --bg-3: #e2eef0;

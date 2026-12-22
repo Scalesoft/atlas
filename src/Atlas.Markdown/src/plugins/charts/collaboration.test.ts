@@ -7,24 +7,25 @@ import * as Y from 'yjs'
 import { yUndoPluginKey } from '@tiptap/y-tiptap'
 import { useCollab } from '../../collab/useCollab'
 import { repairLegacyDocument } from '../../engine/legacyDocument'
-import type { MarkdownModuleContext } from '../../core'
+import type { MarkdownModuleContext, MarkdownModuleView } from '../../core'
 import { createChartsPlugin, type ChartData } from './index'
-import { mergeChart, normalizeChart } from './data'
+import { normalizeChart } from './data'
 import { readChart } from './source'
+import { createMarkdownTableField } from '../../core/tableField'
 
 // The plot is not under test: the runtime hands out its context, whose update writes the node as the chart's editing does.
-const shown = vi.hoisted(() => ({ contexts: [] as MarkdownModuleContext<ChartData>[] }))
-vi.mock('./runtime', () => ({ chartRuntime: { render: (context: MarkdownModuleContext<ChartData>) => {
+const shown = vi.hoisted(() => ({ contexts: [] as MarkdownModuleContext<ChartData>[], views: new Map<Editor, MarkdownModuleView<ChartData>>() }))
+vi.mock('./runtime', () => ({ createChartRuntime: () => ({ render: (context: MarkdownModuleContext<ChartData>) => {
   shown.contexts.push(context)
-  return { update: (next: MarkdownModuleContext<ChartData>) => { Object.assign(shown.contexts.find(item => item.editor === next.editor)!, { data: next.data }) }, destroy() {} }
-} } }))
+  return { update: (next: MarkdownModuleContext<ChartData>) => { Object.assign(shown.contexts.find(item => item.editor === next.editor)!, { data: next.data }); shown.views.get(next.editor as Editor)?.update(next) }, destroy() {} }
+} }) }))
 
 const editors: Editor[] = []
 const docs: Y.Doc[] = []
 afterEach(() => {
   editors.splice(0).forEach(editor => editor.destroy())
   docs.splice(0).forEach(doc => doc.destroy())
-  shown.contexts.length = 0; document.body.replaceChildren()
+  shown.contexts.length = 0; shown.views.clear(); document.body.replaceChildren()
 })
 
 const base = { version: 1, title: 'Příjmy', kind: 'bar', source: null, sourceStatus: null } as const
@@ -185,15 +186,28 @@ describe('a chart\'s data merges per cell', () => {
   })
 })
 
-describe('the data panel writes only what its draft changed', () => {
-  const at = (data: Partial<ChartData>) => normalizeChart({ ...base, grid, ...data })
-  it('keeps a colleague\'s cells, title and type, and takes the draft\'s', () => {
-    const opened = at({}), theirs = at({ kind: 'line', grid: cell(3, 2, '33')(at({})).grid }), mine = at({ title: 'Moje', grid: cell(1, 1, '11')(at({})).grid })
-    expect(mergeChart(opened, mine, theirs)).toEqual(at({ title: 'Moje', kind: 'line', grid: [['Měsíc', 'Kč', 'Lidé'], ['Leden', '11', '1'], ['Únor', '20', '2'], ['Březen', '30', '33']] }))
-  })
-  it('takes a colleague\'s new row under a draft that changed no cell, and asks again when both changed the rows', () => {
-    const opened = at({}), theirs = at({ grid: [...grid, ['Duben', '4', '4']] })
-    expect(mergeChart(opened, at({ title: 'Jiný' }), theirs)?.grid).toEqual(theirs.grid)
-    expect(mergeChart(opened, at({ grid: grid.slice(0, 3) }), theirs)).toBeNull()
+describe('the data table under the plot, two people in it', () => {
+  /** The chart's own rendering on the chart's context, its data unfolded. */
+  async function table(editor: Editor) {
+    await writer(editor)
+    const context = shown.contexts.find(item => item.editor === editor)!, container = document.body.appendChild(document.createElement('div'))
+    const { createChartRuntime } = await vi.importActual<typeof import('./runtime')>('./runtime')
+    shown.views.set(editor, await createChartRuntime(createMarkdownTableField).render({ ...context, container }) as MarkdownModuleView<ChartData>)
+    container.querySelector<HTMLButtonElement>('.md-chart-data-toggle')!.click()
+    const field = container.querySelector<HTMLElement & { editor: Editor }>('.md-table-field .ProseMirror')!
+    const cellOf = (r: number, c: number) => field.querySelectorAll('tr')[r]!.children[c] as HTMLElement
+    return { text: () => [...field.querySelectorAll('tr')].map(row => [...row.children].map(item => item.textContent)),
+      type: (r: number, c: number, text: string) => { const from = field.editor.view.posAtDOM(cellOf(r, c), 0) + 1; field.editor.view.dispatch(field.editor.state.tr.insertText(text, from, from + cellOf(r, c).textContent!.length)) } }
+  }
+  it('shows each the other\'s cell at once and keeps both, also under a cell that is not a number yet', async () => {
+    const { alice, bob } = pair([chart(grid)])
+    const [a, b] = [await table(alice.editor), await table(bob.editor)]
+    a.type(1, 1, '11'); b.type(3, 2, '33'); b.type(2, 1, '2x')
+    exchange(alice, bob)
+    const both = [['Měsíc', 'Kč', 'Lidé'], ['Leden', '11', '1'], ['Únor', '20', '2'], ['Březen', '30', '33']]
+    expect(data(alice.editor).grid).toEqual(both); expect(data(bob.editor).grid).toEqual(both)
+    expect(a.text()).toEqual(both); expect(b.text()).toEqual(cell(2, 1, '2x')({ grid: both } as ChartData).grid)
+    b.type(2, 1, '22'); a.type(1, 0, 'Led'); exchange(alice, bob)
+    expect(a.text()).toEqual(b.text()); expect(a.text().map(row => row.join())).toEqual(['Měsíc,Kč,Lidé', 'Led,11,1', 'Únor,22,2', 'Březen,30,33'])
   })
 })

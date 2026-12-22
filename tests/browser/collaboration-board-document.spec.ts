@@ -271,21 +271,21 @@ test("COL2-9 charts: two people change different cells of one chart at once and 
       contentJson: JSON.stringify({ format: "atlas-rich", version: 1, plugins: [{ id: "charts", version: 2 }], // A paragraph first: editing starts with a click into the page's first text.
       document: { type: "doc", content: [paragraph("Nad grafem."), chart, paragraph("Pod grafem.")] } }) }) as { id: string };
     for (const page of [a, b]) await editInWiki(page, id);
-    // Each opens the chart's data and changes a value of another month, then applies (Ctrl+Enter), one after the other's panel opened.
-    const open = async (page: Page) => {
-      // The data table sits in the closed „data“ disclosure; a click on it opens the panel (as a reader's Enter on the chart does).
-      await page.locator(WIKI_EDITOR).locator(".md-chart-data").first().dispatchEvent("click");
-      await expect(page.locator(".md-chart-inspector")).toBeVisible();
+    // Each unfolds the chart's data, the page's table, and changes a value of another month in it: it is written as it is typed.
+    const table = (page: Page) => page.locator(WIKI_EDITOR).locator(".md-chart .md-table-field, [data-md-module=chart] .md-table-field").first();
+    for (const page of [a, b]) { await page.locator(WIKI_EDITOR).locator(".md-chart-data-toggle").first().click(); await expect(table(page)).toBeVisible(); }
+    // Three clicks take a cell's text, typing replaces it.
+    const fill = async (page: Page, row: number, value: string) => {
+      await table(page).locator("tr").nth(row).locator("td").nth(1).click({ clickCount: 3 });
+      await page.keyboard.type(value);
     };
-    await open(a); await open(b);
-    await a.getByLabel("Řádek 1, řada 1").fill("11");
-    await b.getByLabel("Řádek 2, řada 1").fill("22");
-    await a.keyboard.press("Control+Enter");
-    await expect(a.locator(".md-chart-inspector")).toBeHidden();
-    await b.keyboard.press("Control+Enter");
-    await expect(b.locator(".md-chart-inspector")).toBeHidden();
+    await fill(a, 1, "11");
+    await fill(b, 2, "22");
 
     const both = [["Měsíc", "Kč"], ["Leden", "11"], ["Únor", "22"]];
-    for (const page of [a, b]) await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual(both);
+    for (const page of [a, b]) {
+      await expect.poll(() => chartGrid(page, WIKI_EDITOR), { timeout: 10_000 }).toEqual(both);
+      await expect(table(page).locator("td")).toHaveText(["Leden", "11", "Únor", "22"]);
+    }
   } finally { await ca.close(); await cb.close(); }
 });

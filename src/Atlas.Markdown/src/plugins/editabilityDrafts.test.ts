@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMarkdownEditorController, markdownInputErrorEvent, writeModuleGrid, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../core'
+import { createMarkdownEditorController, markdownInputErrorEvent, type MarkdownEditorController, type MarkdownPlugin, type MarkdownRichValue } from '../core'
 import { chartNode, createChartsPlugin, type ChartData } from './charts'
 import { createDiagramsPlugin, DIAGRAM_SOURCE_LIMIT } from './diagrams'
 import { createMathPlugin } from './math'
@@ -49,59 +49,28 @@ async function ready(host: HTMLElement) {
 const rest = async () => { for (let i = 0; i < 3; i++) { await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 0)) } }
 const input = (field: HTMLInputElement | HTMLTextAreaElement, text: string) => { field.value = text; field.dispatchEvent(new Event('input', { bubbles: true })) }
 
+// The value of Q1 in the chart's table (core/tableField.ts), written with the caret in it.
+const chartCell = () => document.querySelector<HTMLElement>('.md-table-field .ProseMirror tr:nth-child(2) td:nth-child(2) p')
+function writeChartCell(text: string) {
+  const { editor } = document.querySelector<HTMLElement & { editor: Editor }>('.md-table-field .ProseMirror')!
+  const at = editor.view.posAtDOM(chartCell()!, 0)
+  editor.view.focus()
+  editor.view.dispatch(editor.state.tr.insertText(text, at, at + chartCell()!.textContent!.length))
+}
+
 describe('an interaction that loses the right to write', () => {
-  it('chart: closes the data panel, writes nothing, keeps the draft and offers it again', async () => {
-    const data = { version: 1, title: 'Příjmy', kind: 'bar', source: null, sourceStatus: null, grid: [['Čtvrtletí', 'Kč'], ['Q1', '1']] }
-    const { controller, host, announced, stored } = mount(createChartsPlugin(), [{ type: 'chart', attrs: { data } }])
+  it('chart: keeps a value that is not a number yet and puts it back into its cell', async () => {
+    const { controller, host, announced, stored } = mount(createChartsPlugin(), [chartNode({ version: 1, title: 'Příjmy', kind: 'bar', source: null, sourceStatus: null, grid: [['Čtvrtletí', 'Kč'], ['Q1', '1']] } as ChartData)])
     await ready(host)
-    host.querySelector<HTMLElement>('.md-chart-data')!.click()
-    const cell = () => document.querySelector<HTMLInputElement>('.md-chart-inspector tbody input')!
-    await vi.waitFor(() => expect(cell()).not.toBeNull())
-    input(cell(), '999')
+    host.querySelector<HTMLElement>('.md-chart-data-toggle')!.click()
+    writeChartCell('999'); writeChartCell('999 Kč')
     const before = stored()
+    expect(before).toContain('"value":"999"')
     controller.setEditable(false); await rest()
-    expect(document.querySelector('.md-chart-inspector')).toBeNull()
-    expect(stored()).toBe(before)
-    expect(announced).toHaveLength(1)
+    expect(chartCell()!.textContent).toBe('999')
+    expect(stored()).toBe(before); expect(announced).toHaveLength(1)
     controller.setEditable(true); await ready(host)
-    host.querySelector<HTMLElement>('.md-chart-data')!.click()
-    await vi.waitFor(() => expect(cell()).not.toBeNull())
-    expect(cell().value).toBe('999')
-  })
-
-  const chartData = { version: 1, title: 'Příjmy', kind: 'bar', source: null, sourceStatus: null }
-  const openChartPanel = async () => {
-    const mounted = mount(createChartsPlugin(), [chartNode({ ...chartData, grid: [['Čtvrtletí', 'Kč'], ['Q1', '1']] } as ChartData)])
-    await ready(mounted.host)
-    mounted.host.querySelector<HTMLElement>('.md-chart-data')!.click()
-    await vi.waitFor(() => expect(document.querySelector('.md-chart-inspector tbody input')).not.toBeNull())
-    // The value of Q1 (the second input of its row) changed in the panel.
-    const value = document.querySelectorAll<HTMLInputElement>('.md-chart-inspector tbody input')[3]!
-    input(value, '5'); value.focus()
-    return mounted
-  }
-  const submit = async () => { document.querySelector<HTMLFormElement>('.md-chart-inspector form')!.requestSubmit(); await rest() }
-
-  it('chart: a colleague\'s title changed under an open panel stays, and the panel writes only the cell it changed', async () => {
-    const { editor, stored } = await openChartPanel()
-    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'data', { ...chartData, title: 'Cizí název' }).setMeta('addToHistory', false))
-    await rest()
-    await submit()
-    expect(stored()).toContain('Cizí název')
-    expect(stored()).toContain('"value":"5"')
-    expect(document.querySelector('.md-chart-inspector')).toBeNull()
-  })
-
-  it('chart: a colleague\'s new row under a panel that changed a cell is shown, not written over', async () => {
-    const { editor, stored } = await openChartPanel()
-    const tr = editor.state.tr.setMeta('addToHistory', false)
-    writeModuleGrid(tr, 0, [['Čtvrtletí', 'Kč'], ['Q1', '1'], ['Q2', '2']])
-    editor.view.dispatch(tr)
-    await rest()
-    await submit()
-    expect(stored()).toContain('"value":"Q2"')
-    expect(stored()).not.toContain('"value":"5"')
-    expect(document.querySelector('.md-chart-inspector [role=alert]')?.textContent).not.toBe('')
+    expect(chartCell()!.textContent).toBe('999 Kč'); expect(stored()).toBe(before)
   })
 
   it('math: keeps a formula that does not parse and puts it back into the field', async () => {

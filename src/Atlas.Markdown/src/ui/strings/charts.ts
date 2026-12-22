@@ -25,47 +25,22 @@ export interface ChartsStrings {
   typeLabel: string
   /** aria-label for the group of chart-kind choice buttons. */
   kindGroupAriaLabel: string
-  /** "{kind} graf: {title}. Hodnoty jsou v tabulce dat níže." aria-label for the chart visual. */
+  /** "{kind} graf: {title}. Hodnoty jsou v tabulce dat." aria-label for the chart visual. */
   visualAriaLabel: (kindLabel: string, title: string) => string
   renderFailed: string
-  linked: string
   sourceMissing: string
   sourceInvalid: string
   retryRender: string
-  editTitle: string
   titleFieldLabel: string
-  linkedHelp: string
-  manualHelp: string
-  addRowButton: string
-  addColumnButton: string
+  /** A linked chart: the way to its table on the page. */
+  showSourceButton: string
   detachButton: string
-  useSelectionButton: string
-  addRowAriaLabel: string
-  addColumnAriaLabel: string
-  useSelectionReadyTitle: string
-  useSelectionEmptyTitle: string
-  linkedDataCaption: string
-  /** Button in the data editor of a linked chart: moves the caret into the source table. */
-  editSourceButton: string
   /** aria-label/title of the chart title when it is editable in place. */
   titleEditLabel: string
-  /** aria-label of the chart type chip; the argument is the current kind label. */
-  /** Title of the data table under the chart when a click opens the editor. */
-  dataTableEditTitle: string
-  /** The panel's data were changed by someone else while it was open: confirming again writes the draft over them. */
-  changedMeanwhile: string
-  editDataCaption: string
-  categoryNameAriaLabel: string
-  /** "Název řady {index}" aria-label for a series-name header input. */
-  seriesNameAriaLabel: (index: number) => string
-  /** "Popisek {row}" aria-label for a category-name row input. */
-  rowLabelAriaLabel: (row: number) => string
-  /** "Řádek {row}, řada {series}" aria-label for a data-cell input. */
-  cellAriaLabel: (row: number, series: number) => string
-  /** "Odebrat řadu {index}" label/title for a remove-series button. */
-  removeSeriesLabel: (index: number) => string
-  /** "Odebrat řádek {row}" label/title for a remove-row button. */
-  removeRowLabel: (row: number) => string
+  /** Under the data after a paste larger than a chart can hold: only its part was pasted. */
+  pasteClipped: string
+  /** A colleague removed the row or column of a cell whose text was not a number yet. */
+  draftCellRemoved: (texts: string) => string
   /** Default header text for a newly added series column, e.g. "Řada 3". */
   newSeriesName: (index: number) => string
   notANumber: (value: string) => string

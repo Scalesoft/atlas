@@ -41,9 +41,14 @@ function align(before: readonly string[], after: readonly string[]): number[] {
     : at - start < before.length - start - end ? at : -1)
 }
 
+/** Which row and column of `before` each of `after` continues (-1: a new one): rows by their label (first cell), columns by their name. */
+export const alignGrid = (before: readonly (readonly string[])[], after: readonly (readonly string[])[]) => ({
+  rows: align(before.map(row => row[0] ?? ''), after.map(row => row[0] ?? '')), columns: align(before[0] ?? [], after[0] ?? []),
+})
+
 /**
- * Writes `grid` into the grid node at `at` of `tr.doc` as the few changes it needs: rows by their label (first cell), columns by their
- * name (header cell), and only the cells whose text differs. Unchanged rows and cells stay the same nodes, which y-prosemirror keeps as
+ * Writes `grid` into the grid node at `at` of `tr.doc` as the few changes it needs: the rows and columns that
+ * changed (alignGrid), and only the cells whose text differs. Unchanged rows and cells stay the same nodes, which y-prosemirror keeps as
  * the same Yjs elements, so what a colleague changed elsewhere in the grid meanwhile stays. Nothing is written for an equal grid.
  */
 export function writeModuleGrid(tr: Transaction, at: number, grid: readonly (readonly string[])[]): void {
@@ -51,8 +56,7 @@ export function writeModuleGrid(tr: Transaction, at: number, grid: readonly (rea
   if (!node) return
   const before = readModuleGrid(node) ?? []
   const rowType = node.type.schema.nodes[gridRowName(node.type.name)]!, cellType = node.type.schema.nodes[gridCellName(node.type.name)]!
-  const rows = align(before.map(row => row[0] ?? ''), grid.map(row => row[0] ?? ''))
-  const columns = align(before[0] ?? [], grid[0] ?? [])
+  const { rows, columns } = alignGrid(before, grid)
   const next = grid.map((values, r) => {
     const old = rows[r]! >= 0 ? node.child(rows[r]!) : undefined
     const cells = values.map((value, c) => {

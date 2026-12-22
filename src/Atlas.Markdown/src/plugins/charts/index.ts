@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
-import { defineMarkdownBlockModule, defineMarkdownCommand, pickNamedChoice, plainInlineMarkdown, registerMarkdownDialectForm, type MarkdownPlugin, type MarkdownPluginCommand } from '../../core'
+import { defineMarkdownBlockModule, defineMarkdownCommand, loadMarkdownTableField, pickNamedChoice, plainInlineMarkdown, registerMarkdownDialectForm, type MarkdownPlugin, type MarkdownPluginCommand } from '../../core'
 import { chartsStrings } from './strings'
 import { chartMarkdownLossy, chartText, defaultChart, normalizeChart, type ChartData, type ChartKind } from './data'
 import { ChartReferences, ensureChartReferences, selectedChartSource } from './source'
@@ -31,7 +31,7 @@ function definition(insertCommand?: MarkdownPluginCommand<ChartData>) {
     // The title's words (it is one line of inline Markdown); the clipboard's HTML carries no marks of it.
     html: data => ['figure', {}, ['figcaption', {}, plainInlineMarkdown(data.title)],
       ['table', {}, ['caption', {}, chartsStrings.dataCaption], ...data.grid.map((row, r) => ['tr', {}, ...row.map((cell, c) => [r === 0 || c === 0 ? 'th' : 'td', r === 0 || c === 0 ? { scope: r === 0 ? 'col' : 'row' } : {}, cell])])]],
-    load: () => import('./runtime').then(runtime => runtime.chartRuntime),
+    load: () => Promise.all([import('./runtime'), loadMarkdownTableField()]).then(([runtime, field]) => runtime.createChartRuntime(field.createMarkdownTableField)),
   })
 }
 const module = definition()

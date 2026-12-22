@@ -36,11 +36,11 @@ describe("graf", () => {
       field.editor.chain().selectAll().insertContent("Nový název").run();
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
     },
-    // The data inspector: a click on the data table.
+    // The data unfolded in the block: the same table stays there read-only once the right goes, so nothing is to close.
     open: async ({ root }) => {
-      await vi.waitFor(() => { if (!root()!.querySelector(".md-chart-data")) throw new Error("no data table"); }, { timeout: 20_000 });
-      root()!.querySelector<HTMLElement>(".md-chart-data")!.click();
-      return vi.waitFor(() => { const panel = globalThis.document.querySelector(".md-chart-inspector"); if (!panel) throw new Error("no inspector"); return panel; });
+      const toggle = await vi.waitFor(() => { const found = root()!.querySelector<HTMLElement>(".md-chart-data-toggle"); if (!found) throw new Error("no data"); return found; }, { timeout: 20_000 });
+      if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+      return null;
     },
     remote: editor => { const pos = at(editor.state.doc, "chart"); return editor.state.tr.setNodeAttribute(pos, "data", { ...chart, title: "Cizí název" }); },
   });
